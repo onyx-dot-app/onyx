@@ -108,7 +108,6 @@ def test_reindex_single_page(
     assert len(docs) == 1
     assert docs[0].id == target
     assert len(failures) == 0
-    # Space hierarchy node should always be yielded.
     assert len(nodes) >= 1
 
 

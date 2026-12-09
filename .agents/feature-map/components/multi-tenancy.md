@@ -131,6 +131,81 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Control plane registration.** After the schema and the `user_tenant_mapping`
+row exist, `register_tenant_with_control_plane` calls `POST /tenants/create`
+(skipped in `DEV_MODE`). A tenant with a mapping and no control plane row runs
+with no billing, trial gating or decommission. So on any failure, signup calls
+`rollback_tenant_provisioning`. It drops the schema (a pool tenant is dropped,
+not put back), the mappings, any `available_tenant` row and the shard
+placement, so a retry provisions a new tenant. A control plane 409 (the email
+already owns a Cloud tenant) becomes `CONFLICT`; any other failure becomes
+`INTERNAL_ERROR`. Each failure logs at ERROR with the stable text in
+`CONTROL_PLANE_REGISTRATION_FAILED_LOG`, which alerts match.
+
+**Decommission (Cloud).** The control plane selects idle gated tenants and
+calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
+`tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
+refuses a tenant with no schema, a tenant not in the `gated_tenants` set (read
+from the cache primary, not the replica), or a tenant with a user chat message
+or Craft session in the last `TENANT_DECOMMISSION_IDLE_DAYS`. Connectors do not
+block deletion. `dry_run` only reports and does not touch the search index.
+Otherwise
+`ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
+runs on the monitoring queue. It checks again, and checks gating again before
+each destructive step. First it deletes the tenant's chunks from every index
+its `search_settings` rows name (`delete_tenant_index_data`, which calls
+`onyx/document_index/opensearch/index_reclaim.py:reclaim_index_data` with a
+multitenant `TenantState`, for 60 s per run). While chunks remain, the schema
+stays and the task runs again in 30 s, for 1000 runs or 3 days at most. Then it
+drops the schema on every shard (with a lock timeout), which removes the
+connector and document rows without the per-document deletion path. It deletes
+the `user_tenant_mapping` and `tenant_shard` rows, and calls the control plane
+`DELETE /tenants/delete`. A failed step runs the task again in 10 minutes, for
+3 days at most; a run after the schema drop continues from the catalog rows.
+The tenant's cache keys and file store objects stay. A restored tenant must
+index its connectors again. Chat retention can delete old messages, so a tenant that once used the
+product can look never-used. This is accepted because a gated tenant cannot
+make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
+the same functions.
+
+**Playground tenant delete.** Once a playground trial is over, the control plane
+calls `POST /tenants/data-delete`
+(`ee/onyx/server/tenants/control_plane_api.py:report_and_queue_tenant_delete`)
+every hour until the report says `deleted`.
+`ee/onyx/server/tenants/tenant_delete.py:count_tenant_data` counts what the
+tenant still has: its chunks in every `danswer_chunk*` index
+(`onyx/document_index/opensearch/tenant_chunks.py`), its objects under
+`{S3_FILE_STORE_PREFIX}/{tenant_id}/`, its cache keys, the shards whose database
+still has its schema (`db/engine/tenant_utils.py:get_shards_holding_schema`,
+read from each database, not from `tenant_shard`) and its rows in the catalog
+tables (`ee/onyx/db/tenant_catalog.py`).
+
+When something is left, the route queues the `delete_tenant_data` task on the
+`tenant_delete` queue (light worker,
+`ee/onyx/background/celery/tasks/tenant_delete/tasks.py`), unless a queued
+marker says one is already queued. The route and the task refuse (`refused`,
+with a reason) outside the playground, a tenant that is not gated, and a tenant
+with an unfinished index attempt updated within the last hour
+(`ee/onyx/server/tenants/tenant_delete.py:check_delete_allowed`). The template
+schemas and `tenant_dev` are rejected as ids
+(`ee/onyx/server/tenants/tenant_delete.py:is_deletable_tenant_id`).
+
+Before the first store is touched, the task adds the tenant to the deleting
+set (`ee/onyx/server/tenants/deleting_tenants.py`), which the cloud beat
+fan-out skips; the tenant leaves it once its schema is gone. The task deletes
+chunks and objects (each within a time budget), cache keys, and its members of
+the shared non-paying sandbox set
+(`onyx/server/features/sandbox/fair_use.py:remove_tenant_from_non_paying`).
+Reconcile unindexes its node placements. Only when no chunk is left, and after
+the guard passes again, it drops the schema on every shard and deletes the
+catalog rows under one global lock, so one drop runs at a time. Its locks and
+the markers live in the `cloud` cache namespace, because the task empties the
+tenant's own.
+
+Cloud removes tenants through the decommission above, a separate path.
+ENG-4890 tracks merging the two once the playground is live and Cloud is scaled
+down.
+
 **Magic link on the playground.** The playground has no password form, so it
 signs people in with Google or with a link sent by email. The link itself is in
 [[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground

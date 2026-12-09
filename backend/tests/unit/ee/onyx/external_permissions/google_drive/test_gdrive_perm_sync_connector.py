@@ -121,7 +121,6 @@ def test_group_sync_attaches_the_shared_limiter_before_it_loads_credentials(
     assert [(source, credential_id) for source, credential_id, _ in built] == [
         (DocumentSource.GOOGLE_DRIVE, 7)
     ]
-    # A wait for the budget ends at the sync's deadline.
     should_stop = built[0][2]
     assert should_stop is not None
     assert should_stop() is False

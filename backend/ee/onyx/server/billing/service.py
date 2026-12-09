@@ -249,7 +249,6 @@ async def get_billing_information(
         error_message="Failed to fetch billing information",
     )
 
-    # Check if no subscription
     if isinstance(data, dict) and data.get("subscribed") is False:
         return SubscriptionStatusResponse(subscribed=False)
 

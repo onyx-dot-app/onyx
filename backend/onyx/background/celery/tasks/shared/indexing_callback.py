@@ -42,8 +42,6 @@ class IndexingCallbackBase(IndexingHeartbeatInterface):
         self.timeout_seconds = timeout_seconds
 
     def should_stop(self) -> bool:
-        # Check if the associated indexing attempt has been cancelled
-        # TODO: Pass index_attempt_id to the callback and check cancellation using the db
         if bool(self.redis_connector.stop.fenced):
             return True
 

@@ -86,7 +86,6 @@ export function agentToolCalls(packets: readonly Packet[]): AgentToolCall[] {
     const name =
       args && tool.nameArg
         ? stringArg(args, tool.nameArg) ||
-          // The Claude family names the target `to`.
           (tool.action === "send" ? stringArg(args, "to") : "")
         : "";
     const call: AgentToolCall = {

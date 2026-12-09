@@ -132,7 +132,6 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
     assert secret.default_mode == 0o440
     assert {item.key for item in secret.items} == {"key", "tls.crt", "tls.key"}
 
-    # The template object stays unchanged for the next pod.
     template_spec = core_api.read_namespaced_pod_template.return_value.template.spec
     assert template_spec.restart_policy == "Never"
     assert template_spec.containers[0].args is None

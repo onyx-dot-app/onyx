@@ -46,7 +46,6 @@ pytestmark = [
     ),
 ]
 
-# Real users of the onyx-test.com Workspace that the service account can impersonate.
 ADMIN_EMAIL = "admin@onyx-test.com"
 TEST_USER_1_EMAIL = "test_user_1@onyx-test.com"
 TEST_USER_2_EMAIL = "test_user_2@onyx-test.com"
@@ -214,7 +213,6 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
     assert _readable(env.test_user_1, both) == {doc_1}
     assert _readable(env.test_user_2, both) == set()
 
-    # Removing the grant removes access.
     changed_at = datetime.now(timezone.utc)
     GoogleDriveManager.remove_file_permissions(
         drive_service=drive_service, file_id=file_1, email=TEST_USER_1_EMAIL
@@ -223,7 +221,6 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
 
     assert _readable(env.test_user_1, both) == set()
 
-    # Drive membership is a group: group sync grants every file in the drive.
     GoogleDriveManager.update_file_permissions(
         drive_service=drive_service, file_id=env.drive_id, email=TEST_USER_1_EMAIL
     )

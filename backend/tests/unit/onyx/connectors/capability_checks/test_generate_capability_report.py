@@ -88,15 +88,12 @@ def test_configless_run_attempts_empty_config_instantiation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verifies a config-less run instantiates with an empty config."""
-    # Precondition.
     check = _CallableCheck(MagicMock(return_value=None), check_id="instance_check")
     instantiate = _patch_runner_environment(monkeypatch, [check])
     credential = _make_credential()
 
-    # Under test.
     report = generate_capability_report(credential)
 
-    # Postcondition.
     instantiate.assert_called_once_with(
         source=DocumentSource.BOX,
         input_type=None,
@@ -135,10 +132,8 @@ def test_instantiation_failure_still_runs_credential_only_checks(
         instantiate_error=RuntimeError("Constructor requires a real config."),
     )
 
-    # Under test.
     report = generate_capability_report(_make_credential())
 
-    # Postcondition.
     statuses = {result.check_id: result.status for result in report.check_results}
     assert statuses == {
         "instance_check": CapabilityCheckStatus.SKIPPED,
@@ -152,7 +147,6 @@ def test_instantiation_failure_degrades_to_skip(
     """
     Verifies that a raising constructor skips instance checks, not the run.
     """
-    # Precondition.
     check = _CallableCheck(MagicMock(return_value=None), check_id="instance_check")
     _patch_runner_environment(
         monkeypatch,
@@ -160,10 +154,8 @@ def test_instantiation_failure_degrades_to_skip(
         instantiate_error=RuntimeError("Constructor requires a real config."),
     )
 
-    # Under test.
     report = generate_capability_report(_make_credential())
 
-    # Postcondition.
     assert report.check_results[0].status == CapabilityCheckStatus.SKIPPED
     assert report.verdicts[CredentialCapability.INDEXING] == CapabilityVerdict.SKIPPED
 
@@ -174,7 +166,6 @@ def test_supplied_config_instantiation_failure_is_surfaced(
     """
     Verifies construction failure with a real config is FAILED, not SKIPPED.
     """
-    # Precondition.
     check = _CallableCheck(MagicMock(return_value=None), check_id="instance_check")
     _patch_runner_environment(
         monkeypatch,
@@ -182,14 +173,12 @@ def test_supplied_config_instantiation_failure_is_surfaced(
         instantiate_error=CredentialInvalidError("Missing `slack_bot_token` key."),
     )
 
-    # Under test.
     report = generate_capability_report(
         _make_credential(),
         connector_specific_config={"channels": ["general"]},
         connector_id=42,
     )
 
-    # Postcondition.
     assert report.check_results[0].status == CapabilityCheckStatus.FAILED
     assert report.check_results[0].error_type == "CredentialInvalidError"
     assert report.verdicts[CredentialCapability.INDEXING] == CapabilityVerdict.FAILED
@@ -201,7 +190,6 @@ def test_real_config_unlocks_config_requiring_checks(
     """
     Verifies that a supplied config is used to instantiate and reaches checks.
     """
-    # Precondition.
     check = _CallableCheck(
         MagicMock(return_value=None),
         check_id="config_check",
@@ -210,7 +198,6 @@ def test_real_config_unlocks_config_requiring_checks(
     instantiate = _patch_runner_environment(monkeypatch, [check])
     connector_specific_config = {"repositories": "onyx"}
 
-    # Under test.
     report = generate_capability_report(
         _make_credential(),
         connector_specific_config=connector_specific_config,
@@ -236,7 +223,6 @@ def test_registered_gateway_is_constructed_and_reaches_checks(
     Verifies the runner constructs the registered gateway uniformly (provider
     plus the supplied config) and hands it to checks via the context.
     """
-    # Precondition.
     seen_contexts: list[CapabilityCheckContext] = []
     check = _CallableCheck(
         seen_contexts.append,
@@ -259,13 +245,11 @@ def test_registered_gateway_is_constructed_and_reaches_checks(
     )
     connector_specific_config = {"channels": ["general"]}
 
-    # Under test.
     generate_capability_report(
         _make_credential(),
         connector_specific_config=connector_specific_config,
     )
 
-    # Postcondition.
     gateway_class.assert_called_once_with(
         credentials_provider=provider,
         connector_specific_config=connector_specific_config,
@@ -287,10 +271,8 @@ def test_unregistered_source_gets_no_gateway(
     )
     _patch_runner_environment(monkeypatch, [check])
 
-    # Under test.
     generate_capability_report(_make_credential())
 
-    # Postcondition.
     assert seen_contexts[0].source_operations is None
 
 
@@ -301,7 +283,6 @@ def test_report_decrypt_emits_a_credential_audit_event(
     Verifies the report run's own decrypt is audited: it is a distinct decrypt
     site from ``instantiate_connector``, which may not have decrypted at all.
     """
-    # Precondition.
     check = _CallableCheck(MagicMock(return_value=None), check_id="instance_check")
     _patch_runner_environment(monkeypatch, [check])
     emit = MagicMock()
@@ -310,10 +291,8 @@ def test_report_decrypt_emits_a_credential_audit_event(
     credential.credential_json = MagicMock()
     credential.credential_json.get_value.return_value = {"token": "x"}
 
-    # Under test.
     generate_capability_report(credential)
 
-    # Postcondition.
     emit.assert_called_once_with(
         credential_type="connector",
         provider=str(DocumentSource.BOX),
@@ -325,16 +304,13 @@ def test_empty_credential_decrypts_nothing_and_emits_no_audit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verifies a credential-less row produces no phantom audit event."""
-    # Precondition.
     check = _CallableCheck(MagicMock(return_value=None), check_id="instance_check")
     _patch_runner_environment(monkeypatch, [check])
     emit = MagicMock()
     monkeypatch.setattr(runner_module, "emit_credential_access", emit)
 
-    # Under test.
     generate_capability_report(_make_credential())
 
-    # Postcondition.
     emit.assert_not_called()
 
 
@@ -353,7 +329,6 @@ def test_hung_instantiation_is_bounded_and_surfaces_incomplete(
     instantiate.side_effect = lambda **_kwargs: time.sleep(0.5)
     monkeypatch.setattr(runner_module, "CAPABILITY_CHECK_TIMEOUT_SECONDS", 0.05)
 
-    # Under test.
     report = generate_capability_report(
         _make_credential(), connector_specific_config={"repo": "onyx"}
     )

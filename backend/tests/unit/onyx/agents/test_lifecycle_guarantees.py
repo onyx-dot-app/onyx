@@ -406,7 +406,6 @@ def test_finished_agent_and_run_are_freed_without_a_garbage_collection_pass(
         else:
             freed[2].set()
         del run, agent, feature
-        # Worker threads can still be leaving frames that hold the run.
         assert all(event.wait(5) for event in freed)
     finally:
         gc.enable()

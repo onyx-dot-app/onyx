@@ -282,7 +282,6 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    // The people, the organization and its install setting are one view.
     await screen.findByText("General access");
     expect(screen.getByText("People with access")).toBeInTheDocument();
     expect(
@@ -397,7 +396,6 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    // People and groups show at once, also for a published skill.
     await screen.findByText("People with access");
     for (const name of ["editor@example.com", "Editors"]) {
       await user.click(
@@ -440,9 +438,7 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    // People and groups show at once, also for a published skill.
     await screen.findByText("People with access");
-    // An admin still sets the group's install setting, but not its share.
     expect(
       screen.getByRole("button", { name: "Update access for Editors" })
     ).toBeDisabled();
@@ -477,7 +473,6 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    // People and groups show at once, also for a published skill.
     await screen.findByText("People with access");
     expect(
       screen.getByRole("button", { name: "Update access for Design" })
@@ -916,14 +911,12 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    // Each group's install menu shows its setting.
     expect(
       await screen.findByRole("button", { name: "Setting for Ops" })
     ).toHaveTextContent("Required");
     const design = screen.getByRole("button", { name: "Setting for Design" });
     expect(design).toHaveTextContent("Same as everyone");
     await user.click(design);
-    // A group share is removed with Remove Access, not Remove Design.
     expect(screen.queryByRole("option", { name: "Remove Design" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /^Available/ }));
     expect(

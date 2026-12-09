@@ -45,9 +45,7 @@ class BuiltLogZip(BaseModel):
 
     # Positioned at offset 0; the caller owns the buffer and must close it.
     zip_buffer: tempfile.SpooledTemporaryFile[bytes]
-    # Number of log files in the archive (the README is not counted).
     log_file_count: int
-    # Total size of the finished archive in bytes.
     size_bytes: int
 
 

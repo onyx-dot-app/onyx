@@ -168,7 +168,6 @@ export interface MockPublishedFile {
   name: string;
   title: string | null;
   path: string;
-  // The path the backend shows, relative to the chat's working directory
   displayPath: string;
   size: number;
   mimeType: string;
@@ -386,8 +385,6 @@ export function buildMockCodeModeCellStream({
         final_documents: null,
       },
     },
-    // The closing record of a running cell follows the answer, live and on
-    // reload.
     ...(waits ? [] : closing),
     { placement: answer, obj: { type: "stop", stop_reason: "finished" } },
     { message_id: agentMessageId, citations: {}, files: [] },
@@ -428,8 +425,6 @@ export function buildMockSearchStream(options: SearchMockOptions): string {
     updated_at: null,
   }));
 
-  // Turn 0: search tool
-  // Turn 1: answer + citations
   const packets: Record<string, unknown>[] = [
     {
       user_message_id: userMessageId,

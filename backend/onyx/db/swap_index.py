@@ -95,17 +95,14 @@ def _perform_index_swap(
         kv_store = get_kv_store()
         kv_store.store(KV_REINDEX_KEY, False)
 
-        # Expire jobs for the now past index/embedding model
         cancel_indexing_attempts_for_search_settings(
             search_settings_id=current_search_settings.id,
             db_session=db_session,
         )
 
-        # Recount aggregates
         for cc_pair in all_cc_pairs:
             resync_cc_pair(
                 cc_pair=cc_pair,
-                # sync based on the new search settings
                 search_settings_id=new_search_settings.id,
                 db_session=db_session,
             )
@@ -491,8 +488,6 @@ def _port_swap_ready(
     if not pre_swap_warmup_finished(new_search_settings):
         return False
 
-    # The OpenSearch calls above took long enough for an index attempt to start, so
-    # check the writers again.
     return _no_writer_left_in_flight(
         db_session, ss_id, required_cc_pairs, required_user_ids
     )
@@ -521,10 +516,8 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
         for cc_pair in all_cc_pairs
         if cc_pair.connector.source != DocumentSource.CRAFT_FILE
     ]
-    # Default CC-pair created for Ingestion API unused here
     cc_pair_count = max(len(swap_counted_cc_pairs) - 1, 0)
 
-    # Handle switchover based on switchover_type
     switchover_type = new_search_settings.switchover_type
 
     # Port-flow FUTURE: swap on the port-aware criterion, not the legacy
@@ -567,7 +560,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             cleanup_documents=True,
         )
 
-    # REINDEX: Wait for all connectors to complete
     elif switchover_type == SwitchoverType.REINDEX:
         unique_cc_indexings = count_unique_cc_pairs_with_successful_index_attempts(
             search_settings_id=new_search_settings.id, db_session=db_session
@@ -579,7 +571,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             logger.error("More unique indexings than cc pairs, should not occur")
 
         if cc_pair_count == 0 or cc_pair_count == unique_cc_indexings:
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -590,7 +581,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
     # ACTIVE_ONLY: Wait for only non-paused connectors to complete
     elif switchover_type == SwitchoverType.ACTIVE_ONLY:
-        # Count non-paused cc_pairs (excluding the default Ingestion API cc_pair)
         active_cc_pairs = [
             cc_pair
             for cc_pair in swap_counted_cc_pairs
@@ -613,7 +603,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             active_cc_pair_count == 0
             or active_cc_pair_count == unique_active_cc_indexings
         ):
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -622,6 +611,5 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
         return None
 
-    # Should not reach here, but handle gracefully
     logger.error("Unknown switchover_type: %s", switchover_type)
     return None

@@ -18,7 +18,6 @@ func nodeImagePins(refs []basedigest.Ref) []nodeImagePin {
 	var pins []nodeImagePin
 	byDigest := make(map[string]int)
 	for _, ref := range refs {
-		// kindest/node is a Kubernetes node image.
 		switch ref.Name {
 		case "node", "library/node", "docker.io/library/node", "dhi.io/node":
 		default:
@@ -75,7 +74,6 @@ func ScanNodeImages(webImage string) (*Result, error) {
 	return result, nil
 }
 
-// collectNodePackages skips the web image already covered by the web job.
 func collectNodePackages(result *Result, pins []nodeImagePin, webDigest string) error {
 	for _, pin := range pins {
 		if strings.HasSuffix(pin.Image, "@"+webDigest) {

@@ -21,7 +21,6 @@ import type {
   BrowserViewport,
 } from "@/lib/chat/browser/types";
 
-// Close codes of the api_server's websocket route
 const BROWSER_CLOSE_FORBIDDEN = 4403;
 const BROWSER_CLOSE_NOT_FOUND = 4404;
 const BROWSER_CLOSE_UNAVAILABLE = 4503;
@@ -150,10 +149,6 @@ export function browserModifiers(event: {
 export function reconnectDelayMs(failures: number): number {
   return Math.min(500 * 2 ** failures, 10_000);
 }
-
-// ---------------------------------------------------------------------------
-// Message parsing
-// ---------------------------------------------------------------------------
 
 function isFiniteNumber(value: JsonValue | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -291,10 +286,6 @@ export function parseBrowserServerMessage(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Coordinates
-// ---------------------------------------------------------------------------
-
 interface Size {
   width: number;
   height: number;
@@ -375,7 +366,6 @@ export function wheelDeltaUnit(
   deltaMode: number,
   viewportHeight: number
 ): number {
-  // WheelEvent.DOM_DELTA_LINE and DOM_DELTA_PAGE
   if (deltaMode === 1) return WHEEL_LINE_PX;
   if (deltaMode === 2) return viewportHeight;
   return 1;
@@ -432,10 +422,6 @@ export function historyDeltaOf(button: number): -1 | 1 | null {
   return button === 3 ? -1 : button === 4 ? 1 : null;
 }
 
-// ---------------------------------------------------------------------------
-// Stream client
-// ---------------------------------------------------------------------------
-
 /** The socket's state; the viewer adds `starting` and `live` from messages. */
 export type BrowserSocketState =
   | "connecting"
@@ -457,14 +443,12 @@ export interface BrowserStreamClient {
 }
 
 interface BrowserStreamOptions {
-  // Each connect's URL, as a one-use token in it is good for one connect
   url: () => Promise<string>;
   events: BrowserStreamEvents;
   createSocket?: (url: string) => WebSocket;
 }
 
 const ACK_MESSAGE = JSON.stringify({ type: "ack" });
-// WebSocket.OPEN
 const SOCKET_OPEN = 1;
 
 /**
@@ -623,10 +607,6 @@ export async function countRunningBrowserPages(
     ws.addEventListener("error", abort);
   });
 }
-
-// ---------------------------------------------------------------------------
-// Frame painter
-// ---------------------------------------------------------------------------
 
 interface BrowserFramePainter {
   paint: (jpeg: ArrayBuffer) => void;

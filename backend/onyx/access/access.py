@@ -315,7 +315,6 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
             else None
         )
         if raw_session_id is None:
-            # An unstamped generated image is open to every signed-in user.
             return origin == FileOrigin.CHAT_IMAGE_GEN
         try:
             chat_session_id = UUID(str(raw_session_id))
@@ -375,7 +374,6 @@ def _user_can_access_connector_file(
                 return True
         return False
 
-    # The query-time cc-pair rule of the OpenSearch filter, applied in Python.
     access_sets = get_cc_pair_access_sets_for_user(db_session, user)
     doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
     user_acl_without_groups = {

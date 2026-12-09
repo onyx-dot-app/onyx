@@ -5,7 +5,6 @@
  */
 
 export interface BrowserDialog {
-  // "alert", "confirm", "prompt" or "beforeunload"
   type: string;
   message: string;
   // The asking frame's origin, such as "https://example.com"; null when
@@ -132,3 +131,22 @@ export type BrowserConnectionState =
   | "disabled"
   | "unreachable"
   | "error";
+
+/** The user's Chrome as one chat sees it; the fields that the web reads. */
+export interface ChromeBrowserState {
+  // The user's Chrome installations that are connected now
+  installations: unknown[];
+  grant: {
+    tabs: {
+      id: string;
+      url: string;
+      title: string;
+    }[];
+    // The tab that the agent uses now
+    current: string | null;
+    // Seconds since the epoch
+    expires_at: number;
+  } | null;
+  // The chat's "Your Chrome" switch; null until the chat's first turn
+  use_chrome: boolean | null;
+}

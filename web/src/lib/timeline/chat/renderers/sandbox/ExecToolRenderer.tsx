@@ -79,7 +79,6 @@ export function ExecToolRenderer({
     [rawOutput]
   );
 
-  // A call replayed from history starts at the top of its output.
   const [followOutput] = useState(!isComplete);
 
   if (start === null) {
@@ -97,7 +96,6 @@ export function ExecToolRenderer({
       : end?.completion === "canceled"
         ? "canceled"
         : "done";
-  // A process that ran and failed names how it ended.
   const processFailed = commandFailed && error === null;
   const completionInTitle =
     processFailed &&
@@ -109,7 +107,6 @@ export function ExecToolRenderer({
   // A command still running at its exec_end has only started
   const execPhase = phase === "done" && end?.session_id ? "started" : phase;
   const interrupted = isExpectedInterrupt(end, sentInterrupt);
-  // The exit code of a failed process, when the title is the place for it.
   const titleExitCode =
     processFailed && !completionInTitle ? (end?.exit_code ?? null) : null;
   const status = stopped
@@ -134,8 +131,7 @@ export function ExecToolRenderer({
             ? t("sandbox.exec.status", { phase: execPhase })
             : t("sandbox.exec.named.status", { phase: execPhase, program })
           : !start.session_id
-            ? // Interrupted or wrong-typed arguments have no session ID
-              t("sandbox.stdin.noSession.status", {
+            ? t("sandbox.stdin.noSession.status", {
                 kind: start.chars ? "send" : "check",
                 phase,
               })
@@ -144,8 +140,7 @@ export function ExecToolRenderer({
                   sessionId: start.session_id,
                 })
               : sentInterrupt
-                ? // The process may handle Ctrl+C and keep running
-                  t("sandbox.stdin.ctrlC.status", {
+                ? t("sandbox.stdin.ctrlC.status", {
                     phase,
                     sessionId: start.session_id,
                   })
@@ -182,7 +177,6 @@ export function ExecToolRenderer({
           command={start.cmd}
           language="bash"
           prompt="$ "
-          // Where it ran, when the call names a directory.
           comment={
             start.workdir
               ? t("sandbox.exec.workdir.label", { workdir: start.workdir })
@@ -224,21 +218,18 @@ export function ExecToolRenderer({
         </CodePanel>
       )}
 
-      {end?.completion &&
-        end.completion !== "exited" &&
-        !completionInTitle && (
-          // A kill or a time limit fails the step, so it reads as an error.
-          <Text
-            font="secondary-body"
-            color={
-              end.completion === "canceled" || interrupted
-                ? "status-warning-05"
-                : "status-error-05"
-            }
-          >
-            {t("sandbox.completion.label", { completion: end.completion })}
-          </Text>
-        )}
+      {end?.completion && end.completion !== "exited" && !completionInTitle && (
+        <Text
+          font="secondary-body"
+          color={
+            end.completion === "canceled" || interrupted
+              ? "status-warning-05"
+              : "status-error-05"
+          }
+        >
+          {t("sandbox.completion.label", { completion: end.completion })}
+        </Text>
+      )}
       {end?.session_id && (
         <Text font="secondary-body" color="text-03">
           {t("sandbox.stillRunning.label", { sessionId: end.session_id })}

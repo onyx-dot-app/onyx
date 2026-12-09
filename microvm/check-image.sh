@@ -26,7 +26,6 @@ fail() {
 
 run() { docker run --rm --platform linux/amd64 --entrypoint "$1" "${image}" "${@:2}"; }
 
-# The Go flag package prints the usage and exits 0 on --help.
 if help="$(run /usr/local/bin/host-agent --help 2>&1)" && grep -q -- '-data-dir' <<<"${help}"; then
   pass "host-agent --help"
 else
@@ -39,21 +38,18 @@ else
   fail "nsenter is not on PATH"
 fi
 
-# Builds a small image from a directory, as the managed drive build does.
 if run sh -c 'mkdir -p /tmp/d && echo ok >/tmp/d/f && mkfs.ext4 -q -F -d /tmp/d /tmp/i.ext4 4M' >/dev/null; then
   pass "mkfs.ext4 -d"
 else
   fail "mkfs.ext4 -d does not work (e2fsprogs)"
 fi
 
-# The loop store image flags (internal/loopstore makeImage) on a sparse file.
 if run sh -c 'truncate -s 1G /tmp/s.img && mkfs.xfs -q -K -s size=4096 -m reflink=1 -L craft-fc /tmp/s.img' >/dev/null; then
   pass "mkfs.xfs -m reflink=1"
 else
   fail "mkfs.xfs -m reflink=1 does not work (xfsprogs)"
 fi
 
-# The image copies mkfs.xfs, not the xfsprogs package, which pulls in python3.
 if run sh -c 'command -v python3 || ls -d /usr/bin/python3* /usr/lib/python3* 2>/dev/null | grep -q .' >/dev/null 2>&1; then
   fail "python3 is in the image"
 else

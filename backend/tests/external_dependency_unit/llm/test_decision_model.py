@@ -45,18 +45,16 @@ def db_session() -> Generator[Session, None, None]:
                 for name in (
                     "llm_provider",
                     "model_configuration",
-                    # A decision save keeps a deselected model with an override.
+                    # Model rows carry cost overrides.
                     "model_cost_override",
                     "llm_model_flow",
                     "model_role",
-                    "image_generation_config",
                     "llm_provider__persona",
                     "llm_provider__user_group",
                     "persona",
                     "user_group",
                     "user",
                     "user_preferences",
-                    # Provider saves check the Contextual Retrieval model.
                     "embedding_provider",
                     "search_settings",
                 )
@@ -113,11 +111,14 @@ def test_decision_row_takes_models_only_from_the_decision_save(
     db_session.expire_all()
     stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
     assert stored is not None
-    # The deselected model is removed; the selected one is decision-only.
+    # The deselected model stays hidden; both are decision-only.
     assert {
-        model.name: set(model.llm_model_flow_types)
+        model.name: (set(model.llm_model_flow_types), model.is_enabled)
         for model in stored.model_configurations
-    } == {"jev-future": {LLMModelFlowType.DECISION}}
+    } == {
+        "jev-latest": ({LLMModelFlowType.DECISION}, False),
+        "jev-future": ({LLMModelFlowType.DECISION}, True),
+    }
 
     # The general provider save never edits a decision row.
     with pytest.raises(OnyxError, match="decision provider API"):
@@ -127,7 +128,7 @@ def test_decision_row_takes_models_only_from_the_decision_save(
                 provider="typesafe",
                 keep_existing_models=True,
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="jev-future", is_visible=False)
+                    ModelConfigurationUpsertRequest(name="jev-future", is_enabled=False)
                 ],
             ),
             db_session,
@@ -152,7 +153,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
             name="Local chat",
             provider="ollama",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="instructor-chat", is_visible=True)
+                ModelConfigurationUpsertRequest(name="instructor-chat", is_enabled=True)
             ],
         ),
         db_session,
@@ -165,8 +166,8 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name="instructor-chat",
-                    is_visible=True,
-                    custom_display_name="Team chat",
+                    is_enabled=True,
+                    display_name="Team chat",
                 )
             ],
         ),
@@ -175,7 +176,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
     db_session.expire_all()
     selected = fetch_role_model(db_session, ModelRole.CHAT)
     assert selected is not None
-    assert (selected.name, selected.custom_display_name) == (
+    assert (selected.name, selected.display_name) == (
         "instructor-chat",
         "Team chat",
     )

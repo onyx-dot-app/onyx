@@ -137,7 +137,6 @@ export function ScheduledTaskToolRenderer({
       ? "canceled"
       : "running";
 
-  // A change to a task refreshes the task list and pages once per result.
   const changedIds =
     phase !== "done" || kind === "list"
       ? ""

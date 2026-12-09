@@ -42,7 +42,6 @@ class SessionContext(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The chat of the chat VM command that sent the request.
     session_id: UUID
     chat_command_id: UUID
     user_id: UUID

@@ -37,7 +37,6 @@ export interface IntervalPayload {
 
 export interface DailyWeeklyPayload {
   time_of_day: string; // "HH:MM"
-  // 0=Sunday .. 6=Saturday (cron convention).
   weekdays: number[];
 }
 

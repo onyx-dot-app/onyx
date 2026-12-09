@@ -44,8 +44,6 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 logger = setup_logger()
 
-# The credentials for these sources are not real so
-# permissions are not enforced for them
 CREDENTIAL_PERMISSIONS_TO_IGNORE = {
     DocumentSource.FILE,
     DocumentSource.WEB,
@@ -373,7 +371,6 @@ def swap_cc_pair_credential__no_commit(
 def swap_credentials_connector(
     new_credential_id: int, connector_id: int, user: User, db_session: Session
 ) -> ConnectorCredentialPair:
-    # Check if the user has permission to use the new credential
     new_credential = fetch_credential_by_id_for_user(
         new_credential_id, user, db_session
     )
@@ -382,7 +379,6 @@ def swap_credentials_connector(
             f"No Credential found with id {new_credential_id} or user doesn't have permission to use it"
         )
 
-    # Existing pair
     existing_pair = db_session.execute(
         select(ConnectorCredentialPair).where(
             ConnectorCredentialPair.connector_id == connector_id
@@ -402,7 +398,6 @@ def swap_credentials_connector(
 
     swap_cc_pair_credential__no_commit(db_session, existing_pair, new_credential)
 
-    # Update ccpair status if it's in INVALID state
     if existing_pair.status == ConnectorCredentialPairStatus.INVALID:
         existing_pair.status = ConnectorCredentialPairStatus.ACTIVE
         clear_connector_alerts__no_commit(
@@ -411,7 +406,6 @@ def swap_credentials_connector(
             notif_type=NotificationType.CONNECTOR_INVALID,
         )
 
-    # Commit the changes
     db_session.commit()
 
     # Refresh the object to ensure all relationships are up-to-date
@@ -611,7 +605,6 @@ def _set_draft_state__no_commit(
             admin_public=admin_public,
             curator_public=curator_public,
             name=name,
-            # Setting the column skips its ``onupdate``.
             time_updated=Credential.time_updated,
         )
         .execution_options(synchronize_session=False)
@@ -672,7 +665,6 @@ def alter_credential(
 
     credential.name = name
 
-    # Get existing credential_json and merge with new values
     existing_json = (
         credential.credential_json.get_value(apply_mask=False)
         if credential.credential_json

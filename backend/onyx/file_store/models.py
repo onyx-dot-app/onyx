@@ -8,8 +8,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from typing_extensions import TypedDict  # noreorder
 
+from onyx.configs.chat_configs import SESSION_FILE_NAME_MAX_CHARS
 from onyx.configs.constants import FileOrigin
 from onyx.db.enums import UserFileStatus
+from onyx.prompts.chat_prompts import SESSION_FILE_LINE
 
 
 class _LazyContent:
@@ -61,11 +63,9 @@ def maybe_materialize_lazy_content(instance: BaseModel) -> None:
 class ChatFileType(str, Enum):
     # Image types only contain the binary data
     IMAGE = "image"
-    # Doc types are saved as both the binary, and the parsed text
     DOC = "document"
     # Plain text only contain the text
     PLAIN_TEXT = "plain_text"
-    # Tabular data files (CSV, XLSX)
     TABULAR = "tabular"
 
     def is_text_file(self) -> bool:
@@ -185,16 +185,12 @@ class ArtifactText(BaseModel):
 
     pages: list[str]
     paged: bool
-    # The text stopped at ARTIFACT_TEXT_MAX_CHARS, or a sheet stopped at
-    # MAX_XLSX_CELLS_PER_SHEET.
     truncated: bool
 
 
 class ChatLoadedFile(InMemoryChatFile):
     content_text: str | None
     token_count: int
-    # True while the user-file worker is still processing the file — its
-    # canonical plaintext (e.g. including image captions) doesn't exist yet.
     content_pending: bool = False
     # False for SKIPPED user files, which search cannot find.
     indexed: bool = True
@@ -247,7 +243,6 @@ class FileToolMetadata(BaseModel):
     filename: str
     approx_char_count: int
 
-    # Whether internal search can find the file's contents.
     indexed: bool = True
 
 
@@ -261,7 +256,6 @@ class ExtractedContextFiles(BaseModel):
     # Full text and titles used to construct citations for injected files.
     file_metadata: list[ContextFileMetadata]
     uncapped_token_count: int | None
-    # File listings supplied to the model for retrieval through FileReaderTool.
     file_metadata_for_tool: list[FileToolMetadata] = []
 
 
@@ -283,7 +277,6 @@ class PresignedUpload(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     pending_upload_id: str
-    # The file ID that finalize_presigned_upload gives the file.
     file_id: str
     request: PresignedRequest
 
@@ -306,3 +299,30 @@ class PendingPresignedUpload(BaseModel):
     object_key: str
     size: int
     sha256: str
+
+
+class SessionFileSource(str, Enum):
+    CHAT = "chat"
+    PROJECT = "project"
+    AGENT = "agent"
+
+
+class SessionFile(BaseModel):
+    """A file that a chat's agent can use. `file_id` is the ID that
+    `GET /chat/file/{file_id}` accepts: the user file's ID, or the stored
+    file's ID for a chat attachment without a user file."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_id: str
+    filename: str
+    source: SessionFileSource
+
+    def prompt_line(self) -> str:
+        # A name with line breaks would break the one-line format.
+        filename = " ".join(self.filename.split())
+        if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
+            filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
+        return SESSION_FILE_LINE.format(
+            file_id=self.file_id, filename=filename, source=self.source.value
+        )

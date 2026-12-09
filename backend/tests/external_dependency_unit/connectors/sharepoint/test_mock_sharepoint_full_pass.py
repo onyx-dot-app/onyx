@@ -32,7 +32,6 @@ def test_a_full_pass_walks_the_folders_and_then_reads_the_delta(
     ops = mock_sharepoint.stats()["ops"]
     drives = len(mock_sharepoint.drive_ids())
     folders = len(mock_sharepoint.summary()["folder_ids"])
-    # One children page for each drive root and each folder.
     assert ops["graph.drive.children"]["count"] == drives + folders
     # For each drive: the cursor before the walk, and the delta from it,
     # which has no change.

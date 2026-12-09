@@ -84,7 +84,6 @@ def create_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> int:
-    # GATE 2 write authorization (see assert_within_scope).
     assert_within_scope(
         user,
         db_session,

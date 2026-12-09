@@ -128,8 +128,6 @@ func (h *Head) Stamp(token string) {
 	}
 }
 
-// sessionHint returns the user name of a Basic Proxy-Authorization, if it is
-// plain visible ASCII.
 func sessionHint(h *Head) string {
 	v, ok := h.get("Proxy-Authorization")
 	if !ok {

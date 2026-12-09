@@ -39,11 +39,9 @@ def test_basic_permission_granted_on_registration(
     admin_user: DATestUser = UserManager.create(email="admin@example.com")
     basic_user: DATestUser = UserManager.create(email="basic@example.com")
 
-    # Admin should have permissions from Admin group
     admin_perms = UserManager.get_permissions(admin_user)
     assert "basic" in admin_perms
 
-    # Basic user should have 'basic' from Basic default group
     basic_perms = UserManager.get_permissions(basic_user)
     assert "basic" in basic_perms
 

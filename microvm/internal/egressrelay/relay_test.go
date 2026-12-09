@@ -137,7 +137,6 @@ func TestClientCloseClosesUpstream(t *testing.T) {
 	addr := startRelay(t, r)
 	c := dial(t, addr)
 	roundTrip(t, c, []byte("x"))
-	// A half-close from the client ends the whole pair (vsock has no half-close).
 	_ = c.(*net.TCPConn).CloseWrite()
 	u.waitEnded(t, 1)
 	waitLive(t, r, 0)
@@ -181,7 +180,6 @@ func TestResetClosesLiveConnections(t *testing.T) {
 	}
 	u.waitEnded(t, 3)
 	waitLive(t, r, 0)
-	// New connections still work.
 	roundTrip(t, dial(t, addr), []byte("after reset"))
 }
 
@@ -219,7 +217,6 @@ func TestUpstreamDownClosesClient(t *testing.T) {
 	}
 }
 
-// flakyListener fails Accept a few times with a transient error.
 type flakyListener struct {
 	net.Listener
 	mu    sync.Mutex

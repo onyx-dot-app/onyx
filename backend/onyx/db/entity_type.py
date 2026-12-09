@@ -13,7 +13,6 @@ UNGROUNDED_SOURCE_NAME = "Ungrounded"
 
 
 def get_configured_entity_types(db_session: Session) -> dict[str, list[KGEntityType]]:
-    # get entity types from configured sources
     configured_connector_sources = {
         source.value.lower()
         for source in fetch_unique_document_sources(db_session=db_session)
@@ -25,7 +24,6 @@ def get_configured_entity_types(db_session: Session) -> dict[str, list[KGEntityT
     )
     entity_type_set = {et.id_name for et in entity_types}
 
-    # get implied entity types from those entity types
     for et in entity_types:
         for prop in et.parsed_attributes.metadata_attribute_conversion.values():
             if prop.implication_property is None:
@@ -69,8 +67,6 @@ def update_entity_types_and_related_connectors__commit(
         )
     db_session.flush()
 
-    # Update connector sources
-
     configured_entity_types = get_configured_entity_types(db_session=db_session)
 
     active_entity_type_sources = {
@@ -80,7 +76,6 @@ def update_entity_types_and_related_connectors__commit(
         if et.active
     }
 
-    # Update connectors that should be enabled
     db_session.execute(
         update(Connector)
         .where(
@@ -96,7 +91,6 @@ def update_entity_types_and_related_connectors__commit(
         .values(kg_processing_enabled=True)
     )
 
-    # Update connectors that should be disabled
     db_session.execute(
         update(Connector)
         .where(

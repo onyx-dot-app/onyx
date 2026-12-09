@@ -12,6 +12,7 @@ from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
+    DefaultBrowser,
     InterfaceFont,
     MotionPreference,
     PopupDismissal,
@@ -21,7 +22,7 @@ from onyx.db.enums import (
     ThemePreference,
     VectorQuantization,
 )
-from onyx.db.memory import MAX_MEMORIES_PER_USER
+from onyx.db.memory import MemoryLineSources
 from onyx.db.models import AllowedAnswerFilters, ChannelConfig, User
 from onyx.db.models import SlackBot as SlackAppModel
 from onyx.db.models import SlackChannelConfig as SlackChannelConfigModel
@@ -52,10 +53,7 @@ class BulkInviteResponse(BaseModel):
 
 
 class UserPermissionsResponse(BaseModel):
-    # The user's global effective permissions (implication-expanded).
     permissions: list[str]
-    # Whether the user manages any group, plus the ids of those groups — lets the
-    # frontend reveal manager nav. Not a security boundary (backend GATE 2 enforces).
     is_manager: bool
     managed_group_ids: list[int]
 
@@ -77,7 +75,6 @@ class SSOProviderOption(BaseModel):
 
 
 class AuthConfigResponse(BaseModel):
-    # Cloud (multi-tenant) signup provisions a tenant and offers Google login.
     multi_tenant: bool
     # specifies whether the current auth setup requires
     # users to have verified emails
@@ -89,7 +86,6 @@ class AuthConfigResponse(BaseModel):
     password_require_lowercase: bool = False
     password_require_digit: bool = False
     password_require_special_char: bool = False
-    # whether there are any users in the system
     has_users: bool = True
     oauth_enabled: bool = False
     # Kill switch (single-tenant). UI hint only, the backend guards enforce.
@@ -101,8 +97,6 @@ class AuthConfigResponse(BaseModel):
     # on instances with no provider rows, so the page falls back to the built-in
     # password (and Google when oauth_enabled) login.
     sso_providers: list[SSOProviderOption] = []
-    # The session cookie's name (AUTH_COOKIE_NAME). Native apps sign in with a
-    # bearer token and hand it to their embedded web UI under this name.
     auth_cookie_name: str = FASTAPI_USERS_AUTH_COOKIE_NAME
     # Workspace UI language for signed-out pages, which cannot read GET /settings
     # unless anonymous access is on. None on cloud, which has no tenant yet.
@@ -114,9 +108,6 @@ class UserSpecificAssistantPreference(BaseModel):
     # the agent. None on a write keeps the saved list.
     disabled_tool_ids: list[int] | None = None
     disabled_integration_ids: list[int] | None = None
-    # The integration ids as text, for the released mobile app. A write
-    # reads it when disabled_integration_ids is not sent and each value is
-    # an integration id.
     disabled_plugin_ids: list[str] | None = None
 
     @model_validator(mode="after")
@@ -151,7 +142,6 @@ class UserPreferences(BaseModel):
     pinned_assistants: list[int] = []
     shortcut_enabled: bool | None = None
 
-    # These will default to workspace settings on the frontend if not set
     auto_scroll: bool | None = None
     temperature_override_enabled: bool | None = None
     temperature_default: float | None = None
@@ -160,22 +150,20 @@ class UserPreferences(BaseModel):
     language: str | None = None
     chat_background: str | None = None
     default_app_mode: DefaultAppMode
+    default_browser: DefaultBrowser
     interface_font: InterfaceFont
     response_font: ResponseFont
     motion: MotionPreference
     popup_dismissal: PopupDismissal
     dynamic_conversations: bool
 
-    # Input preferences
     paste_as_tile: bool | None = None
     interrupt_on_send: bool
 
-    # Voice preferences
     voice_auto_send: bool | None = None
     voice_auto_playback: bool | None = None
     voice_playback_speed: float | None = None
 
-    # controls which tools are enabled for the user for a specific assistant
     assistant_specific_configs: UserSpecificAssistantPreferences | None = None
 
     @classmethod
@@ -203,6 +191,7 @@ class UserPreferences(BaseModel):
             language=preferences.language,
             chat_background=preferences.chat_background,
             default_app_mode=preferences.default_app_mode,
+            default_browser=preferences.default_browser,
             interface_font=preferences.interface_font,
             response_font=preferences.response_font,
             motion=preferences.motion,
@@ -217,20 +206,23 @@ class UserPreferences(BaseModel):
         )
 
 
-class MemoryItem(BaseModel):
-    id: int | None = None
+class MemoryFile(BaseModel):
+    path: str
     content: str
+    updated_at: datetime
+    # The lines whose source is known.
+    sources: list[MemoryLineSources] = Field(default_factory=list)
 
 
 class UserPersonalization(BaseModel):
-    # Full name.
     name: str = ""
     # The name Onyx calls the user; empty means it uses the full name.
     preferred_name: str = ""
     role: str = ""
     use_memories: bool = True
     enable_memory_tool: bool = True
-    memories: list[MemoryItem] = Field(default_factory=list)
+    search_past_chats: bool = True
+    memories: list[MemoryFile] = Field(default_factory=list)
     user_preferences: str = ""
 
 
@@ -276,8 +268,6 @@ class UserInfo(BaseModel):
     password_configured: bool | None = None
     tenant_info: TenantInfo | None = None
     effective_permissions: list[str] = Field(default_factory=list)
-    # True if the user manages any group — lets the client reveal manager nav.
-    # Not a security boundary (backend GATE 2 enforces scope).
     is_group_manager: bool = False
     # effective tokens plus the scoped bundle for a manager; drives admin-nav reveal
     admin_capabilities: list[str] = Field(default_factory=list)
@@ -295,7 +285,7 @@ class UserInfo(BaseModel):
         is_anonymous_user: bool | None = None,
         tenant_info: TenantInfo | None = None,
         assistant_specific_configs: UserSpecificAssistantPreferences | None = None,
-        memories: list[MemoryItem] | None = None,
+        memories: list[MemoryFile] | None = None,
         effective_permissions: list[str] | None = None,
     ) -> "UserInfo":
         return cls(
@@ -331,6 +321,7 @@ class UserInfo(BaseModel):
                 role=user.personal_role or "",
                 use_memories=preferences.use_memories,
                 enable_memory_tool=preferences.enable_memory_tool,
+                search_past_chats=preferences.search_past_chats,
                 memories=memories or [],
                 user_preferences=preferences.instructions or "",
             ),
@@ -401,6 +392,10 @@ class DefaultAppModeRequest(BaseModel):
     default_app_mode: DefaultAppMode
 
 
+class DefaultBrowserRequest(BaseModel):
+    default_browser: DefaultBrowser
+
+
 class ChatBackgroundRequest(BaseModel):
     chat_background: str | None
 
@@ -433,19 +428,10 @@ class PersonalizationUpdateRequest(BaseModel):
     role: str | None = Field(default=None, serialization_alias="personal_role")
     use_memories: bool | None = None
     enable_memory_tool: bool | None = None
-    memories: list[MemoryItem] | None = None
+    search_past_chats: bool | None = None
     user_preferences: str | None = Field(
         default=None, max_length=500, serialization_alias="instructions"
     )
-
-    @field_validator("memories", mode="before")
-    @classmethod
-    def validate_memory_count(
-        cls, value: list[MemoryItem] | None
-    ) -> list[MemoryItem] | None:
-        if value is not None and len(value) > MAX_MEMORIES_PER_USER:
-            raise ValueError(f"Maximum of {MAX_MEMORIES_PER_USER} memories allowed")
-        return value
 
 
 class UserProfileImageResponse(BaseModel):
@@ -468,7 +454,6 @@ class SlackBotTokens(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-# TODO No longer in use, remove later
 class SlackBotResponseType(str, Enum):
     QUOTES = "quotes"
     CITATIONS = "citations"
@@ -476,10 +461,6 @@ class SlackBotResponseType(str, Enum):
 
 class SlackChannelConfigCreationRequest(BaseModel):
     slack_bot_id: int
-    # currently, a persona is created for each Slack channel config
-    # in the future, `document_sets` will probably be replaced
-    # by an optional `PersonaSnapshot` object. Keeping it like this
-    # for now for simplicity / speed of development
     document_sets: list[int] | None = None
 
     # NOTE: only one of `document_sets` / `persona_id` should be set
@@ -494,10 +475,8 @@ class SlackChannelConfigCreationRequest(BaseModel):
     # If no team members, assume respond in the channel to everyone
     respond_member_group_list: list[str] = Field(default_factory=list)
     answer_filters: list[AllowedAnswerFilters] = Field(default_factory=list)
-    # list of user emails
     follow_up_tags: list[str] | None = None
     response_type: SlackBotResponseType
-    # XXX this is going away soon
     standard_answer_categories: list[int] = Field(default_factory=list)
     disabled: bool = False
 
@@ -525,7 +504,6 @@ class SlackChannelConfig(BaseModel):
     id: int
     persona: PersonaSnapshot | None
     channel_config: ChannelConfig
-    # XXX this is going away soon
     standard_answer_categories: list["StandardAnswerCategory"]
     enable_auto_filters: bool
     is_default: bool
@@ -545,7 +523,6 @@ class SlackChannelConfig(BaseModel):
                 else None
             ),
             channel_config=slack_channel_config_model.channel_config,
-            # XXX this is going away soon
             standard_answer_categories=[
                 StandardAnswerCategory.from_model(standard_answer_category_model)
                 for standard_answer_category_model in slack_channel_config_model.standard_answer_categories
@@ -691,7 +668,6 @@ class StandardAnswerCreationRequest(BaseModel):
     @model_validator(mode="after")
     def validate_keyword_if_regex(self) -> Any:
         if not self.match_regex:
-            # no validation for keywords
             return self
 
         try:
@@ -754,7 +730,6 @@ class CCPairIdsBackfillStatus(BaseModel):
     access_mode: CCPairAccessMode
     filter_enabled: bool
     enforce_requested: bool
-    # False in multi-tenant deployments, where operators own the mode.
     mode_editable: bool
 
 
@@ -767,8 +742,6 @@ class VectorQuantizationLevelSupport(BaseModel):
 
     vector_quantization: VectorQuantization
     supported: bool
-    # "major.minor" of the oldest OpenSearch that can index this level, or None
-    # when any version can.
     min_opensearch_version: str | None
 
 

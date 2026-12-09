@@ -85,7 +85,6 @@ def create_federated_connector(
     )
 
     try:
-        # Create the federated connector with validation
         federated_connector = db_create_federated_connector(
             db_session=db_session,
             source=federated_connector_data.source,
@@ -135,7 +134,6 @@ def get_entities(
         )
         entities_spec = connector_instance.configuration_schema()
 
-        # Convert EntityField objects to a dictionary format for the API response
         entities_dict = {}
         for key, field in entities_spec.items():
             entities_dict[key] = {
@@ -177,7 +175,6 @@ def get_credentials_schema(
         )
         credentials_spec = connector_instance.credentials_schema()
 
-        # Convert CredentialField objects to a dictionary format for the API response
         credentials_dict = {}
         for key, field in credentials_spec.items():
             credentials_dict[key] = {
@@ -210,7 +207,6 @@ def get_configuration_schema_by_source(
         connector_cls = get_federated_connector_cls(source)
         entities_spec = connector_cls.configuration_schema()
 
-        # Convert EntityField objects to a dictionary format for the API response
         configuration_dict = {}
         for key, field in entities_spec.items():
             configuration_dict[key] = {
@@ -238,7 +234,6 @@ def get_credentials_schema_by_source(
         connector_cls = get_federated_connector_cls(source)
         credentials_spec = connector_cls.credentials_schema()
 
-        # Convert CredentialField objects to a dictionary format for the API response
         credentials_dict = {}
         for key, field in credentials_spec.items():
             credentials_dict[key] = {
@@ -334,7 +329,6 @@ def get_authorize_url(
     db_session: Session = Depends(get_session),
 ) -> AuthorizeUrlResponse:
     """Get URL to send the user for OAuth"""
-    # Validate that the ID is not None or invalid
     if id is None or id <= 0:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid federated connector ID")
 
@@ -346,12 +340,10 @@ def get_authorize_url(
             OnyxErrorCode.BAD_REQUEST, "Federated connector has no credentials"
         )
 
-    # Update credentials to include the correct redirect URI with the connector ID
     updated_credentials = federated_connector.credentials.get_value(
         apply_mask=False
     ).copy()
     if "redirect_uri" in updated_credentials and updated_credentials["redirect_uri"]:
-        # Replace the {id} placeholder with the actual federated connector ID
         updated_credentials["redirect_uri"] = updated_credentials[
             "redirect_uri"
         ].replace("{id}", str(id))
@@ -361,7 +353,6 @@ def get_authorize_url(
     )
     base_authorize_url = connector_instance.authorize(get_oauth_callback_uri())
 
-    # Generate state parameter and store session info
     logger.info(
         "Generating OAuth state for federated_connector_id=%s, user_id=%s", id, user.id
     )
@@ -370,7 +361,6 @@ def get_authorize_url(
         user_id=str(user.id),
     )
 
-    # Add state to the OAuth URL
     authorize_url = add_state_to_oauth_url(base_authorize_url, state)
     logger.info("Generated OAuth authorize URL with state for connector %s", id)
     return AuthorizeUrlResponse(authorize_url=authorize_url)
@@ -383,10 +373,8 @@ def handle_oauth_callback_generic(
     db_session: Session = Depends(get_session),
 ) -> OAuthCallbackResult:
     """Handle callback for any federated connector using state parameter"""
-    # Get callback data from request (query parameters)
     callback_data = dict(request.query_params)
 
-    # Verify state parameter and get session info
     state = callback_data.get("state")
     if not state:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Missing state parameter")
@@ -405,10 +393,8 @@ def handle_oauth_callback_generic(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "User mismatch in OAuth callback"
         )
 
-    # Get federated connector ID from the state
     federated_connector_id = oauth_session.federated_connector_id
 
-    # Validate federated_connector_id is not None
     if federated_connector_id is None:
         logger.error("OAuth session has null federated_connector_id")
         raise OnyxError(
@@ -439,7 +425,6 @@ def handle_oauth_callback_generic(
         source=federated_connector.source,
     )
 
-    # Store OAuth token in database if we have an access token
     if oauth_result.access_token:
         logger.info(
             "Storing OAuth token for federated_connector_id=%s, user_id=%s",
@@ -487,14 +472,12 @@ def get_user_oauth_status(
 
     result = []
     for fc in federated_connectors:
-        # Check if user has OAuth token for this connector
         oauth_token = None
         for token in fc.oauth_tokens:
             if token.user_id == user.id:
                 oauth_token = token
                 break
 
-        # Generate authorize URL if needed
         authorize_url = None
         if not oauth_token and fc.credentials is not None:
             connector_instance = _get_federated_connector_instance(
@@ -502,7 +485,6 @@ def get_user_oauth_status(
             )
             base_authorize_url = connector_instance.authorize(get_oauth_callback_uri())
 
-            # Generate state parameter and add to URL
             state = generate_oauth_state(
                 federated_connector_id=fc.id,
                 user_id=str(user.id),
@@ -537,14 +519,12 @@ def get_federated_connector_detail(
             OnyxErrorCode.BAD_REQUEST, "Federated connector has no credentials"
         )
 
-    # Get OAuth token information for the current user
     oauth_token = None
     for token in federated_connector.oauth_tokens:
         if token.user_id == user.id:
             oauth_token = token
             break
 
-    # Get document set mappings
     document_sets = [
         {
             "id": mapping.document_set_id,
@@ -577,7 +557,6 @@ def update_federated_connector_endpoint(
 ) -> FederatedConnectorDetail:
     """Update a federated connector's configuration"""
     try:
-        # Update the federated connector
         updated_connector = update_federated_connector(
             db_session=db_session,
             federated_connector_id=id,
@@ -592,7 +571,6 @@ def update_federated_connector_endpoint(
         if not updated_connector:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Federated connector not found")
 
-        # Return updated connector details
         return get_federated_connector_detail(id, user, db_session)
 
     except ValueError as e:
@@ -625,7 +603,6 @@ def disconnect_oauth_token(
     db_session: Session = Depends(get_session),
 ) -> bool:
     """Disconnect OAuth token for the current user from a federated connector"""
-    # Check if the federated connector exists
     federated_connector = fetch_federated_connector_by_id(id, db_session)
     if not federated_connector:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Federated connector not found")

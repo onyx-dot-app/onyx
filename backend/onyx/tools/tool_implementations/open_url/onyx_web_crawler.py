@@ -204,7 +204,6 @@ class OnyxWebCrawler(WebContentProvider):
         self._max_pdf_size_bytes = max_pdf_size_bytes
         self._max_html_size_bytes = max_html_size_bytes
         self._playwright_fallback_enabled = playwright_fallback_enabled
-        # Per-read timeouts alone let a slow-drip server hold the worker.
         self._body_deadline_seconds = (
             body_deadline_seconds
             if body_deadline_seconds is not None

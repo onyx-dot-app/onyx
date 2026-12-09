@@ -494,7 +494,6 @@ func settingsMissingOnServer(plan settingsResourceModel, server *client.Settings
 	return missing
 }
 
-// settingsErrorDetail augments tier-gating errors with an actionable hint.
 func settingsErrorDetail(err error) string {
 	var apiErr *client.APIError
 	if errors.As(err, &apiErr) && apiErr.ErrorCode == "FEATURE_NOT_AVAILABLE" {

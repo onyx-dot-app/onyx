@@ -31,7 +31,6 @@ export function chatFindInlineKey(nodeId: number, messageId: string): string {
   return `inline:${nodeId}:${messageId}`;
 }
 
-// A typed straight apostrophe finds a curly one: iOS keyboards type "’".
 const foldCharacters = (text: string) =>
   text.replace(/ς/g, "σ").replace(/[‘’]/g, "'");
 
@@ -79,7 +78,6 @@ export function stepChatFindIndex(
   return (((clamped + delta) % total) + total) % total;
 }
 
-// Same syntax as `AnswerMarkdown`.
 const answerParser = unified().use(remarkParse).use(ANSWER_REMARK_PLUGINS);
 
 // Rendered as their own block, so a match never spans them.
@@ -96,8 +94,6 @@ const BLOCK_TYPES = new Set([
   "tableRow",
   "thematicBreak",
 ]);
-// Not searched: math and citation chips render other text, footnotes are
-// left out on the page too, and the rest render none.
 const SKIPPED_TYPES = new Set([
   "definition",
   "footnoteDefinition",
@@ -193,7 +189,6 @@ export function answerFindSegments(
     }
     const block = BLOCK_TYPES.has(node.type);
     if (block) flush();
-    // Raw HTML shows as its source text.
     if (
       node.type === "text" ||
       node.type === "inlineCode" ||
@@ -259,7 +254,6 @@ function agentMessageParts(message: Message): MessagePart[] {
   const parts: MessagePart[] = [];
   const userTurns = new Set<number>();
   for (const packet of message.packets) {
-    // A nested call's text belongs to its tool step, which find skips.
     if (isNestedPacket(packet)) continue;
     const { obj, placement } = packet;
     if (obj.type === PacketType.USER_MESSAGE) {
@@ -383,7 +377,6 @@ export function chatFindTexts(
         messageIndex,
         segments: userSegments(message.message, message.mentions),
       });
-      // Every answer of a multi-model turn shows in its question's row.
       const answers = messageTree
         ? getMultiModelChildren(message, messageTree)
         : null;

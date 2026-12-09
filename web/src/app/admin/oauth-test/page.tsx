@@ -23,12 +23,8 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 const route = ADMIN_ROUTES.OAUTH_TEST;
 
-// Runs the normal OIDC login flow and lands back on this page — the backend
-// re-captures the claims on every login.
 const RERUN_URL =
   "/api/auth/oidc/authorize?next=/admin/oauth-test&redirect=true";
-
-// --- Types ---
 
 interface OAuthClaimsSnapshot {
   found: boolean;
@@ -43,8 +39,6 @@ interface OAuthClaimsSnapshot {
   enrichment_enabled: boolean;
   token_meta: Record<string, JsonValue> | null;
 }
-
-// --- Components ---
 
 function formatClaimValue(value: JsonValue): string {
   if (typeof value === "string") return value;

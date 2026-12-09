@@ -124,7 +124,6 @@ class UnsupportedPlugin(BaseModel):
     entry_key: str
     reason: str
     reason_code: MarketplaceReasonCode | None = None
-    # The parts Onyx does not run yet, for SKILLS_AND_MCP_ONLY.
     unused_parts: list[PluginUnusedPart] = []
 
 
@@ -205,7 +204,6 @@ class CurrentSyncedPlugin(BaseModel):
     plugin_id: UUID
     name: str
     file_manifest: list[PluginFileEntry] | None
-    # The skill folders of the current version.
     skill_paths: list[str]
 
 

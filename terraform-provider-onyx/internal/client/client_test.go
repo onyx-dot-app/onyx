@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// capturedRequest records what the test server received.
 type capturedRequest struct {
 	Method string
 	Path   string // includes query string
@@ -18,8 +17,6 @@ type capturedRequest struct {
 	Body   []byte
 }
 
-// newTestServer returns a client pointed at an httptest server that replies
-// with status and responseBody, capturing the last request.
 func newTestServer(t *testing.T, status int, responseBody string) (*Client, *capturedRequest) {
 	t.Helper()
 	captured := &capturedRequest{}
@@ -121,7 +118,6 @@ func TestAPIErrorHTMLResponse(t *testing.T) {
 }
 
 func TestAPIErrorNonStringDetail(t *testing.T) {
-	// FastAPI validation errors return detail as a structured list.
 	c, _ := newTestServer(t, http.StatusUnprocessableEntity, `{"detail": [{"loc": ["body", "role"], "msg": "invalid"}]}`)
 	err := c.DeleteAPIKey(context.Background(), 42)
 	apiErr, ok := err.(*APIError)

@@ -33,10 +33,6 @@ import type {
   CommandMenuContextValue,
 } from "./types";
 
-// =============================================================================
-// Context
-// =============================================================================
-
 const CommandMenuContext = createContext<CommandMenuContextValue | null>(null);
 
 function useCommandMenuContext() {
@@ -48,10 +44,6 @@ function useCommandMenuContext() {
   }
   return context;
 }
-
-// =============================================================================
-// CommandMenu Root
-// =============================================================================
 
 /**
  * Gets ordered items by querying DOM for data-command-item elements.
@@ -92,7 +84,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
   const [isKeyboardNav, setIsKeyboardNav] = React.useState(false);
   const [itemsRevision, setItemsRevision] = React.useState(0);
 
-  // Centralized callback registry - items register their onSelect callback, type, and defaultHighlight
   const itemCallbacks = useRef<
     Map<
       string,
@@ -109,10 +100,8 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     ReadonlyMap<string, "filter" | "item" | "action">
   >(new Map());
 
-  // Track previous itemsRevision to detect when items actually change
   const prevItemsRevisionRef = useRef(itemsRevision);
 
-  // Reset state when menu closes
   useEffect(() => {
     if (!open) {
       setHighlightedValue(null);
@@ -134,10 +123,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
         const itemsChanged = prevItemsRevisionRef.current !== itemsRevision;
         prevItemsRevisionRef.current = itemsRevision;
 
-        // Re-evaluate if:
-        // 1. No highlight set
-        // 2. Current highlight is not in DOM
-        // 3. Items changed AND current highlight has defaultHighlight=false
         const shouldReselect =
           !highlightedValue ||
           !items.includes(highlightedValue) ||
@@ -158,7 +143,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     }
   }, [open, highlightedValue, itemsRevision]);
 
-  // Registration functions (items call on mount)
   const registerItem = useCallback(
     (
       value: string,
@@ -199,7 +183,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     setItemsRevision((r) => r + 1);
   }, []);
 
-  // Shared mouse handlers (items call on events)
   function onItemMouseEnter(value: string) {
     if (!isKeyboardNav) {
       setHighlightedValue(value);
@@ -229,12 +212,10 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     }
   }
 
-  // Compute the type of the currently highlighted item
   const highlightedItemType = highlightedValue
     ? (itemTypes.get(highlightedValue) ?? null)
     : null;
 
-  // Keyboard handler - centralized for all keys including Enter
   function handleKeyDown(e: React.KeyboardEvent) {
     switch (e.key) {
       case "ArrowDown": {
@@ -348,10 +329,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
   );
 }
 
-// =============================================================================
-// CommandMenu Content
-// =============================================================================
-
 /**
  * CommandMenu Content Component
  *
@@ -368,7 +345,6 @@ const CommandMenuContent = React.forwardRef<
 
   return (
     <DialogPrimitive.Portal>
-      {/* Overlay - fixed to full viewport, hidden from assistive technology */}
       <DialogPrimitive.Overlay
         aria-hidden="true"
         className={cn(
@@ -377,8 +353,6 @@ const CommandMenuContent = React.forwardRef<
           "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"
         )}
       />
-      {/* Content - positioned and animated like every Opal modal: top-aligned,
-          centred on the main container when available, else the viewport */}
       <DialogPrimitive.Content
         ref={ref}
         onKeyDown={handleKeyDown}
@@ -404,10 +378,6 @@ const CommandMenuContent = React.forwardRef<
   );
 });
 CommandMenuContent.displayName = "CommandMenuContent";
-
-// =============================================================================
-// CommandMenu Header
-// =============================================================================
 
 /**
  * CommandMenu Header Component
@@ -441,10 +411,8 @@ function CommandMenuHeader({
 
   return (
     <div className="shrink-0">
-      {/* Top row: Search icon, filters, close button */}
       <div className="px-3 pt-3 flex flex-row justify-between items-center">
         <Section flexDirection="row" justifyContent="start" gap={2} width="fit">
-          {/* Standalone search icon */}
           <SvgSearch className="w-6 h-6 stroke-text-04" />
           {filters.map((filter) => (
             <Tag
@@ -470,7 +438,6 @@ function CommandMenuHeader({
           </DialogPrimitive.Close>
         )}
       </div>
-      {/* Search input - arrow/enter keys bubble up to Content for centralized handling */}
       <div className="px-2 pb-2 pt-0.5">
         <InputTypeIn
           variant="internal"
@@ -484,10 +451,6 @@ function CommandMenuHeader({
     </div>
   );
 }
-
-// =============================================================================
-// CommandMenu List
-// =============================================================================
 
 /**
  * CommandMenu List Component
@@ -531,10 +494,6 @@ function CommandMenuList({ children, emptyMessage }: CommandMenuListProps) {
   );
 }
 
-// =============================================================================
-// CommandMenu Filter
-// =============================================================================
-
 /**
  * CommandMenu Filter Component
  *
@@ -557,7 +516,6 @@ function CommandMenuFilter({
     onItemClick,
   } = useCommandMenuContext();
 
-  // Register callback on mount - NO keyboard listener needed
   useEffect(() => {
     if (!isApplied && onSelect) {
       registerItem(value, () => onSelect(), "filter");
@@ -565,14 +523,12 @@ function CommandMenuFilter({
     }
   }, [value, isApplied, onSelect, registerItem, unregisterItem]);
 
-  // When filter is applied, show as group label (non-interactive)
   if (isApplied) {
     return <Divider title={children} />;
   }
 
   const isHighlighted = value === highlightedValue;
 
-  // Selectable filter - a foldable Divider header, delegates all events to context
   return (
     <div
       data-command-item={value}
@@ -592,10 +548,6 @@ function CommandMenuFilter({
     </div>
   );
 }
-
-// =============================================================================
-// CommandMenu Item
-// =============================================================================
 
 /**
  * CommandMenu Item Component
@@ -619,7 +571,6 @@ function CommandMenuItem({
     onItemClick,
   } = useCommandMenuContext();
 
-  // Register callback on mount - NO keyboard listener needed
   useEffect(() => {
     registerItem(value, () => onSelect?.(value));
     return () => unregisterItem(value);
@@ -627,7 +578,6 @@ function CommandMenuItem({
 
   const isHighlighted = value === highlightedValue;
 
-  // Resolve rightContent - supports both static ReactNode and render function
   const resolvedRightContent =
     typeof rightContent === "function"
       ? rightContent({ isHighlighted })
@@ -650,10 +600,6 @@ function CommandMenuItem({
     </div>
   );
 }
-
-// =============================================================================
-// CommandMenu Action
-// =============================================================================
 
 /**
  * CommandMenu Action Component
@@ -678,7 +624,6 @@ function CommandMenuAction({
     onItemClick,
   } = useCommandMenuContext();
 
-  // Register callback on mount - NO keyboard listener needed
   useEffect(() => {
     registerItem(value, () => onSelect?.(value), "action", defaultHighlight);
     return () => unregisterItem(value);
@@ -710,10 +655,6 @@ function CommandMenuAction({
   );
 }
 
-// =============================================================================
-// CommandMenu Footer
-// =============================================================================
-
 /**
  * CommandMenu Footer Component
  *
@@ -728,10 +669,6 @@ function CommandMenuFooter({ leftActions }: CommandMenuFooterProps) {
     </div>
   );
 }
-
-// =============================================================================
-// CommandMenu Footer Action
-// =============================================================================
 
 /**
  * CommandMenu Footer Action Component

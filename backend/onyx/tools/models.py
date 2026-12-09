@@ -12,6 +12,7 @@ from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
 from onyx.file_store.models import (
+    SessionFile,
     install_lazy_content_loader,
     maybe_materialize_lazy_content,
 )
@@ -85,19 +86,104 @@ class FileReadResult(BaseModel):
     preview_end: str = ""
 
 
-class MemoryOperation(str, Enum):
-    ADD = "add"
-    UPDATE = "update"
+# The commands of every memory tool shape (memory/shapes.py).
+MemoryCommand = Literal[
+    "view", "create", "str_replace", "append", "insert", "delete", "rename"
+]
+# A memory step in the timeline: a memory command, or a past-chat search.
+MemoryStepCommand = MemoryCommand | Literal["search_chats"]
 
 
-class MemoryArguments(BaseModel):
-    memory: str = Field(
+class MemoryRequest(BaseModel):
+    """One memory command, whatever shape the model sent it in. The memory
+    tool and the daily dream run these."""
+
+    command: MemoryCommand
+    path: str | None = None
+    # The text of create, append and insert.
+    content: str | None = None
+    old_str: str | None = None
+    new_str: str | None = None
+    # insert: the line the text goes after; 0 puts it at the top.
+    insert_line: int | None = None
+    # view: the first and last line to show, from 1; a last line of -1 shows
+    # to the end.
+    view_range: tuple[int, int] | None = None
+    # rename: the file's new path; `path` is its old one.
+    new_path: str | None = None
+    # view: number the lines, for a shape that inserts by line number.
+    line_numbers: bool = False
+
+
+class MemoryArguments(ToolArguments[MemoryRequest]):
+    """The OpenAI shape, which the daily dream's plan also uses."""
+
+    command: Literal["view", "create", "str_replace", "append", "delete"] = Field(
         description=(
-            "The text of the memory to add or update. "
-            "Should be a concise, standalone statement that "
-            "captures the key information. For example: "
-            "'User prefers dark mode' or 'User's favorite frontend framework is React'."
+            "view: read a file, or list all files when path is null. "
+            "create: make a new file with `content`. "
+            "str_replace: replace `old_str`, which must appear exactly once, with "
+            "`new_str`; an empty `new_str` deletes the text. "
+            "append: add `content` as new lines at the end of a file, creating it "
+            "if needed. delete: remove a file."
         )
+    )
+    path: str | None = Field(
+        default=None,
+        description=(
+            "File path relative to the memory folder, such as MEMORY.md or "
+            "projects/onyx.md. Null only for view, to list files."
+        ),
+    )
+    content: str | None = Field(default=None, description="Text for create and append.")
+    old_str: str | None = Field(
+        default=None, description="Exact text to replace, for str_replace."
+    )
+    new_str: str | None = Field(
+        default=None, description="Replacement text, for str_replace."
+    )
+
+    def request(self) -> MemoryRequest:
+        return MemoryRequest(
+            command=self.command,
+            path=self.path,
+            content=self.content,
+            old_str=self.old_str,
+            new_str=self.new_str,
+        )
+
+
+class SearchChatsQueryArguments(BaseModel):
+    """OpenAI models: one self-contained query, as ChatGPT's own past-chat
+    search takes."""
+
+    query: str = Field(
+        description=(
+            "What to find, in a short self-contained phrase with the words the "
+            'user would have used, e.g. "restaurant booked for sister\'s birthday".'
+        ),
+    )
+
+
+# Past-chat matches a search returns unless the model asks for another count.
+SEARCH_CHATS_DEFAULT_RESULTS = 12
+
+
+class SearchChatsArguments(BaseModel):
+    """Claude models: keywords and a result count, as claude.ai's
+    conversation_search takes."""
+
+    query: str = Field(
+        description=(
+            "Keywords: the words the user would have used. Any word can match; "
+            "put a phrase in quotes."
+        ),
+    )
+    max_results: int = Field(
+        default=SEARCH_CHATS_DEFAULT_RESULTS,
+        ge=1,
+        le=20,
+        description="How many matches to return.",
     )
 
 
@@ -105,12 +191,23 @@ class KnowledgeGraphArguments(BaseModel):
     query: str = Field(description="What to search for")
 
 
-class MemoryUpdated(BaseModel):
+class MemoryResult(BaseModel):
+    # Saved results of the earlier single-entry tool used "memory_result"; they
+    # load as unavailable results.
+    type: Literal["memory_file_result"] = "memory_file_result"
+    command: MemoryStepCommand
+    path: str | None
+    query: str | None = None
+    # The file's hash as the call left or showed it, so a later turn knows
+    # what its model read (MemoryTool fills its read record from these).
+    hash: str | None = None
+
+
+class LegacyMemoryResult(BaseModel):
+    """A saved result of the earlier single-entry memory tool, alone or inside
+    a code mode program, so saved chats still load and replay the step."""
+
     type: Literal["memory_result"] = "memory_result"
-    memory_text: str
-    operation: MemoryOperation
-    memory_id: int | None = None
-    index: int | None = None
 
 
 class ToolConfiguration(BaseModel):
@@ -125,6 +222,26 @@ class ToolConfiguration(BaseModel):
     display_name: str | None
     in_code_tool_id: str | None
     enabled: bool
+
+
+class ResolvedArgumentOverrides(BaseModel):
+    """The arguments that an agent sets for one tool in one turn
+    (onyx/tools/argument_overrides.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Argument name to its rendered value.
+    values: dict[str, str] = {}
+    # Argument name to a header that the turn has no value for. A call of the
+    # tool fails, so the model never chooses the argument.
+    missing_headers: dict[str, str] = {}
+    # Argument name to the sources that both set it (the agent, plugin preset
+    # hooks). A call of the tool fails rather than pick one.
+    conflicts: dict[str, list[str]] = {}
+
+    @property
+    def argument_names(self) -> set[str]:
+        return set(self.values) | set(self.missing_headers) | set(self.conflicts)
 
 
 class IntegrationLinkConfiguration(BaseModel):
@@ -147,8 +264,12 @@ class IntegrationChatRequest(BaseModel):
     approval_mode: ApprovalMode
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
+    # Request header values for argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
@@ -285,10 +406,7 @@ class ToolCallException(Exception):
     """Exception raised for errors during tool calls."""
 
     def __init__(self, message: str, llm_facing_message: str):
-        # This is the full error message which is used for tracing
         super().__init__(message)
-        # LLM made tool calls are acceptable and not flow terminating, this is the message
-        # which will populate the tool response.
         self.llm_facing_message = llm_facing_message
 
 
@@ -332,7 +450,6 @@ class CustomToolCallSummary(BaseModel):
     # The server's structured content, which code mode programs receive in
     # place of `tool_result`. Live only: not saved or streamed.
     structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
-    # Set, with no `tool_result`, when the output went to the sandbox VM.
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property
@@ -376,9 +493,6 @@ class ToolApprovalScope(BaseModel):
     # None for a built-in Onyx action, which no action policy covers; its
     # action key starts with BUILTIN_ACTION_PREFIX.
     integration_id: int | None
-    # The action key: the MCP tool name, the OpenAPI operationId, or
-    # `onyx:<operation>` for a built-in action. With the integration, it keys
-    # the action policy and session grants.
     action_id: str
 
     @model_validator(mode="after")
@@ -395,10 +509,33 @@ class ToolApprovalScope(BaseModel):
 class ToolApprovalDetails(BaseModel):
     """What the approval card of one call shows."""
 
-    # The card's headline.
     display_name: str
-    # None shows the call's arguments.
     payload: dict[str, JsonValue] | None = None
+    # Per-call action key that replaces the scope's, e.g. one site.
+    action_id: str | None = None
+    # A PreToolUse plugin hook asked to confirm the call: the user decides
+    # it, also when a session grant covers the action.
+    ask_reason: str | None = None
+
+
+class PromptHookOutcome(BaseModel):
+    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    block_reason: str | None = None
+    # Text the model gets for this turn.
+    context: list[str] = []
+
+
+class PreToolUseOutcome(BaseModel):
+    """What the PreToolUse plugin hooks of one call decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deny_reason: str | None = None
+    ask_reason: str | None = None
+    updated_input: dict[str, JsonValue] | None = None
 
 
 class ChatFile(BaseModel):
@@ -434,6 +571,22 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
+class MemorySeen(BaseModel):
+    """The hashes of each memory file's texts that a model has seen, by path;
+    None means it saw that the file does not exist. A model, not a dict, so
+    a ToolContext holds the agent's instance and not a copy."""
+
+    by_path: dict[str, set[str | None]] = Field(default_factory=dict)
+    # Hashes a refusal showed the model. They count as seen from its next
+    # step: calls it issued in the same step were written before it saw them.
+    pending: dict[str, set[str | None]] = Field(default_factory=dict)
+    # The model step `pending` belongs to: the length of the model's view.
+    pending_step: int = 0
+    # Whether the hashes of earlier memory results in the model's view were
+    # read in, once per agent: a new turn's agent starts with only MEMORY.md.
+    history_read: bool = False
+
+
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -452,22 +605,19 @@ class ToolContext(BaseModel):
     # When False, don't pass memory context to search tools for query expansion
     # (but still pass it to the memory tool for persistence)
     inject_memories_in_prompt: bool = True
+    # What this agent's model has seen of memory. The agent owns it; the
+    # memory tool updates it in place.
+    memory_seen: "MemorySeen" = Field(
+        default_factory=lambda: MemorySeen(), exclude=True
+    )
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
-    # In a sandbox chat: copies the files of a search's shown results into
-    # the VM, and the result names them by their paths.
     sandbox_search_files: SearchFileOffer | None = None
-    # The name that the model calls a tool by, by its tool name: in code mode,
-    # its program function's (ChatFeature.called_name). Results that tell the
-    # model to call another tool name it so.
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    # Asks the user to connect an integration and makes the call wait
-    # (chat/tool_questions.py:open_connect_request), given the call's ID and
-    # the integration's ID and name. None where no user can answer.
     ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
@@ -476,15 +626,11 @@ class ToolContext(BaseModel):
 class ToolCallInfo(BaseModel):
     message_id: str
     parent_message_id: str | None = None
-    # The parent_tool_call_id is the actual generated tool call id
-    # It is NOT the DB ID which often does not exist yet when the ToolCallInfo is created
-    # None if attached to the Chat Message directly
     parent_tool_call_id: str | None
     turn_index: int
     tab_index: int
     tool_name: str
     tool_call_id: str
-    # None for a tool that has no tool row, such as code mode.
     tool_id: int | None
     reasoning_tokens: str | None
     tool_call_arguments: dict[str, Any]
@@ -492,9 +638,7 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    # File-store ids of blobs custom tools saved during the call.
     generated_file_ids: list[str] | None = None
-    # Files that the call published from the sandbox.
     published_files: list[PublishedFile] | None = None
 
     @property
@@ -571,7 +715,6 @@ class LlmPythonExecutionResult(BaseModel):
     timed_out: bool
     generated_files: list[PythonExecutionFile]
     error: str | None = None
-    # Set when some session files are absent
     staging_notice: str | None = None
 
 
@@ -607,7 +750,6 @@ class CodeModeExposure(str, Enum):
     # Its own tool beside the code mode run tool, never a function inside programs. Tools
     # that wait for child runs must use this: a program cannot wait for them.
     DIRECT = "direct"
-    # A function whose stub the run tool description lists.
     IMMEDIATE = "immediate"
     # A function that programs can call but the description does not list; the
     # model finds it with the program search function.
@@ -621,7 +763,6 @@ class CodeModeFunctionName(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    # A group of tools, such as the MCP server of an MCP tool.
     namespace: str | None = None
     # What the namespace's tools are for, from the group's owner, such as an
     # MCP integration's description. The run tool description lists
@@ -638,7 +779,6 @@ class CodeModeResultKind(str, Enum):
 
     # The content is a JSON object; anything else is raised as an error.
     JSON_OBJECT = "json_object"
-    # The content is passed to the program as a string.
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
@@ -661,12 +801,8 @@ class CodeModeResultSpec(BaseModel):
     # of the result details; otherwise the content is its JSON. The stub module
     # declares it, and the models of its fields, as TypedDicts of the same names.
     model: type[BaseModel] | None = None
-    # JSON Schema of the value, from the tool's server. The stub types the value
-    # from it, and declares a top-level object as a TypedDict.
     output_schema: dict[str, JsonValue] | None = None
-    # Docstring note on the returned value.
     returns: str | None = None
-    # Docstring note on how a program should call the tool, such as batching.
     usage: str | None = None
     # The tool numbers its results for citation and needs a citation block.
     cites: bool = False

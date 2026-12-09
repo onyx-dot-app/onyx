@@ -9,10 +9,6 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface ModalProviderProps {
   children?: React.ReactNode;
 }
@@ -39,10 +35,6 @@ interface ModalOwner extends ModalInterface {
   registerCard: () => () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Store
-// ---------------------------------------------------------------------------
-
 interface ModalState {
   isOpen: boolean;
   isPresent: boolean;
@@ -57,8 +49,6 @@ const CLOSED: ModalState = { isOpen: false, isPresent: false, epoch: 0 };
 // exit animation.
 function createModalStore() {
   let state = CLOSED;
-  // Cards mounted under this owner. With none, nothing animates out, so
-  // closing unmounts at once (e.g. a modal whose data failed to load).
   let cards = 0;
   const listeners = new Set<() => void>();
   const set = (next: ModalState) => {
@@ -110,10 +100,6 @@ type ModalStore = ReturnType<typeof createModalStore>;
 function useModalState(store: ModalStore): ModalState {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
-
-// ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
 
 const ModalContext = createContext<ModalOwner | null>(null);
 

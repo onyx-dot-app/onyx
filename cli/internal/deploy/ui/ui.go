@@ -68,7 +68,6 @@ func DetectBackground(ios *iostreams.IOStreams) {
 	detectOnce.Do(func() { useBackground(darkBackground(ios)) })
 }
 
-// useBackground repaints the styles whose colors depend on the background.
 func useBackground(dark bool) {
 	ac, dc := accentLight, dimLight
 	if dark {
@@ -168,10 +167,8 @@ const (
 	railWidth    = 22
 	minTwoColumn = 64
 	minPaneInner = 20
-	// paneChrome is what the pane's box costs horizontally: a border column
-	// and a padding column on each side. The summary card pads wider.
-	paneChrome = 4
-	cardChrome = 6
+	paneChrome   = 4
+	cardChrome   = 6
 	// An option line is "  Label  hint": a two-column cursor, then at least
 	// this much space before the hint.
 	cursorWidth = 2
@@ -261,8 +258,6 @@ func (m wizModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sel, m.cursor = &msg, msg.def
 		return m, nil
 	case askInputMsg:
-		// Prefill the default as real, editable text — backspacing to tweak
-		// e.g. just the patch version beats retyping the whole tag.
 		m.inp, m.typed = &msg, msg.def
 		return m, nil
 	case stageMsg:
@@ -371,8 +366,6 @@ func (m wizModel) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// renderNote styles one note line (shared by the live view and the
-// post-exit tail).
 func renderNote(n noteMsg, live bool) string {
 	switch n.level {
 	case "ok":
@@ -399,8 +392,6 @@ func (m wizModel) View() tea.View {
 	}
 	twoColumn := width >= minTwoColumn
 
-	// Pane content width: the box costs paneChrome, and the rail (when shown)
-	// takes the left of the screen.
 	inner := width - paneChrome
 	if twoColumn {
 		inner -= railWidth
@@ -494,9 +485,6 @@ func (m wizModel) compactRail(width int) []string {
 	return lines
 }
 
-// paneLines renders the active pane — a question, the live task, or nothing —
-// within inner columns and at most maxLines rows, dropping the optional parts
-// (hints, checklist rows) rather than running off a short screen.
 func (m wizModel) paneLines(inner, maxLines int) []string {
 	switch {
 	case m.sel != nil:
@@ -592,7 +580,6 @@ func clip(lines []string, maxLines int) []string {
 	return append(lines[:maxLines-1:maxLines-1], dim.Render("  …"))
 }
 
-// taskPane renders the running task and its checklist, within maxLines rows.
 func (m wizModel) taskPane(inner, maxLines int) []string {
 	spin := spinners[m.frame%len(spinners)]
 	head := fmt.Sprintf("%s %s %s", accent.Render(spin), m.taskLabel,
@@ -608,7 +595,6 @@ func (m wizModel) taskPane(inner, maxLines int) []string {
 	}
 
 	rows := m.services
-	// One row is held back for the "… n more" line whenever some are cut.
 	if room := maxLines - len(pane); len(rows) > room {
 		rows = rows[:max(room-1, 0)]
 	}
@@ -734,9 +720,6 @@ func (w *Wizard) printTail(m wizModel) {
 		width = defaultWidth
 	}
 	if m.card != nil {
-		// Sized to the terminal for the same reason the pane is: a card that
-		// takes its width from its longest line ends up narrower than the run
-		// it is summarizing, which reads as the layout coming apart at the end.
 		inner := max(width-cardChrome, minPaneInner)
 		var lines []string
 		for _, l := range m.card {

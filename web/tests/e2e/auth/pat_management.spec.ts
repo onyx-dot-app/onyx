@@ -9,7 +9,6 @@ import { SettingsThirdPartyAccessPage } from "@tests/e2e/pages/SettingsThirdPart
 const ME_URL = "http://localhost:3000/api/me";
 
 test("PAT Complete Workflow", async ({ page }, testInfo) => {
-  // Skip in admin project - we test with fresh user auth
   test.skip(
     testInfo.project.name === "admin",
     "Test requires clean user auth state"
@@ -44,7 +43,6 @@ test("PAT Complete Workflow", async ({ page }, testInfo) => {
   await pat.close();
   await pat.expectListed(tokenName);
 
-  // The token authenticates as its owner (fresh context, no session cookies).
   const testContext = await page.context().browser()!.newContext();
   const apiResponse = await testContext.request.get(ME_URL, {
     headers: { Authorization: `Bearer ${tokenValue}` },
@@ -65,7 +63,6 @@ test("PAT Complete Workflow", async ({ page }, testInfo) => {
 });
 
 test("PAT Multiple Tokens Management", async ({ page }, testInfo) => {
-  // Skip in admin project - we test with fresh user auth
   test.skip(
     testInfo.project.name === "admin",
     "Test requires clean user auth state"
@@ -133,8 +130,6 @@ test("PAT Scoped Token (limited access)", async ({ page }, testInfo) => {
 
   await pat.expectRowText(/Created today.*Read search/);
 
-  // The scoped token reaches the scope-exempt /me but is denied on a
-  // BASIC_ACCESS route, proving the UI actually scoped it (not full access).
   const ctx = await page.context().browser()!.newContext();
   const meResponse = await ctx.request.get(ME_URL, {
     headers: { Authorization: `Bearer ${tokenValue}` },

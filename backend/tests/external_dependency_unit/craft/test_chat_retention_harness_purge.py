@@ -118,7 +118,6 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
             return_value=Settings(maximum_chat_retention_days=_RETENTION_DAYS),
         ):
             sweep(**send_task.call_args.kwargs["kwargs"])
-        # Retention turned off while the sweep waited in the queue.
         with patch(
             "onyx.background.celery.tasks.sandbox.tasks.load_settings",
             return_value=Settings(maximum_chat_retention_days=None),
@@ -213,7 +212,6 @@ def test_a_session_used_again_during_the_sweep_keeps_its_save(
     try:
         sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.SLEEPING).id
         db_session.commit()
-        # Two saves whose chats are gone when the sweep scans.
         sessions = [uuid4(), uuid4()]
         for session_id in sessions:
             add_id(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))

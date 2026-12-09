@@ -35,8 +35,6 @@ function DropdownLoader() {
       >
         <div className="opal-shimmer-block h-3 w-full rounded-04" />
       </Section>
-      {/* The select's chevron as a plain icon, in its button's footprint:
-          nothing here can be pressed yet. */}
       <Section width={1.5} height={1.5} gap={0}>
         <SvgChevronDownSmall className="size-4 text-text-03" />
       </Section>

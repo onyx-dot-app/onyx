@@ -1,11 +1,8 @@
-// Shared test utilities for tool/action management and greetings
-
 import { Locator, Page } from "@playwright/test";
 
 export const TOOL_IDS = {
   actionToggle: '[data-testid="action-management-toggle"]',
   options: '[data-testid="tool-options"]',
-  // Generic toggle selector used inside tool options
   toggleInput: 'input[type="checkbox"], input[type="radio"], [role="switch"]',
 } as const;
 
@@ -36,7 +33,6 @@ export function toolOption(page: Page, name: string): Locator {
 
 export { GREETING_MESSAGES } from "../../../src/lib/chat/greetingMessages";
 
-// Wait for the unified assistant greeting and return its text
 export async function waitForUnifiedGreeting(page: Page): Promise<string> {
   const el = await page.waitForSelector('[data-testid="onyx-logo"]', {
     timeout: 5000,
@@ -57,7 +53,6 @@ export async function openActionManagement(page: Page): Promise<void> {
   await page.locator(TOOL_IDS.options).waitFor();
 }
 
-// Check presence of the Action Management toggle
 export async function isActionTogglePresent(page: Page): Promise<boolean> {
   const el = await page.$(TOOL_IDS.actionToggle);
   return !!el;
@@ -84,7 +79,6 @@ export async function openSourceManagement(page: Page): Promise<void> {
   await toolOption(page, TOOL_NAMES.internalSearch)
     .locator('button[aria-label="Select Search Sources"]')
     .click();
-  // Wait for the source list Back button (indicates secondary view is open)
   await page.locator('button[aria-label="Back"]').waitFor({ timeout: 5000 });
 }
 

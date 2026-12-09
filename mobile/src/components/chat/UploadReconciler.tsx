@@ -20,9 +20,7 @@ async function pollOnce(): Promise<void> {
   try {
     const statuses = await getUserFileStatuses(ids);
     useUserFileStore.getState().reconcile(statuses);
-  } catch {
-    // transient — retry next tick / next foreground
-  }
+  } catch {}
 }
 
 // Mounted once outside the morphing ChatSurface. The single status poller for the whole app: while

@@ -192,8 +192,7 @@ from onyx.tools.models import (
     FileReadResult,
     GeneratedImage,
     LlmPythonExecutionResult,
-    MemoryOperation,
-    MemoryUpdated,
+    MemoryResult,
     PythonExecutionFile,
     ToolCallInfo,
     ToolExecutionError,
@@ -314,7 +313,6 @@ def _response(
     db_session.add(response)
     db_session.flush()
     if selects_response:
-        # A new turn's response is the selected one, as when a turn reserves it.
         question.latest_child_message_id = response.id
         db_session.flush()
     return response
@@ -455,7 +453,6 @@ def test_agent_results_are_scoped_to_spawner_and_root_branch(
     assert unread(branch, UUID(child.agent_id or "")) == {
         int(grandchild.run_id): RunStatus.COMPLETE
     }
-    # A sibling root branch neither lists nor consumes the result.
     sibling = _response(db_session, conversation)
     _save(db_session, sibling, _record(sibling))
     assert unread([sibling.id], conversation.id) == {}
@@ -523,7 +520,6 @@ def test_later_child_run_keeps_earlier_unread_result(
     )
     assert agent_result_states(db_session, branch, conversation.id) == []
 
-    # A running follow-up whose owner is gone is saved as interrupted.
     orphan_id = reserve_child_response__no_commit(
         db_session,
         response.id,
@@ -805,7 +801,6 @@ def test_agent_completion_preserves_cited_output_and_durable_input_receipt(
     assert completion.output.text == "Child source [2]."
     assert message_citation_sources(completion.output)[2].document_id == "child-source"
 
-    # A receipt is retained with the generation that consumed the result.
     follow_up = _response(db_session, conversation, previous=response)
     record = _record(follow_up, "Parent source [5].")
     record.steps[0].input_messages = [
@@ -1137,9 +1132,7 @@ def test_thinking_preserves_signed_content_and_final_display_text(
         LlmPythonExecutionResult(
             stdout="hello", stderr="", exit_code=0, timed_out=False, generated_files=[]
         ),
-        MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        ),
+        MemoryResult(command="append", path="MEMORY.md"),
         FileReadResult(
             file_name="notes.txt",
             file_id="notes",
@@ -1249,7 +1242,6 @@ def test_a_repeated_save_lists_each_published_file_once(
     projected = project_response(
         response_snapshot(record), tool_ids={LibraryCreateLibraryFileTool.NAME: None}
     )
-    # The checkpoint contract lets an initial execution repeat its terminal save.
     for _ in range(2):
         save_chat_turn(
             message_text=projected.answer or "",
@@ -1358,7 +1350,6 @@ def test_suspended_run_with_picked_skills_restores_after_database_round_trip(
         content="<skill>\n<name>summary</name>\nKeep it short.\n</skill>",
         token_count=11,
     )
-    # The question and a send accepted during the run each picked a skill.
     run_input = [
         instruction,
         *picked_skill_messages(
@@ -1465,7 +1456,6 @@ def test_response_tools_flush_together_and_keep_result_identity(
         nonlocal flushes
         flushes += 1
 
-    # Repeat the write to cover both new and existing tool relationships.
     for _ in range(2):
         flushes = 0
         event.listen(db_session, "before_flush", count_flush, named=True)
@@ -2542,7 +2532,6 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     db_session: Session, conversation: ChatSession, tool_record: Tool, tool_kind: str
 ) -> None:
     if tool_kind == "python":
-        # Saved chats still hold calls of the removed Python tool.
         call = ToolCall(
             id="call", name=PYTHON_TOOL_NAME, arguments={"code": "print('hello')"}
         )
@@ -2609,12 +2598,16 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         implementation = SearchTool.__name__
     else:
         call = ToolCall(
-            id="call", name=MemoryTool.NAME, arguments={"memory": "Prefers tea"}
+            id="call",
+            name=MemoryTool.NAME,
+            arguments={
+                "command": "append",
+                "path": "MEMORY.md",
+                "content": "- Prefers tea",
+            },
         )
-        memory = MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        )
-        result = ToolResult(content=memory.model_dump_json(), details=memory)
+        memory = MemoryResult(command="append", path="MEMORY.md")
+        result = ToolResult(content="Saved MEMORY.md.", details=memory)
         progress = ToolProgress(details=result.details)
         implementation = MemoryTool.__name__
     session = conversation
@@ -2799,10 +2792,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 for packet in packets
                 if isinstance(packet.obj, MemoryToolDelta)
             ]
-            assert len(memories) == 1
-            assert memories[0].memory_text == "Prefers tea"
-            assert memories[0].operation == "add"
-            assert memories[0].memory_id == 12
+            assert memories == [MemoryToolDelta(command="append", path="MEMORY.md")]
 
 
 def test_new_summary_replaces_previous_summary_on_selected_branch(
@@ -2948,7 +2938,6 @@ def test_discovery_batches_response_metadata(
         metadata = load_session_agent_metadata(
             message_id, branch=branch, include_root=False
         )
-        # Children add ancestry, their responses and the user's latest message.
         assert len(executed_sql) == (4 if child_count else 1)
     else:
         metadata = load_session_agent_metadata(message_id)
@@ -3024,8 +3013,6 @@ def test_coordinator_discovery_reads_no_content_or_inbox(
     agents = coordinator.discover_agents()
     children = [agent for agent in agents if agent.parent_id is not None]
 
-    # Sessions, the root's latest response, ancestry, child responses, and the
-    # user's latest message.
     assert len(executed_sql) == 5
     assert len(agents) == child_count + 1
     assert len(children) == child_count
@@ -3154,7 +3141,6 @@ def test_plain_history_reload_query_count_does_not_grow_per_turn(
             for message in messages
             if message.message_type == MessageType.ASSISTANT
         ]
-        # As the session load reads the chat's approval requests once.
         chat_approvals = load_chat_approvals(
             db_session, session_id, [message.id for message in responses]
         )
@@ -3251,7 +3237,6 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
             ],
         )
         _save(db_session, response, record)
-        # The resume's claim
         response.response_status = RunStatus.RUNNING
         create_approval_request__no_commit(
             db_session,
@@ -3360,7 +3345,6 @@ def test_only_history_loads_the_skill_messages_of_a_question(
     db_session.expire_all()
     executed_sql.clear()
 
-    # A chat load for display reads the records of picks, not their text.
     messages = get_chat_messages_by_session(
         session_id,
         None,
@@ -3378,7 +3362,6 @@ def test_only_history_loads_the_skill_messages_of_a_question(
     history, _ = load_message_branch(session_id, response_id, db_session)
     captured = capture_chat_history(history, {}, len)
 
-    # History loads the skill messages of picking questions in one query.
     assert sum("skill_messages" in query for query in executed_sql) == 1
     (asked,) = [entry for entry in captured if entry.id == question_id]
     assert [message.text for message in asked.skill_messages] == [skill_message.content]
@@ -3737,7 +3720,14 @@ def test_projected_response_round_trip_replays_tool_and_answer(
             AssistantMessage(
                 content=[
                     ToolCall(
-                        id="remember", name="memory", arguments={"text": "Prefers tea"}
+                        id="remember",
+                        name="memory",
+                        arguments={
+                            "command": "str_replace",
+                            "path": "MEMORY.md",
+                            "old_str": "- Prefers coffee",
+                            "new_str": "- Prefers tea",
+                        },
                     )
                 ]
             ),
@@ -3745,10 +3735,9 @@ def test_projected_response_round_trip_replays_tool_and_answer(
                 tool_call_id="remember",
                 tool_name="memory",
                 content="Saved preference",
-                details=MemoryUpdated(
-                    memory_text="Prefers tea",
-                    operation=MemoryOperation.ADD,
-                    memory_id=7,
+                details=MemoryResult(
+                    command="str_replace",
+                    path="MEMORY.md",
                 ),
             ),
             AssistantMessage(content=[TextContent(text="I saved your preference.")]),
@@ -3801,10 +3790,12 @@ def test_projected_response_round_trip_replays_tool_and_answer(
     memory = [
         packet.obj for packet in packets if isinstance(packet.obj, MemoryToolDelta)
     ]
-    assert len(memory) == 1
-    assert memory[0].memory_text == "Prefers tea"
-    assert memory[0].memory_id == 7
-    assert memory[0].operation == "add"
+    assert memory == [
+        MemoryToolDelta(
+            command="str_replace",
+            path="MEMORY.md",
+        )
+    ]
 
 
 def test_response_stopped_before_its_answer_keeps_its_duration(

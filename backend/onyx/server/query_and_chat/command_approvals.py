@@ -124,7 +124,6 @@ def _save_command_grant(
             command_id, chat_session_id, integration_id, granted, cache
         )
     except CACHE_TRANSIENT_ERRORS as error:
-        # Later requests of the command ask again.
         logger.warning(
             "command_approval_grant_failed approval_id=%s error=%s",
             approval_id,
@@ -150,7 +149,6 @@ def _grant_command_to_pending_requests(
         command_id=command_id,
         created_after=cutoff,
     ):
-        # This grant with the earlier ones, as the proxy checks them.
         try:
             covered = (
                 other.integration_id == integration_id

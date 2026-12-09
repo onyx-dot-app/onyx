@@ -221,7 +221,7 @@
         "label": "파일 리더"
       },
       "addMemory": {
-        "label": "메모리에 추가"
+        "label": "메모리"
       }
     },
     "toolsPopover": {
@@ -1285,8 +1285,8 @@
         "title": "채팅 이름 지정 모델"
       },
       "searchDecisionModel": {
-        "description": "답변에 사용할 검색된 문서와 추가할 컨텍스트의 양을 선택합니다.",
-        "title": "검색 선택 모델"
+        "description": "답변에 사용할 검색된 문서와 추가할 컨텍스트의 양을 선택합니다. 결정 모델은 비용 효율적이며 여기에 권장됩니다.",
+        "title": "검색 결정 모델"
       },
       "taskModels": {
         "loadFailed": "작업 모델을 불러오지 못했습니다",
@@ -1422,7 +1422,8 @@
         "settingsUpdateFailed": "설정을 업데이트하지 못했습니다",
         "systemPromptUpdateFailed": "시스템 프롬프트를 업데이트하지 못했습니다",
         "toolsUpdateFailed": "도구를 업데이트하지 못했습니다",
-        "unknownError": "알 수 없는 오류가 발생했습니다"
+        "unknownError": "알 수 없는 오류가 발생했습니다",
+        "memoryDreamingModelUpdateFailed": "메모리 모델을 업데이트하지 못했습니다"
       },
       "tools": {
         "description": "채팅에서 사용할 수 있는 도구와 기능입니다. 에이전트에는 적용되지 않습니다.",
@@ -1448,7 +1449,19 @@
       },
       "browser": {
         "title": "브라우저",
-        "description": "에이전트가 샌드박스에서 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 이를 지켜보고 제어권을 가져올 수 있습니다."
+        "description": "에이전트가 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 샌드박스 브라우저를 지켜볼 수 있습니다."
+      },
+      "chromeBrowser": {
+        "title": "사용자의 Chrome 사용",
+        "description": "Onyx 확장 프로그램을 통해 채팅이 사용자의 Chrome을 사용할 수 있게 합니다. Onyx는 각 사이트를 사용하기 전에 사용자에게 묻습니다. 페이지 텍스트, 페이지 URL, 양식 값은 Onyx와 모델 공급자에게 전송됩니다. 에이전트가 클릭한 링크가 사용자가 승인하지 않은 사이트를 열 수 있습니다. 에이전트는 승인 후에만 해당 사이트를 사용할 수 있습니다."
+      },
+      "memory": {
+        "title": "메모리",
+        "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 하루에 한 번 채팅한 각 사용자의 메모리를 정리합니다. 빠진 사실을 추가하고, 중복을 병합하고, 오래된 메모를 제거합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
+      },
+      "memoryDreamingModel": {
+        "description": "하루에 한 번 각 사용자의 메모리를 정리합니다. Claude Haiku나 GPT-6 Luna 같은 작은 모델을 사용하세요. 최첨단 모델은 비용이 40~80배 더 듭니다.",
+        "title": "메모리 모델"
       }
     },
     "connector": {
@@ -4201,7 +4214,9 @@
           "serviceAccount": "서비스 계정",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth 클라이언트",
+          "apiToken": "API 토큰"
         },
         "descriptions": {
           "sharepointClientSecret": "이 모드를 선택하면 SharePoint 커넥터가 클라이언트 시크릿으로 인증합니다. 클라이언트 ID와 클라이언트 시크릿을 입력해야 합니다.",
@@ -4213,7 +4228,9 @@
           "azureDatalakeClientSecret": "커넥터는 앱 등록의 클라이언트 암호로 로그인합니다. 클라이언트 ID, 디렉터리 ID, 암호를 입력하세요. 컨테이너에서 앱에 Storage Blob Data Reader 역할을 부여하세요.",
           "azureDatalakeCertificate": "커넥터는 앱 등록에 업로드된 인증서로 로그인합니다. 클라이언트 ID, 디렉터리 ID, PFX 번들과 그 암호를 입력하세요. 컨테이너에서 앱에 Storage Blob Data Reader 역할을 부여하세요.",
           "azureDatalakeAccountKey": "커넥터는 스토리지 계정의 키로 각 요청에 서명합니다. 계정 이름과 액세스 키 중 하나를 입력하세요.",
-          "s3AssumeRole": "이 모드를 선택하면 Amazon EC2 인스턴스가 기존 역할을 수임하여 S3에 액세스합니다. 추가 자격 증명은 필요하지 않습니다."
+          "s3AssumeRole": "이 모드를 선택하면 Amazon EC2 인스턴스가 기존 역할을 수임하여 S3에 액세스합니다. 추가 자격 증명은 필요하지 않습니다.",
+          "zendeskOAuthClient": "커넥터는 Zendesk 관리 센터의 OAuth 클라이언트로 로그인합니다. 클라이언트 종류를 기밀로 설정하고 클라이언트 ID와 시크릿을 입력하세요.",
+          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요."
         }
       },
       "oauth": {
@@ -6193,9 +6210,6 @@
         "selfHosted": {
           "title": "자체 호스팅 및 사용자 지정"
         },
-        "decisions": {
-          "title": "결정"
-        },
         "voice": {
           "title": "음성"
         }
@@ -6255,6 +6269,10 @@
           },
           "validation": {
             "targetUriInvalid": "대상 URI는 유효한 URL이어야 합니다: /openai/v1/ URL이거나, api-version 쿼리 파라미터를 포함하고 경로에 배포 이름 또는 /openai/responses가 있는 URL"
+          },
+          "imageDeployment": {
+            "title": "이미지 배포",
+            "description": "대상 URI가 이미지 모델 배포를 가리킵니다. 이 공급자의 이미지 모델이 이 배포를 사용합니다."
           }
         },
         "bedrock": {
@@ -6681,8 +6699,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} 편집"
-        },
-        "defaultsFor": "다음의 기본 제공자:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "제공자를 삭제하지 못했습니다: {message}",
@@ -6746,7 +6763,7 @@
             "lost": "선택된 다른 채팅 모델이 없습니다. 채팅이 꺼집니다."
           },
           "imageGeneration": {
-            "lost": "연결된 다른 이미지 모델이 없습니다. 이미지 생성이 꺼집니다."
+            "lost": "선택된 다른 이미지 모델이 없습니다. 이미지 생성이 꺼집니다."
           },
           "imageProcessing": {
             "lost": "선택된 다른 비전 모델이 없습니다. 이미지 캡션이 꺼집니다."
@@ -6766,6 +6783,9 @@
         "chat": {
           "empty": "채팅 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
           "title": "채팅"
+        },
+        "decisions": {
+          "title": "결정"
         },
         "imageGeneration": {
           "empty": "이미지 모델을 찾을 수 없습니다. 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
@@ -10520,6 +10540,21 @@
       "sharing": {
         "title": "공유",
         "description": "멤버는 스킬을 사람 및 그룹과 공유할 수 있습니다. 스킬 관리자는 항상 공유할 수 있습니다."
+      },
+      "hooks": {
+        "title": "플러그인 훅",
+        "ALL": {
+          "label": "모든 플러그인",
+          "description": "사용자에게 켜져 있는 모든 플러그인의 훅이 실행됩니다."
+        },
+        "ORG_INSTALLED": {
+          "label": "조직 플러그인만",
+          "description": "필수이거나 기본으로 설치되는 게시된 플러그인의 훅만 실행됩니다."
+        },
+        "OFF": {
+          "label": "끔",
+          "description": "플러그인 훅이 실행되지 않습니다."
+        }
       }
     }
   },
@@ -10576,6 +10611,37 @@
           "title": "리마인더"
         },
         "title": "고급 옵션"
+      },
+      "argumentOverrides": {
+        "title": "도구 인수 재정의",
+        "description": "에이전트용 인수를 설정합니다. 모델은 이 인수를 볼 수 없습니다. {example}을(를) 사용하면 채팅 요청 헤더에서 값을 채웁니다.",
+        "add": {
+          "label": "재정의 추가",
+          "disabledTooltip": "먼저 인수를 받는 작업이 있는 통합을 에이전트에 추가하세요."
+        },
+        "tool": {
+          "placeholder": "도구 선택",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "인수 선택"
+        },
+        "value": {
+          "ariaLabel": "값",
+          "placeholder": "42 또는 {example}"
+        },
+        "remove": {
+          "ariaLabel": "재정의 제거"
+        },
+        "error": {
+          "argumentRequired": "인수를 선택하세요.",
+          "invalidPlaceholder": "{example} 자리 표시자만 사용할 수 있습니다."
+        },
+        "warning": {
+          "actionUnavailable": "이 작업은 더 이상 통합에 없습니다.",
+          "argumentUnavailable": "이 작업에는 더 이상 이 인수가 없습니다."
+        },
+        "invalid": "도구 인수 재정의를 수정하세요."
       },
       "avatar": {
         "edit": {
@@ -12257,6 +12323,9 @@
           "thinking": {
             "label": "생각 중..."
           },
+          "readingMemory": {
+            "label": "메모리 읽는 중..."
+          },
           "updatingMemory": {
             "label": "메모리 업데이트 중..."
           },
@@ -12289,6 +12358,9 @@
           },
           "browsing": {
             "label": "웹 페이지 탐색 중..."
+          },
+          "searchingChats": {
+            "label": "이전 채팅 검색 중..."
           }
         },
         "internalSearch": {
@@ -12318,34 +12390,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "메모리"
+          "checking": {
+            "status": "메모리 확인 중"
+          },
+          "checked": {
+            "status": "메모리 확인함"
+          },
+          "checkFailed": {
+            "status": "메모리를 확인하지 못했습니다"
+          },
+          "updating": {
+            "status": "메모리 업데이트 중"
+          },
+          "updated": {
+            "status": "메모리 업데이트됨"
+          },
+          "failed": {
+            "status": "메모리가 저장되지 않음"
           },
           "disabled": {
             "text": "메모리 도구가 비활성화되었습니다"
           },
-          "updating": {
-            "status": "메모리 업데이트 중..."
+          "searching": {
+            "status": "이전 채팅에서 “{query}” 검색 중"
           },
-          "updated": {
-            "status": "메모리를 업데이트했습니다"
+          "searched": {
+            "status": "이전 채팅에서 “{query}” 검색함"
           },
-          "viewMemoriesButton": {
+          "searchFailed": {
+            "status": "이전 채팅을 검색할 수 없음"
+          },
+          "view": {
             "tooltip": "메모리 보기"
-          },
-          "failed": {
-            "status": "메모리를 업데이트하지 못했습니다"
-          },
-          "notUpdated": {
-            "status": "메모리가 업데이트되지 않음"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "메모리에 추가됨"
-          },
           "updated": {
-            "label": "메모리 업데이트됨"
+            "label": "{count, plural, =1 {메모리 업데이트됨} other {메모리 업데이트됨 (#)}}"
+          },
+          "view": {
+            "tooltip": "메모리 보기"
           }
         },
         "postgres": {
@@ -12463,6 +12547,7 @@
         "runSummary": {
           "webSearch": "웹 검색",
           "search": "문서 검색",
+          "query": "지식 베이스 조회",
           "read": "웹 페이지 읽음",
           "browser": "브라우저 사용",
           "command": "{count, plural, other {명령 #개 실행}}",
@@ -12603,7 +12688,7 @@
                 "status": "{phase, select, running {요소 클릭 중} failed {요소를 클릭할 수 없음} canceled {취소됨} other {요소를 클릭함}}"
               },
               "type": {
-                "status": "{phase, select, running {“{text}” 입력 중} failed {“{text}”을(를) 입력할 수 없음} canceled {취소됨} other {“{text}”을(를) 입력함}}"
+                "status": "{phase, select, running {“{text}” 입력 중} failed {텍스트를 입력할 수 없음} canceled {취소됨} other {“{text}”을(를) 입력함}}"
               },
               "hover": {
                 "status": "{phase, select, running {요소 위로 커서 이동 중} failed {요소 위로 커서를 이동할 수 없음} canceled {취소됨} other {요소 위로 커서를 이동함}}"
@@ -13525,6 +13610,23 @@
       },
       "files": {
         "title": "파일"
+      },
+      "chrome": {
+        "title": "내 Chrome",
+        "ready": "에이전트 사용 준비됨",
+        "hidden": "에이전트의 탭",
+        "where": "{host} · 내 컴퓨터의 Chrome",
+        "whereOnly": "내 컴퓨터의 Chrome",
+        "show": "Chrome에서 보기",
+        "showError": "탭을 표시할 수 없습니다. Chrome을 열고 다시 시도하세요.",
+        "stop": "내 Chrome 사용 중지",
+        "stopError": "중지할 수 없습니다. 다시 시도하세요.",
+        "missing": {
+          "title": "내 Chrome이 연결되지 않았습니다",
+          "description": "Chrome에서 Onyx 확장 프로그램을 켜고 Onyx에 로그인하세요.",
+          "turnOff": "끄기",
+          "error": "내 Chrome을 끌 수 없습니다. 다시 시도하세요."
+        }
       }
     },
     "find": {
@@ -13656,6 +13758,16 @@
         "error": "파일을 업로드하지 못했습니다. 다시 시도하세요."
       },
       "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "내 Chrome",
+        "description": "내 로그인 정보로 사용",
+        "notConnected": "연결되지 않음",
+        "getExtension": "Chrome 확장 프로그램 받기",
+        "label": "이 채팅에서 내 Chrome 사용",
+        "error": "내 Chrome을 변경할 수 없습니다. 다시 시도하세요."
+      }
     },
     "toolCards": {
       "read": {
@@ -14145,6 +14257,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "이 기능을 지원하는 모델이 없습니다.",
       "placeholder": "모델 선택",
       "globalDefault": {
         "label": "전역 기본값"
@@ -14322,8 +14435,9 @@
         "imageGeneration": "기본 이미지",
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
-        "searchSelection": "기본 검색 선택",
+        "searchSelection": "기본 검색 결정",
         "stt": "기본 STT",
+        "memoryDreaming": "기본 메모리",
         "tts": "기본 TTS"
       },
       "capabilities": {
@@ -15029,6 +15143,12 @@
         "searchOption": "검색",
         "title": "기본 앱 모드"
       },
+      "defaultBrowser": {
+        "chromeOption": "내 Chrome",
+        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 및 Deep Research 응답은 브라우저를 사용하지 않습니다.",
+        "sandboxOption": "샌드박스 브라우저",
+        "title": "기본 브라우저"
+      },
       "defaultModel": {
         "description": "{appName}가 채팅에서 기본으로 사용하는 모델입니다.",
         "title": "기본 모델"
@@ -15158,34 +15278,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "줄 추가",
-        "maxReached": "메모리 최대 {count}개에 도달했습니다"
+      "editInput": {
+        "placeholder": "{appName}에 변경할 내용을 알려주세요"
       },
+      "editPrompt": "내 메모리를 업데이트해 줘: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "메모리 추가"
-        },
-        "description": "{appName}가 기억할 개인 메모나 메모리를 추가하세요.",
-        "getStarted": "아직 메모리가 없습니다. \"줄 추가\"를 클릭하여 시작하세요.",
-        "noMatches": "검색과 일치하는 메모리가 없습니다."
-      },
-      "item": {
-        "placeholder": "개인 메모나 메모리를 입력하거나 붙여넣으세요"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {줄} other {줄}}"
+        "description": "{appName}에 아직 메모리가 없습니다. 채팅하는 동안 선호 사항과 수정 사항을 저장합니다.",
+        "title": "아직 메모리가 없습니다"
       },
       "modal": {
-        "description": "{appName}가 채팅에서 이 저장된 메모와 메모리를 참조하도록 합니다.",
-        "searchPlaceholder": "검색..."
+        "description": "{appName}가 사용자에 대해 기억하는 내용입니다. 변경하려면 채팅에서 {appName}에게 요청하세요.",
+        "updated": "{date}에 업데이트됨",
+        "missing": {
+          "description": "이후 변경으로 삭제되었습니다.",
+          "title": "{path}이(가) 더 이상 없습니다"
+        },
+        "resize": "파일 목록 크기 조정",
+        "loadFailed": {
+          "title": "메모리를 불러올 수 없습니다",
+          "description": "이 창을 닫고 다시 시도하세요."
+        }
       },
       "referenceStoredMemories": {
         "description": "{appName}가 채팅에서 저장된 메모리를 참조하도록 합니다.",
         "title": "저장된 메모리 참조"
       },
-      "removeLineButton": {
-        "label": "줄 제거"
+      "searchPastChats": {
+        "description": "이전 채팅에 대해 물으면 {appName}가 이전 채팅을 검색하도록 합니다.",
+        "title": "이전 채팅 검색"
       },
       "title": "메모리",
       "toasts": {
@@ -15193,12 +15313,17 @@
         "saved": "환경설정이 저장되었습니다"
       },
       "updateMemories": {
-        "description": "{appName}가 저장된 메모리를 생성하고 갱신하도록 합니다.",
+        "description": "채팅하는 동안 {appName}가 메모리를 저장하고 갱신하도록 합니다.",
         "title": "메모리 갱신"
       },
       "viewAll": {
-        "description": "모든 메모리",
-        "title": "보기/추가"
+        "label": "모두 보기 ({count})"
+      },
+      "sources": {
+        "label": "출처",
+        "added": "{date}에 추가됨",
+        "untitled": "제목 없는 채팅",
+        "dream": "일일 정리로 업데이트됨"
       }
     },
     "personalPreferences": {
@@ -16318,7 +16443,9 @@
           "author": "작성자",
           "homepage": "홈페이지",
           "license": "라이선스",
-          "notUsed": "Onyx에서 사용하지 않음"
+          "notUsed": "Onyx에서 사용하지 않음",
+          "localServers": "로컬 MCP 서버 ({count})",
+          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
@@ -16462,7 +16589,7 @@
       "note": {
         "askAdmin": "관리자에게 문의하세요"
       },
-      "localServer": "로컬 서버",
+      "localServer": "로컬 서버. Onyx는 로컬(stdio) MCP 서버를 실행하지 않습니다.",
       "noUrl": "서버 URL 없음",
       "turnOn": {
         "label": "켜기",
@@ -16514,7 +16641,8 @@
         "skills": "스킬 · {count}",
         "integrations": "통합 · {count}",
         "unused": "Onyx에서 사용하지 않음",
-        "warnings": "경고"
+        "warnings": "경고",
+        "hooks": "훅 · {count}"
       },
       "integrationsNote": "저장하면 이미 사용할 수 있는 통합이 켜집니다. 플러그인은 통합에 대한 액세스 권한을 주지 않습니다.",
       "integrationsNoteOff": "저장 후에도 플러그인이 꺼져 있으므로 통합이 켜지지 않습니다.",
@@ -16618,7 +16746,8 @@
           "personal": "이 마켓플레이스를 이미 추가했습니다.",
           "company": "조직에서 이미 이 마켓플레이스를 받고 있습니다."
         },
-        "advanced": "고급"
+        "advanced": "고급",
+        "official": "Anthropic 공식 마켓플레이스 사용"
       },
       "sync": {
         "now": "지금 동기화",
@@ -16729,6 +16858,22 @@
       "apply": "{count, plural, one {플러그인 #개에 적용} other {플러그인 #개에 적용}}",
       "publishWarning": {
         "description": "적용하면 조직의 모든 사용자가 선택한 플러그인을 사용할 수 있습니다. 게시된 플러그인은 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다."
+      }
+    },
+    "hooks": {
+      "label": "훅",
+      "intro": "플러그인이 켜져 있는 동안 훅은 샌드박스에서 명령을 실행하거나 도구 인수를 설정합니다. Onyx는 실행으로 표시된 훅을 실행하고 나머지는 건너뜁니다.",
+      "columns": {
+        "event": "이벤트",
+        "command": "명령",
+        "status": "상태"
+      },
+      "allTools": "모든 도구",
+      "typeOnly": "{type} 훅",
+      "presetArgument": "{name}을(를) {value}(으)로 설정",
+      "state": {
+        "runs": "실행",
+        "skipped": "건너뜀"
       }
     }
   },
@@ -16884,7 +17029,8 @@
       "available": {
         "none": "사용할 수 있는 모든 스킬을 설치했습니다."
       },
-      "adminSettings": "조직의 스킬 관리"
+      "adminSettings": "조직의 스킬 관리",
+      "partlySupported": "일부 지원"
     },
     "integrations": {
       "title": "통합",
@@ -16958,8 +17104,7 @@
         "none": "사용할 수 있는 모든 플러그인을 설치했습니다."
       },
       "manageMarketplaces": "마켓플레이스 관리",
-      "adminSettings": "조직의 플러그인 관리",
-      "nameInUse": "로드되지 않음: {plugin}({source})에서 이미 {name}을(를) 사용하고 있습니다"
+      "adminSettings": "조직의 플러그인 관리"
     },
     "skillPage": {
       "title": "스킬",
@@ -17034,7 +17179,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "스킬 · {count}",
-        "integrations": "통합 · {count}"
+        "integrations": "통합 · {count}",
+        "hooks": "훅 · {count}"
       }
     },
     "search": "검색",

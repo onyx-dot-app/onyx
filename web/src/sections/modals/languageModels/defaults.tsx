@@ -17,7 +17,6 @@ import type {
 } from "@/lib/languageModels/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useSettings } from "@/lib/settings/hooks";
-import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 
 /** A deployment default: the backend's `ModelRole`. */
@@ -31,7 +30,7 @@ export interface CurrentDefault {
 }
 
 /** A replacement picked in a role's select: a model configuration id (or a
- *  stand-in for a model the save connects), or null for the role's "no
+ *  stand-in for a model the save selects), or null for the role's "no
  *  model" choice (Chat Default). */
 export interface DefaultChoice {
   id: number | null;
@@ -47,6 +46,7 @@ const ROLE_ORDER: DefaultRole[] = [
   "image_processing",
   "chat_naming",
   "search_selection",
+  "memory_dreaming",
   "stt",
   "tts",
 ];
@@ -58,10 +58,11 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     defaultStt,
     defaultTts,
   } = useAdminLanguageModels();
-  const { defaultConfig: imageDefault } = useImageGenerationConfigs();
+  const { defaultImageGeneration } = useAdminLanguageModelsWithImageModels();
 
   return useMemo(() => {
     const byRole: Partial<Record<DefaultRole, DefaultModel | null>> = {
@@ -69,21 +70,13 @@ export function useCurrentDefaults(): CurrentDefault[] {
       image_processing: defaultVision,
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
+      memory_dreaming: defaultMemoryDreaming,
       stt: defaultStt,
       tts: defaultTts,
+      image_generation: defaultImageGeneration,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
-      if (role === "image_generation") {
-        if (imageDefault) {
-          defaults.push({
-            role,
-            providerId: imageDefault.llm_provider_id,
-            modelName: imageDefault.model_name,
-          });
-        }
-        continue;
-      }
       const model = byRole[role];
       if (model) {
         defaults.push({
@@ -99,19 +92,23 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     defaultStt,
     defaultTts,
-    imageDefault,
+    defaultImageGeneration,
   ]);
 }
 
 /** Whether a model can hold `role`'s default. */
 function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
+  if (!model.is_enabled || model.id == null) return false;
   if (role === "image_generation")
     return model.supports_image_generation === true;
-  if (!model.is_visible || model.id == null) return false;
   if (role === "stt") return model.supports_stt === true;
   if (role === "tts") return model.supports_tts === true;
+  // Search Decision takes a chat or a decision model.
+  if (role === "search_selection" && model.supports_decisions === true)
+    return true;
   if (model.supports_chat === false) return false;
   return role !== "image_processing" || model.supports_image_input;
 }
@@ -132,16 +129,16 @@ export interface DefaultCandidates {
 export function useDefaultCandidates({
   exclude,
   override,
-  disconnecting,
-  connecting,
+  deselecting,
+  selecting,
 }: {
   exclude?: number;
   override?: LLMProviderView;
-  /** Image models of `override` that the save disconnects. */
-  disconnecting?: ReadonlySet<string>;
-  /** Image models of `override` that the save connects. They have no id
-   *  yet, so each gets a negative stand-in. */
-  connecting?: readonly ImageGenerationProviderModel[];
+  /** Image models of `override` that the save deselects. */
+  deselecting?: ReadonlySet<string>;
+  /** Image models of `override` that the save selects. Each gets a
+   *  negative stand-in id: the backend takes it by name. */
+  selecting?: readonly ImageGenerationProviderModel[];
 }): DefaultCandidates {
   const { llmProviders, error: llmProvidersError } =
     useAdminLanguageModelsWithImageModels();
@@ -153,15 +150,15 @@ export function useDefaultCandidates({
         override && provider.id === override.id
           ? {
               ...override,
-              // The form leaves image models out; keep the connected ones.
+              // The form leaves image models out; keep the selected ones.
               model_configurations: [
                 ...override.model_configurations,
                 ...provider.model_configurations.filter(
                   (m) =>
                     m.supports_image_generation === true &&
-                    !disconnecting?.has(m.name)
+                    !deselecting?.has(m.name)
                 ),
-                ...(connecting ?? []).map(stagedImageModel),
+                ...(selecting ?? []).map(stagedImageModel),
               ],
             }
           : provider
@@ -181,8 +178,9 @@ export function useDefaultCandidates({
   };
 }
 
-/** An image model the save connects, as a candidate. Its id is a negative
- *  stand-in: the model has no row yet, and the backend takes it by name. */
+/** An image model the save selects, as a candidate. Its id is a negative
+ *  stand-in: the model may have no row yet, and the backend takes it by
+ *  name. */
 function stagedImageModel(
   model: ImageGenerationProviderModel,
   index: number
@@ -190,9 +188,9 @@ function stagedImageModel(
   return {
     id: -(index + 1),
     name: model.name,
-    display_name: model.display_name ?? undefined,
-    effectiveDisplayName: model.display_name || model.name,
-    is_visible: false,
+    display_name: model.display_name ?? null,
+    starter_display_name: model.starter_display_name ?? null,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
@@ -308,6 +306,10 @@ function useRoleCopy(): Record<
       title: chatPreferences("searchDecisionModel.title"),
       description: chatPreferences("searchDecisionModel.description"),
     },
+    memory_dreaming: {
+      title: chatPreferences("memoryDreamingModel.title"),
+      description: chatPreferences("memoryDreamingModel.description"),
+    },
     stt: {
       title: voice("stt.title"),
       description: voice("stt.description"),
@@ -328,9 +330,11 @@ function useRoleCopy(): Record<
 const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
   "chat_naming",
   "search_selection",
+  "memory_dreaming",
 ]);
 
 const CHAT: readonly ModelCapability[] = ["chat"];
+const CHAT_OR_DECISION: readonly ModelCapability[] = ["chat", "decision"];
 const VISION: readonly ModelCapability[] = ["vision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 const STT: readonly ModelCapability[] = ["stt"];
@@ -362,11 +366,11 @@ function RoleSelect({
   switch (role) {
     case "chat_naming":
     case "search_selection":
+    case "memory_dreaming":
       return (
         <SimpleModelSelector
           nullable
-          capabilities={CHAT}
-          // Unset, a task runs on the chat's own model.
+          capabilities={role === "search_selection" ? CHAT_OR_DECISION : CHAT}
           globalDefault={{
             label: chatPreferences("taskModels.chatDefault.label"),
           }}
@@ -456,7 +460,6 @@ export function DefaultChoiceRows({
             withLabel
             fillInput
           >
-            {/* A role that works unset always has a select. */}
             {optional || count > 0 ? (
               <RoleSelect
                 role={current.role}

@@ -89,8 +89,6 @@ _DOCUMENTED_TRANSCRIPT_FILE = {
     "recording_type": "audio_transcript",
 }
 
-# Zoom's documented `GET /meetings/{meetingId}/recordings` example. It carries
-# more than the models read, on purpose.
 _DOCUMENTED_RECORDING = {
     "uuid": "uaFkQyFCSwya8iNYtkAw3A==",
     "id": 84614775995,
@@ -535,7 +533,6 @@ class TestGetRecording:
 
         url = client._session.request.call_args.args[1]
         assert url.endswith("/meetings/111/recordings")
-        # Pruning reads the host and the occurrence off the entry itself.
         assert recording.uuid == _DOCUMENTED_RECORDING["uuid"]
         assert recording.host_id == _DOCUMENTED_RECORDING["host_id"]
 
@@ -1127,7 +1124,6 @@ class TestDownloadTranscriptVtt:
         self,
         ssrf: MagicMock,  # noqa: ARG002
     ) -> None:
-        # Seen live: the download carries no charset, so `.text` is Latin-1.
         client = _client()
         client._session = MagicMock()
         response = _response(200)
@@ -1161,7 +1157,6 @@ class TestDownloadUrlGuard:
     @pytest.mark.parametrize(
         "url",
         [
-            # Real shapes from Zoom's docs, not invented ones.
             "https://us02web.zoom.us/rec/download/3lwWGTDTAhGO9UHg",
             "https://us02web.zoom.us/rec/webhook_download/14q-E-JtEehWe",
             "https://mycompany.zoom.us/rec/download/abc.vtt",
@@ -1324,7 +1319,6 @@ _SHARED_WITH_NAMED_PEOPLE = {
     "password": "hunter22",
 }
 
-# The whole answer for a live recording on "Private to me".
 _PRIVATE_TO_OWNER = {"topic": "test channel meeting", "share_recording": "none"}
 
 
@@ -1530,7 +1524,6 @@ class TestGetUser:
 
 
 class TestGetRecordingAuthenticationRules:
-    # Read from a live account: the built-in rule and one the admin added.
     _CATALOGUE = {
         "recording_authentication": True,
         "authentication_options": [
@@ -1895,7 +1888,6 @@ class TestRateLimitBackoff:
         with patch("onyx.connectors.zoom.rate_limit.time.sleep") as sleep:
             page = client.list_users()
 
-        # The 502 starts its own backoff rather than inheriting the 429's.
         assert [c.args[0] for c in sleep.call_args_list] == [2.0, 4.0, 8.0, 16.0, 2.0]
         assert session.request.call_count == 6
         assert page.users == []
@@ -1933,7 +1925,6 @@ class TestPacing:
     ) -> None:
         clock = _FakeClock()
         monkeypatch.setattr(rate_limit_wrapper, "time", clock)
-        # One call per second makes the wait unmistakable.
         monkeypatch.setattr(
             zoom_rate_limit,
             "_PLAN_CALLS_PER_SECOND",
@@ -2169,8 +2160,6 @@ class TestEndpointTable:
         assert missing == []
 
     def test_a_path_placeholder_is_matched_by_the_description(self) -> None:
-        # A row that names the identifier in one and not the other renders a
-        # literal "{identifier}" at runtime.
         mismatched = [
             name
             for name, endpoint in _declared_endpoints()

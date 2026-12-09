@@ -37,10 +37,6 @@ export class AgentEditorPage {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto(): Promise<void> {
     await this.page.goto("/app/agents/create");
     await this.page.waitForURL("**/app/agents/create**");
@@ -66,10 +62,6 @@ export class AgentEditorPage {
     await this.page.waitForURL("**/app/agents/create");
     await expect(this.nameInput).toBeVisible();
   }
-
-  // ---------------------------------------------------------------------------
-  // Form
-  // ---------------------------------------------------------------------------
 
   async fill(details: {
     name: string;

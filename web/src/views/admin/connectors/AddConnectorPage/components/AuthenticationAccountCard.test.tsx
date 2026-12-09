@@ -118,7 +118,6 @@ describe("AuthenticationAccountCard rename", () => {
     await user.clear(input);
     await user.type(input, "Staging Confluence{Enter}");
 
-    // Through the sharing route, with the sharing as stored.
     await waitFor(() =>
       expect(onSaveAccount).toHaveBeenCalledWith({
         admin_public: false,

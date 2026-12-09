@@ -10,10 +10,6 @@ import { Tier } from "@/lib/tiers/types";
 // The app's standard badges. Each is the small (size 4) Badge: callers pick
 // the kind, never the colour, icon or size, so every use reads the same.
 
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
-
 /** Where a feature is in its life: a lowercase label in a status colour. */
 export type Lifecycle =
   | "alpha"
@@ -27,7 +23,6 @@ const LIFECYCLE_BADGES: Record<
   Lifecycle,
   {
     color: StatusColor;
-    // The label's key under `common.badges.lifecycle`.
     copyKey:
       | "alpha"
       | "beta"
@@ -57,10 +52,6 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
   }, [t, lifecycle]);
 }
 
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
-
 /** A short fact about an item in a list, such as the default provider. */
 export type Label = "default";
 
@@ -68,7 +59,6 @@ const LABEL_BADGES: Record<
   Label,
   {
     color: StatusColor;
-    // The label's key under `common.badges.labels`.
     copyKey: Label;
   }
 > = {
@@ -94,10 +84,6 @@ export function LabelBadge({ label, tooltip }: LabelBadgeProps) {
   return <Badge {...useLabelBadge(label)} tooltip={tooltip} />;
 }
 
-// ---------------------------------------------------------------------------
-// Default roles (capability badges live in @/lib/languageModels/capabilities)
-// ---------------------------------------------------------------------------
-
 /** A deployment role a model can hold, as the backend's `ModelRole`. */
 export type ModelRoleName =
   | "chat"
@@ -105,6 +91,7 @@ export type ModelRoleName =
   | "image_processing"
   | "chat_naming"
   | "search_selection"
+  | "memory_dreaming"
   | "stt"
   | "tts";
 
@@ -116,6 +103,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "imageProcessing"
   | "chatNaming"
   | "searchSelection"
+  | "memoryDreaming"
   | "stt"
   | "tts"
 > = {
@@ -124,11 +112,12 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   image_processing: "imageProcessing",
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
+  memory_dreaming: "memoryDreaming",
   stt: "stt",
   tts: "tts",
 };
 
-/** The blue tags that say which roles a model holds, e.g. "Default Chat". */
+/** The blue tags that say which defaults a model holds, e.g. "Default Chat". */
 export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
   const t = useTranslations("common.badges.defaultRoles");
   return useMemo(
@@ -141,10 +130,6 @@ export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
     [t, roles]
   );
 }
-
-// ---------------------------------------------------------------------------
-// Plan
-// ---------------------------------------------------------------------------
 
 const PLAN_BADGES: Record<
   Tier,

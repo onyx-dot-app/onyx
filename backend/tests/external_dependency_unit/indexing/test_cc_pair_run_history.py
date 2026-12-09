@@ -274,7 +274,6 @@ def test_prunes_and_check_runs_join_the_feed(db_session: Session) -> None:
     prunes = _runs(db_session, admin, cc_pair, kinds=[CCPairRunKind.PRUNING])
     by_prune_error = _runs(db_session, admin, cc_pair, q="quota")
     by_check_error = _runs(db_session, admin, cc_pair, q="broker")
-    # A completed run's check messages live in its report.
     by_check_report = _runs(db_session, admin, cc_pair, q="connector scopes")
     by_finding = _runs(db_session, admin, cc_pair, q="Hidden space")
     with_doc_errors = _runs(
@@ -315,9 +314,7 @@ def test_prunes_and_check_runs_join_the_feed(db_session: Session) -> None:
     assert _order(by_prune_error) == [(CCPairRunKind.PRUNING, prune_2.id)]
     assert _order(by_check_error) == [(CCPairRunKind.CHECKS, check_3.id)]
     assert _order(by_check_report) == [(CCPairRunKind.CHECKS, check_1.id)]
-    # A stored finding is not searchable: it can be hidden from the response.
     assert _order(by_finding) == []
-    # Neither kind records document errors.
     assert _order(with_doc_errors) == []
 
 
@@ -327,7 +324,6 @@ def test_checks_that_do_not_apply_are_left_out_of_the_responses(
     admin = create_test_user(db_session, "history_na_admin", is_admin=True)
     cc_pair = _create_cc_pair(db_session)
     report = _report(cc_pair, required_failed=False)
-    # A required perm-sync check on a public pair.
     report.check_results.append(
         CapabilityCheckResult(
             capability=CredentialCapability.DOC_PERMISSION_SYNC,
@@ -450,7 +446,6 @@ def test_check_run_lifecycle_writes_one_history_row_per_run(
     assert broken.status == CapabilityCheckRunStatus.FAILED_TO_RUN
     assert broken.error_message == "broker down"
 
-    # Expired as soon as it is marked.
     third = mark_capability_report_running(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -469,8 +464,6 @@ def test_check_run_lifecycle_writes_one_history_row_per_run(
     _, _, stale = _history(db_session, cc_pair)
     assert stale.status == CapabilityCheckRunStatus.FAILED_TO_RUN
     assert stale.error_message == STALE_RUN_ERROR
-    # The retired run was merely slow: its result lands, as it does on the
-    # report row.
     upsert_completed_capability_report(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -546,7 +539,6 @@ def test_scheduled_checks_come_due_on_the_check_frequency(
     now = get_db_current_time(db_session)
     cc_pair.connector.time_created = now - timedelta(hours=2)
     db_session.commit()
-    # The page reads the schedule from the connector snapshot.
     assert (
         ConnectorSnapshot.from_connector_db_model(cc_pair.connector).check_freq == 3600
     )
@@ -557,7 +549,6 @@ def test_scheduled_checks_come_due_on_the_check_frequency(
     assert check_tasks._checks_due(db_session, cc_pair, now)
     assert not check_tasks._checks_due(db_session, unscheduled, now)
 
-    # A run that started just now resets the clock.
     db_session.add(
         CapabilityCheckRun(
             credential_id=cc_pair.credential_id,
@@ -594,7 +585,6 @@ def test_update_request_keeps_an_omitted_check_schedule(db_session: Session) -> 
     update_connector(connector.id, omitted.to_connector_base(), db_session)
     assert connector.check_freq == 3600
 
-    # An explicit null clears it.
     cleared = ConnectorUpdateRequest.model_validate({**fields, "check_freq": None})
     update_connector(connector.id, cleared.to_connector_base(), db_session)
     assert connector.check_freq is None

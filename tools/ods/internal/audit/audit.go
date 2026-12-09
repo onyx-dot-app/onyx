@@ -203,7 +203,6 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	// Make manifest paths repo-relative for clean SARIF locations (best effort).
 	if root, err := paths.GitRoot(); err == nil {
 		for i := range findings {
 			findings[i].Manifest = relManifest(root, findings[i].Manifest)
@@ -323,8 +322,6 @@ func relManifest(root, p string) string {
 	return filepath.ToSlash(filepath.Clean(p))
 }
 
-// blockingFindings returns the findings at or above failOn, i.e. those that
-// fail the audit and gate a deploy.
 func blockingFindings(findings []Finding, failOn Severity) []Finding {
 	var blocking []Finding
 	for _, f := range findings {
@@ -359,8 +356,6 @@ func dedupeFindings(findings []Finding) []Finding {
 	return out
 }
 
-// sortFindings orders findings by descending severity, then ecosystem, package,
-// and id for stable, scannable output.
 func sortFindings(findings []Finding) {
 	sort.SliceStable(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]

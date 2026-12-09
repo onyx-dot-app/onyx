@@ -25,7 +25,6 @@ from tests.utils.secret_names import TestSecret
 pytestmark = pytest.mark.secrets(TestSecret.NOTION_INTEGRATION_TOKEN)
 
 _ROOT_PAGE_TITLE = "Root"
-# A well-formed page ID that no workspace shares with the integration.
 _UNKNOWN_PAGE_ID = "00000000-0000-4000-8000-000000000000"
 
 

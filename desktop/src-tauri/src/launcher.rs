@@ -82,8 +82,6 @@ mod platform {
         clip_to_corners(app);
         prevent_activation(app);
 
-        // Clicking another app or window takes key status away: hide, as
-        // Spotlight does.
         let handler = LauncherPanelEvents::new();
         let hide_app = app.clone();
         handler.window_did_resign_key(move |_| hide(&hide_app));
@@ -315,7 +313,6 @@ mod platform {
         if !raised {
             log::warn!("Windows did not bring a window to the foreground");
         }
-        // Keyboard focus into the web view.
         let _ = window.set_focus();
     }
 
@@ -449,7 +446,6 @@ pub fn reset(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         platform::hide(&handle);
         if let Some(window) = handle.get_webview_window(LAUNCHER) {
-            // Recent questions belong to the account that asked them.
             let _ = window.eval(format!(
                 "localStorage.removeItem({HISTORY_KEY:?}); location.reload()"
             ));
@@ -500,8 +496,6 @@ pub fn show_for_notification(
 ) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        // `wanted` runs for a visible launcher too: it can route the page
-        // (a notification click switches to the answer).
         if !wanted(&handle) {
             return;
         }
@@ -606,7 +600,6 @@ mod tests {
 
     #[test]
     fn the_size_follows_the_monitor_scale() {
-        // 1280x1080 at 125%, with a 60px taskbar.
         assert_eq!(
             placement(&area(0, 0, 1280, 1020), 1.25),
             (PhysicalPosition::new(190, 222), PhysicalSize::new(900, 575))
@@ -624,7 +617,6 @@ mod tests {
             centered(&area(0, 0, 1920, 1040), size),
             PhysicalPosition::new(600, 290)
         );
-        // A second monitor to the left of and above the primary one.
         assert_eq!(
             centered(&area(-2560, -400, 2560, 1400), size),
             PhysicalPosition::new(-1640, 70)

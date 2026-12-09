@@ -75,7 +75,6 @@ async function getGoogleOAuthUrlSS(
 ): Promise<string> {
   const url = UrlBuilder.fromClientUrl("/api/auth/oauth/authorize");
   if (nextUrl) url.addParam("next", nextUrl);
-  // Playground: the person chose "start a new team" on /auth/error.
   if (startNewTeam) url.addParam("start_new_team", true);
   url.addParam("redirect", true);
   return url.toString();
@@ -109,15 +108,9 @@ export async function authErrorRedirect(
     if (typeof detail === "string" && detail) {
       errorUrl.searchParams.set("error", detail);
     }
-  } catch {
-    // response may not be JSON
-  }
+  } catch {}
   return NextResponse.redirect(errorUrl, redirectStatus);
 }
-
-// ---------------------------------------------------------------------------
-// Auth guards
-// ---------------------------------------------------------------------------
 
 interface AuthCheckResult {
   user: User | null;

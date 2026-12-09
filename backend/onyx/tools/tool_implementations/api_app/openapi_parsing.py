@@ -13,12 +13,8 @@ from onyx.tools.tool_name import sanitize_tool_name
 from onyx.utils.unique_key_yaml import UniqueKeySafeLoader
 
 REQUEST_BODY = "requestBody"
-# The operation keys of an OpenAPI path item. Its other keys, such as
-# `parameters` and `summary`, apply to the whole path.
 OPENAPI_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
-# The HTTP methods that an API tool sends.
 TOOL_HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
-# A `{name}` in a path template. The name is any text, as in OpenAPI.
 PATH_PARAM = re.compile(r"\{([^{}]*)\}")
 
 
@@ -106,9 +102,7 @@ def _load_openapi_document(document: str) -> Any:
 
 
 class MethodSpec(BaseModel):
-    # Sanitized operationId used in the parsed operation schema.
     name: str
-    # Original operationId used for display and stable tool identity.
     raw_name: str
     summary: str
     path: str
@@ -188,14 +182,12 @@ class MethodSpec(BaseModel):
         )
 
     def validate_spec(self) -> None:
-        # Validate url construction
         path_param_schemas = self.get_path_param_schemas()
         dummy_path_dict = {param["name"]: "value" for param in path_param_schemas}
         query_param_schemas = self.get_query_param_schemas()
         dummy_query_dict = {param["name"]: "value" for param in query_param_schemas}
         self.build_url("", dummy_path_dict, dummy_query_dict)
 
-        # Make sure request body doesn't throw an exception
         self.get_request_body_schema()
 
         # Ensure the method is valid
@@ -496,7 +488,6 @@ def validate_openapi_schema(
             "The OpenAPI document has an unpaired Unicode surrogate."
         ) from e
 
-    # check basic structure
     if "info" not in schema:
         raise ValueError("`info` section is required in OpenAPI schema")
 

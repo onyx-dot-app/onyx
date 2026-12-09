@@ -13,7 +13,6 @@ export interface Prefs {
   // Why the launcher shortcut may not work, or null.
   shortcutNotice: string | null;
   launchAtLogin: boolean;
-  // Settings that managed policy (MDM or Group Policy) sets.
   serverManaged: boolean;
   serverLocked: boolean;
   // Policy locks another server, which Onyx uses after a restart.
@@ -23,7 +22,6 @@ export interface Prefs {
   launchAtLoginManaged: boolean;
   autoUpdateDisabled: boolean;
   notificationsDisabled: boolean;
-  // Set when a managed policy exists but is not valid.
   policyNotice: string | null;
   notifyAnswers: boolean;
 }
@@ -37,7 +35,6 @@ export interface SearchHit {
 }
 
 export interface Citation {
-  // The number the answer text uses, e.g. 3 for "[3]".
   number: number;
   title: string;
   link: string | null;
@@ -48,7 +45,6 @@ export type AskEvent =
   // means the question was not sent.
   | { kind: "session"; chatSessionId: string }
   | { kind: "delta"; text: string }
-  // What the answer is doing while no text streams.
   | { kind: "status"; text: string }
   // The text so far was narration before a tool step; the answer restarts.
   | { kind: "restart"; text: string }
@@ -78,7 +74,6 @@ export const saveServer = (url: string): Promise<void> =>
 export interface ServerSetup {
   // Why managed policy stops the user from setting the server, or null.
   lock: string | null;
-  // Set when the server can be set but the managed policy is not valid.
   policyNotice: string | null;
   // The server in use, or null on first run.
   current: string | null;
@@ -93,7 +88,6 @@ export interface SsoOption {
   browser: boolean;
   // The provider row the button starts; null for the legacy Google sign-in.
   provider: string | null;
-  // Google sign-in, which shows the Google logo.
   google: boolean;
 }
 
@@ -127,7 +121,6 @@ export const changeServer = (): Promise<void> => thenRelease(invoke("change_serv
 
 export const signOut = (): Promise<void> => thenRelease(invoke("sign_out"));
 
-// The server's built-in default agent.
 export const DEFAULT_AGENT_ID = 0;
 
 export interface Agent {
@@ -150,7 +143,6 @@ export const listAgents = (): Promise<LauncherAgents> => invoke("list_agents");
 export const setLauncherAgent = (agentId: number | null): Promise<void> =>
   invoke("set_launcher_agent", { agentId });
 
-// A file uploaded and processed by the server, ready to send with a question.
 export interface AttachedFile {
   userFileId: string;
   fileId: string;

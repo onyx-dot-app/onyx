@@ -37,7 +37,6 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 const CITATION_LABEL_PATTERN: RegExp = /^\[(D|Q)?\d+\]$/;
 
-// The number of the newest artifact link click, across all links
 let latestArtifactClick = 0;
 
 // Returns the label only when it has no nested elements (e.g. bold).
@@ -96,9 +95,6 @@ export const MemoizedAnchor = memo(
 
           const citation_num = parseInt(match_item, 10);
 
-          // Use citation map to find the correct document
-          // Citations map format: {citation_num: document_id}
-          // e.g., {1: "doc_abc", 2: "doc_xyz", 3: "doc_123"}
           let associatedDoc: OnyxDocument | null = null;
           if (isDocument && docs && citations) {
             const document_id = citations[citation_num];
@@ -113,9 +109,6 @@ export const MemoizedAnchor = memo(
             : undefined;
 
           if (!associatedDoc && !associatedSubQuestion) {
-            // Citation not resolved yet (data still streaming) — hide the
-            // raw [[N]](url) link entirely. It will render as a chip once
-            // the citation/document data arrives.
             return <></>;
           }
 
@@ -181,19 +174,16 @@ export const MemoizedLink = memo(
     const value = rest.children;
     const panel = useContext(PublishedFilesPanelContext);
 
-    // Convert document to SourceInfo for SourceTag
     const documentSourceInfo = useMemo(() => {
       if (!document) return null;
       return documentToSourceInfo(document);
     }, [document]);
 
-    // Convert question to SourceInfo for SourceTag
     const questionSourceInfo = useMemo(() => {
       if (!question) return null;
       return questionToSourceInfo(question, question.level_question_num);
     }, [question]);
 
-    // Handle click on SourceTag
     const handleSourceClick = useCallback(() => {
       if (document && updatePresentingDocument) {
         openDocument(document, updatePresentingDocument);
@@ -214,7 +204,6 @@ export const MemoizedLink = memo(
       CITATION_LABEL_PATTERN.test(plainLabel)
     ) {
       const sourceInfo = documentSourceInfo || questionSourceInfo;
-      // Find in chat skips citations: it searches the answer's own text.
       if (!sourceInfo) {
         return <span data-chat-find-ignore>{rest.children}</span>;
       }

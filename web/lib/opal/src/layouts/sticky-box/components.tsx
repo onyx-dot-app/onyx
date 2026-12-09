@@ -99,7 +99,6 @@ function StickyBoxItem({
           stick === "top"
             ? place.top - pinned.top
             : place.bottom - pinned.bottom;
-        // Under 1px apart, the box is already in its place.
         if (Math.abs(delta) < 1) return;
         await smoothScroll(findScrollParent(element), { by: delta });
       },
@@ -114,7 +113,6 @@ function StickyBoxItem({
       return;
     }
     const root = findScrollParent(element);
-    // The applied offset in px, whatever unit the inset resolved to.
     const offset = parseFloat(getComputedStyle(element)[stick]) || 0;
     const margin =
       stick === "top"

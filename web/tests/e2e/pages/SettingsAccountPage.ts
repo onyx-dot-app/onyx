@@ -46,7 +46,6 @@ export class SettingsAccountPage {
     });
     this.photoMenu = page.getByRole("menu", { name: "Profile photo options" });
     this.cropDialog = page.getByRole("dialog", { name: "Crop photo" });
-    // The row's label also holds its description.
     this.fullNameInput = page.getByRole("textbox", { name: /^Full Name/ });
     this.preferredNameInput = page.getByRole("textbox", { name: /^Nickname/ });
     this.workRoleSelect = page.getByRole("combobox", {
@@ -84,7 +83,6 @@ export class SettingsAccountPage {
     });
     await this.page.reload();
     await expect(this.workRoleSelect).toBeVisible();
-    // Later requests pass through the route at once.
     releaseProfile();
   }
 

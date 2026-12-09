@@ -58,7 +58,6 @@ interface TextProps extends React.ComponentProps<typeof RNText> {
   color?: TextColor;
   // Clip to one line without an ellipsis.
   nowrap?: boolean;
-  // Truncate to N lines with a tail ellipsis.
   maxLines?: number;
 }
 
@@ -79,7 +78,6 @@ function Text({
     <RNText
       numberOfLines={clampLines}
       ellipsizeMode={ellipsizeMode}
-      // `px-2` = 2px: mobile's spacing scale is pixel-valued, not web Tailwind's 8px.
       className={cn("px-2", FONT_CONFIG[font], COLOR_CONFIG[color], className)}
       {...props}
     />

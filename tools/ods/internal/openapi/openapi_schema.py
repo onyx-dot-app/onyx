@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-# TODO: remove this once openapi fixes the anyof/none issues
 OPENAPI_VERSION = "3.1.0"
 
 
@@ -58,7 +57,6 @@ def generate_schema(output_path: str, tagged_for_docs: str | None = None) -> boo
         output = Path(output_path)
         output.parent.mkdir(parents=True, exist_ok=True)
 
-        # Output tagged version for docs if requested
         if tagged_for_docs:
             tagged_output = Path(tagged_for_docs)
             tagged_output.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +64,6 @@ def generate_schema(output_path: str, tagged_for_docs: str | None = None) -> boo
                 json.dump(schema, f, indent=2)
             print(f"Wrote tagged OpenAPI schema to {tagged_for_docs}")
 
-        # Output stripped version (default) for client generation
         stripped = strip_tags_from_schema(schema)
         with open(output, "w") as f:
             json.dump(stripped, f, indent=2)
@@ -84,14 +81,12 @@ def strip_tags_from_schema(schema: dict) -> dict:
 
     schema = copy.deepcopy(schema)
 
-    # Remove tags from all operations
     if "paths" in schema:
         for path_item in schema["paths"].values():
             for operation in path_item.values():
                 if isinstance(operation, dict) and "tags" in operation:
                     del operation["tags"]
 
-    # Remove top-level tags definition
     if "tags" in schema:
         del schema["tags"]
 
@@ -149,7 +144,6 @@ def generate_client(
         )
         return False
     finally:
-        # Clean up temp file if we created one
         if strip_tags and schema_path != openapi_json_path:
             os.unlink(schema_path)
 
@@ -160,7 +154,6 @@ def main() -> int:  # noqa: PLR0911
     )
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
-    # Schema subcommand
     schema_parser = subparsers.add_parser(
         "schema", help="Generate OpenAPI schema JSON file"
     )
@@ -175,7 +168,6 @@ def main() -> int:  # noqa: PLR0911
         help="Also output a tagged version for API docs (specify output path)",
     )
 
-    # Client subcommand
     client_parser = subparsers.add_parser(
         "client", help="Generate Python client from OpenAPI schema"
     )
@@ -191,7 +183,6 @@ def main() -> int:  # noqa: PLR0911
         help="Output directory for the generated client (default: same dir as schema)",
     )
 
-    # All subcommand (schema + client)
     all_parser = subparsers.add_parser(
         "all", help="Generate both OpenAPI schema and Python client"
     )

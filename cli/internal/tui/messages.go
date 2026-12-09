@@ -32,13 +32,10 @@ type SessionResumedMsg struct {
 	Err    error
 }
 
-// sessionReload is a status read's load of the open chat's saved session.
 type sessionReload struct {
-	sessionID string
-	// responseID is the unseen response that the load shows, or 0.
+	sessionID  string
 	responseID int
-	// streams is the model's stream count when the load started.
-	streams int
+	streams    int
 }
 
 // FileUploadedMsg carries an uploaded file descriptor.

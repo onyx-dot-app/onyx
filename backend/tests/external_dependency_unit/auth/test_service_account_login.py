@@ -45,7 +45,6 @@ def service_account(
     assert row is not None
     user: User = row.user
     assert user.account_type == AccountType.SERVICE_ACCOUNT
-    # Simulate a completed reset: the account now has a password the caller knows.
     user.hashed_password = PasswordHelper().hash(_PASSWORD)
     db_session.commit()
     yield user, raw_key

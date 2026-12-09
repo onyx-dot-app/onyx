@@ -256,7 +256,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert (sent.method, sent.url) == ("GET", "https://pets.example.com/v1/pets/7")
     assert sent.headers["X-Api-Key"] == "org-key-1"
 
-    # The admin edits the endpoints and the base URL on the Configuration tab.
     view = admin_api.get_integration_admin(detail.id, admin, db_session).config
     assert isinstance(view, OpenApiConfigView)
     admin_api.update_integration(
@@ -433,7 +432,6 @@ def test_a_preset_app_runs_its_actions_with_the_users_own_token(
         if view.id == detail.id
     ] == [detail.id]
     if not for_organization:
-        # A personal app stays hidden from other members.
         assert detail.id not in {
             view.id for view in api.list_integrations_for_member(member, db_session)
         }

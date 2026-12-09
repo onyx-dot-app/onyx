@@ -17,10 +17,8 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import ConnectorRow from "@/views/admin/connectors/IndexingStatusPage/ConnectorRow";
 import englishMessages from "@/i18n/messages/en.json";
 
-// A private pair's access line reads its visible group count.
 const SHARED_LABEL = "Shared with 2 groups";
 
-// A line under 620 px, which is a card under 640 px once its border and padding are taken off.
 const BELOW_640 = String.raw`@max-\[(?:38\.75rem|620px)\]:`;
 
 const NOW = new Date().toISOString();
@@ -217,8 +215,6 @@ describe("ConnectorRow on LineLayout", () => {
   });
 });
 
-// ── Rows on the status page: access line, counts, error button, actions ─────
-
 /** The English message at `path`. A missing key fails the test. */
 function copy(path: string): string {
   const raw = path
@@ -249,7 +245,6 @@ const KEYS = {
   expand: `${LIST}.actions.expand`,
 };
 
-// Opal's md button (28 px) sets this height on its interactive container.
 const MD_HEIGHT = "h-(--height-line-h3-section)";
 
 function makeRow(overrides: Partial<IndexingConnectorRow> = {}) {
@@ -364,7 +359,6 @@ describe("ConnectorRow on the status page", () => {
 
   it("AC-2: the error count is a View Errors button that asks to focus the panel on the pair's errors", async () => {
     const viewErrors = copy(KEYS.viewErrors);
-    // No open errors, no button.
     const { unmount } = renderStatusRow(indexedRow({ open_error_count: 0 }));
     expect(screen.getByText("42,918")).toBeInTheDocument();
     expect(

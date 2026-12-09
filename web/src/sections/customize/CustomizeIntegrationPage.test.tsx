@@ -76,8 +76,6 @@ afterEach(() => {
   mockGlobalHolder = false;
 });
 
-// ── Overview ─────────────────────────────────────────────────────────────────
-
 test("shows the status, Install and the admin setting of each action", async () => {
   open(makeMemberIntegration(), {
     "/api/action-policies/integration/1": {
@@ -198,8 +196,6 @@ test("an integration with no access shows the reason and the owner", async () =>
   ).not.toBeInTheDocument();
 });
 
-// ── Connection ───────────────────────────────────────────────────────────────
-
 test("Uninstall shows after the API key form connects", async () => {
   const integration = makeMemberIntegration({
     id: 2,
@@ -254,7 +250,6 @@ test("a cancel after a list refresh still rolls back the install", async () => {
   let enabled = false;
   window.history.replaceState(null, "", "/app/customize/integrations/2");
   const fetchMock = mockFetch({
-    // The server reports sign_in once the attempt turned the integration on.
     "/api/integrations": () => [
       enabled
         ? {
@@ -456,8 +451,6 @@ test("each action offers Allow, Ask and Blocked", async () => {
     ).toEqual({ actions: { create_issue: "allow" } })
   );
 });
-
-// ── Share and publish ────────────────────────────────────────────────────────
 
 const ownPrivate = makeMemberIntegration({
   status: connected,

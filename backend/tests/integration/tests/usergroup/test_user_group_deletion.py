@@ -44,13 +44,11 @@ def test_user_group_deletion(
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
     )
 
-    # Create user group with a cc_pair and a user
     user_group: DATestUserGroup = UserGroupManager.create(
         user_ids=[admin_user.id],
         cc_pair_ids=[cc_pair.id],
@@ -70,7 +68,6 @@ def test_user_group_deletion(
         user_performing_action=admin_user,
     )
 
-    # Create other objects that are related to the user group
     credential: DATestCredential = CredentialManager.create(
         groups=[user_group.id],
         user_performing_action=admin_user,
@@ -122,7 +119,6 @@ def test_user_group_deletion(
     llm_provider.groups = []
     persona.groups = []
 
-    # Verify that the local representations were updated
     CredentialManager.verify(
         credential=credential,
         user_performing_action=admin_user,

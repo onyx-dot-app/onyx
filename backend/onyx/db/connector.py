@@ -338,9 +338,7 @@ def fetch_latest_index_attempts_by_status(
 
 
 _INTERNAL_ONLY_SOURCES = {
-    # Used by the ingestion API, not a user-created connector.
     DocumentSource.INGESTION_API,
-    # Backs the user library / build feature, not a connector users filter by.
     DocumentSource.CRAFT_FILE,
 }
 
@@ -395,7 +393,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             db_session.commit()
         return
 
-    # Create a new default connector if it doesn't exist
     connector = Connector(
         id=default_connector_id,
         name="Ingestion API",

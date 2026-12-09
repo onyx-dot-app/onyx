@@ -27,6 +27,7 @@ import {
   bundleCreationDraft,
   type SkillCreationDraft,
 } from "@/lib/skills/creationDraft";
+import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
@@ -91,6 +92,7 @@ function PluginPreview({
   onSaveAsNewChange,
 }: PluginPreviewProps) {
   const t = useTranslations("plugins.upload");
+  const hooksCopy = useTranslations("plugins.hooks");
   const { preview, saveAsNew, name, takenNames } = step;
   const { target, manifest } = preview;
   const showSaveAsNew = target.kind === "new_version" || saveAsNew || busy;
@@ -179,6 +181,16 @@ function PluginPreview({
               : t("integrationsNoteOff")}
           </Text>
           <PluginNeedList needs={preview.needs} interactive={false} />
+        </PreviewSection>
+      )}
+      {preview.hooks.length > 0 && (
+        <PreviewSection
+          title={t("sections.hooks", { count: preview.hooks.length })}
+        >
+          <Text as="p" font="secondary-body" color="text-03">
+            {hooksCopy("intro")}
+          </Text>
+          <PluginHookList hooks={preview.hooks} />
         </PreviewSection>
       )}
       {manifest.unused_parts.length > 0 && (

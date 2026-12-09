@@ -77,7 +77,6 @@ SPILL_MAX_BYTES = 64 << 20
 # VM (its /tmp is memory): after each write, the oldest files go until the
 # rest fit.
 TOOL_RESULTS_MAX_BYTES = 512 << 20
-# The most entries that the eviction lists: the guest daemon's maximum.
 LIST_MAX_ENTRIES = 100_000
 # How long a result waits for its write; then the model gets the failure view.
 # A spill holds up to SPILL_MAX_BYTES of encoded bytes in memory until its
@@ -85,9 +84,7 @@ LIST_MAX_ENTRIES = 100_000
 SPILL_WRITE_TIMEOUT_SECONDS = 30.0
 # A page's title or URL in the list of spilled pages keeps at most this much.
 PAGE_LIST_FIELD_MAX_CHARS = 300
-# Characters that the write encodes at a time.
 _ENCODE_CHARS = 1 << 20
-# The modification time of a listed file that has none: it goes last.
 _UNKNOWN_AGE = datetime.max.replace(tzinfo=timezone.utc)
 # Tools whose content the limits of one result and one step do not cut: they
 # cut it themselves (the code mode cells, exec), page through it (read_file,
@@ -121,7 +118,6 @@ FULL_VALUE_NOTE = "The output above is cut. The file holds all of it."
 
 class _Saved(NamedTuple):
     path: str
-    # The bytes in the file.
     size: int
     # SPILL_MAX_BYTES cut the data; the file holds its start.
     cut: bool
@@ -155,7 +151,6 @@ def _evict(sandbox: HarnessSandbox, ref: HarnessSandboxRef, written: str) -> Non
     def oldest(listing: FileListing) -> list[str]:
         limit = TOOL_RESULTS_MAX_BYTES
         if listing.truncated:
-            # Files past the listing hold bytes too.
             logger.warning("tool_result_spill_listing_truncated path=%s", written)
             limit //= 2
         files = [entry for entry in listing.entries if entry.type is FileType.REGULAR]
@@ -231,7 +226,6 @@ def _envelope(
     )
     return (
         f'<persisted-output path="{saved.path}" bytes={saved.size}>\n'
-        # JSON reads `\/` as `/`.
         + _CLOSING_TAG.sub(r"<\\/\1", body)
         + (f"\nOnly the first {saved.size:,} bytes are saved." if saved.cut else "")
         + f"\nRead the file with {exec_call} (grep, sed, head, tail). It "
@@ -365,7 +359,6 @@ def _spill_full_text(
     details = result.details
     head, tail = _head_and_tail(full)
     if isinstance(details, CodeModeExecutionResult) and details.closing is None:
-        # The output, the result and the error are all in `full`.
         details = details.model_copy(
             update={
                 "stdout": "",

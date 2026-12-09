@@ -40,8 +40,6 @@ class _OAuth2ProviderConfig(_ProviderConfig):
     # Rows migrated from single-provider env config keep the redirect URI the
     # customer's IdP client already allowlists.
     legacy_callback: bool = False
-    # PKCE for this provider's login flow. The deployment-wide env flag can
-    # still force it on while that flag exists.
     pkce_enabled: bool = False
     # OAuth scopes requested at login. Empty falls back to the env override,
     # then the built-in defaults.
@@ -72,12 +70,9 @@ class SAMLProviderConfig(_ProviderConfig):
     # or decrypts assertions. Held in the encrypted config blob.
     sp_x509_cert: str | None = None
     sp_private_key: str | None = Field(default=None, json_schema_extra={"secret": True})
-    # IdP attribute the email is read from. None falls back to the common keys
-    # (email, mail, the Entra/ADFS claim URIs) the SAML callback already tries.
     email_attribute: str | None = None
 
 
-# provider_type selects the config shape. A new auth method adds a model here.
 _CONFIG_MODEL_BY_TYPE: dict[SSOProviderType, type[_ProviderConfig]] = {
     SSOProviderType.GOOGLE_OAUTH: GoogleProviderConfig,
     SSOProviderType.OIDC: OIDCProviderConfig,
@@ -151,10 +146,6 @@ def sso_login_callback_uri(
     operator must allowlist at the IdP. Rows migrated from single-provider env
     config keep the legacy URI their IdP client already allowlists."""
     if provider.provider_type is SSOProviderType.SAML:
-        # Single issuer-resolved ACS for every SAML row. No /api prefix: the
-        # AuthnRequest advertises this exact URL, nginx routes /auth/saml to
-        # the backend directly, and strict Destination validation compares
-        # against the stripped path.
         return f"{web_domain}/auth/saml/callback"
     if config.get("legacy_callback"):
         if provider.provider_type is SSOProviderType.GOOGLE_OAUTH:

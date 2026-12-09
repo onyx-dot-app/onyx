@@ -128,7 +128,6 @@ describe("usePacedTurnGroups", () => {
           createTurnGroup([createStep(2, 0)]),
         ],
       });
-      // Second and third steps queued, not yet revealed.
       expect(result.current.pacedTurnGroups.length).toBe(1);
 
       act(() => {
@@ -245,7 +244,6 @@ describe("usePacedTurnGroups", () => {
         { initialProps: { turnGroups: [createTurnGroup([createStep(0, 0)])] } },
       );
 
-      // Reveal a second step and let pacing complete → answer shown.
       rerender({
         turnGroups: [
           createTurnGroup([createStep(0, 0)]),
@@ -268,7 +266,6 @@ describe("usePacedTurnGroups", () => {
       expect(result.current.pacedDisplayGroups.length).toBe(0);
       expect(result.current.pacedFinalAnswerComing).toBe(false);
 
-      // Once it reveals, pacing completes and the answer returns.
       act(() => {
         jest.advanceTimersByTime(200);
       });
@@ -332,11 +329,9 @@ describe("usePacedTurnGroups", () => {
           },
         },
       );
-      // No tools + answer coming → display shown.
       expect(result.current.pacedDisplayGroups.length).toBe(1);
       expect(result.current.pacedFinalAnswerComing).toBe(true);
 
-      // Answer retracted + a new tool starts → display hidden again.
       rerender({
         turnGroups: [createTurnGroup([createStep(0, 0)])],
         finalAnswerComing: false,

@@ -60,7 +60,6 @@ logger = setup_logger()
 
 MEETING_CHAT_DOCUMENT_ID_PREFIX = "teams-chat:"
 
-# The largest page Graph serves for chats and for their messages.
 CHAT_PAGE_SIZE = 50
 # A listing ends only when Graph says so. More chats than this for one
 # organizer is a listing gone wrong, and a walk cut there would read as whole
@@ -107,15 +106,12 @@ class MeetingChat(BaseModel):
 
 
 class ChatMessage(Message):
-    # Graph links a channel message and gives a chat message no url of its own.
     web_url: str | None = None
     # Carried by the rows of a user's export stream, which spans their chats.
     chat_id: str | None = None
 
 
 class ChatMember(ChannelMember):
-    # Someone added to a chat later sees it from here on. Graph writes year 1
-    # for a member who sees the whole chat.
     visible_history_start_date_time: datetime | None = None
 
 
@@ -165,9 +161,6 @@ def fetch_touched_days(
     more goes back to a question per chat. The stream runs to the time of the
     request, as the team stream does, so a message edited while the attempt
     runs is in it."""
-    # The stream carries every message of every chat the user is in, with
-    # bodies, and is metered where the tenant meters the export API. It is
-    # still one call per organizer against one per chat.
     oldest: datetime = _lookback_oldest_day()
     touched: dict[str, set[date]] = {}
     without_chat: int = 0
@@ -226,7 +219,6 @@ def _messages(
 ) -> Generator[ChatMessage]:
     url = f"chats/{chat_id}/messages?$top={CHAT_MESSAGE_PAGE_SIZE}&{query}"
     for row in iter_values(graph_client, url, before_page):
-        # Graph names no display name for some senders, as in channels.
         yield ChatMessage(**_sanitize_message_user_display_name(row))
 
 
@@ -631,7 +623,6 @@ class ChatSource(OrganizerSource):
             if not any(m.is_indexable for m in written):
                 continue
             if walk.with_readers and not members:
-                # Days with no known reader are left out, which hides them.
                 members = self._members(organizer, chat)
                 if members is None:
                     return

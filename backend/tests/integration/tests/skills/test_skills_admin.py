@@ -23,10 +23,6 @@ from tests.integration.common_utils.managers.skill import (
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _current_bundle_file_id(skill_id: UUID) -> str | None:
     with get_session_with_current_tenant() as db_session:
@@ -54,11 +50,6 @@ def _bundle_blob_exists(bundle_file_id: str) -> bool:
         file_origin=FileOrigin.SKILL_BUNDLE,
         file_type="application/zip",
     )
-
-
-# ---------------------------------------------------------------------------
-# Existing tests preserved
-# ---------------------------------------------------------------------------
 
 
 def test_create_and_list_skill(admin_user: DATestUser) -> None:
@@ -162,11 +153,6 @@ def test_metadata_from_bundle_frontmatter(admin_user: DATestUser) -> None:
     assert skill.description == "From bundle desc"
 
 
-# ---------------------------------------------------------------------------
-# Create
-# ---------------------------------------------------------------------------
-
-
 def test_create_skill_201_persists_row_group_shares_bundle(
     admin_user: DATestUser,
 ) -> None:
@@ -253,11 +239,6 @@ def test_create_skill_413_on_oversized_bundle(admin_user: DATestUser) -> None:
     assert exc_info.value.response.status_code == 413
 
 
-# ---------------------------------------------------------------------------
-# Sharing
-# ---------------------------------------------------------------------------
-
-
 def test_replace_group_shares_400_on_unknown_group_id(
     admin_user: DATestUser,
 ) -> None:
@@ -294,11 +275,6 @@ def test_delete_skill_404_for_nonexistent(admin_user: DATestUser) -> None:
         headers=admin_user.headers,
     )
     assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Authorization
-# ---------------------------------------------------------------------------
 
 
 def test_basic_user_can_create_private_skill(basic_user: DATestUser) -> None:

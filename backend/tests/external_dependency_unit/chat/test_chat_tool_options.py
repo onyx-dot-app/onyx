@@ -179,7 +179,6 @@ def test_an_integration_entry_with_one_action_offers_only_that_action(
     )
     assert agent.list_orders in offered
     assert not {agent.hello, agent.bye, agent.create_order} & set(offered)
-    # No capability entry: no built-in tool.
     assert OPEN_URL_SHAPES[ToolFamily.OPENAI].name not in offered
 
 

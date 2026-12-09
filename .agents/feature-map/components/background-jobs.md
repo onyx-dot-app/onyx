@@ -103,7 +103,9 @@ changed.
   Two template options steer the fan-out. `skip_gated` (default true) skips
   gated tenants. `work_gated` (default false) skips tenants with no recent
   activity when tenant work gating is on; such a task reaches an inactive
-  tenant only on a full-fanout cycle.
+  tenant only on a full-fanout cycle. Every template skips a tenant in the
+  deleting set (`ee/onyx/server/tenants/deleting_tenants.py`) while
+  [[multi-tenancy]] deletes its data.
 - System-wide cloud tasks (`beat_cloud_tasks`) run once, not per tenant, and
   the multiplier does not stretch them. Their Celery task names start with the
   cloud prefix, so `on_task_postrun` skips its tenant taskset cleanup for them.

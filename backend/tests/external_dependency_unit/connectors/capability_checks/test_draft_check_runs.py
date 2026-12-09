@@ -468,7 +468,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     harness.run_last_task()
     updated_at = _draft(db_session, started.credential_id).time_updated
 
-    # The same values, by id and again with values: one row, results reused.
     again = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-1"}, started.credential_id
     )
@@ -480,7 +479,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     assert _states(again)[_TOKEN] == DraftCheckStateKind.PASSED
     assert harness.runs == [_TOKEN]
 
-    # Changed values update the same draft, and its checks run again.
     changed = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-2"}, started.credential_id
     )
@@ -502,7 +500,6 @@ def test_another_users_draft_is_out_of_reach(
         _start(db_session, other, draft, {}, uuid4().hex)
     assert error.value.error_code == OnyxErrorCode.CREDENTIAL_NOT_FOUND
 
-    # With values, the other user gets a draft of their own.
     theirs = _start_values(
         db_session, other, {"slack_bot_token": "xoxb-theirs"}, draft.id
     )

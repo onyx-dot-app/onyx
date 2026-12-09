@@ -19,6 +19,7 @@ owns the rules.
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
 | Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
+| Enabled model (selected model) | `ModelConfiguration.is_enabled` | The admin enabled the model on its provider, so model pickers show it; each picker also filters by capability. The API still accepts and echoes the old name `is_visible`. See [[llm-providers]]. |
 | Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
 
 ## The collisions

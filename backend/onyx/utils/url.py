@@ -47,7 +47,6 @@ logger = setup_logger()
 
 # Hostnames that should always be blocked
 BLOCKED_HOSTNAMES = {
-    # Localhost variations
     "localhost",
     # Cloud metadata endpoints (defense-in-depth, IPs also blocked via _is_ip_private_or_reserved)
     "169.254.169.254",  # AWS/Azure/GCP metadata IP
@@ -55,7 +54,6 @@ BLOCKED_HOSTNAMES = {
     "metadata.azure.com",
     "metadata.google.internal",
     "metadata.gke.internal",
-    # Kubernetes internal
     "kubernetes.default",
     "kubernetes.default.svc",
     "kubernetes.default.svc.cluster.local",
@@ -216,19 +214,16 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
     if not url:
         raise ValueError("URL cannot be empty")
 
-    # Parse the URL
     try:
         parsed = urlparse(url)
     except Exception as e:
         raise ValueError(f"Invalid URL format: {e}")
 
-    # Validate scheme
     if parsed.scheme not in ("http", "https"):
         raise SSRFException(
             f"Invalid URL scheme '{parsed.scheme}'. Only http and https are allowed."
         )
 
-    # Get hostname
     hostname = parsed.hostname
     if not hostname:
         raise ValueError("URL must contain a hostname")
@@ -245,7 +240,6 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
 
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
 
-    # Check if the hostname is already an IP address
     try:
         ip = ipaddress.ip_address(hostname)
         if _is_ip_private_or_reserved(str(ip)):
@@ -254,10 +248,8 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
             )
         return str(ip), hostname, port
     except ValueError:
-        # Not an IP address, proceed with DNS resolution
         pass
 
-    # Resolve hostname to IP addresses
     try:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
@@ -383,7 +375,6 @@ def validate_outbound_http_url(
             )
         return normalized_url
 
-    # allow_private_network is False: reject all private/reserved targets.
     try:
         ip_obj = ipaddress.ip_address(hostname)
     except ValueError:
@@ -631,7 +622,6 @@ def ssrf_safe_get(
     if not follow_redirects:
         return response
 
-    # Manually follow redirects while validating each redirect URL
     redirect_count = 0
     current_url = url
 
@@ -640,22 +630,18 @@ def ssrf_safe_get(
         while response.is_redirect and redirect_count < MAX_REDIRECTS:
             redirect_count += 1
 
-            # Get the redirect location
             redirect_url = response.headers.get("Location")
             if not redirect_url:
                 break
 
-            # Handle relative redirects
             if not redirect_url.startswith(("http://", "https://")):
                 parsed_current = urlparse(current_url)
                 if redirect_url.startswith("/"):
                     redirect_url = f"{parsed_current.scheme}://{parsed_current.netloc}{redirect_url}"
                 else:
-                    # Relative path
                     base_path = parsed_current.path.rsplit("/", 1)[0]
                     redirect_url = f"{parsed_current.scheme}://{parsed_current.netloc}{base_path}/{redirect_url}"
 
-            # Validate and follow the redirect (this will raise SSRFException if invalid)
             response.close()
             current_url = redirect_url
             response = ssrf_safe_request(
@@ -770,7 +756,6 @@ class _SSRFGuardAdapter(HTTPAdapter):
     __attrs__ = [*HTTPAdapter.__attrs__, "_policy"]
 
     def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
-        # HTTPAdapter.__init__ calls init_poolmanager, which reads the policy.
         self._policy = policy
         super().__init__(**kwargs)
 
@@ -842,7 +827,6 @@ class _SSRFGuardAdapter(HTTPAdapter):
                 continue
         else:
             response = send_to(addresses[-1])
-        # Redirects, cookies and callers read the request as it was sent.
         response.url = request.url
         response.request = request
         return response
@@ -1394,20 +1378,15 @@ def add_url_params(url: str, params: dict) -> str:
     Returns:
         URL with added parameters
     """
-    # Parse the URL
     parsed_url = urlparse(url)
 
-    # Get existing query parameters
     query_params = parse_qs(parsed_url.query)
 
-    # Update with new parameters
     for key, value in params.items():
         query_params[key] = [value]
 
-    # Build the new query string
     new_query = urlencode(query_params, doseq=True)
 
-    # Reconstruct the URL with the new query string
     new_url = urlunparse(
         (
             parsed_url.scheme,
@@ -1440,8 +1419,6 @@ def sanitize_next_url(next_url: str | None) -> str:
     if not next_url:
         return "/"
 
-    # Some browsers strip a leading control character and then reinterpret the
-    # remainder as scheme-relative (e.g. "\x01//evil.com" -> "//evil.com").
     if unicodedata.category(next_url[0])[0] == "C":
         return "/"
 

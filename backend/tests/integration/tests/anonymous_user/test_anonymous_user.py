@@ -38,7 +38,6 @@ def test_me_endpoint_returns_403_when_anonymous_disabled(
 
     response = client.get(f"{API_SERVER_URL}/me")
 
-    # 403 is returned when user is not authenticated
     assert response.status_code == 403
 
 
@@ -97,7 +96,6 @@ def test_anonymous_user_denied_persona_when_disabled(
         f"{API_SERVER_URL}/persona",
         headers=anon_user.headers,
     )
-    # 403 is returned - BasicAuthenticationError uses HTTP 403 for all auth failures
     assert response.status_code == 403
 
 
@@ -142,5 +140,4 @@ def test_anonymous_user_denied_settings_when_disabled(
         f"{API_SERVER_URL}/settings",
         headers=anon_user.headers,
     )
-    # 403 is returned - BasicAuthenticationError uses HTTP 403 for all auth failures
     assert response.status_code == 403

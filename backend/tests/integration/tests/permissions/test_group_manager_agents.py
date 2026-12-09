@@ -465,7 +465,6 @@ def test_manager_rosters_agent_shared_to_managed_group(env: _ScopedEnv) -> None:
     assert resp.status_code == 200, resp.text
 
 
-# Custom actions: owner-or-admin gating (not group-scoped like skills/agents).
 def test_manager_creates_own_action(env: _ScopedEnv) -> None:
     _create_custom_tool(env.manager)
 
@@ -500,10 +499,6 @@ def test_manager_cannot_delete_unowned_action(env: _ScopedEnv) -> None:
     _assert_manager(env, "DELETE", f"/admin/tool/custom/{tool_id}", "denied")
 
 
-# MCP servers: owner-or-admin gating (not group-scoped like skills/agents).
-
-
-# Disabled: these tests check the permission gate, not enforcement.
 _SPENDING_LIMIT_CARD: dict[str, Any] = {
     "enabled": False,
     "limits": [{"period": "MONTHLY", "cost_budget_cents": 500}],
@@ -583,6 +578,4 @@ def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
         env.manager.headers,
         env.manager.cookies,
     )
-    # get_persona_by_id raises a bare ValueError, which the global handler renders as
-    # 400 — the denial holds, the code just isn't the 403/404 the shape suggests
     assert resp.status_code in (400, 403, 404), resp.text

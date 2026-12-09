@@ -97,7 +97,6 @@ func dockerInfoMemoryMB(dockerInfo string) int {
 	case "T":
 		return int(value * 1024 * 1024)
 	}
-	// Plain "B" suffix (unlikely): treat as bytes.
 	return int(value / (1024 * 1024))
 }
 

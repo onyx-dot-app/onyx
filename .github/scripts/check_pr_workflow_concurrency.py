@@ -21,17 +21,12 @@ GROUP_KEY = f"${{{{ ({SAME_REPO_PR} && github.run_id) || "
 
 # Workflows that keep built-in cancellation, and why.
 EXEMPT = {
-    # Deploys a preview per commit. The group serializes deploys, and no
-    # required check comes from it.
     "preview.yml",
-    # Its artifact feeds docs-preview-publish.yml. No required check comes
-    # from it.
     "docs-preview.yml",
 }
 
 
 def _triggers(workflow: dict[Any, Any]) -> set[str]:
-    # PyYAML reads the `on` key as True.
     on = workflow.get(True, workflow.get("on")) or {}
     if isinstance(on, str):
         return {on}

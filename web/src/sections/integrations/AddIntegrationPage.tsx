@@ -41,7 +41,6 @@ export default function AddIntegrationPage() {
         }
       />
     );
-  // A link to a catalog app that is added or gone.
   return (
     <CustomizePanel
       trail={[listCrumb]}

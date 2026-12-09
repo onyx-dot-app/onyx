@@ -50,10 +50,6 @@ from onyx.connectors.models import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 FAKE_BASE_URL = "https://myschool.instructure.com"
 FAKE_TOKEN = "fake-canvas-token"
 
@@ -193,11 +189,6 @@ def _run_checkpoint(
     return items, new_checkpoint
 
 
-# ---------------------------------------------------------------------------
-# CanvasApiClient.__init__ tests
-# ---------------------------------------------------------------------------
-
-
 class TestCanvasApiClientInit:
     def test_success(self) -> None:
         client = CanvasApiClient(
@@ -253,11 +244,6 @@ class TestCanvasApiClientInit:
             )
 
 
-# ---------------------------------------------------------------------------
-# CanvasApiClient._build_url tests
-# ---------------------------------------------------------------------------
-
-
 class TestBuildUrl:
     def setup_method(self) -> None:
         self.client = CanvasApiClient(
@@ -278,11 +264,6 @@ class TestBuildUrl:
         assert result == expected
 
 
-# ---------------------------------------------------------------------------
-# CanvasApiClient._build_headers tests
-# ---------------------------------------------------------------------------
-
-
 class TestBuildHeaders:
     def setup_method(self) -> None:
         self.client = CanvasApiClient(
@@ -295,11 +276,6 @@ class TestBuildHeaders:
         expected = {"Authorization": f"Bearer {FAKE_TOKEN}"}
 
         assert result == expected
-
-
-# ---------------------------------------------------------------------------
-# CanvasApiClient.get tests
-# ---------------------------------------------------------------------------
 
 
 class TestGet:
@@ -394,11 +370,6 @@ class TestGet:
             self.client.get("courses")
 
 
-# ---------------------------------------------------------------------------
-# CanvasApiClient.paginate tests
-# ---------------------------------------------------------------------------
-
-
 class TestPaginate:
     @patch("requests.Session.get")
     def test_single_page(self, mock_requests: MagicMock) -> None:
@@ -459,11 +430,6 @@ class TestPaginate:
             client.get("courses")
 
 
-# ---------------------------------------------------------------------------
-# CanvasApiClient._parse_next_link tests
-# ---------------------------------------------------------------------------
-
-
 class TestParseNextLink:
     def setup_method(self) -> None:
         self.client = CanvasApiClient(
@@ -515,11 +481,6 @@ class TestParseNextLink:
             self.client._parse_next_link(header)
 
 
-# ---------------------------------------------------------------------------
-# CanvasConnector — credential loading
-# ---------------------------------------------------------------------------
-
-
 class TestLoadCredentials:
     def _assert_load_credentials_raises(
         self,
@@ -562,11 +523,6 @@ class TestLoadCredentials:
         )
 
 
-# ---------------------------------------------------------------------------
-# CanvasConnector — URL normalization
-# ---------------------------------------------------------------------------
-
-
 class TestConnectorUrlNormalization:
     def test_strips_api_v1_suffix(self) -> None:
         connector = _build_connector(base_url=f"{FAKE_BASE_URL}/api/v1")
@@ -601,11 +557,6 @@ class TestConnectorUrlNormalization:
 
         with pytest.raises(InsufficientPermissionsError):
             connector.load_credentials({"canvas_access_token": FAKE_TOKEN})
-
-
-# ---------------------------------------------------------------------------
-# CanvasConnector — document conversion
-# ---------------------------------------------------------------------------
 
 
 class TestDocumentConversion:
@@ -744,11 +695,6 @@ class TestDocumentConversion:
         assert doc.doc_updated_at is None
 
 
-# ---------------------------------------------------------------------------
-# CanvasConnector — validate_connector_settings
-# ---------------------------------------------------------------------------
-
-
 class TestValidateConnectorSettings:
     def _assert_validate_raises(
         self,
@@ -783,11 +729,6 @@ class TestValidateConnectorSettings:
     @patch("requests.Session.get")
     def test_validate_unexpected_error(self, mock_requests: MagicMock) -> None:
         self._assert_validate_raises(500, UnexpectedValidationError, mock_requests)
-
-
-# ---------------------------------------------------------------------------
-# _list_* pagination tests
-# ---------------------------------------------------------------------------
 
 
 class TestListCourses:
@@ -945,11 +886,6 @@ class TestCheckpoint:
         assert restored.has_more is True
 
 
-# ---------------------------------------------------------------------------
-# load_from_checkpoint tests
-# ---------------------------------------------------------------------------
-
-
 class TestLoadFromCheckpoint:
     @patch("requests.Session.get")
     def test_first_call_materializes_courses(self, mock_requests: MagicMock) -> None:
@@ -1012,13 +948,11 @@ class TestLoadFromCheckpoint:
             stage=CanvasStage.PAGES,
         )
 
-        # Stage 1: pages
         items1, cp = _run_checkpoint(connector, cp, start, end)
 
         assert cp.stage == CanvasStage.ASSIGNMENTS
         assert len(items1) == 1
 
-        # Stage 2: assignments
         mock_requests.side_effect = _make_url_dispatcher(assignments=[assignment])
 
         items2, cp = _run_checkpoint(connector, cp, start, end)
@@ -1026,7 +960,6 @@ class TestLoadFromCheckpoint:
         assert cp.stage == CanvasStage.ANNOUNCEMENTS
         assert len(items2) == 1
 
-        # Stage 3: announcements -> advances course index
         mock_requests.side_effect = _make_url_dispatcher(announcements=[announcement])
 
         items3, cp = _run_checkpoint(connector, cp, start, end)
@@ -1234,11 +1167,6 @@ class TestLoadFromCheckpoint:
             _run_checkpoint(connector, cp)
 
 
-# ---------------------------------------------------------------------------
-# load_from_checkpoint_with_perm_sync tests
-# ---------------------------------------------------------------------------
-
-
 class TestLoadFromCheckpointWithPermSync:
     @patch.object(CanvasConnector, "_get_item_permissions")
     @patch("requests.Session.get")
@@ -1280,11 +1208,6 @@ class TestLoadFromCheckpointWithPermSync:
         assert items[0].external_access == expected_access
         assert new_cp.stage == CanvasStage.ASSIGNMENTS
         mock_perms.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# Helper function tests
-# ---------------------------------------------------------------------------
 
 
 class TestParseCanvasDt:
@@ -1927,10 +1850,6 @@ class TestReindexListingParity:
         assert results[0].failed_document is not None
         assert results[0].failed_document.document_id == doc_id
 
-
-# ---------------------------------------------------------------------------
-# reindex: which errors fail one target and which stop the run
-# ---------------------------------------------------------------------------
 
 _API_PREFIX = f"{FAKE_BASE_URL}/api/v1"
 _BAD_PAGE_ID = "canvas-page-1-10"

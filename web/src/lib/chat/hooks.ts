@@ -262,7 +262,6 @@ export function useNudgedCard(requestId: string) {
       behavior: prefersReducedMotion() ? "auto" : "smooth",
       block: "center",
     });
-    // Restart a shake that is still running.
     setShaking(false);
     requestAnimationFrame(() => setShaking(true));
   }, [nudge]);
@@ -554,15 +553,12 @@ export function useAnswerWithMessage(): (
         return true;
       } catch (cause) {
         if (isApprovalPendingError(cause)) {
-          // An approval of the same response still waits.
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
           for (const id of questionRequestIds)
             recordAnswer(id, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
-          // Such as a rejection by the admin's query hook, or text that is
-          // too long.
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));
         }
         return false;
@@ -666,7 +662,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   // still arrive through its status.
   const statusSessionId = enabled || incognito ? sessionId : null;
 
-  // Key-addressed, unlike the mutate useSWR returns, which follows the current key.
   const { mutate } = useSWRConfig();
   const { data: messages, error } = useSWR<PendingChatMessage[], Error>(
     pendingKey,
@@ -728,7 +723,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   const showPendingRequest = useShowPendingRequest();
 
   return useMemo(() => {
-    // Any other 409 means the server already accepted the message.
     function toastPendingFailure(error: unknown, fallback: string) {
       if (isApprovalPendingError(error)) {
         showPendingRequest();
@@ -772,7 +766,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
           const session = sessionId
             ? useChatSessionStore.getState().sessions.get(sessionId)
             : undefined;
-          // A turn the server starts reads the chat's saved tools.
           if (sessionId) await flushToolOptions(sessionId);
           try {
             const accepted = await errorHandlingFetchWith<PendingChatMessage>(
@@ -1089,7 +1082,6 @@ export function useSendChatMessageFromURL({
   }, [pendingMessage, onSubmit, deepResearch]);
 }
 
-// A chat's loads of its file list and its message tree
 export interface PublishedFilesSource {
   sessionId: string;
   loadedPublishedFiles: LoadedPublishedFiles;
@@ -1097,7 +1089,6 @@ export interface PublishedFilesSource {
 }
 
 const NO_PUBLISHED_FILES: PublishedFile[] = [];
-// The files of each message tree, keyed by the loads they came from
 const publishedFilesByTree = new WeakMap<
   MessageTreeState,
   { loaded: LoadedPublishedFiles; files: PublishedFile[] }
@@ -1518,7 +1509,6 @@ export function useSubagentTranscript(
   const followed = stream?.stream_id ?? null;
   const liveResponseId = stream?.response_ids[0] ?? null;
 
-  // The agents list names another stream, or none once the agent ended
   useEffect(() => {
     if (streamId !== followed) void mutate();
   }, [streamId, followed, mutate]);
@@ -1532,7 +1522,6 @@ export function useSubagentTranscript(
     const controller = new AbortController();
     let pending: Packet[] = [];
     let frame: number | null = null;
-    // Packets land once per frame, as the chat's own stream does
     const flush = () => {
       frame = null;
       const batch = pending;
@@ -1577,7 +1566,6 @@ export function useSubagentTranscript(
           }
         } catch (failure) {
           if (controller.signal.aborted) return;
-          // Gone, or no longer allowed: the history reload shows which
           if (
             failure instanceof FetchError &&
             [401, 403, 404].includes(failure.status)
@@ -1593,7 +1581,6 @@ export function useSubagentTranscript(
       if (controller.signal.aborted) return;
       if (frame !== null) cancelAnimationFrame(frame);
       flush();
-      // The saved response replaces the stream
       void mutate();
     })();
     return () => {

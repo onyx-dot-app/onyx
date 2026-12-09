@@ -2,10 +2,6 @@ import type { ReactNode } from "react";
 import { Disabled } from "@opal/core";
 import type { RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface ReadOnlyRegionProps {
   /**
    * When `true`, the children are shown but cannot be used: dimmed, no
@@ -23,10 +19,6 @@ export interface ReadOnlyRegionProps {
 
   children?: ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// ReadOnlyRegion
-// ---------------------------------------------------------------------------
 
 /**
  * A region of the page the user can see but not use: a whole settings page

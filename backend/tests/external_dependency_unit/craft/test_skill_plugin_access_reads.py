@@ -140,8 +140,6 @@ def test_access_results_come_from_the_plugin_tables(
     set_skill_installation_policy(
         no_author, PluginInstallationPolicy.REQUIRED, db_session
     )
-    # Choices: the viewer turns the private skill on, the outsider turns the
-    # installed-by-default skill off.
     set_skill_enabled_for_user(
         skill_id=skills["private"].id, enabled=True, user=viewer, db_session=db_session
     )
@@ -249,9 +247,7 @@ def test_a_plugin_with_no_setting_follows_its_marketplace_default(
         library.default_installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
         db_session.flush()
         assert state() == (False, False)
-        # The author still sees it.
         assert _visible(skill, owner, db_session)
-        # A setting on the plugin wins over the default.
         set_skill_installation_policy(
             skill, PluginInstallationPolicy.DEFAULT, db_session
         )
@@ -299,9 +295,7 @@ def test_group_settings_take_the_most_open_value_and_a_share_gives_available(
         state = skill_user_states(user, [skill.id], db_session)[skill.id]
         return _visible(skill, user, db_session), state.enabled, state.can_toggle
 
-    # NOT_AVAILABLE: hidden.
     assert result(a_only) == (False, False, False)
-    # REQUIRED: on and locked.
     assert result(b_only) == (True, True, False)
     assert result(both) == (True, True, False)
     # A direct share: AVAILABLE, so visible, off, and the user can turn it on.
@@ -311,12 +305,10 @@ def test_group_settings_take_the_most_open_value_and_a_share_gives_available(
     )
     assert result(shared) == (True, True, True)
 
-    # Group B AVAILABLE: the most open of NOT_AVAILABLE and AVAILABLE.
     share_plugin_with_group(
         db_session, skill.id, group_b.id, None, PluginInstallationPolicy.AVAILABLE
     )
     assert result(both) == (True, False, True)
-    # A group row with no permission grants nothing.
     unrelated = make_skill(db_session, author_user_id=owner.id)
     share_plugin_with_group(
         db_session, unrelated.id, group_b.id, None, PluginInstallationPolicy.REQUIRED

@@ -27,6 +27,8 @@
  * With no options a ComboBox degrades to a plain input.
  */
 
+// The loading shimmer is TextLoader's rule.
+import "@opal/loaders/styles.css";
 import "@opal/components/inputs/dropdowns/single/styles.css";
 import React, { useContext, useMemo, useState, useId, useEffect } from "react";
 import { useOpalStrings } from "@opal/strings";
@@ -81,6 +83,7 @@ function SingleSelectFieldInner({
   mode = "closed",
   defaultOption,
   disabled = false,
+  loading = false,
   placeholder,
   "aria-label": ariaLabel,
   isError: externalIsError,
@@ -91,6 +94,7 @@ function SingleSelectFieldInner({
   separatorLabel,
   showOtherOptions = false,
   dropdownMaxHeight,
+  emptyText,
   search = false,
   onSearchChange,
   onReachEnd,
@@ -186,7 +190,6 @@ function SingleSelectFieldInner({
     );
   const showCreateOption = !strict && hasSearchTerm && !exactVisibleMatch;
 
-  // Validation Logic
   const { isValid, errorMessage } = useValidation({
     value: effectiveValue,
     options,
@@ -197,7 +200,6 @@ function SingleSelectFieldInner({
 
   const [invalidCommit, setInvalidCommit] = useState(false);
 
-  // Event Handlers
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const newValue = e.target.value;
     setInputValue(newValue);
@@ -207,17 +209,15 @@ function SingleSelectFieldInner({
     // onValueChange is only called when selecting from dropdown
     onChange?.(e);
 
-    // Open dropdown when user starts typing
     if (!isOpen) {
       setIsOpen(true);
     }
 
     // Auto-highlight first match when typing
     setHighlightedIndex(0);
-    setIsKeyboardNav(false); // Reset keyboard navigation mode when typing
+    setIsKeyboardNav(false);
   }
 
-  // Support both onChange (event) and onValueChange (value) patterns
   function emitValue(next: string) {
     if (onChange) {
       const syntheticEvent = {
@@ -321,8 +321,6 @@ function SingleSelectFieldInner({
               }
         }
       >
-        {/* Clicks are the field's own: a type-in resets its text on open, and
-            a button trigger toggles from the root, padding included. */}
         <Dropdown.Trigger asChild typeIn={typeIn} behavior="none">
           <InputTypeIn
             name={name}
@@ -331,6 +329,8 @@ function SingleSelectFieldInner({
             aria-invalid={!isValid}
             aria-describedby={!isValid ? `${fieldId}-error` : undefined}
             readOnly={!typeIn}
+            // The spinner sits before the chevron; the field stays usable.
+            loading={loading}
             open={isOpen}
             // A Select shows the chosen option's icon; a ComboBox's text is
             // typed, so it shows only the search icon, when asked.
@@ -365,7 +365,6 @@ function SingleSelectFieldInner({
                 highlightedIndex < 0 &&
                 inputValue.trim() !== ""
               ) {
-                // Commit attempt with nothing selectable: reject visibly.
                 event.preventDefault();
                 event.stopPropagation();
                 setInvalidCommit(true);
@@ -420,6 +419,7 @@ function SingleSelectFieldInner({
                 }
               : undefined
           }
+          emptyText={emptyText}
           value={effectiveValue}
           // A pick closes through `commit`; a re-pick unselects and stays open.
           closeOnSelect={false}

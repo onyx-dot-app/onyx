@@ -24,7 +24,6 @@ export async function GET(request: NextRequest) {
   }
   try {
     const backendUrl = new URL(INTERNAL_URL);
-    // Copy path and query parameters from incoming request
     backendUrl.pathname = request.nextUrl.pathname;
     backendUrl.search = request.nextUrl.search;
 

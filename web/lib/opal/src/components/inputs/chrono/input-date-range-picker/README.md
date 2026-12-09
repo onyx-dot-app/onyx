@@ -8,13 +8,14 @@ formatted span (e.g. "Mar 3 – Apr 1"). Built on `SelectButton`, `Popover`, and
 
 ## Props
 
-| Prop            | Type                         | Default | Description                                 |
-| --------------- | ---------------------------- | ------- | ------------------------------------------- |
-| `value`         | `DateRange`                  | —       | Controlled range (or unset)                 |
-| `onValueChange` | `(value: DateRange) => void` | —       | Fires on preset pick or custom-range commit |
-| `size`          | `"md" \| "sm"`               | `"md"`  | Button size                                 |
-| `disabled`      | `boolean`                    | `false` | Disables every preset and the custom trigger |
-| `tooltip`       | `string \| RichStr`          | —       | Shown on hover, in any state                |
+| Prop            | Type                         | Default | Description                                                                                       |
+| --------------- | ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `value`         | `DateRange`                  | —       | Controlled range (or unset)                                                                       |
+| `onValueChange` | `(value: DateRange) => void` | —       | Fires on preset pick or custom-range commit                                                       |
+| `size`          | `"md" \| "sm"`               | `"md"`  | Button size                                                                                       |
+| `disabled`      | `boolean`                    | `false` | Disables every preset and the custom trigger                                                      |
+| `tooltip`       | `string \| RichStr`          | —       | Shown on hover, in any state                                                                      |
+| `loading`       | `boolean`                    | `false` | Work behind the field is running: a spinner shows at the group's end, and the presets stay usable |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the picker, and its `disabledTooltip` replaces `tooltip` while disabled.

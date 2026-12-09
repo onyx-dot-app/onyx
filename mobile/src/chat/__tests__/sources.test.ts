@@ -65,7 +65,6 @@ describe("parseSourcePreferences", () => {
     expect(
       parseSourcePreferences(JSON.stringify({ sourcePreferences: ["notion"] })),
     ).toBeNull();
-    // A non-boolean flag means someone else's schema — the whole snapshot is suspect.
     expect(
       parseSourcePreferences(
         JSON.stringify({ sourcePreferences: { notion: "yes" } }),

@@ -32,7 +32,6 @@ def _matching_actions(method: str, path: str) -> set[str]:
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # Reads resolve unchanged.
         ("GET", "/crm/v3/owners", {HubspotAction.OWNERS_READ}),
         ("GET", "/crm/v3/owners/42", {HubspotAction.OWNERS_READ}),
         ("GET", "/crm/v3/objects/contacts", {HubspotAction.CONTACTS_READ}),
@@ -46,7 +45,6 @@ def _matching_actions(method: str, path: str) -> set[str]:
         ("POST", "/crm/v3/objects/contacts/search", {HubspotAction.CRM_SEARCH}),
         ("POST", "/crm/v3/objects/companies/search", {HubspotAction.CRM_SEARCH}),
         ("POST", "/crm/v3/objects/deals/search", {HubspotAction.CRM_SEARCH}),
-        # Writes.
         ("POST", "/crm/v3/objects/contacts", {HubspotAction.CONTACTS_WRITE}),
         ("PATCH", "/crm/v3/objects/contacts/123", {HubspotAction.CONTACTS_WRITE}),
         ("POST", "/crm/v3/objects/companies", {HubspotAction.COMPANIES_WRITE}),
@@ -75,7 +73,6 @@ def test_uncatalogued_route_matches_nothing() -> None:
         (HubspotAction.COMPANIES_READ, ActionPolicy.ALWAYS),
         (HubspotAction.DEALS_READ, ActionPolicy.ALWAYS),
         (HubspotAction.CRM_SEARCH, ActionPolicy.ALWAYS),
-        # Writes require approval out of the box.
         (HubspotAction.CONTACTS_WRITE, ActionPolicy.ASK),
         (HubspotAction.COMPANIES_WRITE, ActionPolicy.ASK),
         (HubspotAction.DEALS_WRITE, ActionPolicy.ASK),

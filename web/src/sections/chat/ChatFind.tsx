@@ -53,7 +53,6 @@ export default function ChatFind() {
     shouldHandle: () => !isModalOpen(),
   });
   useEffect(() => mountChatFind(), []);
-  // Find belongs to the chat it was opened in.
   useEffect(() => () => closeChatFind(), [sessionId]);
 
   return open ? <ChatFindBar /> : null;
@@ -79,7 +78,6 @@ function ChatFindBar() {
   const focusRequestId = useChatFindStore((state) => state.focusRequestId);
   const messages = useCurrentMessageHistory();
   const messageTree = useCurrentMessageTree();
-  // Older messages are missing: not loaded yet, or a page failed to load.
   const hasOlderMessages = useHasOlderMessages();
   const olderMessagesFailed = useOlderMessagesFailed();
   const olderMissing = hasOlderMessages || olderMessagesFailed;
@@ -130,7 +128,6 @@ function ChatFindBar() {
     picked: { scopeKey: string; occurrence: number } | null;
     id: number;
   }>({ fromRowId: null, picked: null, id: 0 });
-  // By row id: older pages that load add messages above it.
   const fromMessage = Math.max(
     0,
     messages.findIndex(
@@ -156,8 +153,6 @@ function ChatFindBar() {
         ? pickedEntry.start + picked.occurrence - pickedEntry.occurrenceStart
         : Math.min(startIndex, results.total - 1);
   const match = chatFindMatchAt(results.entries, activeIndex);
-  // While a typed query waits for its search, the old results show but are
-  // not brought into view.
   const searchPending = searchedQuery !== query.trim();
   const matchKey =
     match && !searchPending

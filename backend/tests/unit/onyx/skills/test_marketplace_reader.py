@@ -240,7 +240,7 @@ def test_skills_list_entry_in_its_own_folder_adds_to_skills_dir() -> None:
 def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> None:
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),
-        "kit/commands/go.md": b"Go.",
+        "kit/agents/go.md": b"Go.",
     }
     entry = next(entry for entry in _complete(files))
     assert entry == BlockedPlugin(
@@ -658,7 +658,7 @@ def test_source_kind_that_is_not_text_is_not_supported() -> None:
     assert isinstance(entry, UnsupportedPlugin)
 
 
-def test_plugin_with_only_commands_is_not_supported() -> None:
+def test_plugin_with_only_commands_loads_them_as_skills() -> None:
     files = {
         CLAUDE: catalog({"name": "commands-only", "source": "./commands-only"}),
         "commands-only/commands/review.md": b"Review the diff.\n",
@@ -666,23 +666,25 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         "commands-only/docs/SKILL.md": skill_md("misplaced"),
     }
     (entry,) = _complete(files)
-    assert entry == UnsupportedPlugin(
-        entry_key="commands-only",
-        reason="Onyx runs only skills and MCP servers.",
-        reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
-        unused_parts=[PluginUnusedPart.COMMANDS, PluginUnusedPart.HOOKS],
-    )
+    assert isinstance(entry, ReadyPlugin)
+    assert entry.skill_paths == ["onyx-commands/review"]
 
 
-def test_plugin_with_commands_and_agents_names_both() -> None:
+def test_plugin_with_only_agents_and_hooks_of_other_events_is_not_supported() -> None:
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit"}),
         "kit/.claude-plugin/plugin.json": plugin_json("kit", agents=["./team.md"]),
-        "kit/commands/review.md": b"Review the diff.\n",
+        "kit/hooks/hooks.json": json.dumps(
+            {
+                "hooks": {
+                    "Notification": [{"hooks": [{"type": "command", "command": "x"}]}]
+                }
+            }
+        ).encode(),
     }
     (entry,) = _complete(files)
     assert isinstance(entry, UnsupportedPlugin)
-    assert entry.unused_parts == [PluginUnusedPart.COMMANDS, PluginUnusedPart.AGENTS]
+    assert entry.unused_parts == [PluginUnusedPart.AGENTS, PluginUnusedPart.HOOKS]
 
 
 _LSP_SERVERS = {"ruby": {"command": "ruby-lsp", "extensionToLanguage": {".rb": "ruby"}}}
@@ -717,7 +719,7 @@ def test_plugin_with_only_declared_unused_parts_is_not_supported(
     (entry,) = _complete(files)
     assert entry == UnsupportedPlugin(
         entry_key="ruby-lsp",
-        reason="Onyx runs only skills and MCP servers.",
+        reason="Onyx runs only skills, commands, command hooks and MCP servers.",
         reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
         unused_parts=[PluginUnusedPart.LSP_SERVERS],
     )
@@ -727,7 +729,7 @@ def test_plugin_that_names_missing_skill_folders_is_blocked_with_the_reason() ->
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit"}),
         "kit/.claude-plugin/plugin.json": plugin_json("kit", skills=["./typo"]),
-        "kit/commands/review.md": b"Review the diff.\n",
+        "kit/agents/review.md": b"Review the diff.\n",
     }
     (entry,) = _complete(files)
     assert entry == BlockedPlugin(
@@ -923,3 +925,123 @@ def test_deeply_nested_marketplace_json_fails_cleanly() -> None:
     result = read_marketplace(RepositoryArchive(files={CLAUDE: _DEEP}), None)
     assert isinstance(result, FailedMarketplace)
     assert "nested too deeply" in result.reason
+
+
+def test_a_listed_root_entry_keeps_its_hook_configs() -> None:
+    hooks = json.dumps(
+        {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo"}]}]}}
+    ).encode()
+    files = {
+        CLAUDE: catalog(
+            {
+                "name": "kit",
+                "source": "./",
+                "skills": ["./skills/kit"],
+                "hooks": "./config/extra-hooks.json",
+            }
+        ),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        "hooks/hooks.json": hooks,
+        "config/extra-hooks.json": hooks,
+        "docs/notes.md": b"not kept",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "config/extra-hooks.json",
+        "hooks/hooks.json",
+        "skills/kit/SKILL.md",
+    ]
+
+
+def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
+    hooks = json.dumps(
+        {
+            "hooks": {
+                "Stop": [
+                    {
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/check.py"',
+                            },
+                            {
+                                "type": "command",
+                                "command": "$CLAUDE_PLUGIN_ROOT/scripts/lint && true",
+                            },
+                            {
+                                "type": "command",
+                                "command": 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/my café.sh"',
+                            },
+                            {
+                                "type": "command",
+                                "command": "bash -c 'python3 \"$CLAUDE_PLUGIN_ROOT/hooks/nested.py\"'",
+                            },
+                            {
+                                "type": "command",
+                                "command": "bash -c 'sh ${CLAUDE_PLUGIN_ROOT}/bin/plain.sh --fast'",
+                            },
+                            {
+                                "type": "command",
+                                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/user\'s-check.py"',
+                            },
+                        ]
+                    }
+                ]
+            }
+        }
+    ).encode()
+    files = {
+        CLAUDE: catalog(
+            {
+                "name": "kit",
+                "source": "./",
+                "skills": ["./skills/kit"],
+                # An inline config in a list, and a description that names a
+                # path but is not a command.
+                "hooks": [
+                    {
+                        "description": "${CLAUDE_PLUGIN_ROOT}/docs/notes.md",
+                        "hooks": {
+                            "Stop": [
+                                {
+                                    "hooks": [
+                                        {
+                                            "type": "command",
+                                            "command": "${CLAUDE_PLUGIN_ROOT}/bin/stop",
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                    }
+                ],
+            }
+        ),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        "hooks/hooks.json": hooks,
+        "hooks/check.py": b"print('ok')",
+        "hooks/my café.sh": b"true",
+        # Not kept: only the quoted name with the space names a file.
+        "hooks/my/other.sh": b"not kept",
+        "hooks/nested.py": b"true",
+        "hooks/user's-check.py": b"true",
+        "bin/plain.sh": b"true",
+        "bin/stop": b"true",
+        "docs/notes.md": b"not kept",
+        "scripts/lint/run.sh": b"true",
+        "scripts/other.sh": b"not kept",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "bin/plain.sh",
+        "bin/stop",
+        "hooks/check.py",
+        "hooks/hooks.json",
+        "hooks/my café.sh",
+        "hooks/nested.py",
+        "hooks/user's-check.py",
+        "scripts/lint/run.sh",
+        "skills/kit/SKILL.md",
+    ]

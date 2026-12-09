@@ -67,7 +67,6 @@ def test_a_narrower_allowlist_excludes_the_default_types() -> None:
 
 
 def test_the_fallback_can_clamp_instead_of_downloading() -> None:
-    # The logo routes serve an inert raster type rather than forcing a download.
     resolved, headers = resolve_inline_disposition(
         "image/svg+xml",
         inline_types=frozenset({"image/png", "image/jpeg"}),

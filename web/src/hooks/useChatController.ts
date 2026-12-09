@@ -66,10 +66,19 @@ import {
 import { useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { getExtensionContext } from "@/lib/extension/utils";
+import { getChromeContext } from "@/lib/extension/chromeContext";
+import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
+import {
+  dropUnsavedChrome,
+  keepUnsavedChrome,
+  takeNewChatChrome,
+  unsavedChrome,
+  useNewChatChrome,
+} from "@/lib/chat/browser/chromeChoice";
+import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
-  openBrowserInChat,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
@@ -103,13 +112,10 @@ const SYSTEM_MESSAGE_ID = -3;
 // its new text still has; a resend or regeneration sends the question's
 // recorded mentions.
 export interface OnSubmitProps extends ComposedMessage {
-  //from chat input bar
   currentMessageFiles: ProjectFile[];
-  // from the chat bar???
 
   deepResearch: boolean;
 
-  // optional params
   messageIdToResend?: number;
   queryOverride?: string;
   isSeededChat?: boolean;
@@ -148,7 +154,6 @@ export default function useChatController({
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
-  // The chat's search filters ride the tool configuration.
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -204,7 +209,6 @@ export default function useChatController({
     (state) => state.setStreamingStartTime
   );
 
-  // Use custom hooks for accessing store data
   const currentMessageTree = useCurrentMessageTree();
   const currentMessageHistory = useCurrentMessageHistory();
   const tReadiness = useTranslations("chat.readiness");
@@ -212,7 +216,6 @@ export default function useChatController({
 
   const navigatingAway = useRef(false);
 
-  // Sync store state changes
   useEffect(() => {
     if (currentSessionId) {
       // Keep track of current session ID for internal use
@@ -249,7 +252,6 @@ export default function useChatController({
     incognito = false,
     select = true
   ) => {
-    // Create new session in store if it doesn't exist
     const existingSession = sessions.get(newSessionId);
     if (!existingSession) {
       // Pinned here so vote suppression holds even before any backend
@@ -257,12 +259,10 @@ export default function useChatController({
       createSession(newSessionId, { incognito });
     }
 
-    // Set as current session
     if (select) setCurrentSession(newSessionId);
   };
 
   const handleNewSessionNavigation = (chatSessionId: string) => {
-    // Build URL with skip-reload parameter
     const newUrl = buildChatUrl(
       searchParams,
       chatSessionId,
@@ -298,12 +298,10 @@ export default function useChatController({
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     try {
-      // Name chat based on AI response
       const response = await nameChatSession(chatSessionId);
 
       if (!response.ok) {
         console.error("Failed to name chat session, status:", response.status);
-        // Still refresh to show the unnamed chat in sidebar
         refreshChatSessions();
         fetchProjects();
         return;
@@ -311,7 +309,6 @@ export default function useChatController({
     } catch (error) {
       console.error("Failed to name chat session:", error);
     } finally {
-      // Refresh sidebar to show new name
       await refreshChatSessions();
       await fetchProjects();
     }
@@ -394,7 +391,6 @@ export default function useChatController({
           mentions,
           files: currentMessageFiles,
         };
-        // A rejected edit comes back as the same edit.
         if (messageIdToResend !== undefined && !regenerationRequest)
           unsent.messageIdToResend = messageIdToResend;
         restoreInputBar(unsent);
@@ -428,7 +424,14 @@ export default function useChatController({
         }
       }
 
+      // The side panel's window and tab when the user sent, not after the
+      // awaits below. A panel that has not reported yet takes its first
+      // report, read again before the request goes out.
+      const inSidePanel = getExtensionContext().context === "side_panel";
+      let sentChromeContext = inSidePanel ? getChromeContext() : null;
       let currChatSessionId: string;
+      // A new chat's "Your Chrome" choice that its server switch lacks
+      let newChatBrowser: "chrome" | "sandbox" | null = null;
       // Check both the prop and the store's currentSessionId to determine if this is a new session
       // For pages like NRF where existingChatSessionId is always null, we need to check if
       // we already have a session from a previous message
@@ -442,6 +445,12 @@ export default function useChatController({
         (m) => m.type === "user"
       );
       if (isNewSession) {
+        // The new chat's "Your Chrome" choice when the user sent; another
+        // composer cannot change it during the awaits below.
+        newChatBrowser =
+          getExtensionContext().context === "side_panel"
+            ? null
+            : takeNewChatChrome();
         // There is no incognito agent chat, so incognito pins the default
         // assistant regardless of any selected agent.
         // The caller already cleared the input bar, so a failure here must
@@ -466,7 +475,29 @@ export default function useChatController({
             return;
           }
           restoreSubmittedInput();
+          // The composer gets its choice back with the message, unless the
+          // user chose again meanwhile.
+          if (
+            newChatBrowser !== null &&
+            useNewChatChrome.getState().on === undefined
+          )
+            useNewChatChrome.getState().set(newChatBrowser === "chrome");
           return;
+        }
+        // Saved to the chat now, so a rejected or retried first message
+        // keeps it; the first message carries it if the save fails.
+        if (newChatBrowser !== null) {
+          const choice = newChatBrowser;
+          try {
+            await setChromeSwitch(currChatSessionId, choice === "chrome");
+            newChatBrowser = null;
+          } catch (error) {
+            console.error("Could not save the chat's Chrome switch", error);
+            // Kept for this send and a retry, which no longer starts a new
+            // chat. A newer save of the switch replaces it.
+            keepUnsavedChrome(currChatSessionId, choice);
+            newChatBrowser = null;
+          }
         }
 
         if (
@@ -511,7 +542,6 @@ export default function useChatController({
           void fetchProjects();
         }
       } else {
-        // Use the existing session ID from props or from the store
         currChatSessionId =
           existingChatSessionId || (currentSessionId as string);
       }
@@ -534,7 +564,6 @@ export default function useChatController({
         )
       );
 
-      // mark the session as the current session
       updateStatesWithNewSessionId(
         currChatSessionId,
         incognito,
@@ -551,7 +580,6 @@ export default function useChatController({
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
 
-      // set the ability to cancel the request
       setAbortController(currChatSessionId, controller);
 
       const messageToResend =
@@ -584,8 +612,6 @@ export default function useChatController({
         return;
       }
 
-      // When editing (messageIdToResend exists but no regenerationRequest), use the new message
-      // When regenerating (regenerationRequest exists), use the original message
       let currMessage = regenerationRequest
         ? messageToResend?.message || message
         : message;
@@ -710,7 +736,6 @@ export default function useChatController({
           nodeIdOffset: 1,
         });
       } else {
-        // For new messages or editing: create/update user message and assistant
         const parentNodeIdForMessage = messageToResend
           ? messageToResend.parentNodeId || SYSTEM_NODE_ID
           : parentMessage?.nodeId || SYSTEM_NODE_ID;
@@ -743,7 +768,6 @@ export default function useChatController({
         }
       }
 
-      // make messages appear + clear input bar
       let messagesToUpsert: Message[];
       if (regenerationRequest) {
         messagesToUpsert = [initialAgentNode];
@@ -818,13 +842,10 @@ export default function useChatController({
       let packetsVersion = 0;
 
       let newUserMessageId: number | null = null;
-      // The server names a new chat while it answers and sends the name here.
       let serverNamedChat = false;
       let newAgentMessageId: number | null = null;
-      // What the saved question mentioned, as the server recorded it.
       let recordedMentions = initialUserNode.mentions;
 
-      // Multi-model per-model state (indexed by model_index from backend)
       const numModels = selectedModels?.length ?? 0;
       const assistantMessageIds: (number | null)[] = isMultiModel
         ? Array(numModels).fill(null)
@@ -1022,8 +1043,6 @@ export default function useChatController({
             resolve();
           };
           requestAnimationFrame(flush);
-          // Fallback for hidden tabs where rAF is paused. Throttled to
-          // ~1s by browsers, matching the previous setTimeout(500) cadence.
           setTimeout(flush, 100);
         });
       }
@@ -1072,12 +1091,16 @@ export default function useChatController({
               isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
             });
 
-        // Determine origin for telemetry tracking (also used for frontend PostHog tracking below)
         const { isExtension, context: extensionContext } =
           getExtensionContext();
         const messageOrigin = isExtension ? "chrome_extension" : "webapp";
 
         if (controller.signal.aborted || !ownsStream()) return;
+        if (inSidePanel && sentChromeContext === null)
+          sentChromeContext = getChromeContext();
+        // A choice that the chat's switch lacks goes with this message.
+        const browserChoice =
+          newChatBrowser ?? unsavedChrome(currChatSessionId);
         stack = new CurrentMessageFIFO();
         useChatSessionStore.getState().updateSessionData(frozenSessionId, {
           sendAcknowledged: stack.acknowledged,
@@ -1085,6 +1108,9 @@ export default function useChatController({
         });
         stack.acknowledged.then(
           (stream) => {
+            // The server saved the turn, and the choice with it.
+            if (stream && browserChoice !== null)
+              dropUnsavedChrome(currChatSessionId, browserChoice);
             if (stream && !readerDone && claimStreamReader(stream))
               claimedStream = stream;
           },
@@ -1127,6 +1153,8 @@ export default function useChatController({
           deepResearch,
           origin: messageOrigin,
           additionalContext,
+          chromeContext: sentChromeContext,
+          browser: browserChoice,
           llmOverrides: isMultiModel
             ? selectedModels!.map((m) => ({
                 model_provider: m.name,
@@ -1144,7 +1172,6 @@ export default function useChatController({
         await delay(50);
         while (!stack.isComplete || !stack.isEmpty()) {
           if (stack.isEmpty()) {
-            // Flush the burst on the next paint, or idle briefly.
             if (pendingFlush) {
               await flushViaRAF();
             } else {
@@ -1162,8 +1189,6 @@ export default function useChatController({
               continue;
             }
 
-            // We've processed initial packets and are starting to stream content.
-            // Transition from 'loading' to 'streaming'.
             if (
               useChatSessionStore.getState().sessions.get(frozenSessionId)
                 ?.chatState !== "cancelling"
@@ -1195,7 +1220,6 @@ export default function useChatController({
                 (packet as MessageResponseIDInfo).mentions ?? recordedMentions;
               userNodeDirty = true;
 
-              // Track extension queries in PostHog (reuses isExtension/extensionContext from above)
               if (isExtension) {
                 track(AnalyticsEvent.EXTENSION_CHAT_QUERY, {
                   extension_context: extensionContext,
@@ -1312,7 +1336,6 @@ export default function useChatController({
                 }
                 continue;
               } else {
-                // Single-model: kill the stream
                 error = streamingError.error;
                 stackTrace = streamingError.stack_trace || null;
                 errorCode = streamingError.error_code || null;
@@ -1336,7 +1359,7 @@ export default function useChatController({
 
               // The agent opens a page: the live chat shows its Browser tab
               if (isBrowserOpenStart(packetObj))
-                openBrowserInChat(frozenSessionId);
+                void openAgentBrowser(frozenSessionId);
 
               if (isMultiModel) {
                 const modelIndex = packetRecipient(
@@ -1345,7 +1368,6 @@ export default function useChatController({
                 );
                 if (modelIndex === "all") {
                   for (let mi = 0; mi < packetsPerModel.length; mi++) {
-                    // Mutated in place — change detection uses packetCount, not array identity.
                     packetsPerModel[mi]!.push(typedPacket);
                     if (!erroredModelIndices.has(mi)) {
                       dirtyModelIndices.add(mi);
@@ -1382,7 +1404,6 @@ export default function useChatController({
                   }
                 }
               } else {
-                // Single-model
                 packets.push(typedPacket);
                 packetsVersion++;
                 singleModelDirty = true;
@@ -1412,11 +1433,9 @@ export default function useChatController({
               !Object.hasOwn(packet, "user_message_id") &&
               !Object.hasOwn(packet, "reserved_assistant_message_id")
             ) {
-              // ID info lines are handled above
               console.warn("Unknown packet:", JSON.stringify(packet));
             }
 
-            // Mark dirty — flushViaRAF coalesces bursts into one React update per frame.
             if (!isMultiModel) singleModelDirty = true;
             pendingFlush = true;
           }
@@ -1486,9 +1505,6 @@ export default function useChatController({
             mentions: recordedMentions,
           };
 
-          // In multi-model mode, mark non-errored assistant nodes as errors.
-          // Skip models that already have their own per-model error state.
-          // In single-model mode, mark the one agent node.
           const errorAssistantNodes: Message[] = isMultiModel
             ? buildNonErroredNodes({
                 errorMessage: errorMsg,
@@ -1571,7 +1587,6 @@ export default function useChatController({
       llmManager.temperature,
       llmManager.hasTemperatureOverride,
       llmManager.persistOverrides,
-      // Others that affect logic
       activeAgent,
       availableAgents,
       existingChatSessionId,
@@ -1588,7 +1603,6 @@ export default function useChatController({
       toolConfiguration,
       // Keep tool preference-derived values fresh
       fetchProjects,
-      // For auto-pinning agents
       pinnedAgents,
       togglePinnedAgent,
     ]
@@ -1700,7 +1714,6 @@ export default function useChatController({
     llmManager.updateImageFilesPresent(imageFileInMessageHistory);
   }, [imageFileInMessageHistory]);
 
-  // set isReady once component is mounted
   useEffect(() => {
     const currentSessionId = getCurrentSessionId();
     if (currentSessionId) {
@@ -1709,7 +1722,6 @@ export default function useChatController({
   }, []);
 
   return {
-    // actions
     onSubmit,
     stopGenerating,
     handleMessageSpecificFileUpload,

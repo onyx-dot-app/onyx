@@ -24,19 +24,16 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Constants for date extraction heuristics
 DEFAULT_RECENCY_DAYS = 7
 DEFAULT_LATELY_DAYS = 14
 DAYS_PER_WEEK = 7
 DAYS_PER_MONTH = 30
 MAX_CONTENT_WORDS = 3
 
-# Punctuation to strip from words during analysis
 WORD_PUNCTUATION = ".,!?;:\"'#"
 
 RECENCY_KEYWORDS = ["recent", "latest", "newest", "last"]
 
-# All Slack channel types for fetching metadata
 ALL_CHANNEL_TYPES = [
     ChannelType.PUBLIC_CHANNEL.value,
     ChannelType.IM.value,
@@ -44,8 +41,6 @@ ALL_CHANNEL_TYPES = [
     ChannelType.PRIVATE_CHANNEL.value,
 ]
 
-# Map Slack API scopes to their corresponding channel types
-# This is used for graceful degradation when scopes are missing
 SCOPE_TO_CHANNEL_TYPE_MAP = {
     "mpim:read": ChannelType.MPIM.value,
     "mpim:history": ChannelType.MPIM.value,
@@ -106,7 +101,6 @@ def is_recency_query(query: str) -> bool:
     Returns True only for pure recency queries like "recent messages" or "latest updates",
     but False for queries with content + recency like "golf scores last saturday".
     """
-    # Check if query contains recency keywords
     has_recency_keyword = any(
         re.search(rf"\b{re.escape(keyword)}\b", query, flags=re.IGNORECASE)
         for keyword in RECENCY_KEYWORDS
@@ -115,24 +109,17 @@ def is_recency_query(query: str) -> bool:
     if not has_recency_keyword:
         return False
 
-    # Get combined stop words (English + Slack-specific)
     all_stop_words = _get_combined_stop_words()
 
-    # Extract content words (excluding stop words)
     query_lower = query.lower()
     words = query_lower.split()
 
-    # Count content words (not stop words, length > 2)
     content_word_count = 0
     for word in words:
         clean_word = word.strip(WORD_PUNCTUATION)
         if clean_word and len(clean_word) > 2 and clean_word not in all_stop_words:
             content_word_count += 1
 
-    # If query has significant content words (>= 2), it's not a pure recency query
-    # Examples:
-    # - "recent messages" -> content_word_count = 0 -> pure recency
-    # - "golf scores last saturday" -> content_word_count = 3 (golf, scores, saturday) -> not pure recency
     return content_word_count < 2
 
 
@@ -149,7 +136,6 @@ def extract_date_range_from_query(
     if re.search(r"\byesterday\b", query_lower):
         return min(1, default_search_days)
 
-    # Handle "last [day of week]" - e.g., "last monday", "last saturday"
     days_of_week = [
         "monday",
         "tuesday",
@@ -195,7 +181,6 @@ def extract_date_range_from_query(
         prompt = SLACK_DATE_EXTRACTION_PROMPT.format(query=query)
         prompt_msg = UserMessage(content=prompt)
 
-        # Call LLM with Braintrust tracing
         llm_response = llm.invoke(
             GenerationRequest(messages=[prompt_msg]),
             context=GenerationContext(flow=LLMFlow.SLACK_DATE_EXTRACTION),
@@ -267,7 +252,6 @@ def build_channel_query_filter(
     parsed_entities: SlackEntities | dict[str, Any],
     available_channels: list[str] | None = None,
 ) -> str:
-    # Parse entities if dict
     try:
         if isinstance(parsed_entities, dict):
             entities = SlackEntities(**parsed_entities)
@@ -303,7 +287,6 @@ def build_channel_query_filter(
     for pattern in entities.channels:
         pattern_norm = pattern.lstrip("#")
         if "*" in pattern_norm or "?" in pattern_norm:
-            # Glob patterns require available_channels
             if available_channels:
                 matching = [
                     ch
@@ -312,13 +295,11 @@ def build_channel_query_filter(
                 ]
                 included_channels.extend(matching)
         else:
-            # Exact match: use directly or verify against available_channels
             if not available_channels or pattern_norm in [
                 ch.lstrip("#") for ch in available_channels
             ]:
                 included_channels.append(pattern_norm)
 
-    # Apply exclusions to included channels
     if entities.exclude_channels:
         included_channels = [
             ch
@@ -359,7 +340,6 @@ def get_channel_type(
             return ChannelType.PRIVATE_CHANNEL
         return ChannelType.PUBLIC_CHANNEL
 
-    # Lookup mode: get type from pre-fetched metadata
     if channel_id and channel_metadata:
         ch_meta = channel_metadata.get(channel_id)
         if ch_meta:
@@ -448,7 +428,6 @@ def validate_channel_references(
         parsed_entities = SlackEntities(**entities)
 
         for channel_name in channel_references:
-            # Check if channel exists
             if available_channels is not None:
                 # Normalize for comparison (available_channels may or may not have #)
                 normalized_available = [
@@ -460,7 +439,6 @@ def validate_channel_references(
                         f"Please check the channel name and try again."
                     )
 
-            # Check if channel is in exclusion list
             if parsed_entities.exclude_channels:
                 if matches_exclude_pattern(
                     channel_name, parsed_entities.exclude_channels
@@ -470,10 +448,8 @@ def validate_channel_references(
                         f"Please update your connector settings to search this channel."
                     )
 
-            # Check if channel is in inclusion list (when search_all_channels is False)
             if not parsed_entities.search_all_channels:
                 if parsed_entities.channels:
-                    # Normalize channel lists for comparison
                     normalized_channels = [
                         ch.lstrip("#").lower() for ch in parsed_entities.channels
                     ]
@@ -484,7 +460,6 @@ def validate_channel_references(
                         )
 
     except ValidationError:
-        # If entities are malformed, skip validation
         pass
 
 
@@ -503,8 +478,6 @@ def build_channel_override_query(channel_references: set[str], time_filter: str)
     return f"__CHANNEL_OVERRIDE__ {channel_filter}{time_filter}"
 
 
-# Slack-specific stop words (in addition to standard English stop words)
-# These include Slack-specific terms and temporal/recency keywords
 SLACK_SPECIFIC_STOP_WORDS = frozenset(
     RECENCY_KEYWORDS
     + [
@@ -549,7 +522,6 @@ def extract_content_words_from_recency_query(
     Returns:
         List of content words (up to MAX_CONTENT_WORDS)
     """
-    # Get combined stop words (English + Slack-specific)
     all_stop_words = _get_combined_stop_words()
 
     words = query_text.split()
@@ -557,7 +529,6 @@ def extract_content_words_from_recency_query(
 
     for word in words:
         clean_word = word.lower().strip(WORD_PUNCTUATION)
-        # Skip if it's a channel reference or a stop word
         if clean_word in channel_references:
             continue
         if clean_word and clean_word not in all_stop_words and len(clean_word) > 2:
@@ -565,7 +536,6 @@ def extract_content_words_from_recency_query(
             if clean_word_orig.lower() not in all_stop_words:
                 content_words.append(clean_word_orig)
 
-    # Filter out proper nouns (capitalized words)
     content_words_filtered = [word for word in content_words if not word[0].isupper()]
 
     return content_words_filtered[:MAX_CONTENT_WORDS]
@@ -576,12 +546,9 @@ def _is_valid_keyword_query(line: str) -> bool:
 
     Returns False for lines that appear to be LLM explanations rather than keywords.
     """
-    # Reject lines that start with parentheses (explanatory notes)
     if line.startswith("("):
         return False
 
-    # Reject lines that are too long (likely sentences, not keywords)
-    # Keywords should be short - reject if > 50 chars or > 6 words
     if len(line) > 50 or len(line.split()) > 6:
         return False
 
@@ -605,7 +572,6 @@ def expand_query_with_llm(query_text: str, llm: LLM) -> list[str]:
     )
 
     try:
-        # Call LLM with Braintrust tracing
         llm_response = llm.invoke(
             GenerationRequest(messages=[prompt]),
             context=GenerationContext(flow=LLMFlow.SLACK_QUERY_EXPANSION),
@@ -619,10 +585,8 @@ def expand_query_with_llm(query_text: str, llm: LLM) -> list[str]:
             line.strip() for line in response_clean.split("\n") if line.strip()
         ]
 
-        # Filter out lines that look like explanatory text rather than keywords
         rephrased_queries = [q for q in raw_queries if _is_valid_keyword_query(q)]
 
-        # Log if we filtered out garbage
         if len(raw_queries) != len(rephrased_queries):
             filtered_out = set(raw_queries) - set(rephrased_queries)
             logger.warning("Filtered out non-keyword LLM responses: %s", filtered_out)
@@ -664,7 +628,6 @@ def extract_slack_message_urls(
     for match in SLACK_URL_PATTERN.finditer(query_text):
         channel_id = match.group(1)
         raw_ts = match.group(2)
-        # Convert p1775491616524769 -> 1775491616.524769
         thread_ts = f"{raw_ts[:10]}.{raw_ts[10:]}"
         results.append((channel_id, thread_ts))
     return results
@@ -691,7 +654,6 @@ def build_slack_queries(
         default_search_days=default_search_days,
     )
 
-    # get time filter
     time_filter = ""
     if days_back is not None and days_back >= 0:
         if days_back == 0:
@@ -700,7 +662,6 @@ def build_slack_queries(
             cutoff_date = datetime.now(timezone.utc) - timedelta(days=days_back)
             time_filter = f" after:{cutoff_date.strftime('%Y-%m-%d')}"
 
-    # Check for Slack message URLs — if found, add direct fetch requests
     url_fetches: list[DirectThreadFetch] = []
     slack_urls = extract_slack_message_urls(query.query)
     for channel_id, thread_ts in slack_urls:
@@ -709,11 +670,8 @@ def build_slack_queries(
         )
         logger.info("Detected Slack URL: channel=%s, ts=%s", channel_id, thread_ts)
 
-    # ALWAYS extract channel references from the query (not just for recency queries)
     channel_references = extract_channel_references_from_query(query.query)
 
-    # Validate channel references against available channels and entity config
-    # This will raise ValueError if channels are invalid
     if channel_references and entities:
         try:
             validate_channel_references(
@@ -729,22 +687,17 @@ def build_slack_queries(
                 build_channel_override_query(channel_references, time_filter)
             ]
         except ValueError as e:
-            # If validation fails, log the error and continue with normal flow
             logger.warning("Channel reference validation failed: %s", e)
             channel_references = set()
 
-    # use llm to generate slack queries (use original query to use same keywords as the user)
     if is_recency_query(query.query):
-        # For recency queries, extract content words (excluding channel names and stop words)
         content_words = extract_content_words_from_recency_query(
             query.query, channel_references
         )
         rephrased_queries = [" ".join(content_words)] if content_words else [""]
     else:
-        # For other queries, use LLM to expand into multiple variations
         rephrased_queries = expand_query_with_llm(query.query, llm)
 
-    # Build final query strings with time filters
     search_queries = [
         rephrased_query.strip() + time_filter
         for rephrased_query in rephrased_queries[:MAX_SLACK_QUERY_EXPANSIONS]

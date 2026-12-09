@@ -11,7 +11,6 @@ import { Permission, type IndexAttemptSnapshot } from "@/lib/types";
 import { makeConnectorRow } from "@tests/setup/indexingConnectorTestUtils";
 
 const NOW = "2026-11-03T08:00:00Z";
-// A row whose error count counts its latest run's open errors.
 const ERRORED_RUN: IndexAttemptSnapshot = {
   id: 77,
   status: "completed_with_errors",
@@ -36,7 +35,6 @@ const ROW_WITH_ERRORS = makeConnectorRow({
   open_error_count: 3,
   latest_index_attempt: ERRORED_RUN,
 });
-// Open prune or check runs count on the row, but its latest run has no open errors.
 const ROW_WITH_RUN_ERRORS = makeConnectorRow({
   cc_pair_id: 6,
   open_error_count: 2,

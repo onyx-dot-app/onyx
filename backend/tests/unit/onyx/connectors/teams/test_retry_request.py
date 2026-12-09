@@ -84,7 +84,6 @@ def test_does_not_retry_non_retryable_status(status: int) -> None:
 
 
 def test_raises_when_json_is_not_an_object() -> None:
-    # A 200 whose body is a JSON array (not an object) is a contract violation.
     graph_client = _graph_client(_response(ok=True, json_value=[1, 2, 3]))
 
     with patch("onyx.connectors.teams.utils.time.sleep"):

@@ -19,7 +19,6 @@ class AdminBanner(BaseModel):
     content: str | None
     # Admin's choice to also show the announcement as a first-visit popup.
     show_as_popup: bool = False
-    # ISO-8601 timestamp of the last publish/edit.
     updated_at: str
 
 
@@ -53,5 +52,4 @@ def clear_admin_banner() -> None:
     try:
         get_kv_store().delete(ADMIN_BANNER_KV_KEY)
     except KvKeyNotFoundError:
-        # Clearing an absent banner is a no-op.
         pass

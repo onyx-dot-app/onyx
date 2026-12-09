@@ -34,10 +34,8 @@ func TestDeployCloud_fetchesRemoteOnlyCounterTags(t *testing.T) {
 	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "v4.6.0-cloud.3")
 	gittest.Git(t, repo.Work, "tag", "-d", "v4.6.0-cloud.3")
 
-	// Under test.
 	tag, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Yes: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,7 +53,6 @@ func TestDeployCloud_rejectsLeadingZeroVersion(t *testing.T) {
 	// an override must never become a tag.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test and postcondition.
 	for _, version := range []string{"04.6.0", "4.06.0", "4.6.00"} {
 		_, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Version: version, DryRun: true, Yes: true})
 		if err == nil || !strings.Contains(err.Error(), "--version must be X.Y.Z") {
@@ -98,15 +95,11 @@ func TestDeployCloud_attachRejectsCutFlowFlags(t *testing.T) {
 }
 
 func TestDeployCloud_pushFailureRollsBackLocalTag(t *testing.T) {
-	// Precondition.
-	// Origin rejects every push.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.RejectPushes(t, repo.Origin)
 
-	// Under test.
 	tag, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Yes: true})
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to push") {
 		t.Errorf("expected push failure, got %v", err)
 	}
@@ -118,8 +111,6 @@ func TestDeployCloud_pushFailureRollsBackLocalTag(t *testing.T) {
 	}
 }
 
-// deployCloudPipelineGH fakes gh for a cloud pipeline whose build succeeds and
-// whose bump PR is open.
 func deployCloudPipelineGH(t *testing.T) *deployFakeGH {
 	t.Helper()
 	return deployNewFakeGH(t, map[string][]deployGHReply{
@@ -130,19 +121,16 @@ func deployCloudPipelineGH(t *testing.T) *deployFakeGH {
 }
 
 func TestDeployCloud_attachWatchesWithoutCutting(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gh := deployCloudPipelineGH(t)
 	out := deployCaptureOutput(t)
 
-	// Under test.
 	cmd := NewDeployCloudCommand()
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--attach", deployCloudTag})
 	err := cmd.Execute()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -191,19 +179,16 @@ func TestDeployCloud_pushThenAnnounceOrWatch(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gittest.SetupReleaseBranchRepo(t)
 			gh := deployCloudPipelineGH(t)
 			out := deployCaptureOutput(t)
 
-			// Under test.
 			cmd := NewDeployCloudCommand()
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			cmd.SetArgs(c.args)
 			err := cmd.Execute()
 
-			// Postcondition.
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

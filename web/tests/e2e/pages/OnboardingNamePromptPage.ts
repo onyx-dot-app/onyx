@@ -104,7 +104,6 @@ export class OnboardingNamePromptPage {
     await this.nameStep.getByPlaceholder("Your name").fill(name);
     const next = this.onboardingHeader.getByRole("button", { name: "Next" });
     await expect(next).toBeEnabled();
-    // Leaving the field saves the name.
     await next.click();
   }
 

@@ -112,7 +112,6 @@ def test_storage_round_trip(
     assert connection.status_reason == SIGN_IN_REJECTED_REASON
     assert asyncio.run(storage.get_tokens()) is None
 
-    # The organization grant is a separate row.
     organization = IntegrationTokenStorage(integration.id, None)
     asyncio.run(organization.set_tokens(OAuthToken(access_token="org")))
     org_row = get_connection(db_session, integration.id, None)
@@ -242,7 +241,6 @@ def test_grant_for_an_entered_client_that_changed_is_refused(
         )
     assert get_connection(db_session, integration.id, user.id) is None
 
-    # An unchanged entered client still saves the grant.
     current = asyncio.run(storage.get_client_info())
     assert current is not None
     unchanged = IntegrationTokenStorage(

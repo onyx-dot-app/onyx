@@ -114,7 +114,6 @@ def _assert_group_share_within_scope(
     # removing a group still falls through to the gate.
     if owns_agent and set(current_shares) == set(desired_group_shares):
         return
-    # Untouched shares aren't a mutation: the editor round-trips current groups on save.
     if current_shares == desired_group_shares and (
         has_permission(acting_user, Permission.MANAGE_AGENTS)
         is not PermissionAuthority.SCOPED

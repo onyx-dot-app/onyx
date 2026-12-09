@@ -244,7 +244,6 @@ class BenchSearchTool(Tool):
                 for offset, document in enumerate(documents)
             ]
         )
-        # Budget the serialized result: keys, numbers and titles count too.
         passage_chars = (
             self.result_chars - len(passages.model_dump_json())
         ) // DOCUMENTS_PER_SEARCH

@@ -20,24 +20,40 @@ import {
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
 
-/** The staged image model changes, as the provider save's `image_models`. */
+/** The staged image model changes, as the provider save's `image_models`.
+ *  A model has one `is_enabled`, so a model the chat list disables in the
+ *  same save stays disabled; a staged image rename does not re-enable it. */
 function imageModelsRequest(
-  changes: Record<string, ImageModelChange> | undefined
+  changes: Record<string, ImageModelChange> | undefined,
+  disabledInChat: ReadonlySet<string>
 ): {
   name: string;
-  connected: boolean;
-  custom_display_name?: string | null;
+  is_enabled: boolean;
+  display_name?: string | null;
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
-    connected: change.connect,
-    ...(change.customDisplayName !== undefined && {
-      custom_display_name: change.customDisplayName,
+    is_enabled: change.isEnabled && !disabledInChat.has(name),
+    ...(change.displayName !== undefined && {
+      display_name: change.displayName,
     }),
   }));
 }
 
-// ─── Test helpers ─────────────────────────────────────────────────────────
+/** The models this save unchecks in the chat list. */
+function disabledInChat(
+  initial: ModelConfiguration[],
+  current: ModelConfiguration[]
+): Set<string> {
+  const wasEnabled = new Set(
+    initial.filter((m) => m.is_enabled).map((m) => m.name)
+  );
+  return new Set(
+    current
+      .filter((m) => !m.is_enabled && wasEnabled.has(m.name))
+      .map((m) => m.name)
+  );
+}
 
 const submitLlmTestRequest = async (
   payload: Record<string, unknown>,
@@ -118,8 +134,6 @@ export const testCustomProvider = async (
   );
 };
 
-// ─── Submit provider ──────────────────────────────────────────────────────
-
 /** What a provider save tests and saves with, before the endpoint adds its
  *  own fields. Undefined fields are left out of the request. */
 export interface ProviderConnectionRequest {
@@ -180,20 +194,19 @@ export const decisionProviderRequests: ProviderRequests = {
       `${DECISION_PROVIDER_URL}/test`
     ),
   save: (connection, defaultChanges) => {
-    const selected = connection.model_configurations.filter(
-      (model) => model.is_visible
-    );
+    // Every listed model keeps a row; `is_enabled` is its selection.
+    const listed = connection.model_configurations;
     return fetch(DECISION_PROVIDER_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...decisionConnection(connection),
-        selected_model_names: selected.map((model) => model.name),
-        custom_display_names: Object.fromEntries(
-          selected.map((model) => [
-            model.name,
-            model.custom_display_name ?? null,
-          ])
+        selected_model_names: listed
+          .filter((model) => model.is_enabled)
+          .map((model) => model.name),
+        listed_model_names: listed.map((model) => model.name),
+        display_names: Object.fromEntries(
+          listed.map((model) => [model.name, model.display_name ?? null])
         ),
         default_changes: defaultChanges,
       }),
@@ -252,10 +265,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   } = values;
   const testModelName =
     test_model_name ||
-    values.model_configurations.find((m) => m.is_visible)?.name ||
+    values.model_configurations.find((m) => m.is_enabled)?.name ||
     "";
 
-  // ── Test credentials ────────────────────────────────────────────────
   const customConfigChanged = !isEqual(
     values.custom_config,
     initialValues.custom_config
@@ -276,8 +288,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
       : undefined
     : rawName || null;
 
-  // For updates: omit api_key when unchanged — signals "not changing credentials"
-  // to both the test-skip logic below and the backend's api_key_changed flag.
   const apiKeyUnchanged =
     !!existingLlmProvider &&
     api_key === (initialValues.api_key as string | undefined);
@@ -326,21 +336,58 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   ) {
     setStatus({ isTesting: true });
 
+    // The chat test refuses a decision-only model, so a merged provider tests
+    // with another selected model when it has one, and otherwise sends its
+    // decision model to the decision test, which checks the live catalog.
+    const isDecisionOnly = (model: ModelConfiguration | undefined) =>
+      model?.supports_decisions === true && model.supports_chat === false;
+    const otherSelected = values.model_configurations.find(
+      (model) => model.is_enabled && !isDecisionOnly(model)
+    );
+    const requestedTestModel = values.model_configurations.find(
+      (model) => model.name === testModelName
+    );
+    const effectiveTestModelName =
+      isDecisionOnly(requestedTestModel) && otherSelected
+        ? otherSelected.name
+        : testModelName;
+    const decisionOnly =
+      isDecisionOnly(requestedTestModel) && otherSelected === undefined;
     const testResult = requests
       ? await requests.test(
           connection,
-          testModelName,
+          effectiveTestModelName,
           t("toasts.testProviderFailed")
         )
-      : await submitLlmTestRequest(
-          {
-            provider: providerName,
-            ...finalValues,
-            model: testModelName,
-            id: existingLlmProvider?.id,
-          },
-          t("toasts.testProviderFailed")
-        );
+      : decisionOnly
+        ? await submitLlmTestRequest(
+            {
+              provider: providerName,
+              id: existingLlmProvider?.id,
+              api_key: apiKeyForRequest,
+              api_key_changed: apiKeyForRequest !== undefined,
+              // Zoom signs with a key and a secret.
+              ...(api_secret !== undefined && {
+                api_secret: apiSecretForRequest,
+                api_secret_changed: apiSecretForRequest !== undefined,
+              }),
+              api_base: normalizedApiBase,
+              custom_config: finalValues.custom_config,
+              custom_config_changed: customConfigChanged,
+              model: effectiveTestModelName,
+            },
+            t("toasts.testProviderFailed"),
+            "/api/admin/llm/decision-provider/test"
+          )
+        : await submitLlmTestRequest(
+            {
+              provider: providerName,
+              ...finalValues,
+              model: effectiveTestModelName,
+              id: existingLlmProvider?.id,
+            },
+            t("toasts.testProviderFailed")
+          );
     setStatus({ isTesting: false });
 
     if (!testResult.ok) {
@@ -375,7 +422,13 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               id: existingLlmProvider?.id,
               default_changes: defaultChanges ?? {},
               chat_default_candidate: chatDefaultCandidate,
-              image_models: imageModelsRequest(imageModelChanges),
+              image_models: imageModelsRequest(
+                imageModelChanges,
+                disabledInChat(
+                  initialValues.model_configurations,
+                  values.model_configurations
+                )
+              ),
             }),
           }
         );
@@ -400,7 +453,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     return;
   }
 
-  // ── Post-success ────────────────────────────────────────────────────
   const knownProviders = new Set<string>(Object.values(LLMProviderName));
   track(AnalyticsEvent.CONFIGURED_LLM_PROVIDER, {
     provider: knownProviders.has(providerName) ? providerName : "custom",

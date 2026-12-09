@@ -26,7 +26,6 @@ type health struct {
 	Log           []healthProbe
 }
 
-// healthProbe is one run of a container's health check, as docker records it.
 type healthProbe struct {
 	ExitCode int
 	Output   string
@@ -39,9 +38,6 @@ const inspectFormat = `{"name":{{json .Name}},"restarts":{{.RestartCount}},` +
 	`"exit":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"error":{{json .State.Error}},` +
 	`"health":{{if .State.Health}}{{json .State.Health}}{{else}}null{{end}}}`
 
-// inspectFacts asks docker about the named containers in one call. A docker
-// that refuses simply leaves the extra detail out of the report — every
-// caller degrades to what `docker ps` already said.
 func (in *installer) inspectFacts(ctx context.Context, names []string) map[string]containerFacts {
 	if len(names) == 0 {
 		return nil
@@ -64,14 +60,8 @@ func (in *installer) inspectFacts(ctx context.Context, names []string) map[strin
 	return facts
 }
 
-// crashLoop is the restart count past which a container is failing to start
-// rather than being restarted for an ordinary reason (a daemon restart, a
-// one-off kill).
 const crashLoop = 3
 
-// diagnose says what went wrong in the words a user can act on. It reads the
-// facts against the `docker ps` status they came with, and returns "" when
-// nothing it knows adds to what the status line already showed.
 func (f containerFacts) diagnose(status string) string {
 	switch {
 	case f.OOMKilled:
@@ -82,10 +72,6 @@ func (f containerFacts) diagnose(status string) string {
 		return fmt.Sprintf("has restarted %d times (%s) — it is crash-looping, not starting",
 			f.Restarts, exitReason(f.ExitCode))
 	case healthDetail(status) == "waiting":
-		// Inside a health check's start period, failing probes are how a
-		// container comes up — nothing to call a fault yet. The restart count
-		// above is what separates a slow start from a crash loop, and it has
-		// already had its say.
 		return ""
 	case f.probe() != "":
 		return "is running, but its health check keeps failing: " + f.probe()
@@ -102,7 +88,6 @@ func (f containerFacts) diagnose(status string) string {
 	return ""
 }
 
-// probe is the output of the last health check that failed, on one line.
 func (f containerFacts) probe() string {
 	if f.Health == nil {
 		return ""

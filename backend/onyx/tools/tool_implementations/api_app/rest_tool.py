@@ -159,7 +159,6 @@ class ApiTool(Tool):
 
         file_id = str(uuid.uuid4())
 
-        # Handle both binary and text content
         if isinstance(file_content, str):
             content = BytesIO(file_content.encode())
         else:
@@ -333,7 +332,6 @@ class RestTool(ApiTool):
                 )
             path_params[param_name] = arguments[param_name]
 
-        # Build query params
         query_params = {}
         for query_param_schema in self._method_spec.get_query_param_schemas():
             if query_param_schema["name"] in arguments:

@@ -341,7 +341,6 @@ def _jira_issue_batch() -> None:
     try:
         connector._fetch_issues_by_key(["PROJ-1", "PROJ-2"])
     finally:
-        # A refused batch is not retried one key at a time.
         assert search.call_count == 1
 
 

@@ -22,7 +22,6 @@ class TestSearchFileName:
         assert search_file_name(FID, "Q3 Sales.pdf") == f"{digest}-Q3 Sales.pdf"
 
     def test_one_title_with_two_files_gets_two_names(self) -> None:
-        # Connector IDs that share their leading digits still differ.
         assert search_file_name("1234567890", "Report.pdf") != search_file_name(
             "1234567891", "Report.pdf"
         )

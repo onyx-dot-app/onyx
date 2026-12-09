@@ -174,7 +174,6 @@ def _resume_after_release(
     writer = StreamBufferWriter(cache, session_id, 42)
     writer.append_line('{"content":"card"}\n')
     writer.flush()
-    # The reader sees the chat live once, then idle.
     checks = 0
     released = False
     reads_after_release = 0

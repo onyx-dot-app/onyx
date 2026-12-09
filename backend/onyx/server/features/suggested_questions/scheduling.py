@@ -231,7 +231,6 @@ def _send(
             task_name,
             kwargs=kwargs,
             queue=OnyxCeleryQueues.SUGGESTED_QUESTIONS,
-            # Every run has a person waiting for its questions.
             priority=OnyxCeleryPriority.HIGH,
             expires=SQ_TASK_EXPIRES_S,
         )

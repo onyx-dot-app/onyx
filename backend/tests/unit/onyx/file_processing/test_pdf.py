@@ -34,9 +34,6 @@ def _load(name: str) -> BytesIO:
     return BytesIO((FIXTURES / name).read_bytes())
 
 
-# ── read_pdf_file ────────────────────────────────────────────────────────
-
-
 class TestReadPdfFile:
     def test_basic_text_extraction(self) -> None:
         text, _, images = read_pdf_file(_load("simple.pdf"))
@@ -61,7 +58,6 @@ class TestReadPdfFile:
     @pytest.mark.parametrize(
         "isolation_failure",
         [
-            # pypdf is more lenient than PDFium and reads some PDFs it rejects.
             PdfiumError("Failed to load document (PDFium: Data format error)."),
             # A malformed PDF can hard-abort PDFium (SIGABRT); the isolation layer
             # surfaces that as a crash, not a Python exception.
@@ -151,7 +147,6 @@ class TestReadPdfFile:
         _, _, images = read_pdf_file(
             _load("with_image.pdf"), extract_images=True, image_callback=callback
         )
-        # Callback received the image
         assert len(collected) == 1
         assert len(collected[0][0]) > 0
         # Returned list is empty when callback is used
@@ -212,9 +207,6 @@ class TestReadPdfFile:
         assert collected == []
 
 
-# ── count_pdf_embedded_images ────────────────────────────────────────────
-
-
 class TestCountPdfEmbeddedImages:
     def test_returns_count_for_normal_pdf(self) -> None:
         assert count_pdf_embedded_images(_load("with_image.pdf"), cap=10) == 1
@@ -250,9 +242,6 @@ class TestCountPdfEmbeddedImages:
         assert pdf.tell() == 42
 
 
-# ── embedded-image filtering ─────────────────────────────────────────────
-
-
 class TestPdfImageFiltering:
     """Count and extraction share one filter chain: unique image objects
     only, minus transparency masks and sub-content-size artifacts."""
@@ -272,9 +261,7 @@ class TestPdfImageFiltering:
     @pytest.mark.parametrize(
         "fixture",
         [
-            # 1 content image + 30 one-px-tall scanline strips
             "shredded_strips.pdf",
-            # 1 content image + the /ImageMask stencil it uses as its /Mask
             "stencil_mask.pdf",
             # 1 painted /ImageMask stencil no other image references — real
             # content (e.g. a scanned signature), so it must survive
@@ -282,9 +269,7 @@ class TestPdfImageFiltering:
             # a stencil on page 1 referenced only by an image on page 2 —
             # the mask must be excluded despite the late reference
             "late_mask_reference.pdf",
-            # 1 image referenced by 3 pages plus a nested form (6 references)
             "shared_resources.pdf",
-            # one content-sized and one 4x4 inline (BI/ID/EI) image
             "inline_image.pdf",
         ],
     )
@@ -307,9 +292,6 @@ class TestPdfImageFiltering:
         assert count_pdf_embedded_images(regenerated, cap=500) == 1
 
 
-# ── pdf_to_text ──────────────────────────────────────────────────────────
-
-
 class TestPdfToText:
     def test_returns_text(self) -> None:
         assert "Hello World" in pdf_to_text(_load("simple.pdf"))
@@ -321,9 +303,6 @@ class TestPdfToText:
 
     def test_encrypted_without_password_returns_empty(self) -> None:
         assert pdf_to_text(_load("encrypted.pdf")) == ""
-
-
-# ── is_pdf_protected ─────────────────────────────────────────────────────
 
 
 class TestIsPdfProtected:

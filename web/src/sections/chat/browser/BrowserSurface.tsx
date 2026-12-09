@@ -78,7 +78,6 @@ interface BrowserSurfaceProps {
   hasFrame: boolean;
   agentPointer: BrowserPointer | null;
   send: (message: BrowserViewerMessage) => boolean;
-  // The field that takes the page's keys, for the panel to focus
   inputRef: RefObject<HTMLTextAreaElement | null>;
   // Set to the drop of the queued input, for a page switch to call
   dropInputRef: RefObject<(() => void) | null>;
@@ -99,7 +98,6 @@ export function BrowserSurface({
   const descriptionId = useId();
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const keySentRef = useRef(false);
-  // Keys down on the page, by code, to let go of when focus leaves it
   const heldKeysRef = useRef(new Map<string, KeyMessage>());
   const pendingMoveRef = useRef<MouseMessage | null>(null);
   const pendingWheelRef = useRef<WheelMessage | null>(null);
@@ -131,8 +129,6 @@ export function BrowserSurface({
       inputFrameRef.current = requestAnimationFrame(flushInput);
   };
 
-  // Also forgets the page's held buttons, keys, touch and click history, so
-  // the next page gets no stray release or double click
   const dropInput = useCallback(() => {
     if (inputFrameRef.current !== null)
       cancelAnimationFrame(inputFrameRef.current);
@@ -150,7 +146,6 @@ export function BrowserSurface({
     deltaY: number,
     modifiers: number
   ) => {
-    // A wheel with other modifiers is another gesture: send the pending one
     if (
       pendingWheelRef.current &&
       pendingWheelRef.current.modifiers !== modifiers
@@ -272,7 +267,6 @@ export function BrowserSurface({
 
   const handlePointer = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!controlling) return;
-    // Thumb buttons move the tab's history in handleMouseUp
     if (historyDeltaOf(event.button) !== null) return;
     const { type, pointerId, clientX, clientY } = event;
     const cancelled = type === "pointercancel";
@@ -517,7 +511,6 @@ export function BrowserSurface({
       if (!heldKeysRef.current.delete(held)) return;
       send(key);
     } else {
-      // Paste arrives as text through onPaste
       if (shortcut && event.key.toLowerCase() === "v") return;
       if (event.shiftKey && event.key === "Insert") return;
       // Enter carries "\r", so forms submit and text areas break lines
@@ -618,8 +611,6 @@ export function BrowserSurface({
           {t("surface.inputDescription")}
         </Text>
       </span>
-      {/* Takes the keys and text for the page. Pinned to the top corner so
-          focus does not scroll; 16px stops iOS from zooming on focus. */}
       {/* oxlint-disable-next-line react/forbid-elements -- hidden key capture for the remote page, not a form field */}
       <textarea
         ref={inputRef}

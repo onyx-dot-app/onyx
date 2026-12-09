@@ -73,8 +73,6 @@ export interface UseBannerQueueResult {
   hasMultiple: boolean;
   goToNext: () => void;
   goToPrevious: () => void;
-  // Dismisses the current slot's representative, or the given ids (the card
-  // passes every collapsed id when it rendered aggregate copy).
   dismissCurrent: (ids?: number[]) => Promise<void>;
 }
 
@@ -84,18 +82,14 @@ export function useBannerQueue(): UseBannerQueueResult {
   // banner fetch (see isAuthPath's doc comment).
   const disabled = isAuthPath(pathname);
 
-  // One severity-filtered fetch covers every banner-worthy notification type.
   const bannerWorthy = useSWR<NotificationsResponse>(
     disabled ? null : BANNER_NOTIFICATIONS_KEY,
     errorHandlingFetcher,
     BANNER_SWR_OPTIONS
   );
-  // The global trial-ending alert arrives via the settings payload (see the
-  // file header), not the per-user notifications feed.
   const settings = useSettings();
 
   const [index, setIndex] = useState(0);
-  // IDs hidden optimistically while a server dismissal is in flight.
   const [pendingDismissals, setPendingDismissals] = useState<Set<number>>(
     new Set()
   );

@@ -69,7 +69,6 @@ def _rebuild(semantic_id: str = "quarterly.csv") -> Document:
 def test_the_rebuild_carries_everything_the_index_write_reads() -> None:
     doc = _rebuild()
 
-    # From the row.
     assert doc.semantic_identifier == "quarterly.csv"
     assert doc.parent_hierarchy_node_id == 7
     # Off the document, not the row, so an unset value is a silent loss.
@@ -81,7 +80,6 @@ def test_the_rebuild_carries_everything_the_index_write_reads() -> None:
     assert doc.metadata == {"department": "finance", "year": "2026"}
     assert doc.source == DocumentSource.FILE
 
-    # From the stored workbook, staged again for the chunker to stream.
     section = doc.sections[0]
     assert isinstance(section, TabularSection)
     assert section.csv_file_id == "staged-csv-1"
@@ -94,7 +92,6 @@ def test_tabular_file_name_supplies_a_missing_extension() -> None:
     dispatch on."""
     assert _tabular_file_name("Q3 Budget", SPREADSHEET_MIME_TYPE) == "Q3 Budget.xlsx"
     assert _tabular_file_name("Q3 Budget", "text/csv") == "Q3 Budget.csv"
-    # A name that already says what it is wins over the stored type.
     assert _tabular_file_name("report.csv", SPREADSHEET_MIME_TYPE) == "report.csv"
     with pytest.raises(ValueError):
         _tabular_file_name("notes", "application/pdf")
@@ -121,7 +118,6 @@ def _run_against(index_names: list[str], pages_before_the_end: int) -> Any:
     def targets(*args: Any, **kwargs: Any) -> list[_FakeTarget]:  # noqa: ARG001
         nonlocal pages
         pages += 1
-        # A short page ends the scan, as a real one does at the table's end.
         return [
             _FakeTarget(i) for i in range(16 if pages < pages_before_the_end else 3)
         ]
@@ -155,7 +151,6 @@ def test_the_scan_stops_when_the_live_index_is_swapped() -> None:
     result, pages = _run_against(["idx-a", "idx-a", "idx-a", "idx-b"], 99)
 
     assert pages == 2
-    # Not "complete": the pass has to be resumable, not marked done.
     assert not result.finished
     assert result.last_document_id == "doc-15"
 
@@ -218,15 +213,12 @@ def test_the_write_is_dropped_when_a_crawl_rewrote_the_document() -> None:
     """`force_update` is on, so nothing else would stop the workbook the scan
     read from replacing the chunks a later crawl wrote."""
     for row in (
-        # The crawl re-chunked it: the count the scan selected on has moved.
         DbDocument(id="doc-1", file_id="file-abc", chunk_count=12),
-        # The crawl stored a new workbook.
         DbDocument(id="doc-1", file_id="file-def", chunk_count=40),
     ):
         with pytest.raises(DocumentChangedError, match="doc-1"):
             _lock_against([row])
 
-    # And a document the crawl deleted has nothing left to replace.
     with pytest.raises(DocumentChangedError, match="doc-1"):
         _lock_against([])
 

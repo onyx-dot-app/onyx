@@ -107,8 +107,6 @@ def _build_upstream_request(
     user_id: str,
     stream: bool | None,
 ) -> dict[str, Any]:
-    # exclude_unset + extra="allow" means tolerated-unknown client fields
-    # forward verbatim.
     body = request.model_dump(exclude_unset=True)
     if "mcp_servers" in body:
         # mcp_servers instructs Anthropic's own servers to connect to
@@ -146,7 +144,6 @@ def _build_upstream_request(
         body["metadata"] = {"user_id": hashlib.sha256(user_id.encode()).hexdigest()}
         body["stream"] = stream
     else:
-        # count_tokens rejects metadata/stream/max_tokens outright.
         body.pop("metadata", None)
         body.pop("stream", None)
         body.pop("max_tokens", None)
@@ -337,8 +334,6 @@ def handle_anthropic_passthrough(
         )
         converted_usage = _usage_from_anthropic_wire(usage) if usage else None
         if converted_usage is not None:
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             llm._track_llm_cost(converted_usage)
         if span is not None:
             record_llm_span_output(
@@ -358,7 +353,6 @@ def handle_anthropic_passthrough(
                     "server_tool_use": server_tool_use,
                 }
 
-    # Forward Anthropic's own response verbatim, including its own id.
     return JSONResponse(content=response_body)
 
 
@@ -497,8 +491,6 @@ def _passthrough_stream_worker(
                     state.usage = _usage_from_anthropic_wire(usage_parts)
             if frame_lines and not cancelled.is_set():
                 _put_stream_item(out, "\n".join(frame_lines) + "\n\n", cancelled)
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             if state.usage is not None:
                 llm._track_llm_cost(state.usage)
 

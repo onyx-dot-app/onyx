@@ -111,7 +111,6 @@ function customSkill(id: string, name: string): CustomSkill {
     public_permission: "VIEWER",
     user_permission: "VIEWER",
     member_visible: true,
-    name_in_use: null,
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
@@ -178,7 +177,6 @@ describe("admin SkillsPage", () => {
         ...customSkill("shared-id", "shared-skill"),
         user_permission: "VIEWER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     render(<SkillsPage />);
@@ -197,6 +195,7 @@ describe("admin SkillsPage", () => {
         plugin: {
           manifest: null,
           needs: [],
+          hooks: [],
           skills: [
             {
               path: "skills/review",
@@ -255,7 +254,6 @@ describe("admin SkillsPage", () => {
       screen.getByRole("row", { name: "Open second-skill" })
     ).toBeInTheDocument();
 
-    // A skill published later does not bring the old filter back.
     skillsData = {
       ...skillsData,
       customs: skillsData.customs.map((skill, index) => ({
@@ -372,7 +370,6 @@ describe("admin SkillsPage", () => {
       public_permission: null,
       user_permission: "OWNER",
       member_visible: true,
-      name_in_use: null,
     }));
     render(<SkillsPage />);
     const user = setupUser();
@@ -496,7 +493,6 @@ describe("admin SkillsPage", () => {
     expect(
       screen.queryByRole("row", { name: "Open first-skill" })
     ).not.toBeInTheDocument();
-    // A filter change clears the selection, as a search does.
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText("Search skills..."), "first");
@@ -571,7 +567,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockResolvedValue({
@@ -613,7 +608,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockRejectedValue(new Error("Delete failed"));
@@ -632,7 +626,6 @@ describe("admin SkillsPage", () => {
       expect(mockToastError).toHaveBeenCalledWith("Delete failed")
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    // The modal hides the rows from the accessibility tree.
     expect(
       screen.getByRole("row", { name: "Open invalid-skill", hidden: true })
     ).toBeInTheDocument();

@@ -146,7 +146,6 @@ describe("artifact link", () => {
   const respond = (file: ChatArtifactFile) => responders[0]?.(file);
 
   beforeEach(() => {
-    // The store reads each chat's panel from session storage
     window.sessionStorage.clear();
     useChatSessionStore.setState({
       sessions: new Map(),

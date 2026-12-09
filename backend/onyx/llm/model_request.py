@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 CODE_BLOCK_MARKDOWN = "Formatting re-enabled. "
 
 
-# Tool call structures
 class RequestFunctionCall(BaseModel):
     """Complete function call sent in conversation history."""
 
@@ -38,12 +37,8 @@ class ToolCall(BaseModel):
     function: RequestFunctionCall
 
 
-# Message types
-
-
 # Base class for all cacheable messages
 class CacheableMessage(BaseModel):
-    # Some providers support prompt caching controls at the message level (passed through via LiteLLM).
     cache_control: dict[str, JsonValue] | None = None
     # Where a provider that places its own markers (OpenAI's
     # prompt_cache_breakpoint) ends a cached prefix. Excluded from model_dump;
@@ -91,7 +86,6 @@ class ToolMessage(CacheableMessage):
     tool_call_id: str
 
 
-# Union type for all OpenAI Chat Completions messages
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
@@ -144,7 +138,6 @@ def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> st
                 if not _CREDENTIAL_CONFIG_KEY.search(key)
             },
             request.system_prompt,
-            # Identities are not sent to the provider.
             [message.model_dump(mode="json", exclude={"id"}) for message in head],
             [tool.model_dump(mode="json") for tool in request.tools],
             sorted(request.allowed_tool_names)
@@ -298,7 +291,6 @@ def cache_split_stats(
     """Describe the serialized prefix using already resolved image/token estimates."""
     stats = {
         "cacheable_prefix_msgs": str(prefix_length),
-        # Counts prepared messages, including notices added during image selection.
         "history_msgs": str(len(request.messages) + bool(request.system_prompt)),
     }
     prefix_tokens = 0

@@ -17,8 +17,6 @@ from pydantic import BaseModel, Field
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import BasicExpertInfo, Document, TextSection
 
-# A request with this marker fails in the mock model server when the run asks
-# for poisoned documents.
 POISON_MARKER = "BENCHPOISONEMBED"
 
 _BASE_UPDATED_AT = datetime(2026, 1, 1, tzinfo=UTC)
@@ -55,7 +53,6 @@ class CorpusProfile(str, Enum):
 
 _DEFAULT_DOCS: dict[CorpusProfile, int] = {
     CorpusProfile.SMALL: 3_200,
-    # golden.json holds the digests of this corpus.
     CorpusProfile.MIXED: 400,
     CorpusProfile.LARGE: 48,
     CorpusProfile.PATHOLOGICAL: 16,
@@ -66,9 +63,7 @@ class CorpusSpec(BaseModel):
     profile: CorpusProfile = CorpusProfile.MIXED
     docs: int | None = Field(default=None, ge=1)
     seed: int = 7
-    # Documents that the mock model server refuses to embed.
     poison_docs: int = Field(default=0, ge=0)
-    # Fixed size for every document. Overrides the profile's distribution.
     doc_chars: int | None = Field(default=None, ge=1)
 
     @property
@@ -89,7 +84,6 @@ class DocSpec(BaseModel):
     index: int
     doc_id: str
     chars: int
-    # True when revision 1 of the corpus holds new content for this document.
     changes_in_revision_1: bool
     poisoned: bool
 
@@ -100,7 +94,6 @@ def _doc_chars(spec: CorpusSpec, rng: random.Random) -> int:
     if spec.profile == CorpusProfile.SMALL:
         return rng.randint(1_000, 5_000)
     if spec.profile == CorpusProfile.MIXED:
-        # Long tail: median 6k characters, a few documents in the megabytes.
         return int(min(max(rng.lognormvariate(math.log(6_000), 1.5), 300), 2_000_000))
     if spec.profile == CorpusProfile.LARGE:
         return rng.randint(1_000_000, 8_000_000)

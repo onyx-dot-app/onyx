@@ -27,7 +27,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		return models.ErrorEvent{Error: fmt.Sprintf("malformed stream data: %v", err), IsRetryable: false}
 	}
 
-	// Case 1: CreateChatSessionID
 	if _, ok := data["chat_session_id"]; ok {
 		if _, hasPlacement := data["placement"]; !hasPlacement {
 			sid, _ := data["chat_session_id"].(string)
@@ -35,7 +34,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 2: MessageResponseIDInfo
 	if _, ok := data["reserved_assistant_message_id"]; ok {
 		reservedID := jsonInt(data["reserved_assistant_message_id"])
 		var userMsgID *int
@@ -71,7 +69,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 4: StreamCursor of a replayed response
 	if _, ok := data["next_cursor"]; ok {
 		if _, hasPlacement := data["placement"]; !hasPlacement {
 			replayComplete, _ := data["replay_complete"].(bool)
@@ -83,7 +80,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 5: Packet with placement + obj
 	if rawPlacement, ok := data["placement"]; ok {
 		if rawObj, ok := data["obj"]; ok {
 			placement := parsePlacement(rawPlacement)
@@ -95,7 +91,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Fallback
 	return models.UnknownEvent{RawData: data}
 }
 
@@ -266,7 +261,6 @@ func parsePacketObj(obj map[string]any, placement *models.Placement) models.Stre
 	}
 }
 
-// decodeObj decodes a packet object that has nested fields into target.
 func decodeObj(obj map[string]any, target any) bool {
 	data, err := json.Marshal(obj)
 	return err == nil && json.Unmarshal(data, target) == nil

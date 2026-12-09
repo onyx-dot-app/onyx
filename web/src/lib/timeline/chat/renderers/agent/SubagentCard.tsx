@@ -78,11 +78,9 @@ export function spawnedSubagentState(
 
 interface SubagentCardProps {
   name: string;
-  // The instructions it was spawned with
   task: string;
   // Null until the chat lists the agent
   agent: ChatSubagent | undefined;
-  // Null when unknown, such as an agent the list does not hold
   state: SubagentState | null;
 }
 

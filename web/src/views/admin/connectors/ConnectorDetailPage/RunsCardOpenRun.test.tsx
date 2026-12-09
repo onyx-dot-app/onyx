@@ -315,7 +315,6 @@ describe("RunsCard openRun", () => {
         )
       ).toBe(true);
     });
-    // The picked type filter and the listed run.
     await waitFor(() =>
       expect(
         screen.getAllByText(copy("admin.connector.runs.kinds.pruning"))

@@ -112,11 +112,9 @@ def test_chat_retention(
     )
     assert len(chat_history) > 0, "Chat session should have messages"
 
-    # Wait for the retention period to elapse, then directly run TTL cleanup
     time.sleep(RETENTION_SECONDS + 2)
     _run_ttl_cleanup(retention_days)
 
-    # Verify the chat session was deleted
     assert _is_session_deleted(chat_session, admin_user), (
         "Chat session was not deleted after retention period"
     )
@@ -141,7 +139,6 @@ def test_chat_retention_uses_last_message_time(
     settings = DATestSettings(maximum_chat_retention_days=retention_days)
     SettingsManager.update_settings(settings, user_performing_action=admin_user)
 
-    # Created long ago but recently used -> should be RETAINED
     active_session = ChatSessionManager.create(
         persona_id=0,
         description="Old session, recent activity",
@@ -157,7 +154,6 @@ def test_chat_retention_uses_last_message_time(
     )
     _backdate_session(active_session.id, created_days_ago=60, last_message_days_ago=1)
 
-    # Created long ago and inactive -> should be DELETED
     stale_session = ChatSessionManager.create(
         persona_id=0,
         description="Old session, no recent activity",

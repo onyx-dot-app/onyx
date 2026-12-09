@@ -1,3 +1,4 @@
+import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
@@ -156,15 +157,27 @@ function sendsInterrupt(packets: Packet[]): boolean {
   );
 }
 
+/** The error that a call whose approval stopped it ends with. The call did
+ *  not run, so it did not fail; its title says how its approval ended. */
+function isNotRunError(packet: Packet): boolean {
+  return (
+    packet.obj.type === PacketType.ERROR ||
+    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+  );
+}
+
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
-  // A step that groups calls fails when every call failed, and ends when
-  // every call ended.
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
-  const failed = calls.every((call) =>
-    call.some((packet) => isFailurePacket(packet, interrupted))
-  );
+  const failed = calls.every((call) => {
+    const notRun = approvalStoppedCall(call);
+    return call.some(
+      (packet) =>
+        isFailurePacket(packet, interrupted) &&
+        !(notRun && isNotRunError(packet))
+    );
+  });
   // A page fetch that ended without opening any of its URLs failed too.
   if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))
@@ -184,8 +197,6 @@ export function runStatus(
 ): TimelineEntryStatus {
   const status = chatStepStatus(packets);
   if (!stopPacketSeen) return status;
-  // The end of the stream closes each open step with a synthetic end, which
-  // is not the step finishing.
   const closedByStop =
     status === "done" &&
     packets.some(
@@ -273,6 +284,40 @@ function callStep(
  * stream order; direct steps of one turn keep a shared index, so parallel
  * calls stay grouped.
  */
+function isApprovalPacket(packet: Packet): boolean {
+  return (
+    packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
+    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+  );
+}
+
+/** `call`, with the approval packets of `earlier` that it lacks first. They
+ *  take the placement of `call`'s report, so the step reads them as packets
+ *  of the same call. */
+function withApprovalPackets(
+  call: NestedCall,
+  earlier: NestedCall
+): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
+  const has = new Set(
+    call.packets.filter(isApprovalPacket).map((packet) => packetKey(packet))
+  );
+  const missing = earlier.packets
+    .filter((packet) => isApprovalPacket(packet) && !has.has(packetKey(packet)))
+    .map((packet) => ({ ...packet, placement: first.placement }));
+  return missing.length === 0
+    ? call
+    : { ...call, packets: [...missing, ...call.packets] };
+}
+
+function packetKey(packet: Packet): string {
+  return packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
+    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+    ? `${packet.obj.type}:${packet.obj.approval_id}`
+    : packet.obj.type;
+}
+
 export function expandCodeModeSteps(
   steps: TransformedStep[]
 ): CodeModeTimeline {
@@ -286,7 +331,6 @@ export function expandCodeModeSteps(
   const directTurns = new Map<number, number>();
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
@@ -336,8 +380,16 @@ export function expandCodeModeSteps(
         call.complete ||
         call.packets.length >= slot.call.packets.length
       ) {
-        slot.call = call;
-        out[slot.index] = callStep(call, key, step.groupKey, slot.turnIndex);
+        // A later report of the call keeps the call's approval packets,
+        // which can arrive on the card of an earlier report.
+        const reported = withApprovalPackets(call, slot.call);
+        slot.call = reported;
+        out[slot.index] = callStep(
+          reported,
+          key,
+          step.groupKey,
+          slot.turnIndex
+        );
       }
     }
   }

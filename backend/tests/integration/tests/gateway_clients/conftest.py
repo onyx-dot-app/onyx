@@ -35,9 +35,6 @@ from tests.integration.common_utils.test_models import (
     DATestPAT,
     DATestUser,
 )
-
-# Opt this directory into the shared @pytest.mark.secrets / test_secrets
-# infrastructure (see tests/utils/pytest_secrets.py).
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )

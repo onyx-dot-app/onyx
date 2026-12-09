@@ -204,7 +204,6 @@ resource "onyx_user_group" "links" {
 				),
 			},
 			{
-				// And removing one again.
 				Config: dependencies + `
 resource "onyx_user_group" "links" {
   name = "` + name + `"

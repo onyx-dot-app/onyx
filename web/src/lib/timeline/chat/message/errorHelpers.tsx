@@ -23,7 +23,6 @@ export const getErrorIcon = (errorCode?: string) => {
   }
 };
 
-// Error codes that have their own title. Any other code uses `default`.
 const ERROR_TITLE_CODES = [
   "RATE_LIMIT",
   "RATE_LIMITED",

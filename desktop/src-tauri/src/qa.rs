@@ -32,7 +32,6 @@ fn qa_dir() -> Option<&'static Path> {
             return None;
         }
         let dir = PathBuf::from(std::env::var_os("ONYX_DESKTOP_QA_DIR")?);
-        // Later file access uses the checked, resolved path.
         match private_dir(&dir).and_then(|()| dir.canonicalize().map_err(|e| e.to_string())) {
             Ok(dir) => Some(dir),
             Err(e) => {
@@ -118,8 +117,6 @@ pub fn start(app: &AppHandle) {
     };
     let app = app.clone();
     thread::spawn(move || loop {
-        // A folder that was removed and recreated (for example by another
-        // user under a shared /tmp) is not the one that was checked.
         if dir_identity(dir) != Some(identity) {
             log::warn!("QA harness off: {} was removed or replaced", dir.display());
             return;
@@ -328,7 +325,6 @@ fn eval(app: &AppHandle, label: &str, js: &str) -> Result<Value, String> {
     let raw = rx
         .recv_timeout(Duration::from_secs(10))
         .map_err(|_| "eval timed out")?;
-    // The callback gets the JSON encoding of the returned string.
     let inner: String = serde_json::from_str(&raw).unwrap_or(raw);
     Ok(serde_json::from_str(&inner).unwrap_or(Value::String(inner)))
 }
@@ -540,7 +536,6 @@ mod native {
                 {
                     return Err("the main thread did not answer".to_string());
                 }
-                // It started just in time: wait for it to finish.
                 rx.recv().map_err(|e| e.to_string())
             }
         }
@@ -553,7 +548,6 @@ mod native {
         with_up: bool,
     ) -> Result<(), String> {
         let code = key_code(key).ok_or_else(|| format!("unsupported key {key}"))?;
-        // Shift in `mods` changes the text like a real key press ("1" -> "!").
         let chars = if mods.iter().any(|m| m == "shift") {
             characters(key).chars().map(shifted).collect()
         } else {
@@ -763,7 +757,6 @@ mod native {
         to: (f64, f64),
     ) -> Result<(), String> {
         post_mouse(app, label, MOUSE_DOWN, from, 1)?;
-        // Give the page time to call Tauri's start_dragging.
         thread::sleep(Duration::from_millis(250));
         for step in 1..=12 {
             let t = f64::from(step) / 12.0;

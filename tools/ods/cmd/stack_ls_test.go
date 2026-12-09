@@ -20,7 +20,6 @@ const orphanInspect = `[{"Id":"a","Name":"/gone-1-relational_db-1","State":{"Sta
 {"Id":"b","Name":"/gone-1-cache-1","State":{"Status":"running","StartedAt":"2026-01-02T00:00:00Z","Health":{"Status":"unhealthy"}},
 "Config":{"Labels":{"com.docker.compose.project":"gone-1","com.docker.compose.service":"cache","com.docker.compose.project.working_dir":"/nonexistent/gone/deployment/docker_compose"}}}]`
 
-// stackLsEnv isolates the data directory and fakes Docker with body.
 func stackLsEnv(t *testing.T, body string) string {
 	t.Helper()
 	binDir := devtoolBinDir(t)
@@ -45,8 +44,6 @@ exit 0
 `
 }
 
-// runStackCLI runs ods with args and returns the exit code with stdout and
-// the log output.
 func runStackCLI(t *testing.T, args ...string) (code int, stdout string) {
 	t.Helper()
 	output, err := os.CreateTemp(t.TempDir(), "stdout")

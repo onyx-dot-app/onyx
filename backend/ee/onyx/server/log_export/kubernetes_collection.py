@@ -60,9 +60,7 @@ SERVICE_ACCOUNT_NAMESPACE_FILE = Path(
     "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 )
 
-# Labels every pod of one Onyx Helm release carries (``onyx.selectorLabels``).
 RELEASE_SELECTOR_LABELS = ("app.kubernetes.io/name", "app.kubernetes.io/instance")
-# Per-component label set by the chart, e.g. ``celery-worker-docprocessing``.
 COMPONENT_LABEL = "app"
 # Set on ReplicaSet-owned pods; the ReplicaSet name is ``<deployment>-<hash>``.
 POD_TEMPLATE_HASH_LABEL = "pod-template-hash"
@@ -95,7 +93,6 @@ _RBAC_HINT = (
     "service account get and list on pods, pods/log, and events."
 )
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
-# Workload kinds whose pods are named ``<owner name>-<suffix>``.
 _POD_OWNER_KINDS = frozenset({"ReplicaSet", "StatefulSet", "DaemonSet", "Job"})
 
 
@@ -120,7 +117,6 @@ class _FetchedStream:
         self.size_bytes = size_bytes
         # Why nothing was kept; set only when ``buffer`` is None.
         self.error = error
-        # The API refused the read with 403.
         self.denied = denied
         # Why a kept log is incomplete, e.g. a byte cap or the deadline.
         self.note = note

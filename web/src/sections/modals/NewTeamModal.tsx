@@ -143,7 +143,6 @@ export default function NewTeamModal() {
     setShowNewTeamModal(false);
   };
 
-  // Update the close handler to use the context
   const handleClose = () => {
     setShowNewTeamModal(false);
   };

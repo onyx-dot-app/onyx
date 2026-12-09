@@ -34,12 +34,10 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Reason texts that a user reads.
 SIGN_IN_SETTINGS_CHANGED_REASON = "Your admin changed the sign-in settings"
 SIGN_IN_REJECTED_REASON = "The service no longer accepts this sign-in. Reconnect."
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
 
-# Keys of integration_oauth_client.registration.
 OAUTH_CLIENT_INFO_KEY = "client_info"
 OAUTH_METADATA_KEY = "oauth_metadata"
 
@@ -53,10 +51,7 @@ class ConnectionSecret(BaseModel):
     access_token: str | None = None
     refresh_token: str | None = None
     token_type: str | None = None
-    # api_key values and other typed fields, keyed by placeholder name.
     fields: dict[str, str] = Field(default_factory=dict)
-    # Headers that the connection itself sends, in the syntax of
-    # header_template. The header_template of the integration wins.
     headers: dict[str, str] = Field(default_factory=dict)
 
 
@@ -71,10 +66,7 @@ class ConnectionRecord(BaseModel):
 class OAuthClientCredentials(BaseModel):
     client_id: str | None = None
     client_secret: str | None = None
-    # The registration in the new format: OAUTH_CLIENT_INFO_KEY and
-    # OAUTH_METADATA_KEY.
     registration: dict[str, Any] = Field(default_factory=dict)
-    # Account settings of a preset, such as the Zendesk subdomain.
     host_values: dict[str, str] = Field(default_factory=dict)
 
 
@@ -221,7 +213,6 @@ def _read_legacy_connection(
         case IntegrationLegacyFormat.EXTERNAL_APP_USER:
             data = _dict(raw)
             if "access_token" not in data:
-                # The field values of a custom app, which can use any name.
                 return _LegacyConnection(
                     secret=ConnectionSecret(fields=_str_values(data))
                 )
@@ -234,7 +225,6 @@ def _read_legacy_connection(
 
 
 def read_connection(connection: IntegrationConnection) -> ConnectionRecord:
-    # tool_headers rows hold a JSON list, not a dict.
     raw: Any = connection.secret.get_value(apply_mask=False)
     if connection.legacy_format is None:
         return ConnectionRecord(
@@ -289,8 +279,6 @@ def legacy_organization_defaults(
     try:
         raw: Any = organization.secret.get_value(apply_mask=False)
     except ValueError as error:
-        # The migration gave an old row that does not read no template, so
-        # the other connections of the integration get no defaults from it.
         logger.warning(
             "Integration %s: the old organization row does not read (%s)",
             organization.integration_id,

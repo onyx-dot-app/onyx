@@ -181,9 +181,6 @@ def handle_message(
         else None
     )
 
-    # Resolve the allowlist once. Drives both the invocation gate (who can
-    # trigger the bot) and the response-visibility scope (who sees responses).
-    # `None` means no allowlist configured -> no gate, no visibility scoping.
     allowed_user_ids, missing_allowlist_entries = _resolve_allowlist_user_ids(
         channel_conf, client
     )
@@ -245,7 +242,6 @@ def handle_message(
         logger.info("Skipping message: OnyxBot only responds to tags in this channel")
         return False
 
-    # Reuses the resolved allowlist as the ephemeral response-visibility scope.
     send_to: list[str] | None = allowed_user_ids
 
     # If configured to respond to team members only, then cannot be used with a /OnyxBot command
@@ -354,7 +350,6 @@ def handle_message(
                     not existing_user.is_active
                     and existing_user.account_type == AccountType.BOT
                 ):
-                    # Lock + check on the same session that commits activate_user.
                     acquire_lock_fn = fetch_ee_implementation_or_noop(
                         "onyx.db.license",
                         "acquire_seat_lock",
@@ -407,8 +402,6 @@ def handle_message(
                             _SEAT_LIMIT_TEXT,
                         )
 
-            # Defense-in-depth: locks + checks on the same session that
-            # commits the EXT_PERM_USER -> BOT promotion.
             def _slack_seat_enforcer(session: Session, seats_needed: int) -> None:
                 acquire_lock_fn = fetch_ee_implementation_or_noop(
                     "onyx.db.license",
@@ -467,7 +460,6 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    # if no standard answer applies, try a regular answer
     issue_with_regular_answer = handle_regular_answer(
         message_info=message_info,
         slack_channel_config=slack_channel_config,

@@ -179,7 +179,6 @@ test("a failed program whose cell made a call has no step of its own", () => {
   expect(stepKeys(observation(0, 1, search(0, 0, true), "failed"))).toEqual([
     ["0-0-0"],
   ]);
-  // The call came in an earlier observation of the cell.
   expect(
     stepKeys([
       ...observation(0, 1, search(0, 0, true), "running"),
@@ -207,16 +206,13 @@ test("a program works between calls until it returns", () => {
   expect(working(observation(0, 1, search(0, 0, false)))).toBe(false);
   expect(working(observation(0, 1, search(0, 0, true)))).toBe(true);
   expect(working(observation(0, 1, [], "completed"))).toBe(false);
-  // A program that yields runs on, but the model acts next.
   expect(working(observation(0, 1, search(0, 0, true), "running"))).toBe(false);
-  // A call carried from an earlier observation is still running.
   expect(
     working([
       ...observation(0, 1, search(0, 0, false), "running"),
       ...observation(1, 1, []),
     ])
   ).toBe(false);
-  // The model is still writing the program.
   expect(
     working([
       {
@@ -594,3 +590,87 @@ describe("research agent step status", () => {
     expect(step && runStatus(step.packets, true, true)).toBe("done");
   });
 });
+
+test.each([
+  ["approved", "error"],
+  ["rejected", "done"],
+] as const)(
+  "a call that a wait call reports keeps its %s approval as one call",
+  (outcome, status) => {
+    // The call asks while execute_code's card shows the program; a wait card
+    // reports how it ended, with an error.
+    const call = (turn: number): Packet => ({
+      placement: at(turn, 0, 0),
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "close_issue",
+        display_name: "Close issue",
+      },
+    });
+    const { steps } = expandCodeModeSteps(
+      stepsOf([
+        ...observation(
+          0,
+          1,
+          [
+            call(0),
+            {
+              placement: at(0, 0, 0),
+              obj: {
+                type: PacketType.TOOL_APPROVAL_REQUEST,
+                approval_id: "approval",
+                tool_call_id: "program:0",
+                tool_name: "close_issue",
+                display_name: "Close issue",
+                arguments: {},
+                agent_name: null,
+              },
+            },
+            {
+              placement: at(0, 0, 0),
+              obj: {
+                type: PacketType.TOOL_APPROVAL_RESOLVED,
+                approval_id: "approval",
+                outcome,
+              },
+            },
+          ],
+          "running"
+        ),
+        ...observation(
+          1,
+          1,
+          [
+            call(1),
+            {
+              placement: at(1, 0, 0),
+              obj: { type: PacketType.ERROR, message: "Failed." },
+            },
+            { placement: at(1, 0, 0), obj: { type: PacketType.SECTION_END } },
+          ],
+          "completed"
+        ),
+      ])
+    );
+
+    const [step] = steps;
+    expect(steps).toHaveLength(1);
+    // Its approval keeps the placement of the report that shows the call.
+    expect(
+      new Set(
+        step!.packets.map(
+          (packet) =>
+            `${packet.placement.turn_index}-${packet.placement.tab_index}`
+        )
+      )
+    ).toEqual(new Set(["1-0"]));
+    expect(
+      step!.packets.filter(
+        (packet) => packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+      )
+    ).toHaveLength(1);
+    // An approved call that failed shows as failed; a rejected one did not
+    // run, so it ended without failing.
+    expect(runStatus(step!.packets, false, false)).toBe(status);
+  }
+);

@@ -144,7 +144,7 @@ def test_admin_pins_hidden_search_selection_without_changing_chat_naming() -> No
         provider_id=7, model_name="gpt-6-luna"
     )
     assert [
-        (model.name, model.is_visible)
+        (model.name, model.is_enabled)
         for model in response.providers[0].model_configurations
     ] == [("gpt-6-sol", True), ("gpt-6-luna", False)]
     assert "sk-test-workspace-key-123456789" not in response.model_dump_json()

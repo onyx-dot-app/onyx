@@ -127,8 +127,6 @@ def fetch_onyxbot_analytics(
         .subquery()
     )
 
-    # Get the chat message ids and most recent feedback for each of those chat messages,
-    # not including the messages that have no feedback
     subquery_last_feedback = (
         db_session.query(
             ChatMessageFeedback.chat_message_id.label("chat_message_id"),

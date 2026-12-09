@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { modelTitle } from "@/lib/languageModels/names";
 import type { SelectOption } from "@opal/components";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -36,12 +37,12 @@ export function useModelOptions(): SelectOption[] {
       .filter(
         (model) =>
           model.id !== undefined &&
-          model.is_visible &&
+          model.is_enabled &&
           model.supports_chat !== false
       )
       .map((model) => ({
         value: String(model.id),
-        title: model.effectiveDisplayName,
+        title: modelTitle(model),
         description: provider.name ?? provider.provider,
         icon: getModelIcon(provider.provider, model.name),
       }))

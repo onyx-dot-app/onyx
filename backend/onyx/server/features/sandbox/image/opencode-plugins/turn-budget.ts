@@ -61,7 +61,6 @@ export default (async ({ directory }) => {
 
   return {
     "tool.execute.after": async (_input, output) => {
-      // undefined on a failed task subtask (opencode Effect.catchCause path).
       if (!output) return;
       const notice = await currentNotice();
       if (notice === null) return;

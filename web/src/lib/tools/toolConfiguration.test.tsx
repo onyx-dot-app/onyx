@@ -53,10 +53,8 @@ const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
 };
 let mockUser: Pick<User, "id" | "email" | "is_anonymous_user"> | null =
   SIGNED_IN;
-// The agent's integrations and the integrations the user turned off for it.
 let mockIntegrationIds: number[] | null = [];
 let mockDisabledIntegrationIds: number[] | null = [];
-// The agents whose integrations and preferences the composer read.
 let mockReadAgentIds: (number | undefined)[] = [];
 const mockSetIntegrationsDisabled = jest.fn(() => Promise.resolve());
 jest.mock("@/lib/integrations/hooks", () => ({
@@ -1048,7 +1046,6 @@ describe("useToolConfiguration: integrations of the agent", () => {
     const { result } = renderHook(() => useToolConfiguration(7));
     expect(result.current.optionsLoaded).toBe(true);
     expect(mockReadAgentIds).toContain(7);
-    // Turning off a built-in tool makes an allow-list.
     act(() => result.current.setToolState(2, () => "disabled"));
     expect(result.current.allowed).toContainEqual({
       type: "integration",

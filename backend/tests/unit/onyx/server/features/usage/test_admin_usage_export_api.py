@@ -322,7 +322,6 @@ class TestGetUsageExportHelper:
 
     def test_date_range_bounds_half_open(self, db_session: Session) -> None:
         _seed_two_users(db_session)
-        # [W1, W2) excludes everything in W2.
         rows = get_usage_export(db_session, start=_W1, end=_W2)
         days = {r.day for r in rows}
         assert days == {"2026-06-01"}
@@ -338,7 +337,6 @@ class TestExportEndpoint:
 
         start = datetime.date.fromisoformat(body["start"])
         end = datetime.date.fromisoformat(body["end"])
-        # Inclusive endpoints differ by 29 days when the range has 30 dates.
         assert (end - start).days == 29
 
     def test_nested_per_user_with_totals(self, db_session: Session) -> None:
@@ -357,7 +355,6 @@ class TestExportEndpoint:
 
         alice = users["alice@example.com"]
         assert len(alice["records"]) == 3
-        # Totals roll up all of alice's records.
         assert alice["totals"]["input_tokens"] == 600  # 100 + 200 + 300
         assert alice["totals"]["output_tokens"] == 180  # 50 + 60 + 70
         assert alice["totals"]["cache_read_tokens"] == 5

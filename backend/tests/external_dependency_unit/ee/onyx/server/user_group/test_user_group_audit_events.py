@@ -92,7 +92,6 @@ def test_permission_change_reports_the_diff(db_session: Session, admin: User) ->
     assert event["extra"]["group_name"] == group.name
     assert event["extra"]["added"] == ["manage:llms"]
     assert event["extra"]["removed"] == ["read:query_history"]
-    # Unchanged and non-toggleable grants sit on both sides and cancel.
     assert "manage:connectors" not in event["extra"]["added"]
     assert "basic" not in event["extra"]["added"] + event["extra"]["removed"]
 

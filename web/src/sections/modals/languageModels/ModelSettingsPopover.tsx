@@ -9,7 +9,7 @@ import { Disabled } from "@opal/core";
 import type { IconFunctionComponent } from "@opal/types";
 import { isAnthropic } from "@/lib/languageModels/svc";
 import type { ModelConfiguration } from "@/lib/languageModels/types";
-import { useModelDisplayName } from "@/lib/languageModels/hooks";
+import { modelTitle } from "@/lib/languageModels/names";
 import {
   ALL_REASONING_STOPS,
   PaneSlider,
@@ -39,7 +39,6 @@ export type ModelSettingsModel = Pick<
   ModelConfiguration,
   | "name"
   | "display_name"
-  | "custom_display_name"
   | "vendor"
   | "max_input_tokens"
   | "supports_reasoning"
@@ -80,7 +79,7 @@ function SectionHeader({
       alignItems="stretch"
       width="auto"
       height="auto"
-      className="mx-2 mb-0.5 mt-2"
+      padding={[2, 2, 0.5, 2]}
     >
       <ContentAction
         font="main-ui-action"
@@ -138,7 +137,7 @@ function PolicySlider({
       gap={0}
       className="ms-8 me-2"
     >
-      <Section alignItems="start" width="auto" height="auto" className="mx-0.5">
+      <Section alignItems="start" width="auto" height="auto" padding={[0, 0.5]}>
         <Text
           font="secondary-action"
           color="text-03"
@@ -180,7 +179,6 @@ export function ModelSettingsPopover({
   onOpenChange,
 }: ModelSettingsPopoverProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const resolveDisplayName = useModelDisplayName();
   // The reasoning, context and temperature vocabulary is shared with the chat
   // model selector, so both surfaces read the same messages.
   const tModelSelector = useTranslations("chat.modelSelector");
@@ -194,7 +192,6 @@ export function ModelSettingsPopover({
   // Models that always reason omit "off", so neither the cap nor the default
   // may park below the floor.
   const minStop = minReasoningStop(model.supported_reasoning_efforts);
-  // No supported levels means the model takes no effort parameter at all.
   const showReasoning = model.supports_reasoning && supportedStop >= 0;
   // The backend pins reasoning models to 1, so the control renders disabled.
   const temperatureDisabled = model.supports_reasoning;
@@ -279,14 +276,14 @@ export function ModelSettingsPopover({
             width="auto"
             height="auto"
             gap={0}
-            className="mx-2.5 my-2"
+            padding={[2, 2.5]}
           >
             <Text
               font="main-ui-body"
               color="text-02"
               wordWrap="whitespace-nowrap"
             >
-              {resolveDisplayName(model)}
+              {modelTitle(model)}
             </Text>
             <Text font="secondary-body" color="text-02">
               {capabilities.length
@@ -316,7 +313,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgBarChart}
@@ -355,7 +352,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgThermometer}

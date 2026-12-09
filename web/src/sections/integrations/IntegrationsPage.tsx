@@ -64,7 +64,6 @@ export default function IntegrationsPage() {
   const { data, error, isLoading } = useAdminIntegrations();
   const hasAny = (data?.length ?? 0) > 0;
   const [query, setQuery] = useState("");
-  // The open kind, "requested", or null for all.
   const [kind, setKind] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set()

@@ -55,7 +55,6 @@ QUERY_ANSWERS: dict[str, str] = {
     "how do I access internal tools while working remotely": "vpn",
     "how do we add more machines when pods can't be scheduled": "k8s",
     "does my employer match my retirement savings": "retirement",
-    # German: "How do I connect to the company VPN from home?"
     "Wie verbinde ich mich von zu Hause mit dem Firmen-VPN?": "vpn",
 }
 # Filler first, so the topical passages come after the first provider request

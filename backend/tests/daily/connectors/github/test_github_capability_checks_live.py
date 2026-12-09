@@ -134,7 +134,6 @@ def test_indexing_checks_pass_on_the_test_organization(
     failures: dict[str, str] = {
         check_id: f"{result.status}: {result.message}"
         for check_id, result in not_passed.items()
-        # SKIPPED: the organization has nothing for the check to test.
         if result.status != CapabilityCheckStatus.SKIPPED
         and not _inconclusive_probe(check_id, result)
     }
@@ -145,7 +144,6 @@ def test_indexing_checks_pass_on_the_test_organization(
             {CredentialCapability.INDEXING}, list(by_id.values())
         )
     )
-    # A required inconclusive probe leaves the verdict INDETERMINATE.
     expected: set[CapabilityVerdict] = (
         {CapabilityVerdict.INDETERMINATE}
         if any(
@@ -235,7 +233,6 @@ def test_perm_sync_checks_pass_on_the_test_organization(
         and result.required
         and result.status != CapabilityCheckStatus.PASSED
     }
-    # A public repository has no collaborator or member to read.
     failures: dict[str, str] = {
         check_id: f"{result.status}: {result.message}"
         for check_id, result in not_passed.items()

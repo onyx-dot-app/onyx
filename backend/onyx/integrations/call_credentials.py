@@ -47,7 +47,6 @@ from onyx.server.features.mcp.oauth import (
     make_integration_oauth_provider,
 )
 
-# Sign-in methods whose credential is a bearer token.
 _TOKEN_METHODS = frozenset(
     {
         IntegrationAuthMethod.OAUTH2,
@@ -101,8 +100,6 @@ def resolve_call_credentials(
         and secret.access_token
         and not _fills_authorization(integration.header_template)
     ):
-        # The user's token wins over a literal Authorization header, as it
-        # did for the old OpenAPI tools.
         headers = merge_mcp_headers(
             headers, {"Authorization": f"Bearer {secret.access_token}"}
         )

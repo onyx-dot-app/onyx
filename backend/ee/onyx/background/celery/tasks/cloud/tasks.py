@@ -4,6 +4,7 @@ from celery import Task, shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 from redis.lock import Lock as RedisLock
 
+from ee.onyx.server.tenants.deleting_tenants import get_deleting_tenants
 from ee.onyx.server.tenants.product_gating import get_gated_tenants
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
@@ -101,10 +102,10 @@ def cloud_beat_task_generator(
     tenant_ids: list[str] = []
     num_processed_tenants = 0
     num_skipped_gated = 0
+    num_skipped_deleting = 0
     num_would_skip_work_gate = 0
     num_skipped_work_gate = 0
 
-    # Tenant-work-gating read path. Resolve once per invocation.
     gate_enabled = False
     gate_enforce = False
     full_fanout_cycle = False
@@ -159,8 +160,13 @@ def cloud_beat_task_generator(
         # checkpoint/index attempt cleanup) need to run on gated tenants and pass
         # `skip_gated=False` from the beat schedule.
         gated_tenants: set[str] = get_gated_tenants() if skip_gated else set()
+        # Every task skips a tenant whose data is being deleted.
+        deleting_tenants = get_deleting_tenants()
 
         for tenant_id in tenant_ids:
+            if tenant_id in deleting_tenants:
+                num_skipped_deleting += 1
+                continue
             if tenant_id in gated_tenants:
                 num_skipped_gated += 1
                 continue
@@ -170,13 +176,9 @@ def cloud_beat_task_generator(
                 lock_beat.reacquire()
                 last_lock_time = current_time
 
-            # needed in the cloud
             if IGNORED_SYNCING_TENANT_LIST and tenant_id in IGNORED_SYNCING_TENANT_LIST:
                 continue
 
-            # Tenant work gate: if the feature is on, check membership. Skip
-            # unmarked tenants when enforce=True AND we're not in a full-
-            # fanout cycle. Always log/emit the shadow counter.
             if work_gated and gate_enabled and not full_fanout_cycle:
                 would_skip = (
                     active_tenants is not None and tenant_id not in active_tenants
@@ -222,6 +224,7 @@ def cloud_beat_task_generator(
         f"task={task_name} "
         f"num_processed_tenants={num_processed_tenants} "
         f"num_skipped_gated={num_skipped_gated} "
+        f"num_skipped_deleting={num_skipped_deleting} "
         f"num_would_skip_work_gate={num_would_skip_work_gate} "
         f"num_skipped_work_gate={num_skipped_work_gate} "
         f"full_fanout_cycle={full_fanout_cycle} "

@@ -8,10 +8,6 @@ import { richNodes } from "@opal/utils";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
 import { Children, type ReactNode } from "react";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type SelectionState = "none" | "partial" | "all";
 
 /**
@@ -79,10 +75,6 @@ interface FooterSummaryModeProps {
  */
 export type FooterProps = FooterSelectionModeProps | FooterSummaryModeProps;
 
-// ---------------------------------------------------------------------------
-// Footer
-// ---------------------------------------------------------------------------
-
 function getSelectionMessage(
   state: SelectionState,
   multi: boolean,
@@ -112,7 +104,6 @@ export default function Footer(props: FooterProps) {
       className="table-footer flex w-full items-center justify-between border-t border-border-01"
       data-size={resolvedSize}
     >
-      {/* Left side */}
       <div className="flex items-center gap-1 px-1">
         {props.mode === "selection" ? (
           <SelectionLeft
@@ -138,7 +129,6 @@ export default function Footer(props: FooterProps) {
         )}
       </div>
 
-      {/* Right side */}
       <div className="flex items-center gap-2 px-1 py-2">
         {props.mode === "selection" ? (
           <Pagination
@@ -163,10 +153,6 @@ export default function Footer(props: FooterProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer — left-side content
-// ---------------------------------------------------------------------------
 
 interface SelectionLeftProps {
   selectionState: SelectionState;
@@ -196,7 +182,6 @@ function SelectionLeft({
     strings
   );
   const hasSelection = selectionState !== "none";
-  // Show buttons when items are selected OR when the view filter is active
   const showActions = hasSelection || isViewingSelected;
 
   return (

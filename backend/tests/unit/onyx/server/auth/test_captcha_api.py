@@ -38,9 +38,6 @@ def build_app_with_middleware() -> FastAPI:
     return app
 
 
-# ---------- /auth/captcha/oauth-verify endpoint ----------
-
-
 def test_verify_endpoint_returns_ok_when_captcha_disabled() -> None:
     """Dormant mode: endpoint is a no-op, no cookie issued."""
     app = build_app_with_middleware()
@@ -99,11 +96,7 @@ def test_verify_endpoint_rejects_missing_token() -> None:
     app = build_app_with_middleware()
     client = TestClient(app)
     res = client.post("/auth/captcha/oauth-verify", json={})
-    # Pydantic validation failure from missing `token`.
     assert res.status_code == 422
-
-
-# ---------- CaptchaCookieMiddleware ----------
 
 
 def test_middleware_passes_through_when_captcha_disabled() -> None:
@@ -157,7 +150,6 @@ def test_middleware_clears_cookie_after_successful_callback() -> None:
         )
     assert res.status_code == 200
     set_cookie = res.headers.get("set-cookie", "")
-    # Starlette's delete_cookie emits an expired Max-Age=0 Set-Cookie for the name.
     assert CAPTCHA_COOKIE_NAME in set_cookie
     assert (
         "Max-Age=0" in set_cookie or 'expires="Thu, 01 Jan 1970' in set_cookie.lower()
@@ -201,7 +193,6 @@ def test_middleware_skips_options_preflight() -> None:
     client = TestClient(app)
     with patch.object(captcha_api_module, "is_captcha_enabled", return_value=True):
         res = client.options("/auth/oauth/callback")
-    # Not 403: preflight passed the captcha gate.
     assert res.status_code != 403
 
 

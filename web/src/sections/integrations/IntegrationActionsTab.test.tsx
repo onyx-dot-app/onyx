@@ -146,7 +146,6 @@ test("saves only the default row and the actions that changed", async () => {
   expect(
     within(rowOf("Get issue")).getByText(copy.setByAdmin)
   ).toBeInTheDocument();
-  // An action with no setting follows the new default.
   expect(
     within(rowOf("List issues")).getByRole("button", {
       name: labels.ask.label,
@@ -444,7 +443,6 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   );
   expect(other.getByRole("button", { name: labels.deny.label })).toBeEnabled();
 
-  // Allow for the whole group skips the locked action.
   await u.click(
     screen.getByRole("combobox", {
       name: messages.actionPolicies.setPermissions,

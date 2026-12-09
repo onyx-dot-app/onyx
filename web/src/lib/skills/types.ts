@@ -50,15 +50,6 @@ export interface SkillGroupSummary {
   installation_policy: SkillInstallationPolicy | null;
 }
 
-export interface SkillNameInUse {
-  /** The display name that clashes. */
-  name: string;
-  /** The plugin that keeps the name. */
-  used_by_plugin: string;
-  /** That plugin's source: its marketplace, or the sharer's email. */
-  used_by_source: string;
-}
-
 export interface Skill {
   source: SkillSource;
   id: string;
@@ -101,9 +92,6 @@ export interface Skill {
   /** False for a skill an organization-wide manager sees only through that
    * permission. The member lists leave it out. */
   member_visible: boolean;
-  /** Set when a skill of the plugin does not load: another plugin's skill
-   * keeps that name. */
-  name_in_use: SkillNameInUse | null;
   /** Newest plugin version of a custom skill. Edits send it back as
    * `base_version_id`, so a save over a newer version gets a 409. */
   current_version_id: string | null;

@@ -71,7 +71,6 @@ logger = setup_logger()
 
 
 def _issue_to_document(node: dict[str, Any]) -> Document:
-    # Create sections for description and comments
     sections = [
         TextSection(
             link=node["url"],
@@ -79,7 +78,6 @@ def _issue_to_document(node: dict[str, Any]) -> Document:
         )
     ]
 
-    # Add comment sections
     sections.extend(
         TextSection(
             link=node["url"],
@@ -88,10 +86,8 @@ def _issue_to_document(node: dict[str, Any]) -> Document:
         for comment in node["comments"]["nodes"]
     )
 
-    # Cast the sections list to the expected type
     typed_sections = cast(list[TextSection | ImageSection], sections)
 
-    # Extract team name for hierarchy
     team_name = (node.get("team") or {}).get("name") or "Unknown Team"
     identifier = node.get("identifier", node["id"])
 
@@ -102,7 +98,6 @@ def _issue_to_document(node: dict[str, Any]) -> Document:
         semantic_identifier=f"[{node['identifier']}] {node['title']}",
         title=node["title"],
         doc_updated_at=time_str_to_utc(node["updatedAt"]),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=time_str_to_utc(node["createdAt"]),
         doc_metadata={
             "hierarchy": {
@@ -431,7 +426,6 @@ class LinearConnector(
         path_parts = [p for p in parsed.path.split("/") if p]
         if len(path_parts) >= 3 and path_parts[1] == "issue":
             identifier = path_parts[2]
-            # Validate identifier format (e.g., "DAN-2327")
             if re.match(r"^[A-Z]+-\d+$", identifier):
                 return NormalizationResult(normalized_url=identifier, use_default=False)
 

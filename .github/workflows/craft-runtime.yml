@@ -5,9 +5,6 @@ on:
     paths:
       - "deployment/craft-runtime/**"
       - "deployment/craft-fc/**"
-      # The guest daemon, egress relay and the runtime KVM test, with their
-      # in-module imports (GOOS=linux go list -deps -test -tags kvm). Pushes to main
-      # still run on any microvm/ change.
       - "microvm/go.mod"
       - "microvm/go.sum"
       - "microvm/cmd/guest-daemon/**"

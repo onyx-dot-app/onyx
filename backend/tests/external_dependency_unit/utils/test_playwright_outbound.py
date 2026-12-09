@@ -300,7 +300,6 @@ def hostile_source() -> Iterator[str]:
     def validate_target(url: str, **kwargs: bool) -> str:
         host = urlsplit(url).hostname
         if host == _STALLED_HOST:
-            # Stands in for a DNS lookup that does not return.
             time.sleep(20)
             return url
         if urlsplit(url).netloc == urlsplit(source).netloc:

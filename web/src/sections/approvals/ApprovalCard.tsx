@@ -98,7 +98,6 @@ export default function ApprovalCard({
     } catch (cause) {
       console.error("Failed to submit approval decision:", cause);
       setError(true);
-      // Show the error next to the payload the user tried to decide on.
       setIsOpen(true);
     } finally {
       setSubmitting(false);
@@ -149,7 +148,6 @@ export default function ApprovalCard({
   >;
   const scope = scopeCopy[sessionScope];
   const sessionCopy = scope.button;
-  // A decided request leaves a one-line record in the timeline.
   const record =
     status === "pending"
       ? null
@@ -184,8 +182,6 @@ export default function ApprovalCard({
             {headline}
           </Text>
         )}
-        {/* The headline's style in a quieter colour, so the two read as
-            one header. */}
         {subtitle &&
           (collapsible ? (
             <span id={subtitleId} className="block leading-none">
@@ -271,7 +267,6 @@ export default function ApprovalCard({
 
   return (
     <div>
-      {/* One live region announces the wait, then the decided record. */}
       <div role="status" className="sr-only">
         <Text as="p" font="main-ui-muted" color="text-04">
           {record !== null ? record : t("header.required", { headline })}
@@ -289,8 +284,6 @@ export default function ApprovalCard({
           <div className="rounded-08 border border-status-info-03 overflow-hidden bg-background-neutral-00">
             {collapsible ? (
               <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
-                {/* The spinner and the decisions show the wait; only screen
-                  readers hear "Approval requested". */}
                 <Collapsible.Trigger
                   aria-label={
                     deadlineTime
@@ -309,7 +302,6 @@ export default function ApprovalCard({
                   />
                 </Collapsible.Trigger>
                 <Collapsible.Content>
-                  {/* Indented under the header text, past the spinner. */}
                   <div className="ps-9 pe-3 pb-2">{details}</div>
                 </Collapsible.Content>
               </Collapsible.Root>
@@ -338,8 +330,6 @@ export default function ApprovalCard({
                 height="auto"
               >
                 {footerStart}
-                {/* The decisions stay at the end, also when the start content
-                    wraps above them. */}
                 <Section
                   flexDirection="row"
                   justifyContent="end"

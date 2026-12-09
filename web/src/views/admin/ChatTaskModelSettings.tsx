@@ -10,16 +10,19 @@ import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
 import type { DefaultModel } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
   deleteDefaultChatNamingModel,
+  deleteDefaultMemoryDreamingModel,
   deleteDefaultSearchSelectionModel,
   setDefaultChatNamingModel,
+  setDefaultMemoryDreamingModel,
   setDefaultSearchSelectionModel,
 } from "@/lib/languageModels/svc";
 
 // Background tasks with their own language model. Each row reads and writes
 // one designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming" | "searchSelection";
+type TaskModel = "chatNaming" | "searchSelection" | "memoryDreaming";
 
 const TASK_COPY = {
   chatNaming: {
@@ -30,16 +33,30 @@ const TASK_COPY = {
     section: "searchDecisionModel",
     updateFailed: "toasts.searchDecisionUpdateFailed",
   },
+  memoryDreaming: {
+    section: "memoryDreamingModel",
+    updateFailed: "toasts.memoryDreamingModelUpdateFailed",
+  },
 } as const;
+
+// The models each task can run on: search selection takes a decision model
+// as well as a chat model.
+const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
+  chatNaming: ["chat"],
+  searchSelection: ["chat", "decision"],
+  memoryDreaming: ["chat"],
+};
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
   searchSelection: setDefaultSearchSelectionModel,
+  memoryDreaming: setDefaultMemoryDreamingModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
   searchSelection: deleteDefaultSearchSelectionModel,
+  memoryDreaming: deleteDefaultMemoryDreamingModel,
 } as const;
 
 interface TaskModelSettingProps {
@@ -55,14 +72,17 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     llmProviders,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     modelPaging,
     refetch,
     error,
   } = useAdminLanguageModels();
   const copy = TASK_COPY[task];
+  const capabilities = TASK_CAPABILITIES[task];
   const current = {
     chatNaming: defaultChatNaming,
     searchSelection: defaultSearchSelection,
+    memoryDreaming: defaultMemoryDreaming,
   }[task];
 
   const modelConfigId = useMemo(() => {
@@ -92,7 +112,8 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   }
 
   useErrorToast(error, {
-    id: "task-models-load-failed",
+    // One per row, so a row that unmounts closes only its own toast.
+    id: `task-models-load-failed-${task}`,
     message: t("taskModels.loadFailed"),
     retry: {
       label: t("taskModels.retry.label"),
@@ -107,13 +128,16 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     control = (
       <SimpleModelSelector
         nullable
-        // Unset, a task runs on the chat's own model.
         globalDefault={{ label: t("taskModels.chatDefault.label") }}
         providers={
           llmProviders
-            ? filterModelConfigurations(llmProviders, { keep: modelConfigId })
+            ? filterModelConfigurations(llmProviders, {
+                keep: modelConfigId,
+                capabilities,
+              })
             : []
         }
+        capabilities={capabilities}
         value={modelConfigId}
         disabled={disabled || !!error}
         isError={error ? true : undefined}
@@ -146,7 +170,6 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     <InputHorizontal
       title={t(`${copy.section}.title`)}
       description={t(`${copy.section}.description`)}
-      // The title opens the select, like the page's other select rows.
       withLabel
       fillInput
     >
@@ -160,6 +183,13 @@ export function ChatNamingModelSetting({
   disabled,
 }: Pick<TaskModelSettingProps, "disabled">) {
   return <TaskModelSetting task="chatNaming" disabled={disabled} />;
+}
+
+/** Model that tidies each user's memory once a day. */
+export function MemoryDreamingModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="memoryDreaming" disabled={disabled} />;
 }
 
 /**

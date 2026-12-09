@@ -21,7 +21,6 @@ export type SvgProgressRingProps = IconProps & {
 
 type ProgressRingPart = Exclude<keyof SvgProgressRingProps, keyof IconProps>;
 
-// Clockwise from the top. `null` leaves a gap.
 const PARTS: ReadonlyArray<[ProgressRingPart, string | null]> = [
   ["success", "stroke-status-success-05"],
   ["error", "stroke-status-error-05"],

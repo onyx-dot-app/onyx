@@ -135,12 +135,9 @@ def _rebuild_document(
         title=head.title if head.title is not None else "",
         metadata=head.metadata,
         sections=sections,
-        # post_index writes these two back.
         doc_updated_at=db_doc.doc_updated_at,
         doc_created_at=db_doc.doc_created_at,
-        # Chunk enrichment resolves the document's ancestors from this.
         parent_hierarchy_node_id=db_doc.parent_hierarchy_node_id,
-        # The chunk writer reads owners off the document, not off the row.
         primary_owners=experts_from_stores_representations(db_doc.primary_owners),
         secondary_owners=experts_from_stores_representations(db_doc.secondary_owners),
     )
@@ -260,7 +257,6 @@ def _rechunk_batch(
     """Re-chunks one cc-pair's worth of documents. Returns (indexed, failed)."""
     heads = _chunk_heads(document_index, [target.document.id for target in targets])
 
-    # No index attempt here for the standard staging reapers to key on.
     stage, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={"connector_id": str(connector_id), "tenant_id": tenant_id}
     )
@@ -378,7 +374,6 @@ def run_tabular_rechunk(
         # A short page means no further matches before the end of the table.
         finished = len(targets) < INDEX_BATCH_SIZE
 
-        # The pipeline adapter is per connector + credential.
         grouped: dict[tuple[int, int], list[TabularRechunkTarget]] = defaultdict(list)
         for target in targets:
             grouped[(target.connector_id, target.credential_id)].append(target)

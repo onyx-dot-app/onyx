@@ -45,7 +45,6 @@ def test_the_limit_halves_on_pushback_and_recovers() -> None:
     for _ in range(3):
         observer.record()
     concurrency.observe(in_flight=4)
-    # One burst of pushback is one cut, however many hits it has.
     assert concurrency.limit == 2
     concurrency.observe(in_flight=2)
     assert concurrency.limit == 3
@@ -315,7 +314,6 @@ def test_context_variables_reach_worker_threads() -> None:
 
     def task() -> list[AdaptiveTask]:
         seen.append((_TEST_VAR.get(), PUSHBACK_OBSERVER.get() is observer))
-        # A follow-up starts from the pool's thread and gets the same context.
         return [lambda: seen.append((_TEST_VAR.get(), True))]
 
     var_token = _TEST_VAR.set("tenant-a")
@@ -489,7 +487,6 @@ def test_a_generator_of_follow_ups_runs_in_the_worker_context() -> None:
     try:
         pool.add(task)
         pool.run()
-        # The change stayed in the task's copy of the context.
         assert _TEST_VAR.get() == "tenant-a"
     finally:
         _TEST_VAR.reset(token)

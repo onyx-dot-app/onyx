@@ -26,7 +26,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/version"
 )
 
-// Resource expectations (halved thresholds in lite mode), from install.sh.
 const (
 	expectedRAMGB      = 10
 	expectedDiskGB     = 32
@@ -141,8 +140,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		pinnedTag = validated
 	}
 
-	// The latest-release lookup and the environment checks run in the
-	// background while the user answers the questions below.
 	tagCh := make(chan tagLookup, 1)
 	go func() {
 		switch {
@@ -204,7 +201,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		defer in.wiz.Abort()
 	}
 
-	// ---- Questions: every decision is made up front ----
 	chosenTag := pinnedTag // the tag this run deploys; "" until answered
 	var updateTag string   // rerun: non-empty means update to this tag
 	pre, preSeen := preflight{}, false
@@ -215,8 +211,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		if err := in.resolveDockerProblems(ctx, pre); err != nil {
 			return err
 		}
-		// Read the published port off the running deployment: installs
-		// predating HOST_PORT recording have it nowhere else.
 		in.observedPort = in.runningHostPort(ctx)
 		running, err := in.guardRunningServices(ctx)
 		if err != nil {
@@ -246,7 +240,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 			in.overlayOnDisk(filepath.Base(deployfiles.DevOverlay.DestRel)))
 
 		if pinnedTag != "" {
-			// --tag already answers the question below.
 			updateTag = pinnedTag
 		} else if !in.prompt.AssumeDefaults {
 			// This is also where a live deployment is signed off on: the
@@ -292,9 +285,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 			}
 		}
 		if running {
-			// Said once, whichever way the decision was reached: the run is
-			// about to sit on `pull` for a while, and this is what stops that
-			// looking like downtime.
 			in.infof("Onyx keeps serving while the images download; each service is replaced once, at the end")
 		}
 	} else {
@@ -327,7 +317,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		return err
 	}
 
-	// ---- Phase 1: prepare configuration ----
 	in.phase("Preparing configuration")
 	if in.root.Source == paths.SourceLegacyCwd {
 		in.infof("Managing existing install at %s (created by install.sh)", in.root.Dir)
@@ -442,7 +431,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		return err
 	}
 
-	// ---- Phases 2 + 3: pull and start ----
 	if err := in.pullImages(ctx, effectiveTag, hostPort); err != nil {
 		in.rollbackEnv(envPath, prevEnv)
 		return err
@@ -528,8 +516,6 @@ const appImage = "onyxdotapp/onyx-backend"
 // one place that turns a failed lookup into an offered version handles both.
 var errOffline = errors.New("offline")
 
-// latestAppTag is the release lookup, skipped outright when --offline says
-// the network is not there to be asked.
 func (in *installer) latestAppTag(ctx context.Context) (string, error) {
 	if in.opts.Offline {
 		return "", errOffline
@@ -612,8 +598,6 @@ func (in *installer) askVersion(ctx context.Context, title, def string) (string,
 	}
 }
 
-// askModeQuestion is the deployment-mode select. Lite stays the default for
-// new installs, matching install.sh's interactive and --no-prompt behavior.
 func (in *installer) askModeQuestion() error {
 	if in.opts.Lite {
 		in.infof("Deployment mode: Lite (set via --lite flag)")
@@ -839,8 +823,6 @@ func (in *installer) checkComposeVersion(ctx context.Context) error {
 	return nil
 }
 
-// createFreshEnv writes deployment/.env from env.template with the chosen
-// tag, generated secrets, port, and mode adjustments.
 func (in *installer) createFreshEnv(envPath, tag string) (string, int, error) {
 	template, err := os.ReadFile(filepath.Join(in.root.Dir, "deployment", "env.template"))
 	if err != nil {
@@ -918,7 +900,6 @@ func (in *installer) alignObjectStoreEndpoint(envPath string) error {
 		return nil
 	}
 	env = SetVar(env, "S3_ENDPOINT_URL", want)
-	// Reads fall back to MinIO while object-store-copy moves its files.
 	legacy := ""
 	if want == objectStoreEndpoint {
 		legacy = minioEndpoint
@@ -1025,7 +1006,6 @@ func (in *installer) recoverOverlaysForPlan() {
 	if err != nil || manifest == nil {
 		manifest = &state.Manifest{}
 	}
-	// The same rules as a rerun (runInstall).
 	in.prod = in.opts.Prod || manifest.Mode == state.ModeProd ||
 		in.overlayOnDisk(filepath.Base(deployfiles.ProdCompose.DestRel))
 	wasLite := manifest.Mode == state.ModeLite ||
@@ -1402,7 +1382,6 @@ func (in *installer) runningHostPort(ctx context.Context) int {
 	return 0
 }
 
-// composePhase describes one long compose invocation shown as a single phase.
 type composePhase struct {
 	stage int
 	title string
@@ -1412,9 +1391,7 @@ type composePhase struct {
 	args  []string
 	// watch reads container states off `docker ps` while the command runs;
 	// nil for phases with no containers to watch.
-	watch *healthWatch
-	// onLine receives each output line while the wizard drives the run, for
-	// phases whose progress can be read off the command's own output.
+	watch  *healthWatch
 	onLine func(string)
 }
 
@@ -1532,15 +1509,12 @@ func (in *installer) pollServiceHealth(ctx context.Context, wiz *ui.Wizard, w he
 	}
 }
 
-// psCommand lists the deployment's running containers in the given format.
 func (in *installer) psCommand(format string) dockercmd.Command {
 	return in.docker.Command(nil, "ps",
 		"--filter", "label=com.docker.compose.project="+in.projectName(),
 		"--format", format)
 }
 
-// runningContainers maps each running service to the container serving it, so
-// a phase that replaces containers can tell which ones it has got to.
 func (in *installer) runningContainers(ctx context.Context) map[string]string {
 	running, _ := in.listRunningContainers(ctx)
 	return running
@@ -1565,8 +1539,6 @@ func (in *installer) listRunningContainers(ctx context.Context) (map[string]stri
 	return before, nil
 }
 
-// craftProxyService is the service the removed Craft overlay added. The
-// sandbox overlay defines a service with the same name.
 const craftProxyService = "sandbox-proxy"
 
 // craftProxyContainer returns the ID of a sandbox-proxy container, running or
@@ -1815,9 +1787,6 @@ func (in *installer) deploymentDir() string {
 	return filepath.Join(in.root.Dir, "deployment")
 }
 
-// hasComposeFile reports whether the deployment dir carries a compose file
-// the lifecycle verbs can drive: the base file, or the standalone prod file
-// (prod roots managed by the CLI have no docker-compose.yml).
 func (in *installer) hasComposeFile() bool {
 	return in.overlayOnDisk("docker-compose.yml") ||
 		in.overlayOnDisk(filepath.Base(deployfiles.ProdCompose.DestRel))

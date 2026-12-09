@@ -97,24 +97,17 @@ class SharepointListingPayload(ListingPayload):
     created_datetime: datetime | None = None
     last_modified_datetime: datetime | None = None
 
-    # A file in a document library.
     drive_id: str | None = None
     item_id: str | None = None
     drive_name: str | None = None
-    # The SharePoint list behind the library and the file's item in it. The
-    # permission reads address them.
     list_id: str | None = None
     list_item_id: str | None = None
-    # The file's ``parentReference.path``.
     parent_path: str | None = None
     # The folder, library or site whose role assignments the file has, when
     # the listing read that the file has none of its own. Conversion then
     # gives the file the access of that securable. None, the safe value:
     # the file gets a permission read of its own.
     inherited_access_from: SharepointSecurable | None = None
-    # When the listing read the library that ``inherited_access_from`` comes
-    # from. Conversion reads the file's own permissions when this read is
-    # older than CONTAINER_ACCESS_TTL_SECONDS.
     inheritance_read_at: datetime | None = None
     mime_type: str | None = None
     size: int | None = None
@@ -130,9 +123,6 @@ class SharepointListingPayload(ListingPayload):
     # the process.
     listing_run_id: str | None = None
 
-    # A site page: the site's Graph id, and the page as the listing returned
-    # it, with no canvas.
     site_id: str | None = None
-    # The "site" value of the page document's metadata, when it has one.
     site_name: str | None = None
     site_page: dict[str, Any] | None = None

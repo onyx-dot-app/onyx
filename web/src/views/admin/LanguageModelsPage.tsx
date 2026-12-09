@@ -46,10 +46,11 @@ import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
 import { DefaultVoiceModelSetting } from "@/lib/voice/components";
 import {
   ChatNamingModelSetting,
+  MemoryDreamingModelSetting,
   SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
-import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
+import { useHasSelectedImageModels } from "@/lib/imageGeneration/hooks";
 
 // Settings toggles that gate per-chat model controls in the model picker.
 type ChatControlKey =
@@ -81,7 +82,6 @@ export default function LanguageModelsPage() {
     defaultText,
     modelPaging,
   } = useAdminLanguageModels();
-  const { configs: imageConfigs } = useImageGenerationConfigs();
   // Voice models can sit past the paged listing's page, so the voice
   // section reads the full listing. While loading, it stays enabled rather
   // than flash disabled.
@@ -92,11 +92,10 @@ export default function LanguageModelsPage() {
     allLlmProviders.some((provider) =>
       provider.model_configurations.some(
         (model) =>
-          model.is_visible && (model.supports_stt || model.supports_tts)
+          model.is_enabled && (model.supports_stt || model.supports_tts)
       )
     );
-  // While loading, the sections stay enabled rather than flash disabled.
-  const hasImageModels = imageConfigs?.length !== 0;
+  const hasImageModels = useHasSelectedImageModels();
 
   // Hide the toggle unless the selector would group: several providers, or
   // one aggregator provider whose models span several vendors.
@@ -110,20 +109,7 @@ export default function LanguageModelsPage() {
     data: routerProviders,
     error: routerProvidersError,
     mutate: mutateRouterProviders,
-  } = useSWR<LLMProviderView[]>(
-    SWR_KEYS.llmRouterModels,
-    async (url: string) => {
-      const providers = await errorHandlingFetcher<LLMProviderView[]>(url);
-      return providers.map((provider) => ({
-        ...provider,
-        model_configurations: provider.model_configurations.map((mc) => ({
-          ...mc,
-          effectiveDisplayName:
-            mc.custom_display_name || mc.display_name || mc.name,
-        })),
-      }));
-    }
-  );
+  } = useSWR<LLMProviderView[]>(SWR_KEYS.llmRouterModels, errorHandlingFetcher);
 
   const routerProvidersLoading =
     routerProviders === undefined && !routerProvidersError;
@@ -362,7 +348,7 @@ export default function LanguageModelsPage() {
                     />
                   </InputHorizontal>
                   <ChatNamingModelSetting disabled={!hasProviders} />
-                  <SearchSelectionModelSetting disabled={!hasProviders} />
+                  <MemoryDreamingModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
                   <InputHorizontal
@@ -522,6 +508,35 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <DefaultImageModelSetting />
+              </Card>
+            </Disabled>
+          </Section>
+
+          {/* ── Decisions: the models that decide for a feature ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.decisions.title")}
+            />
+            {/* Its select offers the chat models, so it waits on them too. */}
+            <Disabled
+              disabled={!hasProviders}
+              tooltip={markdown(
+                t("sections.chat.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <SearchSelectionModelSetting disabled={!hasProviders} />
               </Card>
             </Disabled>
           </Section>

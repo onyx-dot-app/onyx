@@ -74,10 +74,6 @@ function pluginUrl(pluginId: string): string {
   return `${SWR_KEYS.userSkills}/${pluginId}`;
 }
 
-// ---------------------------------------------------------------------------
-// Mutations
-// ---------------------------------------------------------------------------
-
 export async function uploadSkillBundles(
   bundles: File[],
   sharing?: PluginShareUpdatePayload

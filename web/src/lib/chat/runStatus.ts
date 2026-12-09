@@ -120,9 +120,7 @@ function saveUnseenRuns(unseen: ReadonlyMap<string, EndedRun>): void {
       UNSEEN_RUNS_STORAGE_KEY,
       JSON.stringify([...unseen].slice(-MAX_UNSEEN_RUNS))
     );
-  } catch {
-    // Blocked storage keeps the records for this page only.
-  }
+  } catch {}
 }
 
 interface UnseenRunsState {
@@ -150,9 +148,7 @@ export const useUnseenRuns = create<UnseenRunsState>()((set) => ({
   clearAll: () => {
     try {
       window.sessionStorage.removeItem(UNSEEN_RUNS_STORAGE_KEY);
-    } catch {
-      // Disabled storage does not affect the in-memory records.
-    }
+    } catch {}
     set({ unseen: new Map() });
   },
   markSeen: (sessionId) =>

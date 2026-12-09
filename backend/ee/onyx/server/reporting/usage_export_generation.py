@@ -330,7 +330,6 @@ def create_new_usage_report(
 
         with tempfile.SpooledTemporaryFile(max_size=MAX_IN_MEMORY_SIZE) as zip_buffer:
             with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as zip_file:
-                # write messages
                 chat_messages_tmpfile = file_store.read_file(
                     messages_file_id, mode="b", use_tempfile=True
                 )
@@ -339,7 +338,6 @@ def create_new_usage_report(
                     chat_messages_tmpfile.read(),
                 )
 
-                # write users
                 users_tmpfile = file_store.read_file(
                     users_file_id, mode="b", use_tempfile=True
                 )
@@ -398,7 +396,6 @@ def create_new_usage_report(
     # add report after zip file is written
     new_report = write_usage_report(db_session, report_name, user_id, period)
 
-    # get user email
     requestor_user = (
         fetch_user_by_id(db_session, new_report.requestor_user_id)
         if new_report.requestor_user_id

@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// seedSources writes a fake deployment/ tree containing every synced file.
 func seedSources(t *testing.T, repoRoot string) {
 	t.Helper()
 	for _, rel := range RelPaths {

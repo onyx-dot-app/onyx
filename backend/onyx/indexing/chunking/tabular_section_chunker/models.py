@@ -19,7 +19,6 @@ from onyx.indexing.chunking.tabular_section_chunker.cell_values import (
     unit_marker,
 )
 
-# A text column with at most this many distinct values is a category.
 CATEGORY_MAX_DISTINCT = 50
 
 # Distinct values tracked per column; later ones are not counted, which keeps
@@ -307,10 +306,7 @@ class Breakdowns(BaseModel):
     date_column: int | None = None
     # How to read the date column's values; see DateOrder.
     date_order: DateOrder | None = None
-    # category column -> category value -> (sums, counts) aligned with
-    # numeric_columns
     by_category: dict[int, dict[str, "Sums"]] = Field(default_factory=dict)
-    # month (YYYY-MM) -> sums aligned with numeric_columns
     by_month: dict[str, "Sums"] = Field(default_factory=dict)
     months_complete: bool = True
 
@@ -376,7 +372,6 @@ class SheetProfile(BaseModel):
     names: list[str]
     kind: SheetKind
     header: list[str] = Field(default_factory=list)
-    # True when the sheet has no header row and the names are made up.
     synthetic_header: bool = False
     preamble: list[str] = Field(default_factory=list)
     text_lines: list[str] = Field(default_factory=list)

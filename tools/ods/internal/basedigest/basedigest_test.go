@@ -11,7 +11,6 @@ const digestA = "sha256:" + "aa" + "00000000000000000000000000000000000000000000
 const digestB = "sha256:" + "bb" + "00000000000000000000000000000000000000000000000000000000000000"
 const digestC = "sha256:" + "cc" + "00000000000000000000000000000000000000000000000000000000000000"
 
-// writeFile creates a file under a temporary root and returns the root.
 func writeFile(t *testing.T, name, content string) string {
 	t.Helper()
 	root := t.TempDir()

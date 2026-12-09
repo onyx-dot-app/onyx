@@ -25,7 +25,7 @@ from mcp.types import (
     TextResourceContents,
 )
 from mcp.types import Tool as MCPLibTool
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
 from onyx.db.enums import MCPTransport
@@ -112,7 +112,6 @@ def _create_mcp_client_function_runner(
     # with SSE (infinite stream). Avoid passing auth for SSE; rely on headers.
     auth_for_request = auth if transport == MCPTransport.STREAMABLE_HTTP else None
 
-    # doing this here for type-checking
     client_func = (
         streamablehttp_client
         if transport == MCPTransport.STREAMABLE_HTTP
@@ -283,7 +282,6 @@ def process_mcp_result(call_tool_result: CallToolResult) -> str:
                 TextResourceContents,
             ):
                 parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
         if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
             parts.append(
                 f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
@@ -302,14 +300,16 @@ def process_mcp_result(call_tool_result: CallToolResult) -> str:
 
 
 def _call_mcp_tool(
-    tool_name: str, arguments: dict[str, Any]
+    tool_name: str,
+    arguments: dict[str, Any],
+    meta: dict[str, JsonValue] | None = None,
 ) -> MCPClientFunction[CallToolResult]:
     async def call_tool(session: ClientSession) -> CallToolResult:
         await session.initialize()
         # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
         # validate output. Onyx does not rely on that validation, so skip it.
         session._tool_output_schemas[tool_name] = None
-        return await session.call_tool(tool_name, arguments)
+        return await session.call_tool(tool_name, arguments, meta=meta)
 
     return call_tool
 
@@ -322,10 +322,12 @@ def call_mcp_tool(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
+    meta: dict[str, JsonValue] | None = None,
 ) -> CallToolResult:
-    """Call a tool until it completes or the caller cancels the request."""
+    """Call a tool until it completes or the caller cancels the request.
+    `meta` is the request's MCP _meta."""
     return _call_mcp_client_function_sync(
-        _call_mcp_tool(tool_name, arguments),
+        _call_mcp_tool(tool_name, arguments, meta),
         server_url,
         connection_headers,
         transport,
@@ -350,14 +352,12 @@ async def initialize_mcp_client(
 
 
 async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
-    # 1) initialize
     import time
 
     t1 = time.time()
     init_result = await session.initialize()  # sends JSON-RPC "initialize"
     logger.info("Initialized with server: %s", init_result.serverInfo)
     logger.info("Initialized with server time: %s", time.time() - t1)
-    # 2) tools/list
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)

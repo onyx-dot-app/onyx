@@ -11,8 +11,6 @@ import type { Credential } from "@/lib/credentials/types";
 import type { Connector } from "@/lib/connectors/types";
 import { ConnectorCredentialPairStatus } from "@/lib/connectors/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
-// Imported from the module itself, not the barrel: the barrel re-exports
-// shapes that import from here, and the enum is a runtime value.
 import { ValidSources } from "@/lib/connectors/types/source";
 
 export enum ThemePreference {
@@ -39,23 +37,35 @@ export interface UserPreferences {
   language: Locale | null;
   chat_background: string | null;
   default_app_mode: "AUTO" | "CHAT" | "SEARCH";
+  // The browser that the agent uses in new chats
+  default_browser: "SANDBOX" | "CHROME";
   interface_font: InterfaceFont;
   response_font: ResponseFont;
   motion: Motion;
   popup_dismissal: PopupDismissal;
   dynamic_conversations: boolean;
-  // Input preferences
   paste_as_tile?: boolean;
   interrupt_on_send?: boolean;
-  // Voice preferences
   voice_auto_send?: boolean;
   voice_auto_playback?: boolean;
   voice_playback_speed?: number;
 }
 
-export interface MemoryItem {
-  id: number | null;
+/** Where one line of a memory file came from. */
+export interface MemoryLineSources {
+  line: string;
+  /** The chats that taught the line, oldest first. */
+  chats: { id: string; title: string | null }[];
+  /** The daily dream wrote or rewrote the line. */
+  dream: boolean;
+  added_at: string;
+}
+
+export interface MemoryFile {
+  path: string;
   content: string;
+  updated_at: string;
+  sources: MemoryLineSources[];
 }
 
 export interface UserPersonalization {
@@ -65,9 +75,11 @@ export interface UserPersonalization {
   preferred_name: string;
   /** Work role. See `WORK_ROLE_OPTIONS` for the values the web app offers. */
   role: string;
-  memories: MemoryItem[];
+  memories: MemoryFile[];
   use_memories: boolean;
   enable_memory_tool: boolean;
+  /** Offers the past-chat search tool. */
+  search_past_chats: boolean;
   user_preferences: string;
 }
 
@@ -150,7 +162,6 @@ export interface User {
   personalization?: UserPersonalization;
   effective_permissions?: string[];
   is_admin?: boolean;
-  // True if the user manages any group (drives manager nav visibility).
   is_group_manager?: boolean;
   // effective tokens plus the scoped manager bundle; source for coarse admin-reach
   // checks (nav, page access). Server-computed so the client never re-derives policy.
@@ -465,8 +476,6 @@ export type ConnectorSummary = {
 
 export type GroupedConnectorSummaries = Record<ValidSources, ConnectorSummary>;
 
-// DELETION
-
 export interface DeletionAttemptSnapshot {
   connector_id: number;
   credential_id: number;
@@ -475,7 +484,6 @@ export interface DeletionAttemptSnapshot {
   started_at: string | null;
 }
 
-// DOCUMENT SETS
 export interface CCPairDescriptor<ConnectorType, CredentialType> {
   id: number;
   name: string;
@@ -496,7 +504,6 @@ export interface FederatedConnectorDescriptor {
   entities: Record<string, any>;
 }
 
-// Simplified interfaces with minimal data
 export interface CCPairSummary {
   id: number;
   name: string;
@@ -531,7 +538,6 @@ export interface Tag {
   source: ValidSources;
 }
 
-// STANDARD ANSWERS
 export interface StandardAnswerCategory {
   id: number;
   name: string;
@@ -545,8 +551,6 @@ export interface StandardAnswer {
   match_any_keywords: boolean;
   categories: StandardAnswerCategory[];
 }
-
-// SLACK BOT CONFIGS
 
 export type AnswerFilterOption =
   | "well_answered_postfilter"
@@ -619,7 +623,6 @@ export interface UserGroup {
   users: UserGroupMember[];
   member_count: number;
   active_member_count: number;
-  // ids of members who manage this group (drives the Make/Revoke Manager toggle)
   manager_ids: string[];
   cc_pairs: CCPairDescriptor<any, any>[];
   document_sets: DocumentSetSummary[];
@@ -687,7 +690,6 @@ export type AuditEventCategory =
   | "llm_gateway"
   | "file_download";
 
-// An OCSF class of the audit stream, or the credential-access stream.
 export type AuditStatusClass =
   | "authentication"
   | "account_change"
@@ -710,7 +712,6 @@ export interface AuditStreamStatus {
   classes: AuditClassStatus[];
 }
 
-// Federated Connector Types
 export interface ConfigurationFieldSpec {
   type: string;
   description: string;
@@ -725,7 +726,6 @@ export interface ConfigurationSchemaResponse {
   configuration: Record<string, ConfigurationFieldSpec>;
 }
 
-// The user's OAuth connection to a federated connector.
 export interface FederatedConnectorOAuthStatus {
   federated_connector_id: number;
   source: string;

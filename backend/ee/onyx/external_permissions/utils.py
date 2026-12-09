@@ -108,7 +108,6 @@ def generic_doc_sync(
 
         for doc in doc_batch:
             if isinstance(doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if doc.external_access:
                     yield NodeExternalAccess(
                         external_access=doc.external_access,

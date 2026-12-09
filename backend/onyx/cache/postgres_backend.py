@@ -66,11 +66,6 @@ def _set_statement_timeout(session: Session, timeout_ms: int | None) -> None:
         session.execute(select(func.set_config(setting, str(timeout_ms), True)))
 
 
-# ------------------------------------------------------------------
-# Lock
-# ------------------------------------------------------------------
-
-
 class PostgresCacheLock(CacheLock):
     """Advisory-lock-based distributed lock.
 
@@ -159,11 +154,6 @@ class PostgresCacheLock(CacheLock):
             self._acquired = True
             return True
         return False
-
-
-# ------------------------------------------------------------------
-# Backend
-# ------------------------------------------------------------------
 
 
 class PostgresCacheBackend(CacheBackend):
@@ -384,6 +374,28 @@ class PostgresCacheBackend(CacheBackend):
             )
             session.commit()
 
+    def delete_all_keys(self) -> None:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            session.execute(delete(CacheStore))
+            session.commit()
+
+    def count_keys(self) -> int:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        stmt = (
+            select(func.count())
+            .select_from(CacheStore)
+            .where(
+                or_(CacheStore.expires_at.is_(None), CacheStore.expires_at > func.now())
+            )
+        )
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            return int(session.execute(stmt).scalar_one())
+
     def exists(self, key: str) -> bool:
         from onyx.db.engine.sql_engine import get_session_with_tenant
 
@@ -466,7 +478,6 @@ class PostgresCacheBackend(CacheBackend):
             session.execute(
                 select(func.pg_advisory_xact_lock(self._lock_id_for(prefix)))
             )
-            # One transaction: a reader sees the old members or the new ones.
             session.execute(clear)
             for batch in batched(rows, _EXISTS_BATCH_SIZE, strict=False):
                 # A concurrent set_add can insert the same member first.
@@ -619,11 +630,6 @@ class PostgresCacheBackend(CacheBackend):
             f"{self._tenant_id}:{name}".encode(), usedforsecurity=False
         ).digest()
         return struct.unpack("q", h[:8])[0]
-
-
-# ------------------------------------------------------------------
-# Periodic cleanup
-# ------------------------------------------------------------------
 
 
 def cleanup_expired_cache_entries() -> None:

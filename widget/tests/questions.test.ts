@@ -199,7 +199,6 @@ describe("question status", () => {
     expect(draftAnswers(request, { env: { note: " Both " } })).toEqual([
       { question_id: "env", option_labels: [], user_note: "Both" },
     ]);
-    // A question ID that names an inherited property has no choice yet.
     const named: ToolQuestionRequest = {
       ...request,
       questions: [
@@ -311,7 +310,6 @@ describe("question card", () => {
 
     handler("@input")({ target: { value: "Both" } });
     expect(submitDisabled()).toBe(false);
-    // Enter that confirms an IME candidate does not submit.
     const enter = (isComposing: boolean) =>
       handler("@keydown")({
         key: "Enter",
@@ -385,7 +383,6 @@ describe("question card", () => {
       (named("@click").at(nth)!.value as () => void)();
     const choose = (nth: number) =>
       (named("@change").at(nth)!.value as () => void)();
-    // The fieldset, Back, then Next or Submit
     const disabled = () => named("?disabled").map((binding) => binding.value);
     const optionChecked = () => named(".checked").map((binding) => binding.value);
 
@@ -547,7 +544,6 @@ describe("widget while a question waits", () => {
     widget["apiService"] = api;
     widget["chatSessionId"] = "session";
     widget["messages"] = [waitingMessage(questions)];
-    // The suspended response has no running stream.
     api.resumeStream = mock(async function* (): AsyncGenerator<
       Packet | StreamCursor,
       ResumeEnd

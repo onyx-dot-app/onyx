@@ -45,7 +45,6 @@ def test_sandbox_backend_unknown_fails_fast(
     monkeypatch.setenv("SANDBOX_BACKEND", raw)
     with pytest.raises(ValueError) as exc_info:
         runpy.run_path(configs.__file__)
-    # error names the bad value and the valid options
     assert raw in str(exc_info.value)
     assert "kubernetes" in str(exc_info.value)
     assert "docker" in str(exc_info.value)

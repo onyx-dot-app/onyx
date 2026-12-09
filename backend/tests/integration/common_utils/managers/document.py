@@ -106,7 +106,6 @@ class DocumentManager:
             document_ids = [f"test-doc-{uuid4()}" for _ in range(num_docs)]
         else:
             num_docs = len(document_ids)
-        # Create and ingest some documents
         documents: list[dict] = []
         for document_id in document_ids:
             document = _generate_dummy_document(document_id, cc_pair.id)
@@ -140,7 +139,6 @@ class DocumentManager:
         # Use provided document_ids if available, otherwise generate random UUIDs
         if document_id is None:
             document_id = f"test-doc-{uuid4()}"
-        # Create and ingest some documents
         document: dict = _generate_dummy_document(
             document_id,
             cc_pair.id,
@@ -203,19 +201,6 @@ class DocumentManager:
         retrieved_chunks = document_index_client.get_chunks_by_document_id(doc_ids)
 
         retrieved_docs = {chunk["document_id"]: chunk for chunk in retrieved_chunks}
-
-        # NOTE(rkuo): too much log spam
-        # Left this here for debugging purposes.
-        # import json
-
-        # print("DEBUGGING DOCUMENTS")
-        # print(retrieved_docs)
-        # for doc in retrieved_docs.values():
-        #     printable_doc = doc.copy()
-        #     print(printable_doc.keys())
-        #     printable_doc.pop("embeddings")
-        #     printable_doc.pop("title_embedding")
-        #     print(json.dumps(printable_doc, indent=2))
 
         for document in cc_pair.documents:
             retrieved_doc = retrieved_docs.get(document.id)

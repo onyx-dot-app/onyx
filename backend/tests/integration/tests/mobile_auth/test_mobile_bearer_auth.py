@@ -28,7 +28,6 @@ def test_mobile_bearer_login_refresh_logout(admin_user: DATestUser) -> None:
     # we authenticate purely via the Bearer header.
     client.cookies.clear()
 
-    # 2) The Bearer token authenticates /me.
     me = client.get(url=f"{API_SERVER_URL}/me", headers=bearer(token))
     me.raise_for_status()
     assert me.json()["email"] == admin_user.email

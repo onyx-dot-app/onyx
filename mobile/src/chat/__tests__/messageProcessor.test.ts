@@ -110,7 +110,6 @@ describe("messageProcessor", () => {
     expect(waiting.potentialDisplayGroups).toEqual([]);
     expect(waiting.stopPacketSeen).toBe(false);
 
-    // The continuation replays the question, resolves it, and answers.
     const answered = processPackets(createInitialState(1), [
       question,
       {

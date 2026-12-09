@@ -82,20 +82,16 @@ class _FakeVMTurn(SandboxTurn):
         self.files: dict[str, bytes] = {}
         self.times: dict[str, datetime | None] = {}
         self.writes = 0
-        # Raised by each write.
         self.write_error: Exception | None = None
         self.deleted: list[str] = []
         # Set to hold each write, or each listing, until it is set.
         self.release: threading.Event | None = None
-        # Set when a write starts.
         self.write_started = threading.Event()
         self.release_listing: threading.Event | None = None
-        # The listing reports more entries than it holds.
         self.listing_truncated = False
         self._evicted = threading.Condition()
         self._evictions = 0
         self.harness: HarnessSandbox | None = None
-        # The spill workers that started.
         self.workers: list[Future[None]] = []
 
     @property

@@ -47,7 +47,6 @@ def test_the_listing_has_a_stub_for_each_file_and_page_and_downloads_nothing(
     assert stats["item_downloads"] == {}
     assert "graph.item.content" not in stats["ops"]
     assert "download_url.get" not in stats["ops"]
-    # The pages are listed with no canvas, and no page is read by itself.
     assert stats["ops"]["graph.site.pages.list"]["canvas_expanded"] == 0
     assert "graph.site.page.get" not in stats["ops"]
     assert stats["unmatched_requests"] == []
@@ -152,7 +151,6 @@ def test_an_incremental_listing_has_only_the_changed_files(
     connector = own_mock_sharepoint.build_connector()
     list_stubs(connector)
     changed = sorted(own_mock_sharepoint.supported_file_ids())[:3]
-    # The mock stamps a change with its clock, in whole seconds.
     since = time.time() - 1
     own_mock_sharepoint.touch(changed)
 
@@ -186,7 +184,6 @@ def test_a_checkpoint_does_not_grow_with_the_drive(
     listing = list_stubs(connector)
 
     assert len(listing.stubs) > 800
-    # Several delta pages, and a checkpoint that holds no document id.
     assert listing.steps > 5
     assert listing.largest_checkpoint < 4_000
 

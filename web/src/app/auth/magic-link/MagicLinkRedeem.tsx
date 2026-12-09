@@ -30,8 +30,6 @@ export default function MagicLinkRedeem() {
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
-  // The token works once, and the effect can run again: dev StrictMode, or
-  // a re-render with new dependencies.
   const started = useRef(false);
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const [teamChoiceToken, setTeamChoiceToken] = useState<string | null>(null);
@@ -59,7 +57,6 @@ export default function MagicLinkRedeem() {
           setStartingTeam(false);
           return;
         }
-        // A full load: the app starts again with the new session.
         navigation.load(validateInternalRedirect(result.next_url) ?? "/app", {
           replace: true,
         });
@@ -169,7 +166,6 @@ export default function MagicLinkRedeem() {
               width="full"
               disabled={startingTeam}
               onClick={() => {
-                // The fresh token carries "start a new team": no second email.
                 setStartingTeam(true);
                 void redeem(teamChoiceToken);
               }}

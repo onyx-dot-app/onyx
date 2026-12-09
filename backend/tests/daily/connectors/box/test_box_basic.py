@@ -183,7 +183,6 @@ def test_web_links(
     result = load_all_from_connector(connector, 0, time())
 
     documents_by_name = {d.semantic_identifier: d for d in result.documents}
-    # the files are still indexed, plus the bookmark
     assert EXPECTED_DOC_NAMES <= set(documents_by_name)
     assert WEB_LINK_NAME in documents_by_name
 
@@ -218,13 +217,11 @@ def test_perm_sync_external_access(
     documents_by_name = {d.semantic_identifier: d for d in result.documents}
     assert set(documents_by_name) == EXPECTED_DOC_NAMES
 
-    # folder-level VIEWER collaboration -> collaborator can read
     shared_access = documents_by_name[SHARED_DOC_NAME].external_access
     assert shared_access is not None
     assert collaborator_email in shared_access.external_user_emails
     assert shared_access.is_public is False
 
-    # file-level EDITOR collaboration -> collaborator can read
     editor_access = documents_by_name[EDITOR_DOC_NAME].external_access
     assert editor_access is not None
     assert collaborator_email in editor_access.external_user_emails
@@ -245,7 +242,6 @@ def test_perm_sync_external_access(
     assert collaborator_email not in root_access.external_user_emails
     assert root_access.is_public is False
 
-    # open shared link -> public
     public_access = documents_by_name[PUBLIC_DOC_NAME].external_access
     assert public_access is not None
     assert public_access.is_public is True
@@ -294,7 +290,6 @@ def test_group_sync(test_secrets: dict[TestSecret, str]) -> None:
     enterprise_group = groups_by_id[enterprise_group_id]
     assert collaborator_email in enterprise_group.user_emails
 
-    # the real Box group from the test corpus, with its membership expanded
     connector = BoxConnector()
     connector.load_credentials(_credentials(test_secrets))
     box_groups = connector.enterprise_client.groups.get_groups(limit=1000)

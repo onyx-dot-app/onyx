@@ -69,8 +69,6 @@ DO NOT provide any links following the citations. Cite inline as opposed to leav
 """
 
 
-# Pushes answers to cover every part of the question with the exact values the
-# sources state. Validated on EnterpriseRAG-Bench (500 questions, paired runs).
 ANSWER_COMPLETENESS_REMINDER = """
 Address every part of the question explicitly. When the source documents state specific values, limits, dates, names, commands, or steps relevant to the question, include them exactly rather than summarizing them away. Before finishing, check the question for sub-parts you have not answered. If the documents do not contain the requested information, say so directly rather than answering with adjacent information that does not address the question.
 """.strip()
@@ -80,7 +78,6 @@ You are on your last cycle and no longer have any tool calls available. You must
 """.strip()
 
 
-# Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
 Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
 Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
@@ -101,12 +98,28 @@ IMAGE_DROP_REMINDER = """
 """.strip()
 
 
-# This is just for Slack context today
 ADDITIONAL_CONTEXT_PROMPT = """
 Here is some additional context which may be relevant to the user query:
 
 {additional_context}
 """.strip()
+
+
+# The files of a chat, for tools that take a chat session ID or a file ID.
+SESSION_FILES_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, project or agent). When a tool asks for a chat session ID or a file ID, use these values.
+{file_lines}
+""".strip()
+
+SESSION_FILES_OVER_LIMIT_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+This chat has {file_count} files, too many to list here. Use the list_files tool to find them and their file IDs. When a tool asks for a chat session ID, use this value.
+""".strip()
+
+SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
 
 
 TOOL_PREFERENCE_REMINDER = (
@@ -134,8 +147,6 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
-# This is used to add the current date and time to the prompt in the case where the Agent should be aware of the current
-# date and time but the replacement pattern is not present in the prompt.
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 

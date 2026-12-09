@@ -113,7 +113,6 @@ def test_a_task_stores_and_replaces_its_integrations(
     views = _views(db_session, owner, task_id)
     assert views[first.id].enabled is True
     assert views[first.id].action_settings == ActionSettings(actions=allow)
-    # The catalog also has each integration that is on for the owner.
     assert views[second.id].enabled is False
     assert views[second.id].action_settings is None
 

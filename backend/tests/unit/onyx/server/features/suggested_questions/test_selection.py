@@ -175,7 +175,6 @@ def test_a_group_document_is_one_candidate_for_each_person_without_it(
     session = MagicMock(spec=Session)
 
     both = selection.choose_documents(session, [alice, bob], set(), {})
-    # Bob already has a question about it on his shelf.
     only_alice = selection.choose_documents(
         session, [alice, bob], set(), {bob.id: {"team-doc"}}
     )

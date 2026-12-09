@@ -14,7 +14,6 @@ import {
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
 import { useUser } from "@/providers/UserProvider";
-import { MemoryItem } from "@/lib/types";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
 import usePromptShortcuts from "@/hooks/usePromptShortcuts";
 import { InputPrompt } from "@/app/app/types";
@@ -52,12 +51,9 @@ function PromptShortcuts() {
   const [shortcuts, setShortcuts] = useState<LocalShortcut[]>([]);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Initialize shortcuts when input prompts are loaded
   useEffect(() => {
     if (isLoading || error) return;
 
-    // Convert InputPrompt[] to LocalShortcut[] with isNew: false for existing items
-    // Sort by id to maintain stable ordering when editing
     const existingShortcuts: LocalShortcut[] = promptShortcuts
       .map((shortcut) => ({
         ...shortcut,
@@ -80,7 +76,6 @@ function PromptShortcuts() {
     setIsInitialLoad(false);
   }, [promptShortcuts, isLoading, error]);
 
-  // Show error popup if fetch fails
   useEffect(() => {
     if (!error) return;
     toast.error(t("promptShortcuts.toasts.loadFailed"));
@@ -141,7 +136,6 @@ function PromptShortcuts() {
       const shortcut = shortcuts[index];
       if (!shortcut) return;
 
-      // If it's a new shortcut, just remove from state
       if (shortcut.isNew) {
         setShortcuts((prev) => prev.filter((_, i) => i !== index));
         return;
@@ -176,7 +170,6 @@ function PromptShortcuts() {
 
       try {
         if (shortcut.isNew) {
-          // Create new shortcut
           const response = await fetch("/api/input_prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -194,7 +187,6 @@ function PromptShortcuts() {
             throw new Error("Failed to create shortcut");
           }
         } else {
-          // Update existing shortcut
           const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -227,7 +219,6 @@ function PromptShortcuts() {
       const hasPrompt = shortcut.prompt.trim();
       const hasContent = shortcut.content.trim();
 
-      // Both fields are filled - save/update the shortcut
       if (hasPrompt && hasContent) {
         await handleSaveShortcut(index);
       }
@@ -340,21 +331,11 @@ export default function ChatPreferencesSettings() {
     updateUserPreferences,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     handleSavePersonalization,
   } = useUserPersonalization(user, updateUserPersonalization, {
     onError: () => toast.error(t("memory.toasts.saveFailed")),
   });
-
-  const handleSaveMemories = useCallback(
-    async (newMemories: MemoryItem[]): Promise<boolean> => {
-      const result = await handleSavePersonalization(
-        { memories: newMemories },
-        true
-      );
-      return !!result;
-    },
-    [handleSavePersonalization]
-  );
 
   const [draftVoicePlaybackSpeed, setDraftVoicePlaybackSpeed] = useState(
     user?.preferences.voice_playback_speed ?? 1
@@ -365,6 +346,10 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
+  // Hidden until the settings load: the defaults do not know the admin's
+  // switch. A response without the field means memory is on.
+  const memoryEnabled =
+    !settings.isLoading && !settings.error && (settings.memory_enabled ?? true);
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
@@ -569,46 +554,66 @@ export default function ChatPreferencesSettings() {
 
       <SettingsSection title={t("memory.title")}>
         <InputHorizontal
-          title={t("memory.referenceStoredMemories.title")}
-          description={t("memory.referenceStoredMemories.description", {
+          title={t("memory.searchPastChats.title")}
+          description={t("memory.searchPastChats.description", {
             appName: settings.appName,
           })}
           withLabel
         >
           <InputSwitch
-            checked={personalizationValues.use_memories}
+            checked={personalizationValues.search_past_chats}
             onCheckedChange={(checked) => {
-              toggleUseMemories(checked);
-              void handleSavePersonalization({ use_memories: checked });
-            }}
-          />
-        </InputHorizontal>
-        <InputHorizontal
-          title={t("memory.updateMemories.title")}
-          description={t("memory.updateMemories.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.enable_memory_tool}
-            onCheckedChange={(checked) => {
-              toggleEnableMemoryTool(checked);
+              toggleSearchPastChats(checked);
               void handleSavePersonalization({
-                enable_memory_tool: checked,
+                search_past_chats: checked,
               });
             }}
           />
         </InputHorizontal>
-
-        {(personalizationValues.use_memories ||
-          personalizationValues.enable_memory_tool ||
-          personalizationValues.memories.length > 0) && (
-          <Memories
-            memories={personalizationValues.memories}
-            onSaveMemories={handleSaveMemories}
-          />
+        {/* The admin's memory switch hides the user's memory controls. */}
+        {memoryEnabled && (
+          <>
+            <InputHorizontal
+              title={t("memory.referenceStoredMemories.title")}
+              description={t("memory.referenceStoredMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.use_memories}
+                onCheckedChange={(checked) => {
+                  toggleUseMemories(checked);
+                  void handleSavePersonalization({ use_memories: checked });
+                }}
+              />
+            </InputHorizontal>
+            <InputHorizontal
+              title={t("memory.updateMemories.title")}
+              description={t("memory.updateMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.enable_memory_tool}
+                onCheckedChange={(checked) => {
+                  toggleEnableMemoryTool(checked);
+                  void handleSavePersonalization({
+                    enable_memory_tool: checked,
+                  });
+                }}
+              />
+            </InputHorizontal>
+          </>
         )}
+
+        {memoryEnabled &&
+          (personalizationValues.use_memories ||
+            personalizationValues.enable_memory_tool ||
+            personalizationValues.memories.length > 0) && (
+            <Memories memories={personalizationValues.memories} />
+          )}
       </SettingsSection>
 
       <SettingsSection title={t("interactions.title")}>
@@ -717,6 +722,43 @@ export default function ChatPreferencesSettings() {
               />
             </InputHorizontal>
           </Tooltip>
+        )}
+
+        {settings.chrome_browser_available && (
+          <InputHorizontal
+            title={t("chats.defaultBrowser.title")}
+            description={t("chats.defaultBrowser.description")}
+            // The choice shows and saves only once the user's preferences load
+            disabled={!user}
+            center
+            withLabel
+            fillInput
+          >
+            <InputSingleSelect
+              value={user?.preferences.default_browser ?? "SANDBOX"}
+              onValueChange={(value) =>
+                void updatePreferences(
+                  {
+                    default_browser: value === "CHROME" ? "CHROME" : "SANDBOX",
+                  },
+                  "/api/user/default-browser"
+                )
+              }
+              defaultOption="SANDBOX"
+              placeholder={tInputSelect("placeholder.fallback")}
+              aria-label={t("chats.defaultBrowser.title")}
+              options={[
+                {
+                  value: "SANDBOX",
+                  title: t("chats.defaultBrowser.sandboxOption"),
+                },
+                {
+                  value: "CHROME",
+                  title: t("chats.defaultBrowser.chromeOption"),
+                },
+              ]}
+            />
+          </InputHorizontal>
         )}
       </SettingsSection>
 

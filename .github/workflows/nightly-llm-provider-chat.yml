@@ -5,7 +5,6 @@ concurrency:
 
 on:
   schedule:
-    # Runs daily at 10:30 UTC (2:30 AM PST / 3:30 AM PDT)
     - cron: "30 10 * * *"
   workflow_dispatch:
 

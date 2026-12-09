@@ -81,16 +81,12 @@ func TestLessThan(t *testing.T) {
 		a, b Semver
 		want bool
 	}{
-		// Major difference
 		{Semver{1, 0, 0}, Semver{2, 0, 0}, true},
 		{Semver{2, 0, 0}, Semver{1, 0, 0}, false},
-		// Minor difference
 		{Semver{1, 1, 0}, Semver{1, 2, 0}, true},
 		{Semver{1, 2, 0}, Semver{1, 1, 0}, false},
-		// Patch difference
 		{Semver{1, 1, 1}, Semver{1, 1, 2}, true},
 		{Semver{1, 1, 2}, Semver{1, 1, 1}, false},
-		// Equal
 		{Semver{1, 1, 1}, Semver{1, 1, 1}, false},
 	}
 	for _, tt := range tests {

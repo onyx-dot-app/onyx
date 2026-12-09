@@ -1,6 +1,5 @@
 import type { IconProps } from "@opal/types";
 
-// Lucide's `brain` (ISC). The 24 viewBox stroke of 2.25 draws 1.5 at 16px.
 const SvgBrain = ({ size, ...props }: IconProps) => (
   <svg
     width={size}
@@ -14,8 +13,6 @@ const SvgBrain = ({ size, ...props }: IconProps) => (
     strokeLinejoin="round"
     {...props}
   >
-    {/* One path: overlapping strokes of separate paths darken where they
-        cross when the color is translucent. */}
     <path
       d={[
         "M12 18V5",

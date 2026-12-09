@@ -39,7 +39,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# --- Doc permission sync metrics ---
 
 DOC_PERM_SYNC_DURATION = Histogram(
     "onyx_doc_perm_sync_duration_seconds",
@@ -67,7 +66,6 @@ DOC_PERM_SYNC_ERRORS = Counter(
     ["connector_type"],
 )
 
-# --- External group sync metrics ---
 
 GROUP_SYNC_DURATION = Histogram(
     "onyx_group_sync_duration_seconds",
@@ -100,9 +98,6 @@ GROUP_SYNC_ERRORS = Counter(
     "Total errors during external group sync",
     ["connector_type"],
 )
-
-
-# --- Doc permission sync helpers ---
 
 
 def observe_doc_perm_sync_duration(
@@ -139,9 +134,6 @@ def inc_doc_perm_sync_errors(connector_type: str, amount: int = 1) -> None:
         DOC_PERM_SYNC_ERRORS.labels(connector_type=connector_type).inc(amount)
     except Exception:
         logger.debug("Failed to record doc perm sync errors", exc_info=True)
-
-
-# --- External group sync helpers ---
 
 
 def observe_group_sync_duration(duration_seconds: float, connector_type: str) -> None:

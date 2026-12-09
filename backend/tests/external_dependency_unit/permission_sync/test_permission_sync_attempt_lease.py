@@ -176,7 +176,6 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
     long_ago = datetime.now(timezone.utc) - timedelta(hours=3)
     now = datetime.now(timezone.utc)
 
-    # Old, still yielding: a large source mid-crawl.
     progressing = _started_attempt(_DOC, db_session)
     _set_times(
         _DOC,
@@ -187,7 +186,6 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
         last_progress_at=now,
     )
 
-    # Alive, but its crawl stopped yielding.
     stalled = _started_attempt(_DOC, db_session)
     _set_times(_DOC, db_session, stalled, heartbeat_at=now, last_progress_at=long_ago)
 

@@ -130,7 +130,6 @@ test("a scroll that the browser clamps at the end keeps the list following", asy
     list.scrollTop = 200;
     fireEvent.scroll(list);
 
-    // The content grows: the list follows it to the end.
     scrollHeight = 600;
     resized();
     expect(list.scrollTop).toBe(600);

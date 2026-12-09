@@ -1,4 +1,3 @@
-// dependency for all admin user tests
 import { test as setup } from "@playwright/test";
 
 setup("authenticate as admin", async ({ browser }) => {

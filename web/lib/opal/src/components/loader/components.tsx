@@ -4,10 +4,6 @@ import "@opal/components/loader/styles.css";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Shared
-// ---------------------------------------------------------------------------
-
 // Marks render in `currentColor`, so color is applied as a text token.
 // Default is the neutral `border-02`. Pass `color` to override, or
 // `"inherit"` to set no class and let the ambient text color flow through.
@@ -33,10 +29,6 @@ const COLOR_CLASS: Record<LoaderColor, string> = {
   "status-success-05": "text-status-success-05",
   "status-warning-05": "text-status-warning-05",
 };
-
-// ---------------------------------------------------------------------------
-// OnyxLoader
-// ---------------------------------------------------------------------------
 
 interface OnyxLoaderProps {
   /** Size of the animated mark, in pixels. @default 64 */

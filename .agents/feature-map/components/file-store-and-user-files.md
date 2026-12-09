@@ -267,6 +267,21 @@ that its preview row links, and the GET never writes:
 `ChatArtifactVersion.preview_file_id` or `UserFile.preview_file_id`
 (`chat/file_preview.py:resolve_chat_file_preview` finds the row; the route
 streams the link, or returns 409 `PREVIEW_NOT_READY` when the row has none).
+`GET /chat/sessions/{chat_session_id}/files/{file_id}`
+(`server/query_and_chat/chat_backend.py:fetch_chat_session_file`) serves the
+original file with the same headers and caching, but takes no `parsed` or
+`preview` option. It is for agents behind MCP servers that got the IDs from
+the chat. It serves only a file of that chat: an attachment of its messages on
+any branch, a project file, or a file of the chat's agent while the chat's
+owner can use the agent (`backend/onyx/db/persona.py:user_can_access_persona`, also for a
+holder of the grant) (`chat/files.py:chat_session_stored_file_ids`). The
+route needs `read:chat`. The chat's owner and a holder of
+`read:mcp_chat_files` get every file. The permission counts only as an
+explicit group grant (`auth/permissions.py:has_explicit_permission`): admin
+rights do not include it. Scoped PATs cannot carry it, so it works with a
+full-access PAT or an API key. A reader of a publicly shared chat gets only
+the attachments, as on `/chat/file/{file_id}`. After the `read:chat` check,
+every refusal is a 404. The download's audit event names the chat session.
 `POST /chat/file/{file_id}/preview` (`server/query_and_chat/chat_backend.py:make_chat_file_preview`,
 the same access check) returns the linked PDF, or converts the file and links
 the result (`chat/file_preview.py:convert_chat_file_preview_pdf`, which owns

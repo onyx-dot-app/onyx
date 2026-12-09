@@ -144,7 +144,6 @@ def test_variants_and_steps_share_a_row() -> None:
         "google_drive_user_count",
         "google_drive_directory_users",
     }
-    # 19 checks on the 16 rows of the design.
     assert len(checks) == 19
     assert len(rows) == 16
     assert all(len(check.display_name) <= 24 for check in checks)

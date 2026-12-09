@@ -124,17 +124,13 @@ _DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
 @pytest.mark.parametrize(
     ("results", "waits", "expected"),
     [
-        # A wait holds a finished result while one of its agents runs.
         ([_result(_ALPHA, _DONE), _result(_BETA, _RUNNING)], [_wait(None)], False),
-        # A result that no wait holds wakes the root at once.
         ([_result(_ALPHA, _DONE), _result(_BETA, _RUNNING)], [_wait({_BETA})], True),
-        # Runs of a later root response are not held.
         (
             [_result(_ALPHA, _DONE, root=11), _result(_BETA, _RUNNING)],
             [_wait(None)],
             True,
         ),
-        # When none of its runs is active, a failure counts as finished.
         (
             [_result(_ALPHA, _DONE), _result(_BETA, RunStatus.ERROR)],
             [_wait(None)],
@@ -142,7 +138,6 @@ _DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
         ),
         # An interrupted run left no result, so it holds nothing back.
         ([_result(_ALPHA, _DONE)], [_wait({_ALPHA, _BETA})], True),
-        # A queued message to a held agent will start a run.
         ([_result(_ALPHA, _DONE)], [_wait(None, queued=True)], False),
         # A result wakes the root only when every wait that holds it is released.
         (

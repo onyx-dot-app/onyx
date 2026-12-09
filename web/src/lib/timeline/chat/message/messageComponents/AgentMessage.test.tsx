@@ -120,8 +120,6 @@ function seedSessionAwaitingAnswer() {
   store.setCurrentSession(SESSION_ID);
 }
 
-// Opens the run card when it is folded, then its steps, which start closed.
-// The card's fold button is named by the step count.
 async function openRun() {
   await act(async () => {});
   const fold = screen.queryByRole("button", { name: /^\d+ steps?$/ });
@@ -831,7 +829,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
   });
   const cell = { turn_index: 0, tab_index: 0 };
   const nested = { ...cell, sub_turn_index: 0 };
-  // The program's call starts, then the request arrives at the cell's placement.
   const packets: Packet[] = [
     {
       placement: cell,
@@ -878,7 +875,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
     expect(
       await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
@@ -925,6 +921,230 @@ test("a program call whose stream stopped for approval shows a waiting header an
   }
 });
 
+test.each([
+  ["disabled", "Disabled: Get the authenticated GitHub user"],
+  ["rejected", "Not approved: Get the authenticated GitHub user"],
+] as const)(
+  "a program call whose approval ended %s reads as not run, its record before it",
+  async (outcome, record) => {
+    // The packets of a program call blocked mid-wait (ENG-4816): its
+    // approval packets sit on the call, at its sub_turn_index.
+    seedSessionAwaitingAnswer();
+    const cell = { turn_index: 0, tab_index: 0 };
+    const call = { ...cell, sub_turn_index: 0 };
+    const answer = { turn_index: 1, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement: cell,
+        obj: { type: PacketType.CODE_MODE_START, code: "await get_user()" },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_REQUEST,
+          approval_id: "approval",
+          tool_call_id: "program:0",
+          tool_name: "custom__43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+          arguments: {},
+          agent_name: null,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_RESOLVED,
+          approval_id: "approval",
+          outcome,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "custom__43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.ERROR,
+          message: '"Get the authenticated GitHub user" is blocked.',
+        },
+      },
+      { placement: call, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: cell,
+        obj: {
+          type: PacketType.CODE_MODE_DELTA,
+          stdout: "",
+          status: "completed",
+          cell_id: 2,
+        },
+      },
+      { placement: cell, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: answer,
+        obj: {
+          type: PacketType.MESSAGE_START,
+          id: "answer",
+          content: "",
+          final_documents: null,
+        },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.MESSAGE_DELTA, content: "It did not run." },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+      },
+    ];
+    const view = render(
+      <AgentMessage
+        rawPackets={packets}
+        packetCount={packets.length}
+        restoredPacketCount={packets.length}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        hideFooter
+        disableTTS
+      />
+    );
+    try {
+      expect(await screen.findByText("It did not run.")).toBeInTheDocument();
+      await openRun();
+      const step = await screen.findByText(
+        wholeText("Get the authenticated GitHub user was blocked")
+      );
+      expect(view.container).not.toHaveTextContent(/Executed/);
+      // The call did not run, so it did not fail.
+      expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+      const records = await screen.findAllByText(record);
+      expect(records.some((recordText) => follows(recordText, step))).toBe(
+        true
+      );
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+test("a program call that a wait call reports keeps the approval from the program's card", async () => {
+  // The call asks while execute_code's card shows the program; the program
+  // then continues on a wait card, which reports the call's end.
+  seedSessionAwaitingAnswer();
+  const cell = { turn_index: 0, tab_index: 0 };
+  const waited = { turn_index: 1, tab_index: 0 };
+  const answer = { turn_index: 2, tab_index: 0 };
+  const start = (at: typeof cell): Packet => ({
+    placement: { ...at, sub_turn_index: 1 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "mcp__3__github__close_issue",
+      display_name: "Close issue",
+    },
+  });
+  const packets: Packet[] = [
+    {
+      placement: cell,
+      obj: { type: PacketType.CODE_MODE_START, code: "await close_issue()" },
+    },
+    start(cell),
+    ...approvalPackets(
+      { ...cell, sub_turn_index: 1 },
+      "approval",
+      "Close issue"
+    ).map((packet) =>
+      packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+        ? { ...packet, obj: { ...packet.obj, outcome: "rejected" as const } }
+        : packet
+    ),
+    {
+      placement: cell,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "running",
+        cell_id: 1,
+        observation: 0,
+      },
+    },
+    { placement: cell, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_START,
+        code: "",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    start(waited),
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.ERROR, message: "Rejected." },
+    },
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.SECTION_END },
+    },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "completed",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    { placement: waited, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: answer,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.MESSAGE_DELTA, content: "It was rejected." },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    expect(await screen.findByText("It was rejected.")).toBeInTheDocument();
+    await openRun();
+    expect(
+      await screen.findByText(wholeText("Close issue was blocked"))
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
 function approvalPackets(
   placement: Packet["placement"],
   approvalId: string,
@@ -960,7 +1180,7 @@ function follows(earlier: Element, later: Element): boolean {
   );
 }
 
-test("an approval record follows the step of its call, before a parallel call's step", async () => {
+test("an approval record precedes the step of its call, and a parallel call's step follows", async () => {
   seedSessionAwaitingAnswer();
   const first = { turn_index: 0, tab_index: 0 };
   const second = { turn_index: 0, tab_index: 1 };
@@ -992,11 +1212,13 @@ test("an approval record follows the step of its call, before a parallel call's 
   );
   try {
     const records = await screen.findAllByText("Approved: Close issue");
-    const firstStep = screen.getAllByText(/Close issue/)[0]!;
+    const firstStep = screen
+      .getAllByText(/Close issue/)
+      .find((element) => !records.includes(element))!;
     const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(records).not.toContain(firstStep);
-    expect(follows(firstStep, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+    // The decision, then the call it let run.
+    expect(follows(records.at(-1)!, firstStep)).toBe(true);
+    expect(follows(firstStep, secondStep)).toBe(true);
   } finally {
     view.unmount();
   }
@@ -1046,7 +1268,7 @@ test("two approval records of one step keep packet order after it", async () => 
   }
 });
 
-test("a step's image shows before its approval record", async () => {
+test("a step's approval record shows before it, and its image after it", async () => {
   seedSessionAwaitingAnswer();
   const first = { turn_index: 0, tab_index: 0 };
   const packets: Packet[] = [
@@ -1073,10 +1295,15 @@ test("a step's image shows before its approval record", async () => {
   const view = render(renderLive(packets));
   try {
     const records = await screen.findAllByText("Approved: Generate image");
+    const imageStep = screen.getAllByText(
+      /^(Generating image\.\.\.|Generated \d+ images?)$/
+    )[0]!;
     const image = screen.getByRole("img", { name: "Chat attachment" });
     const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(follows(image, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+    // The decision, the call, its image, then the parallel call.
+    expect(follows(records.at(-1)!, imageStep)).toBe(true);
+    expect(follows(imageStep, image)).toBe(true);
+    expect(follows(image, secondStep)).toBe(true);
   } finally {
     view.unmount();
   }
@@ -1124,9 +1351,9 @@ test("an approval record waits at the end of its turn until its step shows", asy
     const ownStep = screen
       .getAllByText(/Close issue/)
       .find((element) => !records.includes(element))!;
-    expect(follows(ownStep, records[0]!)).toBe(true);
+    expect(follows(records.at(-1)!, ownStep)).toBe(true);
     expect(
-      follows(records.at(-1)!, screen.getAllByText("Searching the web...")[0]!)
+      follows(ownStep, screen.getAllByText("Searching the web...")[0]!)
     ).toBe(true);
   } finally {
     view.unmount();
@@ -1193,7 +1420,6 @@ test("an approval record whose call has no step of its own follows the turn's st
       placement: { ...cell, sub_turn_index: 1 },
       obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
     },
-    // A program's request arrives at the cell's placement, which has no step.
     ...approvalPackets(cell, "approval", "Close issue"),
   ];
   const view = render(
@@ -1264,10 +1490,8 @@ test("a question waits with a header, then a typed answer shows as the user's me
     expect(
       await screen.findByText("Waiting for your answer...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
 
-    // The continuation's replay resolves the question, then answers.
     const answered: Packet[] = [
       asked[0]!,
       {
@@ -1523,7 +1747,6 @@ test("a running program shows working over a parallel turn", async () => {
     />
   );
   try {
-    // The parallel searches show as their own steps, still working.
     expect(
       await screen.findAllByText("Searching internal documents...")
     ).toHaveLength(2);
@@ -1582,7 +1805,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
     await openRun();
     const weather = await screen.findByText("sunny");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(
       renderMessage([
         ...packets,
@@ -1590,7 +1812,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
       ])
     );
 
-    // The new step starts closed.
     await screen.findByRole("button", {
       name: "Expand Executed lookup_refunds",
     });
@@ -1634,7 +1855,6 @@ test("a program without tool calls shows only a working header", async () => {
     expect(await screen.findByText(WORKING)).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/36|sum\(range|step/i);
 
-    // A finished response is no longer working, even with no final delta.
     view.rerender(
       renderMessage([
         ...running,
@@ -1841,7 +2061,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
     view.container.querySelector("[data-cursor-hidden]") !== null;
   expect(hidden()).toBe(true);
 
-  // The step ended and the next one has not come: the turn works on.
   view.rerender(renderMessage([start, end]));
   expect(hidden()).toBe(false);
 
@@ -1859,7 +2078,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
   view.rerender(renderMessage([start, laterText]));
   expect(hidden()).toBe(false);
 
-  // A citation of that text does not hide the cursor again.
   const citation: Packet = {
     placement: { turn_index: 1, tab_index: 0 },
     obj: {
@@ -2059,7 +2277,6 @@ test("a tool step after an accepted user message follows that message", async ()
   );
   try {
     const bubble = await screen.findByText("Use the latest report");
-    // Each search gets its own timeline, on its side of the user message.
     expect(screen.queryByText("2 steps")).not.toBeInTheDocument();
     const timelines = screen.getAllByRole("button", {
       name: "Expand Searched internal documents",

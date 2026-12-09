@@ -49,7 +49,7 @@ class LLMProviderManager:
                 *(
                     ModelConfigurationUpsertRequest(
                         name=model_name,
-                        is_visible=True,
+                        is_enabled=True,
                         max_input_tokens=None,
                         display_name=model_name,
                         supports_image_input=True,
@@ -62,7 +62,7 @@ class LLMProviderManager:
                 *(
                     ModelConfigurationUpsertRequest(
                         name=model_name,
-                        is_visible=True,
+                        is_enabled=True,
                         max_input_tokens=None,
                         display_name=model_name,
                         supports_image_input=True,
@@ -167,7 +167,6 @@ class LLMProviderManager:
                 fetched_llm_groups = set(fetched_llm_provider.groups)
                 llm_provider_groups = set(llm_provider.groups)
 
-                # NOTE: returned api keys are sanitized and should not match
                 if (
                     fetched_llm_groups == llm_provider_groups
                     and llm_provider.provider == fetched_llm_provider.provider

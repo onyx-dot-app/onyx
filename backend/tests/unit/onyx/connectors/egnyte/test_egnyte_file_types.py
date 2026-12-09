@@ -21,7 +21,6 @@ def _file(name: str) -> EgnyteFile:
         ("NOTES.TXT", True),
         ("data.csv", True),
         ("deck.pptx", True),
-        # Images are not indexed.
         ("photo.png", False),
         ("photo.webp", False),
         ("archive.zip", False),

@@ -46,7 +46,6 @@ func (w *Writer) errOut() io.Writer {
 func (w *Writer) Write(s string) {
 	w.totalBytes += len(s)
 
-	// Quiet mode: buffer in memory, print nothing
 	if w.Quiet {
 		w.buf.WriteString(s)
 		return
@@ -57,7 +56,6 @@ func (w *Writer) Write(s string) {
 		return
 	}
 
-	// Truncation mode: stream all content to temp file on disk
 	if w.tmpFile == nil {
 		f, err := os.CreateTemp("", "onyx-ask-*.txt")
 		if err != nil {
@@ -70,7 +68,6 @@ func (w *Writer) Write(s string) {
 		w.tmpFile = f
 	}
 	if _, err := w.tmpFile.WriteString(s); err != nil {
-		// Disk write failed — abandon truncation, stream directly to stdout
 		fmt.Fprintf(w.errOut(), "warning: temp file write failed: %v\n", err)
 		w.closeTmpFile(true)
 		w.Limit = 0
@@ -98,7 +95,6 @@ func (w *Writer) Write(s string) {
 
 // Finish flushes remaining output. Call once after all Write calls are done.
 func (w *Writer) Finish() {
-	// Quiet mode: print buffered content at once
 	if w.Quiet {
 		fmt.Fprintln(w.out(), w.buf.String())
 		return
@@ -138,7 +134,6 @@ func SaveFull(pattern string, content string) (string, error) {
 	return f.Name(), nil
 }
 
-// closeTmpFile closes and optionally removes the temp file.
 func (w *Writer) closeTmpFile(remove bool) {
 	if w.tmpFile == nil {
 		return

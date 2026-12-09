@@ -12,10 +12,6 @@ import type { IconFunctionComponent } from "@opal/types";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ButtonContentProps =
   | {
       icon?: IconFunctionComponent;
@@ -56,10 +52,6 @@ type ButtonProps = DistributiveOmit<InteractiveStatelessProps, "children"> &
     /** Applies disabled styling and suppresses clicks. */
     disabled?: boolean;
   };
-
-// ---------------------------------------------------------------------------
-// Button
-// ---------------------------------------------------------------------------
 
 function Button({
   icon: Icon,

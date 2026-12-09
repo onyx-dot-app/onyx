@@ -4,10 +4,6 @@ import "@opal/components/progress-ring/styles.css";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ProgressRingColor = "blue" | "neutral" | "warning" | "error";
 
 /** `"tint"`: the arc colour at 20%. `"border"`: the neutral border grey. */
@@ -20,7 +16,6 @@ const STROKE_COLORS = {
   error: "stroke-status-error-05",
 } as const satisfies Record<ProgressRingColor, string>;
 
-// Figma Icon/Progress: a 15px ring with a 1.5px stroke in an 18px box.
 const VIEWBOX = 18;
 const STROKE_WIDTH = 1.5;
 const RADIUS = 7.5;
@@ -44,10 +39,6 @@ interface ProgressRingProps {
   /** Hide the ring from assistive technology, when visible text beside it already gives the value. */
   "aria-hidden"?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// ProgressRing
-// ---------------------------------------------------------------------------
 
 /** Determinate progress ring, clockwise from the top; arc = value / max, clamped to [0, 1]. */
 function ProgressRing({

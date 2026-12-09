@@ -16,8 +16,6 @@ jest.mock("react-markdown", () => ({
 
 const mockUseSettings = useSettings as jest.MockedFunction<typeof useSettings>;
 
-// `arrived` false stands for settings that have not come back yet: the
-// hook then serves the defaults, which carry no list.
 function stubRestrictions(
   restrictions: PlaygroundRestrictedFeature[],
   arrived = true
@@ -32,7 +30,6 @@ function Page() {
   return (
     <div>
       <button type="button">Add provider</button>
-      {/* A card that opens an editor on Enter, like the provider cards. */}
       <div role="button" tabIndex={0} data-testid="provider-card">
         OpenAI
       </div>

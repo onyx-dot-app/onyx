@@ -32,10 +32,6 @@ function titleWithSubject(
   );
 }
 
-// ---------------------------------------------------------------------------
-// NoResults
-// ---------------------------------------------------------------------------
-
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
   item?: string | RichStr;
@@ -69,10 +65,6 @@ export function NoResults({ item, fillPage = true }: NoResultsProps) {
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
-// ---------------------------------------------------------------------------
-// NoItems
-// ---------------------------------------------------------------------------
-
 export interface NoItemsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents". */
   item?: string | RichStr;
@@ -103,10 +95,6 @@ export function NoItems({ item, description, fillPage = true }: NoItemsProps) {
   );
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
-
-// ---------------------------------------------------------------------------
-// GridSearchInput
-// ---------------------------------------------------------------------------
 
 export interface GridSearchInputProps {
   /** From `useSearchableGrid`, which owns the keyboard behavior. */
@@ -152,10 +140,6 @@ export function GridSearchInput({
     />
   );
 }
-
-// ---------------------------------------------------------------------------
-// SearchableListBody
-// ---------------------------------------------------------------------------
 
 export interface SearchableListBodyProps {
   /** The search field's text, as typed. */

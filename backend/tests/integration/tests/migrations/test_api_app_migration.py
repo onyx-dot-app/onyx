@@ -90,8 +90,6 @@ PASSTHROUGH = {
     "paths": {},
 }
 
-# Tool ids: an integration with each OpenAPI shape, an OpenAPI tool with no
-# integration, and an integration whose tool row is not OpenAPI.
 TOOL_WITH_SERVERS = 990001
 TOOL_NO_SERVERS = 990002
 TOOL_PASSTHROUGH = 990003
@@ -328,7 +326,6 @@ def _assert_copied(conn: Connection, seeded: dict[int, int]) -> None:
     assert tool_ids == {
         integration_id: tool_id for tool_id, integration_id in seeded.items()
     }
-    # The tool with no integration gets no row.
     assert (
         conn.execute(
             text("SELECT count(*) FROM api_app WHERE openapi_document LIKE :url"),

@@ -4,8 +4,6 @@
 # without secrets.
 set -euo pipefail
 
-# Prints the nearest directory at or above the path's directory that holds the
-# given file, or nothing.
 owner_dir() {
   local dir
   dir="$(dirname "$1")"
@@ -26,7 +24,6 @@ for path in "$@"; do
       uv_project=true
       ;;
     package.json | */package.json | bun.lock | */bun.lock)
-      # A workspace member, such as widget/, is locked by its workspace root.
       bun_projects+="$(owner_dir "${path}" bun.lock)"$'\n'
       ;;
     go.mod | */go.mod | *.go)
@@ -39,7 +36,6 @@ while IFS= read -r dir; do
   [ -z "${dir}" ] || bun install --lockfile-only --ignore-scripts --cwd "${dir}"
 done < <(sort -u <<< "${bun_projects}")
 
-# The Golang Tests workflow fails when `go mod tidy` changes go.mod or go.sum.
 while IFS= read -r dir; do
   [ -z "${dir}" ] || (cd "${dir}" && go mod tidy)
 done < <(sort -u <<< "${go_modules}")

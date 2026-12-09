@@ -21,6 +21,7 @@ from onyx.skills.bundle import (
 from onyx.skills.metadata import frontmatter_for_jsonb, parse_skill_document
 from onyx.skills.models import (
     PluginBundle,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginSkillContent,
@@ -37,7 +38,6 @@ class IngestedBundle(NamedTuple):
     bundle_file_id: str
     bundle_sha256: str
     description: str
-    # What a plugin version made from this bundle stores.
     content: PluginVersionContent
 
 
@@ -142,6 +142,7 @@ def store_version_content(
     file_store: FileStore,
     manifest: PluginManifest | None = None,
     needs: list[PluginNeed] | None = None,
+    hooks: list[PluginHook] | None = None,
 ) -> PluginVersionContent:
     bundle_file_id = save_skill_bundle_bytes(
         normalized_bundle, display_name=display_name, file_store=file_store
@@ -158,6 +159,7 @@ def store_version_content(
             skills=skills,
             manifest=manifest,
             needs=needs,
+            hooks=hooks,
         )
     except Exception:
         delete_bundle_blob(file_store, bundle_file_id)
@@ -175,6 +177,7 @@ def stored_plugin_bundle(
         file_store=file_store,
         manifest=bundle.manifest,
         needs=bundle.needs,
+        hooks=bundle.hooks,
     )
     try:
         yield content

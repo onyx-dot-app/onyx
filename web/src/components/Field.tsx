@@ -82,10 +82,8 @@ export function LabelWithTooltip({
 }
 
 export function SubLabel({ children }: { children: string | JSX.Element }) {
-  // Add whitespace-pre-wrap for multiline descriptions (when children is a string with newlines)
   const hasNewlines = typeof children === "string" && children.includes("\n");
 
-  // If children is a string, use RichTextSubtext to parse and render links
   if (typeof children === "string") {
     return (
       <span className="block text-sm text-text-03 mb-2">
@@ -563,7 +561,6 @@ export const BooleanFormField = memo(function BooleanFormField({
   onChange,
 }: BooleanFormFieldProps) {
   const t = useTranslations("common.field");
-  // Generate a stable, valid id from the field name for label association
   const checkboxId = `checkbox-${name.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
   return (
@@ -847,7 +844,6 @@ export function SelectorFormField({
         <InputSingleSelect
           value={field.value?.toString() ?? defaultValue ?? ""}
           onValueChange={(selected) => {
-            // A re-pick emits "": the pick stands. Clearing is the reset row.
             if (selected === "") return;
             const value = selected === NONE_VALUE ? null : selected;
             if (onSelect) onSelect(value);

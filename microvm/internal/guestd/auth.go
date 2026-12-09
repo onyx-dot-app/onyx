@@ -106,9 +106,6 @@ func (s *Server) NewGRPCServer(opts ...grpc.ServerOption) *grpc.Server {
 	return gs
 }
 
-// activity marks an accepted call as VM activity for the idle reclaim and
-// returns the function that ends it. Health is not activity: the node agent
-// and the api_server poll it.
 func (s *Server) activity(method string) func() {
 	r := s.cfg.Reclaimer
 	if r == nil || method == pb.Sandboxd_Health_FullMethodName {
@@ -118,7 +115,6 @@ func (s *Server) activity(method string) func() {
 	return r.End
 }
 
-// serverOptions returns the interceptors that apply check to every call.
 func (s *Server) serverOptions() []grpc.ServerOption {
 	return []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {

@@ -336,8 +336,6 @@ def get_auth_url(
         KV_CRED_KEY.format(credential_id),
         {
             "value": params.get("state", [None])[0],
-            # authorization_url() autogenerates a PKCE verifier. Persist it for
-            # the callback's token exchange, which runs in a separate request.
             "code_verifier": flow.code_verifier,
             "issued_at": datetime.now(timezone.utc).isoformat(),
         },

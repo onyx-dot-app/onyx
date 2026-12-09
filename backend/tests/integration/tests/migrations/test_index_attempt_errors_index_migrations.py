@@ -180,7 +180,6 @@ def _commit_resolution_columns(engine: Engine) -> None:
     _migrate(engine, _load_migration(RESOLUTION_FILE).upgrade, commit=True)
 
 
-# The steps that build each starting state.
 _STATE_STEPS: dict[str, Callable[[Engine], None]] = {
     "drop the unresolved index": lambda engine: _drop_index(engine, UNRESOLVED_INDEX),
     "leave an INVALID unresolved index": lambda engine: _leave_invalid_index(

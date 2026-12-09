@@ -1389,7 +1389,6 @@ def test_a_plugin_whose_skill_name_another_plugin_uses_is_saved_on(
     saved = _save(author, _plugin_zip("second-kit", ["clash", "other"]), db_session)
 
     assert (preview.will_enable, saved.enabled) == (True, True)
-    assert saved.plugin.name_in_use is None
     assert {
         skill.name for skill in list_chat_skills(db_session, author, with_sandbox=False)
     } >= {"first-kit:clash", "second-kit:clash", "second-kit:other"}

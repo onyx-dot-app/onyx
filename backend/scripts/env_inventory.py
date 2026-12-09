@@ -43,12 +43,9 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-# --- repo layout --------------------------------------------------------------
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 
-# Directories under backend/ to scan for env reads. We skip vendored/build dirs.
 SCAN_ROOTS = [
     BACKEND_DIR / "onyx",
     BACKEND_DIR / "ee",
@@ -63,7 +60,6 @@ SKIP_DIR_NAMES = {
     ".pytest_cache",
 }
 
-# The canonical "config" location. Reads outside this set are "ad-hoc".
 CONFIG_DIR_MARKERS = ("/configs/", "/shared_configs/")
 
 # Custom helper functions whose FIRST string arg is an env var name and whose
@@ -77,7 +73,6 @@ ENV_HELPER_FUNCS = {
     "_int_env_or_default": "int",
 }
 
-# Deployment files to cross-reference.
 ENV_TEMPLATES = [
     REPO_ROOT / "deployment" / "docker_compose" / "env.template",
     REPO_ROOT / "deployment" / "docker_compose" / "env.prod.template",
@@ -147,7 +142,6 @@ _INTERNAL_RE = re.compile(
     r"|DANSWER|(^|_)EVAL(_|$))"
 )
 
-# name -> (category, sensitive) manual overrides for heuristic misses.
 TAG_OVERRIDES: dict[str, tuple[str, bool]] = {}
 
 VALID_CATEGORIES = ("platform", "connector", "internal", "tunable")
@@ -208,9 +202,6 @@ class VarSummary:
     sensitive: bool = False
 
 
-# --- AST extraction -----------------------------------------------------------
-
-
 def _str_const(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
@@ -223,7 +214,6 @@ def _literal_default(node: ast.AST | None) -> str | None:
         return None
     if isinstance(node, ast.Constant):
         return repr(node.value)
-    # `os.environ.get("X") or "9000"` -> default is the rhs of the `or`
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
         return _literal_default(node.values[-1])
     try:
@@ -252,7 +242,6 @@ class EnvVisitor(ast.NodeVisitor):
         self.reads: list[EnvRead] = []
         # parent map so we can look "up" for casts and assignment targets
         self._parents: dict[int, ast.AST] = {}
-        # ids of nodes that live inside a function/lambda body (not module scope)
         self._in_function: set[int] = set()
 
     def visit(self, node: ast.AST) -> None:
@@ -275,7 +264,6 @@ class EnvVisitor(ast.NodeVisitor):
     def _enclosing_type(self, call_node: ast.AST) -> str:
         """Infer type from the immediate wrapper: int(...), float(...), bool comparison."""
         parent = self._parents.get(id(call_node))
-        # unwrap a BoolOp (the `or default` pattern) to find the real wrapper
         hops = 0
         while isinstance(parent, ast.BoolOp) and hops < 3:
             parent = self._parents.get(id(parent))
@@ -283,7 +271,6 @@ class EnvVisitor(ast.NodeVisitor):
         if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name):
             if parent.func.id in ("int", "float", "bool"):
                 return parent.func.id
-        # `.lower() == "true"` / `== "false"` style -> bool
         if isinstance(parent, ast.Attribute) and parent.attr in ("lower", "upper"):
             return "bool"
         if isinstance(parent, ast.Compare):
@@ -342,7 +329,6 @@ class EnvVisitor(ast.NodeVisitor):
         # env_name is the first arg only when it's a valid VAR_NAME literal
         env_name = name if (name and re.fullmatch(r"[A-Z][A-Z0-9_]*", name)) else None
         default = _literal_default(node.args[1]) if len(node.args) > 1 else None
-        # os.environ.get("X") / environ.get("X")  and  os.getenv("X")
         if isinstance(func, ast.Attribute):
             if env_name and func.attr == "get" and self._is_environ(func.value):
                 self._record(env_name, node.lineno, "environ.get", node, default)
@@ -352,7 +338,6 @@ class EnvVisitor(ast.NodeVisitor):
             # bare getenv("X") after `from os import getenv`
             if env_name and func.id in self._getenv_aliases:
                 self._record(env_name, node.lineno, "getenv", node, default)
-            # custom helper: _non_negative_int_env("X", 250)
             elif name is not None and func.id in ENV_HELPER_FUNCS:
                 self._record(
                     name,
@@ -365,7 +350,6 @@ class EnvVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
-        # os.environ["X"] / environ["X"]
         if self._is_environ(node.value):
             name = _str_const(node.slice)
             if name is not None and re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
@@ -417,9 +401,6 @@ def collect_reads() -> list[EnvRead]:
     return reads
 
 
-# --- duplicate-assignment detection ------------------------------------------
-
-
 def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
     """Same module-level constant assigned from an env read on 2+ distinct lines.
 
@@ -428,9 +409,6 @@ def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
     body is not dead code) and dedupe identical line numbers (a var read twice on
     one line is one assignment, not two).
     """
-    # Map (file, const) -> {assign_id: assign_line}. Keying on the Assign node
-    # (not the read line) collapses one multi-line assignment that happens to
-    # contain several env reads into a single assignment.
     by_file_const: dict[tuple[str, str], dict[int, int]] = defaultdict(dict)
     for r in reads:
         # Only true UPPER_SNAKE config constants; skip lowercase script-block
@@ -449,9 +427,6 @@ def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
         for (file, const), assigns in by_file_const.items()
         if len(assigns) > 1
     }
-
-
-# --- summarization ------------------------------------------------------------
 
 
 def summarize(reads: list[EnvRead]) -> dict[str, VarSummary]:
@@ -474,8 +449,6 @@ def summarize(reads: list[EnvRead]) -> dict[str, VarSummary]:
         s.category, s.sensitive = classify_var(s.name, s.files)
     return summaries
 
-
-# --- deployment cross-reference ----------------------------------------------
 
 _ENV_LINE_RE = re.compile(r"^\s*#?\s*([A-Z][A-Z0-9_]*)\s*=")
 
@@ -547,9 +520,6 @@ def _drift_ignored(name: str) -> bool:
     if any(name.startswith(p) for p in DRIFT_IGNORE_PREFIXES):
         return True
     return any(sub in name for sub in DRIFT_IGNORE_SUBSTRINGS)
-
-
-# --- reporting ----------------------------------------------------------------
 
 
 def documented_names() -> set[str]:
@@ -675,7 +645,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"EE-only vars                   : {ee_vars}")
         print()
 
-        # type breakdown
         type_counts: dict[str, int] = defaultdict(int)
         for s in summaries.values():
             for t in s.types:
@@ -696,7 +665,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
             print(f"  {key}  -> lines {line_str} ({len(lines)}x, last wins)")
         print()
 
-        # variable classification (see classify_var)
         cat_counts: dict[str, int] = defaultdict(int)
         for s in summaries.values():
             cat_counts[s.category] += 1
@@ -707,7 +675,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"  sensitive (credential-shaped, orthogonal): {sensitive_count}")
         print()
 
-        # ad-hoc hotspots
         ad_hoc_by_file: dict[str, int] = defaultdict(int)
         for r in reads:
             if not r.in_config_dir:
@@ -745,7 +712,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"  {n}")
     print()
 
-    # actionable shortlists derived from category + drift
     should_document = [
         n for n in read_undocumented if summaries[n].category == "tunable"
     ]

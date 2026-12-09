@@ -533,7 +533,6 @@ def test_required_creation_preserves_same_name_personal_preference(
             user=owner,
             db_session=db_session,
         )
-    # A required skill stays in "My uploads", which has the name.
     assert taken.value.error_code is OnyxErrorCode.CONFLICT
     assert taken.value.extra == {"taken_name": personal.name}
 
@@ -655,8 +654,6 @@ def test_adding_an_unchanged_file_to_a_version_without_a_file_list_adds_none(
     skill_md = build_skill_md(
         name=name, description="Same files.", instructions_markdown="Do it."
     ).encode("utf-8")
-    # A stored, uncompressed ZIP with its own timestamps: a rewrite of the
-    # same files gives other bytes and another hash.
     original = io.BytesIO()
     with zipfile.ZipFile(original, "w", compression=zipfile.ZIP_STORED) as archive:
         for path, content in ((SKILL_MD_NAME, skill_md), ("notes.txt", b"notes")):
@@ -669,7 +666,6 @@ def test_adding_an_unchanged_file_to_a_version_without_a_file_list_adds_none(
         user=owner,
         db_session=db_session,
     )
-    # A version backfilled from an old skill row has no file list.
     db_session.execute(
         update(PluginVersion)
         .where(PluginVersion.plugin_id == created.id)

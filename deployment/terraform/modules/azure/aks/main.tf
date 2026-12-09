@@ -83,8 +83,6 @@ locals {
     local.craft_pod_sandbox_node_pool,
   )
 
-  # Setting the DNS service address from the service range removes the chance
-  # of picking one outside it, which AKS rejects.
   dns_service_ip = var.dns_service_ip != null ? var.dns_service_ip : cidrhost(var.service_cidr, 10)
 
   # AKS rotates a pool through a spare name when a property changes. The name
@@ -258,7 +256,6 @@ resource "azurerm_kubernetes_cluster_node_pool" "this" {
   }
 }
 
-# --- Workload identity -------------------------------------------------------
 
 resource "azurerm_user_assigned_identity" "workload" {
   count = local.workload_identity_enabled ? 1 : 0
@@ -333,7 +330,6 @@ resource "kubernetes_service_account" "workload" {
   }
 }
 
-# --- Cluster add-ons ---------------------------------------------------------
 
 resource "kubernetes_storage_class" "premium" {
   count = var.create_premium_storage_class ? 1 : 0

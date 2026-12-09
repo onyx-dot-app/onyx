@@ -138,7 +138,6 @@ export class AdminIntegrationsPage {
   async openPreset(app: string): Promise<void> {
     await this.page.goto("/app/customize/integrations");
     await this.page.getByRole("searchbox", { name: "Search" }).fill(app);
-    // An added integration of the same name can also be a card.
     await this.page
       .getByRole("region", { name: "Onyx", exact: true })
       .getByRole("button", { name: `Add ${app}`, exact: true })
@@ -248,7 +247,6 @@ export class AdminIntegrationsPage {
       .click();
     const created = await response;
     expect(created.ok(), await created.text()).toBeTruthy();
-    // The admin panel and Customize each open their own detail page.
     await expect(this.page).toHaveURL(/\/integrations\/\d+(?:\?.*)?$/);
     const match = new URL(this.page.url()).pathname.match(/\/(\d+)$/);
     if (!match?.[1]) throw new Error("Integration detail URL has no id");

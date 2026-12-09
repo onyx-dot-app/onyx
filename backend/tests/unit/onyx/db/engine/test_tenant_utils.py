@@ -11,16 +11,13 @@ class TestValidateTenantId:
     @pytest.mark.parametrize(
         "tenant_id",
         [
-            # Standard UUID format
             "tenant_0aef62e7-9fbf-4bb6-8894-f1441fca6745",
             "tenant_abcd1234-5678-90ab-cdef-1234567890ab",
             "tenant_00000000-0000-0000-0000-000000000000",
             "tenant_ffffffff-ffff-ffff-ffff-ffffffffffff",
-            # AWS instance ID format
             "tenant_i-0d8d7eaa21f5f2fae",
             "tenant_i-0123456789abcdef0",
             "tenant_i-abc",
-            # Staff dev tenant
             "tenant_dev",
         ],
     )
@@ -31,11 +28,9 @@ class TestValidateTenantId:
     @pytest.mark.parametrize(
         "tenant_id,description",
         [
-            # Missing tenant_ prefix
             ("0aef62e7-9fbf-4bb6-8894-f1441fca6745", "missing prefix"),
             ("public", "reserved schema name"),
             ("pg_catalog", "system schema"),
-            # Invalid formats
             ("tenant_abc123", "not UUID or instance ID format"),
             ("tenant_", "empty after prefix"),
             ("tenant_i-", "empty instance ID"),
@@ -43,7 +38,6 @@ class TestValidateTenantId:
             ("tenant_; DROP TABLE users;--", "SQL injection with semicolon"),
             ('tenant_" OR 1=1--', "SQL injection with quote"),
             ("tenant_abc'; DROP SCHEMA public;--", "SQL injection attempt"),
-            # Other invalid inputs
             ("tenant_ABCD1234-5678-90AB-CDEF-1234567890AB", "uppercase not allowed"),
             ("../../../etc/passwd", "path traversal"),
             ("", "empty string"),
@@ -56,12 +50,9 @@ class TestValidateTenantId:
 
     def test_uuid_must_be_complete(self) -> None:
         """UUID must have all sections with correct lengths."""
-        # Too short
         assert validate_tenant_id("tenant_0aef62e7-9fbf-4bb6-8894") is False
-        # Too long
         assert (
             validate_tenant_id("tenant_0aef62e7-9fbf-4bb6-8894-f1441fca6745-extra")
             is False
         )
-        # Wrong section lengths
         assert validate_tenant_id("tenant_0aef62e7-9fbf-4bb6-8894-f1441fca674") is False

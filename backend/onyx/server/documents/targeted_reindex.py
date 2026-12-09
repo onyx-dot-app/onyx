@@ -151,11 +151,6 @@ def submit_targeted_reindex(
     # for this tenant until a lost task's job reaches its deadline.
     maybe_mark_tenant_active(tenant_id, caller="targeted_reindex")
     try:
-        # Route to the existing PRIMARY queue. The design has the trigger
-        # task running on the primary worker that already owns the
-        # indexing scheduler. Per-cc-pair fan-out (connector fetch +
-        # docprocessing) hands off to the existing docfetching/
-        # docprocessing queues from inside the task body.
         client_app.send_task(
             OnyxCeleryTask.TARGETED_REINDEX_TASK,
             expires=TARGETED_REINDEX_TASK_EXPIRES,

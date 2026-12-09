@@ -32,6 +32,16 @@ class TestIsTenantGated:
         assert is_tenant_gated("test_tenant") is expected
         assert mock_get_redis.call_args.kwargs["replica"] is True
 
+    @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")
+    def test_primary_read(self, mock_get_redis: MagicMock) -> None:
+        """A destructive caller reads the gated set from the primary."""
+        from ee.onyx.server.tenants.product_gating import is_tenant_gated
+
+        mock_get_redis.return_value.set_contains.return_value = True
+
+        assert is_tenant_gated("test_tenant", read_replica=False) is True
+        assert mock_get_redis.call_args.kwargs["replica"] is False
+
 
 class TestUpdateTenantGating:
     """Tests for update_tenant_gating - modifies the gated set."""

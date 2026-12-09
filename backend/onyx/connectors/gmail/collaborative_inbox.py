@@ -39,8 +39,6 @@ GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE = (
 COLLABORATIVE_INBOX_FIELD = "enableCollaborativeInbox"
 VIEW_SETTING_FIELD = "whoCanViewGroup"
 GROUP_SETTINGS_FIELDS = f"{COLLABORATIVE_INBOX_FIELD},{VIEW_SETTING_FIELD}"
-# The Admin SDK alias for the calling admin's Workspace account. Unlike a domain
-# filter it covers every domain in the account.
 OWN_ACCOUNT = "my_customer"
 _GROUP_LIST_FIELDS = "nextPageToken, groups(email)"
 _DELIVERY_MEMBER_FIELDS = "nextPageToken, members(id, email, type)"
@@ -55,18 +53,14 @@ _MAX_UNDELIVERED_GROUPS_LOGGED = 20
 # and a view setting.
 _MAX_DISCOVERED_GROUPS = 100_000
 _DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
-# One discovery a day: it reads the settings of every group of the account, and
-# Google allows 100,000 settings reads a day by default.
 _DISCOVERED_GROUPS_MAX_AGE = timedelta(days=1)
 _DISCOVERY_LOCK_PREFIX = "gmail_collaborative_inbox_discovery:"
 # Renewed for each group that discovery reads, so a dead run frees the lock.
 # Long enough for the reads of one group when Google slows them down.
 _DISCOVERY_LOCK_LEASE_SECONDS = 15 * 60
-# How often a waiting run checks its deadline.
 _DISCOVERY_LOCK_WAIT_SECONDS = 5
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
-# Every user of the Workspace account, as one member.
 _ACCOUNT_MEMBER_TYPE = "CUSTOMER"
 # Upper bound on the member addresses held for one group. An address measures
 # about 125 bytes in the set, so this holds it near 60 MB.
@@ -78,12 +72,9 @@ def build_groups_settings_service(
 ) -> GroupsSettingsService | None:
     """A Groups Settings client that acts as the primary admin. None when the
     credential cannot get the Groups settings scope."""
-    # Onyx's OAuth consent does not request this scope.
     if not isinstance(creds, ServiceAccountCredentials):
         return None
 
-    # Requested alone: Google rejects a whole token request when domain-wide
-    # delegation lacks one of its scopes.
     settings_creds = creds.with_scopes([GROUPS_SETTINGS_SCOPE])
     try:
         get_impersonated_creds(settings_creds, primary_admin_email).refresh(Request())
@@ -120,7 +111,6 @@ def read_group_settings(
 
 
 def has_collaborative_inbox(settings: dict[str, str]) -> bool:
-    # The Groups Settings API returns booleans as strings.
     return settings.get(COLLABORATIVE_INBOX_FIELD) == "true"
 
 
@@ -221,8 +211,6 @@ def _read_collaborative_inbox_groups(
             try:
                 lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
             except CacheLockLostError:
-                # A second run can discover too. This run still finishes and
-                # stores its answer, or the reads it made are wasted.
                 has_lock = False
                 logger.warning("Lost the group discovery lock, finishing without it")
         group_email = group["email"].lower()
@@ -296,8 +284,6 @@ def _has_member_with_each_email_delivery(
         fields=_DELIVERY_MEMBER_FIELDS,
     ):
         member_type = member.get("type")
-        # The directory gives every user of the account as one member with no
-        # delivery setting to read.
         if member_type == _ACCOUNT_MEMBER_TYPE:
             return True
         member_email = member.get("email", "").lower()
@@ -445,7 +431,6 @@ class CollaborativeInboxLookup:
         return self._settings_service is not None
 
     def warn_of_listed_groups_without_delivery(self) -> None:
-        # Discovery warns of the groups it finds.
         if self._listed_group_emails is None:
             return
         mailbox_domain = _get_mailbox_domain(self._primary_admin_email)
@@ -501,7 +486,6 @@ class CollaborativeInboxLookup:
     def _read_members(self, group_email: str) -> GroupMembers | None:
         if self._settings_service is None:
             return None
-        # Discovery already read the setting of the groups it found.
         if self._listed_group_emails is not None and not is_collaborative_inbox(
             self._settings_service, group_email
         ):

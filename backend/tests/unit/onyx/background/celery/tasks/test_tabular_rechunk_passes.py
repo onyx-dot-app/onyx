@@ -35,6 +35,5 @@ def test_the_pass_count_is_bounded() -> None:
     )
     _finish_pass(progress)
 
-    # Terminal, and the ids stay on the record for the error log to name.
     assert progress.completed
     assert progress.failed_document_ids == ["doc-2"]

@@ -12,8 +12,6 @@
 
 ARG BASE_IMAGE_REGISTRY=docker.io
 
-# An amazonlinux/linux tag: kernel<series>-<version> (the AL2023 kernel package
-# source) or microvm-kernel[<series>]-<version>. Use the newest of either kind.
 ARG KERNEL_TAG=kernel6.18-6.18.62-127.179.amzn2023
 ARG KERNEL_COMMIT=b7522fb67989bd879de78486e9e253fd2f21f1dd
 ARG KERNEL_REPO=https://github.com/amazonlinux/linux.git
@@ -23,7 +21,6 @@ ARG FC_TARBALL_SHA256=06094a1108ae9e82aa4c23a775aa92758f53f1175d422270d9d6162cb9
 ARG FC_BASE_CONFIG=resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config
 ARG FC_BASE_CONFIG_SHA256=ba22401a0c7292a4c024ebcd10a562d4a1f1bfd2faed671406d3b159c0cf5215
 
-# Ubuntu 24.04 (gcc 13) is the toolchain the tested kernel was built with.
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_REGISTRY}/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS builder
 ARG BUILDARCH
 ARG DEBIAN_FRONTEND=noninteractive
@@ -40,8 +37,6 @@ FROM builder AS firecracker
 ARG FC_VERSION
 ARG FC_TARBALL_SHA256
 WORKDIR /work
-# Check the tarball against the pinned hash and the release's published hash,
-# then check each extracted file against the release's SHA256SUMS.
 RUN set -eux; \
     base="https://github.com/firecracker-microvm/firecracker/releases/download/${FC_VERSION}"; \
     tgz="firecracker-${FC_VERSION}-x86_64.tgz"; \
@@ -104,7 +99,6 @@ RUN set -eux; \
     want="$(echo "${KERNEL_TAG}" | sed -E 's/^(microvm-)?kernel[0-9.]*-//')"; \
     test "$(cat /out/kernelrelease)" = "${want%%-*}"
 
-# The build scripts are part of the complete corresponding source.
 FROM kernel-source AS source-bundle
 ARG KERNEL_TAG
 WORKDIR /src/linux
@@ -121,7 +115,6 @@ ARG KERNEL_COMMIT
 ARG KERNEL_REPO
 ARG FC_VERSION
 ARG FC_BASE_CONFIG
-# The onyx commit that has these build files. CI passes github.sha.
 ARG ONYX_COMMIT=unknown
 COPY --from=kernel /out/kernelrelease /tmp/kernelrelease
 COPY kernel/config-fragment /tmp/config-fragment

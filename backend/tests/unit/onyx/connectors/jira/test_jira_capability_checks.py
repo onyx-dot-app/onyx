@@ -86,9 +86,6 @@ def _match_nothing(gateway: MagicMock) -> None:
     gateway.search_issues.return_value = []
 
 
-# --- jira_auth / jira_scoped_token_auth ---
-
-
 def test_auth_passes() -> None:
     result: CapabilityCheckResult = _run("jira_auth", _gateway(is_cloud=True))
     assert result.status == CapabilityCheckStatus.PASSED
@@ -230,9 +227,6 @@ def test_auth_is_incomplete_when_the_site_is_unreachable() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- jira_projects_visible ---
-
-
 def test_projects_visible_fails_without_projects() -> None:
     gateway: MagicMock = _gateway(is_cloud=True)
     gateway.list_projects.return_value = []
@@ -256,9 +250,6 @@ def test_projects_visible_names_the_missing_scope() -> None:
     assert result.status == CapabilityCheckStatus.FAILED
     assert result.error_type == "InsufficientPermissionsError"
     assert "read:jira-work" in result.message
-
-
-# --- jira_configured_project ---
 
 
 def test_configured_project_applies_only_in_project_mode() -> None:
@@ -315,9 +306,6 @@ def test_whitespace_project_key_means_all_projects() -> None:
     _run("jira_issue_read", gateway, _config(project_key="   "))
 
     assert "project =" not in gateway.search_issue_ids.call_args.kwargs["jql"]
-
-
-# --- jira_jql_query ---
 
 
 @pytest.mark.parametrize("is_cloud", [True, False], ids=["cloud", "server"])
@@ -408,9 +396,6 @@ def test_jql_query_has_no_advisory_when_it_matches_an_issue() -> None:
 
     assert result.status == CapabilityCheckStatus.PASSED
     assert _advisories(result) == []
-
-
-# --- jira_issue_read ---
 
 
 def test_issue_read_reads_one_issue_on_cloud() -> None:

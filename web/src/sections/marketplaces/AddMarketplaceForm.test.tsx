@@ -225,7 +225,6 @@ test("the preview lists a plugin from another repository as checked during sync"
     screen.getByText("acme-plugins: 2 plugins to add")
   ).toBeInTheDocument();
   expect(screen.getByText("remote-kit")).toBeInTheDocument();
-  // Plugins Onyx adds or checks show no status badge.
   expect(screen.queryByText("Ready")).not.toBeInTheDocument();
   expect(
     screen.getByText("Plugins from another repository.")
@@ -288,4 +287,19 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
       "Contains Commands and Agents, which Onyx doesn't run yet."
     )
   ).toBeInTheDocument();
+});
+
+test("the official marketplace button fills in Anthropic's marketplace", async () => {
+  const user = setupUser();
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: "Use Anthropic's official marketplace" })
+  );
+
+  expect(screen.getByLabelText("Repository")).toHaveValue(
+    "anthropics/claude-plugins-official"
+  );
 });

@@ -12,7 +12,7 @@ def _model(
     return ModelConfigurationView(
         name=name,
         display_name=name,
-        is_visible=visible,
+        is_enabled=visible,
         supports_image_input=supports_image_input,
         supports_reasoning=supports_reasoning,
     )
@@ -87,14 +87,14 @@ def test_catalog_excludes_decision_only_models_but_keeps_dual_capability() -> No
                 name="typesafe/system-one",
                 supports_chat=False,
                 supports_decisions=True,
-                is_visible=True,
+                is_enabled=True,
                 supports_image_input=False,
             ),
             ModelConfigurationView(
                 name="openai/gpt-6-luna",
                 supports_chat=True,
                 supports_decisions=True,
-                is_visible=True,
+                is_enabled=True,
                 supports_image_input=False,
             ),
         ],

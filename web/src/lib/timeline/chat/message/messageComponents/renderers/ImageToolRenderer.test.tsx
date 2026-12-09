@@ -70,7 +70,6 @@ test.each([
         obj: { type: PacketType.IMAGE_GENERATION_TOOL_DELTA, images: [] },
       });
     }
-    // The packet processor also inserts SECTION_END for groups closed by STOP.
     packets.push({
       placement: { turn_index: 0 },
       obj: { type: PacketType.SECTION_END },

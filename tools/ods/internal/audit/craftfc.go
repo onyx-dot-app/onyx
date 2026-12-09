@@ -63,7 +63,6 @@ type CraftFCPins struct {
 }
 
 var (
-	// kernel6.18-<v>, microvm-kernel6.18-<v> or microvm-kernel-<v>.
 	kernelTagRe   = regexp.MustCompile(`^(microvm-kernel|kernel)(\d+\.\d+)?-((\d+)\.(\d+)\.\d+-[0-9.]+\.amzn2023)$`)
 	fcVersionRe   = regexp.MustCompile(`^v?(\d+\.\d+\.\d+)$`)
 	alasTitleRe   = regexp.MustCompile(`^(ALAS2023-\d+-\d+) \(([a-z]+)\): (.+)$`)
@@ -226,7 +225,6 @@ func kernelFindings(client *http.Client, feedURL string, pins CraftFCPins) ([]Fi
 	return findings, nil
 }
 
-// alasSeverity maps an Amazon Linux severity to a Severity.
 func alasSeverity(s string) Severity {
 	switch s {
 	case "critical":
@@ -257,8 +255,6 @@ type ghAdvisory struct {
 	} `json:"vulnerabilities"`
 }
 
-// firecrackerFindings reports each Firecracker repository advisory whose
-// vulnerable range holds the pinned version.
 func firecrackerFindings(client *http.Client, url string, pins CraftFCPins) ([]Finding, error) {
 	headers := map[string]string{"Accept": "application/vnd.github+json"}
 	if token := firstNonEmpty(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")); token != "" {

@@ -188,7 +188,6 @@ def test_record_without_vm_is_cleared_and_an_exited_vm_is_stopped(
     assert get_sandbox_placement(tenant_cache, gone_id) is None
     assert get_sandbox_placement(tenant_cache, exited_id) is None
     assert list_indexed_placements(shared_cache, node_id) == []
-    # The exited VM's own record named it: stop it to free the node.
     assert node.agent.stop_calls == [(str(exited_id), 1, exited.generation)]
 
 
@@ -215,7 +214,6 @@ def test_ended_list_clears_the_record_without_a_second_list(
             reason=EndedReason.STOPPED,
             ended_at=datetime.now(timezone.utc),
         ),
-        # An older instance of the same sandbox changes nothing.
         ReportedEndedVm(
             sandbox_id=str(kept_id),
             tenant_id=TENANT_ID,
@@ -233,7 +231,6 @@ def test_ended_list_clears_the_record_without_a_second_list(
     kept = get_sandbox_placement(tenant_cache, kept_id)
     assert kept is not None and kept.generation == 50
 
-    # The next report lists the same ended VM again: nothing changes.
     again = _report(shared_cache, client_factory, node_id, vms=[], ended=ended)
     assert again.cleared == []
 
@@ -270,7 +267,6 @@ def test_vm_named_by_its_reservation_is_adopted(
     record = get_sandbox_placement(tenant_cache, sandbox_id)
     assert record is not None and record.names(node_id, 2, vm.generation)
     assert get_sandbox_reservation(tenant_cache, sandbox_id) is None
-    # One repeat Create checks that the guest holds this key.
     assert node.agent.stop_calls == [] and node.agent.create_calls == 1
     assert _report(shared_cache, client_factory, node_id).adopted == []
 
@@ -397,10 +393,8 @@ def test_vm_without_its_daemon_key_is_not_adopted(
 
     assert report.adopted == []
     assert get_sandbox_placement(tenant_cache, sandbox_id) is None
-    # Inside the grace period: not stopped yet.
     assert node.agent.stop_calls == []
 
-    # Nothing can use it, though its reservation names it.
     later = _report(
         shared_cache,
         client_factory,
@@ -435,7 +429,6 @@ def test_vm_whose_key_is_saved_before_its_stop_is_kept(
     def wake_saves_key_first(
         self: reconcile._Pass, stop: reconcile._OrphanStop
     ) -> None:
-        # A wake saves the key between the VM step and the stop.
         set_sandbox_daemon_key(
             tenant_cache, sandbox_id, attempt=1, key=new_sandboxd_key()
         )
@@ -642,7 +635,6 @@ def test_key_install_ends_by_the_pass_deadline(
     # The cut adoption waits, so the next pass adopts the other VM.
     second = _report(shared_cache, client_factory, node_id, vms=ordered)
     assert second.adopted == [str(ready)]
-    # A cut is not a guest failure: the give-up time has not started.
     third = _report(
         shared_cache,
         client_factory,
@@ -785,7 +777,6 @@ def test_stale_report_cannot_adopt_over_a_newer_record(
     sandbox_id = new_sandbox_id()
     stale = _vm(old, sandbox_id, attempt=2)
     set_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=2, key=new_sandboxd_key())
-    # A leftover reservation names the old VM, but attempt 3 runs elsewhere.
     reserve_sandbox(
         tenant_cache,
         sandbox_id,

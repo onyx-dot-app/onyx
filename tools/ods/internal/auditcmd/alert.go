@@ -20,7 +20,6 @@ type AuditAlertOptions struct {
 	Failing   string
 }
 
-// newAuditAlertCommand creates the `ods audit alert` subcommand.
 func newAuditAlertCommand() *cobra.Command {
 	opts := &AuditAlertOptions{}
 

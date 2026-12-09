@@ -42,7 +42,6 @@ func (a inlineAttrs) style() lipgloss.Style {
 	return s
 }
 
-// renderInlines renders the inline children of node with the given attrs.
 func renderInlines(source []byte, node ast.Node, attrs inlineAttrs) string {
 	var b strings.Builder
 	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
@@ -110,7 +109,6 @@ func renderInline(source []byte, node ast.Node, attrs inlineAttrs) string {
 	}
 }
 
-// plainText extracts the unstyled text content of a node's subtree.
 func plainText(source []byte, node ast.Node) string {
 	var b strings.Builder
 	for c := node.FirstChild(); c != nil; c = c.NextSibling() {

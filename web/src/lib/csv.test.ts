@@ -122,7 +122,6 @@ it("marks character-limited quoted input as truncated", () => {
   });
 });
 
-// Spreadsheet payload validation.
 it("validates spreadsheet sheets before rendering their shared CSV content", () => {
   const sheets = [{ name: "Sheet 1", csv: "a,b\n1,2", truncated: false }];
   expect(parseSpreadsheetPreview(JSON.stringify({ sheets }))).toEqual({

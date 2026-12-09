@@ -175,4 +175,22 @@ describe("ChatPreferencesPage", () => {
       })
     );
   });
+
+  test.each([[/^Memory /, "memory_enabled"]])(
+    "the %s switch turns its feature off for everyone",
+    async (name, field) => {
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      await user.click(screen.getByRole("switch", { name }));
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [field]: false }),
+        })
+      );
+    }
+  );
 });

@@ -11,8 +11,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/coverage"
 )
 
-// fakeBun puts a bun on PATH that runs script, then returns a web dir and an
-// absolute output path.
 func fakeBun(t *testing.T, script string) (string, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

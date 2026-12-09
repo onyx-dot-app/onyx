@@ -157,7 +157,6 @@ export default function AlwaysAllowList({
                       canAllow={canPick(action, "allow")}
                       disabled={saving}
                       onChange={(value) => {
-                        // A saved choice can fail to save again.
                         if (value !== action.user_policy)
                           void save({ [action.key]: value });
                       }}

@@ -325,8 +325,6 @@ test("a private chat created for a replaced private session never opens", async 
       currentMessageFiles: [],
       deepResearch: false,
     });
-    // A back/forward restore, or Exit and a new private session, mints a new
-    // private session while private mode stays on.
     mockIncognitoSessionIdRef.current = "private-b";
     creation.resolve("session");
     await send;
@@ -674,7 +672,6 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
     idle.resolve(null);
     await sending;
   });
-  // An idle server can still wait for the decision.
   expect(waitingIds()).toEqual(["approval"]);
 });
 
@@ -808,7 +805,6 @@ test("a send reader's later flush keeps an answer that its continuation took ove
   });
   await waitFor(() => expect(answer()?.packets).toHaveLength(1));
 
-  // A continuation of the answer claims it and writes its rows.
   const continuedPacket = {
     placement: { turn_index: 2, tab_index: 0 },
     obj: { type: "message_delta" as const, content: "Continued" },
@@ -977,7 +973,6 @@ test("a send refused for an approval this chat does not show settles with the sa
   });
   expect(toast.warning).toHaveBeenCalledWith("pendingUserInput.toast");
   expect(useToolRequestUi.getState().nudge).toBeNull();
-  // Settlement loads the saved session, which replays the server's cards.
   expect(fetchSettledChatSession).toHaveBeenCalledWith("session");
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
@@ -1355,7 +1350,6 @@ test("a sent question shows its picks until the server records its skills", asyn
   ]);
 });
 
-// A setup failure, such as a rejected query hook, ends the stream with no IDs.
 async function* rejectedSend() {
   yield {
     error: "Rejected before save",
@@ -1491,7 +1485,6 @@ test("saved history keeps a failed turn and drops a rejected send", async () => 
     latestChildNodeId: null,
     packets: [],
   };
-  // Every history load returns the saved failed turn.
   jest.mocked(processRawChatHistory).mockImplementation(
     () =>
       new Map([

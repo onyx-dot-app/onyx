@@ -17,6 +17,7 @@ from onyx.agents.models import (
     StepRecord,
     ToolExecutionRecord,
 )
+from onyx.browser_extension.relay import ChromeBrowser
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
@@ -51,7 +52,6 @@ from onyx.prompts.tool_prompts import (
     CODE_MODE_GUIDANCE,
     GENERATE_IMAGE_DESCRIPTION,
     INTERNAL_SEARCH_DESCRIPTION,
-    MEMORY_DESCRIPTION,
     OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE,
     OPEN_URLS_GUIDANCE,
     POSTGRES_QUERY_DESCRIPTION,
@@ -96,14 +96,16 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
-from onyx.tools.tool_implementations.sandbox.models import VmChatFile
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    SandboxBrowser,
+    build_browser_tools,
+)
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget, VmChatFile
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     ApplyPatchTool,
@@ -396,7 +398,8 @@ def _code_mode_prompt(offered: list[Tool]) -> str:
 @pytest.mark.parametrize("family", list(ToolFamily))
 def test_code_mode_guidance_names_execute_code(family: ToolFamily) -> None:
     offered = with_code_mode(
-        [MemoryTool(tool_id=1, llm=MagicMock())], CODE_MODE_SHAPES[family]
+        [FakeImageGenerationTool()],
+        CODE_MODE_SHAPES[family],
     )[0]
     prompt = _code_mode_prompt(offered)
     assert CODE_MODE_GUIDANCE.format(name="execute_code") in prompt
@@ -411,7 +414,7 @@ def test_code_mode_names_python_and_a_fresh_interpreter_first(
     that programs are Python, in words and without an example call; the run
     tool's also says that each call starts a fresh interpreter."""
     shape = CODE_MODE_SHAPES[family]
-    offered = with_code_mode([MemoryTool(tool_id=1, llm=MagicMock())], shape)[0]
+    offered = with_code_mode([FakeImageGenerationTool()], shape)[0]
     [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
     run_line = code_tool.tool_definition().description.split("\n", 1)[0]
     section = _code_mode_prompt(offered).split(f"## {shape.run_name}\n", 1)[1]
@@ -434,7 +437,8 @@ def test_the_run_tool_s_description_has_one_example_call(family: ToolFamily) -> 
     """One example call, in the line about the `tools` namespace; the other
     lines give facts in words and call forms such as `await tools.<name>(...)`."""
     offered = with_code_mode(
-        [MemoryTool(tool_id=1, llm=MagicMock())], CODE_MODE_SHAPES[family]
+        [FakeImageGenerationTool()],
+        CODE_MODE_SHAPES[family],
     )[0]
     [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
     # The text before the function stubs.
@@ -483,13 +487,10 @@ def _guided_tools(family: ToolFamily) -> list[tuple[Tool, list[str]]]:
             [OPEN_URLS_GUIDANCE],
         ),
         (
-            PostgresTool(
-                user=MagicMock(), current_chat_session_id=None, scope=DocumentScope()
-            ),
+            PostgresTool(user=MagicMock(), scope=DocumentScope()),
             [POSTGRES_QUERY_DESCRIPTION],
         ),
         (FakeImageGenerationTool(), [GENERATE_IMAGE_DESCRIPTION]),
-        (MemoryTool(tool_id=8, llm=MagicMock()), [MEMORY_DESCRIPTION]),
     ]
 
 
@@ -506,9 +507,12 @@ def test_each_tool_s_guidance_is_in_its_description_not_the_system_prompt(
     for tool, texts in guided:
         for text in texts:
             assert text in tool.tool_definition().description
-            # The program function's docstring indents each line.
-            assert text.replace("\n", "\n        ") in stubs
-            for line in text.splitlines():
+            # The program function's docstring indents each non-blank line.
+            indented = "\n".join(
+                f"        {line}" if line else "" for line in text.split("\n")
+            ).removeprefix("        ")
+            assert indented in stubs
+            for line in filter(None, text.splitlines()):
                 assert [prompt for prompt in prompts if line in prompt] == []
     assert WEB_SEARCH_SITE_DISABLED_GUIDANCE not in (
         FakeWebSearchTool(_unused).tool_definition().description
@@ -666,7 +670,45 @@ def _sandbox_turn(family: ToolFamily, *, chat_files: bool = False) -> SandboxTur
         else [],
         copy_vm_chat_files=False,
         shell=SANDBOX_TOOLS[family].shell,
+        # Unit tests touch no cache
+        takes_copy_generation=False,
     )
+
+
+@pytest.mark.parametrize("target", list(BrowserTarget))
+def test_only_vm_browser_results_carry_the_file_status(target: BrowserTarget) -> None:
+    """The VM browser starts the chat's file copies, so its direct results
+    end with the copy status line, as the sandbox tools' do. The user's
+    Chrome copies no files."""
+    turn = _sandbox_turn(ToolFamily.OPENAI, chat_files=True)
+    backend = (
+        SandboxBrowser(turn)
+        if target is BrowserTarget.SANDBOX
+        else ChromeBrowser(
+            tenant_id="t", user_id=uuid4(), chat_session_id=uuid4(), response_id=1
+        )
+    )
+    browser_tools = build_browser_tools(backend)
+    feature = ChatFeature(
+        messages=[],
+        tools=[
+            *(tool(turn) for tool in SANDBOX_TOOLS[ToolFamily.OPENAI].tools),
+            *browser_tools,
+        ],
+        code_mode=False,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=_context_files(),
+        persona=None,
+        user_memory_context=None,
+        llm=ScriptedLLM([]),
+    )
+
+    browser_names = {tool.name for tool in browser_tools}
+    if target is BrowserTarget.SANDBOX:
+        assert browser_names <= feature._file_status_tools
+    else:
+        assert not browser_names & feature._file_status_tools
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))
@@ -699,10 +741,8 @@ def test_the_token_estimate_covers_a_sandbox_turn(
     turn = _sandbox_turn(family, chat_files=True)
     tools: list[Tool] = [
         *(tool for tool, _ in _guided_tools(family)),
-        *(
-            tool(turn)
-            for tool in with_browser_tools(SANDBOX_TOOLS[family].tools, browser=browser)
-        ),
+        *(tool(turn) for tool in SANDBOX_TOOLS[family].tools),
+        *(build_browser_tools(SandboxBrowser(turn)) if browser else []),
     ]
     actual = len(
         build_system_prompt(
@@ -719,7 +759,7 @@ def test_the_token_estimate_covers_a_sandbox_turn(
         token_counter=len,
         tool_family=family,
         sandbox_tools=True,
-        browser_tools=browser,
+        browser_target=BrowserTarget.SANDBOX if browser else None,
     )
     assert estimate >= actual
 
@@ -779,7 +819,10 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
         ApplyPatchTool(turn),
         ExecCommandTool(turn),
         _guided(SearchTool, SearchTool.NAME),
-        *with_code_mode([MemoryTool(tool_id=1, llm=MagicMock())], OPENAI_CODE_MODE)[0],
+        *with_code_mode(
+            [FakeImageGenerationTool()],
+            OPENAI_CODE_MODE,
+        )[0],
     ]
     # The search guidance opens the section, followed by URL reading after
     # a web search; the other sections follow the tool order.
@@ -816,7 +859,7 @@ def test_the_search_guidance_opens_the_tools_section(
         shell=sandbox.shell,
     )
     functions: list[Tool] = [
-        MemoryTool(tool_id=1, llm=MagicMock()),
+        FakeImageGenerationTool(),
         *([tool(turn) for tool in sandbox.tools] if with_sandbox else []),
     ]
     offered = [
@@ -1182,7 +1225,7 @@ def test_the_token_estimate_names_the_model_s_tools(
         token_counter=count,
         tool_family=family,
         sandbox_tools=True,
-        browser_tools=False,
+        browser_target=None,
     )
     [estimate] = prompts
     assert [name for name in named if name not in estimate] == []

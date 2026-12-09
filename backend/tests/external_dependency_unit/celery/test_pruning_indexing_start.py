@@ -50,7 +50,6 @@ _PARENT_PAGE = f"{_PREFIX}parent-page"
 _IDLE_FOLDER = f"{_PREFIX}idle-folder"
 # Deleted at the source. The kept document was in it before.
 _GONE_FOLDER = f"{_PREFIX}gone-folder"
-# The parent of the node that the listing yields.
 _OTHER_SPACE = f"{_PREFIX}other-space"
 _LINKED_PARENTS = {
     _SPACE: None,
@@ -59,11 +58,8 @@ _LINKED_PARENTS = {
     _GONE_FOLDER: _SPACE,
     _OTHER_SPACE: None,
 }
-# Yielded by the listing.
 _NEW_FOLDER = f"{_PREFIX}new-folder"
-# Listed by the dated listing, under _PARENT_PAGE.
 _KEPT_DOC = f"{_PREFIX}kept-doc"
-# Stored naive, as the connector table stores it.
 _INDEXING_START = datetime(2025, 1, 1)
 
 
@@ -242,7 +238,6 @@ def test_dated_prune_keeps_yielded_nodes_and_ancestors_of_kept_documents(
 ) -> None:
     connector = _run_prune(cc_pair, monkeypatch)
 
-    # The same conversion as the indexing run.
     assert connector.starts == [_INDEXING_START.timestamp()]
     # _PARENT_PAGE and _SPACE were not yielded, but the kept document lies
     # under them. _OTHER_SPACE is an ancestor of the yielded node.

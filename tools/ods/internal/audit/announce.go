@@ -180,9 +180,6 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 	return plan
 }
 
-// cveCount names the count with its severities, e.g. "2 critical CVEs" or
-// "3 CVEs (1 critical, 2 high)". An advisory with no severity counts as
-// critical, the default gate.
 func cveCount(count int, severities map[Severity]int) string {
 	noun := "CVEs"
 	if count == 1 {
@@ -267,7 +264,6 @@ func commandBlocks(intro string, cmds []string) []string {
 	}
 	size := 0
 	for _, cmd := range cmds {
-		// The fences and the intro take the rest of the budget.
 		if size+runeLen(cmd)+1 > slackMessageLimit-runeLen(intro)-10 {
 			flush()
 			size = 0

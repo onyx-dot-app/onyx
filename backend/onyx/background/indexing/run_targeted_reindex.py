@@ -62,8 +62,6 @@ from onyx.utils.postgres_sanitization import sanitize_hierarchy_nodes_for_postgr
 
 logger = setup_logger()
 
-# How often a connector's progress report indexes the documents yielded so
-# far, or records progress on the attempts.
 _PROGRESS_INTERVAL_S = 30.0
 
 
@@ -329,8 +327,6 @@ class _ReindexStream:
                     raise self._progress_error from e
                 if not self.yielded_doc_ids:
                     raise
-                # The documents already yielded still land. The targets not
-                # yielded fail with this error.
                 logger.exception(
                     "Connector reindex raised for cc_pair_id=%s; keeping %s documents",
                     cc_pair_id,

@@ -178,8 +178,6 @@ class RedisChatHistoryStore(ChatHistoryStore):
         selected_id = f"chat:{self.message_id}"
         for index, message in enumerate(stored.messages):
             if isinstance(message, UserMessage) and message.id == selected_id:
-                # Regeneration reuses the exact saved question, attachment and
-                # skill content.
                 start, end = input_group(stored.messages, index)
                 return (
                     history.model_copy(

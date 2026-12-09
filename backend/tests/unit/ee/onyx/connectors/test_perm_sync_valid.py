@@ -21,7 +21,6 @@ def test_probe_bearing_sources_derive_from_the_dispatch_table() -> None:
     Verifies the predicate mirrors ``validate_perm_sync``'s dispatch for every
     sync-capable source: True iff the blob reaches a real probe.
     """
-    # Under test and postcondition.
     probe_bearing = {
         source
         for source in (
@@ -73,19 +72,15 @@ def test_dispatch_reaches_the_matching_validator(
     connector_class: type[BaseConnector], probes: list[str]
 ) -> None:
     """Verifies the dict dispatch preserves the old isinstance behavior."""
-    # Precondition.
     connector = MagicMock(spec=connector_class)
 
-    # Under test.
     validate_perm_sync(connector)
 
-    # Postcondition.
     assert sorted(name for name, _, _ in connector.method_calls) == sorted(probes)
 
 
 def test_dispatch_is_a_noop_for_probeless_connectors() -> None:
     """Verifies connectors outside the dispatch table validate as a no-op."""
-    # Under test and postcondition (nothing raises, nothing is probed).
     validate_perm_sync(MagicMock(spec=BaseConnector))
 
 

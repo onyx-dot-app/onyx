@@ -65,7 +65,6 @@ def test_appearance_save_reaches_me_and_cookie(
 ) -> None:
     user = user_factory()
 
-    # A new user gets the defaults, in the preferences and in the cookie.
     fresh = _me(user)
     assert fresh.json()["preferences"]["interface_font"] == "default"
     assert fresh.json()["preferences"]["response_font"] == "match"
@@ -130,7 +129,6 @@ def test_appearance_save_reaches_me_and_cookie(
     assert saved_preferences["popup_dismissal"] == "stay_on_screen"
     assert saved_preferences["dynamic_conversations"] is False
 
-    # The server rejects a value outside the options.
     invalid = client.patch(
         f"{API_SERVER_URL}/user/appearance",
         json={"interface_font": "comic-sans"},
@@ -150,7 +148,6 @@ def test_appearance_save_reaches_me_and_cookie(
 def test_anonymous_me_returns_default_appearance(admin_user: DATestUser) -> None:
     settings, settings_error = SettingsManager.get_settings(admin_user)
     assert not settings_error, settings_error
-    # Unset means disabled.
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:

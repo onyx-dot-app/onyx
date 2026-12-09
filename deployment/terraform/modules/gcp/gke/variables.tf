@@ -71,7 +71,6 @@ variable "deletion_protection" {
   default     = true
 }
 
-# --- Networking --------------------------------------------------------------
 
 variable "network_id" {
   type        = string
@@ -153,7 +152,6 @@ variable "allow_unrestricted_api_server_access" {
   }
 }
 
-# --- Node pools --------------------------------------------------------------
 
 # Every key becomes a pool. The key is the pool name prefix, and GKE appends a
 # 26-character suffix so a changed pool can be built before the old one goes.
@@ -397,7 +395,6 @@ variable "craft_sandbox_runtime" {
     error_message = "craft_sandbox_runtime = \"firecracker\" needs an Intel n2 or c3 sandbox_node_machine_type, such as n2-standard-8. Other types have no /dev/kvm; keep craft_sandbox_runtime = \"pod\" on them."
   }
 
-  # A gVisor pool runs pods under its own kernel, which gives them no /dev/kvm.
   validation {
     condition     = var.craft_sandbox_runtime != "firecracker" || !var.sandbox_gvisor_enabled
     error_message = "craft_sandbox_runtime = \"firecracker\" cannot be used with sandbox_gvisor_enabled. Turn one of them off."
