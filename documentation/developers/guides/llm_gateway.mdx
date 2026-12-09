@@ -12,7 +12,7 @@ or coding tool to use organization-approved models without storing a separate pr
 
 <Note>
   An administrator can turn the gateway off for the whole workspace with the **Enable LLM Gateway** switch in **Admin
-  Panel** > **LLM Gateway**. While it is off,
+  Panel → LLM Gateway**. While it is off,
   every gateway request is rejected and the gateway scope is hidden from the token picker.
 </Note>
 
@@ -24,8 +24,8 @@ or coding tool to use organization-approved models without storing a separate pr
 - A `GET /models` endpoint that lists the models your Onyx identity can access.
 
 The gateway does not replace your model-provider configuration.
-An administrator still configures providers and decides which models are visible in **Admin Panel** > [Language
-Models](/admins/ai_models/overview).
+An administrator still configures providers and decides which models are visible in **Admin Panel →** [AI
+Providers](/admins/ai_models/overview).
 
 <img className="rounded-image" src="/assets/developers/llm_gateway_add_provider.webp" alt="Onyx Admin Panel showing available language-model providers"/>
 
@@ -36,18 +36,19 @@ You need all of the following:
 - Your workspace is on the Business or Enterprise plan, or on Onyx Cloud.
 - An Onyx administrator has configured a language model and made it visible.
 - Your Onyx account has access to that model.
-- A Personal Access Token (PAT) with the **LLM Gateway &mdash; Use** scope.
+- A Personal Access Token (PAT) with the **LLM Gateway / Use** scope.
 
-Create a [Personal Access Token](/developers/overview#personal-access-tokens) from **Settings** > **3rd Party Access**
-> **New Access Token**, or click **New token** in **Settings** > **3rd Party Access** > **LLM Gateway**.
-Under **Permissions**, choose **Limited access** and select **LLM Gateway &mdash; Use**. Onyx shows the token only once.
+Create a [Personal Access Token](/developers/overview#personal-access-tokens)
+from **Settings → 3rd Party Access → Access Tokens → New Access Token**,
+or click **New token** in **Settings → 3rd Party Access → LLM Gateway**. Under **Permissions**,
+choose **Limited access** and select **LLM Gateway / Use**. Onyx shows the token only once.
 
 A full-access token does not work with the gateway. The gateway accepts only tokens with an explicit scope,
 and it rejects API keys and browser sessions.
 
 ## Gateway address
 
-**Settings** > **3rd Party Access** > **LLM Gateway** shows the **Gateway URL** for your deployment.
+**Settings → 3rd Party Access → LLM Gateway** shows the **Gateway URL** for your deployment.
 For a standard Onyx deployment, it is:
 
 ```text
@@ -66,8 +67,7 @@ export ONYX_GATEWAY_API_KEY="onyx_pat_..."
 
 ## Find an available model
 
-The easiest way to find a model ID is in the **Models** section of **Settings** > **3rd Party Access** > **LLM
-Gateway**.
+The easiest way to find a model ID is in the **Models** section of **Settings → 3rd Party Access → LLM Gateway**.
 The section appears only when your plan includes the gateway and at least one model is visible and accessible to your
 account. The copied value already has the required format:
 
@@ -163,7 +163,7 @@ usage attribution, and token limits as other gateway traffic.
 ### Claude Code
 
 Set the gateway's parent endpoint as the Anthropic base URL,
-then use a Claude model ID from **Settings** > **3rd Party Access** > **LLM Gateway**:
+then use a Claude model ID from **Settings → 3rd Party Access → LLM Gateway**:
 
 ```bash
 export ANTHROPIC_BASE_URL="https://your-onyx-domain.com/api/gateway"
@@ -199,7 +199,7 @@ export ONYX_GATEWAY_API_KEY="onyx_pat_..."
 codex -p onyx
 ```
 
-The configured model must be an OpenAI-compatible model ID from **Settings** > **3rd Party Access** > **LLM Gateway**.
+The configured model must be an OpenAI-compatible model ID from **Settings → 3rd Party Access → LLM Gateway**.
 
 ### OpenCode
 
@@ -241,8 +241,9 @@ The `@ai-sdk/openai-compatible` provider uses the gateway's Chat Completions end
 Gateway requests use the calling user's Onyx permissions. If the user loses access to a model,
 the gateway no longer exposes or accepts that model for the user.
 
-Administrators can review token use and estimated model cost in **Admin Panel**
-> **Usage**. The **Manage spending limits** section on the same page sets global, user, or group token limits.
+Administrators can review token use and estimated model cost in **Admin Panel → Usage → Usage**
+(`/admin/performance/usage`). On the **Enterprise** plan (and Onyx Cloud), administrators set global, user,
+or group spending guardrails in **Admin Panel → Usage → Spending Limits** (`/admin/spending-limits`).
 Those limits apply before the gateway sends a generation request to a model provider.
 The token-count endpoint does not generate anything, so it is not metered and not limited.
 
@@ -266,12 +267,12 @@ Both default to on.
 
 | Error | What to check |
 | --- | --- |
-| `401` or `403` | Use a PAT with the **LLM Gateway &mdash; Use** scope. A full-access token, an API key, or a browser session is rejected. Check that the user still has model access. |
+| `401` or `403` | Use a PAT with the **LLM Gateway / Use** scope. A full-access token, an API key, or a browser session is rejected. Check that the user still has model access. |
 | `402` | The workspace plan does not include the gateway. Upgrade to Business or Enterprise. |
-| `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel** > **LLM Gateway**. |
-| Model not found (`404`) | Copy the model ID again from **Settings** > **3rd Party Access** > **LLM Gateway**. The provider ID is part of the identifier. |
-| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel** > **Usage**. |
-| Model unavailable | Ask an administrator to configure the provider or make the model visible in **Language Models**. |
+| `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel → LLM Gateway**. |
+| Model not found (`404`) | Copy the model ID again from **Settings → 3rd Party Access → LLM Gateway**. The provider ID is part of the identifier. |
+| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel → Usage → Spending Limits**. |
+| Model unavailable | Ask an administrator to configure the provider or make the model visible in **Admin Panel → AI Providers**. |
 | Wrong token counts | `count_tokens` falls back to a rough local estimate when the provider cannot be reached. |
 
 ## Next steps

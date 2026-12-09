@@ -90,7 +90,7 @@ The [Onyx CLI](/deployment/local/onyx_cli#upgrade) does these steps for you.
   </Step>
 
   <Step title="Update the Compose files">
-    In `onyx/deployment/docker_compose`, check out the tag of the new release, for example `v5.0.4`.
+    In `onyx/deployment/docker_compose`, check out the tag of the new release, for example `v6.0.0`.
     [GitHub Releases](https://github.com/onyx-dot-app/onyx/releases) lists the tags.
 
     If `git status` shows edits to files that Git tracks, run `git stash` first.
@@ -108,7 +108,7 @@ The [Onyx CLI](/deployment/local/onyx_cli#upgrade) does these steps for you.
     Git does not track `.env`, so the checkout keeps it. Do not replace it with a new copy of `env.template`.
     The template holds settings for a new install, such as `MINIO_REPLICAS=0`.
 
-    Set `IMAGE_TAG` to the same release, for example `IMAGE_TAG=v5.0.4`.
+    Set `IMAGE_TAG` to the same release, for example `IMAGE_TAG=v6.0.0`.
     Make the `.env` changes from the release notes in the same edit.
   </Step>
 
@@ -179,6 +179,7 @@ also to other sandboxes. The `.env` settings `SANDBOX_DOCKER_MEMORY_LIMIT` (defa
 `SANDBOX_DOCKER_CPU_LIMIT` (default `1.0`), and `SANDBOX_DOCKER_PIDS_LIMIT` (default `2048`)
 set the limits of each sandbox. A sandbox stops after `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS` (default `900`)
 without use. Onyx saves its sessions first.
+Open **Admin Panel → Usage → Sandbox Status** to verify that chat sandbox tools are active.
 
 ### Sandbox isolation
 

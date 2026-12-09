@@ -5,14 +5,26 @@ icon: "layer-group"
 ---
 
 <Note>
-  The conversion stage applies to the Google Drive and SharePoint connectors. All other connectors index as before.
+  The conversion stage is always on in Onyx v6.0.0 and later for the Google Drive and SharePoint connectors.
+  The legacy `ENABLE_CONVERSION_STAGE` environment variable and `celery_worker_docconversion.enabled` Helm toggle have
+  been removed. All other connectors index as before.
 </Note>
 
-For Google Drive and SharePoint, indexing has three steps:
+For Google Drive and SharePoint, indexing runs in three stages:
 
-1. `docfetching` lists the files and stores the list in batches.
-2. The `docconversion` worker downloads and parses each batch.
-3. `docprocessing` chunks, embeds, and indexes the documents.
+<Steps>
+  <Step title="Fetch and batch">
+    `docfetching` lists files from the source and stores them in batches.
+  </Step>
+
+  <Step title="Download and convert">
+    The `docconversion` worker downloads and parses each batch.
+  </Step>
+
+  <Step title="Chunk, embed, and index">
+    `docprocessing` chunks, embeds, and indexes the parsed documents into OpenSearch.
+  </Step>
+</Steps>
 
 To convert more files at the same time, add `docconversion` replicas.
 
