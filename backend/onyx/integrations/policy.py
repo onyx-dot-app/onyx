@@ -50,7 +50,7 @@ from onyx.db.integration_policy import (
     list_chat_task_links,
     list_persona_integration_links,
 )
-from onyx.db.models import Integration, IntegrationAction, User
+from onyx.db.models import Integration, IntegrationAction
 from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
@@ -90,9 +90,6 @@ class AgentIntegration(BaseModel):
     # A task link of a scheduled run: the owner's saved Always allow choices
     # do not turn its Ask into Allow.
     task_link: bool = False
-    # The policies that the user picked for this chat, by action key. They
-    # take the place of the user's saved values, under the same rules.
-    chat_policies: dict[str, IntegrationActionPolicyValue] = {}
     # The chat's approval mode is Auto: each action that would ask is Auto.
     chat_auto: bool = False
 
@@ -191,21 +188,18 @@ def decide_action_policy(
     link: ActionSettings | None,
     granted: bool,
     approval_mode: ApprovalMode,
-    chat_value: IntegrationActionPolicyValue | None = None,
     chat_auto: bool = False,
 ) -> EffectivePolicy:
     """The policy of one action from the loaded values. ``action`` is None
     for a key with no stored action. ``link`` is the settings of the agent or
-    task link of the integration; None (no link) blocks. ``chat_value`` is
-    the user's pick for this chat: it takes the place of the user's saved
-    value, so it can make the action stricter, and less strict only where the
-    user can. ``chat_auto`` is the Auto mode of the chat: an action that would
-    ask takes an Auto pick, so the lock and ``always_asks`` still hold. For an
+    task link of the integration; None (no link) blocks. ``chat_auto`` is the
+    Auto mode of the chat: an action that would ask takes Auto in place of the
+    user's saved value, so the lock and ``always_asks`` still hold. For an
     action that ``always_asks``, no setting, grant or mode makes it Allow, so
     a run with no person to answer does not get it."""
     if link is None:
         return EffectivePolicy.BLOCKED
-    if chat_auto and chat_value is None:
+    if chat_auto:
         base = decide_action_policy(
             key,
             action,
@@ -218,13 +212,12 @@ def decide_action_policy(
         )
         if base is not EffectivePolicy.ASK:
             return base
-        chat_value = IntegrationActionPolicyValue.AUTO
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
     user_value = (
-        chat_value
-        if chat_value is not None
+        IntegrationActionPolicyValue.AUTO
+        if chat_auto
         else rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
     )
     user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
@@ -268,7 +261,6 @@ def resolve_action_policies(
     chat_session_id: UUID | None,
     policy_rows: PolicyRows | None = None,
     granted_actions: Collection[str] | None = None,
-    chat_policies: Mapping[str, IntegrationActionPolicyValue] | None = None,
     chat_auto: bool = False,
 ) -> dict[str, EffectivePolicy]:
     """The policy of each action in ``action_keys`` for one run. ``actions``
@@ -305,7 +297,6 @@ def resolve_action_policies(
             link=link_settings,
             granted=key in granted,
             approval_mode=approval_mode,
-            chat_value=(chat_policies or {}).get(key),
             chat_auto=chat_auto,
         )
         for key in action_keys
@@ -476,25 +467,16 @@ def apply_tool_options(
     return kept
 
 
-def with_chat_policies(
-    held: Mapping[int, AgentIntegration],
-    policies: Mapping[int, Mapping[str, IntegrationActionPolicyValue]],
-    *,
-    auto: bool,
+def with_chat_auto(
+    held: Mapping[int, AgentIntegration], auto: bool
 ) -> dict[int, AgentIntegration]:
-    """``held`` with the policies that the user picked for the chat, and
-    ``auto`` for a chat in the Auto mode. A task link takes neither: the
-    task's settings decide its run."""
+    """``held`` with ``auto`` for a chat in the Auto mode. A task link does
+    not take it: the task's settings decide its run."""
     return {
         integration_id: (
             agent_integration
             if agent_integration.task_link
-            else agent_integration.model_copy(
-                update={
-                    "chat_policies": dict(policies.get(integration_id, {})),
-                    "chat_auto": auto,
-                }
-            )
+            else agent_integration.model_copy(update={"chat_auto": auto})
         )
         for integration_id, agent_integration in held.items()
     }
@@ -521,7 +503,7 @@ def chat_session_integrations(
     ):
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
-    return with_chat_policies(
+    return with_chat_auto(
         apply_tool_options(
             chat_integrations(
                 db_session,
@@ -533,27 +515,7 @@ def chat_session_integrations(
             options.allowed_integrations() if options is not None else None,
             keep_required=True,
         ),
-        options.chat_action_policies() if options is not None else {},
-        auto=options.chat_auto() if options is not None else False,
-    )
-
-
-def new_chat_integrations(
-    db_session: Session, user: User, persona_id: int
-) -> dict[int, AgentIntegration]:
-    """``chat_session_integrations`` for a chat of the agent that does not
-    exist yet: it has no tool options, picks or grants. Empty when the user
-    cannot use the agent."""
-    if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
-        db_session, persona_id, user
-    ):
-        return {}
-    return chat_integrations(
-        db_session,
-        user.id,
-        persona_id,
-        persona_link_settings(db_session, persona_id),
-        None,
+        options.chat_auto() if options is not None else False,
     )
 
 
@@ -585,7 +547,6 @@ def resolve_chat_action_policies(
         link_settings=held.settings if held is not None else None,
         approval_mode=ApprovalMode.INTERACTIVE,
         chat_session_id=None,
-        chat_policies=held.chat_policies if held is not None else None,
         chat_auto=held.chat_auto if held is not None else False,
     )
 

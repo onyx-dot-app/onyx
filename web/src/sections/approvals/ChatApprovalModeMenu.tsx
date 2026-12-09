@@ -1,48 +1,33 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  Dropdown,
-  SelectButton,
-  type DropdownItem,
-  useCreateModal,
-} from "@opal/components";
-import { SvgCheckCircle, SvgSettings, SvgSparkle } from "@opal/icons";
+import { Dropdown, SelectButton, type DropdownItem } from "@opal/components";
+import { SvgCheckCircle, SvgSparkle } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import type { ChatApprovalMode } from "@/lib/tools/types";
-import ChatActionPoliciesModal from "@/sections/approvals/ChatActionPoliciesModal";
 
 const MODE_ICONS = {
   auto: SvgSparkle,
   default: SvgCheckCircle,
-  manual: SvgSettings,
 } satisfies Record<ChatApprovalMode, IconFunctionComponent>;
-const MODES: readonly ChatApprovalMode[] = ["default", "auto", "manual"];
+const MODES: readonly ChatApprovalMode[] = ["default", "auto"];
 
 interface ChatApprovalModeMenuProps {
-  /** Null for a chat that does not exist yet. */
-  chatSessionId: string | null;
-  /** The agent of the chat. */
-  agentId: number;
   toolConfiguration: ToolConfigurationHandle;
   disabled: boolean;
 }
 
 /**
  * The composer's approvals menu: how this chat decides the actions that need
- * approval. Auto and Default apply on the click; Manual opens the modal that
- * holds the chat's policy of each action.
+ * approval. A mode applies on the click.
  */
 export default function ChatApprovalModeMenu({
-  chatSessionId,
-  agentId,
   toolConfiguration,
   disabled,
 }: ChatApprovalModeMenuProps) {
   const t = useTranslations("chat.input.approvalMode");
-  const editModal = useCreateModal();
   const { defaultAutoApproval, isLoading } = useLanguageModels();
   const { approvalMode, setApprovalMode } = toolConfiguration;
 
@@ -87,23 +72,11 @@ export default function ChatApprovalModeMenu({
           onSelect={(option) => {
             const mode = MODES.find((candidate) => candidate === option.value);
             if (mode === undefined) return;
-            if (mode === "manual") editModal.toggle(true);
-            else setApprovalMode(mode);
+            setApprovalMode(mode);
           }}
           items={items}
         />
       </Dropdown>
-      <editModal.Provider>
-        <ChatActionPoliciesModal
-          chatSessionId={chatSessionId}
-          agentId={agentId}
-          picks={toolConfiguration.actionPolicies ?? []}
-          onSave={(picks) => {
-            setApprovalMode("manual", picks);
-            editModal.toggle(false);
-          }}
-        />
-      </editModal.Provider>
     </>
   );
 }

@@ -11918,32 +11918,6 @@
           "default": {
             "title": "Par défaut",
             "description": "Chaque action suit sa politique."
-          },
-          "manual": {
-            "title": "Manuel",
-            "description": "Définissez la politique de chaque action pour ce chat."
-          }
-        },
-        "modal": {
-          "title": "Approbations pour ce chat",
-          "description": "Définissez comment chaque action s'exécute dans ce chat. Vos politiques par défaut ne changent pas.",
-          "loadError": "Impossible de charger les actions.",
-          "retry": "Réessayer",
-          "empty": "Ce chat n'a aucune action d'intégration.",
-          "approvedForChat": "Approuvée pour ce chat",
-          "reset": {
-            "label": "Utiliser la politique par défaut",
-            "ariaLabel": "Utiliser la politique par défaut pour {name}",
-            "labelAll": "Utiliser les politiques par défaut",
-            "ariaLabelAll": "Utiliser les politiques par défaut pour {name}"
-          },
-          "choice": "Politique de {name} dans ce chat",
-          "cancel": "Annuler",
-          "apply": "Appliquer",
-          "choiceAll": "Politique de chaque action de {name} dans ce chat",
-          "search": {
-            "placeholder": "Rechercher des actions",
-            "empty": "Aucune action ne correspond à votre recherche."
           }
         }
       }

@@ -11918,32 +11918,6 @@
           "default": {
             "title": "Standard",
             "description": "Jede Aktion folgt ihrer Richtlinie."
-          },
-          "manual": {
-            "title": "Manuell",
-            "description": "Legen Sie die Richtlinie jeder Aktion für diesen Chat fest."
-          }
-        },
-        "modal": {
-          "title": "Genehmigungen für diesen Chat",
-          "description": "Legen Sie fest, wie jede Aktion in diesem Chat ausgeführt wird. Ihre Standardrichtlinien ändern sich nicht.",
-          "loadError": "Die Aktionen konnten nicht geladen werden.",
-          "retry": "Erneut versuchen",
-          "empty": "Dieser Chat hat keine Integrationsaktionen.",
-          "approvedForChat": "Für diesen Chat genehmigt",
-          "reset": {
-            "label": "Standardrichtlinie verwenden",
-            "ariaLabel": "Standardrichtlinie für {name} verwenden",
-            "labelAll": "Standardrichtlinien verwenden",
-            "ariaLabelAll": "Standardrichtlinien für {name} verwenden"
-          },
-          "choice": "Richtlinie von {name} in diesem Chat",
-          "cancel": "Abbrechen",
-          "apply": "Anwenden",
-          "choiceAll": "Richtlinie jeder Aktion von {name} in diesem Chat",
-          "search": {
-            "placeholder": "Aktionen suchen",
-            "empty": "Keine Aktionen entsprechen Ihrer Suche."
           }
         }
       }

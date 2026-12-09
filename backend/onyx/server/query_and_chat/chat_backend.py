@@ -150,7 +150,6 @@ from onyx.db.engine.sql_engine import get_session, get_session_with_current_tena
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
-    ModelRole,
     Permission,
     QuestionAnsweredVia,
     QuestionOutcome,
@@ -163,7 +162,6 @@ from onyx.db.incognito import (
     mark_incognito_user_files_deleting,
 )
 from onyx.db.integration import get_integration_by_id
-from onyx.db.llm import fetch_role_model
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -195,7 +193,6 @@ from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionProblem
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
-from onyx.integrations.service import chat_action_policies, new_chat_action_policies
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -211,7 +208,6 @@ from onyx.secondary_llm_flows.chat_session_naming import (
 )
 from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.integrations.models import ChatActionPoliciesResponse
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
@@ -2340,48 +2336,6 @@ def decide_approval(
             approval.chat_message_id,
             body.mcp_headers,
         ),
-    )
-
-
-@router.get("/chat-session/{session_id}/action-policies")
-def get_chat_action_policies(
-    session_id: UUID,
-    user: User = Depends(require_permission(Permission.READ_CHAT)),
-    db_session: Session = Depends(get_session),
-) -> ChatActionPoliciesResponse:
-    """Each action of the integrations that the chat uses: its policy before
-    the user's pick for this chat, the pick, and the values that the user
-    can pick. Only the chat's owner reads it."""
-    if user.is_anonymous or user.id is None:
-        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Sign in to read action policies")
-    policies = chat_action_policies(
-        db_session,
-        user.id,
-        session_id,
-        has_auto_approval_model=fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
-        is not None,
-    )
-    if policies is None:
-        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
-    return policies
-
-
-@router.get("/agent/{persona_id}/action-policies")
-def get_new_chat_action_policies(
-    persona_id: int,
-    user: User = Depends(require_permission(Permission.READ_CHAT)),
-    db_session: Session = Depends(get_session),
-) -> ChatActionPoliciesResponse:
-    """`get_chat_action_policies` for a chat of the agent that does not exist
-    yet. An agent that the user cannot use has no actions."""
-    if user.is_anonymous or user.id is None:
-        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Sign in to read action policies")
-    return new_chat_action_policies(
-        db_session,
-        user,
-        persona_id,
-        has_auto_approval_model=fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
-        is not None,
     )
 
 

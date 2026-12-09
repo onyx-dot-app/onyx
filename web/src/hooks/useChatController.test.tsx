@@ -140,7 +140,6 @@ const toolConfiguration: ToolConfigurationHandle = {
   allowed: null,
   approvalMode: "default",
   setApprovalMode: jest.fn(),
-  actionPolicies: null,
   ready: true,
   optionsLoaded: true,
   filters: {
@@ -1105,7 +1104,6 @@ test.each([false, true])(
           allowed: null,
           preferred: { type: "capability", tool_id: 3 },
           internal_search_filters: expect.anything(),
-          action_policies: null,
           approval_mode: "default",
         },
       })

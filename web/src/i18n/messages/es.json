@@ -11918,32 +11918,6 @@
           "default": {
             "title": "Predeterminado",
             "description": "Cada acción sigue su política."
-          },
-          "manual": {
-            "title": "Manual",
-            "description": "Defina la política de cada acción para este chat."
-          }
-        },
-        "modal": {
-          "title": "Aprobaciones de este chat",
-          "description": "Defina cómo se ejecuta cada acción en este chat. Sus políticas predeterminadas no cambian.",
-          "loadError": "No se pudieron cargar las acciones.",
-          "retry": "Reintentar",
-          "empty": "Este chat no tiene acciones de integraciones.",
-          "approvedForChat": "Aprobada para este chat",
-          "reset": {
-            "label": "Usar la política predeterminada",
-            "ariaLabel": "Usar la política predeterminada para {name}",
-            "labelAll": "Usar las políticas predeterminadas",
-            "ariaLabelAll": "Usar las políticas predeterminadas para {name}"
-          },
-          "choice": "Política de {name} en este chat",
-          "cancel": "Cancelar",
-          "apply": "Aplicar",
-          "choiceAll": "Política de cada acción de {name} en este chat",
-          "search": {
-            "placeholder": "Buscar acciones",
-            "empty": "Ninguna acción coincide con su búsqueda."
           }
         }
       }

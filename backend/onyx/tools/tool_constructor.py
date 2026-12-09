@@ -416,9 +416,6 @@ def _construct_tools_impl(
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),
-            chat_action_policies=(
-                approval_options.chat_action_policies() if approval_options else {}
-            ),
             chat_auto=approval_options.chat_auto() if approval_options else False,
         ),
     )

@@ -11,7 +11,6 @@ import type {
   AdminIntegration,
   AdminIntegrationDetail,
   AgentCatalogIntegration,
-  ChatActionPolicies,
   IntegrationActionsResponse,
   IntegrationPreset,
   MemberActionPolicies,
@@ -110,24 +109,6 @@ export function useToolIntegration(
 export function useMemberActionPolicies(id: number | null) {
   return useSWR<MemberActionPolicies, Error>(
     id === null ? null : SWR_KEYS.integrationActionPolicies(id),
-    errorHandlingFetcher,
-    { onErrorRetry: skipRetryOnAuthError }
-  );
-}
-
-/**
- * Each action of the integrations that a chat uses, with its default policy
- * and the values that the user can pick for the chat. Null `chatSessionId`
- * (a chat that does not exist yet) reads the actions of the agent.
- */
-export function useChatActionPolicies(
-  chatSessionId: string | null,
-  agentId: number
-) {
-  return useSWR<ChatActionPolicies, Error>(
-    chatSessionId === null
-      ? SWR_KEYS.newChatActionPolicies(agentId)
-      : SWR_KEYS.chatActionPolicies(chatSessionId),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

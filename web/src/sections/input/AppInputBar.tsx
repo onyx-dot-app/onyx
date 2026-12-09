@@ -1318,8 +1318,6 @@ const AppInputBar = React.memo(function AppInputBar({
         <div className="flex flex-row items-center">
           {activeAgent && !controlsLoading && (
             <ChatApprovalModeMenu
-              chatSessionId={chatSessionId}
-              agentId={activeAgent.id}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
             />

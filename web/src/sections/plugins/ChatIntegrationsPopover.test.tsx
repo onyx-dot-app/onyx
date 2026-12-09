@@ -35,7 +35,6 @@ function handle(disabled: number[] = []): ToolConfigurationHandle {
     allowed: null,
     approvalMode: "default",
     setApprovalMode: jest.fn(),
-    actionPolicies: null,
     ready: true,
     optionsLoaded: true,
     filters: {

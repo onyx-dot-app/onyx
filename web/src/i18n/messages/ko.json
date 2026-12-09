@@ -11918,32 +11918,6 @@
           "default": {
             "title": "기본값",
             "description": "각 작업은 해당 정책을 따릅니다."
-          },
-          "manual": {
-            "title": "수동",
-            "description": "이 채팅에서 각 작업의 정책을 설정합니다."
-          }
-        },
-        "modal": {
-          "title": "이 채팅의 승인",
-          "description": "이 채팅에서 각 작업을 실행하는 방식을 설정합니다. 기본 정책은 바뀌지 않습니다.",
-          "loadError": "작업을 불러올 수 없습니다.",
-          "retry": "다시 시도",
-          "empty": "이 채팅에는 통합 작업이 없습니다.",
-          "approvedForChat": "이 채팅에서 승인됨",
-          "reset": {
-            "label": "기본 정책 사용",
-            "ariaLabel": "{name}에 기본 정책 사용",
-            "labelAll": "기본 정책 사용",
-            "ariaLabelAll": "{name}에 기본 정책 사용"
-          },
-          "choice": "이 채팅에서 {name}의 정책",
-          "cancel": "취소",
-          "apply": "적용",
-          "choiceAll": "이 채팅에서 {name}의 각 작업 정책",
-          "search": {
-            "placeholder": "작업 검색",
-            "empty": "검색과 일치하는 작업이 없습니다."
           }
         }
       }

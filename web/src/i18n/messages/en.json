@@ -11918,32 +11918,6 @@
           "default": {
             "title": "Default",
             "description": "Each action follows its policy."
-          },
-          "manual": {
-            "title": "Manual",
-            "description": "Set the policy of each action for this chat."
-          }
-        },
-        "modal": {
-          "title": "Approvals for This Chat",
-          "description": "Set how each action runs in this chat. Your default policies do not change.",
-          "loadError": "Could not load the actions.",
-          "retry": "Retry",
-          "empty": "This chat has no integration actions.",
-          "approvedForChat": "Approved for this chat",
-          "reset": {
-            "label": "Use the default policy",
-            "ariaLabel": "Use the default policy for {name}",
-            "labelAll": "Use the default policies",
-            "ariaLabelAll": "Use the default policies for {name}"
-          },
-          "choice": "Policy of {name} in this chat",
-          "cancel": "Cancel",
-          "apply": "Apply",
-          "choiceAll": "Policy of each action of {name} in this chat",
-          "search": {
-            "placeholder": "Search actions",
-            "empty": "No actions match your search."
           }
         }
       }

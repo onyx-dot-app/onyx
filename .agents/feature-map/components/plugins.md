@@ -223,11 +223,7 @@ Group or user restriction needs EE.
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
   choice is saved for the agent. The approvals menu of the composer
   (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
-  mode in `tool_options.approval_mode`: Default, Auto or Manual. Manual opens a
-  modal (`sections/approvals/ChatActionPoliciesModal.tsx`) with each action's
-  policy for the chat (`GET /chat/chat-session/{id}/action-policies`, or
-  `GET /chat/agent/{id}/action-policies` before the chat exists); Apply
-  writes `tool_options.action_policies`, which apply only in the manual mode. An "integrations need sign-in" prompt lists
+  mode in `tool_options.approval_mode`: Default or Auto. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 
