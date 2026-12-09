@@ -288,6 +288,10 @@ the error type on purpose in auth code.
    recovers a staged batch that was never processed. A change to batch numbering
    must keep its arithmetic: it moves old batches first, then reads the old
    `completed_batches` again, because old tasks can still finish during the move.
+   The move makes one file-store call per batch, so docfetching holds no session
+   during it. A connection left idle in a transaction for that long can be
+   dropped by the database or a proxy. The writes after the move use a new
+   session.
 4. `staged-data-crosses-deploys` **Staged batches and checkpoints outlive the
    code that wrote them.** A newer docprocessing pod reads a batch that an
    older docfetching pod staged, and a reissue can read one from days before.
