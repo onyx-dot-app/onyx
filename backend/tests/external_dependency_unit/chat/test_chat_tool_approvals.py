@@ -383,6 +383,7 @@ def _store(chat: ApprovalChat, gated: Sequence[ChatTool]) -> ChatRunStore:
         cache=get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
         follow_up_steps=2,
         user=chat.user,
+        persona_id=0,
         tools=gated,
     )
 

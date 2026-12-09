@@ -72,12 +72,31 @@ test("lists the connected integrations, with no switch", async () => {
       toolConfiguration={handle()}
       catalog={catalog}
       onBrowse={jest.fn()}
+      onPick={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
   expect(await screen.findByText("Linear")).toBeVisible();
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});
+
+test("a click on a row picks the integration and closes the menu", async () => {
+  const onPick = jest.fn();
+  const u = user();
+  render(
+    <ChatIntegrationsPopover
+      agentId={8}
+      toolConfiguration={handle()}
+      catalog={catalog}
+      onBrowse={jest.fn()}
+      onPick={onPick}
+    />
+  );
+  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
+  await u.click(await screen.findByRole("button", { name: /Linear/ }));
+  expect(onPick).toHaveBeenCalledWith(linear);
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
 });
 
 test("says when the agent has no connected integrations", async () => {
@@ -88,6 +107,7 @@ test("says when the agent has no connected integrations", async () => {
       toolConfiguration={handle()}
       catalog={{ ...catalog, integrationIds: [2], integrations: [reports] }}
       onBrowse={jest.fn()}
+      onPick={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
@@ -109,6 +129,7 @@ test("hover preserves Actions search focus until explicit activation", async () 
           toolConfiguration={handle()}
           catalog={catalog}
           onBrowse={jest.fn()}
+          onPick={jest.fn()}
         />
       </>
     );

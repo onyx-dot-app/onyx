@@ -8,7 +8,9 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
+from onyx.chat.mention_models import Mention, RecordedIntegrationMention
 from onyx.db.enums import Permission, PluginInstallationPolicy
+from onyx.db.integration import list_integrations_by_ids
 from onyx.db.integration_access import (
     load_integration_shares,
     load_user_integration_states,
@@ -47,6 +49,37 @@ def agent_integration_ids_for_user(
         persona_link_settings(db_session, persona_id),
         for_everyone_only=user.is_anonymous,
     )
+
+
+def mentionable_integrations(
+    user: User,
+    persona_id: int | None,
+    picks: Collection[Collection[Mention]],
+    db_session: Session,
+) -> dict[int, RecordedIntegrationMention]:
+    """The records that integration picks of a chat of the agent accept: the
+    integrations that chat tool construction gives the user, by id. Reads
+    nothing when no message picked an integration. A chat with no agent has
+    none."""
+    if persona_id is None or not any(
+        mention.type == "integration" for mentions in picks for mention in mentions
+    ):
+        return {}
+    ids = agent_integration_ids(
+        db_session,
+        user.id,
+        persona_id,
+        persona_link_settings(db_session, persona_id),
+        for_everyone_only=user.is_anonymous,
+    )
+    return {
+        integration.id: RecordedIntegrationMention(
+            integration_id=integration.id,
+            name=integration.name,
+            kind=integration.kind,
+        )
+        for integration in list_integrations_by_ids(ids, db_session)
+    }
 
 
 def set_integration_enabled__no_commit(

@@ -478,13 +478,22 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog message for chat, Deep Research and
 research agents. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type`, and a skill (`SkillMention`, `{type: "skill",
-name}`) is its only kind. Later kinds, such as plugins and MCP servers, join
-the union; the request rejects a kind it does not know. The client sends the
+discriminated union on `type` with two kinds: a skill (`SkillMention`,
+`{type: "skill", name}`) and an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
 the pending message. The server never parses message text. A message's
-picks are accepted once, by `skills/chat.py:accept_picked_skills`, against a
+picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
+An integration pick is kept when the integration is one that chat tool
+construction gives the user for the agent
+(`integrations/access.py:mentionable_integrations`, read only when a message
+picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind).
+It stores no message: `chat/models.py:mention_messages` builds its
+`<integration>` message (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`,
+the integration's name and its tool name prefixes, such as `mcp__<id>__`)
+from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
 (`skills/content.py:read_versions_skill_md`). The read gives the whole
@@ -496,7 +505,7 @@ recorded. The result (`AcceptedPicks`) keeps two lists: the records
 record, the `<skill>` message it gives the model (`PickedSkillMessage`:
 version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
-version id and path (`chat/models.py:picked_skill_messages`).
+version id and path (`chat/models.py:mention_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
@@ -507,7 +516,8 @@ shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response
 is accepted when the run accepts it
 (`chat/run_store.py:ChatRunStore.receive_inputs`), against the user's
-current chat skills, and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
+current chat skills and the integrations of the store's agent
+(`persona_id`), and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
 `AcceptedChatInput`) stores its `mentions` and `skill_messages`. Loading a
 chat for display reads this column, so it parses the skill text of sends with
 picks and drops it; that is accepted because such sends are rare. EE query
@@ -534,9 +544,13 @@ the chips of a sent question place each recorded mention on the first
 (`lib/chat/mentions.ts:placeMentions`). Older drafts, plain text or mentions
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
-the composer writes only `/name`. The `/` menu uses
-the Craft picker's `PickerSections`: chat fills only `skills`, and a new kind
-adds its section and maps its picker entry to a mention. The picker opens at
+the composer writes only `/name`. A mention is identified by
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
+integration's `/name` is its display name and can hold spaces. The `/` menu
+(`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
+connected integrations (`useAgentChatIntegrations`), each matched by a word
+of its name. A click on a row of the input bar's Integrations menu
+(`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to
@@ -970,7 +984,7 @@ the app from the same rule
     names it in one line
     (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
     mention is accepted only once, when its message is accepted
-    (`skills/chat.py:accept_picked_skills`), and stored as a record (type,
+    (`skills/chat.py:accept_picks`), and stored as a record (type,
     name, version id, path) and a `<skill>` message with the cut SKILL.md and its
     token count (`chat_message.mentions` and the deferred
     `chat_message.skill_messages`, or the accepted input). Never parse message text for mentions, and do not resolve or read

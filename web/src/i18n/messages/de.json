@@ -11833,26 +11833,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "Apps"
-        },
-        "connectAction": {
-          "label": "Verbinden"
-        },
-        "connectedRow": {
-          "description": "Verbunden"
-        },
-        "connectionRequiredRow": {
-          "description": "Verbindung erforderlich"
-        },
         "content": {
           "ariaLabel": "Skill-Auswahl"
         },
-        "mcpServersGroup": {
-          "label": "MCP-Server"
-        },
         "skillsGroup": {
           "label": "Skills"
+        },
+        "integrationsGroup": {
+          "label": "Integrationen"
         },
         "manageSkills": {
           "label": "Skills verwalten"

@@ -114,6 +114,18 @@ const mockNoChatSkills = {
   entries: { skills: [], apps: [], mcpServers: [] },
   onInputFocus: () => undefined,
 };
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
+  useAgentChatIntegrations: () => ({
+    integrationIds: [],
+    integrations: [],
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  }),
+}));
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,

@@ -14,16 +14,16 @@ export const MENTION_TRIGGER = "/";
  * accepts both. The composer writes only `MENTION_TRIGGER`. */
 const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
 
-/** The `/` menu's match: the skills whose full name or last `:` segment
- * starts with the query, ignoring case. `/rev` and `/review-kit:` both find
- * `review-kit:review`. */
+/** The `/` menu's match, ignoring case: the skills whose full name or last
+ * `:` segment starts with the query, and the integrations with a word of the
+ * name that does. `/rev` and `/review-kit:` both find `review-kit:review`;
+ * `/cal` finds Google Calendar. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
 ): PickerSections {
   const prefix = query.toLowerCase();
   return {
-    ...entries,
     skills: entries.skills.filter((skill) => {
       const name = skill.name.toLowerCase();
       return (
@@ -31,7 +31,31 @@ export function filterMentionEntries(
         name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
       );
     }),
+    integrations: entries.integrations.filter(({ integration }) =>
+      integration.name
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => word.startsWith(prefix))
+    ),
   };
+}
+
+/** What a mention names: a skill by its name, an integration by its id. */
+export function mentionKey(mention: Mention): string {
+  return mention.type === "skill"
+    ? `skill:${mention.name}`
+    : `integration:${mention.integration_id}`;
+}
+
+/** A mention without the fields a record or a tile adds. */
+export function bareMention(mention: Mention): Mention {
+  return mention.type === "skill"
+    ? { type: "skill", name: mention.name }
+    : {
+        type: "integration",
+        integration_id: mention.integration_id,
+        name: mention.name,
+      };
 }
 
 function hasToken(text: string, name: string, index: number): boolean {
@@ -67,11 +91,7 @@ export function placeMentions(
       hasToken(text, mention.name, mention.index) &&
       isFree(mention.index, length)
     )
-      placed.push({
-        type: mention.type,
-        name: mention.name,
-        index: mention.index,
-      });
+      placed.push({ ...bareMention(mention), index: mention.index });
     else unplaced.push(mention);
   }
   unplaced.sort((a, b) => b.name.length - a.name.length);
@@ -83,8 +103,7 @@ export function placeMentions(
       !(hasToken(text, mention.name, index) && isFree(index, length))
     )
       index++;
-    if (index < text.length)
-      placed.push({ type: mention.type, name: mention.name, index });
+    if (index < text.length) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);
 }
@@ -96,10 +115,10 @@ export function requestMentions(
   mentions: readonly ComposedMention[]
 ): Mention[] {
   const unique = new Map<string, Mention>();
-  for (const { type, name } of mentions) {
+  for (const mention of mentions) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
-    if (!unique.has(`${type}:${name}`))
-      unique.set(`${type}:${name}`, { type, name });
+    const key = mentionKey(mention);
+    if (!unique.has(key)) unique.set(key, bareMention(mention));
   }
   return [...unique.values()];
 }

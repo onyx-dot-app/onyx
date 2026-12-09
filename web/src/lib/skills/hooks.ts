@@ -144,8 +144,7 @@ export function useChatSkills({
             builtInSkillId: skill.built_in_skill_id,
           })
         ),
-      apps: [],
-      mcpServers: [],
+      integrations: [],
     }),
     [data, builtIns]
   );

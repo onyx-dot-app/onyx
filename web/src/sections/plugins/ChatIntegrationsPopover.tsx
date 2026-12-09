@@ -27,16 +27,20 @@ export interface ChatIntegrationsPopoverProps {
   catalog: AgentChatIntegrations;
   disabled?: boolean;
   onBrowse: () => void;
+  /** A click on a row: mentions the integration in the message. */
+  onPick: (integration: MemberIntegration) => void;
 }
 
-/** The connected integrations that a chat of the agent uses. Customize
- * turns an integration on or off; a chat has no switch of its own. */
+/** The connected integrations that a chat of the agent uses. A click
+ * mentions one in the message. Customize turns an integration on or off; a
+ * chat has no switch of its own. */
 export default function ChatIntegrationsPopover({
   agentId,
   toolConfiguration,
   catalog,
   disabled = false,
   onBrowse,
+  onPick,
 }: ChatIntegrationsPopoverProps) {
   const t = useTranslations("plugins.chat.popover");
   const { integrations, isLoading, error, refresh } = catalog;
@@ -73,7 +77,11 @@ export default function ChatIntegrationsPopover({
         icon={SvgPlug}
         padding={0}
         rounding={2}
-        presentational
+        disabled={disabled}
+        onClick={() => {
+          changeOpen(false);
+          onPick(integration);
+        }}
       />
     );
   }

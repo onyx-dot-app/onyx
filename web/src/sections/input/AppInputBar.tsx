@@ -28,6 +28,7 @@ import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
   ComposedMessage,
+  Mention,
   MessageEdit,
   PendingChatMessage,
   UnsentMessage,
@@ -49,8 +50,11 @@ import type { CaretText } from "@/lib/contentEditable";
 import {
   filterMentionEntries,
   MENTION_TRIGGER,
+  mentionKey,
   placeMentions,
 } from "@/lib/chat/mentions";
+import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -317,26 +321,58 @@ const AppInputBar = React.memo(function AppInputBar({
   const chatSkills = useChatSkills({
     builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
   });
-  // At the limit of distinct mentions, the `/` menu offers only the skills
+  // The `/` menu offers the agent's connected integrations after the skills.
+  const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
+  // At the limit of distinct mentions, the `/` menu offers only what is
   // already picked; a menu with no match stays closed.
   const mentionEntries = useMemo(() => {
-    const picked = new Set(mentions.map((mention) => mention.name));
-    return picked.size < MAX_MENTIONS_PER_MESSAGE
-      ? chatSkills.entries
-      : {
-          ...chatSkills.entries,
-          skills: chatSkills.entries.skills.filter((skill) =>
-            picked.has(skill.name)
-          ),
-        };
-  }, [chatSkills.entries, mentions]);
+    const integrations = integrationCatalog.integrations
+      .filter((integration) => integration.status.state === "connected")
+      .map((integration) => ({ kind: "integration" as const, integration }));
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
+      return { skills: chatSkills.entries.skills, integrations };
+    return {
+      skills: chatSkills.entries.skills.filter((skill) =>
+        picked.has(`skill:${skill.name}`)
+      ),
+      integrations: integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind; chat mentions skills.
-      if (entry.kind === "skill")
-        insertMentionTile({ type: "skill", name: entry.name }, token);
+      // Each mention kind maps its picker entry kind.
+      insertMentionTile(
+        entry.kind === "skill"
+          ? { type: "skill", name: entry.name }
+          : {
+              type: "integration",
+              integration_id: entry.integration.id,
+              name: entry.integration.name,
+            },
+        token
+      );
     },
     [insertMentionTile]
+  );
+  // A pick from the Integrations menu goes after the text, as `/name `.
+  const appendIntegrationMention = useCallback(
+    (integration: MemberIntegration) => {
+      const base =
+        message === "" || /\s$/.test(message) ? message : `${message} `;
+      const mention: Mention = {
+        type: "integration",
+        integration_id: integration.id,
+        name: integration.name,
+      };
+      setMessage(`${base}${MENTION_TRIGGER}${integration.name} `, [
+        ...mentions,
+        { ...mention, index: base.length },
+      ]);
+    },
+    [message, mentions, setMessage]
   );
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
@@ -499,8 +535,10 @@ const AppInputBar = React.memo(function AppInputBar({
       seededContent.current = key;
       return;
     }
-    const offered = initialContent.mentions.every((mention) =>
-      chatSkills.entries.skills.some((skill) => skill.name === mention.name)
+    const offered = initialContent.mentions.every(
+      (mention) =>
+        mention.type !== "skill" ||
+        chatSkills.entries.skills.some((skill) => skill.name === mention.name)
     );
     if (!offered) return;
     seededContent.current = key;
@@ -1097,6 +1135,7 @@ const AppInputBar = React.memo(function AppInputBar({
               agent={activeAgent}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
+              onPickIntegration={appendIntegrationMention}
             />
           )}
           {onToggleTabReading ? (

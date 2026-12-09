@@ -42,7 +42,7 @@ export const INITIAL_PICKER_SESSION: PickerSession = {
   open: false,
   query: "",
   token: { before: "", after: "" },
-  sections: { skills: [], apps: [], mcpServers: [] },
+  sections: { skills: [], integrations: [] },
 };
 
 function hidden(state: PickerSession): PickerSession {

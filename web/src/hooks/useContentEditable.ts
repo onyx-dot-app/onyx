@@ -19,6 +19,7 @@ import {
 } from "@/lib/contentEditable";
 import {
   createRichInputTileNode,
+  tileMention,
   getAdjacentRichTile,
   shouldCreatePasteTile,
   getPasteTileText,
@@ -236,9 +237,8 @@ export function useContentEditable({
     setMessageState(text);
     setMentions(
       tiles.flatMap(({ tile, index }): PlacedMention[] => {
-        const type = tile.getAttribute("data-mention-type");
-        const name = tile.getAttribute("data-mention-name");
-        return type === "skill" && name ? [{ type, name, index }] : [];
+        const mention = tileMention(tile);
+        return mention ? [{ ...mention, index }] : [];
       })
     );
     setPasteExpandHintVisible(

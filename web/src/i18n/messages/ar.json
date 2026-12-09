@@ -11833,26 +11833,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "التطبيقات"
-        },
-        "connectAction": {
-          "label": "ربط"
-        },
-        "connectedRow": {
-          "description": "متصل"
-        },
-        "connectionRequiredRow": {
-          "description": "الاتصال مطلوب"
-        },
         "content": {
           "ariaLabel": "منتقي المهارات"
         },
-        "mcpServersGroup": {
-          "label": "خوادم MCP"
-        },
         "skillsGroup": {
           "label": "المهارات"
+        },
+        "integrationsGroup": {
+          "label": "التكاملات"
         },
         "manageSkills": {
           "label": "إدارة المهارات"

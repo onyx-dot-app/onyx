@@ -531,8 +531,11 @@ To turn an integration on or off, go to **Customize → Integrations**. A **Requ
 
 <img className="rounded-image" src="/assets/overview/core_features/plugins/chat_actions_plugins_flyout.webp" alt="The actions menu in Chat with the Integrations menu open"/>
 
-The agent decides when to call an integration action. To guide it, name the integration or the service in your message.
-For example: "Use DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication."
+To make the agent use an integration for a message, mention it. Click the integration in the **Integrations** menu,
+or type `/` and the start of its name in the message bar, then pick it from the list.
+The integration shows as a chip in your message, and the agent uses its actions for that message. For example:
+"Use /DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication." Without a mention,
+the agent decides when to call an integration action.
 
 If Chat shows **integrations need sign-in**, click it and connect the listed integrations.
 Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.

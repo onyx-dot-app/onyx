@@ -7,7 +7,13 @@ import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
 import { Badge, Button, CopyButton, Text } from "@opal/components";
-import { SvgChevronDown, SvgChevronUp, SvgEdit, SvgSparkle } from "@opal/icons";
+import {
+  SvgChevronDown,
+  SvgChevronUp,
+  SvgEdit,
+  SvgPlug,
+  SvgSparkle,
+} from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
 import FileDisplay from "./FileDisplay";
@@ -23,6 +29,7 @@ import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
+  integration: SvgPlug,
 };
 
 interface HumanMessageBubbleProps {

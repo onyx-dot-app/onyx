@@ -11833,26 +11833,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "应用"
-        },
-        "connectAction": {
-          "label": "连接"
-        },
-        "connectedRow": {
-          "description": "已连接"
-        },
-        "connectionRequiredRow": {
-          "description": "需要连接"
-        },
         "content": {
           "ariaLabel": "技能选择器"
         },
-        "mcpServersGroup": {
-          "label": "MCP 服务器"
-        },
         "skillsGroup": {
           "label": "技能"
+        },
+        "integrationsGroup": {
+          "label": "集成"
         },
         "manageSkills": {
           "label": "管理技能"

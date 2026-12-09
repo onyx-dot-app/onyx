@@ -11833,26 +11833,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "앱"
-        },
-        "connectAction": {
-          "label": "연결"
-        },
-        "connectedRow": {
-          "description": "연결됨"
-        },
-        "connectionRequiredRow": {
-          "description": "연결 필요"
-        },
         "content": {
           "ariaLabel": "스킬 선택기"
         },
-        "mcpServersGroup": {
-          "label": "MCP 서버"
-        },
         "skillsGroup": {
           "label": "스킬"
+        },
+        "integrationsGroup": {
+          "label": "통합"
         },
         "manageSkills": {
           "label": "스킬 관리"

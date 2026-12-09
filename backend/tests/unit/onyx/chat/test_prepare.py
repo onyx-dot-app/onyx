@@ -32,7 +32,7 @@ from onyx.chat.models import (
     IncognitoState,
     PendingChatMessage,
     QueuedChatTurn,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.process_message import (
     prepare_chat_turn,
@@ -648,7 +648,7 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
             return_value=[(model, "Test")],
         ),
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
-        patch("onyx.chat.process_message.accept_picked_skills") as accept_picks,
+        patch("onyx.chat.process_message.accept_picks") as accept_picks,
         pytest.raises(OnyxError) as raised,
     ):
         prepare_chat_turn(
@@ -1051,7 +1051,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     chat_session.incognito_record_mode = record_mode
     picks = _review_pick(token_count=40)
     monkeypatch.setattr(
-        "onyx.chat.process_message.accept_picked_skills",
+        "onyx.chat.process_message.accept_picks",
         lambda *_args, **_kwargs: [picks],
     )
     created: list[ChatMessage] = []
@@ -1116,7 +1116,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     assert setup.mentions == picks.mentions
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
-            f"chat:2:skill:{picks.mentions[0].version_id}:",
+            f"chat:2:skill:{picks.skill_messages[0].version_id}:",
             picks.skill_messages[0].content,
         )
     ]
@@ -1140,7 +1140,7 @@ def test_incognito_regeneration_reserves_room_for_the_questions_skills(
         ChatHistoryResult(
             messages=[
                 UserMessage(id="chat:2", content="Review it."),
-                *picked_skill_messages("chat:2", picks.mentions, picks.skill_messages),
+                *mention_messages("chat:2", picks.mentions, picks.skill_messages),
             ],
             input_start=0,
             all_injected_file_metadata={},

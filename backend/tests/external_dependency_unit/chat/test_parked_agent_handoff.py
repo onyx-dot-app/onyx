@@ -155,6 +155,7 @@ def _resume_agent_in_process(
         cache=get_cache_backend(tenant_id=tenant_id),
         follow_up_steps=3,
         user=user,
+        persona_id=0,
         tools=[tool],
     )
     coordinator = AgentCoordinator()
@@ -327,6 +328,7 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
             cache=get_cache_backend(),
             follow_up_steps=3,
             user=chat.user,
+            persona_id=0,
             tools=[tool],
             model_configuration_id=model_configuration_id,
             temperature=temperature,
@@ -430,6 +432,7 @@ def test_a_resumed_agent_streams_its_saved_output_and_its_continuation(
         cache=cache,
         follow_up_steps=3,
         user=chat.user,
+        persona_id=0,
         tools=[tool],
     )
     coordinator = AgentCoordinator()

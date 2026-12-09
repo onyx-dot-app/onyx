@@ -5,6 +5,7 @@ import {
 } from "@/lib/chat/mentions";
 import type { Mention } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
 const skill = (name: string): Mention => ({ type: "skill", name });
 const at = (name: string, index: number) => ({ ...skill(name), index });
@@ -19,8 +20,7 @@ describe("filterMentionEntries", () => {
         description: "",
       })
     ),
-    apps: [],
-    mcpServers: [],
+    integrations: [],
   };
   const matches = (query: string) =>
     filterMentionEntries(entries, query).skills.map((skill) => skill.name);
@@ -92,6 +92,48 @@ describe("placeMentions", () => {
     expect(placeMentions("/b and /a", [skill("a"), skill("gone")])).toEqual([
       at("a", 7),
     ]);
+  });
+});
+
+describe("integration mentions", () => {
+  const calendar = {
+    type: "integration",
+    integration_id: 7,
+    name: "Google Calendar",
+  } as const;
+
+  it("finds an integration by any word of its name", () => {
+    const sections: PickerSections = {
+      skills: [],
+      integrations: [
+        {
+          kind: "integration",
+          integration: makeMemberIntegration({
+            id: 7,
+            name: "Google Calendar",
+          }),
+        },
+      ],
+    };
+    expect(filterMentionEntries(sections, "Cal").integrations).toHaveLength(1);
+    expect(filterMentionEntries(sections, "goo").integrations).toHaveLength(1);
+    expect(filterMentionEntries(sections, "endar").integrations).toEqual([]);
+  });
+
+  it("places a name with a space and keeps the integration id", () => {
+    expect(placeMentions("use /Google Calendar now", [calendar])).toEqual([
+      { ...calendar, index: 4 },
+    ]);
+  });
+
+  it("sends an integration once, by id", () => {
+    expect(
+      requestMentions([
+        { ...calendar, index: 0 },
+        { ...calendar, name: "Calendar", index: 9 },
+        skill("triage"),
+      ])
+    ).toEqual([calendar, skill("triage")]);
   });
 });
 

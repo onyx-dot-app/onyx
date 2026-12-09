@@ -28,6 +28,8 @@ import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
 import type { PickerSections } from "@/lib/skills/picker";
 import { useChatSkills } from "@/lib/skills/hooks";
 import type { ChatSkill } from "@/lib/skills/types";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { draftKey } from "@/hooks/useDraft";
 import { releaseUploads, trackUpload } from "@/lib/projects/uploadProgress";
 import type MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -78,8 +80,9 @@ jest.mock("@/providers/UserProvider", () => ({
     adminCapabilities: [],
   }),
 }));
-const NO_SKILLS: PickerSections = { skills: [], apps: [], mcpServers: [] };
+const NO_SKILLS: PickerSections = { skills: [], integrations: [] };
 let mockChatSkills: PickerSections | null = NO_SKILLS;
+let mockIntegrations: MemberIntegration[] = [];
 jest.mock("@/lib/skills/hooks", () => {
   const actual =
     jest.requireActual<typeof import("@/lib/skills/hooks")>(
@@ -148,8 +151,8 @@ jest.mock("@/lib/integrations/hooks", () => ({
     error: undefined,
   }),
   useAgentChatIntegrations: () => ({
-    integrationIds: [],
-    integrations: [],
+    integrationIds: mockIntegrations.map((integration) => integration.id),
+    integrations: mockIntegrations,
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
@@ -255,6 +258,7 @@ beforeEach(() => {
   sessionStorage.clear();
   mockUser = { id: "test-user", preferences: {} };
   mockChatSkills = NO_SKILLS;
+  mockIntegrations = [];
   mockIncognitoEnabled = false;
   mockSearchResults = false;
   mockSttEnabled = false;
@@ -1483,6 +1487,45 @@ describe("`/` skill mentions", () => {
     await setupUser().type(screen.getByRole("textbox"), "/help{Enter}");
 
     expect(onSubmit).toHaveBeenCalledWith({ message: "/help", mentions: [] });
+  });
+
+  test("offers connected integrations, and a pick sends the integration", async () => {
+    mockIntegrations = [
+      makeMemberIntegration({
+        id: 7,
+        name: "Google Calendar",
+        status: { state: "connected", reason: null },
+      }),
+      makeMemberIntegration({ id: 8, name: "Calendly" }),
+    ];
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
+    const user = setupUser();
+
+    await user.type(screen.getByRole("textbox"), "use /cal");
+    expect(
+      await screen.findByTestId("integration-picker-row-7")
+    ).toHaveTextContent("/Google Calendar");
+    expect(screen.queryByTestId("integration-picker-row-8")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(
+      screen
+        .getByRole("textbox")
+        .querySelectorAll('[data-mention-type="integration"]')
+    ).toHaveLength(1);
+    await user.type(screen.getByRole("textbox"), "now{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "use /Google Calendar now",
+      mentions: [
+        {
+          type: "integration",
+          integration_id: 7,
+          name: "Google Calendar",
+          index: 4,
+        },
+      ],
+    });
   });
 
   test("a pick becomes a tile that sends its skill with the message", async () => {
