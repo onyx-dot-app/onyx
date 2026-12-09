@@ -39,7 +39,7 @@ test.describe("Customize page", () => {
     }
   });
 
-  test("a skill shows in its group, and Uninstall deletes the owner's own skill", async ({
+  test("the owner's skill shows under Created by you, and Uninstall deletes it", async ({
     page,
   }) => {
     const name = uniqueSkillName("customize");
@@ -49,9 +49,7 @@ test.describe("Customize page", () => {
       const customize = new CustomizePage(page);
       await customize.openFromSidebar();
       await customize.openTab("Skills");
-      await customize.openInstalled("Skills");
-      await customize.search(name);
-      await customize.expectSkillInGroup(name, "Created by you");
+      await customize.expectCreatedByYou("Skills", name);
       await customize.deleteOwnSkillWithUninstall(name);
       deleted = true;
 

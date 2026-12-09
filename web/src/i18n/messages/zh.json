@@ -10110,7 +10110,9 @@
       },
       "filters": {
         "mcp": "MCP 服务器",
-        "api": "应用"
+        "api": "应用",
+        "label": "按类型筛选",
+        "all": "所有类型"
       },
       "columns": {
         "name": "名称",
@@ -16154,7 +16156,7 @@
         "noMatches": {
           "description": "请尝试其他搜索。",
           "title": "没有匹配的技能",
-          "groupDescription": "此群组中没有匹配的技能。请尝试其他群组或搜索。"
+          "filterDescription": "没有符合这些筛选条件的技能。请尝试其他筛选条件或搜索。"
         },
         "noSkills": {
           "title": "暂无自定义技能",
@@ -16374,16 +16376,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "组织库",
-        "mine": "我的上传",
-        "shared": "与你共享",
-        "marketplace": "来自市场",
-        "private": "其他用户私有"
-      },
       "detail": {
         "title": "插件",
-        "notFound": "你无法使用此插件。",
         "loadFailed": "无法加载插件。",
         "tabs": {
           "overview": "概览",
@@ -16391,7 +16385,6 @@
           "versions": "版本"
         },
         "overview": {
-          "location": "位置",
           "owner": "所有者",
           "version": "plugin.json 中的版本",
           "author": "作者",
@@ -16409,11 +16402,6 @@
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。"
-        },
-        "switch": {
-          "title": "使用此插件",
-          "required": "管理员已将此插件设为必需。你无法将其关闭。",
-          "unavailable": "你无法开启或关闭此插件。"
         },
         "actions": {
           "share": "分享",
@@ -16728,7 +16716,7 @@
       "loadFailed": "无法加载市场。",
       "page": {
         "title": "市场",
-        "description": "你获取插件的 GitHub 仓库及其来源。同步市场可获取 GitHub 中的更改。"
+        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。"
       },
       "attention": {
         "failedTitle": "{name} 上次同步失败"
@@ -16888,7 +16876,6 @@
         "failed": "无法发布集成。"
       },
       "toggle": {
-        "on": "安装",
         "off": "卸载",
         "failed": "无法更改该集成。",
         "onLabel": "安装 {name}",
@@ -16929,12 +16916,6 @@
     },
     "skills": {
       "loadFailed": "无法加载你的技能。",
-      "filter": {
-        "label": "筛选",
-        "all": "所有技能",
-        "on": "已安装",
-        "off": "未安装"
-      },
       "add": {
         "label": "添加",
         "upload": "上传技能",
@@ -16942,30 +16923,14 @@
         "uploadPlugin": "上传插件",
         "marketplace": "添加市场"
       },
-      "groups": {
-        "mine": "由你创建",
-        "organization": "来自你的组织",
-        "shared": "与你共享",
-        "builtin": "内置",
-        "marketplace": "来自市场",
-        "private": "其他用户私有",
-        "plugins": "来自插件"
-      },
       "source": {
-        "mine": "由你",
-        "organization": "来自你的组织",
-        "shared": "与你共享",
-        "builtin": "内置",
-        "marketplace": "来自 {name}（{scope, select, personal {个人} other {公司}}）",
-        "plugin": "来自 {name}"
+        "from": "来自 {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "必需",
         "pending": "待审核",
         "invalid": "无效"
       },
-      "open": "打开 {name}",
       "menu": {
         "label": "{name} 的更多操作",
         "install": "安装",
@@ -16981,18 +16946,16 @@
       "noMatches": {
         "title": "没有匹配的技能",
         "description": "请尝试其他搜索或筛选条件。",
-        "clear": "显示所有技能"
-      },
-      "available": {
-        "none": "你已安装所有可用的技能。"
+        "clear": "清除搜索"
       },
       "adminSettings": "管理你组织的技能",
+      "description": "教助手如何完成特定任务的指令。",
+      "search": "搜索技能",
       "partlySupported": "部分支持"
     },
     "integrations": {
       "title": "集成",
       "loadFailed": "无法加载你的集成。",
-      "open": "打开 {name}",
       "empty": {
         "title": "还没有集成",
         "description": "请让管理员添加集成。",
@@ -17001,34 +16964,16 @@
       "noMatches": {
         "title": "没有匹配的集成",
         "description": "请尝试其他搜索。",
-        "clear": "显示所有集成"
+        "clear": "清除搜索"
       },
       "row": {
-        "required": "必需",
         "status": {
           "notSetUp": "正在等待管理员",
           "off": "未安装",
           "forYou": "已为你安装",
-          "forOrganization": "已为你的组织安装"
-        },
-        "using": {
-          "shared": {
-            "label": " · 使用<access>共享访问</access>",
-            "tooltip": "所有成员共享一个连接"
-          },
-          "individual": {
-            "label": " · 使用<access>个人访问</access>",
-            "tooltip": "每位成员连接自己的账号"
-          }
-        }
-      },
-      "catalog": {
-        "add": "添加 {name}",
-        "source": {
-          "shared": "由 {owner} 共享"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "已为你的组织安装",
+          "signIn": "<warning>{problem, select, expired {登录已过期} other {未登录}}</warning> · {fix, select, install {安装以登录} signIn {登录后使用} onyxAgain {重新登录 Onyx} onyxSso {使用单点登录登录 Onyx} other {正在等待管理员}}",
+          "why": "{problem, select, expired {登录过期的原因} other {未登录的原因}}"
         }
       },
       "adminSettings": "管理你所在组织的集成",
@@ -17040,13 +16985,24 @@
         "graphql": "GraphQL",
         "preset": "应用",
         "custom": "应用"
+      },
+      "description": "连接到 MCP 服务器和 API，让助手能使用你的其他工具。",
+      "search": "搜索集成",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "搜索 Slack 消息并在频道中发帖。",
+        "GOOGLE_CALENDAR": "查找、创建和更新 Google 日历中的活动。",
+        "GOOGLE_DRIVE": "搜索和读取 Google 云端硬盘中的文件。",
+        "GMAIL": "搜索、阅读和起草 Gmail 邮件。",
+        "LINEAR": "查找、创建和更新 Linear 议题和项目。",
+        "GITHUB": "处理 GitHub 仓库、议题和拉取请求。",
+        "HUBSPOT": "查询和更新 HubSpot 联系人、公司和交易。",
+        "NOTION": "搜索、阅读和编辑 Notion 页面和数据库。",
+        "ZENDESK": "搜索和更新 Zendesk 工单。"
       }
     },
     "plugins": {
       "loadFailed": "无法加载你的插件。",
-      "filter": {
-        "all": "所有插件"
-      },
       "empty": {
         "title": "还没有插件",
         "description": "上传插件，或从 GitHub 添加市场。",
@@ -17054,14 +17010,14 @@
       },
       "noMatches": {
         "title": "没有匹配的插件",
-        "clear": "显示所有插件"
+        "description": "请尝试其他搜索。",
+        "clear": "清除搜索"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
-      "available": {
-        "none": "你已安装所有可用的插件。"
-      },
       "manageMarketplaces": "管理市场",
-      "adminSettings": "管理你组织的插件"
+      "adminSettings": "管理你组织的插件",
+      "description": "一起安装的技能和集成组合。",
+      "search": "搜索插件"
     },
     "detail": {
       "description": "描述",
@@ -17071,6 +17027,11 @@
       "source": {
         "label": "来源",
         "status": "状态"
+      },
+      "problem": {
+        "title": "问题",
+        "unavailable": "{kind, select, plugin {你无法开启或关闭此插件。} other {你无法开启或关闭此技能。}}",
+        "invalid": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
       }
     },
     "skillPage": {
@@ -17078,7 +17039,6 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} 已对你的组织上线}} · 更新于 {updated}",
       "ownerYou": "由你",
       "ownerEmail": "由 {email}",
-      "ownerYouTitle": "你",
       "share": "共享",
       "menu": "更多",
       "edit": "编辑",
@@ -17087,13 +17047,6 @@
         "overview": "概览",
         "contents": "内容",
         "contentsCount": "内容 · {count}"
-      },
-      "overview": {
-        "createdBy": "创建者",
-        "access": "访问权限",
-        "accessValue": "{access, select, personal {仅你} private {仅所有者} shared {与用户或群组共享} other {组织库}}",
-        "tools": "集成和操作",
-        "instructionsOnly": "仅为代理添加说明"
       },
       "contents": {
         "edit": "编辑",
@@ -17132,10 +17085,6 @@
         "you": "你",
         "organization": "组织"
       },
-      "connection": "连接",
-      "access": {
-        "required": "管理员要求使用"
-      },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
         "open": "打开 {name}"
@@ -17154,23 +17103,48 @@
     },
     "search": "搜索",
     "installed": {
-      "link": "已安装（{count}）",
-      "empty": "尚未安装任何内容。",
       "title": "已安装",
-      "viewAll": "查看全部 ({count})"
+      "skillCount": "{count, plural, other {# 个技能}}"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（个人）} other {{name}}}",
       "sections": {
         "mine": "由你创建",
         "organization": "来自你的组织",
+        "plugins": "来自你的插件",
         "builtin": "来自 Onyx"
       },
-      "state": {
-        "alwaysOn": "始终开启"
+      "filters": {
+        "discover": "发现",
+        "mine": "由你创建"
       },
-      "all": "全部",
-      "install": "安装 {name}"
+      "showAll": "显示全部（{count}）",
+      "showLess": "收起",
+      "viewPlugins": "查看插件",
+      "pluginMatches": "{count, plural, other {有 # 个插件包含匹配的技能。}}",
+      "mineEmpty": "你还没有创建任何{tab, select, skills {技能} plugins {插件} other {集成}}。",
+      "state": {
+        "installLabel": "安装 {name}",
+        "required": "必需",
+        "setUp": "设置",
+        "setUpLabel": "设置 {name}",
+        "menuLabel": "{name} 的更多操作",
+        "tryInChat": "在聊天中试用",
+        "uninstall": "卸载",
+        "needsSetup": "需要设置",
+        "alwaysOn": "始终开启",
+        "signIn": "登录",
+        "signInLabel": "登录 {name}"
+      },
+      "discoverEmpty": "你的组织还没有提供任何内容。",
+      "marketplaceFrom": "市场 · {repository}",
+      "marketplaceHint": "市场"
+    },
+    "adminSource": {
+      "all": "所有来源",
+      "library": "组织库",
+      "upload": "用户上传",
+      "label": "按来源筛选"
     },
     "builtinNames": {
       "pptx": "演示文稿"

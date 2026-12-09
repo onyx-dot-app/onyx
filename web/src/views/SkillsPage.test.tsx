@@ -31,6 +31,15 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   useRouter: () => ({ replace: mockRouterReplace }),
   usePathname: () => "/admin/skills",
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => mockParams,
+}));
+
+let mockParams: { id?: string } = {};
+
+jest.mock("@/sections/customize/CustomizeSkillPage", () => ({
+  __esModule: true,
+  default: ({ skillId }: { skillId: string }) => <p>Skill page {skillId}</p>,
 }));
 
 jest.mock("@/hooks/useUserSkills", () => ({
@@ -135,7 +144,11 @@ describe("admin SkillsPage", () => {
   let skillsData: SkillsList;
   let fetchMock: jest.SpyInstance;
 
-  afterEach(() => fetchMock.mockRestore());
+  afterEach(() => {
+    fetchMock.mockRestore();
+    window.history.replaceState(null, "", "/");
+    mockParams = {};
+  });
 
   beforeEach(() => {
     fetchMock = mockFetch({ [SWR_KEYS.shareableUsers(true)]: [] });
@@ -272,47 +285,96 @@ describe("admin SkillsPage", () => {
     );
   });
 
-  it("drops the library filter when no published skill is left", async () => {
+  it("wires in the admin table's source filter", async () => {
     skillsData.customs = [
       {
-        ...customSkill("first-id", "first-skill"),
-        published_version_number: 1,
+        ...customSkill("library-id", "library-skill"),
+        marketplace: {
+          id: "library",
+          name: "Organization library",
+          kind: "organization_library",
+          repository: null,
+          personal: false,
+        },
       },
-      customSkill("second-id", "second-skill"),
+      customSkill("upload-id", "upload-skill"),
+    ];
+    render(<SkillsPage />);
+    const user = setupUser();
+
+    const source = screen.getByRole("combobox", { name: "Filter by source" });
+    expect(source).toHaveValue("All sources");
+    await user.click(source);
+    await user.click(
+      screen.getByRole("option", { name: "Organization library" })
+    );
+    // The filter keeps its name after a pick.
+    expect(
+      screen.getByRole("combobox", { name: "Filter by source" })
+    ).toHaveValue("Organization library");
+    expect(
+      screen.getByRole("row", { name: "Open library-skill" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open upload-skill" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the source and group filters after a skill's page shows", async () => {
+    const sales = {
+      group_id: 4,
+      group_name: "Sales",
+      permission: null,
+      installation_policy: "AVAILABLE" as const,
+    };
+    const library = {
+      id: "library",
+      name: "Organization library",
+      kind: "organization_library" as const,
+      repository: null,
+      personal: false,
+    };
+    skillsData.customs = [
+      {
+        ...customSkill("sales-id", "sales-skill"),
+        marketplace: library,
+        group_summaries: [sales],
+      },
+      { ...customSkill("library-id", "library-skill"), marketplace: library },
+      { ...customSkill("upload-id", "upload-skill"), group_summaries: [sales] },
     ];
     const { rerender } = render(<SkillsPage />);
-    await setupUser().click(
-      screen.getByRole("button", { name: "Organization library" })
+    const user = setupUser();
+    await user.click(
+      screen.getByRole("combobox", { name: "Filter by source" })
     );
+    await user.click(
+      screen.getByRole("option", { name: "Organization library" })
+    );
+    await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
+    await user.click(screen.getByRole("option", { name: "Sales" }));
+
+    mockParams = { id: "sales-id" };
+    rerender(<SkillsPage />);
+    expect(screen.getByText("Skill page sales-id")).toBeInTheDocument();
+    mockParams = {};
+    rerender(<SkillsPage />);
+
     expect(
-      screen.queryByRole("row", { name: "Open second-skill" })
+      screen.getByRole("combobox", { name: "Filter by source" })
+    ).toHaveValue("Organization library");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by group" })
+    ).toHaveValue("Sales");
+    expect(
+      screen.getByRole("row", { name: "Open sales-skill" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open library-skill" })
     ).not.toBeInTheDocument();
-
-    skillsData = {
-      ...skillsData,
-      customs: skillsData.customs.map((skill) => ({
-        ...skill,
-        published_version_number: null,
-      })),
-    };
-    rerender(<SkillsPage />);
-
     expect(
-      screen.getByRole("row", { name: "Open second-skill" })
-    ).toBeInTheDocument();
-
-    skillsData = {
-      ...skillsData,
-      customs: skillsData.customs.map((skill, index) => ({
-        ...skill,
-        published_version_number: index === 0 ? 2 : null,
-      })),
-    };
-    rerender(<SkillsPage />);
-
-    expect(
-      screen.getByRole("row", { name: "Open second-skill" })
-    ).toBeInTheDocument();
+      screen.queryByRole("row", { name: "Open upload-skill" })
+    ).not.toBeInTheDocument();
   });
 
   it("leaves plugins out: they have their own admin page", () => {
@@ -498,6 +560,12 @@ describe("admin SkillsPage", () => {
     await user.type(search, "design");
     expect(screen.getByText("second-skill")).toBeInTheDocument();
     expect(screen.queryByText("first-skill")).not.toBeInTheDocument();
+
+    // Each word can match a different field.
+    await user.clear(search);
+    await user.type(search, "first ana");
+    expect(screen.getByText("first-skill")).toBeInTheDocument();
+    expect(screen.queryByText("second-skill")).not.toBeInTheDocument();
   });
 
   it("filters the list by a group of the visible group summaries", async () => {
@@ -546,7 +614,7 @@ describe("admin SkillsPage", () => {
     expect(screen.getByText("No matching skills")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "No skills in this group match. Try a different group or search."
+        "No skills match these filters. Try a different filter or search."
       )
     ).toBeInTheDocument();
   });

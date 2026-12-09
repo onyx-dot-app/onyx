@@ -26,10 +26,10 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
   memberPluginEntries,
   panelShowsSkill,
-  pluginSwitch,
   type MemberPluginEntry,
 } from "@/lib/plugins/directory";
 import { usePanel } from "@/lib/customize/hooks";
+import { skillOrigin } from "@/lib/customize/sources";
 import {
   adminSkillHref,
   parsePluginPageTab,
@@ -45,17 +45,17 @@ import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   useRefreshPluginLists,
+  useSkillProblemFact,
   usePluginDelete,
   usePluginEnablement,
 } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
-import { useUser } from "@/providers/UserProvider";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
-import SkillInstallButton, {
-  useRequiredBadge,
-} from "@/sections/customize/SkillInstallButton";
+import SkillInstallButton from "@/sections/customize/SkillInstallButton";
+import { useRequiredBadge } from "@/sections/customize/CustomizeList";
+import { skillInstallState } from "@/lib/customize/skills";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
@@ -63,10 +63,7 @@ import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import { pluginUnsupported } from "@/lib/plugins/support";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
-import {
-  DetailOverview,
-  type DetailFact,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -83,24 +80,12 @@ interface OverviewTabProps extends PluginTabProps {
   plugin: PluginDetail | null;
 }
 
-/** Why the user cannot install the plugin: the first fact on the plugin's
- * page and on the pages of its skills. */
-function usePluginSwitchFact() {
-  const switchCopy = useTranslations("plugins.member.detail.switch");
-  return (entry: MemberPluginEntry): DetailFact | null => {
-    const { blocked } = pluginSwitch(entry);
-    return blocked
-      ? { label: switchCopy("title"), value: switchCopy(blocked) }
-      : null;
-  };
-}
-
-/** The description beside the plugin's facts, with why the switch is
- * disabled or the plugin is off. The tabs count the skills. */
+/** The description beside the plugin's facts, with why the user cannot
+ * use the plugin. The tabs count the skills. */
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const customizeCopy = useTranslations("customize");
-  const switchFact = usePluginSwitchFact();
+  const problemFact = useSkillProblemFact();
   const audience = useSkillAudience();
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -120,10 +105,13 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
     : [];
   return (
     <DetailOverview
-      description={{ text: entry.description }}
+      description={{ text: entry.skill.description || null }}
       facts={[
-        switchFact(entry),
-        !!entry.ownerEmail && { label: t("owner"), value: entry.ownerEmail },
+        problemFact(entry.skill, entry.state),
+        !!entry.skill.owner && {
+          label: t("owner"),
+          value: entry.skill.owner.email,
+        },
         ...audience.facts(entry.skill),
         entry.skill.needed_count > 0 && {
           label: customizeCopy("tabs.integrations"),
@@ -259,7 +247,7 @@ export default function MemberPluginDetailPage({
   const skillCopy = useTranslations("plugins.member.detail.skills");
   const skillPageCopy = useTranslations("customize.skillPage");
   const audience = useSkillAudience();
-  const switchFact = usePluginSwitchFact();
+  const problemFact = useSkillProblemFact();
   const locale = useLocale();
   const detailCopy = useTranslations("customize.detail");
   const navigation = useNavigation();
@@ -267,18 +255,13 @@ export default function MemberPluginDetailPage({
   const searchParams = useSearchParams();
   const base = pluginHref(pluginId, undefined, panel);
   const listCrumb = useListCrumb("plugins");
-  const { user } = useUser();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const skills = useUserSkills();
-  const entry = memberPluginEntries(
-    (skills.data?.customs ?? []).filter((skill) =>
-      panelShowsSkill(skill, panel)
-    ),
-    user?.email ?? null,
-    locale
-  ).find((candidate) => candidate.id === pluginId);
+  const listed = skills.data?.customs.find(
+    (skill) => skill.id === pluginId && panelShowsSkill(skill, panel)
+  );
+  const [entry] = listed ? memberPluginEntries([listed], locale) : [];
   const isPlugin = entry?.skill.kind === "plugin";
-  const requiredBadge = useRequiredBadge(entry?.skill);
   const detail = usePluginDetail(isPlugin ? pluginId : null);
   // The list holds the plugin's skills and needs, so the tabs and a skill's
   // page show at once; the detail refreshes them.
@@ -299,6 +282,14 @@ export default function MemberPluginDetailPage({
     }
     if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
   });
+  // An in-flight install or uninstall shows at once.
+  const state =
+    entry &&
+    skillInstallState({
+      ...entry.skill,
+      enabled: enablement.enabledOf(entry.skill),
+    });
+  const requiredBadge = useRequiredBadge(state);
   const loading = !entry && (skills.isLoading || skills.isValidating);
   const skillOnlyId =
     skills.data && entry !== undefined && !isPlugin
@@ -315,6 +306,10 @@ export default function MemberPluginDetailPage({
       );
   }, [panel, navigation, skillOnlyId]);
   const skill = entry?.skill;
+  const origin = skill && skillOrigin(skill);
+  // The GitHub marketplace that syncs the plugin.
+  const marketplace =
+    origin?.kind === "marketplace" ? origin.marketplace : null;
   const canEdit = skill !== undefined && canManageSkill(skill);
   const skillCount = plugin?.skills.length ?? 0;
   const needCount = plugin?.needs.length ?? 0;
@@ -441,7 +436,7 @@ export default function MemberPluginDetailPage({
   // fact on the Overview.
   const pluginTrail: SettingsTrailItem[] = [listCrumb];
   const pluginCrumb = (target: string): SettingsTrailItem => ({
-    label: entry?.name ?? "",
+    label: skill?.name ?? "",
     href: target,
   });
 
@@ -470,23 +465,26 @@ export default function MemberPluginDetailPage({
         status={
           <>
             <Text as="p" font="secondary-body" color="text-03">
-              {entry.marketplace
-                ? skillCopy("sourceSynced", { plugin: entry.name })
-                : skillCopy("sourceUploaded", { plugin: entry.name })}
+              {marketplace
+                ? skillCopy("sourceSynced", { plugin: entry.skill.name })
+                : skillCopy("sourceUploaded", { plugin: entry.skill.name })}
             </Text>
             {entry.skill.can_toggle && (
               <Text as="p" font="secondary-body" color="text-03">
-                {skillCopy("installNotice", { plugin: entry.name })}
+                {skillCopy("installNotice", { plugin: entry.skill.name })}
               </Text>
             )}
           </>
         }
         actions={
-          <SkillInstallButton
-            skill={entry.skill}
-            enablement={enablement}
-            plugin
-          />
+          state && (
+            <SkillInstallButton
+              skill={entry.skill}
+              state={state}
+              enablement={enablement}
+              plugin
+            />
+          )
         }
         loading={false}
         error={false}
@@ -497,7 +495,10 @@ export default function MemberPluginDetailPage({
             content: (
               <DetailOverview
                 description={{ text: openSkill.description }}
-                facts={[switchFact(entry), ...audience.facts(entry.skill)]}
+                facts={[
+                  problemFact(entry.skill, entry.state),
+                  ...audience.facts(entry.skill),
+                ]}
               />
             ),
           },
@@ -509,13 +510,11 @@ export default function MemberPluginDetailPage({
                 pluginId={pluginId}
                 skill={openSkill}
                 changeNote={
-                  entry.marketplace
+                  marketplace
                     ? skillCopy("editSynced", {
-                        repository:
-                          entry.marketplace.repository ??
-                          entry.marketplace.name,
+                        repository: marketplace.repository ?? marketplace.name,
                       })
-                    : skillCopy("editUploaded", { plugin: entry.name })
+                    : skillCopy("editUploaded", { plugin: entry.skill.name })
                 }
               />
             ),
@@ -536,7 +535,7 @@ export default function MemberPluginDetailPage({
   return (
     <CustomizePanel
       trail={pluginTrail}
-      title={entry?.name ?? ""}
+      title={skill?.name ?? ""}
       badge={requiredBadge}
       loading={loading || skillOnlyId !== undefined}
       error={skills.error && !skills.data ? t("loadFailed") : false}
@@ -557,9 +556,14 @@ export default function MemberPluginDetailPage({
         })
       }
       actions={
-        entry && (
+        entry &&
+        state && (
           <>
-            <SkillInstallButton skill={entry.skill} enablement={enablement} />
+            <SkillInstallButton
+              skill={entry.skill}
+              state={state}
+              enablement={enablement}
+            />
             {skill && canShareSkill(skill) && (
               <Button
                 prominence="secondary"

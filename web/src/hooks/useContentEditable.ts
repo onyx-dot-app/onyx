@@ -143,14 +143,6 @@ export function useContentEditable({
   }, []);
 
   useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     if (!pasteTilesEnabled) return;
 
     function handleSelectionChange() {
@@ -214,15 +206,18 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      const text = `${MENTION_TRIGGER}${mention.name}`;
+      // The message keeps the `@`; the tile shows the bare name, as its icon
+      // already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
-        text,
-        preview: text,
+        text: `${MENTION_TRIGGER}${mention.name}`,
+        preview: mention.name,
         meta: "",
         mention,
-        label: text,
-        removeLabel: t("mentionTile.removeButton.ariaLabel", { name: text }),
+        label: mention.name,
+        removeLabel: t("mentionTile.removeButton.ariaLabel", {
+          name: mention.name,
+        }),
       });
     },
     [t]
@@ -500,6 +495,7 @@ export function useContentEditable({
         return;
       }
 
+      // No cancel on unmount: a dev double mount would drop the caret move.
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = null;
         if (ref.current) {

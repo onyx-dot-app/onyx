@@ -10110,7 +10110,9 @@
       },
       "filters": {
         "mcp": "خوادم MCP",
-        "api": "التطبيقات"
+        "api": "التطبيقات",
+        "label": "التصفية حسب النوع",
+        "all": "كل الأنواع"
       },
       "columns": {
         "name": "الاسم",
@@ -16154,7 +16156,7 @@
         "noMatches": {
           "description": "جرّب بحثًا مختلفًا.",
           "title": "لا توجد مهارات مطابقة",
-          "groupDescription": "لا توجد مهارات مطابقة في هذه المجموعة. جرّب مجموعة أو بحثًا مختلفًا."
+          "filterDescription": "لا توجد مهارات تطابق عوامل التصفية هذه. جرّب عامل تصفية أو بحثًا مختلفًا."
         },
         "noSkills": {
           "title": "لا توجد مهارات مخصصة بعد",
@@ -16374,16 +16376,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "مكتبة المؤسسة",
-        "mine": "ملفاتي المرفوعة",
-        "shared": "تمت مشاركتها معك",
-        "marketplace": "من سوق",
-        "private": "خاص بمستخدم آخر"
-      },
       "detail": {
         "title": "إضافة",
-        "notFound": "هذه الإضافة غير متاحة لك.",
         "loadFailed": "تعذر تحميل الإضافة.",
         "tabs": {
           "overview": "نظرة عامة",
@@ -16391,7 +16385,6 @@
           "versions": "الإصدارات"
         },
         "overview": {
-          "location": "الموقع",
           "owner": "المالك",
           "version": "الإصدار في plugin.json",
           "author": "المؤلف",
@@ -16409,11 +16402,6 @@
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
           "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
           "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل."
-        },
-        "switch": {
-          "title": "استخدام هذا المكوّن الإضافي",
-          "required": "جعل المسؤول هذا المكوّن الإضافي مطلوبًا. لا يمكنك إيقافه.",
-          "unavailable": "لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه."
         },
         "actions": {
           "share": "مشاركة",
@@ -16728,7 +16716,7 @@
       "loadFailed": "تعذر تحميل الأسواق.",
       "page": {
         "title": "الأسواق",
-        "description": "مستودعات GitHub التي تحصل منها على الإضافات، مع مصدرها. زامن سوقًا للحصول على التغييرات من GitHub."
+        "description": "مستودعات GitHub التي تنشر الإضافات. زامن أحدها للحصول على أحدث إضافاته."
       },
       "attention": {
         "failedTitle": "فشلت آخر مزامنة لـ {name}"
@@ -16888,7 +16876,6 @@
         "failed": "تعذر نشر التكامل."
       },
       "toggle": {
-        "on": "تثبيت",
         "off": "إلغاء التثبيت",
         "failed": "تعذّر تغيير التكامل.",
         "onLabel": "تثبيت {name}",
@@ -16929,12 +16916,6 @@
     },
     "skills": {
       "loadFailed": "تعذر تحميل مهاراتك.",
-      "filter": {
-        "label": "تصفية",
-        "all": "كل المهارات",
-        "on": "مثبّتة",
-        "off": "غير مثبّتة"
-      },
       "add": {
         "label": "إضافة",
         "upload": "رفع مهارة",
@@ -16942,30 +16923,14 @@
         "uploadPlugin": "رفع إضافة",
         "marketplace": "إضافة سوق"
       },
-      "groups": {
-        "mine": "أنشأتها أنت",
-        "organization": "من مؤسستك",
-        "shared": "تمت مشاركتها معك",
-        "builtin": "مدمجة",
-        "marketplace": "من الأسواق",
-        "private": "خاصة بمستخدمين آخرين",
-        "plugins": "من المكونات الإضافية"
-      },
       "source": {
-        "mine": "بواسطتك",
-        "organization": "من مؤسستك",
-        "shared": "تمت مشاركتها معك",
-        "builtin": "مدمجة",
-        "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})",
-        "plugin": "من {name}"
+        "from": "من {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "مطلوبة",
         "pending": "بانتظار المراجعة",
         "invalid": "غير صالحة"
       },
-      "open": "فتح {name}",
       "menu": {
         "label": "المزيد لـ {name}",
         "install": "تثبيت",
@@ -16981,18 +16946,16 @@
       "noMatches": {
         "title": "لا توجد مهارات مطابقة",
         "description": "جرّب بحثًا أو عامل تصفية آخر.",
-        "clear": "عرض كل المهارات"
-      },
-      "available": {
-        "none": "لقد ثبّت كل المهارات التي يمكنك استخدامها."
+        "clear": "مسح البحث"
       },
       "adminSettings": "إدارة المهارات لمؤسستك",
+      "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
+      "search": "البحث في المهارات",
       "partlySupported": "مدعوم جزئيًا"
     },
     "integrations": {
       "title": "عمليات التكامل",
       "loadFailed": "تعذر تحميل عمليات التكامل.",
-      "open": "فتح {name}",
       "empty": {
         "title": "لا توجد عمليات تكامل بعد",
         "description": "اطلب من المسؤول إضافة تكامل.",
@@ -17001,34 +16964,16 @@
       "noMatches": {
         "title": "لا توجد تكاملات مطابقة",
         "description": "جرّب بحثًا آخر.",
-        "clear": "عرض كل التكاملات"
+        "clear": "مسح البحث"
       },
       "row": {
-        "required": "مطلوب",
         "status": {
           "notSetUp": "في انتظار المسؤول",
           "off": "غير مثبّت",
           "forYou": "مثبّت لك",
-          "forOrganization": "مثبّت لمؤسستك"
-        },
-        "using": {
-          "shared": {
-            "label": " · باستخدام <access>وصول مشترك</access>",
-            "tooltip": "يتشارك جميع الأعضاء اتصالًا واحدًا"
-          },
-          "individual": {
-            "label": " · باستخدام <access>وصول شخصي</access>",
-            "tooltip": "يربط كل عضو حسابه الخاص"
-          }
-        }
-      },
-      "catalog": {
-        "add": "إضافة {name}",
-        "source": {
-          "shared": "شاركه {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "مثبّت لمؤسستك",
+          "signIn": "<warning>{problem, select, expired {انتهت صلاحية تسجيل الدخول} other {لم يتم تسجيل الدخول}}</warning> · {fix, select, install {ثبّت لتسجيل الدخول} signIn {سجّل الدخول لاستخدامه} onyxAgain {سجّل الدخول إلى Onyx مجددًا} onyxSso {سجّل الدخول إلى Onyx باستخدام الدخول الموحّد} other {في انتظار المسؤول}}",
+          "why": "{problem, select, expired {سبب انتهاء صلاحية تسجيل الدخول} other {سبب عدم تسجيل الدخول}}"
         }
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
@@ -17040,13 +16985,24 @@
         "graphql": "GraphQL",
         "preset": "تطبيق",
         "custom": "تطبيق"
+      },
+      "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
+      "search": "البحث في التكاملات",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "ابحث في رسائل Slack وانشر في القنوات.",
+        "GOOGLE_CALENDAR": "ابحث عن الأحداث وأنشئها وحدّثها في تقويم Google.",
+        "GOOGLE_DRIVE": "ابحث في ملفات Google Drive واقرأها.",
+        "GMAIL": "ابحث في رسائل Gmail واقرأها واكتب مسوداتها.",
+        "LINEAR": "ابحث عن مشكلات Linear ومشاريعها وأنشئها وحدّثها.",
+        "GITHUB": "اعمل مع مستودعات GitHub ومشكلاتها وطلبات السحب.",
+        "HUBSPOT": "اعرض جهات اتصال HubSpot وشركاتها وصفقاتها وحدّثها.",
+        "NOTION": "ابحث في صفحات Notion وقواعد بياناتها واقرأها وعدّلها.",
+        "ZENDESK": "ابحث في تذاكر Zendesk وحدّثها."
       }
     },
     "plugins": {
       "loadFailed": "تعذر تحميل الإضافات.",
-      "filter": {
-        "all": "كل الإضافات"
-      },
       "empty": {
         "title": "لا توجد إضافات بعد",
         "description": "ارفع إضافة أو أضف سوقًا من GitHub.",
@@ -17054,14 +17010,14 @@
       },
       "noMatches": {
         "title": "لا توجد إضافات مطابقة",
-        "clear": "عرض كل الإضافات"
+        "description": "جرّب بحثًا آخر.",
+        "clear": "مسح البحث"
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
-      "available": {
-        "none": "لقد ثبّت كل المكونات الإضافية التي يمكنك استخدامها."
-      },
       "manageMarketplaces": "إدارة الأسواق",
-      "adminSettings": "إدارة المكونات الإضافية لمؤسستك"
+      "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
+      "description": "حزم من المهارات والتكاملات تُثبَّت معًا.",
+      "search": "البحث في الإضافات"
     },
     "detail": {
       "description": "الوصف",
@@ -17071,6 +17027,11 @@
       "source": {
         "label": "المصدر",
         "status": "الحالة"
+      },
+      "problem": {
+        "title": "مشكلة",
+        "unavailable": "{kind, select, plugin {لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه.} other {لا يمكنك تشغيل هذه المهارة أو إيقافها.}}",
+        "invalid": "{kind, select, plugin {في الإصدار الحالي من هذا المكوّن الإضافي أخطاء. لا يعمل، ولا يمكنك تشغيله أو إيقافه حتى يصلحه مالكه.} other {في الإصدار الحالي من هذه المهارة أخطاء. لا تعمل، ولا يمكنك تشغيلها أو إيقافها حتى يصلحها مالكها.}}"
       }
     },
     "skillPage": {
@@ -17078,7 +17039,6 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · الإصدار v{published} متاح لمؤسستك}} · حُدّثت {updated}",
       "ownerYou": "بواسطتك",
       "ownerEmail": "بواسطة {email}",
-      "ownerYouTitle": "أنت",
       "share": "مشاركة",
       "menu": "المزيد",
       "edit": "تعديل",
@@ -17087,13 +17047,6 @@
         "overview": "نظرة عامة",
         "contents": "المحتويات",
         "contentsCount": "المحتويات · {count}"
-      },
-      "overview": {
-        "createdBy": "أنشأها",
-        "access": "الوصول",
-        "accessValue": "{access, select, personal {أنت فقط} private {المالك فقط} shared {مشاركة مع أشخاص أو مجموعات} other {مكتبة المؤسسة}}",
-        "tools": "عمليات التكامل والإجراءات",
-        "instructionsOnly": "تضيف تعليمات للوكيل فقط"
       },
       "contents": {
         "edit": "تعديل",
@@ -17132,10 +17085,6 @@
         "you": "أنت",
         "organization": "المؤسسة"
       },
-      "connection": "الاتصال",
-      "access": {
-        "required": "مطلوب من المسؤول"
-      },
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
         "open": "فتح {name}"
@@ -17154,23 +17103,48 @@
     },
     "search": "بحث",
     "installed": {
-      "link": "المثبتة ({count})",
-      "empty": "لم يتم تثبيت أي شيء بعد.",
       "title": "المثبتة",
-      "viewAll": "عرض الكل ({count})"
+      "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (شخصي)} other {{name}}}",
       "sections": {
         "mine": "أنشأتها أنت",
         "organization": "من مؤسستك",
+        "plugins": "من إضافاتك",
         "builtin": "من Onyx"
       },
-      "state": {
-        "alwaysOn": "مفعّل دائمًا"
+      "filters": {
+        "discover": "استكشف",
+        "mine": "أنشأتها أنت"
       },
-      "all": "الكل",
-      "install": "تثبيت {name}"
+      "showAll": "عرض الكل ({count})",
+      "showLess": "عرض أقل",
+      "viewPlugins": "عرض الإضافات",
+      "pluginMatches": "{count, plural, zero {لا توجد إضافات بها} one {إضافة واحدة بها} two {إضافتان بهما} few {# إضافات بها} many {# إضافة بها} other {# إضافة بها}} مهارات مطابقة.",
+      "mineEmpty": "لم تنشئ أي {tab, select, skills {مهارات} plugins {إضافات} other {تكاملات}} بعد.",
+      "state": {
+        "installLabel": "تثبيت {name}",
+        "required": "مطلوب",
+        "setUp": "إعداد",
+        "setUpLabel": "إعداد {name}",
+        "menuLabel": "المزيد لـ {name}",
+        "tryInChat": "جرّبه في المحادثة",
+        "uninstall": "إلغاء التثبيت",
+        "needsSetup": "يحتاج إلى إعداد",
+        "alwaysOn": "مفعّل دائمًا",
+        "signIn": "تسجيل الدخول",
+        "signInLabel": "تسجيل الدخول إلى {name}"
+      },
+      "discoverEmpty": "لا يوجد شيء من مؤسستك بعد.",
+      "marketplaceFrom": "سوق · {repository}",
+      "marketplaceHint": "سوق"
+    },
+    "adminSource": {
+      "all": "كل المصادر",
+      "library": "مكتبة المؤسسة",
+      "upload": "ما رفعه المستخدمون",
+      "label": "التصفية حسب المصدر"
     },
     "builtinNames": {
       "pptx": "العروض التقديمية"

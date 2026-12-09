@@ -9,14 +9,15 @@ import { Button, MessageCard, Dropdown } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
-import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useOnMount from "@/hooks/useOnMount";
 import useUserSkills from "@/hooks/useUserSkills";
-import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
-import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
-import { AdminListLayout } from "@/sections/customize/CustomizeList";
+import AdminSkillsTable, {
+  NO_ADMIN_SKILLS_FILTERS,
+  type AdminSkillsFilters,
+} from "@/sections/skills/AdminSkillsTable";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
@@ -47,7 +48,9 @@ export default function AdminSkillsPage() {
   const { data, error, isLoading, refresh } = useUserSkills();
   const revalidateSkills = useRefreshPluginLists();
   const [searchQuery, setSearchQuery] = useState("");
-  const [libraryOnly, setLibraryOnly] = useState(false);
+  const [filters, setFilters] = useState<AdminSkillsFilters>(
+    NO_ADMIN_SKILLS_FILTERS
+  );
   const [shareTarget, setShareTarget] = useState<CustomSkill | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,66 +88,16 @@ export default function AdminSkillsPage() {
   const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 
-  const groupFilter = useGroupFilter(items);
-
-  // The Organization library is the published skills; All adds the
-  // private ones.
-  const organizationLibrary = t("adminTable.organizationLibrary");
-  const hasLibrary = items.some(
-    (item) => item.published_version_number !== null
-  );
-  // With no published skill the pill is gone, so the filter resets to All.
-  if (libraryOnly && !hasLibrary) setLibraryOnly(false);
-  const visibleItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return items.filter(
-      (item) =>
-        (!libraryOnly || item.published_version_number !== null) &&
-        groupFilter.matches(item) &&
-        (!q ||
-          [
-            item.name,
-            item.description,
-            item.owner?.email ?? "",
-            item.published_version_number !== null ? organizationLibrary : "",
-            ...item.group_summaries.map((summary) => summary.group_name),
-            pluginRows.get(item.id)?.plugin.name ?? "",
-          ].some((field) => field.toLowerCase().includes(q)))
-    );
-  }, [
-    groupFilter.matches,
-    libraryOnly,
-    items,
-    pluginRows,
-    searchQuery,
-    organizationLibrary,
-  ]);
-
-  const bulk = usePluginBulkActions({
-    items: visibleItems.filter((item) => !pluginRows.has(item.id)),
-    enablement,
-    noun: "skill",
-  });
-
   if (creating) return <SkillCreatePages onImported={revalidateSkills} />;
   if (openId)
     return <CustomizeSkillPage key={openId} skillId={openId} from="admin" />;
 
   return (
-    <AdminListLayout
+    <CustomizeLayout
       icon={ADMIN_ROUTES.SKILLS.icon}
       tab="skills"
       testId="SkillsPage/container"
       description={bulkCopy("adminDescription")}
-      sources={
-        hasLibrary ? [{ value: "library", title: organizationLibrary }] : []
-      }
-      source={libraryOnly ? "library" : null}
-      onSource={(next) => {
-        if (bulk.busy) return;
-        setLibraryOnly(next !== null);
-        bulk.reset();
-      }}
       controls={[
         <Dropdown key="primary">
           <Dropdown.Trigger asChild>
@@ -180,8 +133,6 @@ export default function AdminSkillsPage() {
       {canManageOrgSkills && (
         <SkillReviewRequests onReviewed={revalidateSkills} />
       )}
-      {bulk.failures}
-
       {isLoading && <IconLoader />}
 
       {error && !isLoading && (
@@ -195,8 +146,29 @@ export default function AdminSkillsPage() {
       {!isLoading && !error && (
         <Section height="auto" alignItems="stretch">
           <AdminSkillsTable
-            skills={visibleItems}
-            bulk={bulk}
+            skills={items}
+            searchText={(item) =>
+              [
+                item.name,
+                item.description,
+                item.owner?.email ?? "",
+                item.published_version_number !== null
+                  ? t("adminTable.organizationLibrary")
+                  : "",
+                ...item.group_summaries.map((summary) => summary.group_name),
+                pluginRows.get(item.id)?.plugin.name ?? "",
+              ].join("\n")
+            }
+            search={{
+              value: searchQuery,
+              onChange: setSearchQuery,
+              placeholder: t("page.search.placeholder"),
+              ref: searchInputRef,
+            }}
+            filters={filters}
+            onFiltersChange={setFilters}
+            enablement={enablement}
+            noun="skill"
             onOpen={(skill) => {
               const row = pluginRows.get(skill.id);
               navigation.go(
@@ -210,28 +182,7 @@ export default function AdminSkillsPage() {
             }}
             pluginOf={(skill) => pluginRows.get(skill.id)?.plugin.name ?? null}
             onShare={setShareTarget}
-            onDelete={(skill) => bulk.confirmDelete([skill])}
-            search={{
-              value: searchQuery,
-              onChange: (next) => {
-                setSearchQuery(next);
-                bulk.reset();
-              },
-              placeholder: t("page.search.placeholder"),
-              ref: searchInputRef,
-              readOnly: bulk.busy,
-            }}
-            filters={
-              groupFilter.groups.length > 0 && (
-                <GroupFilter
-                  filter={groupFilter}
-                  disabled={bulk.busy}
-                  onChange={bulk.reset}
-                />
-              )
-            }
-            actions={bulk.toolbarActions}
-            emptyState={
+            emptyState={(filtered) => (
               <IllustrationContent
                 illustration={SvgNoResult}
                 title={
@@ -242,18 +193,16 @@ export default function AdminSkillsPage() {
                 description={
                   !hasAny
                     ? t("page.empty.noSkills.description")
-                    : groupFilter.active !== null
-                      ? t("page.empty.noMatches.groupDescription")
+                    : filtered
+                      ? t("page.empty.noMatches.filterDescription")
                       : t("page.empty.noMatches.description")
                 }
               />
-            }
+            )}
           />
         </Section>
       )}
       {canManageOrgSkills && <SkillPublishingCard />}
-
-      {bulk.modals}
 
       {shareTarget && (
         <ShareSkillModal
@@ -265,6 +214,6 @@ export default function AdminSkillsPage() {
           onSaved={revalidateSkills}
         />
       )}
-    </AdminListLayout>
+    </CustomizeLayout>
   );
 }

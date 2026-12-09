@@ -17,6 +17,7 @@ import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 
 const copy = messages.admin.integrations;
 const kindCopy = messages.customize.integrations.kind;
+const policyCopy = messages.skills.installationPolicy;
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
@@ -196,7 +197,7 @@ test("shows each integration with its type, sign-in, install setting and status"
     reportsRow.getByRole("button", {
       name: "Install setting of Reports API",
     })
-  ).toHaveTextContent(messages.skills.installationPolicy.NOT_AVAILABLE.label);
+  ).toHaveTextContent(policyCopy.NOT_AVAILABLE.label);
   expect(reportsRow.getByText(copy.status.needsSetup)).toBeInTheDocument();
 });
 
@@ -209,6 +210,18 @@ test("shows the owner when the integration has no description", async () => {
   expect(
     await screen.findByText("Owned by owner@example.com")
   ).toBeInTheDocument();
+});
+
+test("a cut description shows in full in a tooltip", async () => {
+  jest.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100);
+  const description = "A long reason that does not fit on one line";
+  mockFetch({
+    "/api/admin/integrations": [{ ...reports, description }],
+  });
+  render(<IntegrationsPage />);
+
+  await setupUser().hover(await screen.findByText(description));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(description);
 });
 
 test("on a phone the list shows only the name", async () => {
@@ -226,7 +239,7 @@ test("on a phone the list shows only the name", async () => {
     );
     expect(within(table).getByText(copy.columns.name)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: copy.filters.api })
+      screen.getByRole("combobox", { name: copy.filters.label })
     ).toBeInTheDocument();
   } finally {
     window.innerWidth = width;
@@ -288,15 +301,25 @@ test("filters by kind and by search", async () => {
   render(<IntegrationsPage />);
   await screen.findByText("Linear");
 
-  await user.click(screen.getByRole("button", { name: copy.filters.api }));
+  // The type filter keeps its name after a pick, and its "all" option names
+  // types, not sources.
+  const filter = screen.getByRole("combobox", { name: copy.filters.label });
+  expect(filter).toHaveValue(copy.filters.all);
+  await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.api }));
+  expect(
+    screen.getByRole("combobox", { name: copy.filters.label })
+  ).toHaveValue(copy.filters.api);
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   expect(screen.getByText("Reports API")).toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: copy.filters.mcp }));
+  await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.mcp }));
   expect(screen.getByText("Linear")).toBeInTheDocument();
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: "All" }));
+  await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
   expect(screen.getByText("Reports API")).toBeInTheDocument();
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
@@ -358,11 +381,13 @@ test("lists the servers that organization plugins need", async () => {
   render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
-  await user.click(
-    await screen.findByRole("button", {
-      name: `${copy.requested.title} (1)`,
-    })
-  );
+  // The Requested servers replace the table, with the same search bar.
+  const requested = await screen.findByRole("button", {
+    name: `${copy.requested.title} (1)`,
+  });
+  expect(requested).toHaveAttribute("aria-pressed", "false");
+  await user.click(requested);
+  expect(requested).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: copy.search })).toBeVisible();
   // The row opens the add form; its menu offers the same.
@@ -501,7 +526,7 @@ test("a server that an uninstalled integration served goes back to Requested", a
   ).toBeVisible();
 });
 
-test("a search with no requested match keeps the Requested pill", async () => {
+test("a search with no requested match keeps the Requested button", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList({
     "/api/admin/integrations/requested": [AIRTABLE],
@@ -526,7 +551,7 @@ test("a failed list of requested servers says so", async () => {
   });
   render(<IntegrationsPage />);
 
-  // The pill stays, so the failure is not mistaken for no requests.
+  // The button stays, so the failure is not mistaken for no requests.
   await user.click(
     await screen.findByRole("button", { name: copy.requested.title })
   );

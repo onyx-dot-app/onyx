@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleSelect } from "@opal/components";
 import { SvgUsers } from "@opal/icons";
@@ -11,9 +11,12 @@ interface GroupedItem {
 }
 
 /** A filter on the groups that the admin tables' skills and plugins show.
- * `active` is the selected group, or null for all groups. */
-export function useGroupFilter(items: readonly GroupedItem[]) {
-  const [selected, setSelected] = useState<number | null>(null);
+ * `active` is `selected` while some item is in that group, else null for all
+ * groups. */
+export function useGroupFilter(
+  items: readonly GroupedItem[],
+  selected: number | null
+) {
   const groups = useMemo(() => {
     const names = new Map<number, string>();
     for (const item of items)
@@ -23,25 +26,23 @@ export function useGroupFilter(items: readonly GroupedItem[]) {
       a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
     );
   }, [items]);
-  // A group that left every item after a refresh clears the filter, so it
-  // does not come back on when the group returns.
   const active = groups.some((group) => group.id === selected)
     ? selected
     : null;
-  if (selected !== null && active === null) setSelected(null);
   const matches = useCallback(
     (item: GroupedItem) =>
       active === null ||
       item.group_summaries.some((summary) => summary.group_id === active),
     [active]
   );
-  return { groups, active, select: setSelected, matches };
+  return { groups, active, matches };
 }
 
 interface GroupFilterProps {
   filter: ReturnType<typeof useGroupFilter>;
   disabled?: boolean;
-  onChange?: () => void;
+  /** The chosen group, or null for all groups. */
+  onChange: (group: number | null) => void;
 }
 
 /** The group select of an admin table. */
@@ -66,10 +67,9 @@ export default function GroupFilter({
           icon: SvgUsers,
         })),
       ]}
-      onValueChange={(value) => {
-        filter.select(value === "all" ? null : Number(value));
-        onChange?.();
-      }}
+      onValueChange={(value) =>
+        onChange(value === "all" ? null : Number(value))
+      }
     />
   );
 }

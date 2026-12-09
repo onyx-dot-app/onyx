@@ -8,10 +8,10 @@ Skills package reusable instructions and supporting files that teach an agent ho
 Open **Admin Panel → Skills** to manage custom Skills across your organization.
 The table shows each custom Skill with its **Audience** (the install setting or who has access), ten Skills to a page.
 To see the **Version** column (the newest version and the version that the organization uses),
-turn it on with the column button. Select a row to open the Skill page, with **Overview** and **Contents**.
+turn it on with the column button. Click a row to open the Skill page, with **Overview** and **Contents**.
 The **Contents** tab also has the Skill's versions. The row menu has **Share** and **Uninstall**.
 Uninstall deletes the Skill. The table also lists each skill of a plugin, marked with its plugin,
-for example **from agent-teams**. It has the plugin's audience. Select it to read the skill on the plugin's page.
+for example **from agent-teams**. It has the plugin's audience. Click it to read the skill on the plugin's page.
 Plugins themselves are on **Admin Panel → Plugins**, where you share and uninstall them.
 See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
 
@@ -141,10 +141,10 @@ which is reserved for the built-in Skills.
 Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with **Add → Upload plugin**.
 Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **Add → Upload plugin**.
 That page lists uploaded and synced plugins, including private uploads from other members, ten to a page,
-with **Share** and **Uninstall** in the row menu, and a status filter.
-The pills under the title show the plugins of one source, such as one marketplace.
+with **Share** and **Uninstall** in the row menu. The source filter in the table bar (**All sources**)
+shows the plugins of one source: **Organization library**, **Users' uploads**, or one marketplace.
 Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu.
-Select a plugin to open its page. For an uploaded plugin,
+Click a plugin to open its page. For an uploaded plugin,
 the **...** menu shows **Upload New Version** if you can edit it and **Delete Plugin** if you can delete it.
 To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
@@ -160,7 +160,7 @@ A plugin with no Skill, command, hook that Onyx runs or MCP server is refused, w
 
 A plugin keeps the name in its `plugin.json`.
 When a user uploads a plugin with the name of a plugin that they own or can edit, the upload becomes its next version.
-The user can select **Save as a New Plugin** to keep the old plugin and get a new one. If the name is already in use,
+The user can click **Save as a New Plugin** to keep the old plugin and get a new one. If the name is already in use,
 Onyx asks the user for a different name. You publish,
 share and set the installation policy of an uploaded plugin as of any other Skill.
 
@@ -179,10 +179,9 @@ See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
 
 A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin.
 Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**.
-**Manage marketplaces** opens the **Marketplaces** page.
-In **Customize → Plugins** it is **Marketplaces** at the right end of the source pills.
-In **Admin Panel → Plugins** it is **Marketplaces** next to **Add**. Click a marketplace to see its source,
-its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list.
+**Marketplaces**, next to **Add** in **Customize → Plugins** and in **Admin Panel → Plugins**,
+opens the **Marketplaces** page. Click a marketplace to see its source, its sync and its entries on its own page.
+Click **Marketplaces** in the path at the top to go back to the list.
 The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
 **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 
@@ -251,7 +250,7 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
 
 <Steps>
   <Step title="Create the personal Skill">
-    Open **Customize → Skills** and select **Add**. Choose **Create a skill** to write the Skill in Onyx,
+    Open **Customize → Skills** and click **Add**. Choose **Create a skill** to write the Skill in Onyx,
     or **Upload skill** to import `SKILL.md`, a ZIP, or a Skill folder. You can set sharing in the same editor.
   </Step>
 
@@ -260,7 +259,7 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
   </Step>
 
   <Step title="Choose who can use it">
-    Select **Edit sharing**. Add specific users or groups with **Can use** in the field at the top,
+    Click **Edit sharing**. Add specific users or groups with **Can use** in the field at the top,
     or publish to the organization under **General access**. Before you publish,
     the dialog tells you that you cannot undo it. Grant **Can edit** only to people who maintain the Skill.
     Under **Installation**, choose how the Skill is installed for everyone with access.
@@ -349,17 +348,17 @@ and make sure that no group setting of that group gives a more open level.
 Under **Requires review**, a publish from an author makes a request, and the version shows **Pending review**.
 To review requests, open **Admin Panel → Skills**. When requests are waiting,
 a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many.
-Select **Review** in the banner to open **Publish Requests**, which lists each request with the Skill name, the version,
+Click **Review** in the banner to open **Publish Requests**, which lists each request with the Skill name, the version,
 the author, and when the version was saved.
 Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills**
 tab of **Customize**.
 
-Select **Review** on a request to see that version. The files of the version show beside the selected file,
+Click **Review** on a request to see that version. The files of the version show beside the selected file,
 and `SKILL.md` opens first, frontmatter included. For an update, each file that the update adds, removes,
 or modifies shows its change, and a modified file shows the lines that it adds or removes. A file that is not text,
-or that is larger than 1 MB, does not show. To get all the files, select **Download ZIP**.
+or that is larger than 1 MB, does not show. To get all the files, click **Download ZIP**.
 
-Then select **Approve** to publish it, or **Deny** to remove the request. If another published Skill has the same name,
+Then click **Approve** to publish it, or **Deny** to remove the request. If another published Skill has the same name,
 Onyx refuses the approval and shows why. After a deny, the author can publish again later.
 
 A Skill has at most one pending request. A newer request replaces the older one.
@@ -396,7 +395,7 @@ It gives the moved Skill the next free plugin name.
 
 ## Choose an installation policy
 
-Admins set how a shared Skill is installed for everyone with access. Open the Skill, select the **Sharing** tab,
+Admins set how a shared Skill is installed for everyone with access. Open the Skill, click the **Sharing** tab,
 and choose a value under **Installation**:
 
 | Policy | Effect |
@@ -419,15 +418,19 @@ A member in several groups gets the most open policy, in this order: **Required*
 **Not available**. Groups give access. They are not a security boundary:
 a person with a direct share still sees the Skill.
 
-To set a group policy, open the Skill and select **Share**. Under **People with access**, each group row has two menus:
+To set a group policy, open the Skill and click **Share**. Under **People with access**, each group row has two menus:
 its policy, then its access (**Can use** or **Can edit**). Add a group in the field at the top.
 Choose **Same as everyone** to remove the group policy.
 Choose **Not available** to remove the group's share and keep only the policy.
 
 To see the groups of a Skill or a plugin, open it. **Overview** shows its **Audience** and its **Groups**.
-On **Admin Panel → Skills** and **Admin Panel → Plugins**,
-use **Filter by group** after the search field to show only the items of one group.
-The pills under the title show all Skills or the **Organization library** (the published Skills).
+On **Admin Panel → Skills** and **Admin Panel → Plugins**, the source filter (**All sources**)
+after the search field shows only the items of one source. The group filter (**All groups**)
+after it shows only the items of one group. It lists only the groups of the chosen source.
+The search finds an item that matches all the words that you type. On **Skills**, the search matches the name,
+description, owner, groups, and plugin of a Skill. It also matches **Organization library** for a published Skill.
+On **Plugins**, the search matches the name, description, skills, owner, and groups of a plugin,
+and the name and repository of its GitHub marketplace. To show only the items of one marketplace, use the source filter.
 For a Skill that only its owner can use, the **Audience** column shows the owner's email.
 
 A published Skill can have a group policy without a share. A group with a share (**Can use** or **Can edit**)
@@ -447,7 +450,7 @@ Each Skill that a user has on gets a name. Chat and `@` mentions use this name.
 
 Two marketplaces can each have a plugin with the same name. If a user has on two plugins with the same name,
 each of their skills gets the name of its source in front, for example `acme-tools:review-kit:review`.
-The source is the marketplace name, `uploads` for a plugin in the user's **My uploads**,
+The source is the marketplace name, `uploads` for a plugin that the user uploaded,
 or the user name of the person who shared the plugin from their uploads,
 for example `alice:review-kit:review` from `alice@acme.com`.
 Two root Skills with the same name get their source in the same way, for example `uploads:review-kit`.
@@ -532,14 +535,14 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   </Step>
 
   <Step title="Configure access and installation">
-    Open the **…** menu next to the search and select **Edit sharing**.
+    Open the **…** menu next to the search and click **Edit sharing**.
     Choose **Everyone in the organization** to publish all selected Skills to your staff. Publishing cannot be undone.
     You can also add specific people or groups. People and groups you list get the chosen permission.
     Other existing grants remain in place. Settings left at **Keep unchanged** retain their current values.
   </Step>
 
   <Step title="Apply the changes">
-    Select **Apply** to update the selected Skills.
+    Click **Apply** to update the selected Skills.
     Onyx reports failures separately and keeps failed Skills selected so you can retry them.
   </Step>
 </Steps>
@@ -552,7 +555,7 @@ organization. The confirmation lists each selected Skill before it removes them.
 ### Set access during upload
 
 You can select several ZIP files in **Upload a skill**. Each ZIP must contain one Skill.
-Select **Configure access** once before you import the batch. The access settings apply to every Skill in the batch.
+Click **Configure access** once before you import the batch. The access settings apply to every Skill in the batch.
 Onyx reports invalid bundles separately.
 
 ## Troubleshooting

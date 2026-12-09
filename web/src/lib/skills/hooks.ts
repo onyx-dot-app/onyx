@@ -57,6 +57,7 @@ import {
 } from "@/lib/skills/installationPolicy";
 import { skillLimitOf } from "@/lib/skills/limits";
 import { canShareSkill } from "@/lib/skills/sharing";
+import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
@@ -140,6 +141,7 @@ export function useChatSkills({
             source: skill.source,
             description: skill.short_description ?? skill.description,
             pluginId: skill.plugin_id,
+            builtInSkillId: skill.built_in_skill_id,
           })
         ),
       apps: [],
@@ -470,6 +472,28 @@ export function useSkillLimitCopy(): SkillLimitCopy {
     [t, formatBytes]
   );
   return { describeError };
+}
+
+/** Why the user cannot use a skill or plugin: its current version has
+ * errors, or the user cannot turn it on. The first fact on its page, and on
+ * the pages of a plugin's skills. */
+export function useSkillProblemFact(): (
+  skill: Pick<Skill, "kind" | "is_valid">,
+  state: InstallState
+) => { label: string; value: string } | null {
+  const t = useTranslations("customize.detail.problem");
+  return useCallback(
+    (skill, state) => {
+      const value =
+        skill.is_valid === false
+          ? t("invalid", { kind: skill.kind })
+          : state === "unavailable"
+            ? t("unavailable", { kind: skill.kind })
+            : null;
+      return value === null ? null : { label: t("title"), value };
+    },
+    [t]
+  );
 }
 
 export interface PluginToggleTarget {

@@ -44,7 +44,8 @@ import RequestedIntegrations, {
   useRequestedServers,
 } from "@/sections/integrations/RequestedIntegrations";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
-import { AdminListLayout } from "@/sections/customize/CustomizeList";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import { AdminSourceFilter } from "@/sections/customize/AdminTable";
 import { useIntegrationStateReason } from "@/sections/customize/IntegrationAccessControls";
 
 /** The admin list of integrations. An integration and the add form are
@@ -64,7 +65,6 @@ export default function IntegrationsPage() {
   const { data, error, isLoading } = useAdminIntegrations();
   const hasAny = (data?.length ?? 0) > 0;
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set()
   );
@@ -86,6 +86,12 @@ export default function IntegrationsPage() {
     placeholder: t("search"),
   };
   const requested = useRequestedServers(search);
+  // The kind in the table's filter, or null for all.
+  const [kind, setKind] = useState<string | null>(null);
+  // The MCP servers that plugins need replace the table, from a header
+  // button with their count.
+  const [showRequested, setShowRequested] = useState(false);
+  const hasRequested = requested.total > 0 || requested.failed;
   const integrations = sortIntegrations(data ?? [], locale).filter(
     (integration) =>
       (kind === null || integration.kind === kind) &&
@@ -171,36 +177,34 @@ export default function IntegrationsPage() {
   if (openAdd) return <AddIntegrationPage />;
 
   return (
-    <AdminListLayout
+    <CustomizeLayout
       icon={ADMIN_ROUTES.INTEGRATIONS.icon}
       tab="integrations"
       description={t("description")}
-      sources={[
-        { value: "mcp", title: t("filters.mcp") },
-        { value: "api", title: t("filters.api") },
-        // The MCP servers that plugins need, in the same table.
-        ...(requested.total > 0 || requested.failed || kind === "requested"
-          ? [
-              {
-                value: "requested",
-                title: requested.failed
-                  ? t("requested.title")
-                  : t("requested.titleCount", { count: requested.total }),
-              },
-            ]
-          : []),
-      ]}
-      source={kind}
-      onSource={(next) => {
-        setKind(next);
-        setSelectedIds(new Set());
-      }}
-      controls={canCreate && <AddIntegrationMenu from="admin" />}
+      controls={
+        <>
+          {(hasRequested || showRequested) && (
+            <Button
+              prominence={showRequested ? "primary" : "secondary"}
+              aria-pressed={showRequested}
+              onClick={() => {
+                setShowRequested((open) => !open);
+                setSelectedIds(new Set());
+              }}
+            >
+              {requested.failed
+                ? t("requested.title")
+                : t("requested.titleCount", { count: requested.total })}
+            </Button>
+          )}
+          {canCreate && <AddIntegrationMenu from="admin" />}
+        </>
+      }
       loading={isLoading}
       error={error ? t("loadFailed") : false}
     >
       {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}
-      {kind === "requested" ? (
+      {showRequested ? (
         <RequestedIntegrations requested={requested} search={searchBar} />
       ) : (
         <AdminTable
@@ -208,6 +212,21 @@ export default function IntegrationsPage() {
           items={integrations}
           columns={columns}
           search={searchBar}
+          filters={
+            <AdminSourceFilter
+              label={t("filters.label")}
+              allLabel={t("filters.all")}
+              value={kind}
+              options={[
+                { value: "mcp", title: t("filters.mcp") },
+                { value: "api", title: t("filters.api") },
+              ]}
+              onChange={(next) => {
+                setKind(next);
+                setSelectedIds(new Set());
+              }}
+            />
+          }
           selectionBehavior="multi-select"
           values={selectedIds}
           onSelectionChange={setSelectedIds}
@@ -262,7 +281,7 @@ export default function IntegrationsPage() {
           {t("detail.overview.delete.confirmDescription")}
         </ConfirmationModalLayout>
       )}
-    </AdminListLayout>
+    </CustomizeLayout>
   );
 }
 

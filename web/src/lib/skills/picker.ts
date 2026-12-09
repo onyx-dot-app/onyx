@@ -9,6 +9,8 @@ export interface PickerSkill {
   source?: string | null;
   /** The plugin of a custom skill. */
   pluginId?: string | null;
+  /** The id of a built-in skill. */
+  builtInSkillId?: string | null;
 }
 
 export interface PickerApp {

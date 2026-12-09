@@ -11,6 +11,7 @@ import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
@@ -681,10 +682,24 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // A link that fills the composer with a request (such as a memory edit)
-  // asks the assistant, so it opens in chat mode, also over search results.
-  const prefilledPrompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
-  // The prompt the chat mode was set for, so the reset runs once per link and
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // or a skill picked as from the `@` menu (`?skill=`, `skillChatHref`).
+  const linkContent = useMemo((): ComposedMessage | null => {
+    const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
+    if (skill)
+      return {
+        message: `${MENTION_TRIGGER}${skill} `,
+        mentions: [{ type: "skill", name: skill, index: 0 }],
+      };
+    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    return prompt ? { message: prompt, mentions: [] } : null;
+  }, [searchParams]);
+
+  // A link that fills the composer (a request such as a memory edit, or a
+  // skill) asks the assistant, so it opens in chat mode, also over search
+  // results.
+  const prefilledPrompt = linkContent?.message ?? null;
+  // The link the chat mode was set for, so the reset runs once per link and
   // not again when a search the user picked changes the query.
   const resetForPrompt = useRef<string | null>(null);
   useEffect(() => {
@@ -1277,11 +1292,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             toggleDeepResearch={toggleDeepResearch}
                             isMultiModelActive={multiModel.isMultiModelActive}
                             llmManager={llmManager}
-                            initialMessage={
-                              searchParams?.get(
-                                SEARCH_PARAM_NAMES.USER_PROMPT
-                              ) || ""
-                            }
+                            initialContent={linkContent}
                             stopGenerating={stopGenerating}
                             onSubmit={handleAppInputBarSubmit}
                             chatState={currentChatState}
