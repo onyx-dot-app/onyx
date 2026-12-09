@@ -16898,7 +16898,7 @@
     "accessMode": {
       "shared": {
         "label": "Shared account",
-        "tooltip": "Everyone uses one account, so everyone has the same access"
+        "tooltip": "It uses a shared account, so it can do what that account can do"
       },
       "individual": {
         "label": "Your own account",

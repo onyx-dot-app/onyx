@@ -16898,7 +16898,7 @@
     "accessMode": {
       "shared": {
         "label": "共享账号",
-        "tooltip": "所有成员使用同一个账号，拥有相同的访问权限"
+        "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
       "individual": {
         "label": "你自己的账号",

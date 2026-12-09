@@ -16898,7 +16898,7 @@
     "accessMode": {
       "shared": {
         "label": "Compte partagé",
-        "tooltip": "Tout le monde utilise un seul compte et a le même accès"
+        "tooltip": "Utilise un compte partagé et a les autorisations de ce compte"
       },
       "individual": {
         "label": "Votre propre compte",
