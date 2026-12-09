@@ -14,12 +14,18 @@ function owned(count: number) {
   );
 }
 
+let mockPermissions = ["manage:plugins"];
+let mockPublishing = "OPEN";
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    isAdmin: true,
-    permissions: ["manage:plugins"],
+    isAdmin: mockPermissions.length > 0,
+    permissions: mockPermissions,
     adminCapabilities: [],
   }),
+}));
+jest.mock("@/lib/settings/hooks", () => ({
+  ...jest.requireActual("@/lib/settings/hooks"),
+  useSettings: () => ({ plugin_publishing: mockPublishing }),
 }));
 const mockUseShareableUsers = jest.fn((_params: { enabled?: boolean }) => ({
   data: [
@@ -40,6 +46,54 @@ jest.mock("@/hooks/useShareableGroups", () => ({
 }));
 
 describe("BulkSkillSharingModal", () => {
+  afterEach(() => {
+    mockPermissions = ["manage:plugins"];
+    mockPublishing = "OPEN";
+  });
+
+  it.each([
+    [
+      "OPEN",
+      "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.",
+      true,
+    ],
+    [
+      "REQUIRES_REVIEW",
+      "The selected skills stay private until an admin approves each request. After approval, you cannot make them private again.",
+      true,
+    ],
+    [
+      "OFF",
+      'An admin turned off publishing to the organization. Ask an admin to publish the selected skills. To apply your other changes, set "Who can access" to "Keep unchanged".',
+      false,
+    ],
+  ])(
+    "under %s publishing, a member who publishes sees what happens next",
+    async (policy, description, canApply) => {
+      mockPermissions = [];
+      mockPublishing = policy;
+      const user = setupUser();
+      render(
+        <BulkSkillSharingModal
+          items={owned(2)}
+          open
+          saving={false}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+      await user.click(screen.getByRole("button", { name: "Who can access" }));
+      fireEvent.click(
+        screen.getByRole("option", { name: "Everyone in the organization" })
+      );
+
+      expect(await screen.findByText(description)).toBeInTheDocument();
+      const apply = screen.getByRole("button", { name: "Apply to 2 skills" });
+      if (canApply) expect(apply).toBeEnabled();
+      else expect(apply).toBeDisabled();
+    }
+  );
+
   it("loads users and groups only while open", () => {
     const props = {
       items: owned(2),
