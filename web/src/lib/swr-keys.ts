@@ -337,8 +337,6 @@ export const SWR_KEYS = {
 
   tracingProviders: "/api/admin/tracing/providers",
 
-  promptShortcuts: "/api/input_prompt",
-
   adminBanner: "/api/admin/banner",
 
   license: "/api/license",

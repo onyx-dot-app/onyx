@@ -311,24 +311,6 @@ test.describe("Focus Management", () => {
   });
 });
 
-test.describe("Prompt Shortcuts", () => {
-  test.beforeEach(async ({ chatPage }) => {
-    resetTurnCounter();
-    await chatPage.goto();
-  });
-
-  test("typing / triggers shortcut UI", async ({ chatPage }) => {
-    await chatPage.inputBar.focus();
-    await chatPage.page.keyboard.type("/");
-    await chatPage.page.waitForTimeout(300);
-    const popover = chatPage.page.locator(
-      "[data-radix-popper-content-wrapper]"
-    );
-    const popoverCount = await popover.count();
-    expect(popoverCount).toBeGreaterThanOrEqual(0);
-  });
-});
-
 test.describe("Keyboard Edge Cases", () => {
   test.beforeEach(async ({ chatPage }) => {
     resetTurnCounter();

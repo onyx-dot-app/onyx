@@ -94,10 +94,6 @@ from onyx.server.features.default_assistant.api import (
 from onyx.server.features.document_set.api import router as document_set_router
 from onyx.server.features.hierarchy.api import router as hierarchy_router
 from onyx.server.features.image_generation.api import router as image_generation_router
-from onyx.server.features.input_prompt.api import (
-    admin_router as admin_input_prompt_router,
-)
-from onyx.server.features.input_prompt.api import basic_router as input_prompt_router
 from onyx.server.features.integrations.admin_api import (
     router as admin_integrations_router,
 )
@@ -615,8 +611,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(
         application, credential_capabilities_router
     )
-    include_router_with_global_prefix_prepended(application, input_prompt_router)
-    include_router_with_global_prefix_prepended(application, admin_input_prompt_router)
     include_router_with_global_prefix_prepended(application, cc_pair_router)
     include_router_with_global_prefix_prepended(application, index_monitoring_router)
     include_router_with_global_prefix_prepended(application, connector_edit_router)
