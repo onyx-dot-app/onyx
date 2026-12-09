@@ -72,7 +72,6 @@ function renderTable(skills: CustomSkill[]) {
   render(
     <FilteredTable
       skills={skills}
-      searchText={(skill) => skill.name}
       search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
       enablement={{ isPending: () => false, enabledOf: () => true }}
       noun="skill"
@@ -268,7 +267,6 @@ test("a picked source that empties is dropped, and does not come back with its i
     return (
       <FilteredTable
         skills={skills}
-        searchText={(skill) => skill.name}
         search={{ value: "", onChange: jest.fn(), placeholder: "Search" }}
         enablement={{ isPending: () => false, enabledOf: () => true }}
         noun="skill"
@@ -296,6 +294,59 @@ test("a picked source that empties is dropped, and does not come back with its i
   ).toBeInTheDocument();
 });
 
+test("the search matches a row's source as the source filter names it, and its audience", async () => {
+  const user = setupUser();
+  const company = customFixture({
+    id: "company",
+    name: "company-skill",
+    marketplace: githubMarketplace(),
+    public_permission: "VIEWER",
+    published_version_number: 1,
+  });
+  const library = customFixture({
+    id: "library",
+    name: "library-skill",
+    marketplace: ORGANIZATION_LIBRARY,
+    public_permission: "VIEWER",
+    published_version_number: 1,
+  });
+  function Searchable() {
+    const [query, setQuery] = useState("");
+    return (
+      <FilteredTable
+        skills={[company, library, published]}
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: "Search skills",
+        }}
+        enablement={{ isPending: () => false, enabledOf: () => true }}
+        noun="skill"
+        onOpen={jest.fn()}
+        onShare={jest.fn()}
+        emptyState={() => null}
+      />
+    );
+  }
+  render(<Searchable />);
+  const search = screen.getByRole("searchbox", { name: "Search skills" });
+  const shown = () =>
+    screen
+      .queryAllByRole("row", { name: /^Open / })
+      .map((row) => row.getAttribute("aria-label"));
+
+  await user.type(search, "organization library");
+  expect(shown()).toEqual(["Open library-skill"]);
+
+  await user.clear(search);
+  await user.type(search, "acme/plugins");
+  expect(shown()).toEqual(["Open company-skill"]);
+
+  await user.clear(search);
+  await user.type(search, "required");
+  expect(shown()).toEqual(["Open weekly-report"]);
+});
+
 test("the search matches each word anywhere in a row's search text", async () => {
   const user = setupUser();
   function Searchable() {
@@ -303,7 +354,6 @@ test("the search matches each word anywhere in a row's search text", async () =>
     return (
       <FilteredTable
         skills={[published, viewed]}
-        searchText={(skill) => `${skill.name}\n${skill.owner?.email ?? ""}`}
         search={{
           value: query,
           onChange: setQuery,

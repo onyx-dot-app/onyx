@@ -16383,7 +16383,6 @@
         "version": "الإصدار",
         "audience": "الجمهور"
       },
-      "organizationLibrary": "مكتبة المؤسسة",
       "version": "v{current}{published, select, none {} other { · v{published} منشور}}",
       "private": "المالك فقط",
       "shared": "مشاركة مع أشخاص أو مجموعات",

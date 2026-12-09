@@ -535,6 +535,20 @@ describe("the list crumb returns to the list as the user left it", () => {
     );
   });
 
+  test("with the search, when the URL also has a parameter the list does not use", async () => {
+    open(sharedSkills(2), { path: "/app/customize/skills?utm_source=docs" });
+    await user().type(await screen.findByRole("searchbox"), "shared-01");
+    expect(window.location.search).toBe("?utm_source=docs&q=shared-01");
+    cleanup();
+
+    open(sharedSkills(2), { path: "/app/customize/skills/shared-1" });
+    await screen.findByRole("heading", { name: "shared-01" });
+    expect(listCrumb()).toHaveAttribute(
+      "href",
+      "/app/customize/skills?q=shared-01"
+    );
+  });
+
   test("and a link without the search opens it fresh, though the page stayed mounted", async () => {
     const { rerender } = open(sharedSkills(2));
     await user().type(await screen.findByRole("searchbox"), "shared-01");

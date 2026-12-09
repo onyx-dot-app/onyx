@@ -12,6 +12,7 @@ import AdminTable, {
   AdminSourceFilter,
 } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { pluginSearchText } from "@/lib/customize/plugins";
 import { skillOrigin } from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
 import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
@@ -45,8 +46,6 @@ interface AdminSkillsTableProps {
   /** Every row. The table's source filter, group filter and search narrow
    * them. */
   skills: readonly CustomSkill[];
-  /** The text that the search matches for a row. */
-  searchText: (skill: CustomSkill) => string;
   /** The search text, kept by the page. A change clears the selection. */
   search: Omit<SearchableTableSearch, "readOnly">;
   /** The filter selections, kept by the page so that they stay while an
@@ -72,7 +71,6 @@ interface AdminSkillsTableProps {
  * filter. */
 export default function AdminSkillsTable({
   skills,
-  searchText,
   search,
   filters,
   onFiltersChange,
@@ -90,6 +88,7 @@ export default function AdminSkillsTable({
   const { ref: searchRef, value: query, onChange, placeholder } = search;
 
   const marketplaceTitle = useMarketplaceTitle();
+  const audience = useSkillAudience();
   // The source filter: the library, the uploads, then each marketplace by
   // its shown title.
   const sourced = skills.map((skill) => {
@@ -129,11 +128,23 @@ export default function AdminSkillsTable({
     if (source !== filters.source || group !== filters.group)
       onFiltersChange({ source, group });
   }, [source, group, filters, onFiltersChange]);
+  // The search matches the plugin search text, and what the table adds: the
+  // plugin of a skill, the source as the source filter names it, and the
+  // audience.
+  const sourceTitles = new Map(
+    sourced.map(({ skill, option }) => [skill.id, option.title])
+  );
   const rows = searchItems(
     fromSource.filter(groupFilter.matches),
     query,
     locale,
-    searchText
+    (skill) =>
+      [
+        pluginSearchText({ skill }),
+        pluginOf(skill) ?? "",
+        sourceTitles.get(skill.id) ?? "",
+        audience.label(skill),
+      ].join("\n")
   );
   const bulk = usePluginBulkActions({
     // A plugin's skills change with their plugin, on the Plugins page.
@@ -144,7 +155,6 @@ export default function AdminSkillsTable({
   const tagCopy = useTranslations("customize.skills.tag");
   const stateCopy = useTranslations("customize.catalog.state");
   const cardCopy = useTranslations("cards");
-  const audience = useSkillAudience();
   const menuCopy = useTranslations("customize.skills.menu");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
