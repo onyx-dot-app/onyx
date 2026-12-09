@@ -8,8 +8,10 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.playground_trial import api
-from onyx.server.features.playground_trial.api import TalkToSalesRequest
-from onyx.server.features.playground_trial.lead import SalesLeadKind
+from onyx.server.features.playground_trial.models import (
+    SalesLeadKind,
+    TalkToSalesRequest,
+)
 
 ADMIN = User(id=uuid4(), email="sam@acme.com", is_active=True)
 

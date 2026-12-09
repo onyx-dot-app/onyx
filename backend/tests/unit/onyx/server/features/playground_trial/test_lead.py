@@ -13,7 +13,7 @@ from onyx.server.features.playground_onboarding.models import (
     TeamSize,
 )
 from onyx.server.features.playground_trial import lead
-from onyx.server.features.playground_trial.lead import SalesLead, SalesLeadKind
+from onyx.server.features.playground_trial.models import SalesLead, SalesLeadKind
 from onyx.server.features.suggested_questions.models import UseCase
 
 ADMIN = User(id=uuid4(), email="sam@acme.com", is_active=True)

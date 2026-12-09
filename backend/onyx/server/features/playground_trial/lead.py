@@ -3,10 +3,8 @@ are and how the workspace used the trial, sent to the sales inbox. Replies go
 to the admin."""
 
 from datetime import datetime
-from enum import StrEnum
 from html import escape
 
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.auth.email_utils import build_html_email, send_email
@@ -17,6 +15,7 @@ from onyx.db.usage import count_connectors, count_workspace_messages
 from onyx.db.users import get_total_filtered_users_count
 from onyx.server.features.playground_onboarding.models import PlaygroundOnboarding
 from onyx.server.features.playground_onboarding.store import load_onboarding
+from onyx.server.features.playground_trial.models import SalesLead, SalesLeadKind
 from onyx.server.features.playground_trial.trial_settings import trial_end
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
 from shared_configs.configs import PLAYGROUND_SALES_EMAIL
@@ -24,30 +23,6 @@ from shared_configs.configs import PLAYGROUND_SALES_EMAIL
 NOT_ANSWERED = "not answered"
 # The sender's name in the lead email's header and footer.
 _EMAIL_APP_NAME = "Onyx Playground"
-
-
-class SalesLeadKind(StrEnum):
-    # The admin booked a call on the cal.com page.
-    CALL = "call"
-    # The admin asked for an email reply.
-    EMAIL = "email"
-
-
-class SalesLead(BaseModel):
-    kind: SalesLeadKind
-    # Where in the app the admin opened the panel, such as "caps-notice".
-    source: str | None
-    message: str | None
-    user_email: str
-    company: str
-    answers: dict[str, str]
-    trial_end: datetime | None
-    days_left: int | None
-    active_users: int
-    invited_users: int
-    sources: int
-    documents: int
-    messages: int
 
 
 def _answers(record: PlaygroundOnboarding | None) -> dict[str, str]:

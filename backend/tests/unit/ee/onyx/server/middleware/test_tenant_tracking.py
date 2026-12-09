@@ -31,6 +31,11 @@ def test_custom_api_prefix_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
     assert tenant_tracking._is_path_allowed("/v2/chat") is False
 
 
+def test_a_lapsed_playground_admin_can_still_talk_to_sales() -> None:
+    assert tenant_tracking._is_path_allowed("/api/playground/trial/talk-to-sales")
+    assert not tenant_tracking._is_path_allowed("/api/playground/onboarding")
+
+
 @pytest.mark.parametrize("path", ["/health", "/health/ready", "/metrics"])
 def test_probe_paths_skip_tenant_resolution_under_api_prefix(
     monkeypatch: pytest.MonkeyPatch, path: str

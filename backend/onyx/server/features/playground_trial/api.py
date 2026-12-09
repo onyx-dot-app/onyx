@@ -3,7 +3,6 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -13,10 +12,10 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.playground_trial.lead import (
-    SalesLeadKind,
     build_sales_lead,
     send_sales_lead,
 )
+from onyx.server.features.playground_trial.models import TalkToSalesRequest
 from onyx.server.features.playground_trial.trial_settings import SALES_EMAIL_ENABLED
 from onyx.server.middleware.rate_limiting import get_user_scoped_rate_limiters
 from onyx.utils.logger import setup_logger
@@ -28,13 +27,6 @@ logger = setup_logger()
 _LEADS_PER_HOUR = 5
 
 router = APIRouter(prefix="/playground/trial")
-
-
-class TalkToSalesRequest(BaseModel):
-    kind: SalesLeadKind
-    message: str | None = Field(default=None, max_length=2000)
-    # Where the admin opened the panel, for sales, such as "caps-notice".
-    source: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,39}$")
 
 
 @router.post(
