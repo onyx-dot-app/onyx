@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "공유 액세스",
-        "tooltip": "모든 구성원이 하나의 연결을 공유합니다"
+        "label": "공유 계정",
+        "tooltip": "공유 계정을 사용하며, 해당 계정의 권한 범위 안에서 작동합니다"
       },
       "individual": {
-        "label": "개인 액세스",
-        "tooltip": "각 구성원이 자신의 계정을 연결합니다"
+        "label": "본인 계정",
+        "tooltip": "각 구성원이 자신의 계정으로 로그인하며, 해당 구성원의 권한 범위 안에서만 작동합니다"
       },
       "none": "로그인 필요 없음"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "관리자를 기다리는 중",
           "off": "설치되지 않음",
           "forYou": "회원님에게 설치됨",
-          "forOrganization": "조직에 설치됨",
+          "forOrganization": "관리자가 설치함",
           "signIn": "<warning>{problem, select, expired {로그인 만료됨} other {로그인하지 않음}}</warning> · {fix, select, install {설치하여 로그인} signIn {로그인하여 사용} onyxAgain {Onyx에 다시 로그인} onyxSso {싱글 사인온으로 Onyx에 로그인} other {관리자를 기다리는 중}}",
           "why": "{problem, select, expired {로그인이 만료된 이유} other {로그인하지 않은 이유}}"
         }

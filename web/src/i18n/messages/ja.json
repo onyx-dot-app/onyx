@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "共有アクセス",
-        "tooltip": "全メンバーが 1 つの接続を共有します"
+        "label": "共有アカウント",
+        "tooltip": "共有アカウントを使用し、そのアカウントの権限の範囲内で動作します"
       },
       "individual": {
-        "label": "個人アクセス",
-        "tooltip": "各メンバーが自分のアカウントを接続します"
+        "label": "自分のアカウント",
+        "tooltip": "各メンバーが自分のアカウントでサインインし、そのメンバーの権限の範囲内でのみ動作します"
       },
       "none": "サインイン不要"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "管理者を待っています",
           "off": "未インストール",
           "forYou": "あなたにインストール済み",
-          "forOrganization": "組織にインストール済み",
+          "forOrganization": "管理者によりインストール済み",
           "signIn": "<warning>{problem, select, expired {サインインの期限切れ} other {未サインイン}}</warning> · {fix, select, install {インストールしてサインイン} signIn {サインインして使用} onyxAgain {Onyx に再度サインイン} onyxSso {シングルサインオンで Onyx にサインイン} other {管理者を待っています}}",
           "why": "{problem, select, expired {サインインの期限が切れた理由} other {サインインしていない理由}}"
         }

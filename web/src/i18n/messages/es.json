@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Acceso compartido",
-        "tooltip": "Todos los miembros comparten una sola conexión"
+        "label": "Cuenta compartida",
+        "tooltip": "Usa una cuenta compartida y tiene los permisos de esa cuenta"
       },
       "individual": {
-        "label": "Acceso personal",
-        "tooltip": "Cada miembro conecta su propia cuenta"
+        "label": "Tu propia cuenta",
+        "tooltip": "Cada miembro inicia sesión con su propia cuenta y solo tiene sus propios permisos"
       },
       "none": "No requiere inicio de sesión"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "Esperando a un administrador",
           "off": "No instalada",
           "forYou": "Instalada para ti",
-          "forOrganization": "Instalada para tu organización",
+          "forOrganization": "Instalada por tu administrador",
           "signIn": "<warning>{problem, select, expired {Inicio de sesión caducado} other {Sin iniciar sesión}}</warning> · {fix, select, install {Instala para iniciar sesión} signIn {Inicia sesión para usarlo} onyxAgain {Vuelve a iniciar sesión en Onyx} onyxSso {Inicia sesión en Onyx con inicio de sesión único} other {Esperando a un administrador}}",
           "why": "{problem, select, expired {Por qué caducó el inicio de sesión} other {Por qué no has iniciado sesión}}"
         }

@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "共享访问",
-        "tooltip": "所有成员共享一个连接"
+        "label": "共享账号",
+        "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
       "individual": {
-        "label": "个人访问",
-        "tooltip": "每位成员连接自己的账号"
+        "label": "你自己的账号",
+        "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
       },
       "none": "无需登录"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "正在等待管理员",
           "off": "未安装",
           "forYou": "已为你安装",
-          "forOrganization": "已为你的组织安装",
+          "forOrganization": "由管理员安装",
           "signIn": "<warning>{problem, select, expired {登录已过期} other {未登录}}</warning> · {fix, select, install {安装以登录} signIn {登录后使用} onyxAgain {重新登录 Onyx} onyxSso {使用单点登录登录 Onyx} other {正在等待管理员}}",
           "why": "{problem, select, expired {登录过期的原因} other {未登录的原因}}"
         }

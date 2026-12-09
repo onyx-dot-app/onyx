@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Gemeinsamer Zugang",
-        "tooltip": "Alle Mitglieder teilen eine Verbindung"
+        "label": "Gemeinsames Konto",
+        "tooltip": "Nutzt ein gemeinsames Konto und hat dessen Berechtigungen"
       },
       "individual": {
-        "label": "Persönlicher Zugang",
-        "tooltip": "Jedes Mitglied verbindet sein eigenes Konto"
+        "label": "Dein eigenes Konto",
+        "tooltip": "Jedes Mitglied meldet sich mit seinem eigenen Konto an und behält seine eigenen Berechtigungen"
       },
       "none": "Keine Anmeldung nötig"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "Wartet auf einen Admin",
           "off": "Nicht installiert",
           "forYou": "Für Sie installiert",
-          "forOrganization": "Für Ihre Organisation installiert",
+          "forOrganization": "Von deinem Admin installiert",
           "signIn": "<warning>{problem, select, expired {Anmeldung abgelaufen} other {Nicht angemeldet}}</warning> · {fix, select, install {Installieren Sie es, um sich anzumelden} signIn {Melden Sie sich an, um es zu nutzen} onyxAgain {Melden Sie sich erneut bei Onyx an} onyxSso {Melden Sie sich mit Single Sign-On bei Onyx an} other {Wartet auf einen Admin}}",
           "why": "{problem, select, expired {Warum die Anmeldung abgelaufen ist} other {Warum Sie nicht angemeldet sind}}"
         }

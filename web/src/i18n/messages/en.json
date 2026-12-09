@@ -16933,12 +16933,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Shared access",
-        "tooltip": "All members share a single connection"
+        "label": "Shared account",
+        "tooltip": "It uses a shared account, so it can do what that account can do"
       },
       "individual": {
-        "label": "Personal access",
-        "tooltip": "Each member connects their own account"
+        "label": "Your own account",
+        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
       },
       "none": "No sign-in needed"
     }
@@ -17007,7 +17007,7 @@
           "notSetUp": "Waiting for an admin",
           "off": "Not installed",
           "forYou": "Installed for you",
-          "forOrganization": "Installed for your organization",
+          "forOrganization": "Installed by your admin",
           "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
           "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
         }
