@@ -84,7 +84,7 @@ export function PlaygroundRestrictedNotice({
       icon={SvgLock}
       title={title}
       description={description}
-      rightChildren={action && <SalesActionButton action={action} />}
+      rightChildren={action && <SalesActionButton action={action} size="sm" />}
     />
   );
 }

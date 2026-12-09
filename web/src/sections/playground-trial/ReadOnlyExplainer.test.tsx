@@ -62,4 +62,14 @@ describe("the read-only explainer", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  test("closes when the workspace opens again, as after an extension", async () => {
+    const { rerender } = render(<ReadOnlyExplainer />);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    mockSettings = { is_playground: true, application_status: "active" };
+    rerender(<ReadOnlyExplainer />);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

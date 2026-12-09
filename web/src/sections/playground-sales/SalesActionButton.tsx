@@ -13,7 +13,7 @@ export interface SalesActionButtonProps {
 export default function SalesActionButton({
   action,
   prominence = "secondary",
-  size = "sm",
+  size = "md",
   width,
 }: SalesActionButtonProps) {
   return (

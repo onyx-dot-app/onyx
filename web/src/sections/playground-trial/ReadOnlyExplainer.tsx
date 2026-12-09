@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, Modal, Text } from "@opal/components";
 import { SvgCheck, SvgEye, SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { salesHandoffParts } from "@/lib/playground-sales/utils";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
@@ -18,7 +18,7 @@ const STILL_WORKS = ["chats", "agents", "copy"] as const;
 const PAUSED = ["messages", "uploads", "changes"] as const;
 
 interface ColumnProps {
-  title: string;
+  title: string | RichStr;
   icon: IconFunctionComponent;
   iconClassName: string;
   items: string[];
@@ -62,7 +62,8 @@ export default function ReadOnlyExplainer() {
     if (readOnly && seenKey && !localStorage.getItem(seenKey)) setOpen(true);
   }, [readOnly, seenKey]);
 
-  if (!open) return null;
+  // Gone once the workspace is open again, as after a sales extension.
+  if (!open || !readOnly) return null;
   const { text, action } = salesHandoffParts(t("description"), handoff);
   // Remembered once dismissed, so a reload before that shows it again.
   const close = () => {

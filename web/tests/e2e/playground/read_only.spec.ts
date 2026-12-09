@@ -51,5 +51,11 @@ test.describe("Playground read-only week @playground", () => {
     await expect(
       new OnyxApiClient(page.request).createChatSession("active again")
     ).resolves.toBeTruthy();
+    await readOnly.goto();
+    await expect(readOnly.card).toBeHidden();
+    await expect(readOnly.composer).not.toHaveAttribute(
+      "data-placeholder",
+      "Read-only"
+    );
   });
 });

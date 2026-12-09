@@ -69,7 +69,7 @@ export default function PlaygroundCapsNotice({
       variant={reached ? "warning" : "info"}
       title={t("title")}
       description={markdown(text)}
-      rightChildren={action && <SalesActionButton action={action} />}
+      rightChildren={action && <SalesActionButton action={action} size="sm" />}
     />
   );
 }
