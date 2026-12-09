@@ -7,7 +7,7 @@ import { Button, Table, Text, type TableColumn } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgPlug, SvgPlus } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { setIntegrationEnabled } from "@/lib/integrations/svc";

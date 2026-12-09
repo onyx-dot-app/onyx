@@ -8,7 +8,7 @@ import { Section } from "@opal/layouts";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { cn } from "@opal/utils";
 import type { ConnectTarget } from "@/app/app/services/streamingModels";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import {
   CONNECT_QUESTION_ID,

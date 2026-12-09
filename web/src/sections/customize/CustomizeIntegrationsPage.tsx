@@ -9,7 +9,7 @@ import {
   usePathname,
   useSearchParams,
 } from "@opal/navigation";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import {
   groupBySection,
   searchItems,
