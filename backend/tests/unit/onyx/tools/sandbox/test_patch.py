@@ -771,6 +771,13 @@ _HEADING_MESSAGE = (
             _HEADING_MESSAGE,
             id="a_heading_that_a_lenient_pass_matches_earlier",
         ),
+        pytest.param(
+            "## Format\nsame \n## Format\nsame\n",
+            "@@ ## Format\n-same\n+new",
+            "## Format\nsame \n## Format\nnew\n",
+            _LINES_MESSAGE,
+            id="lines_under_a_repeated_heading_that_a_lenient_pass_matches_first",
+        ),
     ],
 )
 def test_a_unique_update_refuses_a_hunk_that_matches_more_than_one_place(
