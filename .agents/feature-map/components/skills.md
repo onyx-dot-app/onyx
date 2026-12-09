@@ -211,7 +211,7 @@
   text (`sections/customize/SkillFileView.tsx`): a saved file from
   `/plugins/{id}/versions/{version_id}/file` (owners and editors only; a viewer
   sees a note), and an added file read in the browser from its upload
-  (`bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
+  (`web/src/lib/skills/bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
   A ZIP of supporting files lists the files it holds, so each one can show.
   A markdown file has the same rendered or source toggle as SKILL.md. `SkillEditorPage` only
   creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
