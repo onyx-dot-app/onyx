@@ -1,6 +1,6 @@
 """The name of each skill a user runs, and its sandbox folder.
 
-The model, the skill tools, `@` mentions and the chat skill list all use the
+The model, the skill tools, `/` mentions and the chat skill list all use the
 same name:
 
 - A built-in skill is in the reserved namespace ``onyx``: ``onyx:pptx``.

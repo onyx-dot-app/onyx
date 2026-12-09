@@ -61,7 +61,7 @@ export interface UseContentEditableReturn {
   ref: React.RefObject<HTMLDivElement | null>;
   message: string;
   /** One mention per mention tile in the input, in text order, at the
-   * offset of its `@name` in `message`. */
+   * offset of its `/name` in `message`. */
   mentions: PlacedMention[];
   /** Replaces the content and puts a mention tile where
    * `lib/chat/mentions.ts:placeMentions` places each of `mentions`. */
@@ -79,7 +79,7 @@ export interface UseContentEditableReturn {
   insertTextAtCursor: (text: string) => void;
   insertTileAtCursor: (text: string) => HTMLElement | null;
   expandTile: (tile: HTMLElement) => void;
-  /** Insert a mention tile and a space, replacing `token` (the `@<query>`
+  /** Insert a mention tile and a space, replacing `token` (the `/<query>`
    * word around the caret). */
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
   pasteText: (text: string) => void;
@@ -206,7 +206,7 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      // The message keeps the `@`; the tile shows the bare name, as its icon
+      // The message keeps the `/`; the tile shows the bare name, as its icon
       // already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
@@ -623,7 +623,7 @@ export function useContentEditable({
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
-      // Bail if the typed `@<query>` can't be verifiably removed, since the
+      // Bail if the typed `/<query>` can't be verifiably removed, since the
       // tile would then sit beside its own partial text.
       if (!deleteTokenAtCursor(el, token)) return false;
       insertNodeAtCursorUtil(el, createMentionTile(mention));

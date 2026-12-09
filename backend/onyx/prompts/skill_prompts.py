@@ -15,7 +15,7 @@ description.
 description). Read a skill's `SKILL.md` with `{read_tool}`. If the \
 list says that skills were omitted, call `{list_tool}` to see all \
 of them.
-- Trigger rules: If the user names a skill (with `@` or plain text) OR the \
+- Trigger rules: If the user names a skill (with `/` or plain text) OR the \
 task clearly matches a skill's description shown above, you must use that \
 skill for that turn. A skill the user picked for a message follows that \
 message in a <skill> block. Multiple mentions mean use them all. Do not carry \

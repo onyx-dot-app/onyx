@@ -132,7 +132,7 @@ export type ComposerSubmission = ComposedMessage & {
 
 export interface AppInputBarProps {
   /** What a link puts in a new chat's composer: a message and the skills it
-   * picks, as from the `@` menu. It fills the composer once the composer
+   * picks, as from the `/` menu. It fills the composer once the composer
    * takes input and the menu offers each picked skill, unless the user typed
    * first. It never loads or saves the chat's draft. */
   initialContent?: ComposedMessage | null;
@@ -306,7 +306,7 @@ const AppInputBar = React.memo(function AppInputBar({
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
   });
 
-  // Something is mentioned only when picked from the `@` menu, which puts a
+  // Something is mentioned only when picked from the `/` menu, which puts a
   // mention tile in the input. The tiles are the mentions: undo, cut and
   // code that replaces the text all change them with the text.
   const composed = useMemo(
@@ -317,7 +317,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const chatSkills = useChatSkills({
     builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
   });
-  // At the limit of distinct mentions, the `@` menu offers only the skills
+  // At the limit of distinct mentions, the `/` menu offers only the skills
   // already picked; a menu with no match stays closed.
   const mentionEntries = useMemo(() => {
     const picked = new Set(mentions.map((mention) => mention.name));
@@ -480,7 +480,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles([]);
   }, [editorScope, clearMessage, setCurrentMessageFiles]);
 
-  // A link's content fills the composer once it takes input and the `@`
+  // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
   // after the scope reset above, so a composer that stays mounted fills
   // for the new chat. Text the user typed while it waited stays, and the
@@ -1264,7 +1264,7 @@ const AppInputBar = React.memo(function AppInputBar({
               stopRecordingRef={stopRecordingRef}
               currentMessage={message}
               onRecordingStart={() => {}}
-              // Like `setMessage`, keep only the mentions whose `@name`
+              // Like `setMessage`, keep only the mentions whose `/name`
               // is still in the text.
               onAutoSend={(text) =>
                 submitMessage({

@@ -2,7 +2,7 @@ import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
 import type { Mention } from "@/lib/chat/types";
 
-/** Value stored in a tile's `data-tile-type` for `@` mention tiles. */
+/** Value stored in a tile's `data-tile-type` for `/` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
 
 /** Whether `el` is a mention rich tile. */

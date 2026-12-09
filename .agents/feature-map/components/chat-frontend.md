@@ -39,7 +39,7 @@
   time; text sent meanwhile stays in the input. Editing withdraws the pending
   message before its text returns to the input; accepted messages cannot be
   withdrawn. Stop and failed responses pause the queue; a step limit does not.
-  A pending message carries the skills picked in it with `@`
+  A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
@@ -94,7 +94,7 @@
   the first click.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
-  draft holds the text, its `@` picks and the uploaded files, and survives
+  draft holds the text, its `/` picks and the uploaded files, and survives
   reload and browser closure. A send or an emptied input clears it, and
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.

@@ -172,7 +172,7 @@ class SendMessageRequest(BaseModel):
     mentions: Mentions = Field(
         default_factory=list,
         description=(
-            "What the user tagged in this message with `@`. A `skill` mention "
+            "What the user tagged in this message with `/`. A `skill` mention "
             "names a chat skill; its SKILL.md, as it is when the question is "
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
@@ -360,7 +360,7 @@ class PendingChatMessageRequest(BaseModel):
     mentions: Mentions = Field(
         default_factory=list,
         description=(
-            "What the user tagged in this message with `@`. A `skill` mention "
+            "What the user tagged in this message with `/`. A `skill` mention "
             "names a chat skill; its SKILL.md, as it is when the message is "
             "accepted, goes to the model after the message, both when a turn "
             "starts with it and when a running response accepts a send. Skills "

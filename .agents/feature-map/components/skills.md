@@ -286,7 +286,7 @@
   built-in plugin is one chat skill, and a chat loads each skill into its own
   folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
   `skill` row id, with `built_in_skill_id` set.
-  In the chat input, `@` at the start of a word opens a picker of these
+  In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
   segment. A row with a source prefix also shows the source. In an incognito, multi-model or
@@ -300,18 +300,18 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `@` through the caret to the next whitespace.
+  is the whole word, from the `/` through the caret to the next whitespace.
   Only typing or deleting opens the picker or changes its query. A paste, a
   drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
-  `@`. A pick replaces the whole word with a mention tile that reads `@name`
+  `/`. A pick replaces the whole word with a mention tile that reads `/name`
   (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
-  mentions a skill, so typed or pasted `@name` text does not. Removing a tile
+  mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
   against other text such as `(` or a word typed after it, and leave typed
-  `@name` text as text. Voice auto-send sends only the mentions whose
-  `@name` is still in the sent text. A message with picks that the user sends while a
+  `/name` text as text. Voice auto-send sends only the mentions whose
+  `/name` is still in the sent text. A message with picks that the user sends while a
   response runs carries its mentions like any pending input: a send applies
   them in the running response when the response accepts the message, and a
   queued or interrupting message applies them in its own turn. In the owner's chat
@@ -411,7 +411,7 @@ stays. Built-ins are on.
 
 **Skill names.** `skills/naming.py` is the one owner of skill names. For the
 skills a user can run it gives each one a `SkillAddress`: the name that the
-catalog, the skill tools, `load_skill`, `@` mentions and `GET
+catalog, the skill tools, `load_skill`, `/` mentions and `GET
 /api/plugins/chat-skills` use, and the sandbox folder. A built-in is
 `onyx:<name>`, a skill of a built-in plugin is `onyx:<built-in>:<skill>`, a
 skill of a plugin version (`skills/<x>/SKILL.md`) is
@@ -461,7 +461,7 @@ order and a version that is not invalid), with the name, description,
 VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
-mid-run message with picks. The `@` picker reads it through
+mid-run message with picks. The `/` picker reads it through
 `server/features/skill/api.py:list_chat_skills_for_current_user`, which
 returns `description` and `short_description`. `skills/models.py:ChatSkill`
 makes each description one line (runs of whitespace become one space), and a
@@ -522,7 +522,7 @@ The composer (`sections/input/AppInputBar.tsx`) holds the mentions as
 mention tiles in its input (`hooks/useContentEditable.ts`), so undo, cut and
 code that replaces the text change them with the text. A send reads the text
 and the tiles as one `lib/chat/types.ts:ComposedMessage`: one mention per
-tile, each with `index`, where its `@name` starts in the text
+tile, each with `index`, where its `/name` starts in the text
 (`lib/contentEditable.ts:readContent`). The server gets each mention once,
 without `index`, and at most 20 of them
 (`lib/chat/mentions.ts:requestMentions`). The draft, a failed
@@ -530,9 +530,11 @@ send's restore and voice transcription keep the indexes, so
 `useContentEditable`'s `setMessage` puts each tile back at its index. Only
 server data has no index: a withdrawn queued message, an edited question and
 the chips of a sent question place each recorded mention on the first
-`@name` of its skill that no other tile holds, longer names first
+`/name` of its skill that no other tile holds, longer names first
 (`lib/chat/mentions.ts:placeMentions`). Older drafts, plain text or mentions
-without an index, restore by that rule too. The `@` menu uses
+without an index, restore by that rule too. Placement also takes `@name`,
+because messages sent before the `/` trigger hold their mentions that way;
+the composer writes only `/name`. The `/` menu uses
 the Craft picker's `PickerSections`: chat fills only `skills`, and a new kind
 adds its section and maps its picker entry to a mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
@@ -959,7 +961,7 @@ the app from the same rule
     as `plugin_sharing`.
 19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
-    `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
+    `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all
     read it, and the web client does not decide which skills chat gets (the
     composer only limits a message to 20 picks). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is

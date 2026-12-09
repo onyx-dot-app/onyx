@@ -1432,7 +1432,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   pending = [
     {
       ...pending[0]!,
-      message: "@code-review queued",
+      message: "/code-review queued",
       mentions: [{ type: "skill", name: "code-review" }],
     },
   ];
@@ -1440,7 +1440,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
-      name: "Edit queued message: @code-review queued",
+      name: "Edit queued message: /code-review queued",
     })
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
@@ -1454,7 +1454,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   await user.type(textbox, "{Enter}");
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(pending[0]).toMatchObject({
-    message: "@code-review queued",
+    message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
   });

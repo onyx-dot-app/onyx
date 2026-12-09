@@ -27,7 +27,7 @@ const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
 
 interface HumanMessageBubbleProps {
   content: string;
-  // What the question mentioned; each `@name` shows as a chip.
+  // What the question mentioned; each `/name` shows as a chip.
   mentions?: ComposedMention[];
   /** Marks the text for find in chat (`chatFindTextKey`). */
   findKey?: string;

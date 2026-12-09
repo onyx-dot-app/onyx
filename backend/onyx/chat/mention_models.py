@@ -1,4 +1,4 @@
-"""What a user tags in a chat message with `@`.
+"""What a user tags in a chat message with `/`.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
