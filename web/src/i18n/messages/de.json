@@ -11940,7 +11940,11 @@
           "choice": "Richtlinie von {name} in diesem Chat",
           "cancel": "Abbrechen",
           "apply": "Anwenden",
-          "choiceAll": "Richtlinie jeder Aktion von {name} in diesem Chat"
+          "choiceAll": "Richtlinie jeder Aktion von {name} in diesem Chat",
+          "search": {
+            "placeholder": "Aktionen suchen",
+            "empty": "Keine Aktionen entsprechen Ihrer Suche."
+          }
         }
       }
     },

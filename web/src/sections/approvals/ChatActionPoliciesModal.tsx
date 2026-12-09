@@ -6,23 +6,38 @@ import {
   Button,
   Card,
   InputChoice,
+  InputTypeIn,
   Modal,
   SelectCard,
   Text,
   useModal,
 } from "@opal/components";
-import { SvgCheckAllCircle, SvgRevert } from "@opal/icons";
+import { SvgCheckAllCircle, SvgPlug, SvgRevert } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import { ContentAction, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { useChatActionPolicies } from "@/lib/integrations/hooks";
+import {
+  useChatActionPolicies,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
 import type {
   ChatActionPolicyView,
   ChatIntegrationActionPolicies,
+  MemberIntegration,
   PolicyValue,
 } from "@/lib/integrations/types";
 import type { ChatActionPolicy } from "@/lib/tools/types";
 import { usePolicyOptions } from "@/sections/actions/PolicyToggle";
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
+
+function logoOf(
+  members: readonly MemberIntegration[] | undefined,
+  integrationId: number
+): IconFunctionComponent {
+  const member = members?.find((item) => item.id === integrationId);
+  return member ? integrationLogo(member) : SvgPlug;
+}
 
 function pickKey(integrationId: number, action: string): string {
   return JSON.stringify([integrationId, action]);
@@ -74,6 +89,7 @@ export default function ChatActionPoliciesModal({
     chatSessionId,
     agentId
   );
+  const { data: members } = useMemberIntegrations();
   const [picks, setPicks] = useState<Picks>(
     () =>
       new Map(
@@ -137,6 +153,7 @@ export default function ChatActionPoliciesModal({
                 <IntegrationCard
                   key={integration.integration_id}
                   integration={integration}
+                  icon={logoOf(members, integration.integration_id)}
                   picks={picks}
                   onPolicy={(views, policy) =>
                     setPolicy(integration.integration_id, views, policy)
@@ -161,6 +178,7 @@ export default function ChatActionPoliciesModal({
 
 interface IntegrationCardProps {
   integration: ChatIntegrationActionPolicies;
+  icon: IconFunctionComponent;
   picks: Picks;
   onPolicy: (
     views: readonly ChatActionPolicyView[],
@@ -174,12 +192,15 @@ interface IntegrationCardProps {
  */
 function IntegrationCard({
   integration,
+  icon,
   picks,
   onPolicy,
 }: IntegrationCardProps) {
   const t = useTranslations("chat.input.approvalMode.modal");
   const policyOptions = usePolicyOptions();
   const [open, setOpen] = useState(true);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
   const { integration_id: integrationId, actions } = integration;
   const shown = actions.map((view) => shownPolicy(picks, integrationId, view));
   const [first] = shown;
@@ -189,6 +210,13 @@ function IntegrationCard({
       ? first
       : null;
 
+  const matches = actions
+    .map((view, index) => ({ view, value: shown[index] ?? view.policy }))
+    .filter(({ view }) =>
+      [view.display_name, view.key, view.description ?? ""].some((text) =>
+        text.toLowerCase().includes(needle)
+      )
+    );
   const anyPicked = actions.some((view) =>
     picks.has(pickKey(integrationId, view.key))
   );
@@ -205,8 +233,20 @@ function IntegrationCard({
       aria-expanded={open}
       expandedContent={
         <Section height="auto" alignItems="stretch" gap={1} padding={2}>
-          {actions.map((view, index) => {
-            const value = shown[index] ?? view.policy;
+          <InputTypeIn
+            variant="internal"
+            icon="search"
+            placeholder={t("search.placeholder")}
+            aria-label={t("search.placeholder")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {needle !== "" && matches.length === 0 && (
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("search.empty")}
+            </Text>
+          )}
+          {matches.map(({ view, value }) => {
             const picked = picks.has(pickKey(integrationId, view.key));
             return (
               <Card key={view.key} padding={1} rounding={3} border="solid">
@@ -262,6 +302,7 @@ function IntegrationCard({
       }
     >
       <ContentAction
+        icon={icon}
         title={integration.name}
         description={integration.description ?? undefined}
         rightChildren={

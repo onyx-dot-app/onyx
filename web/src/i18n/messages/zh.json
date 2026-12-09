@@ -11940,7 +11940,11 @@
           "choice": "{name} 在此聊天中的策略",
           "cancel": "取消",
           "apply": "应用",
-          "choiceAll": "{name} 的每个操作在此聊天中的策略"
+          "choiceAll": "{name} 的每个操作在此聊天中的策略",
+          "search": {
+            "placeholder": "搜索操作",
+            "empty": "没有与搜索匹配的操作。"
+          }
         }
       }
     },

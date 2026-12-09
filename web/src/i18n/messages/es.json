@@ -11940,7 +11940,11 @@
           "choice": "Política de {name} en este chat",
           "cancel": "Cancelar",
           "apply": "Aplicar",
-          "choiceAll": "Política de cada acción de {name} en este chat"
+          "choiceAll": "Política de cada acción de {name} en este chat",
+          "search": {
+            "placeholder": "Buscar acciones",
+            "empty": "Ninguna acción coincide con su búsqueda."
+          }
         }
       }
     },
