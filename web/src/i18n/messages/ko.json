@@ -17104,6 +17104,7 @@
     "search": "검색",
     "installed": {
       "title": "설치됨",
+      "search": "설치된 항목 검색",
       "skillCount": "{count, plural, other {스킬 #개}}"
     },
     "catalog": {

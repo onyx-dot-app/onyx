@@ -1,16 +1,20 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { SidebarTab, Text } from "@opal/components";
+import { InputTypeIn, SidebarTab, Text } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
+import { useFocusOnMount } from "@opal/hooks";
 import { useNavigation, usePathname } from "@opal/navigation";
-import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
+import { SvgBlocks, SvgLink, SvgPlug, SvgSearch } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
-import { isInstalled } from "@/lib/customize/catalog";
-import { installedIntegrations } from "@/lib/customize/integrations";
+import { isInstalled, searchItems } from "@/lib/customize/catalog";
+import {
+  installedIntegrations,
+  integrationSearchText,
+} from "@/lib/customize/integrations";
 import {
   CUSTOMIZE_TABS,
   customizeTabHref,
@@ -21,7 +25,8 @@ import {
   type PluginPagePath,
 } from "@/lib/customize/paths";
 import { usePluginEntries, useSkillName } from "@/lib/customize/hooks";
-import { installedSkills } from "@/lib/customize/skills";
+import { pluginSearchText } from "@/lib/customize/plugins";
+import { installedSkills, skillSearchText } from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { awaitsReview } from "@/lib/skills/sharing";
@@ -41,6 +46,9 @@ interface InstalledItem {
   name: string;
   /** Muted text at the end of the row, such as a plugin's skill count. */
   note?: string;
+  /** What the sidebar search matches: the same text as the item's catalog
+   * search. */
+  searchText: string;
   href:
     | `/app/customize/skills/${string}`
     | PluginPagePath
@@ -55,19 +63,74 @@ interface InstalledListProps {
   items: InstalledItem[];
 }
 
-/** Everything the user has on the open tab. */
+/** Everything the user has on the open tab. A search button in the header
+ * opens a field in its place that filters the list as the user types;
+ * Escape, or leaving it empty, closes the field. */
 function InstalledList({ loading, items }: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
+  const locale = useLocale();
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchButton = useRef<HTMLElement>(null);
+  const focusOnMount = useFocusOnMount<HTMLInputElement>();
+  // Escape returns focus to the search button; a blur leaves it where the
+  // user moved it.
+  const refocusSearchButton = useRef(false);
+  useEffect(() => {
+    if (searching || !refocusSearchButton.current) return;
+    refocusSearchButton.current = false;
+    searchButton.current?.focus();
+  }, [searching]);
   if (!loading && items.length === 0) return null;
+  const shown = searchItems(items, query, locale, (item) => item.searchText);
   return (
-    <SidebarLayouts.Section title={t("title")}>
+    <SidebarLayouts.Section
+      title={t("title")}
+      action={
+        loading
+          ? undefined
+          : {
+              ref: searchButton,
+              icon: SvgSearch,
+              "aria-label": t("search"),
+              onClick: () => setSearching(true),
+            }
+      }
+      header={
+        searching ? (
+          <InputTypeIn
+            ref={focusOnMount}
+            variant="internal"
+            size="md"
+            icon="search"
+            placeholder={t("search")}
+            aria-label={t("search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              // Handled here, so outer Escape handlers such as the folded
+              // sidebar's peek card leave it alone.
+              event.preventDefault();
+              setQuery("");
+              refocusSearchButton.current = true;
+              setSearching(false);
+            }}
+            onBlur={(event) => {
+              if (event.target.value === "") setSearching(false);
+            }}
+            clearButton
+          />
+        ) : undefined
+      }
+    >
       {loading ? (
         <SidebarLoader count={4} />
       ) : (
         <>
-          {items.map((item) => (
+          {shown.map((item) => (
             <SidebarTab
               key={item.key}
               icon={item.icon}
@@ -121,26 +184,28 @@ function InstalledSkills() {
       loading={isLoading}
       items={[
         ...items.map(
-          ({ skill, name }): InstalledItem => ({
-            key: skill.id,
-            icon: skillIcon(skill),
-            name,
-            href: skillHref(skill.id),
-            selected: pathname === skillHref(skill.id),
-            pendingReview: awaitsReview(skill),
+          (item): InstalledItem => ({
+            key: item.skill.id,
+            icon: skillIcon(item.skill),
+            name: item.name,
+            searchText: skillSearchText(item),
+            href: skillHref(item.skill.id),
+            selected: pathname === skillHref(item.skill.id),
+            pendingReview: awaitsReview(item.skill),
           })
         ),
-        ...plugins.flatMap(({ skill: plugin }): InstalledItem[] => {
-          const skills = plugin.plugin?.skills ?? [];
+        ...plugins.flatMap((entry): InstalledItem[] => {
+          const skills = entry.skill.plugin?.skills ?? [];
           return skills.length === 0
             ? []
             : [
                 {
-                  key: plugin.id,
-                  icon: skillIcon(plugin),
-                  name: plugin.name,
+                  key: entry.skill.id,
+                  icon: skillIcon(entry.skill),
+                  name: entry.skill.name,
                   note: t("skillCount", { count: skills.length }),
-                  href: pluginHref(plugin.id, "skills"),
+                  searchText: pluginSearchText(entry),
+                  href: pluginHref(entry.skill.id, "skills"),
                   selected: false,
                 },
               ];
@@ -159,15 +224,16 @@ function InstalledPlugins() {
   return (
     <InstalledList
       loading={isLoading}
-      items={entries.flatMap(({ skill, state }) =>
-        isInstalled(state)
+      items={entries.flatMap((entry) =>
+        isInstalled(entry.state)
           ? [
               {
-                key: skill.id,
-                icon: skillIcon(skill),
-                name: skill.name,
-                href: pluginHref(skill.id),
-                selected: pathname.startsWith(pluginHref(skill.id)),
+                key: entry.skill.id,
+                icon: skillIcon(entry.skill),
+                name: entry.skill.name,
+                searchText: pluginSearchText(entry),
+                href: pluginHref(entry.skill.id),
+                selected: pathname.startsWith(pluginHref(entry.skill.id)),
               },
             ]
           : []
@@ -191,6 +257,7 @@ function InstalledIntegrations() {
         key: String(integration.id),
         icon: integrationLogo(integration),
         name: integration.name,
+        searchText: integrationSearchText(integration),
         href: integrationHref(integration.id),
         selected: pathname === integrationHref(integration.id),
       }))}

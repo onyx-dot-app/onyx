@@ -17104,6 +17104,7 @@
     "search": "搜索",
     "installed": {
       "title": "已安装",
+      "search": "搜索已安装",
       "skillCount": "{count, plural, other {# 个技能}}"
     },
     "catalog": {

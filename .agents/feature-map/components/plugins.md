@@ -87,8 +87,10 @@ Group or user restriction needs EE.
   `/app/plugins/[id]` and `/craft/v1/plugins` redirect here with their query in
   `web/next.config.js`). It has three path tabs: Skills (first, and where
   `/app/customize` opens), Integrations and Plugins (`/app/customize/plugins`).
-  The sidebar lists every installed item of the open tab
-  (`sections/customize/CustomizeSidebarContent.tsx`, from the same SWR
+  The sidebar lists every installed item of the open tab; a search button in
+  the Installed header opens a field in its place that matches each item's
+  catalog search text (`sections/customize/CustomizeSidebarContent.tsx`,
+  through the `header` slot of `SidebarLayouts.Section`; from the same SWR
   hooks as the pages, so no extra requests); `/app/customize/{tab}/installed`
   redirects to the tab. Each tab page is drawn for all three tabs by one
   component (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each

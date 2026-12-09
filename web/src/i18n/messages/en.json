@@ -17104,6 +17104,7 @@
     "search": "Search",
     "installed": {
       "title": "Installed",
+      "search": "Search installed",
       "skillCount": "{count, plural, one {# skill} other {# skills}}"
     },
     "catalog": {

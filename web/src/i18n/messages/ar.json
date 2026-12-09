@@ -17104,6 +17104,7 @@
     "search": "بحث",
     "installed": {
       "title": "المثبتة",
+      "search": "البحث في المثبّت",
       "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}"
     },
     "catalog": {
