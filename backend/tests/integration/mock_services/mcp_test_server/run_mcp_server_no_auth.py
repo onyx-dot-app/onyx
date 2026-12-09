@@ -5,7 +5,7 @@ import sys
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.dependencies import get_context, get_http_headers
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 
@@ -30,6 +30,14 @@ def get_ticket(ticket_id: int) -> str:
 def echo_header(header: str) -> str:
     """Return the value of a request header, for tests of pass-through headers."""
     return f"{header}={get_http_headers().get(header.lower(), '')}"
+
+
+@mcp.tool
+def echo_meta() -> str:
+    """Return the MCP _meta of the call, for tests of what Onyx sends in it."""
+    request_context = get_context().request_context
+    meta = None if request_context is None else request_context.meta
+    return json.dumps({} if meta is None else meta.model_dump(exclude_none=True))
 
 
 # A held call fails after this time if the test never releases it.

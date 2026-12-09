@@ -22,10 +22,11 @@ def test_stream_chat_message_objects_without_web_search(
     full_deployment_setup: None,  # noqa: ARG001
     default_llm_provider: None,  # noqa: ARG001
     mock_external_deps: None,  # noqa: ARG001
-    code_mode: bool,  # noqa: ARG001 - runs the turn in both modes
+    code_mode: bool,
 ) -> None:
-    """An assistant without web search excludes it from model requests. With
-    no tool that programs call, code mode offers no `execute_code`."""
+    """An assistant without web search excludes it from model requests. The
+    owner's turn still has the skill authoring tools, which code mode
+    programs call, so code mode offers `execute_code`."""
 
     test_user: User = create_test_user(db_session, email_prefix="test_web_search")
 
@@ -64,9 +65,10 @@ def test_stream_chat_message_objects_without_web_search(
         raw = list(response_generator)
     tools = llm.requests[0]["tools"]
     names = {tool["function"]["name"] for tool in tools}
-    # Memory is a direct tool, so with no other tool there is no program to run.
+    # Memory is a direct tool; the skill authoring tools are program tools.
     assert "memory" in names
-    assert "execute_code" not in names
+    assert ("execute_code" in names) == code_mode
+    assert "skill_files" in json.dumps(tools)
     assert "web_search" not in json.dumps(tools)
     assert final_answer(raw)
     assert any(isinstance(part, MessageResponseIDInfo) for part in raw)

@@ -44,6 +44,8 @@ Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
 ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
+[[skills]] notifies the requester when an admin denies a publish request
+(`SKILL_REVIEW_DENIED`).
 Migration `d50e6cd658ac` deleted the stored Craft approval requests and the
 Craft feature announcement.
 [[document-index]] notifies full admins of critical

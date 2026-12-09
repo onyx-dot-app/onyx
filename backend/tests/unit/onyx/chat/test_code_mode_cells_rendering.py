@@ -6,14 +6,25 @@ from typing import Literal
 import pytest
 from pydantic import JsonValue
 
-from onyx.agents.events import ToolResultAmendedEvent
+from onyx.agents.events import (
+    InputEndedEvent,
+    InputRequiredEvent,
+    ToolResultAmendedEvent,
+)
 from onyx.agents.models import (
     RunHooks,
     RunStatus,
     ToolResultAmendment,
 )
 from onyx.agents.runtime import Agent
-from onyx.agents.tools import AgentTool, ToolInvocation
+from onyx.agents.tools import (
+    AgentTool,
+    HumanToolAnswer,
+    InputDecision,
+    InputMode,
+    PendingToolInput,
+    ToolInvocation,
+)
 from onyx.chat.emitter import Emitter
 from onyx.chat.presentation import (
     ResponsePresenter,
@@ -47,6 +58,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosing,
     CodeModeCall,
     CodeModeExecutionResult,
+    nested_call_id,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.flows import LLMFlow
@@ -425,3 +437,118 @@ def test_a_chat_with_code_mode_calls_under_other_names_loads(
     assert not [p for p in replayed if isinstance(p.obj, packets.CodeModeStart)]
     # Each call keeps its card, and the answer follows them.
     assert {p.placement.turn_index for p in replayed} == {0, 1, 2}
+
+
+@pytest.mark.parametrize("observer", [EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME])
+def test_a_program_call_shows_its_approval_request_on_that_call(
+    observer: str,
+) -> None:
+    """The request of a program's call sits on the call, also when a wait call
+    observes a program that an earlier execute_code call started: the call
+    keeps the ID that execute_code gave it."""
+    placement = Placement(turn_index=4)
+    renderer = tool_renderer(
+        ToolCall(id=f"{observer}-call", name=observer, arguments={"cell_id": 1}),
+        placement,
+    )
+    request = PendingToolInput(
+        request_id="approval-1",
+        prompt="Allow?",
+        mode=InputMode.EXECUTE,
+        approval=True,
+        display_name="Send email",
+    )
+    nested_call = ToolCall(
+        # A wait call's program keeps the IDs of the call that started it.
+        id=nested_call_id(
+            renderer.call.id if observer == EXECUTE_CODE_TOOL_NAME else "started", 3
+        ),
+        name="send_email",
+        arguments={"to": "team"},
+    )
+    shown = [
+        *renderer.consume(
+            InputRequiredEvent(
+                run_id="run",
+                message_id="m",
+                step_index=0,
+                tool_call=renderer.call,
+                request=request,
+                nested_call=nested_call,
+            )
+        ),
+        *renderer.consume(
+            InputEndedEvent(
+                run_id="run",
+                message_id="m",
+                step_index=0,
+                tool_call=renderer.call,
+                request=request,
+                answer=HumanToolAnswer(
+                    request_id="approval-1", decision=InputDecision.DENY
+                ),
+                nested_call=nested_call,
+            )
+        ),
+    ]
+
+    call_placement = placement.model_copy(update={"sub_turn_index": 3})
+    assert [(packet.placement, type(packet.obj)) for packet in shown] == [
+        (call_placement, packets.ToolApprovalRequest),
+        (call_placement, packets.ToolApprovalResolved),
+    ]
+
+
+def test_a_resumed_program_call_gets_its_replayed_request_with_its_outcome() -> None:
+    """A response that continues a parked one replays the waiting request on
+    the program, since the call saved no result yet. When the request ends,
+    the call gets the request first, then its outcome, so its step reads how
+    the request ended."""
+    placement = Placement(turn_index=4)
+    renderer = tool_renderer(
+        ToolCall(id="program", name=EXECUTE_CODE_TOOL_NAME, arguments={}),
+        placement,
+    )
+    request = PendingToolInput(
+        request_id="approval-1",
+        prompt="Allow?",
+        mode=InputMode.EXECUTE,
+        approval=True,
+        display_name="Send email",
+    )
+
+    shown = renderer.consume(
+        InputEndedEvent(
+            run_id="run",
+            message_id="m",
+            step_index=0,
+            tool_call=renderer.call,
+            request=request,
+            answer=HumanToolAnswer(
+                request_id="approval-1", decision=InputDecision.DENY
+            ),
+            nested_call=ToolCall(
+                id=nested_call_id("program", 1),
+                name="send_email",
+                arguments={"to": "team"},
+            ),
+        )
+    )
+
+    call_placement = placement.model_copy(update={"sub_turn_index": 1})
+    assert [(packet.placement, packet.obj) for packet in shown] == [
+        (
+            call_placement,
+            packets.ToolApprovalRequest(
+                approval_id="approval-1",
+                tool_call_id=nested_call_id("program", 1),
+                tool_name="send_email",
+                display_name="Send email",
+                arguments={"to": "team"},
+            ),
+        ),
+        (
+            call_placement,
+            packets.ToolApprovalResolved(approval_id="approval-1", outcome="rejected"),
+        ),
+    ]

@@ -1,4 +1,4 @@
-import { memberPluginEntries, pluginSwitch } from "@/lib/plugins/directory";
+import { memberPluginEntries } from "@/lib/plugins/directory";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 
 const skill = customFixture({
@@ -7,7 +7,7 @@ const skill = customFixture({
   owner: { id: "u1", email: "me@example.com" },
 });
 
-test("each custom skill is one plugin, in its section", () => {
+test("each custom skill is one plugin, by name", () => {
   const entries = memberPluginEntries(
     [
       skill,
@@ -19,21 +19,10 @@ test("each custom skill is one plugin, in its section", () => {
         owner: { id: "u2", email: "other@example.com" },
       },
     ],
-    "me@example.com",
     "en"
   );
-  expect(entries.map(({ name, section }) => ({ name, section }))).toEqual([
-    { name: "audit", section: "shared" },
-    { name: "report-writer", section: "mine" },
+  expect(entries.map((entry) => entry.skill.name)).toEqual([
+    "audit",
+    "report-writer",
   ]);
-});
-
-test("the switch of a plugin follows its skill", () => {
-  const [entry] = memberPluginEntries(
-    [{ ...skill, enabled: true, can_toggle: false, required_for_user: true }],
-    null,
-    "en"
-  );
-  if (!entry) throw new Error("No entry");
-  expect(pluginSwitch(entry)).toEqual({ enabled: true, blocked: "required" });
 });

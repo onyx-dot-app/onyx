@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Use the User's Chrome",
-        "description": "Let chats use the user's own Chrome through the Onyx extension. Onyx asks the user before it uses each site. Page text, page URLs and form values go to Onyx and the model provider. A link that the agent clicks can open a site that the user has not approved; the agent can use that site only after approval."
+        "description": "Use the Onyx extension to browse in the user’s Chrome with approval for each site. Page text, URLs, and form values go to Onyx and the model provider."
       },
       "memory": {
         "title": "Memory",
@@ -4191,7 +4191,9 @@
           "serviceAccount": "Service Account",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth Client",
+          "apiToken": "API Token"
         },
         "descriptions": {
           "sharepointClientSecret": "If you select this mode, the SharePoint connector will use a client secret to authenticate. You will need to provide the client ID and client secret.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "The connector signs in with a client secret of the app registration. Provide the client ID, directory ID and secret. Give the app the Storage Blob Data Reader role on the container.",
           "azureDatalakeCertificate": "The connector signs in with a certificate uploaded to the app registration. Provide the client ID, directory ID, the PFX bundle and its password. Give the app the Storage Blob Data Reader role on the container.",
           "azureDatalakeAccountKey": "The connector signs each request with a key of the storage account. Provide the account name and one of its access keys.",
-          "s3AssumeRole": "If you select this mode, the Amazon EC2 instance will assume its existing role to access S3. No additional credentials are required."
+          "s3AssumeRole": "If you select this mode, the Amazon EC2 instance will assume its existing role to access S3. No additional credentials are required.",
+          "zendeskOAuthClient": "The connector signs in with an OAuth client from Zendesk Admin Center. Set the client kind to Confidential. Provide the client ID and secret.",
+          "zendeskApiToken": "The connector signs in with an agent's email and API token. Zendesk stops accepting API tokens on April 30, 2027. Use an OAuth client for new connectors."
         }
       },
       "oauth": {
@@ -6234,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version)."
+          "endpointField": {
+            "description": "Paste an endpoint or Target URI from your Azure OpenAI or Azure AI Foundry resource. Click Fetch models to list your deployments, or add a deployment by name. For a Claude deployment that you add by name, keep \"claude\" in the name. A Target URI that names a deployment sends every model to that deployment.",
+            "title": "Endpoint"
           },
           "toasts": {
-            "targetUriParseFailed": "Failed to parse target URI — using original values."
+            "endpointParseFailed": "Failed to parse the endpoint — using original values."
           },
           "validation": {
-            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
+            "endpointInvalid": "Endpoint must be a valid URL",
+            "endpointRequired": "Endpoint is required",
+            "speechEndpoint": "This is an Azure Speech endpoint. Add it under Voice with the Azure Speech provider."
+          },
+          "models": {
+            "singleDeployment": "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.",
+            "emptyNeedsCredentials": "Enter the endpoint and API key to list your deployments, or add a deployment by name below."
           },
           "imageDeployment": {
             "title": "Image Deployment",
@@ -6431,9 +6442,10 @@
           "empty": {
             "description": "Enter the provider's details to load its models.",
             "filteredDescription": "No models match the selected filters.",
-            "addDescription": "Add a model by name below."
+            "addDescription": "Add a model by name below.",
+            "fetchDescription": "No models yet. Fetch models to list them.",
+            "fetchOrAddDescription": "No models yet. Fetch models or add one by name below."
           },
-          "item": "models",
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
@@ -6447,6 +6459,9 @@
           "refetch": {
             "label": "Refresh models",
             "errorToast": "Failed to fetch models"
+          },
+          "fetch": {
+            "label": "Fetch models"
           },
           "row": {
             "decisionTag": {
@@ -10106,7 +10121,9 @@
       },
       "filters": {
         "mcp": "MCP servers",
-        "api": "Apps"
+        "api": "Apps",
+        "label": "Filter by type",
+        "all": "All types"
       },
       "columns": {
         "name": "Name",
@@ -10203,7 +10220,6 @@
         },
         "overview": {
           "readOnly": "You can see this integration. You cannot change it.",
-          "noDescription": "No description",
           "signIn": "Sign-in",
           "createdBy": "Added by",
           "needsSetup": "Needs setup",
@@ -10217,7 +10233,6 @@
           "deleted": "Uninstalled {name}.",
           "deleteFailed": "Could not uninstall the integration.",
           "saveFailed": "Could not save the change.",
-          "description": "Description",
           "menu": "More actions",
           "owner": "Owner",
           "urlPatternApp": {
@@ -10331,7 +10346,11 @@
         "deleted": "{count, plural, one {# integration uninstalled} other {# integrations uninstalled}}",
         "deleteFailure": "{count, plural, one {# integration could not be uninstalled} other {# integrations could not be uninstalled}}"
       },
-      "select": "Select {name}"
+      "select": "Select {name}",
+      "selectReason": {
+        "notManaged": "You can only delete your own private integrations.",
+        "onyxProvided": "Onyx provides this app, so you cannot delete it."
+      }
     },
     "plugins": {
       "title": "Plugins",
@@ -10492,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Requires review",
-        "description": "An admin approves each publish and each publish update."
+        "description": "Admins and organization-wide skill managers publish at once. An admin approves each publish and publish update from other members."
       },
       "off": {
         "label": "Off",
-        "description": "Only admins publish skills to the organization."
+        "description": "Only admins and organization-wide skill managers publish skills to the organization."
       },
       "saveSuccess": {
         "message": "Setting saved."
@@ -10513,6 +10532,21 @@
       "sharing": {
         "title": "Sharing",
         "description": "Members can share skills with people and groups. Skill managers can always share."
+      },
+      "hooks": {
+        "title": "Plugin Hooks",
+        "ALL": {
+          "label": "All plugins",
+          "description": "Hooks run from every plugin that is on for a user."
+        },
+        "ORG_INSTALLED": {
+          "label": "Only organization plugins",
+          "description": "Hooks run only from published plugins that are Required or Installed by default."
+        },
+        "OFF": {
+          "label": "Off",
+          "description": "No plugin hook runs."
+        }
       }
     }
   },
@@ -10569,6 +10603,37 @@
           "title": "Reminders"
         },
         "title": "Advanced Options"
+      },
+      "argumentOverrides": {
+        "title": "Tool Argument Overrides",
+        "description": "Set an argument for the agent. The model does not see or choose its value, but a tool can return the value in its output. Use {example} to fill it from a chat request header.",
+        "add": {
+          "label": "Add override",
+          "disabledTooltip": "Add an integration with actions that take arguments to the agent first."
+        },
+        "tool": {
+          "placeholder": "Select a tool",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Select an argument"
+        },
+        "value": {
+          "ariaLabel": "Value",
+          "placeholder": "42 or {example}"
+        },
+        "remove": {
+          "ariaLabel": "Remove override"
+        },
+        "error": {
+          "argumentRequired": "Select an argument.",
+          "invalidPlaceholder": "Only {example} placeholders are allowed."
+        },
+        "warning": {
+          "actionUnavailable": "This action is no longer in the integration.",
+          "argumentUnavailable": "This action no longer has this argument."
+        },
+        "invalid": "Fix the tool argument overrides."
       },
       "avatar": {
         "edit": {
@@ -12580,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "Moved from {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Created skill {name}} unchanged {Skill {name} is unchanged} other {Updated skill {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {No skills changed} one {Changed # skill} other {Changed # skills}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {New skill, private to you and on in your chats} unchanged {Nothing new to save} other {Saved a new version}}",
+              "open": "Open"
             }
           },
           "stopped": {
@@ -12675,6 +12750,14 @@
             "running": "Listing skills",
             "done": "Listed skills",
             "failed": "Could not list skills"
+          },
+          "files": {
+            "running": "Reading {name}",
+            "done": "Read {name}",
+            "failed": "Could not read {name}",
+            "runningUnnamed": "Listing skills you can edit",
+            "doneUnnamed": "Listed skills you can edit",
+            "failedUnnamed": "Could not list skills you can edit"
           }
         },
         "agentTool": {
@@ -14301,7 +14384,7 @@
       "email": "email@yourcompany.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://your-resource.services.ai.azure.com",
         "imageGenerationsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://your_resource_name.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://your_resource_region.tts.speech.microsoft.com/"
@@ -15932,33 +16015,6 @@
           "configureButton": "Configure access"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Close"
-        },
-        "fallbackTitle": "Skill preview",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Show source",
-          "rendered": "Show rendered",
-          "edit": "Edit"
-        },
-        "loadError": {
-          "description": "This skill’s instructions could not be loaded.",
-          "title": "Failed to load skill"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Created by"
-          }
-        },
-        "noInstructions": {
-          "message": "No instructions found."
-        },
-        "unavailable": {
-          "title": "Skill unavailable"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Back"
@@ -16013,11 +16069,12 @@
         "published": {
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
-          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it."
+          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
+          "draftDescription": "Everyone in the organization can use this skill after you publish it."
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+          "description": "You cannot make this skill private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -16048,10 +16105,11 @@
           },
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
-            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it."
+            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
+            "draftDescription": "Everyone in the organization can use this plugin after you publish it."
           },
           "publishWarning": {
-            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+            "description": "You cannot make this plugin private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {
@@ -16059,7 +16117,8 @@
           }
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
-        "groupsRetry": "Try again",
+        "retry": "Try again",
+        "publishActionLoadFailed": "Onyx could not check what a publish does, so this skill cannot be published yet.",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
         "generalAccessTitle": "General access",
         "privateDescription": "Only the people with access can use it.",
@@ -16091,14 +16150,16 @@
         },
         "status": {
           "pending": "Pending review",
-          "published": "Published"
+          "published": "Published",
+          "denied": "Not approved"
         },
         "publishUpdate": {
           "label": "Publish update",
           "successToast": "Published version {number} to the organization.",
           "failedToast": "Couldn't publish this update.",
           "sentForReviewToast": "Version {number} went to an admin for review.",
-          "offNotice": "Publishing is turned off. Ask an admin to publish this update."
+          "offNotice": "Publishing is turned off. Ask an admin to publish this update.",
+          "ownerOnly": "Only the owner or an admin can publish updates."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "This plugin syncs from GitHub, so you change it in GitHub.",
@@ -16108,7 +16169,10 @@
           }
         },
         "tableLabel": "Versions",
-        "open": "Open version {number}"
+        "denied": {
+          "notice": "Version {number} was not approved.",
+          "noticeWithReason": "Version {number} was not approved: {reason}"
+        }
       }
     },
     "page": {
@@ -16129,7 +16193,7 @@
         "noMatches": {
           "description": "Try a different search.",
           "title": "No matching skills",
-          "groupDescription": "No skills in this group match. Try a different group or search."
+          "filterDescription": "No skills match these filters. Try a different filter or search."
         },
         "noSkills": {
           "title": "No custom skills yet",
@@ -16143,9 +16207,6 @@
         "description": "Check the console for details and try refreshing the page.",
         "title": "Failed to load skills"
       },
-      "preview": {
-        "unavailableFallback": "This skill is currently unavailable."
-      },
       "search": {
         "placeholder": "Search skills..."
       },
@@ -16153,7 +16214,8 @@
         "disableFailed": "Failed to disable {name}",
         "enableFailed": "Failed to enable {name}",
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
-        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change."
+        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
+        "pluginInstalled": "Installed the {name} plugin"
       }
     },
     "sections": {
@@ -16229,7 +16291,12 @@
       "moreActions": "More actions",
       "publishWarning": {
         "title": "Publishing cannot be undone",
-        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
+        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.",
+        "reviewDescription": "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
+        "mixedDescription": "Skills that need review stay private until an admin approves them. The other skills publish now. Published skills cannot be made private again."
+      },
+      "publishOff": {
+        "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected skills. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."
       },
       "editSharing": "Edit sharing"
     },
@@ -16251,7 +16318,14 @@
         "label": "Approve"
       },
       "deny": {
-        "label": "Deny"
+        "label": "Deny",
+        "title": "Deny v{number} of {name}?",
+        "description": "The author sees that this version was not approved, with your reason if you add one.",
+        "reason": {
+          "title": "Reason",
+          "placeholder": "Tell the author what to change"
+        },
+        "back": "Back"
       },
       "approvedToast": "Published version {number} of {name}.",
       "deniedToast": "Denied version {number} of {name}.",
@@ -16327,7 +16401,6 @@
         "version": "Version",
         "audience": "Audience"
       },
-      "organizationLibrary": "Organization library",
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Only the owner",
       "shared": "Shared with people or groups",
@@ -16336,6 +16409,10 @@
       "share": "Share",
       "delete": "Delete",
       "select": "Select {name}",
+      "selectReason": {
+        "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
+        "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
+      },
       "viewDetails": "View details"
     },
     "takenName": {
@@ -16347,16 +16424,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "Organization library",
-        "mine": "My uploads",
-        "shared": "Shared with you",
-        "marketplace": "From a marketplace",
-        "private": "Private to another user"
-      },
       "detail": {
         "title": "Plugin",
-        "notFound": "This plugin is not available to you.",
         "loadFailed": "Could not load the plugin.",
         "tabs": {
           "overview": "Overview",
@@ -16364,28 +16433,24 @@
           "versions": "Versions"
         },
         "overview": {
-          "location": "Location",
           "owner": "Owner",
           "version": "Version in plugin.json",
           "author": "Author",
           "homepage": "Homepage",
           "license": "License",
-          "notUsed": "Not used in Onyx"
+          "notUsed": "Not used in Onyx",
+          "localServers": "Local MCP servers ({count})",
+          "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
+          "skippedHooks": "Hooks Onyx skips ({count})"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
-          "noInstructions": "This skill has no instructions.",
-          "kind": "Skill",
           "sourceUploaded": "Part of {plugin} · Uploaded plugin",
           "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
-          "editSynced": "Synced from {repository} on GitHub. Change it there."
-        },
-        "switch": {
-          "title": "Use this plugin",
-          "required": "Your admin made this plugin required. You cannot turn it off.",
-          "unavailable": "You cannot turn this plugin on or off."
+          "editSynced": "Synced from {repository} on GitHub. Change it there.",
+          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
         },
         "actions": {
           "share": "Share",
@@ -16467,7 +16532,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "This agent has no integrations.",
+        "empty": "This agent has no connected integrations.",
         "searchEmpty": "No integrations match your search.",
         "loading": "Loading integrations",
         "loadError": "Some integrations could not load. Try again.",
@@ -16514,7 +16579,7 @@
       "note": {
         "askAdmin": "Ask an admin"
       },
-      "localServer": "Local server",
+      "localServer": "Local server. Onyx does not run local (stdio) MCP servers.",
       "noUrl": "No server URL",
       "turnOn": {
         "label": "Turn on",
@@ -16538,6 +16603,7 @@
     },
     "upload": {
       "title": "Upload Plugin",
+      "versionTitle": "Upload New Version",
       "description": "Upload a Claude Code or Codex plugin. Choose a .zip file, or drag the plugin folder here.",
       "reading": "Reading…",
       "requirements": {
@@ -16566,7 +16632,8 @@
         "skills": "Skills · {count}",
         "integrations": "Integrations · {count}",
         "unused": "Not used in Onyx",
-        "warnings": "Warnings"
+        "warnings": "Warnings",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "Saving turns on the integrations that you can already use. A plugin never gives access to an integration.",
       "integrationsNoteOff": "The plugin is off after the save, so the save turns on no integrations.",
@@ -16670,7 +16737,8 @@
           "personal": "You already added this marketplace.",
           "company": "Your organization already gets this marketplace."
         },
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "official": "Use Anthropic's official marketplace"
       },
       "sync": {
         "now": "Sync now",
@@ -16697,7 +16765,7 @@
       "loadFailed": "Could not load the marketplaces.",
       "page": {
         "title": "Marketplaces",
-        "description": "The GitHub repositories that you get plugins from, with their source. Sync a marketplace to get the changes from GitHub."
+        "description": "GitHub repositories that publish plugins. Sync one to get its latest plugins."
       },
       "attention": {
         "failedTitle": "The last sync of {name} failed"
@@ -16760,7 +16828,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "Entries",
         "noMatches": "No entries match your search.",
-        "filterLabel": "Filter by status"
+        "filterLabel": "Filter by status",
+        "notAvailable": "Not available to you"
       },
       "search": "Search marketplaces",
       "copyLink": "Copy GitHub link"
@@ -16780,7 +16849,28 @@
       "addAccessDescription": "Add these people and groups to every selected plugin. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # plugin} other {Apply to # plugins}}",
       "publishWarning": {
-        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
+        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them.",
+        "reviewDescription": "Each selected plugin that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
+        "mixedDescription": "Plugins that need review stay private until an admin approves them. The other plugins publish now. Published plugins cannot be made private again."
+      },
+      "publishOff": {
+        "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected plugins. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Hooks run commands in your sandbox, or set tool arguments, while the plugin is on. Onyx runs the hooks marked Runs and skips the others.",
+      "columns": {
+        "event": "Event",
+        "command": "Command",
+        "status": "Status"
+      },
+      "allTools": "All tools",
+      "typeOnly": "A {type} hook",
+      "presetArgument": "Sets {name} to {value}",
+      "state": {
+        "runs": "Runs",
+        "skipped": "Skipped"
       }
     }
   },
@@ -16840,7 +16930,6 @@
         "failed": "Could not publish the integration."
       },
       "toggle": {
-        "on": "Install",
         "off": "Uninstall",
         "failed": "Could not change the integration.",
         "onLabel": "Install {name}",
@@ -16862,12 +16951,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Shared access",
-        "tooltip": "All members share a single connection"
+        "label": "Shared account",
+        "tooltip": "It uses a shared account, so it can do what that account can do"
       },
       "individual": {
-        "label": "Personal access",
-        "tooltip": "Each member connects their own account"
+        "label": "Your own account",
+        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
       },
       "none": "No sign-in needed"
     }
@@ -16881,12 +16970,6 @@
     },
     "skills": {
       "loadFailed": "Could not load your skills.",
-      "filter": {
-        "label": "Filter",
-        "all": "All skills",
-        "on": "Installed",
-        "off": "Not installed"
-      },
       "add": {
         "label": "Add",
         "upload": "Upload skill",
@@ -16894,35 +16977,21 @@
         "uploadPlugin": "Upload plugin",
         "marketplace": "Add marketplace"
       },
-      "groups": {
-        "mine": "Created by you",
-        "organization": "From your organization",
-        "shared": "Shared with you",
-        "builtin": "Built-in",
-        "marketplace": "From marketplaces",
-        "private": "Private to other users",
-        "plugins": "From plugins"
-      },
       "source": {
-        "mine": "by you",
-        "organization": "from your organization",
-        "shared": "shared with you",
-        "builtin": "built-in",
-        "marketplace": "from {name} ({scope, select, personal {personal} other {company}})",
-        "plugin": "from {name}"
+        "from": "from {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "Required",
         "pending": "Pending review",
         "invalid": "Not valid"
       },
-      "open": "Open {name}",
       "menu": {
         "label": "More for {name}",
         "install": "Install",
         "uninstall": "Uninstall",
-        "share": "Share"
+        "share": "Share",
+        "installPlugin": "Install plugin",
+        "uninstallPlugin": "Uninstall plugin"
       },
       "empty": {
         "title": "No skills yet",
@@ -16931,17 +17000,16 @@
       "noMatches": {
         "title": "No matching skills",
         "description": "Try another search or filter.",
-        "clear": "Show all skills"
+        "clear": "Clear search"
       },
-      "available": {
-        "none": "You installed every skill that you can use."
-      },
-      "adminSettings": "Manage skills for your organization"
+      "adminSettings": "Manage skills for your organization",
+      "description": "Instructions that teach the assistant how to do a specific task.",
+      "search": "Search skills",
+      "partlySupported": "Partly supported"
     },
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
-      "open": "Open {name}",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -16950,34 +17018,16 @@
       "noMatches": {
         "title": "No matching integrations",
         "description": "Try another search.",
-        "clear": "Show all integrations"
+        "clear": "Clear search"
       },
       "row": {
-        "required": "Required",
         "status": {
           "notSetUp": "Waiting for an admin",
           "off": "Not installed",
           "forYou": "Installed for you",
-          "forOrganization": "Installed for your organization"
-        },
-        "using": {
-          "shared": {
-            "label": " · using <access>Shared access</access>",
-            "tooltip": "All members share a single connection"
-          },
-          "individual": {
-            "label": " · using <access>Personal access</access>",
-            "tooltip": "Each member connects their own account"
-          }
-        }
-      },
-      "catalog": {
-        "add": "Add {name}",
-        "source": {
-          "shared": "Shared by {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "Installed by your admin",
+          "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
+          "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
         }
       },
       "adminSettings": "Manage integrations for your organization",
@@ -16989,13 +17039,24 @@
         "graphql": "GraphQL",
         "preset": "App",
         "custom": "App"
+      },
+      "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
+      "search": "Search integrations",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "Search messages and post to channels in Slack.",
+        "GOOGLE_CALENDAR": "Find, create and update events in Google Calendar.",
+        "GOOGLE_DRIVE": "Search and read files in Google Drive.",
+        "GMAIL": "Search, read and draft emails in Gmail.",
+        "LINEAR": "Find, create and update Linear issues and projects.",
+        "GITHUB": "Work with GitHub repositories, issues and pull requests.",
+        "HUBSPOT": "Look up and update HubSpot contacts, companies and deals.",
+        "NOTION": "Search, read and edit Notion pages and databases.",
+        "ZENDESK": "Search and update Zendesk tickets."
       }
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",
-      "filter": {
-        "all": "All plugins"
-      },
       "empty": {
         "title": "No plugins yet",
         "description": "Upload a plugin or add a marketplace from GitHub.",
@@ -17003,22 +17064,36 @@
       },
       "noMatches": {
         "title": "No matching plugins",
-        "clear": "Show all plugins"
+        "description": "Try another search.",
+        "clear": "Clear search"
       },
       "integrations": "{available} of {needed} integrations available",
-      "available": {
-        "none": "You installed every plugin that you can use."
-      },
       "manageMarketplaces": "Manage marketplaces",
       "adminSettings": "Manage plugins for your organization",
-      "nameInUse": "Not loaded: {name} is already used by {plugin} ({source})"
+      "description": "Bundles of skills and integrations that are installed together.",
+      "search": "Search plugins"
+    },
+    "detail": {
+      "description": "Description",
+      "noDescription": "No description.",
+      "notFound": "Not available",
+      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} other {item}} is not available to you, or it was removed.",
+      "source": {
+        "label": "Source",
+        "status": "Status"
+      },
+      "problem": {
+        "title": "Problem",
+        "unavailable": "{kind, select, plugin {You cannot turn this plugin on or off.} other {You cannot turn this skill on or off.}}",
+        "invalid": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
+      }
     },
     "skillPage": {
       "title": "Skill",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
       "ownerYou": "by you",
       "ownerEmail": "by {email}",
-      "ownerYouTitle": "You",
+      "ownerOrganization": "by your organization",
       "share": "Share",
       "menu": "More",
       "edit": "Edit",
@@ -17026,17 +17101,7 @@
       "tabs": {
         "overview": "Overview",
         "contents": "Contents",
-        "versions": "Versions",
         "contentsCount": "Contents · {count}"
-      },
-      "overview": {
-        "description": "Description",
-        "noDescription": "No description.",
-        "createdBy": "Created by",
-        "access": "Access",
-        "accessValue": "{access, select, personal {Only you} private {Only the owner} shared {Shared with people or groups} other {Organization library}}",
-        "tools": "Integrations & actions",
-        "instructionsOnly": "Only adds instructions for the agent"
       },
       "contents": {
         "edit": "Edit",
@@ -17048,6 +17113,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx shows the text of SKILL.md only. This file is part of the skill.",
         "addedFile": "Save Version adds this file to the skill.",
+        "notText": "Onyx shows only text files of 1 MB or less. This file is part of the skill.",
+        "fileLoadFailed": "Could not load this file.",
+        "truncated": "Showing the first {count, number} lines.",
         "errors": {
           "frontmatter": "SKILL.md must start with a --- block that holds the name and the description.",
           "description": "Add a description to the --- block of SKILL.md.",
@@ -17060,7 +17128,8 @@
         "versionPicker": "Version",
         "currentVersion": "v{number} · current",
         "download": "Download ZIP",
-        "olderVersion": "You are looking at version {number}. To change the skill, edit the current version, or restore this version on the Versions tab."
+        "olderVersion": "Viewing version {number}",
+        "backToCurrent": "Back to current"
       }
     },
     "integrationPage": {
@@ -17071,38 +17140,73 @@
         "signIn": "Sign-in",
         "url": "Server URL",
         "owner": "Owner",
+        "you": "You",
         "organization": "Organization"
       },
-      "connection": "Connection",
-      "access": {
-        "required": "Required by your admin"
-      },
-      "advanced": "Advanced",
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
         "open": "Open {name}"
+      },
+      "tabs": {
+        "overview": "Overview",
+        "actions": "Actions"
       }
     },
     "pluginPage": {
       "tabs": {
         "skills": "Skills · {count}",
-        "integrations": "Integrations · {count}"
+        "integrations": "Integrations · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Search",
-    "drawer": {
-      "create": "Create",
-      "backTo": "Back to {name}"
-    },
     "installed": {
-      "link": "Installed ({count})",
-      "empty": "Nothing is installed yet.",
       "title": "Installed",
-      "viewAll": "View all ({count})"
+      "search": "Search installed",
+      "skillCount": "{count, plural, one {# skill} other {# skills}}"
     },
     "catalog": {
-      "all": "All",
-      "install": "Install {name}"
+      "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
+      "sections": {
+        "mine": "Created by you",
+        "organization": "From your organization",
+        "plugins": "From your plugins",
+        "builtin": "From Onyx"
+      },
+      "filters": {
+        "discover": "Discover",
+        "mine": "Created by you"
+      },
+      "showAll": "Show all ({count})",
+      "showLess": "Show less",
+      "viewPlugins": "View plugins",
+      "pluginMatches": "{count, plural, one {# plugin has} other {# plugins have}} matching skills.",
+      "mineEmpty": "You have not created any {tab, select, skills {skills} plugins {plugins} other {integrations}} yet.",
+      "state": {
+        "installLabel": "Install {name}",
+        "required": "Required",
+        "setUp": "Set up",
+        "setUpLabel": "Set up {name}",
+        "menuLabel": "More for {name}",
+        "tryInChat": "Try in chat",
+        "uninstall": "Uninstall",
+        "needsSetup": "Needs setup",
+        "alwaysOn": "Always on",
+        "signIn": "Sign in",
+        "signInLabel": "Sign in to {name}"
+      },
+      "discoverEmpty": "Nothing from your organization yet.",
+      "marketplaceFrom": "Marketplace · {repository}",
+      "marketplaceHint": "Marketplace"
+    },
+    "adminSource": {
+      "all": "All sources",
+      "library": "Organization library",
+      "upload": "Users' uploads",
+      "label": "Filter by source"
+    },
+    "builtinNames": {
+      "pptx": "Presentations"
     }
   },
   "scheduledTasks": {

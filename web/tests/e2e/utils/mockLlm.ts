@@ -50,7 +50,7 @@ const CODE_MODE_RUN_TOOL = "execute_code";
  * CODE_MODE_ENABLED for the runner to the backend's value; CI sets both.
  */
 export const CODE_MODE_ENABLED =
-  process.env.CODE_MODE_ENABLED?.toLowerCase() === "true";
+  (process.env.CODE_MODE_ENABLED ?? "true").toLowerCase() === "true";
 
 const HEALTH_TIMEOUT_MS = 30_000;
 const HEALTH_POLL_INTERVAL_MS = 1_000;

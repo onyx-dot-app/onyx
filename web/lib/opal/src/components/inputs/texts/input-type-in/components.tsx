@@ -8,6 +8,7 @@ import { Button } from "@opal/components";
 import {
   InputContainer,
   InputTitleLine,
+  type InputSizeVariants,
 } from "@opal/components/inputs/container";
 import { InputLoader } from "@opal/components/inputs/loading";
 import { useOpalStrings } from "@opal/strings";
@@ -29,10 +30,15 @@ function clearNativeInput(input: HTMLInputElement) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export interface InputTypeInProps extends WithoutStyles<
-  Omit<React.InputHTMLAttributes<HTMLInputElement>, "disabled" | "readOnly">
-> {
+export type InputTypeInProps = WithoutStyles<
+  Omit<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    "disabled" | "readOnly" | "size"
+  >
+> & {
   ref?: React.Ref<HTMLInputElement>;
+  /** Height and text size; see {@link InputSizeVariants}. Default `"lg"`. */
+  size?: InputSizeVariants;
   variant?: InputVariants;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
@@ -62,7 +68,7 @@ export interface InputTypeInProps extends WithoutStyles<
    * even when focus moves into the list.
    */
   open?: boolean;
-}
+};
 
 /**
  * A styled text input with support for a leading icon,
@@ -99,6 +105,7 @@ export interface InputTypeInProps extends WithoutStyles<
 export default function InputTypeIn({
   ref,
   variant: variantProp = "primary",
+  size = "lg",
   tooltip,
   leftChildren,
   icon: Icon,
@@ -124,6 +131,7 @@ export default function InputTypeIn({
     <InputTooltip tooltip={tooltip}>
       <InputContainer
         variant={variant}
+        size={size}
         open={open}
         aria-busy={loading || undefined}
         focusTarget={(root) => root.querySelector("input")}
@@ -139,6 +147,7 @@ export default function InputTypeIn({
         <InputTitleLine
           icon={Icon === "search" ? SvgSearch : Icon}
           iconMuted={Icon === "search"}
+          size={size}
         >
           {leftChildren}
 
@@ -182,7 +191,7 @@ export default function InputTypeIn({
               }}
               type="button"
               prominence="tertiary"
-              size="sm"
+              size={size === "md" ? "2xs" : "sm"}
               tooltip={strings.clear}
             />
           </div>

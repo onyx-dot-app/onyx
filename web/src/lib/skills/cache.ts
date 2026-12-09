@@ -14,6 +14,29 @@ export async function refreshSkillLists(mutate: ScopedMutator): Promise<void> {
   await Promise.all(SKILL_LIST_KEYS.map((key) => mutate(key)));
 }
 
+/** Fetches the skill lists and everything cached about each skill in
+ * `skillIds` (its detail, preview, editor and versions), after a change
+ * that did not go through the skill pages, such as a chat tool call. */
+export async function refreshChangedSkills(
+  mutate: ScopedMutator,
+  skillIds: readonly string[]
+): Promise<void> {
+  const prefixes = skillIds.map((id) => SWR_KEYS.userSkill(id));
+  await Promise.all([
+    refreshSkillLists(mutate),
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        prefixes.some(
+          (prefix) =>
+            key === prefix ||
+            key.startsWith(`${prefix}/`) ||
+            key.startsWith(`${prefix}?`)
+        )
+    ),
+  ]);
+}
+
 /** Refreshes the skill lists and tells whether each loaded list fetched. A
  * failed fetch does not reject SWR's `mutate`; it sets the key's error. */
 export async function refreshSkillListsChecked(

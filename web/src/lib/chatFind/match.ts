@@ -226,7 +226,8 @@ interface MessagePart {
   segments: string[];
 }
 
-/** The user's text as the bubble shows it: each mention is its own chip. */
+/** The user's text as the bubble shows it: each mention is its own chip,
+ * which shows the bare name. */
 function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
@@ -235,7 +236,7 @@ function userSegments(
   let start = 0;
   for (const mention of placeMentions(text, mentions ?? [])) {
     segments.push(text.slice(start, mention.index));
-    segments.push(`${MENTION_TRIGGER}${mention.name}`);
+    segments.push(mention.name);
     start = mention.index + MENTION_TRIGGER.length + mention.name.length;
   }
   segments.push(text.slice(start));

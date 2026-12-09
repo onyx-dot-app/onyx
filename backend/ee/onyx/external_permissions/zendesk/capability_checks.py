@@ -23,7 +23,10 @@ from onyx.connectors.zendesk.config import ZendeskConnectorConfig, ZendeskConten
 from onyx.connectors.zendesk.models import ZendeskRole, ZendeskTicketPage, ZendeskUser
 from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 
-_ADMIN_REMEDIATION: str = "Use the API token of a Zendesk admin."
+_ADMIN_REMEDIATION: str = (
+    "Use an OAuth client that a Zendesk admin created, or the API token of a "
+    "Zendesk admin."
+)
 _TICKET_SAMPLE_SIZE: int = 10
 
 
@@ -35,7 +38,7 @@ class _AdminCheck(CapabilityCheck[ZendeskConnectorConfig]):
             capability=capability,
             # One id for both capabilities, so the runner reads the user once.
             check_id="zendesk_perm_sync_admin",
-            display_name="The token belongs to an admin",
+            display_name="The credential belongs to an admin",
             requires_connector_instance=False,
             remediation=_ADMIN_REMEDIATION,
         )
@@ -46,7 +49,7 @@ class _AdminCheck(CapabilityCheck[ZendeskConnectorConfig]):
         )
         if me.role != ZendeskRole.ADMIN:
             raise InsufficientPermissionsError(
-                f"The token's user is a Zendesk {me.role or 'user'}, not an admin, "
+                f"The credential's user is a Zendesk {me.role or 'user'}, not an admin, "
                 f"so restricted articles and tickets would stay private. "
                 f"{_ADMIN_REMEDIATION}"
             )
@@ -78,7 +81,7 @@ class _ArticleAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
                     article_id=page.data[0]["id"], locale=page.data[0].get("locale")
                 )
 
-        probe(read_first_article_access, "The token cannot read articles.")
+        probe(read_first_article_access, "The credential cannot read articles.")
 
 
 class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
@@ -113,7 +116,7 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             return page
 
         page: ZendeskTicketPage = probe(
-            read_first_ticket_access, "The token cannot read ticket access."
+            read_first_ticket_access, "The credential cannot read ticket access."
         )
         # A ticket always names a requester, but shared tickets from another
         # Zendesk name placeholder users without emails, so this only warns.
@@ -123,7 +126,7 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
                     CheckAdvisory(
                         message=(
                             "No user email was readable on the sampled tickets, so "
-                            "only groups may be granted. Check that the token "
+                            "only groups may be granted. Check that the credential "
                             "belongs to an admin."
                         )
                     )
@@ -189,13 +192,13 @@ class _UsersCheck(CapabilityCheck[ZendeskConnectorConfig]):
         gateway: ZendeskSourceOperations = gateway_from_context(context)
         users: list[ZendeskUser] = probe(
             lambda: next(gateway.iterate_users(staff_only=True), []),
-            "The token cannot list users.",
+            "The credential cannot list users.",
         )
         # The token's own user is staff, so none at all means Zendesk hides
         # emails from this token, and every group would be empty.
         if not any(user.email for user in users):
             raise InsufficientPermissionsError(
-                f"Zendesk shows no user emails to this token. {_ADMIN_REMEDIATION}"
+                f"Zendesk shows no user emails to this credential. {_ADMIN_REMEDIATION}"
             )
 
 
@@ -227,7 +230,7 @@ class _MembershipsCheck(CapabilityCheck[ZendeskConnectorConfig]):
                     None,
                 )
 
-        probe(read_first_pages, "The token cannot read memberships.")
+        probe(read_first_pages, "The credential cannot read memberships.")
 
 
 class _UserSegmentsCheck(CapabilityCheck[ZendeskConnectorConfig]):
@@ -249,7 +252,7 @@ class _UserSegmentsCheck(CapabilityCheck[ZendeskConnectorConfig]):
     def run(self, context: CapabilityCheckContext) -> None:
         probe(
             gateway_from_context(context).list_user_segments,
-            "The token cannot read user segments.",
+            "The credential cannot read user segments.",
         )
 
 

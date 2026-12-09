@@ -28,9 +28,17 @@ AGENT_TOOL_NAME = "agent"
 SEND_MESSAGE_TOOL_NAME = "send_message"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
 SKILLS_LIST_TOOL_NAME = "skills_list"
+LIST_FILES_TOOL_NAME = "list_files"
 SKILLS_READ_TOOL_NAME = "skills_read"
 SKILL_TOOL_NAME = "skill"
 LOAD_SKILL_TOOL_NAME = "load_skill"
+# The skill authoring tools: one read tool for every family, and the file
+# change tools in each family's shape (skill_apply_patch, or skill_edit and
+# skill_write for Claude models).
+SKILL_FILES_TOOL_NAME = "skill_files"
+SKILL_APPLY_PATCH_TOOL_NAME = "skill_apply_patch"
+SKILL_EDIT_TOOL_NAME = "skill_edit"
+SKILL_WRITE_TOOL_NAME = "skill_write"
 ASK_USER_QUESTION_TOOL_NAME = "ask_user_question"
 REQUEST_USER_INPUT_TOOL_NAME = "request_user_input"
 CRON_CREATE_TOOL_NAME = "CronCreate"

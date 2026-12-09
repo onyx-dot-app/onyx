@@ -30,7 +30,6 @@ from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
-    CustomToolCallSummary,
     ToolArguments,
     ToolCallException,
     ToolContext,
@@ -108,11 +107,6 @@ class _SkillTool(Tool):
             self.name, self.description, self.arguments
         )
 
-    def _summary(self, result: dict[str, str | int]) -> CustomToolCallSummary:
-        return CustomToolCallSummary(
-            tool_name=self.name, response_type="json", tool_result=result
-        )
-
 
 class SkillsListTool(_SkillTool):
     rank = ToolRank.SKILLS_LIST
@@ -146,7 +140,6 @@ class SkillsListTool(_SkillTool):
             lines.append(f"{len(skills) - end} more skills: use offset={end}.")
         return ToolResult(
             content="\n".join(lines) if lines else "No skills at this offset.",
-            details=self._summary({"skills": len(page)}),
         )
 
 
@@ -205,7 +198,7 @@ class SkillsReadTool(_SkillTool):
                 f"\n\n[Characters {request.start_char}-{end} of {len(skill_md)}. "
                 f"Use start_char={end} to continue reading.]"
             )
-        return ToolResult(content=content, details=self._summary({"skill": skill.name}))
+        return ToolResult(content=content)
 
 
 def skills_catalog_message(

@@ -21,7 +21,6 @@ postgresql:
       cpu: 100m
       memory: 128Mi
     limits:
-      cpu: "1"
       memory: 512Mi
   cluster:
     resources:
@@ -29,7 +28,6 @@ postgresql:
         cpu: 500m
         memory: 512Mi
       limits:
-        cpu: "2"
         memory: 2Gi
     storage:
       size: 2Gi
@@ -43,9 +41,8 @@ opensearch:
       cpu: 1
       memory: 2Gi
     limits:
-      cpu: 2
       memory: 4Gi
-  opensearchJavaOpts: "-Xmx1g -Xms1g"
+  opensearchJavaOpts: "-Xmx1g -Xms1g -XX:ActiveProcessorCount=2"
 
 minio:
   persistence:
@@ -57,7 +54,6 @@ minio:
       cpu: 250m
       memory: 256Mi
     limits:
-      cpu: 1
       memory: 1Gi
 
 objectStore:
@@ -66,7 +62,6 @@ objectStore:
       cpu: 250m
       memory: 256Mi
     limits:
-      cpu: "1"
       memory: 2Gi
 
 # ---- Networking (port-forward instead of ingress) ----
@@ -134,7 +129,6 @@ api:
       cpu: 100m
       memory: 256Mi
     limits:
-      cpu: 500m
       memory: 1Gi
 
 webserver:
@@ -178,22 +172,22 @@ mcpServer:
 
 inferenceCapability:
   replicaCount: 1
+  numThreads: 2
   resources:
     requests:
       cpu: 1
       memory: 1Gi
     limits:
-      cpu: 2
       memory: 2Gi
 
 indexCapability:
   replicaCount: 1
+  numThreads: 2
   resources:
     requests:
       cpu: 1
       memory: 1Gi
     limits:
-      cpu: 2
       memory: 2Gi
 
 redis:
@@ -204,5 +198,4 @@ redis:
         memory: 128Mi
       # The chart sets Redis maxmemory to 400 MB; leave room for process overhead.
       limits:
-        cpu: "1"
         memory: 512Mi

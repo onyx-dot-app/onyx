@@ -441,7 +441,7 @@ def test_a_renamed_skill_takes_its_plugin_name_everywhere(
     ]
 
     response = skill_response_for_user(moved, heir, db_session)
-    assert (response.name, response.name_in_use) == (renamed, None)
+    assert response.name == renamed
     assert skill_response_for_user(kept, heir, db_session).name == name
     runtime_names = {
         runtime.name

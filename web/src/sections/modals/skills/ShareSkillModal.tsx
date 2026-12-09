@@ -73,11 +73,8 @@ import {
   SvgUsers,
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
-import {
-  usePolicyOptions,
-  usePublishAction,
-  useSharingAllowed,
-} from "@/lib/skills/hooks";
+import useUserSkills from "@/hooks/useUserSkills";
+import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import {
   INHERIT,
   fromPolicyChoice,
@@ -102,7 +99,8 @@ type ShareSkillModalProps = {
   | {
       mode: "edit";
       skillId: string;
-      fallbackTitle?: string | RichStr;
+      /** The title until the skill loads. */
+      fallbackTitle: string | RichStr;
       onSaved: () => void;
     }
 );
@@ -162,7 +160,14 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     },
   });
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction();
+  // A new skill has no publish_action of its own; the skills list carries
+  // the user's.
+  const newSkillList = useUserSkills(props.mode === "create");
+  const newSkillListFailed = !newSkillList.data && !!newSkillList.error;
+  const publishAction =
+    props.mode === "create"
+      ? newSkillList.data?.publish_action
+      : loadedSkill?.publish_action;
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
   const publishedVersion = loadedSkill?.published_version_number ?? null;
@@ -278,6 +283,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     !!skill && canChangeOrganizationAccess(skill, isOrganizationManager);
   const isPublished = props.mode === "edit" && initialState?.isPublic === true;
   const isPublishing = !!effectiveState?.isPublic && !isPublished;
+  // With publishing off, a skill set to the organization stays private.
+  const staysPrivate = !effectiveState?.isPublic || publishAction === "off";
   const canSetGroupSettings = props.mode === "edit" && isOrganizationManager;
   const shownGroupRows = useMemo(
     () => groupAccessRows(groupSettings, effectiveState?.groupShares ?? []),
@@ -659,7 +666,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   prominence="secondary"
                   onClick={() => void refreshShareableGroups()}
                 >
-                  {t("share.groupsRetry")}
+                  {t("share.retry")}
                 </Button>
               </Section>
             ) : canEditShares && groupSharesLocked ? (
@@ -763,13 +770,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             />
           ) : (
             <ShareAccessRow
-              icon={effectiveState.isPublic ? SvgOrganization : SvgLock}
+              icon={staysPrivate ? SvgLock : SvgOrganization}
               description={
-                !effectiveState.isPublic
+                staysPrivate
                   ? t("share.privateDescription")
                   : publishAction === "review"
                     ? t(`${shareCopy}.published.reviewDescription`)
-                    : t(`${shareCopy}.published.description`)
+                    : t(`${shareCopy}.published.draftDescription`)
               }
               titleSlot={
                 <SharePermissionMenu
@@ -812,6 +819,24 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               {t("versions.locked")}
             </Text>
           )}
+          {isPublishing && newSkillListFailed && (
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              gap={2}
+              height="auto"
+            >
+              <Text as="p" font="secondary-body" color="text-03" role="alert">
+                {t("share.publishActionLoadFailed")}
+              </Text>
+              <Button
+                prominence="secondary"
+                onClick={() => void newSkillList.refresh()}
+              >
+                {t("share.retry")}
+              </Button>
+            </Section>
+          )}
           {isPublishing && publishAction === "off" && (
             <MessageCard
               variant="error"
@@ -821,7 +846,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               description={t(`${shareCopy}.publishOff.description`)}
             />
           )}
-          {isPublishing && publishAction !== "off" && (
+          {isPublishing && publishAction && publishAction !== "off" && (
             <MessageCard
               variant="warning"
               outerPadding={1}
@@ -874,7 +899,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           title={
             !skill
               ? props.mode === "edit"
-                ? (props.fallbackTitle ?? t("preview.fallbackTitle"))
+                ? props.fallbackTitle
                 : t("share.accessTitle")
               : view === "transfer"
                 ? markdown(
@@ -967,7 +992,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   !isDirty ||
                   saving ||
                   !!loadError ||
-                  (isPublishing && publishAction === "off")
+                  (isPublishing && (!publishAction || publishAction === "off"))
                 }
                 onClick={handleSave}
               >

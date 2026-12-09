@@ -158,9 +158,10 @@ processed_prompt = process_with_prompt_cache(
 ### Anthropic, Claude on Vertex AI and Azure AI Foundry, and Bedrock
 - **Caching Type**: Explicit (requires `cache_control` parameter)
 - **Behavior**: Adds breakpoints at the head, before the newest user message, and at the tail. List-valued messages carry the marker on their final content block.
-  Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. So does Claude on Azure AI Foundry
-  (`azure_ai`) when the deployment name, or the model name if no deployment name is set, contains "claude";
-  LiteLLM sends other Foundry models to chat completions (`api_surfaces.py:uses_anthropic_messages_route`). Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
+  Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. So does Claude on Azure AI Foundry.
+  An `azure` provider's Claude deployment (by its base model when set, else by "claude" in its name) is served as `anthropic`
+  (`api_surfaces.py:resolve_serving_provider`); a custom `azure_ai` provider gets them when the deployment name, or the model
+  name if no deployment name is set, contains "claude" (`uses_anthropic_messages_route`). Other Foundry models use chat completions. Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
 - **Cache Lifetime**: 5 minutes by default, refreshed on each hit
 - **Limitations**: Supports up to 4 cache breakpoints. Added breakpoints go only after the last caller breakpoint with a 1-hour TTL, because Anthropic rejects a 5-minute breakpoint ahead of a 1-hour one.
 

@@ -9,6 +9,7 @@ import {
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { loadPage } from "@opal/navigation";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
+import { integrationInstallState } from "@/lib/customize/integrations";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
@@ -242,6 +243,54 @@ test("nothing renders when no integration blocks the user", async () => {
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.queryByText(copy.title)).not.toBeInTheDocument();
+});
+
+test("the gate lists exactly the integrations whose card asks to sign in", async () => {
+  const list = [
+    makeMemberIntegration({
+      id: 1,
+      name: "Personal",
+      access: makeAccess({ installation_policy: "REQUIRED" }),
+    }),
+    makeMemberIntegration({
+      id: 2,
+      name: "Optional",
+      access: makeAccess({ installation_policy: "DEFAULT" }),
+    }),
+    makeMemberIntegration({
+      id: 3,
+      name: "Organization",
+      auth_mode: "shared",
+      status: { state: "needs_reconnect", reason: "Expired" },
+      access: makeAccess({ installation_policy: "REQUIRED" }),
+    }),
+    makeMemberIntegration({
+      id: 4,
+      name: "Hidden",
+      access: makeAccess({
+        installation_policy: "REQUIRED",
+        state: "no_access",
+      }),
+    }),
+    makeMemberIntegration({
+      id: 5,
+      name: "Expired key",
+      auth_method: "api_key",
+      status: { state: "needs_reconnect", reason: "Expired" },
+      access: makeAccess({ installation_policy: "REQUIRED" }),
+    }),
+  ];
+  mockFetch({ "/api/integrations": list });
+
+  render(<RequiredIntegrationGate />);
+
+  const gate = await screen.findByRole("dialog", { name: copy.title });
+  for (const integration of list)
+    expect(within(gate).queryByText(integration.name) !== null).toBe(
+      integrationInstallState(integration) === "requiredSignIn"
+    );
+  expect(within(gate).getByText("Personal")).toBeInTheDocument();
+  expect(within(gate).getByText("Expired key")).toBeInTheDocument();
 });
 
 test("a failed read does not block the user", async () => {

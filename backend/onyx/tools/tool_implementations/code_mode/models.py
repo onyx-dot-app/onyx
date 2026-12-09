@@ -59,6 +59,21 @@ CodeModeCallState = Literal["running", "ok", "error", "unfinished"]
 UNFINISHED_CALL_MESSAGE = "The call did not finish before the program ended."
 
 
+def nested_call_id(program_call_id: str, index: int) -> str:
+    """The ID of the call at `index` of the program that `program_call_id`
+    runs."""
+    return f"{program_call_id}:{index}"
+
+
+def nested_call_index(call_id: str) -> int | None:
+    """The index in its program of a call that `nested_call_id` named, or None
+    for another ID. A program that a `wait` or `poll` call continues keeps
+    the IDs of the `execute_code` call that started it, so the index does not
+    depend on the ID of the call that observes the program."""
+    _program_call_id, separator, index = call_id.rpartition(":")
+    return int(index) if separator and index.isdigit() else None
+
+
 class CodeModeCall(BaseModel):
     """One tool call made by the program, with the result the program received."""
 
@@ -73,6 +88,10 @@ class CodeModeCall(BaseModel):
     # a valid identifier.
     function_name: str
     arguments: dict[str, JsonValue]
+    # The ID of the call's approval request (`approval_request.id`), once the
+    # call asked for approval. Replay places the request's packets on the call
+    # by it.
+    approval_id: str | None = None
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState
