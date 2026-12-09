@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "使用用户的 Chrome",
-        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本、页面 URL 和表单值会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
+        "description": "通过 Onyx 扩展程序使用用户的 Chrome 浏览网页，每个网站都需要用户批准。页面文本、网址和表单值会发送给 Onyx 和模型提供商。"
       },
       "memory": {
         "title": "记忆",
@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。"
+          "endpointField": {
+            "description": "粘贴来自 Azure OpenAI 或 Azure AI Foundry 资源的端点或目标 URI。点击获取模型以列出部署，或按名称添加部署。对于按名称添加的 Claude 部署，请在名称中保留 \"claude\"。指定部署的目标 URI 会将所有模型发送到该部署。",
+            "title": "端点"
           },
           "toasts": {
-            "targetUriParseFailed": "无法解析目标 URI — 将使用原始值。"
+            "endpointParseFailed": "无法解析端点 — 将使用原始值。"
           },
           "validation": {
-            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
+            "endpointInvalid": "端点必须是有效的 URL",
+            "endpointRequired": "端点为必填项",
+            "speechEndpoint": "这是 Azure Speech 端点。请在语音下使用 Azure Speech 提供商添加。"
+          },
+          "models": {
+            "singleDeployment": "此目标 URI 指定了一个部署，因此所有模型都使用它。要使用更多部署，请粘贴资源端点。",
+            "emptyNeedsCredentials": "输入端点和 API 密钥即可列出你的部署，或在下方按名称添加部署。"
           },
           "imageDeployment": {
             "title": "图像部署",
@@ -6435,9 +6442,10 @@
           "empty": {
             "description": "输入提供商的信息以加载其模型。",
             "filteredDescription": "没有与所选筛选条件匹配的模型。",
-            "addDescription": "在下方按名称添加模型。"
+            "addDescription": "在下方按名称添加模型。",
+            "fetchDescription": "还没有模型。获取模型以列出它们。",
+            "fetchOrAddDescription": "还没有模型。获取模型，或在下方按名称添加一个。"
           },
-          "item": "模型",
           "field": {
             "description": "选择可在整个应用中使用的模型。",
             "title": "模型"
@@ -6451,6 +6459,9 @@
           "refetch": {
             "label": "刷新模型",
             "errorToast": "获取模型失败"
+          },
+          "fetch": {
+            "label": "获取模型"
           },
           "row": {
             "decisionTag": {
@@ -10134,7 +10145,6 @@
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
       "status": {
         "needsSetup": "需要设置",
-        "off": "已关闭",
         "needsReconnect": "需要重新连接",
         "ready": "就绪"
       },
@@ -10228,7 +10238,6 @@
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
           },
-          "turnOn": "开启",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10265,10 +10274,7 @@
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
             "newToken": "获取新令牌",
-            "disconnectRequired": {
-              "title": "要断开必需的集成吗？",
-              "description": "{name} 是必需的。断开组织账户后，在管理员重新连接之前，任何人都无法使用 {name}。您可以先降低其安装设置。"
-            }
+            "disconnectBlocked": "此集成为必需项。请先降低其安装设置，然后再断开组织账户。"
           },
           "preset": {
             "title": "账户设置",
@@ -14359,7 +14365,7 @@
       "email": "youxiang@nide-gongsi.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://ziyuan-ming.services.ai.azure.com",
         "imageGenerationsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ziyuan_mingcheng.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ziyuan_quyu.tts.speech.microsoft.com/"
@@ -16487,7 +16493,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "此智能体没有集成。",
+        "empty": "此代理没有已连接的集成。",
         "searchEmpty": "没有与搜索匹配的集成。",
         "loading": "正在加载集成",
         "loadError": "部分集成无法加载。请重试。",
@@ -16527,7 +16533,6 @@
         "turn_on": "已关闭",
         "sign_in": "未登录",
         "no_access": "无访问权限",
-        "turned_off": "管理员已关闭",
         "not_added": "未添加",
         "not_supported": "不支持"
       },
@@ -16859,10 +16864,6 @@
         "label": "无访问权限",
         "reason": "无访问权限：此集成未与你共享。",
         "reasonOwner": "无访问权限：{owner} 未与你共享。"
-      },
-      "turned_off": {
-        "label": "已关闭",
-        "reason": "已被管理员关闭。"
       },
       "switch": {
         "required": "管理员已将此集成设为必需。你无法将其关闭。"

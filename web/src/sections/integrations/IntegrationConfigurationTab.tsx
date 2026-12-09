@@ -12,14 +12,12 @@ import {
   Text,
 } from "@opal/components";
 import {
-  ConfirmationModalLayout,
   Content,
   InputHorizontal,
   InputVertical,
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgAlertTriangle } from "@opal/icons";
 import { useSWRConfig } from "swr";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import { isSilentOAuthOutcome } from "@/lib/oauth/launch";
@@ -101,7 +99,6 @@ export default function IntegrationConfigurationTab({
   >({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
   // A refused or failed import; Save would keep the old spec, so it waits.
@@ -251,7 +248,6 @@ export default function IntegrationConfigurationTab({
     try {
       await deleteOrganizationConnection(integration.id);
       toast.success(t("organization.disconnected"));
-      setConfirmDisconnect(false);
       await refresh();
     } catch (error) {
       toast.error(
@@ -263,8 +259,7 @@ export default function IntegrationConfigurationTab({
   }
 
   const organizationState = integration.organization_status?.state;
-  // Without the connection the integration needs setup, so it stops for
-  // each user while its setting still says that they must have it.
+  // The server refuses the disconnect of a Required integration.
   const requiredForSomeone =
     integration.installation_policy === "REQUIRED" ||
     integration.group_settings.some(
@@ -450,12 +445,13 @@ export default function IntegrationConfigurationTab({
                 organizationState === "needs_reconnect" ? (
                 <Button
                   prominence="secondary"
-                  disabled={disabled}
-                  onClick={() =>
+                  disabled={disabled || requiredForSomeone}
+                  tooltip={
                     requiredForSomeone
-                      ? setConfirmDisconnect(true)
-                      : void disconnect()
+                      ? t("organization.disconnectBlocked")
+                      : undefined
                   }
+                  onClick={() => void disconnect()}
                 >
                   {t("organization.disconnect")}
                 </Button>
@@ -481,27 +477,6 @@ export default function IntegrationConfigurationTab({
             </Section>
           </Section>
         </Card>
-      )}
-      {confirmDisconnect && (
-        <ConfirmationModalLayout
-          icon={SvgAlertTriangle}
-          color="error"
-          title={t("organization.disconnectRequired.title")}
-          onClose={busy ? undefined : () => setConfirmDisconnect(false)}
-          submit={
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => void disconnect()}
-            >
-              {t("organization.disconnect")}
-            </Button>
-          }
-        >
-          {t("organization.disconnectRequired.description", {
-            name: integration.name,
-          })}
-        </ConfirmationModalLayout>
       )}
       <UnsavedChangesModal
         open={unsavedChanges.confirmationOpen}

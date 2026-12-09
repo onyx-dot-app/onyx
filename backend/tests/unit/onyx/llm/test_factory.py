@@ -1,15 +1,17 @@
+import json
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
+from litellm.exceptions import BadRequestError
 from litellm.types.utils import ModelResponse as LiteLLMModelResponse
 from pydantic import JsonValue
 
 from onyx.chat.incognito import (
     BIFROST_DISABLE_CONTENT_LOGGING_HEADER,
-    incognito_llm_extra_headers,
     incognito_llm_request_policy,
 )
 from onyx.db.enums import IncognitoRecordMode, LLMModelFlowType, ModelRole
@@ -28,10 +30,15 @@ from onyx.llm.factory import (
     llm_from_provider,
 )
 from onyx.llm.interfaces import LLM, LLMConfig, LlmRequestPolicy
+from onyx.llm.model_capabilities import ToolFamily, get_max_input_tokens
+from onyx.llm.model_request import ChatCompletionMessage
+from onyx.llm.model_request import UserMessage as ModelUserMessage
 from onyx.llm.models import GenerationRequest, ReasoningEffort, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.override_models import LLMOverride
+from onyx.llm.utils import get_max_input_tokens_from_llm_provider
 from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
     BIFROST_PROVIDER_NAME,
     LM_STUDIO_API_KEY_CONFIG_KEY,
 )
@@ -347,9 +354,6 @@ def test_llm_from_provider_never_sets_ollama_num_ctx_for_non_ollama_provider() -
 def test_get_llm_policy_headers_win_over_every_other_source() -> None:
     """Policy headers must be the final merge. The request and deployment-env
     sources set the same header to false here."""
-    policy = incognito_llm_extra_headers(
-        IncognitoRecordMode.USAGE_ONLY, BIFROST_PROVIDER_NAME
-    )
     header = BIFROST_DISABLE_CONTENT_LOGGING_HEADER
     with (
         patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm,
@@ -361,7 +365,9 @@ def test_get_llm_policy_headers_win_over_every_other_source() -> None:
             deployment_name=None,
             max_input_tokens=4096,
             additional_headers={header: "false"},
-            policy_headers=policy,
+            policy_fn=partial(
+                incognito_llm_request_policy, IncognitoRecordMode.USAGE_ONLY
+            ),
         )
 
         kwargs = mock_litellm_llm.call_args.kwargs
@@ -390,7 +396,7 @@ def test_llm_from_provider_resolves_policy_headers_for_the_winning_provider() ->
         max_input_tokens=4096,
     )
 
-    with patch("onyx.llm.factory.get_llm") as mock_get_llm:
+    with patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm:
         llm_from_provider(
             model_name="gpt-6-sol",
             llm_provider=provider,
@@ -399,22 +405,329 @@ def test_llm_from_provider_resolves_policy_headers_for_the_winning_provider() ->
             ),
         )
 
-        kwargs = mock_get_llm.call_args.kwargs
-        assert kwargs["policy_headers"] == {
-            BIFROST_DISABLE_CONTENT_LOGGING_HEADER: "true"
-        }
+        kwargs = mock_litellm_llm.call_args.kwargs
+        assert kwargs["extra_headers"][BIFROST_DISABLE_CONTENT_LOGGING_HEADER] == (
+            "true"
+        )
 
 
-def test_llm_from_provider_without_policy_fn_passes_none() -> None:
-    provider = _build_provider_view(
-        provider=BIFROST_PROVIDER_NAME,
+@pytest.mark.parametrize(
+    ("provider", "model", "deployment_name", "base_model", "serving_provider"),
+    [
+        (
+            LlmProviderNames.AZURE,
+            "claude-haiku-5-5",
+            None,
+            None,
+            LlmProviderNames.ANTHROPIC,
+        ),
+        (
+            LlmProviderNames.AZURE,
+            "alias",
+            "Team-Claude-Haiku",
+            None,
+            LlmProviderNames.ANTHROPIC,
+        ),
+        (
+            LlmProviderNames.AZURE,
+            "my-sonnet",
+            None,
+            "claude-sonnet-4-5",
+            LlmProviderNames.ANTHROPIC,
+        ),
+        # The model behind the deployment wins over its name.
+        (
+            LlmProviderNames.AZURE,
+            "claude-lookalike",
+            None,
+            "gpt-5",
+            LlmProviderNames.AZURE,
+        ),
+        (LlmProviderNames.AZURE, "gpt-6-sol", None, None, LlmProviderNames.AZURE),
+        # A provider-level deployment receives every request, so a model's
+        # base model does not apply.
+        (
+            LlmProviderNames.AZURE,
+            "my-sonnet",
+            "gpt-6-sol",
+            "claude-sonnet-4-5",
+            LlmProviderNames.AZURE,
+        ),
+        (
+            LlmProviderNames.AZURE,
+            "claude-alias",
+            "gpt-6-sol",
+            None,
+            LlmProviderNames.AZURE,
+        ),
+        (
+            AZURE_AI_PROVIDER_NAME,
+            "claude-haiku-5-5",
+            None,
+            None,
+            AZURE_AI_PROVIDER_NAME,
+        ),
+        (
+            LlmProviderNames.ANTHROPIC,
+            "claude-haiku-5-5",
+            None,
+            None,
+            LlmProviderNames.ANTHROPIC,
+        ),
+    ],
+)
+def test_get_llm_serves_claude_deployments_on_azure_through_foundry(
+    provider: str,
+    model: str,
+    deployment_name: str | None,
+    base_model: str | None,
+    serving_provider: str,
+) -> None:
+    """An Azure resource serves Claude deployments on Foundry's Anthropic
+    Messages API, which LiteLLM's anthropic provider reaches. The model behind
+    the deployment decides, else the routed name; other providers pass
+    through."""
+    client: LitellmLLM = get_llm(
+        provider=provider,
+        model=model,
+        deployment_name=deployment_name,
+        api_key="resource-key",
+        api_base="https://my-resource.services.ai.azure.com",
+        api_version="v1",
         max_input_tokens=4096,
+        base_model=base_model,
     )
 
-    with patch("onyx.llm.factory.get_llm") as mock_get_llm:
-        llm_from_provider(model_name="gpt-6-sol", llm_provider=provider)
+    assert client.config.model_provider == serving_provider
 
-        assert mock_get_llm.call_args.kwargs["policy_headers"] is None
+
+@pytest.mark.parametrize(
+    ("model", "expected_model_kwargs"),
+    [
+        ("claude-haiku-5-5", {}),
+        ("gpt-6-sol", {"store": False}),
+    ],
+)
+def test_incognito_policy_follows_the_serving_provider_on_azure(
+    model: str, expected_model_kwargs: dict[str, JsonValue]
+) -> None:
+    """Anthropic's Messages API has no store param; Azure OpenAI deployments
+    on the same row still opt out of stored completions."""
+    provider = _build_provider_view(
+        provider=LlmProviderNames.AZURE, max_input_tokens=4096
+    ).model_copy(update={"api_key": "resource-key"})
+
+    with patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm:
+        llm_from_provider(
+            model_name=model,
+            llm_provider=provider,
+            policy_fn=partial(
+                incognito_llm_request_policy, IncognitoRecordMode.USAGE_ONLY
+            ),
+        )
+
+        assert mock_litellm_llm.call_args.kwargs["model_kwargs"] == (
+            expected_model_kwargs
+        )
+
+
+def test_aliased_claude_deployment_on_azure_calls_foundry_anthropic_api() -> None:
+    """A Claude deployment whose name does not say Claude routes by its base
+    model, and the request names the deployment."""
+    llm = get_llm(
+        provider=LlmProviderNames.AZURE,
+        model="my-sonnet",
+        deployment_name=None,
+        api_key="resource-key",
+        api_base="https://my-resource.services.ai.azure.com/",
+        api_version="v1",
+        max_input_tokens=128_000,
+        base_model="claude-sonnet-4-5",
+    )
+
+    with (
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+        patch("litellm.completion") as mock_completion,
+    ):
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [ModelUserMessage(content="Hi")]
+        list(llm.stream_raw(messages))
+    kwargs = dict(mock_completion.call_args.kwargs)
+
+    assert kwargs["model"] == "anthropic/my-sonnet"
+    assert kwargs["base_url"] == "https://my-resource.services.ai.azure.com/anthropic"
+    assert kwargs["api_key"] == "resource-key"
+    assert kwargs.get("api_version") is None
+    assert llm.config.tool_family is ToolFamily.CLAUDE
+
+
+def test_azure_claude_deployment_without_an_endpoint_is_refused() -> None:
+    """Without the resource endpoint, LiteLLM would send the Azure key to
+    api.anthropic.com."""
+    with pytest.raises(OnyxError) as error:
+        get_llm(
+            provider=LlmProviderNames.AZURE,
+            model="claude-haiku-5-5",
+            deployment_name=None,
+            api_key="resource-key",
+            api_base=None,
+            max_input_tokens=128_000,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_azure_claude_deployment_without_an_api_key_is_refused() -> None:
+    """Without a key, LiteLLM's Anthropic route would read the server's own
+    ANTHROPIC_API_KEY and send it to the Azure endpoint."""
+    with pytest.raises(OnyxError) as error:
+        get_llm(
+            provider=LlmProviderNames.AZURE,
+            model="claude-haiku-5-5",
+            deployment_name=None,
+            api_key=None,
+            api_base="https://my-resource.services.ai.azure.com",
+            max_input_tokens=128_000,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_aliased_claude_deployment_context_window_comes_from_its_base_model() -> None:
+    """With no saved limit, the base model's catalog entry under the serving
+    provider (anthropic) sets the context window."""
+    provider = _build_provider_view(LlmProviderNames.AZURE, None)
+    provider.model_configurations = [
+        ModelConfigurationView(
+            name="my-opus",
+            base_model="claude-opus-4-1",
+            is_enabled=True,
+            max_input_tokens=None,
+            supports_image_input=False,
+        )
+    ]
+
+    assert get_max_input_tokens_from_llm_provider(
+        llm_provider=provider, model_name="my-opus"
+    ) == get_max_input_tokens(
+        model_name="claude-opus-4-1", model_provider=LlmProviderNames.ANTHROPIC
+    )
+
+
+def _azure_anthropic_request_body(
+    monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    base_model: str | None,
+    reasoning_effort: ReasoningEffort,
+    structured_response_format: dict[str, JsonValue] | None = None,
+) -> dict[str, Any]:
+    """The Anthropic Messages body an Azure row's Claude deployment sends,
+    without the messages."""
+    bodies: list[dict[str, Any]] = []
+
+    def send(
+        _client: httpx.Client, request: httpx.Request, **_kwargs: Any
+    ) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(400, request=request, json={"error": "stop"})
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    llm = get_llm(
+        provider=LlmProviderNames.AZURE,
+        model=model,
+        deployment_name=None,
+        api_key="resource-key",
+        api_base="https://my-resource.services.ai.azure.com",
+        api_version="v1",
+        max_input_tokens=200_000,
+        base_model=base_model,
+    )
+    with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
+        with pytest.raises(BadRequestError):
+            list(
+                llm.stream_raw(
+                    [ModelUserMessage(content="Hi")],
+                    reasoning_effort=reasoning_effort,
+                    structured_response_format=structured_response_format,
+                )
+            )
+    body = bodies[0]
+    body.pop("messages")
+    return body
+
+
+_JSON_FORMAT: dict[str, JsonValue] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "answer",
+        "schema": {
+            "type": "object",
+            "properties": {"answer": {"type": "string"}},
+            "required": ["answer"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
+}
+
+
+def test_claude_deployment_named_for_its_model_keeps_its_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _azure_anthropic_request_body(
+        monkeypatch, "claude-opus-4-7", None, ReasoningEffort.LOW
+    )
+
+    assert body == {
+        "model": "claude-opus-4-7",
+        "max_tokens": 128000,
+        "output_config": {"effort": "low"},
+        "stream": True,
+        "thinking": {"type": "adaptive"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("base_model", "reasoning_effort", "structured_response_format"),
+    [
+        ("claude-opus-4-7", ReasoningEffort.LOW, None),
+        ("claude-opus-4-7", ReasoningEffort.AUTO, _JSON_FORMAT),
+        ("claude-opus-4-7", ReasoningEffort.OFF, None),
+        ("claude-sonnet-4-5", ReasoningEffort.HIGH, _JSON_FORMAT),
+    ],
+)
+def test_aliased_claude_deployment_sends_its_base_models_request(
+    monkeypatch: pytest.MonkeyPatch,
+    base_model: str,
+    reasoning_effort: ReasoningEffort,
+    structured_response_format: dict[str, JsonValue] | None,
+) -> None:
+    """LiteLLM shapes an Anthropic request by the model name it receives. A
+    deployment with a name of its own sends the request of the model behind
+    it, under the deployment's name."""
+    alias = _azure_anthropic_request_body(
+        monkeypatch,
+        "prod-chat",
+        base_model,
+        reasoning_effort,
+        structured_response_format,
+    )
+    named = _azure_anthropic_request_body(
+        monkeypatch, base_model, None, reasoning_effort, structured_response_format
+    )
+
+    assert alias.pop("model") == "prod-chat"
+    assert named.pop("model") == base_model
+    assert alias == named
+
+
+def test_aliased_adaptive_claude_deployment_keeps_adaptive_thinking_and_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _azure_anthropic_request_body(
+        monkeypatch, "prod-chat", "claude-opus-4-7", ReasoningEffort.HIGH
+    )
+
+    assert body["thinking"] == {"type": "adaptive"}
+    assert body["output_config"] == {"effort": "high"}
 
 
 def _sentinel_policy_fn(_provider: str) -> LlmRequestPolicy:
@@ -705,7 +1018,7 @@ def test_factory_captures_nested_request_and_policy_settings() -> None:
         deployment_name=None,
         max_input_tokens=4096,
         model_kwargs=kwargs,
-        policy_model_kwargs=policy_kwargs,
+        policy_fn=lambda _provider: LlmRequestPolicy(model_kwargs=policy_kwargs),
     )
     metadata["source"] = "changed"
     policy_body["store"] = True

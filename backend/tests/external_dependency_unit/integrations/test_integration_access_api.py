@@ -19,6 +19,7 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.db.integration import get_openapi_tool_for_integration
+from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ActionSettings, LinkValue
@@ -33,7 +34,6 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
     IntegrationInstallationPolicy,
     IntegrationSharesUpdate,
-    IntegrationUpdate,
     MemberIntegrationState,
     OpenApiConfigInput,
 )
@@ -371,32 +371,71 @@ def test_the_old_tool_route_cannot_turn_off_a_required_integration(
     assert _enabled_in_member_list(member, integration_id, db_session) is True
 
 
-def test_an_integration_that_an_admin_turned_off_is_on_no_agent(
-    db_session: Session,
-    admin: User,
-    member: User,
-    created: list[int],
-    personas: list[Persona],
+def _lose_organization_connection(integration_id: int, db_session: Session) -> None:
+    """A connection that goes away with no admin action, as when the provider
+    revokes it. The route refuses this for a Required integration."""
+    delete_connection__no_commit(db_session, integration_id, None)
+    db_session.commit()
+
+
+@pytest.mark.parametrize("required_for", ["company", "group"])
+def test_a_required_integration_keeps_its_organization_connection(
+    db_session: Session, admin: User, created: list[int], required_for: str
 ) -> None:
-    """No client offers it or asks the user to connect it."""
-    integration_id = _create(admin, db_session, created, for_organization=True)
-    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    agent = _persona(admin, db_session, personas, is_public=True)
-    link_persona(db_session, agent.id, integration_id)
-
-    def agents_with_it() -> list[int]:
-        return [
-            persona_id
-            for persona_id in (DEFAULT_PERSONA_ID, agent.id)
-            if integration_id
-            in api.get_agent_integration_ids(persona_id, member, db_session)
-        ]
-
-    assert agents_with_it() == [DEFAULT_PERSONA_ID, agent.id]
-    admin_api.update_integration(
-        integration_id, IntegrationUpdate(enabled=False), admin, db_session
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, sign_in=True
     )
-    assert agents_with_it() == []
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
+    )
+    group = make_group(db_session)
+    if required_for == "company":
+        _set_policy(
+            admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session
+        )
+    else:
+        admin_api.set_integration_group_settings(
+            integration_id,
+            IntegrationGroupSettingsUpdate(
+                group_settings=[
+                    IntegrationGroupSettingChange(
+                        group_id=group.id,
+                        installation_policy=PluginInstallationPolicy.REQUIRED,
+                    )
+                ]
+            ),
+            admin,
+            db_session,
+        )
+
+    with pytest.raises(OnyxError, match="Lower its install setting"):
+        admin_api.delete_organization_connection(integration_id, admin, db_session)
+    db_session.rollback()
+    assert not admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
+
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+    if required_for == "group":
+        admin_api.set_integration_group_settings(
+            integration_id,
+            IntegrationGroupSettingsUpdate(
+                group_settings=[
+                    IntegrationGroupSettingChange(
+                        group_id=group.id, installation_policy=None
+                    )
+                ]
+            ),
+            admin,
+            db_session,
+        )
+    admin_api.delete_organization_connection(integration_id, admin, db_session)
+    assert admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
 
 
 def test_a_sign_in_keeps_the_integration_on_under_a_lower_setting(
@@ -452,7 +491,7 @@ def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
         db_session,
     )
     _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    admin_api.delete_organization_connection(integration_id, admin, db_session)
+    _lose_organization_connection(integration_id, db_session)
     assert admin_api.get_integration_admin(
         integration_id, admin, db_session
     ).needs_setup
@@ -567,7 +606,7 @@ def test_member_cannot_switch_an_integration_with_no_access(
         db_session.rollback()
 
 
-def test_a_row_gives_each_of_the_five_states(
+def test_a_row_gives_each_of_the_four_states(
     db_session: Session,
     admin: User,
     scoped: User,
@@ -589,11 +628,6 @@ def test_a_row_gives_each_of_the_five_states(
     assert _set_enabled(member, needs_key, True, db_session).state is (
         MemberIntegrationState.SIGN_IN
     )
-
-    admin_api.update_integration(
-        no_sign_in, IntegrationUpdate(enabled=False), admin, db_session
-    )
-    assert state(no_sign_in) is MemberIntegrationState.TURNED_OFF
 
     assert state(private_id) is None
     admin_rows = {
@@ -964,7 +998,7 @@ def test_lower_company_and_group_settings_save_in_one_request(
         db_session,
     )
     _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    admin_api.delete_organization_connection(integration_id, admin, db_session)
+    _lose_organization_connection(integration_id, db_session)
 
     detail = admin_api.set_integration_group_settings(
         integration_id,

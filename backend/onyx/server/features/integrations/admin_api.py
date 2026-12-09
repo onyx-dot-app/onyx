@@ -35,6 +35,7 @@ from onyx.integrations.service import (
     organization_status,
     preset_views,
     refresh_actions__no_commit,
+    refuse_disconnect_while_required,
     refuse_wider_access_while_needs_setup,
     save_connection_fields__no_commit,
     set_admin_actions__no_commit,
@@ -288,6 +289,7 @@ def delete_organization_connection(
     db_session: Session = Depends(get_session),
 ) -> IntegrationStatus:
     integration = get_manageable_integration(user, integration_id, db_session)
+    refuse_disconnect_while_required(integration, db_session)
     delete_connection__no_commit(db_session, integration.id, None)
     db_session.commit()
     return organization_status(integration, db_session)

@@ -24,6 +24,7 @@ from onyx.db.models import ModelConfiguration, Persona, SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.api_surfaces import resolve_serving_provider
 from onyx.llm.constants import VOICE_ONLY_PROVIDER_NAMES, LlmProviderNames
 from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
 from onyx.llm.decisions.factory import build_decision_client
@@ -302,6 +303,8 @@ def get_default_llm_with_vision(
             default_model.name,
             default_model.llm_provider.provider,
             default_model.llm_provider.deployment_name,
+            default_model.base_model,
+            default_model.id,
         ):
             logger.warning(
                 "Default vision model %s (provider=%s) does not support image "
@@ -378,9 +381,6 @@ def llm_from_provider(
         temperature = model_configuration.temperature_default
     if temperature is None and user_defaults:
         temperature = user_defaults.temperature_default
-    # Resolved here, not at the call site: the caller hands policy as a
-    # provider-keyed function because it cannot know which provider wins.
-    policy = policy_fn(llm_provider.provider) if policy_fn else None
     return get_llm(
         provider=llm_provider.provider,
         model=model_name,
@@ -393,8 +393,7 @@ def llm_from_provider(
         additional_headers=additional_headers,
         max_input_tokens=max_input_tokens,
         model_kwargs=model_kwargs,
-        policy_headers=policy.headers if policy else None,
-        policy_model_kwargs=policy.model_kwargs if policy else None,
+        policy_fn=policy_fn,
         supports_images=(
             True
             if model_configuration and model_configuration.supports_image_input
@@ -418,6 +417,7 @@ def llm_from_provider(
         model_configuration_id=(
             model_configuration.id if model_configuration else None
         ),
+        base_model=model_configuration.base_model if model_configuration else None,
     )
 
 
@@ -655,8 +655,7 @@ def get_llm(
     temperature: float | None = None,
     additional_headers: dict[str, str] | None = None,
     model_kwargs: dict[str, JsonValue] | None = None,
-    policy_headers: dict[str, str] | None = None,
-    policy_model_kwargs: dict[str, JsonValue] | None = None,
+    policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     reasoning_effort_user_default: ReasoningEffort | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
@@ -664,7 +663,33 @@ def get_llm(
     supports_images: bool | None = None,
     is_router: bool = False,
     model_configuration_id: int | None = None,
+    base_model: str | None = None,
 ) -> LitellmLLM:
+    # Every provider-keyed decision below and in LitellmLLM (request policy,
+    # LiteLLM route, prompt caching, custom_config kwargs) follows the provider
+    # that serves the call, which can differ from the row's provider.
+    serving_provider = resolve_serving_provider(
+        provider, model, deployment_name, base_model
+    )
+    if serving_provider != provider and provider == LlmProviderNames.AZURE:
+        # Foundry serves the Anthropic Messages API under the resource's
+        # /anthropic path; LiteLLM appends /v1/messages and sends the key as
+        # x-api-key. Azure's api-version does not apply there. Without a
+        # base, LiteLLM would send the Azure key to api.anthropic.com; without
+        # a key, it would send the server's own Anthropic key, if any.
+        if not api_base:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "An Azure Claude deployment needs the resource endpoint.",
+            )
+        if not api_key:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "An Azure Claude deployment needs an API key.",
+            )
+        api_base = f"{api_base.rstrip('/')}/anthropic"
+        api_version = None
+    provider = serving_provider
     if provider == LlmProviderNames.TYPESAFE:
         raise ValueError("TypeSafe AI does not support chat generation")
     if provider in VOICE_ONLY_PROVIDER_NAMES:
@@ -680,14 +705,14 @@ def get_llm(
     if provider_extra_headers:
         extra_headers.update(provider_extra_headers)
 
+    # Resolved here, not at the call site: the caller hands policy as a
+    # provider-keyed function because it cannot know which provider serves.
     # Last on purpose: policy headers (e.g. incognito retention suppression)
     # must win over request, deployment-env, and provider header sources.
-    if policy_headers:
-        extra_headers.update(policy_headers)
+    policy = policy_fn(provider) if policy_fn else LlmRequestPolicy()
+    extra_headers.update(policy.headers)
 
-    merged_model_kwargs = dict(model_kwargs or {})
-    if policy_model_kwargs:
-        merged_model_kwargs.update(policy_model_kwargs)
+    merged_model_kwargs = {**(model_kwargs or {}), **policy.model_kwargs}
 
     return LitellmLLM(
         model_provider=provider,
@@ -708,6 +733,7 @@ def get_llm(
         supports_images=supports_images,
         is_router=is_router,
         model_configuration_id=model_configuration_id,
+        base_model=base_model,
     )
 
 

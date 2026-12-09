@@ -22,6 +22,7 @@ from typing import Any
 
 import httpx
 
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.models import VoiceCatalogModel
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
@@ -386,7 +387,10 @@ def iter_image_generation_models(
     ``1024-x-1024/dall-e-2``) and supplement-only entries (upstream pruned
     them as deprecated). Dated snapshots of a deprecated model count as
     deprecated. Recommended models also skip dated snapshots whose undated
-    alias is also listed."""
+    alias is also listed. Azure has none: its models are deployments the admin
+    names, which the deployments listing reports."""
+    if provider == LlmProviderNames.AZURE:
+        return []
     models = _catalog().get(provider, {}).get("models", {})
     supplement_only = _supplement_only_model_ids().get(provider, frozenset())
     candidates = {
@@ -413,7 +417,10 @@ def is_recommended_image_model(provider: str, model_name: str) -> bool:
     """Whether a stored image model belongs in the recommended view. A name
     that another provider's catalog lists (e.g. a proxy that serves
     ``gpt-image-2``) follows that provider's recommendation. Unknown names
-    fall back to the name-based mode."""
+    fall back to the name-based mode. Azure recommends none: its models are
+    deployments the admin names."""
+    if provider == LlmProviderNames.AZURE:
+        return False
     prefix, _, bare_name = model_name.partition("/")
     if bare_name and prefix in _catalog():
         model_name = bare_name
@@ -429,6 +436,18 @@ def is_recommended_image_model(provider: str, model_name: str) -> bool:
             return True
         listed_elsewhere = True
     return not listed_elsewhere and resolve_model_mode(model_name) == "image_generation"
+
+
+def image_generation_model_names() -> list[str]:
+    """Every model name the mode lookup (resolve_model_mode) classifies as
+    image generation, whatever the provider. Azure deployments run these
+    models under names the admin picks, so the deployments listing and the
+    Azure form classify a deployment's model with this same lookup."""
+    return sorted(
+        name
+        for name in build_model_map()
+        if "/" not in name and resolve_model_mode(name) == "image_generation"
+    )
 
 
 def catalog_display_name(provider: str, model_name: str) -> str | None:

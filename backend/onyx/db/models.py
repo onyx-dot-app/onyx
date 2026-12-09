@@ -4622,6 +4622,10 @@ class ModelConfiguration(Base):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
+    # The model behind an aliased deployment (e.g. "gpt-5" for the Azure
+    # deployment "gpt-5-api-version-test"). When set, it is the model's
+    # identity for capability, routing and cost decisions.
+    base_model: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # The admin enabled this model on this provider, so model pickers show it
     # (each picker also filters by capability). Column renamed from is_visible
@@ -6298,9 +6302,6 @@ class Integration(Base):
         nullable=False,
         default=PluginInstallationPolicy.NOT_AVAILABLE,
         server_default=PluginInstallationPolicy.NOT_AVAILABLE.value,
-    )
-    enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
     )
     auth_mode: Mapped[IntegrationAuthMode] = mapped_column(
         Enum(

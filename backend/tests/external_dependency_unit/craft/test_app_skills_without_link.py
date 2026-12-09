@@ -19,7 +19,6 @@ from onyx.db.enums import ExternalAppType
 from onyx.db.external_app import delete_external_app__no_commit
 from onyx.db.models import (
     ExternalApp,
-    Integration,
     Plugin,
     PluginVersion,
     Skill,
@@ -180,28 +179,6 @@ def test_a_skill_plugin_that_holds_the_app_gives_no_built_in_skill(
     }
     assert custom.id in runtime
     assert slack_id not in runtime.values()
-
-
-def test_turned_off_integration_gives_no_built_in_skill(session: Session) -> None:
-    user = make_user(session)
-    slack_id = EXTERNAL_APP_BUILT_IN_SKILL_IDS[ExternalAppType.SLACK]
-    reset_built_in_skill_row(session, built_in_skill_id=slack_id)
-    app = make_external_app(
-        session, app_type=ExternalAppType.SLACK, auth_template=_AUTH_TEMPLATE
-    )
-    give_app_to_user(session, app=app, user=user)
-    assert _app_skills(user, session) == {slack_id: app.id}
-
-    session.execute(
-        update(Integration)
-        .where(Integration.external_app_id == app.id)
-        .values(enabled=False)
-    )
-
-    assert _app_skills(user, session) == {}
-    assert slack_id not in {
-        r.name for r in list_runtime_skills_for_user(db_session=session, user=user)
-    }
 
 
 def _free_built_in_app_type(session: Session) -> ExternalAppType:

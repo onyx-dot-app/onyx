@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Turn on for an integration that is off, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name and description have no edit control)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -32,7 +32,7 @@ Group or user restriction needs EE.
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, filtered by the page search, with an
   Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting shows the stored setting while `needs_setup`, beside the Needs setup badge; `PUT .../installation-policy`
-  and `PUT .../group-settings` then accept only a lower setting (`integrations/service.py:check_company_setting_change`, `check_group_setting_changes`), `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Installed by default (`default_chat_enabled`). The old MCP server routes do not check it, for the Terraform provider. Disconnect of the organization account of a Required integration asks first (`sections/integrations/IntegrationConfigurationTab.tsx`)); a type filter and
+  and `PUT .../group-settings` then accept only a lower setting (`integrations/service.py:check_company_setting_change`, `check_group_setting_changes`), `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Installed by default (`default_chat_enabled`). The old MCP server routes do not check it, for the Terraform provider. `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`), and `sections/integrations/IntegrationConfigurationTab.tsx` turns Disconnect off for one); a type filter and
   search. The "Add"
   menu (here and on the Customize Integrations tab) has MCP server, Custom
   API and From catalog. Built-in apps (presets) are added from From catalog
@@ -219,7 +219,7 @@ Group or user restriction needs EE.
   and, when the integration needs a sign-in, signs in from the card in the
   same click (`sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`,
   through `useIntegrationConnect`); a preset card opens the add form at that preset. Onyx suggests no public MCP
-  servers. One the member cannot act on (no access, turned off, or waiting
+  servers. One the member cannot act on (no access, or waiting
   for setup) is not shown, except the member's own and one the member turned
   on; one that waits for setup shows to a user who can set it up, with Needs
   setup and a link to its admin page. The header has a gear to `/admin/integrations`
@@ -257,7 +257,7 @@ Group or user restriction needs EE.
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A member with manage:actions adds a private integration
   ("For me" only) from the Integrations Add menu.
-- **In chat**, the tools popover lists the current agent's integrations
+- **In chat**, the tools popover lists the current agent's connected integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
   choice is saved for the agent. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
@@ -495,12 +495,11 @@ only the configuration of a chat that does not exist yet.
    A refresh (`backend/onyx/integrations/service.py:refresh_actions__no_commit`)
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
-7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
-   page has no control to turn one off (uninstall it instead); an integration
-   that is off shows Off, a "Turn on" button in the detail page header and a
-   "Turn on" item in its table row menu. A query flag alone must
-   never enable tools for the whole workspace.
+7. `no-workspace-enable-from-url` **A URL never gives an integration to the workspace.**
+   An integration has no workspace on/off switch. Only the install setting
+   (`PUT /admin/integrations/{id}/installation-policy`) and the shares decide
+   who has it. A query flag alone must never enable tools for the whole
+   workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
    `reauth_required`, and null only without a user. Whether a Connect action

@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApiAppType, IntegrationKind
 from onyx.db.integration import (
-    list_enabled_api_apps,
-    list_enabled_external_apps,
-    list_enabled_mcp_server_urls,
+    list_api_apps,
+    list_external_apps,
+    list_mcp_server_urls,
 )
 from onyx.db.models import ApiApp, ExternalApp
 from onyx.integrations.craft import load_usable_integration_ids
@@ -89,23 +89,19 @@ def load_match_targets(
     nothing; one with settings or a URL that do not parse gets a
     ``load_error``."""
     targets: list[IntegrationMatchTarget] = []
-    for integration_id, server_url in list_enabled_mcp_server_urls(
+    for integration_id, server_url in list_mcp_server_urls(
         db_session, only_integration_id
     ):
         target = mcp_match_target(integration_id, server_url)
         if target is not None:
             targets.append(target)
-    for integration_id, api_app in list_enabled_api_apps(
-        db_session, only_integration_id
-    ):
+    for integration_id, api_app in list_api_apps(db_session, only_integration_id):
         target = api_app_match_target(integration_id, api_app)
         if target is not None:
             targets.append(target)
     targets.extend(
         app_match_target(integration_id, app)
-        for integration_id, app in list_enabled_external_apps(
-            db_session, only_integration_id
-        )
+        for integration_id, app in list_external_apps(db_session, only_integration_id)
     )
     return tuple(targets)
 

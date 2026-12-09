@@ -209,9 +209,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         unknown = f"No skill is named '{name}'"
-        assert response.error is None or (
-            CODE_MODE_ENABLED and unknown in response.error.error
-        ), f"Unexpected stream error: {response.error}"
+        assert response.error is None, f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
         _, _, answer_request = mock_llm.requests_in("chat")
         assert unknown in (answer_request.tool_result("call_bare") or "")
