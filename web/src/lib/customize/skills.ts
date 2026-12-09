@@ -1,122 +1,115 @@
+import {
+  isInstalled,
+  sortByName,
+  type InstallState,
+  type SectionKey,
+} from "@/lib/customize/catalog";
+import { skillOrigin } from "@/lib/customize/sources";
 import type { PluginSkillSummary } from "@/lib/plugins/types";
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
-export const SKILL_GROUPS = [
-  "mine",
-  "plugins",
-  "marketplace",
-  "organization",
-  "shared",
-  "builtin",
-] as const;
-
-export type SkillGroup = (typeof SKILL_GROUPS)[number];
-
-export type SkillStatusFilter = "all" | "on" | "off";
-
-/** A row of the Skills page: a skill on its own, or one skill of a plugin.
- * A plugin itself has no row; it is on the Plugins page. */
-export type SkillListItem =
+/** A row of the Skills page with its state and shown name: a skill on its
+ * own, or one skill of an installed plugin, which has its plugin's state. A
+ * plugin itself has no row; it is on the Plugins page. */
+export type SkillListItem = { state: InstallState; name: string } & (
   | { type: "skill"; skill: Skill }
-  | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary };
+  | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary }
+);
 
-type GroupedSkills = Record<SkillGroup, SkillListItem[]>;
-
-export interface SkillListOptions {
-  userId: string | null;
-  /** The built-ins that chat offers (`useChatBuiltInSkillIds`). */
-  chatBuiltInIds: ReadonlySet<string>;
-  query: string;
-  status: SkillStatusFilter;
-  locale: string;
+/** The section of a skill or plugin card: the user's own; each marketplace
+ * the organization added; anything else, from the organization's library or
+ * shared by its people, is the organization's. */
+export function skillSection(skill: Skill): SectionKey {
+  const origin = skillOrigin(skill);
+  if (origin.kind === "builtin") return { category: "builtin" };
+  if (skill.user_permission === "OWNER") return { category: "mine" };
+  if (origin.kind === "marketplace" && !origin.marketplace.personal)
+    return { marketplace: origin.marketplace };
+  return { category: "organization" };
 }
 
-function skillGroup(skill: Skill, userId: string | null): SkillGroup {
-  if (skill.source === "builtin") return "builtin";
-  if (skill.marketplace?.kind === "github") return "marketplace";
-  if (userId !== null && skill.owner?.id === userId) return "mine";
-  if (skill.published_version_number !== null) return "organization";
-  return "shared";
+/** What the user has of a skill or plugin. A required one is always on.
+ * One whose current version is invalid cannot change: on, it stays on;
+ * off, it is unavailable. */
+export function skillInstallState(
+  skill: Pick<Skill, "source" | "required_for_user" | "enabled" | "can_toggle">
+): InstallState {
+  if (skill.source === "builtin") return "alwaysOn";
+  if (skill.required_for_user) return "required";
+  if (skill.enabled) return skill.can_toggle ? "installed" : "installedLocked";
+  return skill.can_toggle ? "install" : "unavailable";
 }
 
-function visible(skill: Skill, chatBuiltInIds: ReadonlySet<string>): boolean {
-  return skill.source === "custom"
-    ? skill.member_visible
-    : chatBuiltInIds.has(skill.id);
+/** The catalogs show a skill or plugin that the user can act on, and the
+ * user's own always. */
+export function catalogShows(skill: Skill, state: InstallState): boolean {
+  return state !== "unavailable" || skill.user_permission === "OWNER";
 }
 
-function matchesStatus(skill: Skill, options: SkillListOptions): boolean {
-  return (
-    options.status === "all" || skill.enabled === (options.status === "on")
-  );
+/** What a search of the Skills tab matches: the skill by its shown name
+ * and its own name (a built-in's id), its plugin, its marketplace and
+ * repository, its owner and its groups. */
+export function skillSearchText(item: SkillListItem): string {
+  const skill = item.type === "skill" ? item.skill : item.plugin;
+  return [
+    item.name,
+    item.type === "skill" ? skill.name : "",
+    item.type === "skill" ? skill.description : item.entry.description,
+    item.type === "pluginSkill" ? skill.name : "",
+    skill.marketplace?.kind === "github" ? skill.marketplace.name : "",
+    skill.marketplace?.repository ?? "",
+    skill.owner?.email ?? "",
+    ...skill.group_summaries.map((summary) => summary.group_name),
+  ].join("\n");
 }
 
-function matchesQuery(text: string, options: SkillListOptions): boolean {
-  const query = options.query.trim().toLocaleLowerCase(options.locale);
-  return query === "" || text.toLocaleLowerCase(options.locale).includes(query);
-}
-
-/** Most recently updated first, then by name. */
-function compare(a: Skill, b: Skill, locale: string): number {
-  return (
-    (b.updated_at ?? "").localeCompare(a.updated_at ?? "") ||
-    a.name.localeCompare(b.name, locale, { sensitivity: "base" })
-  );
-}
-
-function itemSkill(item: SkillListItem): Skill {
-  return item.type === "skill" ? item.skill : item.plugin;
-}
-
-function itemName(item: SkillListItem): string {
-  return item.type === "skill" ? item.skill.name : item.entry.name;
-}
-
-export function visibleSkills(
+/** The rows of the Skills tab, by shown name (`useSkillName`): the
+ * standalone skills that the member lists show, the built-ins that chat
+ * offers (`useChatBuiltInSkillIds`), and the skills of the installed
+ * plugins. */
+export function listSkills(
   list: SkillsList,
-  chatBuiltInIds: ReadonlySet<string>
-): Skill[] {
-  return [...list.customs, ...list.builtins].filter((skill) =>
-    visible(skill, chatBuiltInIds)
-  );
-}
-
-export function groupSkills(
-  list: SkillsList,
-  options: SkillListOptions
-): GroupedSkills {
-  const groups: GroupedSkills = {
-    mine: [],
-    plugins: [],
-    marketplace: [],
-    organization: [],
-    shared: [],
-    builtin: [],
-  };
-  for (const skill of visibleSkills(list, options.chatBuiltInIds)) {
-    if (!matchesStatus(skill, options)) continue;
-    if (skill.kind === "plugin" && skill.plugin) {
-      // An installed plugin's skills are "From plugins"; the skills of one
-      // to install are with the plugin's source, such as its marketplace.
-      const group = skill.enabled
-        ? "plugins"
-        : skillGroup(skill, options.userId);
-      for (const entry of skill.plugin.skills)
-        if (
-          matchesQuery(
-            `${entry.name} ${entry.description} ${skill.name}`,
-            options
-          )
-        )
-          groups[group].push({ type: "pluginSkill", plugin: skill, entry });
-    } else if (matchesQuery(`${skill.name} ${skill.description}`, options))
-      groups[skillGroup(skill, options.userId)].push({ type: "skill", skill });
+  chatBuiltInIds: ReadonlySet<string>,
+  skillName: (skill: Skill) => string,
+  locale: string
+): SkillListItem[] {
+  const items: SkillListItem[] = [];
+  for (const skill of list.customs) {
+    if (!skill.member_visible) continue;
+    const state = skillInstallState(skill);
+    if (skill.kind === "plugin") {
+      if (isInstalled(state))
+        for (const entry of skill.plugin?.skills ?? [])
+          items.push({
+            type: "pluginSkill",
+            plugin: skill,
+            entry,
+            state,
+            name: entry.name,
+          });
+    } else if (catalogShows(skill, state))
+      items.push({ type: "skill", skill, state, name: skillName(skill) });
   }
-  for (const group of SKILL_GROUPS)
-    groups[group].sort(
-      (a, b) =>
-        compare(itemSkill(a), itemSkill(b), options.locale) ||
-        itemName(a).localeCompare(itemName(b), options.locale)
-    );
-  return groups;
+  for (const skill of list.builtins)
+    if (chatBuiltInIds.has(skill.id))
+      items.push({
+        type: "skill",
+        skill,
+        state: skillInstallState(skill),
+        name: skillName(skill),
+      });
+  return sortByName(items, (item) => item.name, locale);
+}
+
+/** The standalone skills that the user has, by shown name. The installed
+ * plugins' skills come with their plugins. */
+export function installedSkills(
+  list: SkillsList,
+  chatBuiltInIds: ReadonlySet<string>,
+  skillName: (skill: Skill) => string,
+  locale: string
+): Extract<SkillListItem, { type: "skill" }>[] {
+  return listSkills(list, chatBuiltInIds, skillName, locale).flatMap((item) =>
+    item.type === "skill" && isInstalled(item.state) ? [item] : []
+  );
 }

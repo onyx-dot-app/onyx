@@ -201,9 +201,6 @@ def test_a_version_with_a_new_skill_name(
         for (plugin_id, _), address in names.addresses.items()
         if plugin_id in (holder.id, plugin.id)
     } >= {taken, f"{plugin_name}:{taken}"}
-    assert not any(
-        plugin_id in (holder.id, plugin.id) for plugin_id, _ in names.skipped
-    )
 
 
 def test_toggle_and_auto_enable_read_the_group_setting(

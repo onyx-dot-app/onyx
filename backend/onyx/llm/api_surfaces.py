@@ -83,16 +83,40 @@ def resolve_api_surface(
     return _STATIC_SURFACES.get(model_provider)
 
 
+def is_claude_name(model_name: str) -> bool:
+    """True when a model name names Claude. LiteLLM uses the same rule to send
+    an Azure AI Foundry deployment to the Anthropic Messages API
+    (`{api_base}/anthropic/v1/messages`), reading the name it receives."""
+    return "claude" in model_name.lower()
+
+
+def resolve_serving_provider(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    base_model: str | None = None,
+) -> str:
+    """The provider LiteLLM serves a model with. An Azure resource serves its
+    Claude deployments on Foundry's Anthropic Messages API, which LiteLLM's
+    `anthropic` provider reaches at `{origin}/anthropic`; every other model
+    keeps its provider. A provider-level `deployment_name` receives every
+    request, so it decides; else the model behind the deployment
+    (`base_model`) does, else the model name (as in model_identity_names)."""
+    identity = deployment_name or base_model or model_name
+    if model_provider == LlmProviderNames.AZURE and is_claude_name(identity):
+        return LlmProviderNames.ANTHROPIC
+    return model_provider
+
+
 def uses_anthropic_messages_route(
     model_provider: str, custom_config: dict[str, str] | None, routed_model: str
 ) -> bool:
     """True when a provider that also serves other APIs reaches the Anthropic
     Messages API for this model: a gateway set to that surface, or Claude on
-    Azure AI Foundry. LiteLLM picks the Foundry route from the model name it
-    receives (`routed_model`), so that name decides here too."""
+    Azure AI Foundry."""
     if (
         resolve_api_surface(model_provider, custom_config)
         is LlmApiSurface.ANTHROPIC_MESSAGES
     ):
         return True
-    return model_provider == AZURE_AI_PROVIDER_NAME and "claude" in routed_model.lower()
+    return model_provider == AZURE_AI_PROVIDER_NAME and is_claude_name(routed_model)

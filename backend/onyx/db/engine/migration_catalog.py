@@ -2,7 +2,8 @@
 
 SQLAlchemy's Inspector.get_columns also loads every domain and enum in the
 database from pg_type, which holds a row for each table in every schema.
-Inspector.get_table_names reads every row of pg_class. A multi-tenant
+Inspector.get_table_names reads every row of pg_class. The Inspector's index
+and constraint lookups first find the table's oid by a scan of pg_class. A multi-tenant
 deployment runs each revision once per tenant schema, so those scans run once
 per schema. These lookups read only the catalog rows of the named table,
 through the catalog indexes.
@@ -11,6 +12,7 @@ Migration revisions import this module, so keep its path and the signatures of
 its functions unchanged.
 """
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import NoSuchTableError
@@ -72,3 +74,77 @@ def table_exists(bind: Connection, table: str, schema: str | None = None) -> boo
             {"qualified_name": _qualified_name(bind, table, schema)},
         ).scalar_one()
     )
+
+
+def table_is_empty(bind: Connection, table: str, schema: str | None = None) -> bool:
+    """Whether `table` holds no row that `bind` can see. Without `schema`, the
+    search_path resolves the table. Reads at most one row."""
+    # The identifier preparer quotes both names.
+    qualified_name = _qualified_name(bind, table, schema)
+    return not bind.execute(
+        text(f"SELECT EXISTS (SELECT 1 FROM {qualified_name})")  # noqa: S608
+    ).scalar_one()
+
+
+class ForeignKeyInfo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    referred_table: str
+    constrained_columns: list[str]
+
+
+def index_names(bind: Connection, table: str, schema: str | None = None) -> set[str]:
+    """The names of the indexes of `table` that Inspector.get_indexes lists:
+    every index except the primary key's. Without `schema`, the search_path
+    resolves the table. Empty when the table does not exist."""
+    return set(
+        bind.execute(
+            text(
+                "SELECT c.relname FROM pg_index i "
+                "JOIN pg_class c ON c.oid = i.indexrelid "
+                "WHERE i.indrelid = to_regclass(:qualified_name) "
+                "AND NOT i.indisprimary"
+            ),
+            {"qualified_name": _qualified_name(bind, table, schema)},
+        ).scalars()
+    )
+
+
+def foreign_keys(
+    bind: Connection, table: str, schema: str | None = None
+) -> list[ForeignKeyInfo]:
+    """The foreign keys of `table`, with the name of the referred table and the
+    constrained columns in key order. Without `schema`, the search_path
+    resolves the table. Empty when the table does not exist."""
+    rows = bind.execute(
+        text(
+            "SELECT c.conname, r.relname, ARRAY("
+            "SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(attnum, n) "
+            "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum "
+            "ORDER BY k.n) "
+            "FROM pg_constraint c JOIN pg_class r ON r.oid = c.confrelid "
+            "WHERE c.conrelid = to_regclass(:qualified_name) AND c.contype = 'f'"
+        ),
+        {"qualified_name": _qualified_name(bind, table, schema)},
+    ).all()
+    return [
+        ForeignKeyInfo(name=name, referred_table=referred, constrained_columns=columns)
+        for name, referred, columns in rows
+    ]
+
+
+def check_constraint_definitions(
+    bind: Connection, table: str, schema: str | None = None
+) -> dict[str, str]:
+    """The CHECK constraints of `table`, each with its definition from
+    pg_get_constraintdef, for example "CHECK (a > 1)". Without `schema`, the
+    search_path resolves the table. Empty when the table does not exist."""
+    rows = bind.execute(
+        text(
+            "SELECT c.conname, pg_get_constraintdef(c.oid, true) FROM pg_constraint c "
+            "WHERE c.conrelid = to_regclass(:qualified_name) AND c.contype = 'c'"
+        ),
+        {"qualified_name": _qualified_name(bind, table, schema)},
+    ).all()
+    return {str(name): str(definition) for name, definition in rows}

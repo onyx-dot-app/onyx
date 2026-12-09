@@ -317,6 +317,42 @@ class TestComputeCostCents:
         )
 
 
+class TestAliasedImageDeployment:
+    def test_image_call_is_priced_as_the_served_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            cost_mod,
+            "find_model_cost",
+            lambda _provider, model: (
+                {"image": 0.05} if model == "gpt-image-1" else None
+            ),
+        )
+        aliased = compute_cost_cents(
+            model="team-images",
+            served_model="gpt-image-1",
+            provider="azure",
+            prompt_tokens=0,
+            completion_tokens=0,
+            flow=LLMFlow.IMAGE_GENERATION,
+        )
+
+        assert aliased == compute_cost_cents(
+            model="gpt-image-1",
+            provider="azure",
+            prompt_tokens=0,
+            completion_tokens=0,
+            flow=LLMFlow.IMAGE_GENERATION,
+        )
+        assert aliased != compute_cost_cents(
+            model="team-images",
+            provider="azure",
+            prompt_tokens=0,
+            completion_tokens=0,
+            flow=LLMFlow.IMAGE_GENERATION,
+        )
+
+
 class TestUnmappedGatewayModels:
     """Gateway-hosted names that the catalog does not carry fall back to the
     configured default rates instead of silently recording zero."""

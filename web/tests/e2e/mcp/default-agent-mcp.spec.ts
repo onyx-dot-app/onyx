@@ -144,7 +144,7 @@ test.describe("Default Agent MCP Integration", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(serverName);
-    await customize.expectIntegrationState(serverName, "turn_on");
+    await customize.expectIntegrationState(serverName, "install");
     await customize.openIntegration(serverName);
 
     // The organization key signs in for the member: Install needs no sign-in.

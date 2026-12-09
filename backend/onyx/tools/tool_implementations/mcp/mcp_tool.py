@@ -28,7 +28,9 @@ from onyx.server.features.mcp.client import (
 )
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
+    ONYX_MCP_META_KEY,
     MCPServerConnection,
+    OnyxChatMeta,
     merge_mcp_headers,
 )
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
@@ -133,8 +135,16 @@ class MCPTool(Tool):
         output_schema: dict[str, JsonValue] | None = None,
         additional_headers: dict[str, str] | None = None,
         approval: ToolApprovalScope | None = None,
+        chat_meta: OnyxChatMeta | None = None,
     ) -> None:
+        """`chat_meta`: the chat's values to send in the MCP _meta of each
+        call, for a server with `sends_chat_file_ids`."""
         self.approval = approval
+        self._meta: dict[str, JsonValue] | None = (
+            None
+            if chat_meta is None
+            else {ONYX_MCP_META_KEY: chat_meta.model_dump(mode="json")}
+        )
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action=tool_name
         )
@@ -304,6 +314,7 @@ class MCPTool(Tool):
                 transport=self._transport or MCPTransport.STREAMABLE_HTTP,
                 auth=auth,
                 cancellation=invocation.cancellation,
+                meta=self._meta,
             )
 
             if tool_result.isError:

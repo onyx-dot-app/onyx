@@ -16,6 +16,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ee.onyx.background.celery.tasks.cloud import tasks as cloud_tasks
+from ee.onyx.server.tenants.deleting_tenants import (
+    mark_tenant_deleting,
+    unmark_tenant_deleting,
+)
 from onyx.configs.constants import ONYX_CLOUD_TENANT_ID
 from onyx.redis import redis_tenant_work_gating as twg
 from onyx.redis.redis_pool import get_redis_client
@@ -58,6 +62,7 @@ def _invoke_generator(
     tenant_ids: list[str],
     full_fanout_interval_seconds: int = 1200,
     ttl_seconds: int = 1800,
+    skip_gated: bool = True,
 ) -> MagicMock:
     """Helper: call the generator with runtime flags fixed and the Celery
     app mocked. Returns the mock so callers can assert on send_task calls."""
@@ -88,6 +93,7 @@ def _invoke_generator(
         cloud_tasks.cloud_beat_task_generator.run(
             task_name="test_task",  # ty: ignore[invalid-argument-type]
             work_gated=work_gated,  # ty: ignore[invalid-argument-type]
+            skip_gated=skip_gated,  # ty: ignore[invalid-argument-type]
         )
     return mock_app
 
@@ -204,3 +210,22 @@ def test_gate_disabled_dispatches_everyone_regardless_of_enforce() -> None:
 
     dispatched = _dispatched_tenants(mock_app)
     assert set(dispatched) == set(_ALL_TEST_TENANTS)
+
+
+@pytest.mark.parametrize("skip_gated", [True, False])
+def test_skips_a_tenant_whose_data_is_being_deleted(skip_gated: bool) -> None:
+    """A tenant in the deleting set gets no task, also from a template that
+    runs on gated tenants."""
+    try:
+        mark_tenant_deleting(_TENANT_B)
+        mock_app = _invoke_generator(
+            work_gated=False,
+            enabled=False,
+            enforce=False,
+            tenant_ids=_ALL_TEST_TENANTS,
+            skip_gated=skip_gated,
+        )
+    finally:
+        unmark_tenant_deleting(_TENANT_B)
+
+    assert _dispatched_tenants(mock_app) == [_TENANT_A, _TENANT_C]

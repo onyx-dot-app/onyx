@@ -91,6 +91,32 @@ _CASES = [
         'chat_input = sa.Table("chat_input", sa.MetaData(), autoload_with=op.get_bind())',
         'chat_input = sa.table("chat_input", sa.column("id"))',
     ),
+    # 9b66d3156fc6, 16c37a30adf2, 4a1e4b1c89d2 and 7cc3fcc116c1
+    (
+        "reflect-constraints",
+        'names = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("chat_session")}',
+        'names = index_names(op.get_bind(), "chat_session")',
+    ),
+    (
+        "reflect-constraints",
+        'fks = sa.inspect(op.get_bind()).get_foreign_keys("chat_session")',
+        'fks = foreign_keys(op.get_bind(), "chat_session")',
+    ),
+    (
+        "reflect-constraints",
+        'checks = sa.inspect(op.get_bind()).get_check_constraints("user_file")',
+        'checks = check_constraint_definitions(op.get_bind(), "user_file")',
+    ),
+    (
+        "reflect-constraints",
+        'uniques = sa.inspect(op.get_bind()).get_unique_constraints("user_file")',
+        'uniques = op.get_bind().execute(sa.text("SELECT 1"))',
+    ),
+    (
+        "reflect-constraints",
+        'pk = sa.inspect(op.get_bind()).get_pk_constraint("user_file")',
+        'pk = op.get_bind().execute(sa.text("SELECT 1"))',
+    ),
     # 9b66d3156fc6
     (
         "list-tables",
@@ -99,7 +125,9 @@ _CASES = [
     ),
 ]
 _CATALOG_CASES = [
-    case for case in _CASES if case[0] in ("reflect-columns", "list-tables")
+    case
+    for case in _CASES
+    if case[0] in ("reflect-columns", "reflect-constraints", "list-tables")
 ]
 
 

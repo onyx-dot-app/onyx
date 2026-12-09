@@ -115,6 +115,21 @@ class ExecOutputDelta(BaseModel):
 ExecCompletionName = Literal["exited", "signaled", "canceled", "deadline_exceeded"]
 
 
+class HookCommandResult(BaseModel):
+    """The end of a plugin hook command (``HarnessSandbox.run_hook_command``).
+    stdout and stderr are kept apart, each cut at the call's byte limit."""
+
+    model_config = ConfigDict(frozen=True)
+
+    completion: ExecCompletionName
+    # Set when the command exited; None when it was signaled, canceled or
+    # ran past its timeout.
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    truncated: bool
+
+
 class ExecCommandResult(BaseModel):
     """The last event of `exec_command` and `write_stdin`."""
 

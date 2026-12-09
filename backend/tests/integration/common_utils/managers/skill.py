@@ -222,9 +222,11 @@ class SkillManager:
         version_id: UUID,
         decision: Literal["approve", "deny"],
         user_performing_action: DATestUser,
+        reason: str | None = None,
     ) -> httpx.Response:
         return client.post(
             f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/{decision}",
+            json={"reason": reason} if reason is not None else None,
             headers=user_performing_action.headers,
         )
 
@@ -234,9 +236,10 @@ class SkillManager:
         version_id: UUID,
         decision: Literal["approve", "deny"],
         user_performing_action: DATestUser,
+        reason: str | None = None,
     ) -> SkillResponse:
         response = SkillManager.review_response(
-            skill_id, version_id, decision, user_performing_action
+            skill_id, version_id, decision, user_performing_action, reason
         )
         response.raise_for_status()
         return _response_model(response, SkillResponse)

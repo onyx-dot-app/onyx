@@ -24,6 +24,7 @@ from onyx.skills.models import (
     PluginAuthor,
     PluginBundle,
     PluginBundleSkill,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginSkillContent,
@@ -31,14 +32,23 @@ from onyx.skills.models import (
     strip_bidi_controls,
 )
 from onyx.skills.naming import name_error
+from onyx.skills.plugin_commands import (
+    COMMAND_SKILLS_DIR,
+    COMMANDS_DIR,
+    command_skill_files,
+    command_skill_folder,
+    with_command_skills,
+)
+from onyx.skills.plugin_hooks import read_plugin_hooks
 from onyx.utils.url import mcp_server_url_problem, normalize_mcp_server_url
 
 MCP_JSON_PATH: Final = ".mcp.json"
 _JSON_MAX_BYTES: Final = 1024 * 1024
 NO_SKILL_OR_MCP_SERVER: Final = (
-    "This plugin has no skill and no MCP server. Onyx uses only skills "
-    f"in {SKILLS_DIR}/<name>/{SKILL_MD_NAME} or in the folders that 'skills' "
-    f"in plugin.json names, and MCP servers in {MCP_JSON_PATH} or plugin.json."
+    "This plugin has no skill, command, hook or MCP server that Onyx uses. "
+    f"Onyx uses skills in {SKILLS_DIR}/<name>/{SKILL_MD_NAME} or in the folders "
+    f"that 'skills' in plugin.json names, commands in {COMMANDS_DIR}/, command "
+    f"hooks, and MCP servers in {MCP_JSON_PATH} or plugin.json."
 )
 _SKILLS_FIELD_SHAPE: Final = "Onyx skips a 'skills' value that is not a folder path."
 
@@ -64,8 +74,9 @@ _UNUSED_PART_KEYS: Final[Mapping[PluginUnusedPart, str]] = {
 
 
 class NoSkillOrMcpServerError(OnyxError):
-    """The bundle has no skill and no MCP server. The detail starts with
-    ``NO_SKILL_OR_MCP_SERVER`` and goes on with the warnings."""
+    """The bundle has no skill, command, supported hook or MCP server. The
+    detail starts with ``NO_SKILL_OR_MCP_SERVER`` and goes on with the
+    warnings."""
 
 
 def unused_parts(
@@ -309,13 +320,52 @@ def _servers(
     return dict(value)
 
 
-def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
-    normalized = normalize_custom_bundle(zip_bytes, layout=PLUGIN_BUNDLE_LAYOUT)
+def _commands_and_hooks(
+    bundle_zip: zipfile.ZipFile,
+    file_paths: list[str],
+    raw_manifest: dict[str, JsonValue],
+    manifest_path: str,
+    plugin_name: str,
+) -> tuple[dict[str, bytes], list[PluginHook], list[str]]:
+    """The generated command skill files, the hook entries, and a warning for
+    each command or hook part that Onyx skips."""
+    commands, warnings = command_skill_files(
+        {
+            path: bundle_zip.read(path)
+            for path in file_paths
+            if path.startswith(f"{COMMANDS_DIR}/") and path.endswith(".md")
+        },
+        plugin_name,
+    )
+
+    def read_hook_json(path: str) -> JsonValue:
+        try:
+            return _read_json(bundle_zip, path)
+        except OnyxError as exc:
+            raise ValueError(exc.detail) from exc
+
+    hooks, hook_warnings = read_plugin_hooks(
+        raw_manifest, set(file_paths), read_hook_json, manifest_path
+    )
+    return commands, hooks, [*warnings, *hook_warnings]
+
+
+def read_plugin_bundle(zip_bytes: bytes, *, stored: bool = False) -> PluginBundle:
+    """Read a plugin bundle. A ``stored`` bundle was saved before, so it can
+    have a root file that new uploads cannot have."""
+    normalized = normalize_custom_bundle(
+        zip_bytes, layout=PLUGIN_BUNDLE_LAYOUT, allow_reserved_root_file=stored
+    )
     warnings: list[str] = []
     with open_bundle_zip(normalized.content) as bundle_zip:
-        file_paths = sorted(
+        all_paths = sorted(
             info.filename for info in bundle_zip.infolist() if not info.is_dir()
         )
+        # Generated command skills are rebuilt below, so a stored bundle reads
+        # the same as its upload.
+        file_paths = [
+            path for path in all_paths if not path.startswith(f"{COMMAND_SKILLS_DIR}/")
+        ]
         paths = set(file_paths)
         manifest_paths = [path for path in PLUGIN_MANIFEST_PATHS if path in paths]
         manifest_path = manifest_paths[0]
@@ -372,14 +422,15 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 if path.split("/")[-1] == SKILL_MD_NAME
                 and not path.startswith(skill_prefixes)
             )
-        names: dict[str, str] = {}
-        for skill in skills:
-            other = names.setdefault(skill.content.name, skill.content.path)
-            if other != skill.content.path:
-                raise _invalid(
-                    f"{other} and {skill.content.path} both hold the skill "
-                    f"'{skill.content.name}'."
-                )
+
+        commands, hooks, part_warnings = _commands_and_hooks(
+            bundle_zip,
+            file_paths,
+            raw_manifest,
+            manifest_path,
+            manifest.name,
+        )
+        warnings.extend(part_warnings)
 
         servers: dict[str, JsonValue] = {}
         sources: list[tuple[JsonValue, str, bool]] = []
@@ -415,17 +466,69 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                     continue
                 servers[name] = entry
 
-    if not skills and not servers:
+    content = normalized.content
+    if commands or len(all_paths) != len(file_paths):
+        content, command_skills = _with_command_skills(content, commands, stored)
+        skills.extend(command_skills)
+    names: dict[str, str] = {}
+    for skill in skills:
+        other = names.setdefault(skill.content.name, skill.content.path)
+        if other != skill.content.path:
+            raise _invalid(
+                f"{other} and {skill.content.path} both hold the skill "
+                f"'{skill.content.name}'."
+            )
+    if not skills and not servers and not any(hook.supported for hook in hooks):
         raise NoSkillOrMcpServerError(
             OnyxErrorCode.INVALID_INPUT, " ".join([NO_SKILL_OR_MCP_SERVER, *warnings])
         )
     return PluginBundle(
-        content=normalized.content,
-        manifest=manifest,
+        content=content,
+        manifest=_without_used_parts(manifest, bool(commands), hooks),
         skills=skills,
+        hooks=hooks,
         needs=[
             mcp_need(strip_bidi_controls(name), servers[name])
             for name in sorted(servers)
         ],
         warnings=warnings,
+    )
+
+
+def _with_command_skills(
+    content: bytes, commands: Mapping[str, bytes], stored: bool
+) -> tuple[bytes, list[PluginBundleSkill]]:
+    """The bundle with the generated command skills, and those skills."""
+    # The generated files must keep the bundle within the upload limits, or
+    # the stored bundle cannot be read again.
+    content = normalize_custom_bundle(
+        with_command_skills(content, commands),
+        layout=PLUGIN_BUNDLE_LAYOUT,
+        allow_reserved_root_file=stored,
+    ).content
+    with open_bundle_zip(content) as bundle_zip:
+        skills = [
+            _skill(bundle_zip, command_skill_folder(path.split("/")[1]))
+            for path in sorted(commands)
+        ]
+    return content, skills
+
+
+def _without_used_parts(
+    manifest: PluginManifest, has_commands: bool, hooks: list[PluginHook]
+) -> PluginManifest:
+    """The manifest without commands and hooks in its unused parts when Onyx
+    uses them."""
+    used_parts = {
+        *([PluginUnusedPart.COMMANDS] if has_commands else []),
+        *([PluginUnusedPart.HOOKS] if any(hook.supported for hook in hooks) else []),
+    }
+    if not used_parts:
+        return manifest
+    return manifest.model_copy(
+        update={
+            "unused_parts": [
+                part for part in manifest.unused_parts if part not in used_parts
+            ]
+        }
     )

@@ -174,11 +174,6 @@ async def get_or_provision_tenant(
         else:
             tenant_id = await create_tenant(email, referral_source)
 
-        if not DEV_MODE:
-            await notify_control_plane(tenant_id, email, referral_source)
-
-        return tenant_id
-
     except Exception as e:
         error_msg = "Failed to provision tenant"
         logger.error(error_msg, exc_info=e)
@@ -186,6 +181,53 @@ async def get_or_provision_tenant(
             OnyxErrorCode.INTERNAL_ERROR,
             "Failed to provision tenant. Please try again later.",
         )
+
+    if not DEV_MODE:
+        await register_tenant_with_control_plane(tenant_id, email, referral_source)
+
+    return tenant_id
+
+
+# Stable text: alerts match on it.
+CONTROL_PLANE_REGISTRATION_FAILED_LOG = "Control plane tenant registration failed"
+
+
+async def register_tenant_with_control_plane(
+    tenant_id: str, email: str, referral_source: str | None
+) -> None:
+    """Registers a newly assigned tenant with the control plane.
+
+    On failure the data plane is rolled back. A mapped tenant with no control
+    plane row would run with no billing, trial gating or decommission.
+    """
+    status: int | None = None
+    try:
+        await notify_control_plane(tenant_id, email, referral_source)
+        return
+    except Exception as e:
+        if isinstance(e, ControlPlaneTenantCreationError):
+            status = e.status
+        logger.exception(
+            "%s: tenant_id=%s status=%s; rolling back the data plane",
+            CONTROL_PLANE_REGISTRATION_FAILED_LOG,
+            tenant_id,
+            status,
+        )
+        try:
+            await rollback_tenant_provisioning(tenant_id)
+        except Exception:
+            logger.exception("Failed to roll back tenant %s", tenant_id)
+
+    if status == 409:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "This email address already owns an Onyx Cloud workspace. "
+            "Sign in to that workspace or contact support.",
+        )
+    raise OnyxError(
+        OnyxErrorCode.INTERNAL_ERROR,
+        "Failed to provision tenant. Please try again later.",
+    )
 
 
 PLAYGROUND_REFUSAL_CODES = {
@@ -322,6 +364,16 @@ async def provision_tenant(tenant_id: str, email: str) -> None:
         )
 
 
+class ControlPlaneTenantCreationError(Exception):
+    """The control plane answered the tenant creation with a non-200 status."""
+
+    def __init__(self, status: int, error_text: str) -> None:
+        super().__init__(
+            f"Failed to create tenant on control plane ({status}): {error_text}"
+        )
+        self.status = status
+
+
 async def notify_control_plane(
     tenant_id: str, email: str, referral_source: str | None = None
 ) -> None:
@@ -344,9 +396,7 @@ async def notify_control_plane(
             if response.status != 200:
                 error_text = await response.text()
                 logger.error("Control plane tenant creation failed: %s", error_text)
-                raise Exception(
-                    f"Failed to create tenant on control plane: {error_text}"
-                )
+                raise ControlPlaneTenantCreationError(response.status, error_text)
 
 
 async def rollback_tenant_provisioning(tenant_id: str) -> None:

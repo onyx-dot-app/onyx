@@ -3,7 +3,8 @@ import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
 /** One integration of a member at /app/customize/integrations/[id]: the
- * header's Install or Uninstall, the "..." menu, then the actions. */
+ * header's Install or Uninstall, the "..." menu, then the Overview and
+ * Actions tabs. */
 export class CustomizeIntegrationPage {
   readonly page: Page;
   readonly credentials: IntegrationCredentialsDialog;
@@ -24,13 +25,13 @@ export class CustomizeIntegrationPage {
     await this.expectLoaded();
   }
 
-  /** Waits for the integration: Advanced shows only once it loaded, not
-   * beside the fallback heading of the loading page. */
+  /** Waits for the integration: the Overview's Sign-in fact shows only once
+   * it loaded, not beside the fallback heading of the loading page. */
   async expectLoaded(): Promise<void> {
     await expect(
       this.page
         .locator("[data-main-container]")
-        .getByRole("button", { name: "Advanced", exact: true })
+        .getByText("Sign-in", { exact: true })
     ).toBeVisible();
   }
 
@@ -118,7 +119,14 @@ export class CustomizeIntegrationPage {
     await this.setEnabled(integration, false);
   }
 
-  /** The Allow, Ask and Blocked choice of one action. */
+  /** Opens the Actions tab, which shows once the integration has actions. */
+  async openActionsTab(): Promise<void> {
+    const tab = this.page.getByRole("tab", { name: "Actions", exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+
+  /** The Allow, Ask and Blocked choice of one action, on the Actions tab. */
   actionChoice(action: string): Locator {
     return this.page.getByRole("group", {
       name: `How ${action} runs`,
@@ -128,6 +136,7 @@ export class CustomizeIntegrationPage {
 
   /** Saves Allow, or back to Ask, as the user's choice of one action. */
   async setAlwaysAllow(action: string, allow: boolean): Promise<void> {
+    await this.openActionsTab();
     const button = this.actionChoice(action).getByRole("button", {
       name: allow ? "Allow" : "Ask",
       exact: true,

@@ -139,6 +139,18 @@ test.describe("Onboarding Flow @exclusive", () => {
       const llmStep = page.locator('[aria-label="onboarding-llm-step"]');
       await expect(llmStep).toBeVisible({ timeout: 10000 });
 
+      // The LLM step expands into the bottom space instead of clipping inside
+      // the onboarding scroll container.
+      const onboardingScrollOverflow = await page
+        .locator('[aria-label="onboarding-flow"]')
+        .evaluate((flow) => {
+          const scrollContainer = flow.closest(".overscroll-contain");
+          return scrollContainer
+            ? scrollContainer.scrollHeight - scrollContainer.clientHeight
+            : 0;
+        });
+      expect(onboardingScrollOverflow).toBeLessThanOrEqual(1);
+
       await expectElementScreenshot(llmStep, {
         name: "onboarding-llm-step",
       });
@@ -179,6 +191,8 @@ test.describe("Onboarding Flow @exclusive", () => {
     test("a new step keeps the input in place after the agents load late", async ({
       page,
     }) => {
+      // Tall enough that the 3-field name step fits above the centered input.
+      await page.setViewportSize({ width: 1280, height: 900 });
       const namePromptPage = new OnboardingNamePromptPage(page);
       // The page mounts only after a retry of the agents request
       await namePromptPage.gotoAfterAgentsFail();

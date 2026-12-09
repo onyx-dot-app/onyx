@@ -50,7 +50,13 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import (
+    PYTHON_TOOL_NAME,
+    SKILL_APPLY_PATCH_TOOL_NAME,
+    SKILL_EDIT_TOOL_NAME,
+    SKILL_WRITE_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
+)
 from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
@@ -73,6 +79,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
+    nested_call_index,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_TOOL_NAMES,
@@ -153,7 +160,14 @@ FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
     WriteTool.NAME: FileToolArguments(text="content", path="file_path"),
+    # The skill file tools take the same arguments; their paths are skill
+    # files (`<skill folder>/<file>`).
+    SKILL_APPLY_PATCH_TOOL_NAME: FileToolArguments(text="input", path=None),
+    SKILL_EDIT_TOOL_NAME: FileToolArguments(text="new_string", path="file_path"),
+    SKILL_WRITE_TOOL_NAME: FileToolArguments(text="content", path="file_path"),
 }
+# The file tools whose calls replace `old_string` with their text.
+_STRING_EDIT_TOOLS = frozenset({EditTool.NAME, SKILL_EDIT_TOOL_NAME})
 OwnEndPacket = (
     type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
 )
@@ -777,12 +791,20 @@ class ToolRenderer:
                 else tool_arguments_for_display(call),
                 can_approve_for_chat=event.request.can_approve_for_chat,
                 app_name=event.request.app_name,
+                reason=event.request.reason,
             )
         else:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._approval_placement(event), obj=obj)]
+
+    def _approval_placement(
+        self,
+        event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
+    ) -> Placement:
+        """Where the card of an approval request of the call shows."""
+        return self.placement
 
     def _connect_request(
         self, event: InputRequiredEvent | InputEndedEvent
@@ -931,7 +953,7 @@ class ToolRenderer:
                 # end packet tells an added file from an updated one.
                 old = (
                     _STRING.validate_python(args.get("old_string", ""))
-                    if name == EditTool.NAME
+                    if name in _STRING_EDIT_TOOLS
                     else ""
                 )
                 # Without a file path the text is not a patch, so the card
@@ -1189,7 +1211,7 @@ class ToolRenderer:
             return []
         elif isinstance(details, ApplyPatchResult):
             self._last_details = details
-            obj = packets.ApplyPatchEnd(files=details.files)
+            obj = packets.ApplyPatchEnd(files=details.files, skills=details.skills)
         elif isinstance(details, PublishedFiles):
             self._last_details = details
             obj = packets.PublishFilesEnd(
@@ -1402,6 +1424,8 @@ class CodeModeRenderer(ToolRenderer):
         super().__init__(call, placement, tool_id, display_name)
         self._children: dict[int, ToolRenderer] = {}
         self._stdout = ""
+        # The approval requests this renderer showed on a program's call.
+        self._shown_requests: set[str] = set()
 
     def _start_objects(self, args: dict[str, JsonValue]) -> list[packets.PacketObj]:
         if self.call.name in WAIT_TOOL_NAMES:
@@ -1438,6 +1462,56 @@ class CodeModeRenderer(ToolRenderer):
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
         return []
+
+    @override
+    def consume(
+        self,
+        event: ToolStartEvent
+        | ToolUpdateEvent
+        | ToolEndEvent
+        | InputRequiredEvent
+        | InputEndedEvent,
+    ) -> list[packets.Packet]:
+        """A request that ends on a program's call shows on the call first.
+        A response that continues a parked one replays a waiting request on
+        the program, since the call saved no result yet; the call then gets
+        the request again with its outcome."""
+        if (
+            isinstance(event, InputEndedEvent)
+            and event.request.approval
+            and event.request.request_id not in self._shown_requests
+            and self._approval_placement(event) != self.placement
+        ):
+            shown = super().consume(
+                InputRequiredEvent(
+                    run_id=event.run_id,
+                    message_id=event.message_id,
+                    step_index=event.step_index,
+                    tool_call=event.tool_call,
+                    request=event.request,
+                    nested_call=event.nested_call,
+                )
+            )
+            return shown + super().consume(event)
+        if isinstance(event, InputRequiredEvent) and event.request.approval:
+            self._shown_requests.add(event.request.request_id)
+        return super().consume(event)
+
+    @override
+    def _approval_placement(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> Placement:
+        """A program's call shows its own approval request, at the call's
+        index, as the saved request does on replay. The call's ID names the
+        index, also when a wait call observes the program."""
+        index = (
+            None
+            if event.nested_call is None
+            else nested_call_index(event.nested_call.id)
+        )
+        if index is None:
+            return self.placement
+        return self.placement.model_copy(update={"sub_turn_index": index})
 
     def _child(self, call: CodeModeCall) -> ToolRenderer:
         child = self._children.get(call.index)

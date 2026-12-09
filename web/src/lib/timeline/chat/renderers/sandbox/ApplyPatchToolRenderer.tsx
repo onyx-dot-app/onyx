@@ -1,5 +1,8 @@
 import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { Button } from "@opal/components";
+import { ContentAction, Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
 import { codeSpan, markdown } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { STEP_ICONS } from "@/lib/timeline/icons";
@@ -8,9 +11,12 @@ import {
   ApplyPatchFileChange,
   ApplyPatchStart,
   ApplyPatchToolPacket,
+  ChangedSkill,
+  FileToolName,
   FileToolProgress,
   PacketType,
 } from "@/app/app/services/streamingModels";
+import { skillHref } from "@/lib/customize/paths";
 import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
 import { SandboxCallContent } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
@@ -28,11 +34,32 @@ const CHANGE_MARKERS = {
   delete: "D",
 } satisfies Record<ApplyPatchFileChange["change"], string>;
 
+/** The sandbox file tool whose shape a file tool has: a skill file tool
+ *  takes the shape of the sandbox tool of its family. */
+function fileToolShape(name: FileToolName): "apply_patch" | "edit" | "write" {
+  switch (name) {
+    case "skill_apply_patch":
+      return "apply_patch";
+    case "skill_edit":
+      return "edit";
+    case "skill_write":
+      return "write";
+    default:
+      return name;
+  }
+}
+
+function skillChange(skill: ChangedSkill): "created" | "updated" | "unchanged" {
+  return skill.created ? "created" : skill.changed ? "updated" : "unchanged";
+}
+
 type ApplyPatchToolRendererProps = ComponentProps<
   MessageRenderer<ApplyPatchToolPacket, {}>
 >;
 
-/** One apply_patch call: the files it changed and the patch it applied. */
+/** One file tool call: the files it changed and the patch it applied. A
+ *  skill file tool call also names the skills it saved and links to them.
+ *  The message refreshes the skill lists (useRefreshSavedSkills). */
 export function ApplyPatchToolRenderer({
   packets,
   onComplete,
@@ -41,6 +68,7 @@ export function ApplyPatchToolRenderer({
   children,
 }: ApplyPatchToolRendererProps) {
   const t = useTranslations("chat.messages.timeline");
+  const navigation = useNavigation();
   const { start, end, progress } = useMemo(() => {
     let start: ApplyPatchStart | null = null;
     let end: ApplyPatchEnd | null = null;
@@ -89,6 +117,12 @@ export function ApplyPatchToolRenderer({
       : [];
   const failedPath = patchFile?.movedFrom ?? patchFile?.path;
   const [changedFile] = end?.files.length === 1 ? end.files : [];
+  const skills = error === null ? (end?.skills ?? []) : [];
+  const savedSkills = skills.filter((skill) => skill.changed);
+  // The title names the one skill that the call saved, or the one skill
+  // that it wrote, which can be unchanged.
+  const [changedSkill] =
+    savedSkills.length === 1 ? savedSkills : skills.length === 1 ? skills : [];
 
   const status = stopped
     ? t("sandbox.stopped.status")
@@ -96,35 +130,46 @@ export function ApplyPatchToolRenderer({
       ? failedPath && start !== null
         ? markdown(
             t("sandbox.patch.failed.named.status", {
-              tool: start.tool_name,
+              tool: fileToolShape(start.tool_name),
               path: codeSpan(stripBidiControls(failedPath)),
             })
           )
         : t("sandbox.patch.failed.status")
       : end !== null
-        ? changedFile
+        ? changedSkill
           ? markdown(
-              t("sandbox.patch.named.status", {
-                change: changedFile.change,
-                path: codeSpan(
-                  stripBidiControls(changedFile.move_path ?? changedFile.path)
-                ),
+              t("sandbox.patch.skill.status", {
+                change: skillChange(changedSkill),
+                name: codeSpan(stripBidiControls(changedSkill.name)),
               })
             )
-          : t("sandbox.patch.edited.status", { count: end.files.length })
+          : skills.length > 1
+            ? t("sandbox.patch.skills.status", { count: savedSkills.length })
+            : changedFile
+              ? markdown(
+                  t("sandbox.patch.named.status", {
+                    change: changedFile.change,
+                    path: codeSpan(
+                      stripBidiControls(
+                        changedFile.move_path ?? changedFile.path
+                      )
+                    ),
+                  })
+                )
+              : t("sandbox.patch.edited.status", { count: end.files.length })
         : liveProgress === null
           ? t("header.editingFiles.label")
-          : liveProgress.tool_name === "apply_patch"
+          : fileToolShape(liveProgress.tool_name) === "apply_patch"
             ? t("sandbox.patch.progress.patching.status", {
                 count: liveProgress.paths.length,
               })
             : pathCode === null
               ? t("sandbox.patch.progress.unnamed.status", {
-                  tool: liveProgress.tool_name,
+                  tool: fileToolShape(liveProgress.tool_name),
                 })
               : markdown(
                   t("sandbox.patch.progress.named.status", {
-                    tool: liveProgress.tool_name,
+                    tool: fileToolShape(liveProgress.tool_name),
                     path: pathCode,
                   })
                 );
@@ -199,6 +244,30 @@ export function ApplyPatchToolRenderer({
             },
           ]}
         />
+      )}
+      {skills.length > 0 && (
+        <Section alignItems="stretch" gap={0.5} height="fit">
+          {skills.map((skill) => (
+            <ContentAction
+              key={skill.id}
+              font="main-ui-action"
+              title={stripBidiControls(skill.name)}
+              description={t("sandbox.patch.skillCard.description", {
+                change: skillChange(skill),
+              })}
+              padding={0.5}
+              rightChildren={
+                <Button
+                  prominence="tertiary"
+                  size="sm"
+                  {...navigation.linkTo(skillHref(skill.id))}
+                >
+                  {t("sandbox.patch.skillCard.open")}
+                </Button>
+              }
+            />
+          ))}
+        </Section>
       )}
       {showOutput && (
         <CommandBody

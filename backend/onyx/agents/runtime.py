@@ -6,6 +6,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack, closing
 from contextvars import copy_context
+from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from types import MappingProxyType
@@ -836,6 +837,29 @@ class Run:
                         display_name=display_name,
                     )
                 )
+
+    def record_executed_arguments(
+        self, call: ToolCall, arguments: dict[str, JsonValue]
+    ) -> None:
+        """Save the arguments that a started call runs with; see
+        `ToolExecutionRecord.executed_arguments`."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = deepcopy(arguments)
+
+    def clear_executed_arguments(self, call: ToolCall) -> None:
+        """Drop the saved arguments of a call that does not run."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = None
+
+    def executed_arguments(self, call: ToolCall) -> dict[str, JsonValue] | None:
+        """A copy of the arguments saved for a call of the current step."""
+        with self.execution_lock:
+            execution = self._state.steps[self._progress.step_index].tools.get(call.id)
+            if execution is None or execution.executed_arguments is None:
+                return None
+            return deepcopy(execution.executed_arguments)
 
     def record_tool_results(
         self, result: ToolResult, calls: Sequence[ToolCall]

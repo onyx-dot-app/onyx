@@ -19,8 +19,9 @@ const MIN_MAIN_REM = 16;
 const KEY_STEP_REM = 1;
 
 interface SplitCardProps {
-  /** The narrow pane at the start, such as a list of files. */
-  aside: ReactNode;
+  /** The narrow pane at the start, such as a list of files. Without it,
+   * the card has only the wide pane. */
+  aside?: ReactNode;
   /** The wide pane, such as a viewer of the selected item. */
   children: ReactNode;
   /** Minimum height of the card, in rem. */
@@ -101,39 +102,43 @@ function SplitCard({
         minHeight={minHeight}
         className="max-sm:flex-col"
       >
-        <Section
-          justifyContent="between"
-          alignItems="stretch"
-          width="auto"
-          height="auto"
-          gap={1}
-          padding={1}
-          basis={resizable ? asideRem : undefined}
-          className={cn(
-            "min-w-0 shrink-0 overflow-x-hidden border-e border-border-01 max-sm:max-h-40 max-sm:basis-auto max-sm:overflow-y-auto max-sm:border-e-0 max-sm:border-b",
-            !resizable && "basis-40",
-            scroll
-          )}
-        >
-          {aside}
-        </Section>
-        {resizable && (
-          <div className="relative w-0 max-sm:hidden">
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={resizeLabel}
-              aria-valuenow={Math.round(asideRem * REM)}
-              tabIndex={0}
-              className="absolute inset-y-0 -start-1 z-10 w-2 cursor-col-resize hover:bg-border-02 focus-visible:bg-border-03 active:bg-border-03"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onDoubleClick={() => setAsideRem(DEFAULT_ASIDE_REM)}
-              onKeyDown={onKeyDown}
-            />
-          </div>
+        {aside !== undefined && (
+          <>
+            <Section
+              justifyContent="between"
+              alignItems="stretch"
+              width="auto"
+              height="auto"
+              gap={1}
+              padding={1}
+              basis={resizable ? asideRem : undefined}
+              className={cn(
+                "min-w-0 shrink-0 overflow-x-hidden border-e border-border-01 max-sm:max-h-40 max-sm:basis-auto max-sm:overflow-y-auto max-sm:border-e-0 max-sm:border-b",
+                !resizable && "basis-40",
+                scroll
+              )}
+            >
+              {aside}
+            </Section>
+            {resizable && (
+              <div className="relative w-0 max-sm:hidden">
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={resizeLabel}
+                  aria-valuenow={Math.round(asideRem * REM)}
+                  tabIndex={0}
+                  className="absolute inset-y-0 -start-1 z-10 w-2 cursor-col-resize hover:bg-border-02 focus-visible:bg-border-03 active:bg-border-03"
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  onDoubleClick={() => setAsideRem(DEFAULT_ASIDE_REM)}
+                  onKeyDown={onKeyDown}
+                />
+              </div>
+            )}
+          </>
         )}
         <Section
           justifyContent="start"
