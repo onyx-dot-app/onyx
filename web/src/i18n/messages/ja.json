@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx がグループを読み込めなかったため、グループの共有を変更できません。",
-        "groupsRetry": "再試行",
+        "retry": "再試行",
+        "publishActionLoadFailed": "Onyx が公開の動作を確認できなかったため、このスキルはまだ公開できません。",
         "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
         "generalAccessTitle": "一般的なアクセス",
         "privateDescription": "アクセス権を持つユーザーのみが使用できます。",

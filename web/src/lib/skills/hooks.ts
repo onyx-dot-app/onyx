@@ -67,17 +67,27 @@ import type {
   SkillsList,
 } from "@/lib/skills/types";
 
+export interface NewSkillPublishAction {
+  /** Undefined while it loads, after a failed load, or when not `enabled`. */
+  publishAction: PublishAction | undefined;
+  loadFailed: boolean;
+  retry: () => void;
+}
+
 /** What a publish of a new skill by the current user does, as the server
- * decides it. A saved skill carries its own `publish_action`. Undefined
- * while it loads or when not `enabled`. */
+ * decides it. A saved skill carries its own `publish_action`. */
 export function useNewSkillPublishAction(
   enabled: boolean
-): PublishAction | undefined {
-  const { data } = useSWR<SkillsList>(
+): NewSkillPublishAction {
+  const { data, error, mutate } = useSWR<SkillsList>(
     enabled ? SWR_KEYS.userSkills : null,
     errorHandlingFetcher
   );
-  return data?.publish_action;
+  return {
+    publishAction: data?.publish_action,
+    loadFailed: !data && !!error,
+    retry: () => void mutate(),
+  };
 }
 
 /** How many publish requests wait for review, for a user who reviews them;

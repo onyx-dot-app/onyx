@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
-        "groupsRetry": "Try again",
+        "retry": "Try again",
+        "publishActionLoadFailed": "Onyx could not check what a publish does, so this skill cannot be published yet.",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
         "generalAccessTitle": "General access",
         "privateDescription": "Only the people with access can use it.",

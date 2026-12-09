@@ -163,9 +163,11 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     },
   });
   const sharingAllowed = useSharingAllowed();
-  const newSkillAction = useNewSkillPublishAction(props.mode === "create");
+  const newSkill = useNewSkillPublishAction(props.mode === "create");
   const publishAction =
-    props.mode === "create" ? newSkillAction : loadedSkill?.publish_action;
+    props.mode === "create"
+      ? newSkill.publishAction
+      : loadedSkill?.publish_action;
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
   const publishedVersion = loadedSkill?.published_version_number ?? null;
@@ -664,7 +666,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   prominence="secondary"
                   onClick={() => void refreshShareableGroups()}
                 >
-                  {t("share.groupsRetry")}
+                  {t("share.retry")}
                 </Button>
               </Section>
             ) : canEditShares && groupSharesLocked ? (
@@ -816,6 +818,21 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             <Text as="p" font="secondary-body" color="text-03">
               {t("versions.locked")}
             </Text>
+          )}
+          {isPublishing && newSkill.loadFailed && (
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              gap={2}
+              height="auto"
+            >
+              <Text as="p" font="secondary-body" color="text-03" role="alert">
+                {t("share.publishActionLoadFailed")}
+              </Text>
+              <Button prominence="secondary" onClick={newSkill.retry}>
+                {t("share.retry")}
+              </Button>
+            </Section>
           )}
           {isPublishing && publishAction === "off" && (
             <MessageCard

@@ -809,6 +809,41 @@ describe("ShareSkillModal", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains a failed check of what a new skill's publish does and retries it", async () => {
+    mockIsAdmin = false;
+    const user = setupUser();
+    mockLoadSkill
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue({
+        builtins: [],
+        customs: [],
+        publish_action: "review",
+      });
+    render(
+      <ShareSkillModal
+        mode="create"
+        draft={customFixture({ user_permission: "OWNER" })}
+        onSaveDraft={jest.fn()}
+        open
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText(/could not check what a publish does/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByText(/stays private until an admin approves/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/could not check what a publish does/)
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps creation settings local until the skill is created", async () => {
     const user = setupUser();
     const onSaveDraft = jest.fn();

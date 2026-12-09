@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx n'a pas pu charger vos groupes, les partages de groupe ne peuvent donc pas changer.",
-        "groupsRetry": "Réessayer",
+        "retry": "Réessayer",
+        "publishActionLoadFailed": "Onyx n'a pas pu vérifier l'effet d'une publication, cette compétence ne peut donc pas encore être publiée.",
         "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation.",
         "generalAccessTitle": "Accès général",
         "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser.",

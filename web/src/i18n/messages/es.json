@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx no pudo cargar tus grupos, así que no se pueden cambiar los accesos de grupo.",
-        "groupsRetry": "Intentar de nuevo",
+        "retry": "Intentar de nuevo",
+        "publishActionLoadFailed": "Onyx no pudo comprobar qué hace una publicación, así que esta habilidad aún no se puede publicar.",
         "groupSharesLocked": "Esta habilidad está compartida con un grupo que no administras, así que no puedes cambiar sus accesos de grupo. Pide ayuda a un administrador de habilidades de toda la organización.",
         "generalAccessTitle": "Acceso general",
         "privateDescription": "Solo las personas con acceso pueden usarlo.",

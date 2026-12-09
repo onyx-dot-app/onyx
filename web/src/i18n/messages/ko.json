@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx가 그룹을 불러오지 못해 그룹 공유를 변경할 수 없습니다.",
-        "groupsRetry": "다시 시도",
+        "retry": "다시 시도",
+        "publishActionLoadFailed": "Onyx가 게시 동작을 확인하지 못해 아직 이 스킬을 게시할 수 없습니다.",
         "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
         "generalAccessTitle": "일반 액세스",
         "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
