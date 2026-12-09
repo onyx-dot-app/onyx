@@ -10589,6 +10589,37 @@
         },
         "title": "Options avancées"
       },
+      "argumentOverrides": {
+        "title": "Remplacements d'arguments d'outils",
+        "description": "Définissez un argument pour l'agent. Le modèle ne le voit pas. Utilisez {example} pour le remplir à partir d'un en-tête de la requête de chat.",
+        "add": {
+          "label": "Ajouter un remplacement",
+          "disabledTooltip": "Ajoutez d'abord à l'agent une intégration avec des actions qui acceptent des arguments."
+        },
+        "tool": {
+          "placeholder": "Sélectionnez un outil",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Sélectionnez un argument"
+        },
+        "value": {
+          "ariaLabel": "Valeur",
+          "placeholder": "42 ou {example}"
+        },
+        "remove": {
+          "ariaLabel": "Supprimer le remplacement"
+        },
+        "error": {
+          "argumentRequired": "Sélectionnez un argument.",
+          "invalidPlaceholder": "Seuls les espaces réservés {example} sont autorisés."
+        },
+        "warning": {
+          "actionUnavailable": "Cette action ne fait plus partie de l'intégration.",
+          "argumentUnavailable": "Cette action n'a plus cet argument."
+        },
+        "invalid": "Corrigez les remplacements d'arguments d'outils."
+      },
       "avatar": {
         "edit": {
           "label": "Modifier"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "Hooks",
-      "intro": "Les hooks exécutent des commandes dans votre sandbox tant que le plugin est activé. Onyx exécute les hooks marqués « S’exécute » et ignore les autres.",
+      "intro": "Les hooks exécutent des commandes dans votre sandbox, ou fixent des arguments d'outils, tant que le plugin est actif. Onyx exécute les hooks marqués « S'exécute » et ignore les autres.",
       "columns": {
         "event": "Événement",
         "command": "Commande",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "Tous les outils",
       "typeOnly": "Un hook de type {type}",
+      "presetArgument": "Fixe {name} à {value}",
       "state": {
         "runs": "S’exécute",
         "skipped": "Ignoré"

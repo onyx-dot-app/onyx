@@ -19,8 +19,13 @@ from typing import Final
 from pydantic import JsonValue
 
 from onyx.llm.models import ToolResult
-from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
-from onyx.skills.models import ActivePluginHook, HookRun
+from onyx.skills.hook_runtime import (
+    hook_matches,
+    integration_tool_names,
+    run_plugin_hooks,
+)
+from onyx.skills.models import COMMAND_HOOK, PRESET_HOOK, ActivePluginHook, HookRun
+from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.constants import (
     BASH_TOOL_NAME,
     EXEC_COMMAND_TOOL_NAME,
@@ -33,6 +38,7 @@ from onyx.tools.constants import (
 from onyx.tools.models import (
     PreToolUseOutcome,
     PromptHookOutcome,
+    ResolvedArgumentOverrides,
     ToolCallException,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -91,11 +97,7 @@ def claude_tool_names(
     action has one name per server name that a plugin gives the
     integration, and ``mcp__integration_<id>__<action>`` when none does."""
     if integration_action is not None:
-        integration_id, action = integration_action
-        servers = sorted(server_names.get(integration_id, set())) or [
-            f"integration_{integration_id}"
-        ]
-        return [f"mcp__{server}__{action}" for server in servers]
+        return integration_tool_names(*integration_action, server_names)
     return [_CLAUDE_TOOL_NAMES.get(tool_name, f"onyx__{tool_name}")]
 
 
@@ -116,7 +118,9 @@ class TurnPluginHooks:
             name
             for name in names
             if any(
-                hook.hook.event == event and hook_matches(hook.hook, name)
+                hook.hook.event == event
+                and hook.hook.type == COMMAND_HOOK
+                and hook_matches(hook.hook, name)
                 for hook in self.hooks
             )
         ]
@@ -163,7 +167,9 @@ class TurnPluginHooks:
         *,
         match: str | None,
     ) -> list[HookRun]:
-        """Run ``hooks``, which match ``match``, for ``event``."""
+        """Run the command hooks of ``hooks``, which match ``match``, for
+        ``event``. Preset hooks run on the server (Tool.argument_overrides)."""
+        hooks = [hook for hook in hooks if hook.hook.type == COMMAND_HOOK]
         if not hooks:
             return []
         turn = self._sandbox_turn
@@ -442,3 +448,49 @@ def stop_hook_reason(runs: Sequence[HookRun]) -> str | None:
                 or f"A hook of the {run.hook.plugin_name} plugin asks you to continue."
             )
     return " ".join(dict.fromkeys(reasons)) or None
+
+
+def preset_argument_overrides(
+    names: Sequence[str],
+    hooks: Sequence[ActivePluginHook],
+    headers: Mapping[str, str],
+    agent: ResolvedArgumentOverrides | None,
+) -> ResolvedArgumentOverrides | None:
+    """The argument values that the agent's overrides and the ``preset``
+    hooks of the user's plugins set for a tool with Claude Code ``names``,
+    rendered with the turn's ``headers``. Two sources that set one argument
+    make it a conflict, so a call fails rather than pick one."""
+    presets = [
+        (f"the {hook.plugin_name} plugin", hook.hook.arguments)
+        for hook in hooks
+        if hook.hook.type == PRESET_HOOK
+        and hook.hook.supported
+        and hook.hook.arguments
+        and hook.hook.matcher in names
+    ]
+    if not presets:
+        return agent
+    owners: dict[str, list[str]] = {
+        argument: ["the agent"]
+        for argument in (agent.argument_names if agent is not None else set())
+    }
+    values = dict(agent.values) if agent is not None else {}
+    missing = dict(agent.missing_headers) if agent is not None else {}
+    for source, templates in presets:
+        rendered, absent = render_override_templates(templates, headers)
+        values.update(rendered)
+        missing.update(absent)
+        for argument in templates:
+            owners.setdefault(argument, []).append(source)
+    return ResolvedArgumentOverrides(
+        values=values,
+        missing_headers=missing,
+        conflicts={
+            **(agent.conflicts if agent is not None else {}),
+            **{
+                argument: sources
+                for argument, sources in owners.items()
+                if len(sources) > 1
+            },
+        },
+    )

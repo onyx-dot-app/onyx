@@ -10589,6 +10589,37 @@
         },
         "title": "Opções avançadas"
       },
+      "argumentOverrides": {
+        "title": "Substituições de argumentos de ferramentas",
+        "description": "Defina um argumento para o agente. O modelo não o vê. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
+        "add": {
+          "label": "Adicionar substituição",
+          "disabledTooltip": "Primeiro adicione ao agente uma integração com ações que aceitem argumentos."
+        },
+        "tool": {
+          "placeholder": "Selecione uma ferramenta",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Selecione um argumento"
+        },
+        "value": {
+          "ariaLabel": "Valor",
+          "placeholder": "42 ou {example}"
+        },
+        "remove": {
+          "ariaLabel": "Remover substituição"
+        },
+        "error": {
+          "argumentRequired": "Selecione um argumento.",
+          "invalidPlaceholder": "Apenas marcadores {example} são permitidos."
+        },
+        "warning": {
+          "actionUnavailable": "Esta ação não está mais na integração.",
+          "argumentUnavailable": "Esta ação não tem mais este argumento."
+        },
+        "invalid": "Corrija as substituições de argumentos de ferramentas."
+      },
       "avatar": {
         "edit": {
           "label": "Editar"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "Hooks",
-      "intro": "Os hooks executam comandos no seu sandbox enquanto o plugin está ativado. O Onyx executa os hooks marcados como “Executa” e ignora os outros.",
+      "intro": "Os hooks executam comandos na sua sandbox, ou definem argumentos de ferramentas, enquanto o plugin está ativo. O Onyx executa os hooks marcados como Executa e ignora os outros.",
       "columns": {
         "event": "Evento",
         "command": "Comando",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "Todas as ferramentas",
       "typeOnly": "Um hook do tipo {type}",
+      "presetArgument": "Define {name} como {value}",
       "state": {
         "runs": "Executa",
         "skipped": "Ignorado"

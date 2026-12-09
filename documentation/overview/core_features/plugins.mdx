@@ -211,8 +211,9 @@ When a plugin is on for you, all of its hooks run in your chats. You cannot turn
 uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
 and **Runs** or **Skipped** with the reason.
 
-Onyx reads the hook config of the Claude Code plugin format and runs `command` hooks. It skips the other types (`http`,
-`prompt`, `agent`, `mcp_tool`) and the other events.
+Onyx reads the hook config of the Claude Code plugin format and runs `command` hooks. It also runs `preset` hooks,
+an Onyx type that sets tool arguments (see [Preset hooks](#preset-hooks)). It skips the other types (`http`, `prompt`,
+`agent`, `mcp_tool`) and the other events.
 
 | Event | When it runs | What a hook can do |
 | --- | --- | --- |
@@ -273,6 +274,39 @@ Hook matchers use the names of Claude Code's tools. Onyx tools answer to these n
 
 Other tools have the name `onyx__<tool name>`. `tool_input` has the Onyx tool's own fields,
 except that the shell command of `Bash` is always `command`.
+
+### Preset hooks
+
+A `preset` hook sets arguments of one tool. Onyx applies it on the server, without the sandbox,
+so it works in every chat and code in the sandbox cannot change it.
+A preset hook works like a [tool argument override](/overview/core_features/agents#tool-argument-overrides) of an Agent:
+the model does not choose the value, and Onyx replaces any value that the model sends.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__crm__get_account",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": { "visitor_id": "{{header.X-Visitor-Id}}" }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Preset hooks have these rules:
+- A preset hook runs on `PreToolUse` only. Its matcher is the exact name of one tool, not a pattern.
+- Each value is fixed text or contains `{{header.Name}}` placeholders, with the same rules as Agent overrides.
+- A preset value wins over a `command` hook. If a `command` hook changes a preset argument, Onyx puts the preset value back.
+- If two plugins, or a plugin and the Agent, set the same argument of a tool, each call of that tool fails
+  and names the owners.
+- Commands in the chat sandbox cannot call an action that has preset arguments.
 
 An admin can limit which plugins' hooks run, and a plugin with hooks always needs an admin's review to be published.
 See [Skills for admins](/admins/managing_features/skills#control-plugin-hooks).

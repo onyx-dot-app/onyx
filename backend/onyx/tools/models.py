@@ -224,6 +224,26 @@ class ToolConfiguration(BaseModel):
     enabled: bool
 
 
+class ResolvedArgumentOverrides(BaseModel):
+    """The arguments that an agent sets for one tool in one turn
+    (onyx/tools/argument_overrides.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Argument name to its rendered value.
+    values: dict[str, str] = {}
+    # Argument name to a header that the turn has no value for. A call of the
+    # tool fails, so the model never chooses the argument.
+    missing_headers: dict[str, str] = {}
+    # Argument name to the sources that both set it (the agent, plugin preset
+    # hooks). A call of the tool fails rather than pick one.
+    conflicts: dict[str, list[str]] = {}
+
+    @property
+    def argument_names(self) -> set[str]:
+        return set(self.values) | set(self.missing_headers) | set(self.conflicts)
+
+
 class IntegrationLinkConfiguration(BaseModel):
     """An integration that an agent or a task attaches, with its action
     settings."""
@@ -248,6 +268,8 @@ class IntegrationChatRequest(BaseModel):
     session_files: list[SessionFile] = []
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
+    # Request header values for argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None

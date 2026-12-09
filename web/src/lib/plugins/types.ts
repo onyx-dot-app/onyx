@@ -61,6 +61,8 @@ export interface PluginHook {
   matcher: string | null;
   type: string;
   command: string | null;
+  /** A preset hook's argument templates, by argument name. */
+  arguments: Record<string, string> | null;
   timeout_seconds: number | null;
   block_on_failure: boolean;
   /** Why Onyx does not run the entry; null when it does. */

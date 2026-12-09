@@ -77,6 +77,8 @@ class CustomToolConfig(BaseModel):
     session_files: list[SessionFile] = []
     additional_headers: dict[str, str] | None = None
     mcp_headers: dict[str, str] | None = None
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
 
 
 def _require_chat_session_id(
@@ -396,6 +398,7 @@ def _construct_tools_impl(
             session_files=custom_tool_config.session_files,
             additional_headers=custom_tool_config.additional_headers or {},
             mcp_headers=custom_tool_config.mcp_headers,
+            argument_headers=custom_tool_config.argument_headers,
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),

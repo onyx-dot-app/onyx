@@ -10589,6 +10589,37 @@
         },
         "title": "高级选项"
       },
+      "argumentOverrides": {
+        "title": "工具参数覆盖",
+        "description": "为智能体设置一个参数。模型看不到它。使用 {example} 从聊天请求的标头中填入值。",
+        "add": {
+          "label": "添加覆盖",
+          "disabledTooltip": "请先为智能体添加一个包含可接受参数的操作的集成。"
+        },
+        "tool": {
+          "placeholder": "选择工具",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "选择参数"
+        },
+        "value": {
+          "ariaLabel": "值",
+          "placeholder": "42 或 {example}"
+        },
+        "remove": {
+          "ariaLabel": "移除覆盖"
+        },
+        "error": {
+          "argumentRequired": "请选择一个参数。",
+          "invalidPlaceholder": "只允许使用 {example} 占位符。"
+        },
+        "warning": {
+          "actionUnavailable": "此操作已不在该集成中。",
+          "argumentUnavailable": "此操作已没有此参数。"
+        },
+        "invalid": "请修正工具参数覆盖。"
+      },
       "avatar": {
         "edit": {
           "label": "编辑"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "钩子",
-      "intro": "插件开启时，钩子会在你的沙盒中运行命令。Onyx 会运行标记为“运行”的钩子，并跳过其他钩子。",
+      "intro": "插件开启时，钩子会在沙盒中运行命令，或设置工具参数。Onyx 运行标记为“运行”的钩子，并跳过其他钩子。",
       "columns": {
         "event": "事件",
         "command": "命令",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "所有工具",
       "typeOnly": "{type} 钩子",
+      "presetArgument": "将 {name} 设为 {value}",
       "state": {
         "runs": "运行",
         "skipped": "已跳过"

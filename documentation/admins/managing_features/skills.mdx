@@ -305,6 +305,10 @@ Open **Admin Panel → Skills** and choose a value under **Plugin Hooks**:
 | **Only organization plugins** | Hooks run only from published plugins that are **Required** or **Installed**, at their published version. This can include a member's own uploads and plugins shared with them, when the version they run is the published version. |
 | **Off** | No plugin hook runs. |
 
+The setting also applies to `preset` hooks, which set tool arguments on the server.
+When a preset hook sets a value that you rely on, such as a widget visitor's ID, choose **Only organization plugins**.
+Then only reviewed plugins set tool arguments.
+
 If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks)
 for what hooks do.
 

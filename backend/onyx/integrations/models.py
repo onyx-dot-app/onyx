@@ -14,6 +14,7 @@ from onyx.db.enums import (
 )
 from onyx.external_apps.providers.base import ExternalAppProvider
 from onyx.skills.models import PluginNeed
+from onyx.tools.argument_overrides import check_override_template
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
@@ -166,6 +167,22 @@ class ActionSettings(BaseModel):
 
     default: LinkValue = LinkValue.INHERIT
     actions: dict[str, LinkValue] = {}
+    # Per action key: argument name to value template
+    # (onyx/tools/argument_overrides.py). The model does not see these
+    # arguments.
+    argument_overrides: dict[str, dict[str, str]] = {}
+
+    @field_validator("argument_overrides")
+    @classmethod
+    def _check_argument_overrides(
+        cls, value: dict[str, dict[str, str]]
+    ) -> dict[str, dict[str, str]]:
+        for arguments in value.values():
+            for name, template in arguments.items():
+                if not name.strip():
+                    raise ValueError("An argument override needs an argument name")
+                check_override_template(template)
+        return {key: arguments for key, arguments in value.items() if arguments}
 
     def value_for(self, action_key: str) -> LinkValue:
         return self.actions.get(action_key, self.default)
