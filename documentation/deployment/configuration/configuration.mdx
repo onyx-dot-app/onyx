@@ -274,11 +274,10 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     Each subagent and follow-up run gets its own budget. Deep Research has a separate limit.
     If the model requests a tool on its final step, Onyx declines the call and allows one extra step to answer.
 
-    `CODE_MODE_ENABLED`: Set to `true` to let the model call actions from a Python program instead of one at a time.
-    Defaults to `false`. The setting applies to every chat in the deployment except Deep Research.
+    `CODE_MODE_ENABLED`: By default, the model can call actions from a Python program.
+    Set to `false` to have the model call actions directly.
     It can lower LLM usage for Agents with many actions, such as large MCP servers,
-    and raise it for Agents with few actions. The programs run on the API server.
-    Plan for about 1.3 GB more memory for each API server process.
+    and raise it for Agents with few actions.
   </Accordion>
 
   <Accordion title="Authentication & Security">

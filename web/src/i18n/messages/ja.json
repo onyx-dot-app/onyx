@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Azure OpenAI のエンドポイントターゲット URI を貼り付けてください（API エンドポイントのベース、デプロイ名、API バージョンを含む）。"
+          "endpointField": {
+            "description": "Azure OpenAI または Azure AI Foundry リソースのエンドポイントまたはターゲット URI を貼り付けてください。「モデルを取得」をクリックしてデプロイを一覧表示するか、名前でデプロイを追加します。名前で追加する Claude デプロイは、名前に \"claude\" を含めてください。デプロイを指定するターゲット URI は、すべてのモデルをそのデプロイに送信します。",
+            "title": "エンドポイント"
           },
           "toasts": {
-            "targetUriParseFailed": "ターゲット URI を解析できませんでした。元の値を使用します。"
+            "endpointParseFailed": "エンドポイントを解析できませんでした。元の値を使用します。"
           },
           "validation": {
-            "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL"
+            "endpointInvalid": "エンドポイントは有効な URL である必要があります",
+            "endpointRequired": "エンドポイントは必須です",
+            "speechEndpoint": "これは Azure Speech のエンドポイントです。音声で Azure Speech プロバイダーとして追加してください。"
+          },
+          "models": {
+            "singleDeployment": "このターゲット URI は 1 つのデプロイを指定しているため、すべてのモデルがそれを使用します。複数のデプロイを使用するには、リソースのエンドポイントを貼り付けてください。",
+            "emptyNeedsCredentials": "エンドポイントと API キーを入力するとデプロイが一覧表示されます。または、下にデプロイ名を入力して追加してください。"
           },
           "imageDeployment": {
             "title": "画像デプロイ",
@@ -6435,9 +6442,10 @@
           "empty": {
             "description": "プロバイダーの情報を入力すると、そのモデルを読み込みます。",
             "filteredDescription": "選択したフィルターに一致するモデルはありません。",
-            "addDescription": "下でモデル名を入力して追加してください。"
+            "addDescription": "下でモデル名を入力して追加してください。",
+            "fetchDescription": "まだモデルはありません。モデルを取得して一覧表示します。",
+            "fetchOrAddDescription": "まだモデルはありません。モデルを取得するか、下で名前を指定して追加します。"
           },
-          "item": "モデル",
           "field": {
             "description": "アプリ全体で使用できるモデルを選択します。",
             "title": "モデル"
@@ -6451,6 +6459,9 @@
           "refetch": {
             "label": "モデルを更新",
             "errorToast": "モデルを取得できませんでした"
+          },
+          "fetch": {
+            "label": "モデルを取得"
           },
           "row": {
             "decisionTag": {
@@ -14355,7 +14366,7 @@
       "email": "namae@kaisha-mei.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://risosu-mei.cognitiveservices.azure.com/openai/deployments/dipuroi-mei/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://risosu-mei.services.ai.azure.com",
         "imageGenerationsUrl": "https://risosu-mei.cognitiveservices.azure.com/openai/deployments/dipuroi-mei/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://risosu_mei.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://risosu_rijon.tts.speech.microsoft.com/"
@@ -16483,7 +16494,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "このエージェントには統合がありません。",
+        "empty": "このエージェントには接続済みの連携がありません。",
         "searchEmpty": "検索に一致する統合はありません。",
         "loading": "統合を読み込み中",
         "loadError": "一部の統合を読み込めませんでした。もう一度お試しください。",

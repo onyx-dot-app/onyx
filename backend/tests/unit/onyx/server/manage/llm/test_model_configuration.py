@@ -8,6 +8,9 @@ These tests verify the flow plumbing:
 from unittest.mock import MagicMock, patch
 
 from onyx.db.enums import LLMModelFlowType
+from onyx.db.llm import _stored_max_input_tokens
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.models import ReasoningEffort
 from onyx.server.manage.llm.models import (
     LLMProviderDescriptor,
@@ -353,7 +356,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -390,7 +393,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -427,7 +430,7 @@ class TestModelConfigurationViewFromModelStatic:
 
         with (
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -466,7 +469,7 @@ class TestModelConfigurationViewFromModelStatic:
                 return_value=model_is_reasoning,
             ),
             patch(
-                "onyx.server.manage.llm.models.get_max_input_tokens",
+                "onyx.server.manage.llm.models.configured_model_max_input_tokens",
                 return_value=128000,
             ),
             patch(
@@ -638,10 +641,12 @@ def _make_model_config(
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     temperature_default: float | None = None,
+    base_model: str | None = None,
 ) -> MagicMock:
     """Build a minimal mock ModelConfiguration DB row."""
     mc = MagicMock()
     mc.name = name
+    mc.base_model = base_model
     mc.display_name = display_name
     mc.custom_display_name = None
     mc.max_input_tokens = max_input_tokens
@@ -670,7 +675,7 @@ class TestModelConfigurationViewTrueFoundry:
             max_input_tokens=None,
         )
         with patch(
-            "onyx.server.manage.llm.models.get_max_input_tokens",
+            "onyx.server.manage.llm.models.configured_model_max_input_tokens",
             return_value=128_000,
         ) as catalog_lookup:
             view = ModelConfigurationView.from_model(mc, "truefoundry")
@@ -679,3 +684,44 @@ class TestModelConfigurationViewTrueFoundry:
         assert view.max_input_tokens is None
         assert view.configured_max_input_tokens is None
         catalog_lookup.assert_not_called()
+
+
+def test_round_tripped_context_window_of_an_aliased_deployment_is_not_pinned() -> None:
+    """The edit form echoes the view's resolved limit back; the save must see
+    it as the same default, not pin it."""
+    echoed = ModelConfigurationView.from_model(
+        _make_model_config(
+            name="my-opus", max_input_tokens=None, base_model="claude-opus-4-1"
+        ),
+        LlmProviderNames.AZURE,
+    ).max_input_tokens
+
+    assert (
+        _stored_max_input_tokens(
+            provider=LlmProviderNames.AZURE,
+            deployment_name=None,
+            model_name="my-opus",
+            base_model="claude-opus-4-1",
+            max_input_tokens=echoed,
+            existing_max_input_tokens=None,
+        )
+        is None
+    )
+
+
+def test_aliased_claude_deployment_takes_its_base_model_identity() -> None:
+    mc = _make_model_config(
+        name="my-sonnet",
+        display_name=None,
+        max_input_tokens=None,
+        base_model="claude-sonnet-4-5",
+    )
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.AZURE)
+
+    assert view.base_model == "claude-sonnet-4-5"
+    assert view.max_input_tokens == get_max_input_tokens(
+        model_name="claude-sonnet-4-5", model_provider=LlmProviderNames.ANTHROPIC
+    )
+    assert view.supports_reasoning is True
+    assert view.supports_image_input is True

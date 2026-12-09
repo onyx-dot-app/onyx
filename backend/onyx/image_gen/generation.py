@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,7 @@ from onyx.image_gen.interfaces import (
     ImageShape,
     ReferenceImage,
 )
+from onyx.llm.model_capabilities import model_identity_names
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -24,8 +27,10 @@ class GeneratedImageData(BaseModel):
     revised_prompt: str
 
 
-def resolve_image_size(model: str, shape: ImageShape) -> str:
-    is_gpt_image = _GPT_IMAGE_PREFIX in model
+def resolve_image_size(model_names: Sequence[str], shape: ImageShape) -> str:
+    """`model_names` are every name that could carry the model's identity, as
+    `model_identity_names` gives them."""
+    is_gpt_image = any(_GPT_IMAGE_PREFIX in name for name in model_names)
     if shape == ImageShape.LANDSCAPE:
         return "1536x1024" if is_gpt_image else "1792x1024"
     if shape == ImageShape.PORTRAIT:
@@ -33,21 +38,31 @@ def resolve_image_size(model: str, shape: ImageShape) -> str:
     return "1024x1024"
 
 
-def response_format_for_model(model: str) -> str | None:
+def response_format_for_model(model_names: Sequence[str]) -> str | None:
     """gpt-image-* models reject the ``response_format`` param; every other
     model needs ``b64_json`` to return base64 inline."""
-    return None if _GPT_IMAGE_PREFIX in model else "b64_json"
+    if any(_GPT_IMAGE_PREFIX in name for name in model_names):
+        return None
+    return "b64_json"
 
 
 def generate_images_with_provider(
     provider: ImageGenerationProvider,
     model: str,
+    credentials: ImageGenerationProviderCredentials,
     prompt: str,
-    size: str,
+    shape: ImageShape,
     n: int = 1,
     quality: str | None = None,
     reference_images: list[ReferenceImage] | None = None,
 ) -> list[GeneratedImageData]:
+    """`model` is the name sent to the provider; the request options follow the
+    model behind it, which an aliased deployment names in `credentials`."""
+    model_names = model_identity_names(
+        model, credentials.deployment_name, credentials.base_model
+    )
+    size = resolve_image_size(model_names, shape)
+    logger.debug("Generating %d image(s) with model=%s size=%s", n, model, size)
     response = provider.generate_image(
         prompt=prompt,
         model=model,
@@ -55,7 +70,7 @@ def generate_images_with_provider(
         n=n,
         quality=quality,
         reference_images=reference_images,
-        response_format=response_format_for_model(model),
+        response_format=response_format_for_model(model_names),
     )
 
     if not response.data:
@@ -117,6 +132,7 @@ def resolve_image_model(
         api_base=llm_provider.api_base,
         api_version=llm_provider.api_version,
         deployment_name=image_deployment_name(model_configuration),
+        base_model=model_configuration.base_model,
         custom_config=llm_provider.custom_config,
     )
     if not validate_credentials(llm_provider.provider, credentials):
@@ -180,20 +196,12 @@ def generate_images_with_model(
             f"Provider '{provider_name}' does not support image edits / reference images."
         )
 
-    size = resolve_image_size(model, shape)
-    logger.debug(
-        "Generating %d image(s) with provider=%s model=%s size=%s",
-        n,
-        provider_name,
-        model,
-        size,
-    )
-
     return generate_images_with_provider(
         provider=provider,
         model=model,
+        credentials=target.credentials,
         prompt=prompt,
-        size=size,
+        shape=shape,
         n=n,
         quality=quality,
         reference_images=reference_images,
