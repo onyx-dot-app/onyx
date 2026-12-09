@@ -9,8 +9,8 @@ import SimpleModelSelector, {
 
 export type DefaultModelRowProps<Nullable extends boolean = false> =
   SimpleModelSelectorProps<Nullable> & {
-    title: string;
-    description: string;
+    title: string | RichStr;
+    description: string | RichStr;
     /** The listing is not read yet: a loader stands in for the select. */
     loading?: boolean;
     /**

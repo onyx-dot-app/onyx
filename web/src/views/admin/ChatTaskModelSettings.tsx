@@ -145,9 +145,12 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
         capabilities,
       })
     : [];
-  // A row with no model to pick says which kind of model it needs.
+  // A row with no model to pick says which kind of model it needs. While
+  // more models can exist, the select stays open so server search can find one.
   const unavailable =
-    llmProviders !== undefined && providers.length === 0
+    llmProviders !== undefined &&
+    providers.length === 0 &&
+    !modelPaging?.hasMore
       ? markdown(
           tModels(
             capabilities.includes("chat")
