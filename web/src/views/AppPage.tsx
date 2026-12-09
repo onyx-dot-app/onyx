@@ -206,6 +206,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isLoading: isLoadingChatSessions,
   } = useChatSessions();
   const { vectorDbEnabled, disable_default_assistant } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
 
   const {
     currentMessageFiles,
@@ -870,7 +871,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
-  const playgroundReadOnly = usePlaygroundReadOnly();
   const composerDisabled =
     noProvider || onboardingLocksInput || playgroundReadOnly;
   const hasSuggestedQuestions =

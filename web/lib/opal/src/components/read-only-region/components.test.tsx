@@ -52,7 +52,7 @@ describe("readable", () => {
     return (
       <div>
         <p>Indexed 1,204 documents.</p>
-        <a href="/admin/connectors/1">Open the connector</a>
+        <a href="https://docs.onyx.app">Open the docs</a>
         <button type="button">Save</button>
         <input aria-label="Name" />
       </div>
@@ -69,13 +69,17 @@ describe("readable", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
     // Not inert, not dimmed as a whole: text and links stay usable.
-    expect(screen.getByText("Indexed 1,204 documents.").closest("[inert]")).toBeNull();
     expect(
-      screen.getByText("Indexed 1,204 documents.").closest("[data-opal-disabled]")
+      screen.getByText("Indexed 1,204 documents.").closest("[inert]")
     ).toBeNull();
-    expect(screen.getByRole("link", { name: "Open the connector" })).toHaveAttribute(
+    expect(
+      screen
+        .getByText("Indexed 1,204 documents.")
+        .closest("[data-opal-disabled]")
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the docs" })).toHaveAttribute(
       "href",
-      "/admin/connectors/1"
+      "https://docs.onyx.app"
     );
     // The reason lives elsewhere; no tooltip over the page.
     expect(screen.queryByText("Read-only")).toBeNull();
