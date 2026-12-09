@@ -243,7 +243,11 @@ the end is read from the shared entry each time because a sales extension moves
 it. `/settings` reports the end to every user (None while the control plane
 cannot be read) and which "Talk to sales" choices the deployment offers
 (`PLAYGROUND_SALES_CAL_LINK`, `PLAYGROUND_SALES_EMAIL`), both from
-`onyx/server/features/playground_trial/trial_settings.py`.
+`onyx/server/features/playground_trial/trial_settings.py`. An admin's "Talk to
+sales" lead (`POST /playground/trial/talk-to-sales`, `onyx/server/features/playground_trial/api.py`,
+five an hour per admin) is emailed to `PLAYGROUND_SALES_EMAIL` with the message,
+the onboarding answers, the days left and the workspace's usage
+(`onyx/server/features/playground_trial/lead.py`); replies go to the admin.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

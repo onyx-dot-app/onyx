@@ -17,6 +17,7 @@ from sendgrid.helpers.mail import (
     FileName,
     FileType,
     Mail,
+    ReplyTo,
     To,
 )
 
@@ -205,9 +206,11 @@ def send_email(
     inline_png: tuple[str, bytes] | None = None,
     *,
     archive: bool = True,
+    reply_to: str | None = None,
 ) -> None:
     """``archive=False`` keeps the email out of the archive copies. Use it for
-    an email whose content is a credential, such as a sign-in link."""
+    an email whose content is a credential, such as a sign-in link.
+    ``reply_to`` sends replies to that address instead of the sender."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
 
@@ -220,6 +223,7 @@ def send_email(
             mail_from,
             inline_png,
             archive=archive,
+            reply_to=reply_to,
         )
         return
 
@@ -231,6 +235,7 @@ def send_email(
         mail_from,
         inline_png,
         archive=archive,
+        reply_to=reply_to,
     )
 
 
@@ -262,6 +267,7 @@ def send_email_with_sendgrid(
     inline_png: tuple[str, bytes] | None = None,
     *,
     archive: bool = True,
+    reply_to: str | None = None,
 ) -> None:
     from_email = Email(mail_from) if mail_from else Email("noreply@onyx.app")
     to_email = To(user_email)
@@ -275,6 +281,8 @@ def send_email_with_sendgrid(
 
     for bcc_address in _get_archive_bcc_addresses(user_email, archive):
         mail.add_bcc(bcc_address)
+    if reply_to:
+        mail.reply_to = ReplyTo(reply_to)
 
     mail.add_content(Content("text/html", html_body))
 
@@ -308,6 +316,7 @@ def send_email_with_smtplib(
     inline_png: tuple[str, bytes] | None = None,
     *,
     archive: bool = True,
+    reply_to: str | None = None,
 ) -> None:
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -318,6 +327,8 @@ def send_email_with_smtplib(
     msg["From"] = mail_from
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain="onyx.app")
+    if reply_to:
+        msg["Reply-To"] = reply_to
 
     # Add text part first (lowest priority)
     text_part = MIMEText(text_body, "plain")
