@@ -13,7 +13,6 @@ Create Date: 2026-12-07 17:47:01.778225
 from alembic import op
 import sqlalchemy as sa
 
-from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
@@ -25,11 +24,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    if "decision_reason" in column_names(bind, "action_approval"):
-        return
     with_bounded_lock_wait(
-        bind,
+        op.get_bind(),
         lambda: op.add_column(
             "action_approval",
             sa.Column("decision_reason", sa.String(), nullable=True),
