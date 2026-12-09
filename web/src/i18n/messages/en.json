@@ -15504,7 +15504,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Your Chrome",
-        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model and Deep Research turns use no browser.",
+        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model turns use no browser.",
         "sandboxOption": "Sandbox Browser",
         "title": "Default Browser"
       },

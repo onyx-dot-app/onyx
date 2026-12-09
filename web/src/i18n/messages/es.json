@@ -15504,7 +15504,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Tu Chrome",
-        "description": "El navegador con el que empiezan los chats nuevos; cada chat conserva su propio interruptor de Tu Chrome. Los chats del panel lateral usan tu Chrome cuando está conectado. Tu Chrome necesita la extensión de Onyx. En otros chats, si Chrome no está conectado, el agente te pide que lo conectes. Las respuestas multimodelo y de Deep Research no usan navegador.",
+        "description": "El navegador con el que empiezan los chats nuevos; cada chat conserva su propio interruptor de Tu Chrome. Los chats del panel lateral usan tu Chrome cuando está conectado. Tu Chrome necesita la extensión de Onyx. En otros chats, si Chrome no está conectado, el agente te pide que lo conectes. Las respuestas multimodelo no usan navegador.",
         "sandboxOption": "Navegador del sandbox",
         "title": "Navegador predeterminado"
       },

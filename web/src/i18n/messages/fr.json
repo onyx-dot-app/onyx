@@ -15504,7 +15504,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Votre Chrome",
-        "description": "Le navigateur avec lequel les nouvelles discussions commencent ; chaque discussion garde son propre interrupteur Votre Chrome. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté. Votre Chrome nécessite l’extension Onyx. Dans les autres discussions, si Chrome n’est pas connecté, l’agent vous demande de le connecter. Les réponses multimodèles et Deep Research n’utilisent aucun navigateur.",
+        "description": "Le navigateur avec lequel les nouvelles discussions commencent ; chaque discussion garde son propre interrupteur Votre Chrome. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté. Votre Chrome nécessite l’extension Onyx. Dans les autres discussions, si Chrome n’est pas connecté, l’agent vous demande de le connecter. Les réponses multimodèles n’utilisent aucun navigateur.",
         "sandboxOption": "Navigateur du bac à sable",
         "title": "Navigateur par défaut"
       },
