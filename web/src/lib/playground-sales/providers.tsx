@@ -24,12 +24,12 @@ function ConsumeDeepLink({ requested }: { requested: string }) {
   const pathname = usePathname();
   const navigation = useNavigation();
   const { isLoading } = useSettings();
-  const { isUserLoading } = useUser();
+  const { userResolution } = useUser();
   const source = isSalesSource(requested) ? requested : "deep-link";
   const handoff = useSalesHandoff(source);
 
   useEffect(() => {
-    if (isLoading || isUserLoading) return;
+    if (isLoading || userResolution !== "resolved") return;
     if (handoff.kind === "panel") handoff.action.onClick();
     const rest = new URLSearchParams(params);
     rest.delete(SALES_PANEL_PARAM);
@@ -38,7 +38,7 @@ function ConsumeDeepLink({ requested }: { requested: string }) {
       replace: true,
       shallow: true,
     });
-  }, [isLoading, isUserLoading, handoff, params, pathname, navigation]);
+  }, [isLoading, userResolution, handoff, params, pathname, navigation]);
 
   return null;
 }

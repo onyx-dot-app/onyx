@@ -117,7 +117,6 @@
   translate: none;
   inset-block: 0;
   inset-inline-end: 0;
-  left: auto;
   top: 0;
   width: min(28rem, 100dvw);
   max-height: none;
@@ -140,34 +139,6 @@
   @variant motion-reduce {
     animation: none;
   }
-}
-@keyframes opal-modal-in-end {
-  from {
-    transform: translateX(var(--opal-modal-end-shift));
-  }
-}
-@keyframes opal-modal-out-end {
-  to {
-    transform: translateX(var(--opal-modal-end-shift));
-  }
-}
-
-.opal-modal-card {
-  @apply h-full rounded-none border-y-0 border-e-0;
-}
-.opal-modal-positioner[data-placement="end"][data-state="open"] {
-  animation: opal-modal-in-end 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.opal-modal-positioner[data-placement="end"][data-state="closed"] {
-  animation: opal-modal-out-end 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-/* In from the end edge: the right in left-to-right pages, the left in
-   right-to-left ones. */
-.opal-modal-positioner[data-placement="end"] {
-  --opal-modal-end-shift: 100%;
-}
-.opal-modal-positioner[data-placement="end"]:dir(rtl) {
-  --opal-modal-end-shift: -100%;
 }
 @keyframes opal-modal-in-end {
   from {
