@@ -14,6 +14,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
 # revision identifiers, used by Alembic.
 revision = "e0516b0901fc"
 down_revision = "ed3195b6435c"
@@ -51,14 +53,20 @@ def _remove_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
     bind.execute(sa.text(updated))
 
 
-def upgrade() -> None:
-    _remove_prompt_update_from_no_auth_function(op.get_bind())
+def _drop() -> None:
     op.drop_table("inputprompt__user")
     op.drop_table("inputprompt")
     op.drop_column("user_preferences", "shortcut_enabled")
 
 
-def downgrade() -> None:
+def upgrade() -> None:
+    bind = op.get_bind()
+    _remove_prompt_update_from_no_auth_function(bind)
+    # The drops lock "user" through the foreign keys, and user_preferences.
+    with_bounded_lock_wait(bind, _drop, "drop prompt shortcuts")
+
+
+def _recreate() -> None:
     op.add_column(
         "user_preferences",
         sa.Column(
@@ -106,3 +114,7 @@ def downgrade() -> None:
         ),
         sa.Column("disabled", sa.Boolean(), nullable=False),
     )
+
+
+def downgrade() -> None:
+    with_bounded_lock_wait(op.get_bind(), _recreate, "recreate prompt shortcuts")
