@@ -17,7 +17,6 @@ interface MoreMenuProps {
   disabled?: boolean;
   /** The open list's width. @default 40 */
   width?: DropdownWidth;
-  onMenuOpenChange?: (open: boolean) => void;
 }
 
 /** The "…" menu of a row, a card or a page header. */
@@ -27,15 +26,9 @@ export default function MoreMenu({
   header = false,
   disabled,
   width = 40,
-  onMenuOpenChange,
 }: MoreMenuProps) {
   return (
-    <Dropdown
-      align="end"
-      width={width}
-      disabled={disabled}
-      onOpenChange={onMenuOpenChange}
-    >
+    <Dropdown align="end" width={width} disabled={disabled}>
       <Dropdown.Trigger asChild>
         <Button
           size={header ? undefined : "sm"}

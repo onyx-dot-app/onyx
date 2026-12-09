@@ -37,7 +37,11 @@ function TaskRow({ task, selected }: TaskRowProps) {
         rightChildren={
           <>
             <Hoverable.Item group="ScheduledTaskRow">
-              <ScheduledTaskMenu task={task} onMenuOpenChange={setMenuOpen} />
+              <ScheduledTaskMenu
+                task={task}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+              />
             </Hoverable.Item>
             {hasUnreadRuns && (
               <Hoverable.Item group="ScheduledTaskRow" variant="appear-on-rest">
