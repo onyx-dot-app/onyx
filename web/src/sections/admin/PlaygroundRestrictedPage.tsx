@@ -59,8 +59,8 @@ export default function PlaygroundRestrictedPage({
 }
 
 export interface PlaygroundRestrictedNoticeProps {
-  title: string;
-  description: RichStr;
+  title: string | RichStr;
+  description: string | RichStr;
 }
 
 /** Why a feature is locked on the playground, with the way to sales. A
