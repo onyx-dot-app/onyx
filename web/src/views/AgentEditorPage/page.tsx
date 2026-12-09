@@ -452,7 +452,10 @@ export default function AgentEditorPage({
   // Set once a new agent is created: Back can bring this page back with its
   // state, and the spent form must not create a second agent.
   const [created, setCreated] = useState(false);
-  const guided = useGuidedAgentEditor(!existingAgent && !created);
+  const guidedState = useGuidedAgentEditor(!existingAgent && !created);
+  const guided = guidedState ?? null;
+  // Create waits until the editor knows whether a template's rules apply.
+  const guidePending = guidedState === undefined;
   const prefilledTag = guided
     ? { title: tGuided("editor.prefilled.tag") }
     : undefined;
@@ -981,17 +984,18 @@ export default function AgentEditorPage({
 
             // A template's agent needs something to answer from first.
             const needsKnowledge =
-              guided !== null &&
-              !(
-                values.enable_knowledge &&
-                hasPickedKnowledge({
-                  documentSetIds: values.document_set_ids,
-                  documentIds: values.document_ids,
-                  folderIds: values.hierarchy_node_ids,
-                  fileIds: values.user_file_ids,
-                  sources: values.selected_sources,
-                })
-              );
+              guidePending ||
+              (guided !== null &&
+                !(
+                  values.enable_knowledge &&
+                  hasPickedKnowledge({
+                    documentSetIds: values.document_set_ids,
+                    documentIds: values.document_ids,
+                    folderIds: values.hierarchy_node_ids,
+                    fileIds: values.user_file_ids,
+                    sources: values.selected_sources,
+                  })
+                ));
 
             const hasProcessingFiles = values.user_file_ids.some(
               (fileId: string) => {

@@ -33,9 +33,11 @@ function Probe({ isNewAgent = true }: { isNewAgent?: boolean }) {
   const guided = useGuidedAgentEditor(isNewAgent);
   return (
     <p data-testid="guided">
-      {guided
-        ? `${guided.template.name}|${guided.useCase}|${guided.backFromDocumentSet}`
-        : "none"}
+      {guided === undefined
+        ? "pending"
+        : guided
+          ? `${guided.template.name}|${guided.useCase}|${guided.backFromDocumentSet}`
+          : "none"}
     </p>
   );
 }
@@ -113,6 +115,27 @@ describe("useGuidedAgentEditor", () => {
 
     await settleRequests(fetchMock);
     expect(screen.getByTestId("guided")).toHaveTextContent("none");
+  });
+
+  test("is pending while the onboarding record loads", async () => {
+    let answer: (body: unknown) => void = () => {};
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    render(<Probe />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("guided")).toHaveTextContent("pending")
+    );
+    answer(record());
+    await waitFor(() =>
+      expect(screen.getByTestId("guided")).toHaveTextContent(
+        "HR helper|hr|false"
+      )
+    );
   });
 
   test("asks nothing off the playground", () => {

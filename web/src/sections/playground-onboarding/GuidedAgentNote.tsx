@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { MessageCard } from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
-import type { GuidedAgentEditing } from "@/lib/playground-onboarding/hooks";
+import type { GuidedAgentEditing } from "@/lib/playground-onboarding/types";
 
 interface GuidedAgentNoteProps {
   guided: GuidedAgentEditing;

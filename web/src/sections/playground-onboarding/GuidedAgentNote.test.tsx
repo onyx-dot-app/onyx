@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { render, screen } from "@tests/setup/test-utils";
-import type { GuidedAgentEditing } from "@/lib/playground-onboarding/hooks";
+import type { GuidedAgentEditing } from "@/lib/playground-onboarding/types";
 import GuidedAgentNote from "@/sections/playground-onboarding/GuidedAgentNote";
 
 function guided(backFromDocumentSet: boolean): GuidedAgentEditing {
