@@ -243,6 +243,7 @@ function IntegrationCard({
             return (
               <Card key={view.key} padding={1} rounding={3} border="solid">
                 <ContentAction
+                  padding={1}
                   title={view.display_name}
                   description={
                     view.approved_for_chat
