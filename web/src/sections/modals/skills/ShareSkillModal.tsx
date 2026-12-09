@@ -102,7 +102,8 @@ type ShareSkillModalProps = {
   | {
       mode: "edit";
       skillId: string;
-      fallbackTitle?: string | RichStr;
+      /** The title until the skill loads. */
+      fallbackTitle: string | RichStr;
       onSaved: () => void;
     }
 );
@@ -874,7 +875,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           title={
             !skill
               ? props.mode === "edit"
-                ? (props.fallbackTitle ?? t("preview.fallbackTitle"))
+                ? props.fallbackTitle
                 : t("share.accessTitle")
               : view === "transfer"
                 ? markdown(

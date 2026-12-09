@@ -3709,6 +3709,11 @@ class ChatSession(Base):
     tool_options: Mapped[ToolOptions | None] = mapped_column(
         PydanticType(ToolOptions), nullable=True
     )
+    # The last request header values that the agent's tool argument
+    # overrides read, by lowercase name. Turns the server starts use them.
+    tool_argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     # When the user stopped the chat; queued turns wait until the next turn starts.
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -3818,6 +3823,9 @@ class ApprovalRequest(Base):
     # What the card shows of the call that waits: its arguments, or what its
     # tool's approval_details gives.
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # Why a plugin hook asked for the request, for its card. None when no
+    # hook asked.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -4226,6 +4234,11 @@ class ChatInput(Base):
     mentions: Mapped[list[Mention]] = mapped_column(
         PydanticListType(Mention), default=list, server_default=text("'[]'::jsonb")
     )
+    # The request header values that the agent's tool argument overrides
+    # read, from the request that queued the message; its turn uses them.
+    argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     invoking_tool_call: Mapped["ToolCall | None"] = relationship(
@@ -4344,6 +4357,12 @@ class ToolCall(Base):
     # the argument and final report are stored as the argument and response.
     tool_call_arguments: Mapped[dict[str, JsonValue]] = mapped_column(
         postgresql.JSONB()
+    )
+    # The arguments that the tool ran with, when a plugin hook changed the
+    # model's; None otherwise. Only the user sees them: the model's history
+    # keeps `tool_call_arguments`.
+    executed_arguments: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
     )
     legacy_response: Mapped[str] = mapped_column("tool_call_response", Text, default="")
 
@@ -6099,6 +6118,9 @@ class PluginVersion(Base):
     file_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     manifest: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB(), nullable=True)
     needs: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
+    # The entries of the plugin's hook config (onyx.skills.plugin_hooks), Onyx
+    # runs them or not. NULL for a version stored before hooks were read.
+    hooks: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="SET NULL"),
@@ -7814,6 +7836,11 @@ class MCPServer(Base):
     # Transport type for connecting to the MCP server
     transport: Mapped[MCPTransport | None] = mapped_column(
         Enum(MCPTransport, native_enum=False), nullable=True
+    )
+    # Send the chat session ID and the chat's file IDs in the MCP _meta of
+    # each tool call.
+    sends_chat_file_ids: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     # The sign-in columns below are old: integration and integration_oauth_client
     # hold sign-in now. They stay mapped for a rollback, and a read raises.

@@ -13,6 +13,7 @@ from onyx.db.enums import (
     MCPServerStatus,
     MCPTransport,
 )
+from onyx.file_store.models import SessionFile
 from onyx.oauth.models import (
     PKCECodeVerifier,
 )
@@ -252,3 +253,19 @@ class MCPServerAdminView(BaseModel):
 
 class MCPServerDeleteResponse(BaseModel):
     success: bool
+
+
+# The key of Onyx's values in the MCP _meta of a tool call.
+ONYX_MCP_META_KEY = "onyx"
+
+
+class OnyxChatMeta(BaseModel):
+    """What Onyx sends under ONYX_MCP_META_KEY in the MCP _meta of each tool
+    call to a server with `sends_chat_file_ids`: the chat and the files of
+    the chat that its agent can use. An agent behind the server downloads a
+    file from `GET /api/chat/sessions/{chat_session_id}/files/{file_id}`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    chat_session_id: UUID
+    files: list[SessionFile]

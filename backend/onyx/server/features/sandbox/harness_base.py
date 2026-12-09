@@ -41,7 +41,14 @@ import os
 import posixpath
 import string
 import unicodedata
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from typing import IO, Protocol
 from uuid import UUID
 
@@ -59,6 +66,7 @@ from onyx.server.features.sandbox.models import (
     ExecEvent,
     FileSet,
     HarnessSandboxRef,
+    HookCommandResult,
     RenderedPreview,
     RenderFileBytes,
     RenderSessionFile,
@@ -387,6 +395,26 @@ class HarnessSandbox(abc.ABC):
         folder `chat_skill_folder(name)`, unless the VM already has
         `version`. `name` is the skill's folder (``onyx.skills.naming``).
         True when it copied."""
+
+    @abc.abstractmethod
+    def run_hook_command(
+        self,
+        ref: HarnessSandboxRef,
+        command: str,
+        *,
+        stdin: bytes,
+        env: Mapping[str, str],
+        timeout_seconds: float,
+        max_output_bytes: int,
+    ) -> HookCommandResult:
+        """Run a plugin hook's command (``bash -c``) in the session's
+        workspace, write `stdin` and close it, and wait for the end or
+        `timeout_seconds`. `env` is added to the sandbox's environment.
+
+        An internal run: no exec record, not in the chat's timeline, and no
+        chat on the egress proxy user, so the proxy adds no app credential.
+        Starts the sandbox and sets up the session when needed. A cancel of
+        the current signal kills the command and raises AgentCancelled."""
 
     @abc.abstractmethod
     def exec_command(

@@ -219,8 +219,14 @@ widget reads a `tokenProvider` at request time because the host page often
 sets it after the element mounts. In passthrough mode the backend verifies the
 JWT (RS256) in `backend/onyx/auth/jwt.py:verify_jwt_token`.
 
-**Chrome extension.** The extension has no bundler. Chrome loads the files as
-they are. `extensions/chrome/src/pages/panel.js` points an iframe at
+**Chrome extension.** The popup, options, welcome, side panel and new tab
+pages are React pages built with Opal (`extensions/chrome/src/ui/pages/`).
+Vite builds them into a gitignored `ui` folder that the manifest loads, so the extension needs `bun run build` before Chrome can load it. The
+service worker, the browser relay and driver, and the content scripts are
+plain JavaScript that Chrome loads as they are. The panel and new tab pages
+render their frame with React, then run `extensions/chrome/src/pages/panel.js`
+and `extensions/chrome/src/pages/onyx_home.js` for the iframe logic; their error and sign-in modals are in
+`extensions/chrome/src/ui/lib/modals.tsx`. `extensions/chrome/src/pages/panel.js` points an iframe at
 `{domain}/nrf/side-panel`. The selection icon
 (`extensions/chrome/src/utils/selection-icon.js`, a content script on every
 page) sends an `OPEN_SIDE_PANEL_WITH_INPUT` message to the service worker,
@@ -236,14 +242,24 @@ cookie POST; pings every
 `extensions/chrome/src/browser/relay.js:PING_MS`; an alarm reconnects). It answers the chat
 browser methods with `extensions/chrome/src/browser/driver.js`, which drives the chat's tabs over
 `chrome.debugger` (CDP): an accessibility-tree snapshot with refs, trusted
-input, dialogs, and an origin check on every call. A `bind` message from
+input, dialogs, and an origin check on every call. A server without chat
+browser control (before 6.0) answers the token POST with 404:
+`extensions/chrome/src/browser/relay.js:UNSUPPORTED_KEY` then pauses automatic
+connects to that domain for `UNSUPPORTED_RETRY_MS`, and the popup hides the
+browser row unless a grant remains. Without the `debugger`, `tabGroups` and
+`alarms` permissions (an update that the user has not approved yet), the
+service worker skips `startBrowserControl` and `markUnavailable` hides the
+row the same way. A `bind` message from
 the server makes the grant (chat, window, tabs); each `command` carries the
 allowed `origins`, which the driver enforces. The debugger attaches to a tab
-on first use. `extensions/chrome/src/browser/driver.js:showCursor` draws the agent's cursor in the
+on first use. `extensions/chrome/src/browser/driver.js:glowTab` frames the page in a blue glow while the
+agent works in it, and `showCursor` draws the agent's cursor in the
 page (an isolated world, a closed shadow root, `pointer-events: none`) and waits
 for its glide only while the tab shows. `checkPoint` hit-tests as input does, so
-it skips the cursor. `detach` removes the cursor, and it removes itself after
-`CURSOR_IDLE_MS` without actions. The grant lives in `chrome.storage.session`. The side panel
+it skips the cursor. `detach` removes the cursor and the glow. The
+cursor hides after `CURSOR_IDLE_MS` without actions. `refreshGlows` keeps the
+glow for `GLOW_IDLE_MS` after the last call; without a refresh (Chrome's
+Cancel, a worker restart) the page removes both after `GLOW_TTL_MS`. The grant lives in `chrome.storage.session`. The side panel
 (`extensions/chrome/src/pages/panel.js`) sends its window and active tab to the app
 (`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The window's first port makes
 `extensions/chrome/src/browser/relay.js:onSidePanelOpened` put the active tab in an Onyx

@@ -266,14 +266,17 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
           className="flex-row items-center gap-8 px-12 py-8 active:bg-background-tint-02"
         >
           {spinner}
-          <Text
-            font="main-ui-muted"
-            color="text-04"
-            maxLines={2}
-            className="flex-1"
-          >
-            {header}
-          </Text>
+          <View className="flex-1">
+            <Text font="main-ui-muted" color="text-04" maxLines={2}>
+              {header}
+            </Text>
+            {/* A plugin hook's reason for asking stays visible when closed. */}
+            {request.reason ? (
+              <Text font="main-ui-muted" color="text-03">
+                {request.reason}
+              </Text>
+            ) : null}
+          </View>
           <View style={{ transform: [{ rotate: isOpen ? "0deg" : "-90deg" }] }}>
             <Icon as={SvgChevronDown} size={16} className="text-text-03" />
           </View>

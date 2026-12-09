@@ -22,6 +22,11 @@
   @apply font-main-ui-muted text-text-02;
 }
 
+.opal-input[data-size="md"] .opal-input-field,
+.opal-input[data-size="md"] .opal-input-field::placeholder {
+  @apply font-secondary-body;
+}
+
 .opal-input-field[dir="auto"]:placeholder-shown {
   direction: inherit;
 }

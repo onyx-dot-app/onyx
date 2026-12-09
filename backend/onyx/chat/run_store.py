@@ -1636,7 +1636,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         call = nested_call or tool_call
         tool, scope = self._gated_tools[call.name]
         # Before any database work: a call that needs no approval runs.
-        details = tool.approval_details(call.arguments)
+        details = tool.call_approval_details(call.id, call.arguments)
         if details is None:
             return None
         pending = open_tool_approval(

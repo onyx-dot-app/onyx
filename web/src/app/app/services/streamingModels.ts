@@ -804,6 +804,8 @@ export interface ToolApprovalRequest extends BaseObj {
   app_name?: string | null;
   /** When a command's request expires. */
   expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {

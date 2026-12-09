@@ -39,6 +39,7 @@ def create_approval_request__no_commit(
     tool_name: str,
     display_name: str,
     arguments: dict[str, JsonValue],
+    reason: str | None = None,
 ) -> UUID:
     return db_session.execute(
         insert(ApprovalRequest)
@@ -53,6 +54,7 @@ def create_approval_request__no_commit(
             # surrogate characters.
             display_name=sanitize_string(display_name),
             arguments=sanitize_json_like(arguments),
+            reason=sanitize_string(reason) if reason is not None else None,
         )
         .returning(ApprovalRequest.id)
     ).scalar_one()

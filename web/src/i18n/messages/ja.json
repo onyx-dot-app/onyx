@@ -10110,7 +10110,9 @@
       },
       "filters": {
         "mcp": "MCP サーバー",
-        "api": "アプリ"
+        "api": "アプリ",
+        "label": "種類で絞り込む",
+        "all": "すべての種類"
       },
       "columns": {
         "name": "名前",
@@ -10207,7 +10209,6 @@
         },
         "overview": {
           "readOnly": "この連携は表示できますが、変更はできません。",
-          "noDescription": "説明なし",
           "signIn": "ログイン",
           "createdBy": "追加したユーザー",
           "needsSetup": "要セットアップ",
@@ -10221,7 +10222,6 @@
           "deleted": "{name} をアンインストールしました。",
           "deleteFailed": "連携をアンインストールできませんでした。",
           "saveFailed": "変更を保存できませんでした。",
-          "description": "説明",
           "menu": "その他の操作",
           "owner": "所有者",
           "urlPatternApp": {
@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, other {# 件の連携をアンインストールしました}}",
         "deleteFailure": "{count, plural, other {# 件の連携をアンインストールできませんでした}}"
       },
-      "select": "{name} を選択"
+      "select": "{name} を選択",
+      "selectReason": {
+        "notManaged": "削除できるのは、自分の非公開の連携だけです。",
+        "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。"
+      }
     },
     "plugins": {
       "title": "プラグイン",
@@ -10517,6 +10521,21 @@
       "sharing": {
         "title": "共有",
         "description": "メンバーはスキルをユーザーやグループと共有できます。スキル管理者は常に共有できます。"
+      },
+      "hooks": {
+        "title": "プラグインフック",
+        "ALL": {
+          "label": "すべてのプラグイン",
+          "description": "ユーザーに対してオンになっているすべてのプラグインのフックが実行されます。"
+        },
+        "ORG_INSTALLED": {
+          "label": "組織のプラグインのみ",
+          "description": "必須またはデフォルトでインストールされる公開済みプラグインのフックのみが実行されます。"
+        },
+        "OFF": {
+          "label": "オフ",
+          "description": "プラグインフックは実行されません。"
+        }
       }
     }
   },
@@ -10573,6 +10592,37 @@
           "title": "リマインダー"
         },
         "title": "詳細オプション"
+      },
+      "argumentOverrides": {
+        "title": "ツール引数の上書き",
+        "description": "エージェント用に引数を設定します。モデルからは見えません。{example} を使うと、チャットリクエストのヘッダーから値を入れます。",
+        "add": {
+          "label": "上書きを追加",
+          "disabledTooltip": "先に、引数を受け取るアクションを持つ連携をエージェントに追加してください。"
+        },
+        "tool": {
+          "placeholder": "ツールを選択",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "引数を選択"
+        },
+        "value": {
+          "ariaLabel": "値",
+          "placeholder": "42 または {example}"
+        },
+        "remove": {
+          "ariaLabel": "上書きを削除"
+        },
+        "error": {
+          "argumentRequired": "引数を選択してください。",
+          "invalidPlaceholder": "使用できるプレースホルダーは {example} のみです。"
+        },
+        "warning": {
+          "actionUnavailable": "このアクションは連携に含まれなくなりました。",
+          "argumentUnavailable": "このアクションにはこの引数がなくなりました。"
+        },
+        "invalid": "ツール引数の上書きを修正してください。"
       },
       "avatar": {
         "edit": {
@@ -15936,33 +15986,6 @@
           "configureButton": "アクセス権を設定"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "閉じる"
-        },
-        "fallbackTitle": "スキルのプレビュー",
-        "instructions": {
-          "frontmatter": "フロントマター",
-          "source": "ソースを表示",
-          "rendered": "整形して表示",
-          "edit": "編集"
-        },
-        "loadError": {
-          "description": "このスキルの手順を読み込めませんでした。",
-          "title": "スキルを読み込めませんでした"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "作成者"
-          }
-        },
-        "noInstructions": {
-          "message": "指示が見つかりません。"
-        },
-        "unavailable": {
-          "title": "スキルを利用できません"
-        }
-      },
       "share": {
         "backButton": {
           "label": "戻る"
@@ -16102,7 +16125,8 @@
           "successToast": "バージョン {number} を組織に公開しました。",
           "failedToast": "この更新を公開できませんでした。",
           "sentForReviewToast": "バージョン {number} を管理者のレビューに送信しました。",
-          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。"
+          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。",
+          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "このプラグインは GitHub から同期されるため、変更は GitHub で行います。",
@@ -16111,8 +16135,7 @@
             "title": "このバージョンを読み込めませんでした"
           }
         },
-        "tableLabel": "バージョン",
-        "open": "バージョン {number} を開く"
+        "tableLabel": "バージョン"
       }
     },
     "page": {
@@ -16133,7 +16156,7 @@
         "noMatches": {
           "description": "別の検索をお試しください。",
           "title": "一致するスキルがありません",
-          "groupDescription": "このグループに一致するスキルはありません。別のグループまたは検索を試してください。"
+          "filterDescription": "これらのフィルターに一致するスキルはありません。別のフィルターまたは検索を試してください。"
         },
         "noSkills": {
           "title": "カスタムスキルはまだありません",
@@ -16147,9 +16170,6 @@
         "description": "詳細はコンソールを確認し、ページを再読み込みしてください。",
         "title": "スキルの読み込みに失敗しました"
       },
-      "preview": {
-        "unavailableFallback": "このスキルは現在利用できません。"
-      },
       "search": {
         "placeholder": "スキルを検索..."
       },
@@ -16157,7 +16177,8 @@
         "disableFailed": "{name}を無効にできませんでした",
         "enableFailed": "{name}を有効にできませんでした",
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
-        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。"
+        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
+        "pluginInstalled": "{name} プラグインをインストールしました"
       }
     },
     "sections": {
@@ -16340,6 +16361,10 @@
       "share": "共有",
       "delete": "削除",
       "select": "{name} を選択",
+      "selectReason": {
+        "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
+        "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
+      },
       "viewDetails": "詳細を表示"
     },
     "takenName": {
@@ -16351,16 +16376,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "組織ライブラリ",
-        "mine": "マイアップロード",
-        "shared": "あなたと共有",
-        "marketplace": "マーケットプレイスから",
-        "private": "別のユーザー専用"
-      },
       "detail": {
         "title": "プラグイン",
-        "notFound": "このプラグインは利用できません。",
         "loadFailed": "プラグインを読み込めませんでした。",
         "tabs": {
           "overview": "概要",
@@ -16368,28 +16385,23 @@
           "versions": "バージョン"
         },
         "overview": {
-          "location": "場所",
           "owner": "所有者",
           "version": "plugin.json のバージョン",
           "author": "作成者",
           "homepage": "ホームページ",
           "license": "ライセンス",
-          "notUsed": "Onyx では使用しない部分"
+          "notUsed": "Onyx では使用しない部分",
+          "localServers": "ローカル MCP サーバー ({count})",
+          "skippedHooks": "Onyx がスキップするフック ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
           "readFailed": "このスキルを読み込めませんでした。",
-          "noInstructions": "このスキルには手順がありません。",
-          "kind": "スキル",
           "sourceUploaded": "{plugin} の一部 · アップロードしたプラグイン",
           "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
-          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。"
-        },
-        "switch": {
-          "title": "このプラグインを使用",
-          "required": "管理者がこのプラグインを必須にしました。オフにできません。",
-          "unavailable": "このプラグインのオンとオフを切り替えることはできません。"
+          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
+          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。"
         },
         "actions": {
           "share": "共有",
@@ -16518,7 +16530,7 @@
       "note": {
         "askAdmin": "管理者に依頼してください"
       },
-      "localServer": "ローカルサーバー",
+      "localServer": "ローカルサーバー。Onyx はローカル (stdio) MCP サーバーを実行しません。",
       "noUrl": "サーバー URL なし",
       "turnOn": {
         "label": "オンにする",
@@ -16542,6 +16554,7 @@
     },
     "upload": {
       "title": "プラグインをアップロード",
+      "versionTitle": "新しいバージョンをアップロード",
       "description": "Claude Code または Codex のプラグインをアップロードします。.zip ファイルを選択するか、プラグインのフォルダーをここにドラッグしてください。",
       "reading": "読み込み中…",
       "requirements": {
@@ -16570,7 +16583,8 @@
         "skills": "スキル · {count}",
         "integrations": "連携 · {count}",
         "unused": "Onyx では使用しない部分",
-        "warnings": "警告"
+        "warnings": "警告",
+        "hooks": "フック · {count}"
       },
       "integrationsNote": "保存すると、すでに利用できる連携がオンになります。プラグインが連携へのアクセス権を与えることはありません。",
       "integrationsNoteOff": "保存後もプラグインはオフのため、インテグレーションはオンになりません。",
@@ -16674,7 +16688,8 @@
           "personal": "このマーケットプレイスはすでに追加されています。",
           "company": "組織はすでにこのマーケットプレイスを利用しています。"
         },
-        "advanced": "詳細設定"
+        "advanced": "詳細設定",
+        "official": "Anthropic の公式マーケットプレイスを使う"
       },
       "sync": {
         "now": "今すぐ同期",
@@ -16701,7 +16716,7 @@
       "loadFailed": "マーケットプレイスを読み込めませんでした。",
       "page": {
         "title": "マーケットプレイス",
-        "description": "プラグインの取得元の GitHub リポジトリとそのソースです。マーケットプレイスを同期すると、GitHub の変更を取得します。"
+        "description": "プラグインを公開する GitHub リポジトリです。同期すると最新のプラグインを取得します。"
       },
       "attention": {
         "failedTitle": "{name} の前回の同期に失敗しました"
@@ -16764,7 +16779,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "エントリ",
         "noMatches": "検索に一致するエントリはありません。",
-        "filterLabel": "状態で絞り込む"
+        "filterLabel": "状態で絞り込む",
+        "notAvailable": "利用できません"
       },
       "search": "マーケットプレイスを検索",
       "copyLink": "GitHub のリンクをコピー"
@@ -16785,6 +16801,22 @@
       "apply": "{count, plural, one {# 件のプラグインに適用} other {# 件のプラグインに適用}}",
       "publishWarning": {
         "description": "適用すると、組織内の全員が選択したプラグインを使用できます。公開したプラグインを非公開に戻すことはできません。削除できるのは組織全体のスキル管理者のみです。"
+      }
+    },
+    "hooks": {
+      "label": "フック",
+      "intro": "プラグインが有効な間、フックはサンドボックスでコマンドを実行するか、ツールの引数を設定します。Onyx は「実行」と表示されたフックを実行し、それ以外はスキップします。",
+      "columns": {
+        "event": "イベント",
+        "command": "コマンド",
+        "status": "状態"
+      },
+      "allTools": "すべてのツール",
+      "typeOnly": "{type} フック",
+      "presetArgument": "{name} を {value} に設定",
+      "state": {
+        "runs": "実行",
+        "skipped": "スキップ"
       }
     }
   },
@@ -16844,7 +16876,6 @@
         "failed": "統合を公開できませんでした。"
       },
       "toggle": {
-        "on": "インストール",
         "off": "アンインストール",
         "failed": "連携を変更できませんでした。",
         "onLabel": "{name} をインストール",
@@ -16883,12 +16914,6 @@
     },
     "skills": {
       "loadFailed": "スキルを読み込めませんでした。",
-      "filter": {
-        "label": "フィルター",
-        "all": "すべてのスキル",
-        "on": "インストール済み",
-        "off": "未インストール"
-      },
       "add": {
         "label": "追加",
         "upload": "スキルをアップロード",
@@ -16896,35 +16921,21 @@
         "uploadPlugin": "プラグインをアップロード",
         "marketplace": "マーケットプレイスを追加"
       },
-      "groups": {
-        "mine": "自分が作成",
-        "organization": "組織から",
-        "shared": "共有されたもの",
-        "builtin": "組み込み",
-        "marketplace": "マーケットプレイスから",
-        "private": "他のユーザー専用",
-        "plugins": "プラグインから"
-      },
       "source": {
-        "mine": "自分",
-        "organization": "組織から",
-        "shared": "共有されたもの",
-        "builtin": "組み込み",
-        "marketplace": "{name} から（{scope, select, personal {個人} other {会社}}）",
-        "plugin": "{name} から"
+        "from": "{name} から"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "必須",
         "pending": "レビュー待ち",
         "invalid": "無効な形式"
       },
-      "open": "{name} を開く",
       "menu": {
         "label": "{name} のその他の操作",
         "install": "インストール",
         "uninstall": "アンインストール",
-        "share": "共有"
+        "share": "共有",
+        "installPlugin": "プラグインをインストール",
+        "uninstallPlugin": "プラグインをアンインストール"
       },
       "empty": {
         "title": "スキルはまだありません",
@@ -16933,17 +16944,16 @@
       "noMatches": {
         "title": "一致するスキルはありません",
         "description": "別の検索語またはフィルターを試してください。",
-        "clear": "すべてのスキルを表示"
+        "clear": "検索をクリア"
       },
-      "available": {
-        "none": "使用できるスキルはすべてインストール済みです。"
-      },
-      "adminSettings": "組織のスキルを管理"
+      "adminSettings": "組織のスキルを管理",
+      "description": "アシスタントに特定のタスクのやり方を教える指示です。",
+      "search": "スキルを検索",
+      "partlySupported": "一部対応"
     },
     "integrations": {
       "title": "インテグレーション",
       "loadFailed": "インテグレーションを読み込めませんでした。",
-      "open": "{name} を開く",
       "empty": {
         "title": "インテグレーションはまだありません",
         "description": "管理者にインテグレーションの追加を依頼してください。",
@@ -16952,34 +16962,16 @@
       "noMatches": {
         "title": "一致する連携はありません",
         "description": "別の検索をお試しください。",
-        "clear": "すべての連携を表示"
+        "clear": "検索をクリア"
       },
       "row": {
-        "required": "必須",
         "status": {
           "notSetUp": "管理者を待っています",
           "off": "未インストール",
           "forYou": "あなたにインストール済み",
-          "forOrganization": "組織にインストール済み"
-        },
-        "using": {
-          "shared": {
-            "label": " · <access>共有アクセス</access>を使用",
-            "tooltip": "全メンバーが 1 つの接続を共有します"
-          },
-          "individual": {
-            "label": " · <access>個人アクセス</access>を使用",
-            "tooltip": "各メンバーが自分のアカウントを接続します"
-          }
-        }
-      },
-      "catalog": {
-        "add": "{name} を追加",
-        "source": {
-          "shared": "{owner} が共有"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "組織にインストール済み",
+          "signIn": "<warning>{problem, select, expired {サインインの期限切れ} other {未サインイン}}</warning> · {fix, select, install {インストールしてサインイン} signIn {サインインして使用} onyxAgain {Onyx に再度サインイン} onyxSso {シングルサインオンで Onyx にサインイン} other {管理者を待っています}}",
+          "why": "{problem, select, expired {サインインの期限が切れた理由} other {サインインしていない理由}}"
         }
       },
       "adminSettings": "組織の連携を管理",
@@ -16991,13 +16983,24 @@
         "graphql": "GraphQL",
         "preset": "アプリ",
         "custom": "アプリ"
+      },
+      "description": "MCP サーバーや API への接続で、アシスタントがほかのツールを使えるようにします。",
+      "search": "連携を検索",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "Slack のメッセージを検索し、チャンネルに投稿します。",
+        "GOOGLE_CALENDAR": "Google カレンダーの予定を検索、作成、更新します。",
+        "GOOGLE_DRIVE": "Google ドライブのファイルを検索して読みます。",
+        "GMAIL": "Gmail のメールを検索、閲覧、下書きします。",
+        "LINEAR": "Linear の課題とプロジェクトを検索、作成、更新します。",
+        "GITHUB": "GitHub のリポジトリ、課題、プルリクエストを扱います。",
+        "HUBSPOT": "HubSpot の連絡先、会社、取引を参照、更新します。",
+        "NOTION": "Notion のページとデータベースを検索、閲覧、編集します。",
+        "ZENDESK": "Zendesk のチケットを検索、更新します。"
       }
     },
     "plugins": {
       "loadFailed": "プラグインを読み込めませんでした。",
-      "filter": {
-        "all": "すべてのプラグイン"
-      },
       "empty": {
         "title": "プラグインはまだありません",
         "description": "プラグインをアップロードするか、GitHub からマーケットプレイスを追加します。",
@@ -17005,22 +17008,35 @@
       },
       "noMatches": {
         "title": "一致するプラグインはありません",
-        "clear": "すべてのプラグインを表示"
+        "description": "別の検索をお試しください。",
+        "clear": "検索をクリア"
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
-      "available": {
-        "none": "使用できるプラグインはすべてインストール済みです。"
-      },
       "manageMarketplaces": "マーケットプレイスを管理",
       "adminSettings": "組織のプラグインを管理",
-      "nameInUse": "未読み込み: {name} は {plugin}（{source}）がすでに使用しています"
+      "description": "一緒にインストールされるスキルと連携のセットです。",
+      "search": "プラグインを検索"
+    },
+    "detail": {
+      "description": "説明",
+      "noDescription": "説明はありません。",
+      "notFound": "利用できません",
+      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} other {項目}}は利用できないか、削除されました。",
+      "source": {
+        "label": "提供元",
+        "status": "状態"
+      },
+      "problem": {
+        "title": "問題",
+        "unavailable": "{kind, select, plugin {このプラグインのオンとオフを切り替えることはできません。} other {このスキルのオンとオフを切り替えることはできません。}}",
+        "invalid": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
+      }
     },
     "skillPage": {
       "title": "スキル",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} が組織で公開中}} · {updated} に更新",
       "ownerYou": "自分",
       "ownerEmail": "{email} が作成",
-      "ownerYouTitle": "自分",
       "share": "共有",
       "menu": "その他",
       "edit": "編集",
@@ -17028,17 +17044,7 @@
       "tabs": {
         "overview": "概要",
         "contents": "コンテンツ",
-        "versions": "バージョン",
         "contentsCount": "コンテンツ · {count}"
-      },
-      "overview": {
-        "description": "説明",
-        "noDescription": "説明はありません。",
-        "createdBy": "作成者",
-        "access": "アクセス",
-        "accessValue": "{access, select, personal {自分のみ} private {所有者のみ} shared {ユーザーまたはグループと共有} other {組織ライブラリ}}",
-        "tools": "インテグレーションとアクション",
-        "instructionsOnly": "エージェントへの指示のみを追加します"
       },
       "contents": {
         "edit": "編集",
@@ -17062,7 +17068,8 @@
         "versionPicker": "バージョン",
         "currentVersion": "v{number} · 現在",
         "download": "ZIP をダウンロード",
-        "olderVersion": "バージョン {number} を表示しています。スキルを変更するには、現在のバージョンを編集するか、[バージョン] タブでこのバージョンを復元してください。"
+        "olderVersion": "バージョン {number} を表示中",
+        "backToCurrent": "現在のバージョンに戻る"
       }
     },
     "integrationPage": {
@@ -17073,38 +17080,73 @@
         "signIn": "サインイン",
         "url": "サーバー URL",
         "owner": "所有者",
+        "you": "自分",
         "organization": "組織"
       },
-      "connection": "接続",
-      "access": {
-        "required": "管理者により必須"
-      },
-      "advanced": "詳細設定",
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
         "open": "{name} を開く"
+      },
+      "tabs": {
+        "overview": "概要",
+        "actions": "アクション"
       }
     },
     "pluginPage": {
       "tabs": {
         "skills": "スキル · {count}",
-        "integrations": "連携 · {count}"
+        "integrations": "連携 · {count}",
+        "hooks": "フック · {count}"
       }
     },
     "search": "検索",
-    "drawer": {
-      "create": "作成",
-      "backTo": "{name} に戻る"
-    },
     "installed": {
-      "link": "インストール済み（{count}）",
-      "empty": "まだ何もインストールされていません。",
       "title": "インストール済み",
-      "viewAll": "すべて表示 ({count})"
+      "search": "インストール済みを検索",
+      "skillCount": "{count, plural, other {# 件のスキル}}"
     },
     "catalog": {
-      "all": "すべて",
-      "install": "{name} をインストール"
+      "marketplace": "{scope, select, personal {{name}（個人）} other {{name}}}",
+      "sections": {
+        "mine": "自分が作成",
+        "organization": "組織から",
+        "plugins": "自分のプラグインから",
+        "builtin": "Onyx から"
+      },
+      "filters": {
+        "discover": "見つける",
+        "mine": "自分が作成"
+      },
+      "showAll": "すべて表示（{count}）",
+      "showLess": "表示を減らす",
+      "viewPlugins": "プラグインを表示",
+      "pluginMatches": "{count, plural, other {一致するスキルを含むプラグインが # 件あります。}}",
+      "mineEmpty": "まだ{tab, select, skills {スキル} plugins {プラグイン} other {連携}}を作成していません。",
+      "state": {
+        "installLabel": "{name} をインストール",
+        "required": "必須",
+        "setUp": "設定",
+        "setUpLabel": "{name} を設定",
+        "menuLabel": "{name} のその他の操作",
+        "tryInChat": "チャットで試す",
+        "uninstall": "アンインストール",
+        "needsSetup": "設定が必要",
+        "alwaysOn": "常にオン",
+        "signIn": "サインイン",
+        "signInLabel": "{name} にサインイン"
+      },
+      "discoverEmpty": "組織からの項目はまだありません。",
+      "marketplaceFrom": "マーケットプレイス · {repository}",
+      "marketplaceHint": "マーケットプレイス"
+    },
+    "adminSource": {
+      "all": "すべての提供元",
+      "library": "組織ライブラリ",
+      "upload": "ユーザーのアップロード",
+      "label": "提供元で絞り込む"
+    },
+    "builtinNames": {
+      "pptx": "プレゼンテーション"
     }
   },
   "scheduledTasks": {

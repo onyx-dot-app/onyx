@@ -1,10 +1,9 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import { SvgGitHub } from "@opal/logos";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
 
-const page = { trail: [], icon: SvgGitHub };
+const page = { trail: [] };
 import {
   detailFixture,
   previewFixture,
@@ -287,4 +286,19 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
       "Contains Commands and Agents, which Onyx doesn't run yet."
     )
   ).toBeInTheDocument();
+});
+
+test("the official marketplace button fills in Anthropic's marketplace", async () => {
+  const user = setupUser();
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: "Use Anthropic's official marketplace" })
+  );
+
+  expect(screen.getByLabelText("Repository")).toHaveValue(
+    "anthropics/claude-plugins-official"
+  );
 });

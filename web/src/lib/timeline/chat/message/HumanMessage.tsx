@@ -64,7 +64,7 @@ export function HumanMessageBubble({
         >
           <Badge
             icon={MENTION_CHIP_ICONS[mention.type]}
-            title={`${MENTION_TRIGGER}${mention.name}`}
+            title={mention.name}
             color="info"
             size={5}
           />

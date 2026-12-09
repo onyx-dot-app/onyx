@@ -31,6 +31,33 @@ adds group shares, group ownership and per-agent usage stats.
   sends each action key as loaded, so a migrated
   `{"default": "blocked", "actions": {"x": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
+- **Tool argument overrides** (Advanced Options,
+  `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
+  `action_settings.argument_overrides: {action key: {argument: template}}`.
+  A template is text with `{{header.Name}}` placeholders
+  (`backend/onyx/tools/argument_overrides.py`); any other placeholder fails
+  the save with 422. At chat time `_integration_tools`
+  (`backend/onyx/integrations/chat_tools.py`) resolves the templates onto each
+  tool's `Tool.argument_overrides`. `Tool.model_tool_definition`
+  (`backend/onyx/tools/interface.py`) removes the arguments from the schema
+  and names them in the description as preset by the agent, never with their
+  values. `Tool.prepare_arguments` replaces the model's values before the
+  approval card and again after PreToolUse hooks, so a hook cannot change
+  them. A missing header fails the call. Plugin `preset` hooks
+  (`skills/plugin_hooks.py`) add templates the same way:
+  `tools/plugin_hooks.py:preset_argument_overrides` merges them with the
+  agent's into `Tool.argument_overrides`, and two owners of one argument
+  become `ResolvedArgumentOverrides.conflicts`, which fails each call. `chat_session.tool_argument_headers` keeps the values of the headers
+  that the overrides read (`backend/onyx/chat/argument_headers.py`), so turns
+  the server starts, such as a turn after an approval, reuse them. A queued
+  message keeps the header values of its own request in
+  `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`). The
+  sandbox proxy gate denies an overridden or preset action
+  (`backend/onyx/sandbox_proxy/addons/gate.py:resolve_gate_policies`,
+  `skills/hook_runtime.py:preset_action_keys`), because
+  it cannot replace the arguments of a sandbox request. Tool options and
+  scheduled-task links keep the agent's overrides
+  (`backend/onyx/integrations/policy.py`).
 - **In chat**, picking an agent applies its instructions, scopes search to its
   knowledge, and offers only its tools. An edit applies to the next turn of
   every session that uses the agent. Old messages do not change.
