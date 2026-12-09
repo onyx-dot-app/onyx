@@ -148,7 +148,6 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
     )
     hook = MagicMock(version_id=version_id)
 
-    assert hook_runtime.plugin_server_names(MagicMock(), MagicMock(), [hook]) == {
-        7: {"linear"},
-        8: {"linear"},
-    }
+    servers = hook_runtime.plugin_servers(MagicMock(), MagicMock(), [hook])
+    assert servers.names == {7: {"linear"}, 8: {"linear"}}
+    assert servers.by_version == {version_id: {"linear": {7, 8}, "local": frozenset()}}

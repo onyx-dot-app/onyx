@@ -499,6 +499,15 @@ class Tool(abc.ABC):
                 f"This tool cannot run: more than one setting sets its {argument!r} "
                 f"argument ({', '.join(sources)}).",
             )
+        if overrides.ambiguous_presets:
+            argument, sources = min(overrides.ambiguous_presets.items())
+            raise ToolCallException(
+                f"Preset of argument {argument!r} of {self.name} by "
+                f"{', '.join(sources)} names more than one server",
+                f"This tool cannot run: a preset hook of {', '.join(sources)} sets "
+                f"its {argument!r} argument, and the hook's server name names more "
+                "than one server.",
+            )
         if overrides.missing_headers:
             argument, header = min(overrides.missing_headers.items())
             raise ToolCallException(

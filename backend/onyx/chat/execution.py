@@ -96,7 +96,12 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.hook_runtime import active_plugin_hooks, plugin_server_names
+from onyx.skills.hook_runtime import (
+    active_plugin_hooks,
+    plugin_servers,
+    tool_presets,
+)
+from onyx.skills.models import PluginServers
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
@@ -1297,14 +1302,14 @@ def _plugin_hook_attacher(
         )
         if not any(hook.hook.event in TOOL_EVENTS for hook in hooks):
             return None
-        server_names = plugin_server_names(user, db_session, hooks)
+        servers = plugin_servers(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
-    return partial(_attach_plugin_hooks, turn_hooks, server_names, argument_headers)
+    return partial(_attach_plugin_hooks, turn_hooks, servers, argument_headers)
 
 
 def _attach_plugin_hooks(
     turn_hooks: TurnPluginHooks,
-    server_names: Mapping[int, set[str]],
+    servers: PluginServers,
     argument_headers: Mapping[str, str],
     tools: Sequence[Tool],
 ) -> None:
@@ -1315,13 +1320,12 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        names = claude_tool_names(
-            tool.name,
-            (action.integration_id, action.action) if action else None,
-            server_names,
-        )
+        integration_action = (action.integration_id, action.action) if action else None
+        names = claude_tool_names(tool.name, integration_action, servers.names)
         tool.argument_overrides = preset_argument_overrides(
-            names, turn_hooks.hooks, argument_headers, tool.argument_overrides
+            tool_presets(turn_hooks.hooks, names, integration_action, servers),
+            argument_headers,
+            tool.argument_overrides,
         )
         if before := turn_hooks.matching(PRE_TOOL_USE, names):
             tool.pre_tool_use = ToolPreToolUse(

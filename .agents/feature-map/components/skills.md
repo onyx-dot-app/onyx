@@ -1037,7 +1037,10 @@ the app from the same rule
     runs any file of its plugin. `run_plugin_hooks` installs each
     plugin's files read-only as the `plugin.<id>.<version>` skill folder
     (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
-    `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
+    `HarnessSandbox.run_hook_command`. An integration action answers to
+    `mcp__<server>__<action>` for each name a hook plugin's need gives its
+    server, and always to `mcp__integration_<id>__<action>`
+    (`integration_tool_names`; a need name that starts with `integration_<n>` is ignored). It refuses a plugin with no skill,
     command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.

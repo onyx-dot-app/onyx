@@ -4,8 +4,8 @@ Hook matchers name Claude Code's tools, so each Onyx tool gets the Claude Code
 names it answers to (``claude_tool_names``): ``Bash`` for the shell tools,
 ``Edit``, ``Write``, ``Read``, ``WebSearch``, ``WebFetch``, and
 ``mcp__<server>__<tool>`` for an integration's action, where ``<server>`` is
-the name that a plugin gives the server in its MCP config. Other tools are
-``onyx__<name>``.
+the name that a plugin gives the server in its MCP config or
+``integration_<id>``. Other tools are ``onyx__<name>``.
 
 ``TurnPluginHooks`` runs the hooks of one chat turn in the turn's sandbox.
 ``PreToolUse`` runs before the approval step (``Tool.prepare_arguments``):
@@ -13,7 +13,7 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Final
 
 from pydantic import JsonValue
@@ -24,7 +24,7 @@ from onyx.skills.hook_runtime import (
     integration_tool_names,
     run_plugin_hooks,
 )
-from onyx.skills.models import COMMAND_HOOK, PRESET_HOOK, ActivePluginHook, HookRun
+from onyx.skills.models import COMMAND_HOOK, ActivePluginHook, HookRun, ToolPresets
 from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.constants import (
     BASH_TOOL_NAME,
@@ -94,11 +94,11 @@ def _renamed(
 def claude_tool_names(
     tool_name: str,
     integration_action: tuple[int, str] | None,
-    server_names: Mapping[int, set[str]],
+    server_names: Mapping[int, Iterable[str]],
 ) -> list[str]:
     """The Claude Code names of a tool, for hook matchers. An integration's
     action has one name per server name that a plugin gives the
-    integration, and ``mcp__integration_<id>__<action>`` when none does."""
+    integration, and always ``mcp__integration_<id>__<action>``."""
     if integration_action is not None:
         return integration_tool_names(*integration_action, server_names)
     return [_CLAUDE_TOOL_NAMES.get(tool_name, f"onyx__{tool_name}")]
@@ -470,24 +470,25 @@ def stop_hook_reason(runs: Sequence[HookRun]) -> str | None:
 
 
 def preset_argument_overrides(
-    names: Sequence[str],
-    hooks: Sequence[ActivePluginHook],
+    presets: ToolPresets,
     headers: Mapping[str, str],
     agent: ResolvedArgumentOverrides | None,
 ) -> ResolvedArgumentOverrides | None:
     """The argument values that the agent's overrides and the ``preset``
-    hooks of the user's plugins set for a tool with Claude Code ``names``,
+    hooks of the user's plugins set for one tool (``tool_presets``),
     rendered with the turn's ``headers``. Two sources that set one argument
-    make it a conflict, so a call fails rather than pick one."""
-    presets = [
+    make it a conflict, and an ambiguous preset makes its arguments
+    unresolved, so a call fails rather than pick a value."""
+    applied = [
         (f"the {hook.plugin_name} plugin", hook.hook.arguments)
-        for hook in hooks
-        if hook.hook.type == PRESET_HOOK
-        and hook.hook.supported
-        and hook.hook.arguments
-        and hook.hook.matcher in names
+        for hook in presets.applied
+        if hook.hook.arguments
     ]
-    if not presets:
+    ambiguous: dict[str, list[str]] = {}
+    for hook in presets.ambiguous:
+        for argument in hook.hook.arguments or {}:
+            ambiguous.setdefault(argument, []).append(f"the {hook.plugin_name} plugin")
+    if not applied and not ambiguous:
         return agent
     owners: dict[str, list[str]] = {
         argument: ["the agent"]
@@ -495,7 +496,7 @@ def preset_argument_overrides(
     }
     values = dict(agent.values) if agent is not None else {}
     missing = dict(agent.missing_headers) if agent is not None else {}
-    for source, templates in presets:
+    for source, templates in applied:
         rendered, absent = render_override_templates(templates, headers)
         values.update(rendered)
         missing.update(absent)
@@ -511,5 +512,9 @@ def preset_argument_overrides(
                 for argument, sources in owners.items()
                 if len(sources) > 1
             },
+        },
+        ambiguous_presets={
+            **(agent.ambiguous_presets if agent is not None else {}),
+            **ambiguous,
         },
     )
