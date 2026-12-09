@@ -10,7 +10,6 @@ import {
   type DraftStorage,
 } from "@/hooks/useDraft";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
-import { useRequiredGateBypass } from "@/lib/integrations/requiredGate";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 export function checkUserIsNoAuthUser(userId: string): boolean {
@@ -64,7 +63,6 @@ export async function logout(): Promise<Response> {
     ]);
     useChatSessionStore.getState().suppressRunMarkers();
     useUnseenRuns.getState().clearAll();
-    useRequiredGateBypass.getState().clear();
     clearWindowPlaces();
     removeStorageKeys("local", [draftKey("chat", "")]);
     // Drop the cached /api/me so any subsequent useCurrentUser read does not

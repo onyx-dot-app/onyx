@@ -16886,7 +16886,8 @@
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
-      "adminDescription": "Members must connect these integrations before they can use Onyx. You can continue without them because you are an admin.",
+      "adminDescription": "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel.",
+      "adminPanel": "Open Admin Panel",
       "connected": "Connected",
       "progress": "{connected} of {total} connected",
       "continue": "Continue",
