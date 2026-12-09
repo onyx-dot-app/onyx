@@ -179,6 +179,11 @@ class BuiltInSkillDefinition(BaseModel):
         return _plugin_skills(self.source_dir)
 
     @property
+    def is_plugin(self) -> bool:
+        """Its skills are in ``skills/<folder>``, not one SKILL.md at its root."""
+        return any(skill.path for skill in self.skills)
+
+    @property
     def agents(self) -> tuple[AgentDefinition, ...]:
         return _plugin_agents(self.source_dir)
 

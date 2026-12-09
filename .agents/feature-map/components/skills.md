@@ -34,7 +34,15 @@
   Required, or Always on for a built-in. A skill that is off and cannot be
   turned on shows only to its owner, with no control (`catalogShows`). The
   skill page takes its Required badge and Install or Uninstall from the same
-  state. A search that matches skills
+  state. A built-in in the plugin layout
+  (`BuiltInSkillDefinition.is_plugin`: deep-research) is a plugin in the
+  list (`kind` "plugin", with its skills): the Plugins pages, their sidebar
+  and the admin table list it, in the catalog under From Onyx
+  (`lib/plugins/directory.ts:panelPluginSkills`), its skills are cards under
+  From Onyx here, and its plugin page is read-only, with no install button,
+  share, upload, versions or uninstall. `GET /api/plugins/{id}/skill` reads
+  only the skill paths that the built-in lists. A member's panel leaves out
+  a built-in plugin that is not available. A search that matches skills
   of plugins the user has not installed points to Plugins with the query
   (`?q=`). The Customize sidebar lists the installed skills, then the
   installed plugins (`sections/customize/CustomizeSidebarContent.tsx`), from

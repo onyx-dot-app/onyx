@@ -3,7 +3,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import type { CustomizePanel } from "@/lib/customize/paths";
-import { memberPluginEntries, panelShowsSkill } from "@/lib/plugins/directory";
+import {
+  memberPluginEntries,
+  panelPluginSkills,
+} from "@/lib/plugins/directory";
 import { appType } from "@/lib/integrations/registry";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill } from "@/lib/skills/types";
@@ -20,8 +23,8 @@ export function usePluginEntries(panel: CustomizePanel) {
   const entries = useMemo(
     () =>
       memberPluginEntries(
-        (skills.data?.customs ?? []).filter(
-          (skill) => skill.kind === "plugin" && panelShowsSkill(skill, panel)
+        panelPluginSkills(skills.data, panel).filter(
+          (skill) => skill.kind === "plugin"
         ),
         locale
       ),

@@ -154,6 +154,23 @@ class SkillResponse(BaseModel):
             id=definition.id,
             name=definition.name,
             description=definition.description,
+            kind="plugin" if definition.is_plugin else "skill",
+            plugin=(
+                PluginDetail(
+                    manifest=None,
+                    skills=[
+                        PluginSkillSummary(
+                            path=skill.path,
+                            name=skill.name,
+                            description=skill.description,
+                        )
+                        for skill in definition.skills
+                    ],
+                    needs=[],
+                )
+                if definition.is_plugin
+                else None
+            ),
             is_available=definition.is_available(db_session),
             unavailable_reason=definition.unavailable_reason,
             enabled=enabled,
