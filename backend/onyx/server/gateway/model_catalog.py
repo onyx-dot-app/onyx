@@ -58,7 +58,7 @@ def _capability_model_name(
                 )
             return name
     # A base_model the catalog lacks still names the model; the alias does not.
-    return identity_names[0]
+    return identity_names[0] if identity_names else model.name
 
 
 def _gateway_token_limits(

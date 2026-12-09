@@ -38,7 +38,8 @@ export const isAzureSpeechEndpoint = (rawUri: string): boolean => {
  * resource. Every host and path of a resource serves the same deployments, so
  * Onyx keeps only the origin. A deployment Target URI
  * (`/openai/deployments/<d>/...?api-version=X`) keeps its deployment and
- * api-version, and `/openai/responses?api-version=X` keeps its api-version.
+ * api-version, and `/openai/responses?api-version=X` and
+ * `/openai/v1/?api-version=X` keep their api-version.
  * Any other URL uses the v1 API, which sends each model to the deployment of
  * that name.
  */
@@ -51,7 +52,7 @@ export const parseAzureTargetUri = (
   if (apiVersion && deployment) {
     return { url, apiVersion, deploymentName: deployment.toLowerCase() };
   }
-  if (apiVersion && /\/openai\/responses/i.test(url.pathname)) {
+  if (apiVersion && /\/openai\/(responses|v1)(\/|$)/i.test(url.pathname)) {
     return { url, apiVersion, deploymentName: "" };
   }
   return { url, apiVersion: AZURE_V1_API_VERSION, deploymentName: "" };

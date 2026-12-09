@@ -52,7 +52,6 @@ describe("v1 endpoints", () => {
     "/anthropic/v1/messages",
     "/openai/v1/",
     "/openai/v1/chat/completions",
-    "/openai/v1/?api-version=preview",
   ];
 
   it.each(HOSTS.flatMap((host) => paths.map((path) => [host, path])))(
@@ -70,6 +69,15 @@ describe("v1 endpoints", () => {
       expect(saved(buildTargetUri(provider))).toEqual(provider);
     }
   );
+
+  it("keeps an explicit api-version of a v1 endpoint", () => {
+    const provider = saved(
+      "https://my-resource.openai.azure.com/openai/v1/?api-version=preview"
+    );
+    expect(provider.api_base).toBe("https://my-resource.openai.azure.com");
+    expect(provider.api_version).toBe("preview");
+    expect(saved(buildTargetUri(provider))).toEqual(provider);
+  });
 
   it.each([
     "https://my-resource-eastus2.services.ai.azure.com",
