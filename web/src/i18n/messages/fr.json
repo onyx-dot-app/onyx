@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Utiliser le Chrome de l'utilisateur",
-        "description": "Permet aux chats d'utiliser le propre Chrome de l'utilisateur avec l'extension Onyx. Onyx demande à l'utilisateur avant d'utiliser chaque site. Le texte des pages, leurs URL et les valeurs des formulaires sont envoyés à Onyx et au fournisseur du modèle. Un lien sur lequel l’agent clique peut ouvrir un site que l’utilisateur n’a pas approuvé ; l’agent ne peut utiliser ce site qu’après approbation."
+        "description": "Utilisez l’extension Onyx pour naviguer dans le Chrome de l’utilisateur, avec son accord pour chaque site. Le texte des pages, les URL et les valeurs des formulaires sont transmis à Onyx et au fournisseur du modèle."
       },
       "memory": {
         "title": "Mémoire",

@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Usar o Chrome do usuário",
-        "description": "Permite que os chats usem o próprio Chrome do usuário por meio da extensão do Onyx. O Onyx pergunta ao usuário antes de usar cada site. O texto das páginas, as URLs das páginas e os valores dos formulários vão para o Onyx e para o provedor do modelo. Um link em que o agente clica pode abrir um site que o usuário não aprovou; o agente só pode usar esse site após a aprovação."
+        "description": "Use a extensão do Onyx para navegar no Chrome do usuário com aprovação para cada site. O texto das páginas, as URLs e os valores dos formulários são enviados ao Onyx e ao provedor do modelo."
       },
       "memory": {
         "title": "Memória",

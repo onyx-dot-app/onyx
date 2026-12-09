@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "使用用户的 Chrome",
-        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本、页面 URL 和表单值会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
+        "description": "通过 Onyx 扩展程序使用用户的 Chrome 浏览网页，每个网站都需要用户批准。页面文本、网址和表单值会发送给 Onyx 和模型提供商。"
       },
       "memory": {
         "title": "记忆",

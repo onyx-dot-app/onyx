@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Chrome des Benutzers verwenden",
-        "description": "Chats dürfen das eigene Chrome des Benutzers über die Onyx-Erweiterung verwenden. Onyx fragt den Benutzer, bevor es eine Website verwendet. Seitentext, Seiten-URLs und Formularwerte gehen an Onyx und den Modellanbieter. Ein Link, den der Agent anklickt, kann eine Website öffnen, die der Benutzer nicht genehmigt hat; der Agent kann diese Website erst nach der Genehmigung verwenden."
+        "description": "Mit der Onyx-Erweiterung in Chrome der Benutzer surfen. Die Benutzer müssen jede Website freigeben. Seitentexte, URLs und Formularwerte gehen an Onyx und den Modellanbieter."
       },
       "memory": {
         "title": "Gedächtnis",
