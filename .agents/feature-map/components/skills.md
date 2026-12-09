@@ -432,8 +432,12 @@ plugin, of the Organization library or a company marketplace, before
 others, then the older plugin, then the skill path); each other one gets `-`
 and the first 6 hex characters of SHA-256 of `<plugin id>/<skill path>` on its
 last segment (more characters if that name is taken too). Every runnable
-skill loads, so the suffix depends only on the skill and stays the same when
-other plugins come and go. Only the word `onyx` is reserved, for
+skill loads, so the suffix depends only on the skill and usually stays the
+same when other plugins come and go. It changes when the first in that order
+leaves, because the next one then gets the plain name, and when another
+skill's name, plain or suffixed, takes or frees the 6-character candidate.
+When the holder leaves and only one plugin keeps that plugin name, the
+remaining skill also loses its source prefix. Only the word `onyx` is reserved, for
 plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
 that and of the name grammar for uploads, the editor, plugin.json and
 marketplace entries. The chat VM folder is the name with `:` replaced by
@@ -1243,11 +1247,12 @@ the app from the same rule
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
     The beat entry `sync-due-marketplaces` (hourly,
-    `enqueue_due_marketplace_syncs`) queues a run that is not `full` for each
+    `enqueue_due_marketplace_syncs`) queues a `full` run for each
     GitHub marketplace whose last sync is older than
     `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
     has no worker for it. `request_marketplace_sync` (add, Sync now, login
-    replacement) queues a `full` run, which makes every entry eligible for the read within
+    replacement) also queues a `full` run. Only budget continuations are not
+    `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
     compares again under the marketplace row lock and writes all in one

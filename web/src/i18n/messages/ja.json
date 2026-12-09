@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "ツール引数の上書き",
-        "description": "エージェント用に引数を設定します。モデルからは見えません。{example} を使うと、チャットリクエストのヘッダーから値を入れます。",
+        "description": "エージェント用に引数を設定します。モデルはその値を見ることも選ぶこともできませんが、ツールの出力に値が含まれる場合があります。{example} を使うと、チャットリクエストのヘッダーから値を入れます。",
         "add": {
           "label": "上書きを追加",
           "disabledTooltip": "先に、引数を受け取るアクションを持つ連携をエージェントに追加してください。"
@@ -16422,6 +16422,7 @@
           "license": "ライセンス",
           "notUsed": "Onyx では使用しない部分",
           "localServers": "ローカル MCP サーバー ({count})",
+          "remoteServers": "Onyx が使用できないリモート MCP サーバー ({count})",
           "skippedHooks": "Onyx がスキップするフック ({count})"
         },
         "skills": {

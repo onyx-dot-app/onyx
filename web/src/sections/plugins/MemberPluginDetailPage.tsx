@@ -98,6 +98,9 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         ...(unsupported.localServers > 0
           ? [t("localServers", { count: unsupported.localServers })]
           : []),
+        ...(unsupported.remoteServers > 0
+          ? [t("remoteServers", { count: unsupported.remoteServers })]
+          : []),
         ...(unsupported.skippedHooks > 0
           ? [t("skippedHooks", { count: unsupported.skippedHooks })]
           : []),

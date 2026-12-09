@@ -1,3 +1,8 @@
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+
 from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationKind,
@@ -12,6 +17,7 @@ from onyx.server.features.integrations.models import (
     MemberIntegration,
     MemberIntegrationState,
 )
+from onyx.skills import hook_runtime
 from onyx.skills.models import PluginNeed
 
 
@@ -115,3 +121,34 @@ def test_two_integrations_with_one_url_use_the_one_closest_to_usable() -> None:
     [view] = need_views([need], [off, on])
 
     assert (view.state, view.integration_id) == (PluginNeedState.ON, 2)
+
+
+def test_every_integration_that_shares_a_need_url_gets_its_server_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chat can use either integration, so a hook that names the server
+    must match the tools of both."""
+    need = PluginNeed(name="linear", url="https://mcp.linear.app/mcp", transport="http")
+    unsupported = PluginNeed(name="local", url=None, transport="stdio")
+    integrations = [
+        _integration(7, IntegrationKind.MCP, "https://mcp.linear.app/mcp"),
+        _integration(8, IntegrationKind.MCP, "https://mcp.linear.app/mcp"),
+        _integration(9, IntegrationKind.MCP, "https://mcp.other.app/mcp"),
+    ]
+    version_id = uuid4()
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_versions_needs",
+        lambda versions, db_session: {version_id: [need, unsupported]},  # noqa: ARG005
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "integrations_for_needs",
+        lambda user, db_session: integrations,  # noqa: ARG005
+    )
+    hook = MagicMock(version_id=version_id)
+
+    assert hook_runtime.plugin_server_names(MagicMock(), MagicMock(), [hook]) == {
+        7: {"linear"},
+        8: {"linear"},
+    }

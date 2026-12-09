@@ -170,7 +170,7 @@ def test_the_proxy_denies_the_actions_that_a_preset_sets(
     monkeypatch.setattr(
         hook_runtime,
         "active_plugin_hooks",
-        lambda user_id, db_session: hooks,  # noqa: ARG005
+        lambda user_id, db_session, **_: hooks,  # noqa: ARG005
     )
 
     def server_names(
@@ -187,3 +187,18 @@ def test_the_proxy_denies_the_actions_that_a_preset_sets(
         "get_visitor"
     }
     assert preset_action_keys(user, 9, ["list_pages"], MagicMock()) == {"list_pages"}
+
+
+def test_the_proxy_fails_closed_when_the_hooks_setting_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No preset is not a safe answer: the proxy would allow arguments that a
+    preset sets. The gate turns the error into a denied request."""
+
+    def unreadable(raise_on_error: bool = False) -> Any:
+        raise RuntimeError(f"kv down ({raise_on_error})")
+
+    monkeypatch.setattr(hook_runtime, "load_settings", unreadable)
+    user: Any = MagicMock(id=uuid4())
+    with pytest.raises(RuntimeError):
+        preset_action_keys(user, 7, ["get_visitor"], MagicMock())

@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Überschreibungen von Tool-Argumenten",
-        "description": "Legen Sie ein Argument für den Agenten fest. Das Modell sieht es nicht. Verwenden Sie {example}, um es aus einem Header der Chat-Anfrage zu füllen.",
+        "description": "Legen Sie ein Argument für den Agenten fest. Das Modell sieht und wählt seinen Wert nicht, aber ein Tool kann den Wert in seiner Ausgabe zurückgeben. Verwenden Sie {example}, um es aus einem Header der Chat-Anfrage zu füllen.",
         "add": {
           "label": "Überschreibung hinzufügen",
           "disabledTooltip": "Fügen Sie dem Agenten zuerst eine Integration mit Aktionen hinzu, die Argumente annehmen."
@@ -16422,6 +16422,7 @@
           "license": "Lizenz",
           "notUsed": "Nicht in Onyx verwendet",
           "localServers": "Lokale MCP-Server ({count})",
+          "remoteServers": "Remote-MCP-Server, die Onyx nicht verwenden kann ({count})",
           "skippedHooks": "Von Onyx übersprungene Hooks ({count})"
         },
         "skills": {

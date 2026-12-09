@@ -1096,7 +1096,7 @@ def _restore_plugin_version(
 ) -> SkillEditableDetailResponse:
     file_store = get_default_file_store()
     bundle = read_plugin_bundle(
-        read_skill_bundle_blob(bundle_file_id, plugin.name, file_store)
+        read_skill_bundle_blob(bundle_file_id, plugin.name, file_store), stored=True
     )
     with stored_plugin_bundle(bundle, file_store) as content:
         version = restore_plugin_version__no_commit(

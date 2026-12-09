@@ -828,7 +828,7 @@ class ChatTurnExecution:
                     with get_session_with_current_tenant() as db_session:
                         hooks = active_plugin_hooks(self.user.id, db_session)
                     run_turn_start_hooks(self.setup, hooks, feature, cancellation)
-                cancellation.check()
+                _check_before_root_start(feature, cancellation)
                 run = chat_agent.start(
                     background=False,
                     messages=self.setup.input_messages,
@@ -1023,6 +1023,7 @@ def bind_run_store(
             llm=llm,
             tools=tools,
             inject_memories=setup.use_memories,
+            attach_tool_hooks=attach_tool_hooks,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1264,6 +1265,20 @@ def construct_chat_tools(
         return tools, turn, attach
 
 
+def _check_before_root_start(
+    feature: ChatFeature | DeepResearchFeature, cancellation: CancellationSignal
+) -> None:
+    """Raise when the turn was stopped before its new root starts. That agent
+    does not start, so its drain does not end the sandbox turn that the
+    turn's hooks started: this ends it."""
+    try:
+        cancellation.check()
+    except BaseException:
+        if isinstance(feature, ChatFeature) and feature.sandbox_turn is not None:
+            feature.sandbox_turn.end()
+        raise
+
+
 def _plugin_hook_attacher(
     user: User,
     sandbox_turn: SandboxTurn | None,
@@ -1275,7 +1290,11 @@ def _plugin_hook_attacher(
     no such hook. A turn without a sandbox runs no command hook;
     onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
-        hooks = active_plugin_hooks(user.id, db_session)
+        # Without the setting, a preset's arguments are unknown: the turn
+        # fails rather than run its tools with the model's arguments.
+        hooks = active_plugin_hooks(
+            user.id, db_session, raise_on_unreadable_setting=True
+        )
         if not any(hook.hook.event in TOOL_EVENTS for hook in hooks):
             return None
         server_names = plugin_server_names(user, db_session, hooks)

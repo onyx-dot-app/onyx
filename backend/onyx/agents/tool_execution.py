@@ -532,6 +532,9 @@ class ToolBatch:
             if isinstance(outcome, ToolResult):
                 return outcome
             prepared = outcome
+        else:
+            # A continuation runs with the arguments that its call started with.
+            prepared = self.run.executed_arguments(call)
         if not approved and children is None and nested_answers is None:
             decision = self._decide_prepared(call, prepared)
             if decision is not None:

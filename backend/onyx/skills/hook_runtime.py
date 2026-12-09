@@ -30,7 +30,8 @@ from onyx.db.plugin import (
 )
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
-from onyx.integrations.plugin_needs import integrations_for_needs, need_views
+from onyx.integrations.plugin_needs import integrations_for_needs, need_server_names
+from onyx.llm.cancellation import check_cancelled
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
@@ -46,7 +47,10 @@ from onyx.skills.models import (
     HookRun,
     PluginHook,
 )
-from onyx.skills.plugin_hooks import DEFAULT_HOOK_TIMEOUT_SECONDS
+from onyx.skills.plugin_hooks import (
+    DEFAULT_HOOK_TIMEOUT_SECONDS,
+    MIN_HOOK_TIMEOUT_SECONDS,
+)
 from onyx.skills.validation import load_stored_custom_skill_bundle
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -67,16 +71,28 @@ _ORG_INSTALLED_POLICIES: Final = frozenset(
 )
 
 
-def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePluginHook]:
+def _hooks_policy() -> PluginHooksPolicy | None:
+    """The admin Plugin hooks setting, or None when it cannot be read."""
+    try:
+        return load_settings(raise_on_error=True).plugin_hooks
+    except Exception:
+        logger.warning("plugin_hooks_setting_unreadable", exc_info=True)
+        return None
+
+
+def active_plugin_hooks(
+    user_id: UUID, db_session: Session, *, raise_on_unreadable_setting: bool = False
+) -> list[ActivePluginHook]:
     """The hooks that Onyx runs, of the plugins that are on for the user, at
     the version the user runs. Turning a plugin on runs all its hooks, as in
     Claude Code. The admin Plugin hooks setting can keep only the plugins
-    that the organization installs, or turn hooks off."""
-    try:
-        policy = load_settings(raise_on_error=True).plugin_hooks
-    except Exception:
-        # A setting that cannot be read runs no hook, rather than every one.
-        logger.warning("plugin_hooks_setting_unreadable", exc_info=True)
+    that the organization installs, or turn hooks off. A setting that cannot
+    be read runs no hook, rather than every one; a caller for whom no hook
+    is not the safe answer asks for an error instead."""
+    policy = _hooks_policy()
+    if policy is None:
+        if raise_on_unreadable_setting:
+            raise RuntimeError("The Plugin hooks setting cannot be read.")
         return []
     if policy == PluginHooksPolicy.OFF:
         return []
@@ -130,7 +146,7 @@ def hook_matches(hook: PluginHook, value: str | None) -> bool:
         return value in {name for name in names if name}
     try:
         return re.search(matcher, value) is not None
-    except re.error:
+    except (re.error, OverflowError, RecursionError):
         return matcher == value
 
 
@@ -196,7 +212,10 @@ def _run_one(
                 "CLAUDE_PLUGIN_ROOT": plugin_root(hook),
                 "CLAUDE_PROJECT_DIR": session_workspace(ref.session_id),
             },
-            timeout_seconds=hook.hook.timeout_seconds or DEFAULT_HOOK_TIMEOUT_SECONDS,
+            timeout_seconds=max(
+                hook.hook.timeout_seconds or DEFAULT_HOOK_TIMEOUT_SECONDS,
+                MIN_HOOK_TIMEOUT_SECONDS,
+            ),
             max_output_bytes=HOOK_OUTPUT_MAX_BYTES,
         )
     except Exception as exc:
@@ -252,7 +271,9 @@ def run_plugin_hooks(
     """Run the hooks of ``event`` whose matcher matches ``match``, at the
     same time, with ``payload`` and the spec's common fields on stdin. The
     runs are in the order of ``hooks``. A Stop of the turn kills them and
-    raises AgentCancelled."""
+    raises AgentCancelled. The admin Plugin hooks setting is read again, so
+    turning hooks off stops the hooks of a response that already has them; a
+    setting that cannot be read fails each hook, as its onFailure says."""
     matching = [
         hook
         for hook in hooks
@@ -262,41 +283,59 @@ def run_plugin_hooks(
     ]
     if not matching:
         return []
-    installed: set[UUID] = set()
-    failed: set[UUID] = set()
+    policy = _hooks_policy()
+    if policy is None:
+        return [
+            HookRun(
+                hook=hook,
+                exit_code=None,
+                error="Onyx could not read the Plugin hooks setting.",
+            )
+            for hook in matching
+        ]
+    if policy == PluginHooksPolicy.OFF:
+        return []
+    # Keyed by the version's folder: each version installs once.
+    installed: set[str] = set()
+    failed: set[str] = set()
     for hook in matching:
-        if hook.plugin_id in installed or hook.plugin_id in failed:
+        folder = plugin_root_folder(hook)
+        if folder in installed or folder in failed:
             continue
         try:
             _install_plugin(sandbox, ref, hook)
-            installed.add(hook.plugin_id)
+            installed.add(folder)
         except Exception:
             # The sandbox can still hold an older version: do not run it.
-            failed.add(hook.plugin_id)
+            failed.add(folder)
             logger.warning(
                 "plugin_hook_install_failed plugin=%s", hook.plugin_name, exc_info=True
             )
+    # A Stop during the installs ends the turn even when no hook is left to
+    # run and check it.
+    check_cancelled()
+    # The common fields come last, so the payload cannot replace them.
     stdin = json.dumps(
         {
+            **payload,
             "session_id": str(ref.session_id),
             "cwd": session_workspace(ref.session_id),
             "hook_event_name": event,
             "permission_mode": "default",
-            **payload,
         }
     ).encode()
     runs = run_functions_tuples_in_parallel(
         [
             (_run_one, (sandbox, ref, hook, stdin))
             for hook in matching
-            if hook.plugin_id in installed
+            if plugin_root_folder(hook) in installed
         ],
         max_workers=_HOOK_WORKERS,
     )
     by_hook = iter(runs)
     return [
         next(by_hook)
-        if hook.plugin_id in installed
+        if plugin_root_folder(hook) in installed
         else HookRun(
             hook=hook,
             exit_code=None,
@@ -309,9 +348,10 @@ def run_plugin_hooks(
 def plugin_server_names(
     user: User, db_session: Session, hooks: Sequence[ActivePluginHook]
 ) -> dict[int, set[str]]:
-    """For each integration that an MCP server need of a hook's plugin
-    resolves to for the user, the names the plugins give that server: the
-    ``<server>`` of a ``mcp__<server>__<tool>`` matcher."""
+    """For each of the user's integrations that an MCP server need of a
+    hook's plugin matches, the names the plugins give that server: the
+    ``<server>`` of a ``mcp__<server>__<tool>`` matcher. Every integration
+    that shares the need's URL gets the name, since chat can use any one."""
     versions = {hook.version_id for hook in hooks}
     needs = [
         need
@@ -320,11 +360,7 @@ def plugin_server_names(
     ]
     if not needs:
         return {}
-    names: dict[int, set[str]] = {}
-    for view in need_views(needs, integrations_for_needs(user, db_session)):
-        if view.integration_id is not None:
-            names.setdefault(view.integration_id, set()).add(view.name)
-    return names
+    return need_server_names(needs, integrations_for_needs(user, db_session))
 
 
 def integration_tool_names(
@@ -343,8 +379,10 @@ def preset_action_keys(
     user: User, integration_id: int, action_keys: Iterable[str], db_session: Session
 ) -> set[str]:
     """The actions of the integration that a preset hook of the user's
-    plugins sets arguments for."""
-    hooks = active_plugin_hooks(user.id, db_session)
+    plugins sets arguments for. Raises when the Plugin hooks setting cannot
+    be read: no preset would let the caller allow arguments that a preset
+    sets."""
+    hooks = active_plugin_hooks(user.id, db_session, raise_on_unreadable_setting=True)
     presets = [
         hook for hook in hooks if hook.hook.type == PRESET_HOOK and hook.hook.supported
     ]

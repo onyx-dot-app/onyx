@@ -9,6 +9,7 @@ from pydantic import JsonValue
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.tools.constants import WRITE_STDIN_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
@@ -20,6 +21,7 @@ from onyx.tools.ordering import ToolRank
 from onyx.tools.plugin_hooks import (
     ToolPreToolUse,
     TurnPluginHooks,
+    claude_input_fields,
     claude_tool_names,
     pre_tool_use_outcome,
 )
@@ -102,6 +104,11 @@ def test_older_and_stop_fields_deny() -> None:
         ).deny_reason
         == "Stopped."
     )
+
+
+def test_an_older_block_denies_even_with_a_specific_allow() -> None:
+    outcome = pre_tool_use_outcome([_run({"decision": "block", **_decision("allow")})])
+    assert outcome.deny_reason is not None
 
 
 def test_one_hook_changes_the_input_and_two_refuse_the_call() -> None:
@@ -331,3 +338,28 @@ def test_a_second_command_field_cannot_hide_the_shell_command() -> None:
     assert hooks.payloads[0]["tool_input"] == {"command": "rm -rf /"}
     # An update with both fields keeps the hook's `command`.
     assert prepared["cmd"] == "ls"
+
+
+def test_stdin_text_is_the_command_field_for_hooks() -> None:
+    hooks = _Hooks([_run(_decision("allow", updatedInput={"command": "y\n"}))])
+    step = ToolPreToolUse(
+        hooks,
+        ["Bash"],
+        can_ask_user=False,
+        input_fields=claude_input_fields(WRITE_STDIN_TOOL_NAME),
+    )
+    prepared = step({"session_id": "7", "chars": "rm -rf /\n"}, call_id="call")
+    assert hooks.payloads[0]["tool_input"] == {
+        "session_id": "7",
+        "command": "rm -rf /\n",
+    }
+    assert prepared == {"session_id": "7", "chars": "y\n"}
+
+
+def test_a_changed_input_that_cannot_be_saved_refuses_the_call() -> None:
+    """A restored call reads its saved arguments, so a value that the
+    database would change does not run."""
+    hooks = _Hooks([_run(_decision("allow", updatedInput={"message": "A\x00B"}))])
+    step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=False)
+    with pytest.raises(ToolCallException):
+        step({"message": "AB"}, call_id="call")

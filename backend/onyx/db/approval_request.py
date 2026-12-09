@@ -119,7 +119,7 @@ def record_approval_decision__no_commit(
     decided_via: ApprovalDecidedVia,
 ) -> None:
     """Decide a pending request. A session grant also approves the action's
-    other pending requests in the chat, and turns the user's earlier approval
+    other pending requests in the chat that no plugin hook asked about, and turns the user's earlier approval
     of this request into a grant. A request that is no longer pending stays
     as it is. A grant of a deleted integration's request approves no other
     request."""
@@ -147,7 +147,8 @@ def grant_session_to_pending_requests__no_commit(
     db_session: Session, approval: ApprovalRequest
 ) -> None:
     """Approve, by the session grant of `approval`, the other pending
-    requests of its action in the chat. A built-in action matches the rows
+    requests of its action in the chat that no plugin hook asked about. A
+    built-in action matches the rows
     with no integration and the same key; a deleted integration's request
     matches none."""
     builtin = is_builtin_action(approval.integration_id, approval.action_id)
@@ -162,6 +163,7 @@ def grant_session_to_pending_requests__no_commit(
             else ApprovalRequest.integration_id == approval.integration_id,
             ApprovalRequest.action_id == approval.action_id,
             ApprovalRequest.decision.is_(None),
+            ApprovalRequest.reason.is_(None),
         )
         .values(
             decision=ApprovalDecision.APPROVED,

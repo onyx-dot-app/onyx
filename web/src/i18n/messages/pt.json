@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Substituições de argumentos de ferramentas",
-        "description": "Defina um argumento para o agente. O modelo não o vê. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
+        "description": "Defina um argumento para o agente. O modelo não vê nem escolhe o valor, mas uma ferramenta pode retorná-lo na saída. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
         "add": {
           "label": "Adicionar substituição",
           "disabledTooltip": "Primeiro adicione ao agente uma integração com ações que aceitem argumentos."
@@ -16422,6 +16422,7 @@
           "license": "Licença",
           "notUsed": "Não usado no Onyx",
           "localServers": "Servidores MCP locais ({count})",
+          "remoteServers": "Servidores MCP remotos que o Onyx não pode usar ({count})",
           "skippedHooks": "Hooks que o Onyx ignora ({count})"
         },
         "skills": {

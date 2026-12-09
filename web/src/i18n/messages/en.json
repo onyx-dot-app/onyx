@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Tool Argument Overrides",
-        "description": "Set an argument for the agent. The model does not see it. Use {example} to fill it from a chat request header.",
+        "description": "Set an argument for the agent. The model does not see or choose its value, but a tool can return the value in its output. Use {example} to fill it from a chat request header.",
         "add": {
           "label": "Add override",
           "disabledTooltip": "Add an integration with actions that take arguments to the agent first."
@@ -16422,6 +16422,7 @@
           "license": "License",
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
+          "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
           "skippedHooks": "Hooks Onyx skips ({count})"
         },
         "skills": {

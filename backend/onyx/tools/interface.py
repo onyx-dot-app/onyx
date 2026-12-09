@@ -21,7 +21,7 @@ from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.models import Message, ToolDefinition, ToolResult
 from onyx.tools.action_call_limit import count_action_call
 from onyx.tools.argument_overrides import (
-    inline_root_ref,
+    flatten_root_schema,
     override_value,
     strip_overridden_arguments,
 )
@@ -499,7 +499,7 @@ class Tool(abc.ABC):
                 f"This tool cannot run: the {argument!r} argument needs the "
                 f"{header!r} request header, which this chat request did not send.",
             )
-        parameters = inline_root_ref(self.tool_definition().parameters)
+        parameters = flatten_root_schema(self.tool_definition().parameters)
         properties = parameters.get("properties")
         schemas = properties if isinstance(properties, dict) else {}
         arguments = dict(model_arguments)

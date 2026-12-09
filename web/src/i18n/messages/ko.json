@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "도구 인수 재정의",
-        "description": "에이전트용 인수를 설정합니다. 모델은 이 인수를 볼 수 없습니다. {example}을(를) 사용하면 채팅 요청 헤더에서 값을 채웁니다.",
+        "description": "에이전트용 인수를 설정합니다. 모델은 이 값을 보거나 선택할 수 없지만, 도구가 출력에 값을 반환할 수 있습니다. {example}을(를) 사용하면 채팅 요청 헤더에서 값을 채웁니다.",
         "add": {
           "label": "재정의 추가",
           "disabledTooltip": "먼저 인수를 받는 작업이 있는 통합을 에이전트에 추가하세요."
@@ -16422,6 +16422,7 @@
           "license": "라이선스",
           "notUsed": "Onyx에서 사용하지 않음",
           "localServers": "로컬 MCP 서버 ({count})",
+          "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
           "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
         },
         "skills": {

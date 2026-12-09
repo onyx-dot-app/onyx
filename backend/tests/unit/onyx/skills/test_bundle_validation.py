@@ -18,9 +18,11 @@ from onyx.skills.bundle import (
     _ZIP_UNIX_CREATE_SYSTEM,
     compute_bundle_sha256,
     normalize_custom_bundle,
+    normalize_stored_bundle,
     read_custom_bundle_instructions,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
+    update_custom_bundle_files,
 )
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.validation import load_stored_custom_skill_bundle
@@ -204,6 +206,35 @@ def test_validator_rejects_template_file() -> None:
     )
     with pytest.raises(OnyxError, match="cannot ship templates"):
         normalize_custom_bundle(zip_bytes)
+
+
+@pytest.mark.parametrize("wrapper", ["", "skill/"])
+def test_validator_rejects_a_root_version_file(wrapper: str) -> None:
+    zip_bytes = _build_zip(
+        [(f"{wrapper}SKILL.md", VALID_SKILL_MD), (f"{wrapper}.version", b"1.0")]
+    )
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        normalize_custom_bundle(zip_bytes)
+    # A bundle saved before the rule still loads.
+    stored = normalize_stored_bundle(zip_bytes)
+    with zipfile.ZipFile(io.BytesIO(stored.content)) as bundle:
+        assert ".version" in bundle.namelist()
+
+
+def test_an_edit_keeps_a_saved_version_file_but_cannot_add_one() -> None:
+    saved = _build_zip([("SKILL.md", VALID_SKILL_MD), (".version", b"1.0")])
+    edited = update_custom_bundle_files(saved, b"hi", filename="notes.txt")
+    with zipfile.ZipFile(io.BytesIO(edited)) as bundle:
+        assert sorted(bundle.namelist()) == [".version", "SKILL.md", "notes.txt"]
+    fresh = _build_zip([("SKILL.md", VALID_SKILL_MD)])
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        update_custom_bundle_files(fresh, b"1.0", filename=".version")
+
+
+def test_validator_accepts_a_nested_version_file() -> None:
+    normalize_custom_bundle(
+        _build_zip([("SKILL.md", VALID_SKILL_MD), ("docs/.version", b"1.0")])
+    )
 
 
 def test_validator_rejects_oversized_single_file() -> None:

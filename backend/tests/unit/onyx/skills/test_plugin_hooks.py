@@ -402,6 +402,19 @@ def test_huge_and_nan_timeouts_do_not_fail_the_upload() -> None:
     assert [hook.timeout_seconds for hook in bundle.hooks] == [600, None, None]
 
 
+def test_a_tiny_timeout_is_raised_to_the_shortest_one() -> None:
+    """The sandbox reads a deadline that rounds to 0 ns as no deadline."""
+    hooks = (
+        '{"hooks": {"Stop": [{"hooks": ['
+        '{"type": "command", "command": "a", "timeout": 0.0000000001}'
+        "]}]}}"
+    )
+    bundle = read_plugin_bundle(
+        _zip({".claude-plugin/plugin.json": _plugin(), "hooks/hooks.json": hooks})
+    )
+    assert [hook.timeout_seconds for hook in bundle.hooks] == [0.001]
+
+
 def test_bidi_controls_are_removed_from_commands_and_matchers() -> None:
     bundle = read_plugin_bundle(
         _zip(
@@ -435,7 +448,10 @@ def test_reads_preset_hooks_and_skips_bad_ones() -> None:
     configs = [
         preset("mcp__crm__get_visitor", {"visitorId": "{{header.X-Visitor-Id}}"}),
         preset("mcp__integration_7__query.account", {"id": "1"}),
+        # A plugin can give its MCP server a name with a space.
+        preset("mcp__my server__get_account", {"id": "1"}),
         preset("mcp__crm__.*", {"visitorId": "1"}),
+        preset("mcp__crm__get_visitor|mcp__crm__get_account", {"visitorId": "1"}),
         preset(None, {"visitorId": "1"}),
         preset("mcp__crm__get_visitor", {"visitorId": "{{user.email}}"}),
         preset("mcp__crm__get_visitor", {}),
@@ -453,7 +469,9 @@ def test_reads_preset_hooks_and_skips_bad_ones() -> None:
     assert first.supported
     assert first.arguments == {"visitorId": "{{header.X-Visitor-Id}}"}
     assert bundle.hooks[1].supported
-    assert [hook.unsupported_reason for hook in bundle.hooks[2:]] == [
+    assert bundle.hooks[2].supported
+    assert [hook.unsupported_reason for hook in bundle.hooks[3:]] == [
+        "A preset hook needs the exact name of one tool as its matcher.",
         "A preset hook needs the exact name of one tool as its matcher.",
         "A preset hook needs the exact name of one tool as its matcher.",
         "Unsupported placeholder '{{user.email}}': use {{header.Name}}",

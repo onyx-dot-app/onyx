@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Remplacements d'arguments d'outils",
-        "description": "Définissez un argument pour l'agent. Le modèle ne le voit pas. Utilisez {example} pour le remplir à partir d'un en-tête de la requête de chat.",
+        "description": "Définissez un argument pour l'agent. Le modèle ne voit pas et ne choisit pas sa valeur, mais un outil peut renvoyer la valeur dans sa sortie. Utilisez {example} pour le remplir à partir d'un en-tête de la requête de chat.",
         "add": {
           "label": "Ajouter un remplacement",
           "disabledTooltip": "Ajoutez d'abord à l'agent une intégration avec des actions qui acceptent des arguments."
@@ -16422,6 +16422,7 @@
           "license": "Licence",
           "notUsed": "Non utilisé dans Onyx",
           "localServers": "Serveurs MCP locaux ({count})",
+          "remoteServers": "Serveurs MCP distants qu’Onyx ne peut pas utiliser ({count})",
           "skippedHooks": "Hooks ignorés par Onyx ({count})"
         },
         "skills": {

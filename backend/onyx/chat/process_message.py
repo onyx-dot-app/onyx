@@ -25,7 +25,9 @@ from onyx.browser_extension.relay import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.chat.argument_headers import turn_argument_headers__no_commit
+from onyx.chat.argument_headers import (
+    turn_argument_headers__no_commit,
+)
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     ChatTurnAdmission,
@@ -98,6 +100,7 @@ from onyx.db.chat import (
     load_message_branch,
     reserve_chat_response_ids,
     reserve_stream_id,
+    save_chat_session_argument_headers__no_commit,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
 )
@@ -429,13 +432,18 @@ def prepare_chat_turn(
                 if queued_turn is not None and queued_turn.message is not None
                 else None
             )
+            saved_headers = chat_session.tool_argument_headers
             argument_headers = turn_argument_headers__no_commit(
                 db_session,
                 chat_session,
                 request_headers if queued_headers is None else queued_headers,
+                user_id=user.id,
                 save=record_mode_persists_content(chat_session.incognito_record_mode),
                 complete=queued_headers is not None,
             )
+            # A regeneration commits nothing here; its reservation saves these.
+            headers_changed = chat_session.tool_argument_headers != saved_headers
+            headers_to_save = chat_session.tool_argument_headers
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
@@ -1226,6 +1234,10 @@ def prepare_chat_turn(
         with get_session_with_current_tenant() as db_session:
             regeneration = not response_ids
             if regeneration:
+                if headers_changed:
+                    save_chat_session_argument_headers__no_commit(
+                        db_session, chat_session_id, headers_to_save
+                    )
                 response_ids = reserve_chat_response_ids(
                     db_session=db_session,
                     chat_session_id=chat_session_id,

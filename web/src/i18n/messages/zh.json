@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "工具参数覆盖",
-        "description": "为智能体设置一个参数。模型看不到它。使用 {example} 从聊天请求的标头中填入值。",
+        "description": "为智能体设置一个参数。模型看不到也无法选择它的值，但工具可能会在输出中返回该值。使用 {example} 从聊天请求的标头中填入值。",
         "add": {
           "label": "添加覆盖",
           "disabledTooltip": "请先为智能体添加一个包含可接受参数的操作的集成。"
@@ -16422,6 +16422,7 @@
           "license": "许可证",
           "notUsed": "Onyx 不使用的部分",
           "localServers": "本地 MCP 服务器（{count}）",
+          "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）"
         },
         "skills": {

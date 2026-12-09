@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Valores fijos de argumentos de herramientas",
-        "description": "Fija un argumento para el agente. El modelo no lo ve. Usa {example} para tomarlo de un encabezado de la solicitud del chat.",
+        "description": "Fija un argumento para el agente. El modelo no ve ni elige su valor, pero una herramienta puede devolver el valor en su resultado. Usa {example} para tomarlo de un encabezado de la solicitud del chat.",
         "add": {
           "label": "Añadir valor fijo",
           "disabledTooltip": "Primero añade al agente una integración con acciones que acepten argumentos."
@@ -16422,6 +16422,7 @@
           "license": "Licencia",
           "notUsed": "No se usa en Onyx",
           "localServers": "Servidores MCP locales ({count})",
+          "remoteServers": "Servidores MCP remotos que Onyx no puede usar ({count})",
           "skippedHooks": "Hooks que Onyx omite ({count})"
         },
         "skills": {
