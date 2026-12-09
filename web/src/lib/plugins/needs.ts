@@ -29,7 +29,6 @@ export function needAction(
       return integration ? { kind: "signIn", integration } : { kind: "none" };
     case "no_access":
       return { kind: "askAdmin" };
-    case "turned_off":
     case "not_supported":
       return { kind: "none" };
     case "not_added":

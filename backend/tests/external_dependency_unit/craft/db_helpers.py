@@ -370,7 +370,6 @@ def make_external_app(
         ),
     )
     app.enabled = enabled
-    integration.enabled = enabled
     db_session.flush()
     if action_policies:
         db_session.add_all(

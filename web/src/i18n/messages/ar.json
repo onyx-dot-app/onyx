@@ -10134,7 +10134,6 @@
       "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {حساب المؤسسة (OAuth)} api_key {مفتاح API للمؤسسة} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {حساب المؤسسة}}} individual {{method, select, oauth2 {كل مستخدم (OAuth)} api_key {كل مستخدم (مفتاح API)} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
       "status": {
         "needsSetup": "يحتاج إلى إعداد",
-        "off": "متوقف",
         "needsReconnect": "يحتاج إلى إعادة الاتصال",
         "ready": "جاهز"
       },
@@ -10228,7 +10227,6 @@
             "title": "يستخدم هذا التطبيق أنماط URL",
             "description": "لم يعد Onyx يضيف تطبيقات أنماط URL. لاستبدال هذا التطبيق، أضف تطبيق REST مخصصًا لكل مضيف تصل إليه أنماط URL الخاصة به. نفّذ خطوات الإعداد الواردة في الوثائق قبل حذف هذا التطبيق."
           },
-          "turnOn": "تشغيل",
           "linkedUrls": {
             "title": "خوادم الإضافات المرتبطة",
             "remove": "إزالة {url}",
@@ -16523,7 +16521,6 @@
         "turn_on": "متوقف",
         "sign_in": "لم يتم تسجيل الدخول",
         "no_access": "لا يوجد وصول",
-        "turned_off": "أوقفه المسؤول",
         "not_added": "غير مضاف",
         "not_supported": "غير مدعوم"
       },
@@ -16855,10 +16852,6 @@
         "label": "لا يوجد وصول",
         "reason": "لا يوجد وصول: لم تتم مشاركة هذا التكامل معك.",
         "reasonOwner": "لا يوجد وصول: لم يشاركه {owner} معك."
-      },
-      "turned_off": {
-        "label": "متوقف",
-        "reason": "أوقفه أحد المسؤولين."
       },
       "switch": {
         "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."

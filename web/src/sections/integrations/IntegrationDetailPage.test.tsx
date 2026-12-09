@@ -181,29 +181,6 @@ test("Share holds the install setting and the group settings, and Save stores bo
   ).toEqual({ installation_policy: "REQUIRED" });
 });
 
-test("an integration that is off shows Off and Turn on", async () => {
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: makeDetail({ enabled: false }),
-    [`PATCH ${URL_DETAIL}`]: makeDetail(),
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open();
-  expect(
-    await screen.findByText(copy.status.off, {
-      selector: "[data-opal-content-title]",
-    })
-  ).toBeInTheDocument();
-  await u.click(
-    screen.getByRole("button", { name: detailCopy.overview.turnOn })
-  );
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
-      enabled: true,
-    })
-  );
-});
-
 test("lists the URL patterns of a URL-pattern app", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({

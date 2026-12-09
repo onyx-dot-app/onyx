@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button, type DropdownMenuItem } from "@opal/components";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
-import { SvgArrowUpRight, SvgPlayCircle, SvgXCircle } from "@opal/icons";
-import { deleteIntegration, updateIntegration } from "@/lib/integrations/svc";
+import { SvgArrowUpRight, SvgXCircle } from "@opal/icons";
+import { deleteIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
@@ -32,25 +30,9 @@ export default function IntegrationAdminMenu({
 }: IntegrationAdminMenuProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const tableCopy = useTranslations("skills.adminTable");
-  const { mutate } = useSWRConfig();
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  async function turnOn() {
-    setBusy(true);
-    try {
-      await updateIntegration(integration.id, { enabled: true });
-      await Promise.all([
-        refreshIntegrationLists(),
-        mutate(SWR_KEYS.adminIntegration(integration.id)),
-      ]);
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : t("saveFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function remove() {
     setBusy(true);
@@ -69,7 +51,6 @@ export default function IntegrationAdminMenu({
     }
   }
 
-  const canTurnOn = integration.can_manage && !integration.enabled;
   const rows: (DropdownMenuItem | false | undefined)[] = [
     onOpen && {
       kind: "action",
@@ -77,14 +58,6 @@ export default function IntegrationAdminMenu({
       icon: SvgArrowUpRight,
       title: tableCopy("viewDetails"),
       onSelect: onOpen,
-    },
-    canTurnOn && {
-      kind: "action",
-      id: "turnOn",
-      icon: SvgPlayCircle,
-      title: t("turnOn"),
-      disabled: busy,
-      onSelect: () => void turnOn(),
     },
     integration.can_delete && {
       kind: "action",
@@ -101,25 +74,13 @@ export default function IntegrationAdminMenu({
   return (
     <>
       {placement === "header" ? (
-        <>
-          {canTurnOn && (
-            <Button
-              prominence="secondary"
-              icon={SvgPlayCircle}
-              disabled={busy}
-              onClick={() => void turnOn()}
-            >
-              {t("turnOn")}
-            </Button>
-          )}
-          {integration.can_delete && (
-            <InstallToggleButton
-              installed
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            />
-          )}
-        </>
+        integration.can_delete && (
+          <InstallToggleButton
+            installed
+            disabled={busy}
+            onClick={() => setConfirmDelete(true)}
+          />
+        )
       ) : (
         <MoreMenu
           label={t("menuFor", { name: integration.name })}

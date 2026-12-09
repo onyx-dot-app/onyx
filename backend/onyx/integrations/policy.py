@@ -305,15 +305,13 @@ def linked_integrations(
 ) -> dict[int, AgentIntegration]:
     """``all_turned_on``: each integration the user turned on, with the
     settings of its link. Otherwise each linked integration the user has
-    access to, turned on or not. An integration that an admin turned off
-    is never one of them, so no client offers it or asks the user to
-    connect it."""
+    access to, turned on or not."""
     states = {
         state.integration_id: state
         for state in load_user_integration_states(
             [user_id], db_session, None if all_turned_on else list(links)
         )
-        if (state.on if all_turned_on else state.integration_enabled)
+        if (state.turned_on or not all_turned_on)
         and (state.for_everyone or not for_everyone_only)
     }
     return {
@@ -533,13 +531,13 @@ def current_chat_action_policies(
 ) -> dict[str, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
-    without one) or turned off."""
+    without one)."""
     integration = (
         None
         if integration_id is None
         else get_integration_by_id(integration_id, db_session)
     )
-    if integration is None or not integration.enabled:
+    if integration is None:
         return None
     return resolve_chat_action_policies(
         db_session,

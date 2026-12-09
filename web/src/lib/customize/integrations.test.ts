@@ -48,17 +48,17 @@ test("an expired personal sign-in is Install, which signs in again", () => {
   ).toBe("install");
 });
 
-test("an integration the member turned on still shows after an admin turns it off", () => {
-  const turnedOff = makeMemberIntegration({
+test("an integration the member turned on still shows after the member loses access", () => {
+  const lostAccess = makeMemberIntegration({
     status: { state: "connected", reason: null },
-    access: makeAccess({ state: "turned_off", user_choice: true }),
+    access: makeAccess({ state: "no_access", user_choice: true }),
   });
   const neverChosen = makeMemberIntegration({
     id: 2,
-    access: makeAccess({ state: "turned_off", user_choice: null }),
+    access: makeAccess({ state: "no_access", user_choice: null }),
   });
-  expect(listIntegrations([turnedOff, neverChosen])).toEqual([
-    { integration: turnedOff, state: "unavailable" },
+  expect(listIntegrations([lostAccess, neverChosen])).toEqual([
+    { integration: lostAccess, state: "unavailable" },
   ]);
 });
 

@@ -144,14 +144,13 @@ def test_a_call_that_resolves_again_reads_the_current_rows(
     call = _credentials(db_session, integration, user)
 
     fresh = resolve_fresh_call_credentials(call, user.id)
-    integration.enabled = False
-    db_session.commit()
-    disabled = resolve_fresh_call_credentials(call, user.id)
+    delete_integrations(db_session, [integration.id])
+    deleted = resolve_fresh_call_credentials(call, user.id)
 
     assert not isinstance(fresh, ConnectionProblem)
     assert fresh.headers == {"Authorization": "Bearer a"}
-    assert isinstance(disabled, ConnectionProblem)
-    assert disabled.code is ConnectionState.NOT_SET_UP
+    assert isinstance(deleted, ConnectionProblem)
+    assert deleted.code is ConnectionState.NOT_SET_UP
 
 
 def test_a_token_resolved_again_after_an_endpoint_change_is_not_sent(

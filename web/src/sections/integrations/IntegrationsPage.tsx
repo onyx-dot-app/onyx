@@ -305,7 +305,7 @@ function IntegrationName({ integration }: IntegrationNameProps) {
           : [kindBadge, { ...status, size: 5 }]
       }
       description={
-        (integration.enabled ? stateReason(integration) : null) ??
+        stateReason(integration) ??
         (integration.description ||
           (integration.access.owner_email
             ? t("ownedBy", { owner: integration.access.owner_email })

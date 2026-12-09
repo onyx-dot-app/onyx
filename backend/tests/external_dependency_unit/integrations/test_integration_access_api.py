@@ -31,7 +31,6 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
     IntegrationInstallationPolicy,
     IntegrationSharesUpdate,
-    IntegrationUpdate,
     MemberIntegrationState,
     OpenApiConfigInput,
 )
@@ -337,34 +336,6 @@ def test_a_required_integration_cannot_be_turned_off(
     assert _enabled_in_member_list(member, integration_id, db_session) is True
 
 
-def test_an_integration_that_an_admin_turned_off_is_on_no_agent(
-    db_session: Session,
-    admin: User,
-    member: User,
-    created: list[int],
-    personas: list[Persona],
-) -> None:
-    """No client offers it or asks the user to connect it."""
-    integration_id = _create(admin, db_session, created, for_organization=True)
-    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    agent = _persona(admin, db_session, personas, is_public=True)
-    link_persona(db_session, agent.id, integration_id)
-
-    def agents_with_it() -> list[int]:
-        return [
-            persona_id
-            for persona_id in (DEFAULT_PERSONA_ID, agent.id)
-            if integration_id
-            in api.get_agent_integration_ids(persona_id, member, db_session)
-        ]
-
-    assert agents_with_it() == [DEFAULT_PERSONA_ID, agent.id]
-    admin_api.update_integration(
-        integration_id, IntegrationUpdate(enabled=False), admin, db_session
-    )
-    assert agents_with_it() == []
-
-
 def test_member_cannot_switch_an_integration_with_no_access(
     db_session: Session,
     admin: User,
@@ -383,7 +354,7 @@ def test_member_cannot_switch_an_integration_with_no_access(
         db_session.rollback()
 
 
-def test_a_row_gives_each_of_the_five_states(
+def test_a_row_gives_each_of_the_four_states(
     db_session: Session,
     admin: User,
     scoped: User,
@@ -405,11 +376,6 @@ def test_a_row_gives_each_of_the_five_states(
     assert _set_enabled(member, needs_key, True, db_session).state is (
         MemberIntegrationState.SIGN_IN
     )
-
-    admin_api.update_integration(
-        no_sign_in, IntegrationUpdate(enabled=False), admin, db_session
-    )
-    assert state(no_sign_in) is MemberIntegrationState.TURNED_OFF
 
     assert state(private_id) is None
     admin_rows = {

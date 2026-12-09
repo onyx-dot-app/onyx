@@ -46,8 +46,6 @@ export function useIntegrationLabels() {
           color: "warning",
           tooltip: integration.setup_reason ?? undefined,
         };
-      if (!integration.enabled)
-        return { title: t("status.off"), color: "default" };
       const state = integration.organization_status?.state;
       if (state === "needs_reconnect")
         return {
