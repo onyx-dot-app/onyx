@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Examen requis",
-        "description": "Un administrateur approuve chaque publication et chaque mise à jour."
+        "description": "Les administrateurs et les gestionnaires de skills de toute l'organisation publient immédiatement. Un administrateur approuve chaque publication et chaque mise à jour des autres membres."
       },
       "off": {
         "label": "Désactivée",
-        "description": "Seuls les administrateurs publient des compétences pour l'organisation."
+        "description": "Seuls les administrateurs et les gestionnaires de skills de toute l'organisation publient des compétences pour l'organisation."
       },
       "saveSuccess": {
         "message": "Paramètre enregistré."
@@ -16051,11 +16051,12 @@
         "published": {
           "title": "Organisation",
           "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence.",
-          "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur."
+          "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur.",
+          "draftDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après sa publication."
         },
         "publishWarning": {
           "title": "La publication est irréversible",
-          "description": "Après l'enregistrement, tout le monde dans l'organisation peut utiliser cette compétence. Vous ne pourrez plus la rendre privée. Seul un gestionnaire de skills de toute l'organisation peut la supprimer.",
+          "description": "Vous ne pourrez plus rendre cette compétence privée. Seul un gestionnaire de skills de toute l'organisation peut la supprimer.",
           "reviewDescription": "La compétence reste privée jusqu'à ce qu'un administrateur approuve la demande. Après l'approbation, vous ne pourrez plus la rendre privée."
         },
         "reviewRequestedToast": {
@@ -16086,10 +16087,11 @@
           },
           "published": {
             "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin.",
-            "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur."
+            "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur.",
+            "draftDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après sa publication."
           },
           "publishWarning": {
-            "description": "Après l’enregistrement, tout le monde dans l’organisation peut utiliser ce plugin. Vous ne pouvez plus le rendre privé. Seul un gestionnaire de skills de toute l'organisation peut le supprimer.",
+            "description": "Vous ne pourrez plus rendre ce plugin privé. Seul un gestionnaire de skills de toute l'organisation peut le supprimer.",
             "reviewDescription": "Le plugin reste privé jusqu’à ce qu’un administrateur approuve la demande. Après l’approbation, vous ne pouvez plus le rendre privé."
           },
           "publishOff": {

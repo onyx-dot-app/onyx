@@ -617,6 +617,16 @@ describe("ShareSkillModal", () => {
       await screen.findByText("Publishing cannot be undone")
     ).toBeInTheDocument();
     expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after you publish it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();
+    // The warning does not repeat the row's "after you publish it".
+    expect(
+      screen.queryByText(/After you publish this skill/)
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", { name: "Change organization permission" })
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -767,6 +777,11 @@ describe("ShareSkillModal", () => {
     expect(
       screen.queryByText("Publishing cannot be undone")
     ).not.toBeInTheDocument();
+    // The skill cannot be published, so it stays with the people with access.
+    expect(
+      screen.getByText("Only the people with access can use it.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/after you publish it/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(mockUpdateSkillShares).not.toHaveBeenCalled();
   });

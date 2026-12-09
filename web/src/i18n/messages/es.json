@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Requiere revisión",
-        "description": "Un administrador aprueba cada publicación y cada actualización."
+        "description": "Los administradores y los administradores de skills de toda la organización publican al instante. Un administrador aprueba cada publicación y cada actualización de otros miembros."
       },
       "off": {
         "label": "Desactivada",
-        "description": "Solo los administradores publican habilidades en la organización."
+        "description": "Solo los administradores y los administradores de skills de toda la organización publican habilidades en la organización."
       },
       "saveSuccess": {
         "message": "Configuración guardada."
@@ -16051,11 +16051,12 @@
         "published": {
           "title": "Organización",
           "description": "Publicada. Todos en la organización pueden usar esta habilidad.",
-          "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe."
+          "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe.",
+          "draftDescription": "Todos en la organización pueden usar esta habilidad después de publicarla."
         },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
-          "description": "Después de guardar, todos en la organización pueden usar esta habilidad. No podrás volver a hacerla privada. Solo un administrador de skills de toda la organización puede eliminarla.",
+          "description": "No podrás volver a hacer privada esta habilidad. Solo un administrador de skills de toda la organización puede eliminarla.",
           "reviewDescription": "La habilidad sigue privada hasta que un administrador apruebe la solicitud. Después de la aprobación, no podrás volver a hacerla privada."
         },
         "reviewRequestedToast": {
@@ -16086,10 +16087,11 @@
           },
           "published": {
             "description": "Publicado. Todos en la organización pueden usar este plugin.",
-            "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe."
+            "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe.",
+            "draftDescription": "Todos en la organización pueden usar este plugin después de publicarlo."
           },
           "publishWarning": {
-            "description": "Después de guardar, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
+            "description": "No podrás volver a hacer privado este plugin. Solo un administrador de skills de toda la organización puede eliminarlo.",
             "reviewDescription": "El plugin sigue siendo privado hasta que un administrador apruebe la solicitud. Después de la aprobación, no puedes volver a hacerlo privado."
           },
           "publishOff": {

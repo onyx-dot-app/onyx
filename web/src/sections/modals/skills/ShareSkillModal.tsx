@@ -279,6 +279,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     !!skill && canChangeOrganizationAccess(skill, isOrganizationManager);
   const isPublished = props.mode === "edit" && initialState?.isPublic === true;
   const isPublishing = !!effectiveState?.isPublic && !isPublished;
+  // With publishing off, a skill set to the organization stays private.
+  const staysPrivate = !effectiveState?.isPublic || publishAction === "off";
   const canSetGroupSettings = props.mode === "edit" && isOrganizationManager;
   const shownGroupRows = useMemo(
     () => groupAccessRows(groupSettings, effectiveState?.groupShares ?? []),
@@ -764,13 +766,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             />
           ) : (
             <ShareAccessRow
-              icon={effectiveState.isPublic ? SvgOrganization : SvgLock}
+              icon={staysPrivate ? SvgLock : SvgOrganization}
               description={
-                !effectiveState.isPublic
+                staysPrivate
                   ? t("share.privateDescription")
                   : publishAction === "review"
                     ? t(`${shareCopy}.published.reviewDescription`)
-                    : t(`${shareCopy}.published.description`)
+                    : t(`${shareCopy}.published.draftDescription`)
               }
               titleSlot={
                 <SharePermissionMenu

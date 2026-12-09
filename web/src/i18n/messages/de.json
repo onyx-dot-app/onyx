@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Prüfung erforderlich",
-        "description": "Ein Admin genehmigt jede Veröffentlichung und jedes Update."
+        "description": "Admins und organisationsweite Skill-Manager veröffentlichen sofort. Ein Admin genehmigt jede Veröffentlichung und jedes Update anderer Mitglieder."
       },
       "off": {
         "label": "Aus",
-        "description": "Nur Admins veröffentlichen Skills für die Organisation."
+        "description": "Nur Admins und organisationsweite Skill-Manager veröffentlichen Skills für die Organisation."
       },
       "saveSuccess": {
         "message": "Einstellung gespeichert."
@@ -16051,11 +16051,12 @@
         "published": {
           "title": "Organisation",
           "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
-          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt."
+          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt.",
+          "draftDescription": "Nach der Veröffentlichung können alle in der Organisation diesen Skill verwenden."
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-          "description": "Nach dem Speichern kann jeder in der Organisation diesen Skill verwenden. Sie können ihn danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
+          "description": "Sie können den Skill danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
           "reviewDescription": "Der Skill bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
         },
         "reviewRequestedToast": {
@@ -16086,10 +16087,11 @@
           },
           "published": {
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
-            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt."
+            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",
+            "draftDescription": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden."
           },
           "publishWarning": {
-            "description": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
+            "description": "Sie können das Plugin danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
             "reviewDescription": "Das Plugin bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
           },
           "publishOff": {

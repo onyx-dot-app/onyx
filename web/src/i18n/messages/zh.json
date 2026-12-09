@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "需要审核",
-        "description": "管理员批准每次发布和每次更新。"
+        "description": "管理员和组织级技能管理员可以立即发布。管理员批准其他成员的每次发布和每次更新。"
       },
       "off": {
         "label": "关闭",
-        "description": "只有管理员可以将技能发布到组织。"
+        "description": "只有管理员和组织级技能管理员可以将技能发布到组织。"
       },
       "saveSuccess": {
         "message": "设置已保存。"
@@ -16051,11 +16051,12 @@
         "published": {
           "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。",
-          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。"
+          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。",
+          "draftDescription": "发布后，组织中的所有人都可以使用此技能。"
         },
         "publishWarning": {
           "title": "发布后无法撤销",
-          "description": "保存后，组织中的所有人都可以使用此技能。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
+          "description": "您无法再将此技能设为私有。只有组织级技能管理员可以删除它。",
           "reviewDescription": "在管理员批准请求之前，技能保持私有。批准后，您无法再将其设为私有。"
         },
         "reviewRequestedToast": {
@@ -16086,10 +16087,11 @@
           },
           "published": {
             "description": "已发布。组织中的所有人都可以使用此插件。",
-            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。"
+            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。",
+            "draftDescription": "发布后，组织中的所有人都可以使用此插件。"
           },
           "publishWarning": {
-            "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
+            "description": "您无法再将此插件设为私有。只有组织级技能管理员可以删除它。",
             "reviewDescription": "在管理员批准请求之前，插件保持私有。批准后，您无法再将其设为私有。"
           },
           "publishOff": {
