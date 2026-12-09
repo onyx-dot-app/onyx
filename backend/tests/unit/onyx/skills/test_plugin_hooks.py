@@ -204,14 +204,14 @@ def test_commands_load_as_skills() -> None:
         )
     )
     assert [(skill.content.path, skill.content.name) for skill in bundle.skills] == [
-        ("onyx-commands/plain", "plain"),
-        ("onyx-commands/review", "review"),
+        ("onyx-commands/command-plain", "command-plain"),
+        ("onyx-commands/command-review", "command-review"),
     ]
     review = bundle.skills[1].content
     assert review.description == "Review the diff. Arguments: <branch>"
     with zipfile.ZipFile(io.BytesIO(bundle.content)) as bundle_zip:
         document = parse_skill_document(
-            bundle_zip.read(f"onyx-commands/review/{SKILL_MD_NAME}")
+            bundle_zip.read(f"onyx-commands/command-review/{SKILL_MD_NAME}")
         )
     assert "`$ARGUMENTS` is the text that the user gave" in (
         document.instructions_markdown
@@ -223,7 +223,7 @@ def test_commands_load_as_skills() -> None:
     assert PluginUnusedPart.COMMANDS not in bundle.manifest.unused_parts
 
 
-def test_a_command_with_the_name_of_a_skill_or_command_still_loads() -> None:
+def test_a_command_never_has_the_name_of_a_skill_or_another_command() -> None:
     bundle = read_plugin_bundle(
         _zip(
             {
@@ -237,15 +237,78 @@ def test_a_command_with_the_name_of_a_skill_or_command_still_loads() -> None:
         )
     )
     suffix = hashlib.sha256(b"commands/team/review.md").hexdigest()[:6]
-    # Skill names clash; skills/naming.py gives each its own name.
     assert sorted(
-        (skill.content.path, skill.content.name) for skill in bundle.skills
+        (skill.content.path, skill.content.name, skill.warnings)
+        for skill in bundle.skills
     ) == [
-        ("onyx-commands/review", "review"),
-        (f"onyx-commands/review-{suffix}", "review"),
-        ("skills/review", "review"),
+        ("onyx-commands/command-review", "command-review", []),
+        (
+            f"onyx-commands/command-review-{suffix}",
+            f"command-review-{suffix}",
+            [],
+        ),
+        ("skills/review", "review", []),
     ]
     assert bundle.warnings == []
+
+
+def test_a_command_with_a_long_name_loads_with_a_shortened_name() -> None:
+    name = "a" * 64
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                f"commands/{name}.md": "The command.",
+            }
+        )
+    )
+    suffix = hashlib.sha256(f"commands/{name}.md".encode()).hexdigest()[:6]
+    skill_name = f"command-{'a' * 49}-{suffix}"
+    assert [(skill.content.path, skill.content.name) for skill in bundle.skills] == [
+        (f"onyx-commands/{skill_name}", skill_name)
+    ]
+    assert len(skill_name) == 64
+    assert bundle.warnings == []
+
+
+def test_a_shortened_command_name_never_takes_a_free_plain_name() -> None:
+    long_path = f"commands/a/{'a' * 64}.md"
+    digest = hashlib.sha256(long_path.encode()).hexdigest()
+    other = f"{'a' * 49}-{digest[:6]}"
+    files = {
+        ".claude-plugin/plugin.json": _plugin(),
+        f"commands/b/{other}.md": "The other command.",
+    }
+
+    def names(bundle_files: dict[str, str]) -> list[str]:
+        bundle = read_plugin_bundle(_zip(bundle_files))
+        return sorted(skill.content.name for skill in bundle.skills)
+
+    assert names(files) == [f"command-{other}"]
+    assert names({**files, long_path: "The long command."}) == [
+        f"command-{'a' * 47}-{digest[:8]}",
+        f"command-{other}",
+    ]
+
+
+def test_a_skill_with_the_name_of_a_command_skill_is_refused() -> None:
+    with pytest.raises(OnyxError) as error:
+        read_plugin_bundle(
+            _zip(
+                {
+                    ".claude-plugin/plugin.json": _plugin(),
+                    "skills/command-review/SKILL.md": (
+                        "---\nname: command-review\ndescription: The skill.\n"
+                        "---\n\nSteps.\n"
+                    ),
+                    "commands/review.md": "The command.",
+                }
+            )
+        )
+    assert error.value.detail == (
+        "skills/command-review and onyx-commands/command-review both hold the "
+        "skill 'command-review'."
+    )
 
 
 def test_reading_a_stored_bundle_again_gives_the_same_bundle() -> None:
@@ -260,7 +323,9 @@ def test_reading_a_stored_bundle_again_gives_the_same_bundle() -> None:
     )
     second = read_plugin_bundle(first.content)
     assert second.content == first.content
-    assert [skill.content.path for skill in second.skills] == ["onyx-commands/review"]
+    assert [skill.content.path for skill in second.skills] == [
+        "onyx-commands/command-review"
+    ]
 
 
 def test_a_bundle_without_commands_is_stored_as_normalized() -> None:
@@ -316,7 +381,7 @@ def test_a_command_that_uses_plugin_files_is_skipped() -> None:
             }
         )
     )
-    assert [skill.content.name for skill in bundle.skills] == ["plain"]
+    assert [skill.content.name for skill in bundle.skills] == ["command-plain"]
     assert bundle.warnings == [
         "Onyx skips the command 'review'. It uses the plugin's files through "
         "CLAUDE_PLUGIN_ROOT, and Onyx does not give commands those files."

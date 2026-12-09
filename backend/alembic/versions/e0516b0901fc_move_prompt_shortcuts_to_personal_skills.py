@@ -10,7 +10,7 @@ it commits with the deploy and never waits on a lock that an earlier revision
 of the same deploy holds.
 
 Revision ID: e0516b0901fc
-Revises: a3c5e7f9b1d2
+Revises: ed3195b6435c
 Create Date: 2026-12-09 11:43:44.161248
 
 """
@@ -34,7 +34,7 @@ from onyx.skills.naming import name_error, name_segment
 
 # revision identifiers, used by Alembic.
 revision = "e0516b0901fc"
-down_revision = "a3c5e7f9b1d2"
+down_revision = "ed3195b6435c"
 branch_labels = None
 depends_on = None
 
@@ -266,7 +266,8 @@ def _drop_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
         raise RuntimeError(
             f"Bug: {_NO_AUTH_FUNCTION} has {count} inputprompt updates, not 1."
         )
-    bind.exec_driver_sql(updated)
+    # text() escapes the body's `%` for the driver; it holds no `:name`.
+    bind.execute(sa.text(updated))
 
 
 def upgrade() -> None:

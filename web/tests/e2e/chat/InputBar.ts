@@ -54,8 +54,8 @@ export class InputBar {
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
 
-    this.tile = page.locator("[data-rich-tile]");
-    this.tileRemoveButton = page.locator("[data-rich-tile-remove]");
+    this.tile = this.container.locator("[data-rich-tile]");
+    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );

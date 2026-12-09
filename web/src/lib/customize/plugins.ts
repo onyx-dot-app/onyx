@@ -3,7 +3,9 @@ import type { MemberPluginEntry } from "@/lib/plugins/directory";
 /** What a search of the Plugins tab matches: the plugin, its skills' names
  * and descriptions, its owner, its marketplace and repository, and its
  * groups. */
-export function pluginSearchText({ skill }: MemberPluginEntry): string {
+export function pluginSearchText({
+  skill,
+}: Pick<MemberPluginEntry, "skill">): string {
   return [
     skill.name,
     skill.description,

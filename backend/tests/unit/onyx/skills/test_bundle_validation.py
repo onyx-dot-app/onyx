@@ -6,11 +6,13 @@ import io
 import stat
 import tracemalloc
 import zipfile
+from unittest.mock import MagicMock
 
 import pytest
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.file_store import FileStore
 from onyx.skills.bundle import (
     _ZIP_UNIX_CREATE_SYSTEM,
     compute_bundle_sha256,
@@ -20,6 +22,7 @@ from onyx.skills.bundle import (
     strip_skill_md_frontmatter,
 )
 from onyx.skills.metadata import parse_skill_document
+from onyx.skills.validation import load_stored_custom_skill_bundle
 
 
 def _build_zip(
@@ -483,3 +486,50 @@ def test_normalizer_checks_deep_paths_without_building_parent_paths() -> None:
         tracemalloc.stop()
 
     assert peak < 32 * 1024 * 1024
+
+
+def test_normalizer_stores_every_skill_md_with_lf_line_endings() -> None:
+    # The CRLF straddles the 64 KiB read chunk boundary.
+    body = b"x" * (64 * 1024 - 1) + b"\r\nend\r\n"
+    zip_bytes = _build_zip(
+        [
+            ("SKILL.md", b"# Hello\r\n\r\nBody.\r\n"),
+            ("skills/nested/SKILL.md", body),
+            ("scripts/run.bat", b"echo hi\r\n"),
+        ]
+    )
+
+    normalized = normalize_custom_bundle(zip_bytes)
+
+    with zipfile.ZipFile(io.BytesIO(normalized.content)) as zf:
+        assert zf.read("SKILL.md") == b"# Hello\n\nBody.\n"
+        assert zf.read("skills/nested/SKILL.md") == body.replace(b"\r\n", b"\n")
+        assert zf.read("scripts/run.bat") == b"echo hi\r\n"
+
+
+def test_normalizer_turns_every_carriage_return_in_skill_md_into_lf() -> None:
+    # CRs at the chunk boundary, before a CRLF and at the end of the file.
+    skill_md = b"# Hello\r\r\n" + b"x" * (64 * 1024 - 11) + b"\rY\n\r"
+    zip_bytes = _build_zip([("SKILL.md", skill_md)])
+
+    normalized = normalize_custom_bundle(zip_bytes)
+
+    with zipfile.ZipFile(io.BytesIO(normalized.content)) as zf:
+        assert zf.read("SKILL.md") == (
+            b"# Hello\n\n" + b"x" * (64 * 1024 - 11) + b"\nY\n\n"
+        )
+
+
+def test_a_stored_bundle_reads_with_its_saved_bytes() -> None:
+    zip_bytes = _build_zip(
+        [
+            ("SKILL.md", b"# Hello\r\n\r\nBody.\r\n"),
+            ("scripts/run.bat", b"echo hi\r\n"),
+        ]
+    )
+    file_store = MagicMock(spec=FileStore)
+    file_store.read_file.return_value = io.BytesIO(zip_bytes)
+
+    normalized = load_stored_custom_skill_bundle("stored-bundle", file_store)
+
+    assert normalized.content == zip_bytes

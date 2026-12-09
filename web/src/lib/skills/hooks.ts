@@ -48,7 +48,6 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
 import { Permission } from "@/lib/types";
 import {
   INHERIT,
@@ -67,18 +66,6 @@ import type {
   SkillsList,
 } from "@/lib/skills/types";
 
-export type PublishAction = "publish" | "review" | "off";
-
-/** What publishing a skill does for the current user. */
-export function usePublishAction(): PublishAction {
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { plugin_publishing: policy } = useSettings();
-  if (isGlobalHolder) return "publish";
-  if (policy === PluginPublishingPolicy.REQUIRES_REVIEW) return "review";
-  if (policy === PluginPublishingPolicy.OFF) return "off";
-  return "publish";
-}
-
 /** How many publish requests wait for review, for a user who reviews them;
  * 0 for everyone else. Shares its cache with the review list. */
 export function useSkillReviewRequestCount(): number {
@@ -95,7 +82,7 @@ export function useSkillReviewRequestCount(): number {
 const CHAT_SKILLS_FOCUS_THROTTLE_MS = 60_000;
 
 export interface ChatSkillEntries {
-  /** The skills as `@` picker sections, sorted by name. */
+  /** The skills as `/` picker sections, sorted by name. */
   entries: PickerSections;
   /** Call when the chat input gains focus. Fetches the skills again unless a
    * fetch started within `CHAT_SKILLS_FOCUS_THROTTLE_MS`. Its identity is
@@ -140,6 +127,7 @@ export function useChatSkills({
             name: skill.name,
             source: skill.source,
             description: skill.short_description ?? skill.description,
+            path: skill.path,
             pluginId: skill.plugin_id,
             builtInSkillId: skill.built_in_skill_id,
           })
@@ -540,6 +528,7 @@ export function usePluginEnablement(
           const apply = (skill: Skill): Skill =>
             skill.id === updated.id ? updated : skill;
           return {
+            ...current,
             builtins: current.builtins.map(apply),
             customs: current.customs.map(apply),
           };

@@ -16,8 +16,9 @@ const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
 
 /** The `/` menu's match, ignoring case: the skills whose full name or last
  * `:` segment starts with the query, and the integrations with a word of the
- * name that does. `/rev` and `/review-kit:` both find `review-kit:review`;
- * `/cal` finds Google Calendar. */
+ * name that does. A plugin command's segment also matches without its
+ * `command-` prefix. `/rev` and `/review-kit:` both find `review-kit:review`,
+ * `/rev` finds `kit:command-review`, and `/cal` finds Google Calendar. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -26,9 +27,11 @@ export function filterMentionEntries(
   return {
     skills: entries.skills.filter((skill) => {
       const name = skill.name.toLowerCase();
+      const segment = name.slice(name.lastIndexOf(":") + 1);
       return (
         name.startsWith(prefix) ||
-        name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
+        segment.startsWith(prefix) ||
+        segment.replace(/^command-/, "").startsWith(prefix)
       );
     }),
     integrations: entries.integrations.filter(({ integration }) =>

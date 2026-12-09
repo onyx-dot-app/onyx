@@ -112,8 +112,10 @@ Group or user restriction needs EE.
   its install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
-  user can turn it off; Required, a badge, then Sign in when it needs the
-  user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
+  user can turn it off (Try in chat opens the `@` name of the chat skill with
+  the same plugin id and skill path,
+  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
+  in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
   Detail pages take their Required badge (`useRequiredBadge`) and their
   Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
@@ -147,8 +149,8 @@ Group or user restriction needs EE.
   fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
   Delete Plugin) and Install or Uninstall in its header. When its current
-  version has errors (`is_valid` false), the user cannot install it, or
-  another plugin keeps a skill's name, Overview's first fact, Problem, says
+  version has errors (`is_valid` false) or the user cannot install it,
+  Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
   page); Required is only the header badge. A needed integration that is
   not added links an organization-wide manager to `/admin/integrations/new`

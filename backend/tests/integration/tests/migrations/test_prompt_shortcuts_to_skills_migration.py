@@ -19,7 +19,7 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 REVISION = "e0516b0901fc"
-PREVIOUS_REVISION = "a3c5e7f9b1d2"
+PREVIOUS_REVISION = "ed3195b6435c"
 
 
 @pytest.fixture
@@ -218,6 +218,8 @@ BEGIN
     -- Migrate inputprompt (exclude system/public prompts)
     UPDATE "inputprompt" SET user_id = NEW.id WHERE user_id = placeholder_uuid AND is_public = FALSE;
 
+    EXECUTE format('DROP TRIGGER IF EXISTS trg ON %I."user"', current_schema());
+
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -240,7 +242,7 @@ def test_no_auth_trigger_function_stops_updating_prompts(engine: Engine) -> None
     created = _no_auth_function(engine) is None
     if created:
         with engine.begin() as conn:
-            conn.exec_driver_sql(_NO_AUTH_FUNCTION)
+            conn.execute(text(_NO_AUTH_FUNCTION))
     try:
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
         definition = _no_auth_function(engine)

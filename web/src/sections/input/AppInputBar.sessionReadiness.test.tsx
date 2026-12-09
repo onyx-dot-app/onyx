@@ -111,7 +111,7 @@ jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: false }),
 }));
 const mockNoChatSkills = {
-  entries: { skills: [], apps: [], mcpServers: [] },
+  entries: { skills: [], integrations: [] },
   onInputFocus: () => undefined,
 };
 jest.mock("@/lib/integrations/hooks", () => ({

@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Prüfung erforderlich",
-        "description": "Ein Admin genehmigt jede Veröffentlichung und jedes Update."
+        "description": "Admins und organisationsweite Skill-Manager veröffentlichen sofort. Ein Admin genehmigt jede Veröffentlichung und jedes Update anderer Mitglieder."
       },
       "off": {
         "label": "Aus",
-        "description": "Nur Admins veröffentlichen Skills für die Organisation."
+        "description": "Nur Admins und organisationsweite Skill-Manager veröffentlichen Skills für die Organisation."
       },
       "saveSuccess": {
         "message": "Einstellung gespeichert."
@@ -16018,11 +16018,12 @@
         "published": {
           "title": "Organisation",
           "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
-          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt."
+          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt.",
+          "draftDescription": "Nach der Veröffentlichung können alle in der Organisation diesen Skill verwenden."
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-          "description": "Nach dem Speichern kann jeder in der Organisation diesen Skill verwenden. Sie können ihn danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
+          "description": "Sie können den Skill danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
           "reviewDescription": "Der Skill bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
         },
         "reviewRequestedToast": {
@@ -16053,10 +16054,11 @@
           },
           "published": {
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
-            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt."
+            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",
+            "draftDescription": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden."
           },
           "publishWarning": {
-            "description": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
+            "description": "Sie können das Plugin danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
             "reviewDescription": "Das Plugin bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
           },
           "publishOff": {
@@ -16064,7 +16066,8 @@
           }
         },
         "groupsLoadFailed": "Onyx konnte Ihre Gruppen nicht laden, daher können Gruppenfreigaben nicht geändert werden.",
-        "groupsRetry": "Erneut versuchen",
+        "retry": "Erneut versuchen",
+        "publishActionLoadFailed": "Onyx konnte nicht prüfen, was eine Veröffentlichung bewirkt, daher kann dieser Skill noch nicht veröffentlicht werden.",
         "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager.",
         "generalAccessTitle": "Allgemeiner Zugriff",
         "privateDescription": "Nur Personen mit Zugriff können es verwenden.",
@@ -16096,7 +16099,8 @@
         },
         "status": {
           "pending": "Prüfung ausstehend",
-          "published": "Veröffentlicht"
+          "published": "Veröffentlicht",
+          "denied": "Nicht genehmigt"
         },
         "publishUpdate": {
           "label": "Update veröffentlichen",
@@ -16113,7 +16117,11 @@
             "title": "Diese Version konnte nicht geladen werden"
           }
         },
-        "tableLabel": "Versionen"
+        "tableLabel": "Versionen",
+        "denied": {
+          "notice": "Version {number} wurde nicht genehmigt.",
+          "noticeWithReason": "Version {number} wurde nicht genehmigt: {reason}"
+        }
       }
     },
     "page": {
@@ -16232,7 +16240,12 @@
       "moreActions": "Weitere Aktionen",
       "publishWarning": {
         "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
+        "reviewDescription": "Jeder ausgewählte Skill, der noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen.",
+        "mixedDescription": "Skills, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Skills werden jetzt veröffentlicht. Veröffentlichte Skills können nicht wieder privat werden."
+      },
+      "publishOff": {
+        "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Skills zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
       },
       "editSharing": "Freigabe bearbeiten"
     },
@@ -16254,7 +16267,14 @@
         "label": "Genehmigen"
       },
       "deny": {
-        "label": "Ablehnen"
+        "label": "Ablehnen",
+        "title": "v{number} von {name} ablehnen?",
+        "description": "Der Autor sieht, dass diese Version nicht genehmigt wurde, mit Ihrer Begründung, wenn Sie eine angeben.",
+        "reason": {
+          "title": "Begründung",
+          "placeholder": "Teilen Sie dem Autor mit, was er ändern soll"
+        },
+        "back": "Zurück"
       },
       "approvedToast": "Version {number} von {name} veröffentlicht.",
       "deniedToast": "Version {number} von {name} abgelehnt.",
@@ -16330,7 +16350,6 @@
         "version": "Version",
         "audience": "Zielgruppe"
       },
-      "organizationLibrary": "Organisationsbibliothek",
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Nur der Eigentümer",
       "shared": "Mit Personen oder Gruppen geteilt",
@@ -16775,7 +16794,12 @@
       "addAccessDescription": "Diese Personen und Gruppen zu jedem ausgewählten Plugin hinzufügen. Aufgeführte Personen und Gruppen erhalten die gewählte Berechtigung. Alle anderen behalten ihren bisherigen Zugriff.",
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
-        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
+        "reviewDescription": "Jedes ausgewählte Plugin, das noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen.",
+        "mixedDescription": "Plugins, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Plugins werden jetzt veröffentlicht. Veröffentlichte Plugins können nicht wieder privat werden."
+      },
+      "publishOff": {
+        "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Plugins zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
       }
     },
     "hooks": {
@@ -17011,6 +17035,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} ist für Ihre Organisation live}} · aktualisiert am {updated}",
       "ownerYou": "von Ihnen",
       "ownerEmail": "von {email}",
+      "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
       "menu": "Mehr",
       "edit": "Bearbeiten",

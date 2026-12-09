@@ -29,7 +29,11 @@ import {
   usePathname,
   useSearchParams,
 } from "@opal/navigation";
-import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
+import {
+  customizeTabHref,
+  CUSTOMIZE_SUBVIEW_PARAMS,
+  type CustomizeTab,
+} from "@/lib/customize/paths";
 import {
   CUSTOMIZE_LIST_PARAMS,
   customizeListPath,
@@ -67,15 +71,20 @@ export function useCatalogQuery(
   const written = useRef(urlQuery);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    // Only the list's own URL; a view on the same path, such as
-    // `?marketplaces=`, has params of its own.
+    // Only the list's own URL, and not a subview on the same path.
     if (
       window.location.pathname !== listPath ||
-      [...params.keys()].some((name) => !CUSTOMIZE_LIST_PARAMS.includes(name))
+      Object.values(CUSTOMIZE_SUBVIEW_PARAMS).some((name) => params.has(name))
     )
       return;
-    // How the user left the list, for its crumb.
-    customizeListQueries.set(listPath, params.toString());
+    // How the user left the list, for its crumb; other params are not the
+    // list's.
+    customizeListQueries.set(
+      listPath,
+      new URLSearchParams(
+        [...params].filter(([name]) => CUSTOMIZE_LIST_PARAMS.includes(name))
+      ).toString()
+    );
     const live = params.get("q") ?? "";
     if (live === written.current) return;
     written.current = live;

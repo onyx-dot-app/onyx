@@ -9,6 +9,7 @@ import {
   BasicModalFooter,
   Button,
   CodePanel,
+  InputTextArea,
   LineItemButton,
   MessageCard,
   Modal,
@@ -16,7 +17,7 @@ import {
   Text,
   type TableColumn,
 } from "@opal/components";
-import { Section, SplitCard, toast } from "@opal/layouts";
+import { InputVertical, Section, SplitCard, toast } from "@opal/layouts";
 import {
   SvgBlocks,
   SvgCheck,
@@ -40,6 +41,10 @@ import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import { SKILL_MD } from "@/sections/customize/SkillBundleEditor";
 
 type ReviewDecision = "approve" | "deny";
+
+/** The server's limit on a denial reason: SKILL_REVIEW_REASON_MAX_LENGTH in
+ * backend/onyx/server/features/skill/models.py matches it. */
+const MAX_REASON_LENGTH = 2000;
 
 function useVersionLabel(): (request: SkillReviewRequest) => string {
   const t = useTranslations("skills.reviewRequests");
@@ -77,12 +82,21 @@ export default function SkillReviewRequests({
     errorHandlingFetcher
   );
 
-  async function review(request: SkillReviewRequest, decision: ReviewDecision) {
+  async function review(
+    request: SkillReviewRequest,
+    decision: ReviewDecision,
+    reason?: string
+  ) {
     if (busy) return;
     const name = request.name ?? t("unnamedSkill");
     setBusy(true);
     try {
-      await reviewPluginVersion(request.skill_id, request.version_id, decision);
+      await reviewPluginVersion(
+        request.skill_id,
+        request.version_id,
+        decision,
+        reason
+      );
       toast.success(
         decision === "approve"
           ? t("approvedToast", { name, number: request.version_number })
@@ -189,7 +203,9 @@ export default function SkillReviewRequests({
         <SkillReviewModal
           request={reviewing}
           busy={busy}
-          onDecide={(decision) => void review(reviewing, decision)}
+          onDecide={(decision, reason) =>
+            void review(reviewing, decision, reason)
+          }
           onClose={() => setReviewing(null)}
         />
       ) : (
@@ -224,7 +240,8 @@ export default function SkillReviewRequests({
 interface SkillReviewModalProps {
   request: SkillReviewRequest;
   busy: boolean;
-  onDecide: (decision: ReviewDecision) => void;
+  /** A denial passes the admin's optional reason. */
+  onDecide: (decision: ReviewDecision, reason?: string) => void;
   onClose: () => void;
 }
 
@@ -240,6 +257,9 @@ function SkillReviewModal({
   const versionCopy = useTranslations("skills.modals.versions");
   const versionLabel = useVersionLabel();
   const [selected, setSelected] = useState(SKILL_MD);
+  // The deny step asks for an optional reason before the denial.
+  const [denying, setDenying] = useState(false);
+  const [reason, setReason] = useState("");
   const name = request.name ?? t("unnamedSkill");
   const isUpdate = request.published_version_number !== null;
   const { skill_id: skillId, version_id: versionId } = request;
@@ -267,6 +287,61 @@ function SkillReviewModal({
     .sort();
   const paths = isPlugin ? listed : [SKILL_MD, ...listed];
   const shown = paths.includes(selected) ? selected : (paths[0] ?? SKILL_MD);
+
+  const leaveDeny = busy ? undefined : () => setDenying(false);
+
+  if (denying) {
+    return (
+      <Modal open onOpenChange={(isOpen) => !isOpen && leaveDeny?.()}>
+        <Modal.Content width="sm">
+          <Modal.Header
+            icon={SvgX}
+            title={t("deny.title", { name, number: request.version_number })}
+            description={t("deny.description")}
+            onClose={leaveDeny}
+          />
+          <Modal.Body>
+            <InputVertical
+              withLabel
+              title={t("deny.reason.title")}
+              suffix="optional"
+            >
+              <InputTextArea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder={t("deny.reason.placeholder")}
+                maxLength={MAX_REASON_LENGTH}
+                rows={3}
+              />
+            </InputVertical>
+          </Modal.Body>
+          <Modal.Footer>
+            <BasicModalFooter
+              cancel={
+                <Button
+                  prominence="secondary"
+                  disabled={busy}
+                  onClick={leaveDeny}
+                >
+                  {t("deny.back")}
+                </Button>
+              }
+              submit={
+                <Button
+                  variant="danger"
+                  icon={SvgX}
+                  disabled={busy}
+                  onClick={() => onDecide("deny", reason)}
+                >
+                  {t("deny.label")}
+                </Button>
+              }
+            />
+          </Modal.Footer>
+        </Modal.Content>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && close?.()}>
@@ -351,7 +426,7 @@ function SkillReviewModal({
                 variant="danger"
                 icon={SvgX}
                 disabled={busy}
-                onClick={() => onDecide("deny")}
+                onClick={() => setDenying(true)}
               >
                 {t("deny.label")}
               </Button>
