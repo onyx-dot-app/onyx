@@ -1,3 +1,4 @@
+import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
 import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import {
@@ -5,9 +6,7 @@ import {
   TOOL_NAMES,
   toolOption,
   openActionManagement,
-  openSourceManagement,
   toggleToolDisabled,
-  getSourceToggle,
 } from "@tests/e2e/utils/tools";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
@@ -131,6 +130,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
   });
 
   test("a chat keeps a source selection across a reload", async ({ page }) => {
+    const toolsPopover = new ToolsPopover(page);
     // Sources belong to a chat. A composer with no chat yet keeps nothing.
     await sendMessage(page, "hello");
     await page.waitForURL(/chatId=/, { timeout: 30000 });
@@ -139,10 +139,10 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
-    await openSourceManagement(page);
+    await toolsPopover.hoverSearchSources();
 
     // Find the first source switch
-    const switches = page.locator('[role="switch"]');
+    const switches = toolsPopover.sourceSwitches;
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
 
     const firstSwitch = switches.first();
@@ -162,51 +162,38 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await page.waitForLoadState("networkidle");
 
     await openActionManagement(page);
-    await openSourceManagement(page);
+    await toolsPopover.openSearchSources();
 
-    const sourceToggle = getSourceToggle(page, sourceName);
+    const sourceToggle = toolsPopover.sourceToggle(sourceName);
     await expect(sourceToggle).toHaveAttribute("aria-checked", "false", {
       timeout: 10000,
     });
   });
 
-  /** Number of source switches in the open source management view. */
-  async function countEnabledSources(page: Page): Promise<number> {
-    const switches = page.locator('[role="switch"]');
-    await expect(switches.first()).toBeVisible({ timeout: 5000 });
-    const total = await switches.count();
-    let enabled = 0;
-    for (let i = 0; i < total; i++) {
-      if ((await switches.nth(i).getAttribute("aria-checked")) === "true") {
-        enabled++;
-      }
-    }
-    return enabled;
-  }
-
   test("disabling the search tool leaves the source selection alone", async ({
     page,
   }) => {
+    const toolsPopover = new ToolsPopover(page);
     await openActionManagement(page);
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
 
-    await openSourceManagement(page);
-    const enabledBefore = await countEnabledSources(page);
+    await toolsPopover.openSearchSources();
+    const enabledBefore = await toolsPopover.countEnabledSources();
     expect(enabledBefore).toBeGreaterThan(0);
 
-    await page.locator('button[aria-label="Back"]').click();
+    await toolsPopover.closeSearchSources();
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible();
 
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
-    await openSourceManagement(page);
-    expect(await countEnabledSources(page)).toBe(enabledBefore);
+    await toolsPopover.openSearchSources();
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
 
-    await page.locator('button[aria-label="Back"]').click();
+    await toolsPopover.closeSearchSources();
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
-    await openSourceManagement(page);
-    expect(await countEnabledSources(page)).toBe(enabledBefore);
+    await toolsPopover.openSearchSources();
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
   });
 
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;
