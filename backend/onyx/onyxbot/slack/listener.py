@@ -1295,7 +1295,15 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
         or event.get("subtype") == "bot_message"
     )
     is_duplicate_mention = event.get("type") == "app_mention"
-    if not is_bot_event and not is_duplicate_mention:
+    # A read-only workspace's bot answers only a message meant for it: a
+    # mention or a direct message, not every message in its channels.
+    addressed = event.get("type") == "app_mention" or event.get("channel_type") == "im"
+    should_notify = (
+        not is_bot_event and addressed
+        if notice == _READ_ONLY_NOTICE
+        else not is_bot_event and not is_duplicate_mention
+    )
+    if should_notify:
         channel = _extract_channel_from_request(req)
         thread_ts = event.get("thread_ts") or event.get("ts")
         if channel:

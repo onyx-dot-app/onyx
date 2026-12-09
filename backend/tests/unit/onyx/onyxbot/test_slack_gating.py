@@ -154,11 +154,50 @@ class TestCheckTenantGated:
         mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
 
         with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
-            result, _ = self._call(mock_fetch_ee)
+            result, _ = self._call(
+                mock_fetch_ee, event={"type": "app_mention", "channel": "C1", "ts": "1"}
+            )
 
         assert result is True
         mock_respond.assert_called_once()
         assert "playground trial has ended" in mock_respond.call_args[1]["text"]
+
+    @pytest.mark.parametrize(
+        "event,notified",
+        [
+            ({"type": "app_mention", "channel": "C123", "ts": "1"}, True),
+            (
+                {"type": "message", "channel": "D123", "channel_type": "im", "ts": "1"},
+                True,
+            ),
+            (
+                {
+                    "type": "message",
+                    "channel": "C123",
+                    "channel_type": "channel",
+                    "ts": "1",
+                },
+                False,
+            ),
+        ],
+        ids=["mention", "direct message", "channel chatter"],
+    )
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_read_only_notice_only_for_messages_to_the_bot(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_respond: MagicMock,
+        event: dict,
+        notified: bool,
+    ) -> None:
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(mock_fetch_ee, event=event)
+
+        assert result is True
+        assert mock_respond.called is notified
 
     @patch(f"{_LISTENER}.respond_in_thread_or_channel")
     @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
