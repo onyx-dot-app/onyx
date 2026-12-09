@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { InputTypeIn, SidebarTab, Text } from "@opal/components";
+import { Button, InputTypeIn, SidebarTab, Text } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
+import { useFocusOnMount } from "@opal/hooks";
 import { useNavigation, usePathname } from "@opal/navigation";
-import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
+import { SvgBlocks, SvgLink, SvgPlug, SvgSearch } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
 import { isInstalled, searchItems } from "@/lib/customize/catalog";
@@ -62,31 +63,75 @@ interface InstalledListProps {
   items: InstalledItem[];
 }
 
-/** Everything the user has on the open tab, with a search that filters it
- * as the user types. */
+/** Everything the user has on the open tab. A search button in the header
+ * opens a field in its place that filters the list as the user types;
+ * Escape, or leaving it empty, closes the field. */
 function InstalledList({ loading, items }: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
   const locale = useLocale();
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchButton = useRef<HTMLElement>(null);
+  const focusOnMount = useFocusOnMount<HTMLInputElement>();
+  // Escape returns focus to the search button; a blur leaves it where the
+  // user moved it.
+  const refocusSearchButton = useRef(false);
+  useEffect(() => {
+    if (searching || !refocusSearchButton.current) return;
+    refocusSearchButton.current = false;
+    searchButton.current?.focus();
+  }, [searching]);
   if (!loading && items.length === 0) return null;
   const shown = searchItems(items, query, locale, (item) => item.searchText);
   return (
-    <SidebarLayouts.Section title={t("title")}>
-      {loading ? (
-        <SidebarLoader count={4} />
-      ) : (
-        <>
+    <SidebarLayouts.Section
+      title={t("title")}
+      action={
+        loading ? undefined : (
+          <Button
+            ref={searchButton}
+            icon={SvgSearch}
+            prominence="tertiary"
+            size="md"
+            aria-label={t("search")}
+            tooltip={t("search")}
+            onClick={() => setSearching(true)}
+          />
+        )
+      }
+      header={
+        searching ? (
           <InputTypeIn
+            ref={focusOnMount}
             variant="internal"
             icon="search"
             placeholder={t("search")}
             aria-label={t("search")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              // Handled here, so outer Escape handlers such as the folded
+              // sidebar's peek card leave it alone.
+              event.preventDefault();
+              setQuery("");
+              refocusSearchButton.current = true;
+              setSearching(false);
+            }}
+            onBlur={(event) => {
+              if (event.target.value === "") setSearching(false);
+            }}
             clearButton
           />
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <SidebarLoader count={4} />
+      ) : (
+        <>
           {shown.map((item) => (
             <SidebarTab
               key={item.key}

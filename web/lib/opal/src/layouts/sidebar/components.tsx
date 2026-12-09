@@ -996,6 +996,10 @@ interface SidebarSectionProps {
   tag?: BadgeProps;
   /** Optional action shown on hover, e.g. a "+" button. */
   action?: React.ReactNode;
+  /** Content drawn in the header row in place of the title, tag, action and
+   * `disabled` dimming, e.g. a search field that the action opens. The row
+   * keeps its spacing. */
+  header?: React.ReactNode;
   /** When true, dims the section header to indicate it is unavailable. */
   disabled?: boolean;
 
@@ -1006,12 +1010,15 @@ function SidebarSection({
   title,
   tag,
   action,
+  header,
   disabled,
   children,
 }: SidebarSectionProps) {
   return (
     <div className="flex flex-col">
-      {title ? (
+      {header ? (
+        <div className="opal-sidebar-section__header">{header}</div>
+      ) : title ? (
         <Hoverable.Root group="sidebar-section">
           <Disabled disabled={disabled}>
             <div className="opal-sidebar-section__header">
