@@ -254,6 +254,18 @@ def _running_non_paying_sandboxes(
     return count
 
 
+def remove_tenant_from_non_paying(shared_cache: CacheBackend, tenant_id: str) -> int:
+    """Remove every member of one tenant from the shared non-paying set, for a
+    tenant whose data is deleted. Returns how many were removed."""
+    prefix = f"{tenant_id}/"
+    removed = 0
+    for raw in shared_cache.set_members(_NON_PAYING_SET_KEY, limit=_MAX_MEMBERS):
+        if raw.decode().startswith(prefix):
+            shared_cache.set_remove(_NON_PAYING_SET_KEY, raw)
+            removed += 1
+    return removed
+
+
 def _drop_other_tenant_member(
     shared_cache: CacheBackend, raw: bytes, tenant_id: str, sandbox_id: UUID
 ) -> None:
