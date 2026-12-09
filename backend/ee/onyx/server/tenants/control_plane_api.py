@@ -36,10 +36,21 @@ from ee.onyx.server.tenants.product_gating import (
     overwrite_full_gated_set,
     store_product_gating,
 )
-from ee.onyx.server.tenants.tenant_delete import count_tenant_data
+from ee.onyx.server.tenants.tenant_delete import (
+    clear_delete_queued,
+    count_tenant_data,
+    is_deletable_tenant_id,
+    try_mark_delete_queued,
+)
 from ee.onyx.server.tenants.tier_management import update_tenant_tier
 from ee.onyx.server.tenants.usage_limit_cache import store_tenant_usage_limit_state
-from onyx.db.engine.tenant_utils import tenant_schema_exists, validate_tenant_id
+from onyx.background.celery.versioned_apps.client import app as client_app
+from onyx.configs.constants import (
+    OnyxCeleryPriority,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+)
+from onyx.db.engine.tenant_utils import tenant_schema_exists
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
@@ -48,6 +59,10 @@ from shared_configs.configs import IS_PLAYGROUND
 logger = setup_logger()
 
 router = APIRouter(prefix="/tenants")
+
+# Shorter than the control plane's hourly call, so a task no worker took is
+# dropped before the next call queues another.
+TENANT_DELETE_TASK_EXPIRES_S = 55 * 60
 
 
 @router.post("/product-gating")
@@ -188,22 +203,37 @@ def decommission_tenant(
 # Cloud. ENG-4890 tracks merging them once the playground is live and Cloud is
 # scaled down.
 @router.post("/data-delete")
-def delete_tenant_data(
+def report_and_queue_tenant_delete(
     delete_request: TenantDataDeleteRequest,
     _: None = Depends(control_plane_dep),
 ) -> TenantDataDeleteReport:
-    """Report what a tenant whose trial is over still has in each store. The
-    control plane calls it every hour until the report says "deleted"."""
+    """Report what a tenant whose trial is over still has in each store, and
+    queue a delete when something is left. The control plane calls it every
+    hour until the report says "deleted"."""
     tenant_id = delete_request.tenant_id
-    if not validate_tenant_id(tenant_id):
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid tenant id")
+    if not is_deletable_tenant_id(tenant_id):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Not a deletable tenant id")
 
     counts = count_tenant_data(tenant_id)
     status = "deleted" if counts.nothing_left() else "in_progress"
+    queued = status == "in_progress" and try_mark_delete_queued(tenant_id)
+    if queued:
+        try:
+            client_app.send_task(
+                OnyxCeleryTask.DELETE_TENANT_DATA,
+                kwargs={"tenant_id": tenant_id},
+                queue=OnyxCeleryQueues.TENANT_DELETE,
+                priority=OnyxCeleryPriority.MEDIUM,
+                expires=TENANT_DELETE_TASK_EXPIRES_S,
+            )
+        except Exception:
+            clear_delete_queued(tenant_id)
+            raise
     logger.info(
-        "Tenant data delete %s: %s, left chunks=%s objects=%s keys=%s shards=%s catalog_rows=%s",
+        "Tenant data delete %s: %s, queued=%s, left chunks=%s objects=%s keys=%s shards=%s catalog_rows=%s",
         tenant_id,
         status,
+        queued,
         counts.opensearch_chunks,
         counts.s3_objects,
         counts.redis_keys,

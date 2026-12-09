@@ -7,8 +7,9 @@ import pytest
 
 from ee.onyx.server.license.models import CustomerTier
 from ee.onyx.server.tenants.control_plane_api import (
-    delete_tenant_data,
+    TENANT_DELETE_TASK_EXPIRES_S,
     push_usage_limit_overrides,
+    report_and_queue_tenant_delete,
     update_tier,
 )
 from ee.onyx.server.tenants.models import (
@@ -17,6 +18,8 @@ from ee.onyx.server.tenants.models import (
     TierUpdateRequest,
     UsageLimitOverridesPushRequest,
 )
+from ee.onyx.server.tenants.tenant_delete import TENANT_DELETE_QUEUED_TTL_S
+from onyx.configs.constants import OnyxCeleryQueues
 from onyx.db.usage import UsageType
 from onyx.error_handling.exceptions import OnyxError
 
@@ -159,24 +162,87 @@ class TestDeleteTenantData:
         self, left: dict[str, object], status: str
     ) -> None:
         counts = self._EMPTY.model_copy(update=left)
-        with patch(
-            "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
-            return_value=counts,
+        with (
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
+                return_value=counts,
+            ),
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.try_mark_delete_queued",
+                return_value=True,
+            ),
+            patch("ee.onyx.server.tenants.control_plane_api.client_app") as mock_app,
         ):
-            report = delete_tenant_data(
+            report = report_and_queue_tenant_delete(
                 TenantDataDeleteRequest(tenant_id=self._TENANT_ID), None
             )
 
         assert report.status == status
         assert report.tenant_id == self._TENANT_ID
         assert report.counts == counts
+        # A delete is queued exactly when something is left.
+        assert mock_app.send_task.called is (status == "in_progress")
 
-    @pytest.mark.parametrize("tenant_id", ["public", "tenant_abc", "", "pg_catalog"])
+    def test_queues_one_delete_with_an_expiry(self) -> None:
+        with (
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
+                return_value=self._EMPTY.model_copy(update={"redis_keys": 1}),
+            ),
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.try_mark_delete_queued",
+                side_effect=[True, False],
+            ),
+            patch("ee.onyx.server.tenants.control_plane_api.client_app") as mock_app,
+        ):
+            for _ in range(2):
+                report_and_queue_tenant_delete(
+                    TenantDataDeleteRequest(tenant_id=self._TENANT_ID), None
+                )
+
+        mock_app.send_task.assert_called_once()
+        kwargs = mock_app.send_task.call_args.kwargs
+        assert kwargs["kwargs"] == {"tenant_id": self._TENANT_ID}
+        assert kwargs["queue"] == OnyxCeleryQueues.TENANT_DELETE
+        # A task no worker took expires before its marker, so the next hourly
+        # call can queue again.
+        assert kwargs["expires"] == TENANT_DELETE_TASK_EXPIRES_S
+        assert TENANT_DELETE_TASK_EXPIRES_S < TENANT_DELETE_QUEUED_TTL_S
+
+    def test_frees_the_queue_when_sending_fails(self) -> None:
+        with (
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
+                return_value=self._EMPTY.model_copy(update={"redis_keys": 1}),
+            ),
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.try_mark_delete_queued",
+                return_value=True,
+            ),
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.clear_delete_queued"
+            ) as mock_clear,
+            patch("ee.onyx.server.tenants.control_plane_api.client_app") as mock_app,
+        ):
+            mock_app.send_task.side_effect = ConnectionError("broker down")
+            with pytest.raises(ConnectionError):
+                report_and_queue_tenant_delete(
+                    TenantDataDeleteRequest(tenant_id=self._TENANT_ID), None
+                )
+
+        mock_clear.assert_called_once_with(self._TENANT_ID)
+
+    @pytest.mark.parametrize(
+        "tenant_id",
+        ["public", "tenant_abc", "", "pg_catalog", "tenant_template", "tenant_dev"],
+    )
     def test_rejects_an_id_that_is_not_a_tenant_id(self, tenant_id: str) -> None:
         with patch(
             "ee.onyx.server.tenants.control_plane_api.count_tenant_data"
         ) as mock_count:
             with pytest.raises(OnyxError):
-                delete_tenant_data(TenantDataDeleteRequest(tenant_id=tenant_id), None)
+                report_and_queue_tenant_delete(
+                    TenantDataDeleteRequest(tenant_id=tenant_id), None
+                )
 
         mock_count.assert_not_called()

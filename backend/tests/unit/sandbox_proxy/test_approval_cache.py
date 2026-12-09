@@ -77,6 +77,10 @@ class _MemoryCache(CacheBackend):
             if key.startswith(prefix):
                 self.delete(key)
 
+    def delete_all_keys(self) -> None:
+        self.values.clear()
+        self.sets.clear()
+
     def count_keys(self) -> int:
         return len(self.values.keys() | self.sets.keys())
 

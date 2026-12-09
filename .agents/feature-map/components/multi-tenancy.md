@@ -170,15 +170,23 @@ the same functions.
 
 **Playground tenant delete.** Once a playground trial is over, the control plane
 calls `POST /tenants/data-delete`
-(`ee/onyx/server/tenants/control_plane_api.py:delete_tenant_data`) every hour.
+(`ee/onyx/server/tenants/control_plane_api.py:report_and_queue_tenant_delete`)
+every hour until the report says `deleted`.
 `ee/onyx/server/tenants/tenant_delete.py:count_tenant_data` counts what the
 tenant still has: its chunks in every `danswer_chunk*` index
 (`onyx/document_index/opensearch/tenant_chunks.py`), its objects under
 `{S3_FILE_STORE_PREFIX}/{tenant_id}/`, its cache keys, the shards whose database
 still has its schema (`db/engine/tenant_utils.py:get_shards_holding_schema`,
 read from each database, not from `tenant_shard`) and its rows in the catalog
-tables (`ee/onyx/db/tenant_catalog.py`). The report says `deleted` when every
-count is 0.
+tables (`ee/onyx/db/tenant_catalog.py`). When something is left, the route
+queues the `delete_tenant_data` task on the `tenant_delete` queue (light
+worker, `ee/onyx/background/celery/tasks/tenant_delete/tasks.py`), unless a
+queued marker says one is already queued. The task deletes chunks (with a time
+budget), objects and cache keys, then, only when no chunk is left, drops the
+schema on every shard and deletes the catalog rows under one global lock, so one
+drop runs at a time. Its locks and the marker live in the `cloud` cache
+namespace, because the task empties the tenant's own. The template schemas and
+`tenant_dev` are refused (`ee/onyx/server/tenants/tenant_delete.py:is_deletable_tenant_id`).
 Cloud removes tenants through the decommission above, a separate path.
 ENG-4890 tracks merging the two once the playground is live and Cloud is scaled
 down.
