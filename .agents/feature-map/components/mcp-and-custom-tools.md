@@ -585,6 +585,9 @@ PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
 agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program calls
   through ToolInvocation.nested_calls, a NestedCallGate)
   -> coordinator ToolApprovals = chat/run_store.py:ChatRunStore.request_approval
+     -> tools/interface.py:Tool.call_approval_details(run ID, call ID, arguments):
+        a hook's ask, kept by run ID and call ID (runs of a turn share tools
+        and provider call IDs repeat), adds its reason to the card
      -> tools/interface.py:Tool.approval_details(arguments), before any
         database work: None -> run; else the card's headline and payload
         (default: the tool's display name and the call's arguments); a

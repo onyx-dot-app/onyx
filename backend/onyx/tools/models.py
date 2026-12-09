@@ -238,10 +238,18 @@ class ResolvedArgumentOverrides(BaseModel):
     # Argument name to the sources that both set it (the agent, plugin preset
     # hooks). A call of the tool fails rather than pick one.
     conflicts: dict[str, list[str]] = {}
+    # Argument name to the plugins whose preset hook names the tool by a
+    # server name that more than one server has. A call of the tool fails.
+    ambiguous_presets: dict[str, list[str]] = {}
 
     @property
     def argument_names(self) -> set[str]:
-        return set(self.values) | set(self.missing_headers) | set(self.conflicts)
+        return (
+            set(self.values)
+            | set(self.missing_headers)
+            | set(self.conflicts)
+            | set(self.ambiguous_presets)
+        )
 
 
 class IntegrationLinkConfiguration(BaseModel):

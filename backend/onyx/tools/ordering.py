@@ -37,6 +37,8 @@ class ToolRank(IntEnum):
     SKILLS_LIST = auto()
     SKILLS_READ = auto()
     SKILLS_LOAD = auto()
+    SKILL_FILES = auto()
+    SKILL_FILE_EDIT = auto()
     SPAWN_AGENT = auto()
     LIST_AGENTS = auto()
     INTERRUPT_AGENT = auto()

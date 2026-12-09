@@ -1,8 +1,9 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from datetime import datetime, timezone
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select, union, update
+from sqlalchemy import and_, delete, func, select, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -94,6 +95,40 @@ def mark_old_external_groups_as_stale(
 
 
 _UPSERT_BATCH_SIZE = 5000
+
+
+def _mark_group_documents_for_sync__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    external_group_ids: Collection[str],
+) -> None:
+    """Marks the cc-pair's indexed documents that grant access to these groups
+    as modified. A group's public flag is part of each document's index access,
+    and a document permission sync sees no change when only the group changed."""
+    if not external_group_ids:
+        return
+    cc_pair_document_ids = (
+        select(DocumentByConnectorCredentialPair.id)
+        .join(
+            ConnectorCredentialPair,
+            and_(
+                DocumentByConnectorCredentialPair.connector_id
+                == ConnectorCredentialPair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == ConnectorCredentialPair.credential_id,
+            ),
+        )
+        .where(ConnectorCredentialPair.id == cc_pair_id)
+    )
+    db_session.execute(
+        update(Document)
+        .where(
+            Document.id.in_(cc_pair_document_ids),
+            Document.chunk_count.is_not(None),
+            Document.external_user_group_ids.overlap(list(external_group_ids)),
+        )
+        .values(last_modified=datetime.now(timezone.utc))
+    )
 
 
 def upsert_external_groups(
@@ -194,6 +229,19 @@ def upsert_external_groups(
         }.values()
     )
 
+    public_group_ids = {m["external_user_group_id"] for m in public_group_mappings}
+    already_public_group_ids = set(
+        db_session.scalars(
+            select(PublicExternalUserGroup.external_user_group_id).where(
+                PublicExternalUserGroup.cc_pair_id == cc_pair_id,
+                PublicExternalUserGroup.external_user_group_id.in_(public_group_ids),
+            )
+        ).all()
+    )
+    _mark_group_documents_for_sync__no_commit(
+        db_session, cc_pair_id, public_group_ids - already_public_group_ids
+    )
+
     for i in range(0, len(public_group_mappings_deduped), _UPSERT_BATCH_SIZE):
         chunk = public_group_mappings_deduped[i : i + _UPSERT_BATCH_SIZE]
         stmt = pg_insert(PublicExternalUserGroup).values(chunk)
@@ -221,11 +269,16 @@ def remove_stale_external_groups(
             User__ExternalUserGroupId.stale.is_(True),
         )
     )
-    db_session.execute(
-        delete(PublicExternalUserGroup).where(
+    no_longer_public_group_ids = db_session.scalars(
+        delete(PublicExternalUserGroup)
+        .where(
             PublicExternalUserGroup.cc_pair_id == cc_pair_id,
             PublicExternalUserGroup.stale.is_(True),
         )
+        .returning(PublicExternalUserGroup.external_user_group_id)
+    ).all()
+    _mark_group_documents_for_sync__no_commit(
+        db_session, cc_pair_id, no_longer_public_group_ids
     )
     db_session.commit()
 

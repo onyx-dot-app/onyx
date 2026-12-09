@@ -59,6 +59,16 @@
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
   only.
+- **In chat**, the agent creates a skill and changes the skills that the user
+  may edit (Architecture: Chat authoring). Each change shows as a file card
+  (`web/src/lib/timeline/chat/renderers/sandbox/ApplyPatchToolRenderer.tsx`)
+  that names the skill and links to its page. The message refreshes the
+  skill lists (`lib/skills/hooks.ts:useRefreshSavedSkills`, fed by the packet
+  processor's `savedSkillIds`), also while the run card folds the step
+  away. A skill list or read, and a
+  `skill_files` call, streams its result text, and its step
+  (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
+  to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with
   `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
@@ -129,7 +139,21 @@
   and the user cannot turn it off), or not available (hidden). With no own
   setting ("Default access" in the UI) the skill follows the Organization
   library default; an own `AVAILABLE` overrides a stricter default. This needs
-  organization-wide `MANAGE_PLUGINS`, which only admins hold today. A group
+  organization-wide `MANAGE_PLUGINS`, which only admins hold today. The share
+  and bulk dialogs offer Not available only for a published skill, one that the
+  save publishes, or a skill that has it now
+  (`lib/skills/sharing.ts:companyPolicyLevels`): a private skill reaches only
+  grants, which get at least available. When a published or publishing skill
+  resolves to Not available (`hiddenFromOrganization`), General access says it
+  is hidden from the organization. A publish resolves
+  "Default access" against the Organization library default
+  (`GET /plugins/organization-library/default-access`), not the "My uploads"
+  default of the private skill. Until that default loads, a manager's publish
+  with no own setting shows a loading state and cannot save; a failed load
+  shows an error with a retry. The bulk dialog counts the selected skills that
+  stay hidden after its publish; a private skill with no own setting uses the
+  library default (`hiddenAfterBulkPublish`). Its publish warning shows the
+  count only when no selected skill needs review. A group
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
@@ -207,8 +231,13 @@
   made as `base_version_id`, so one save can make several versions. The first
   base is the version the edit started from, so a newer save by someone else
   is refused (stale notice with Reload). A finished step leaves the staged
-  list, so Save retries only the rest. There is no file
-  content endpoint, so only SKILL.md shows text. `SkillEditorPage` only
+  list, so Save retries only the rest. A selected supporting file shows its
+  text (`sections/customize/SkillFileView.tsx`): a saved file from
+  `/plugins/{id}/versions/{version_id}/file` (owners and editors only; a viewer
+  sees a note), and an added file read in the browser from its upload
+  (`web/src/lib/skills/bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
+  A ZIP of supporting files lists the files it holds, so each one can show.
+  A markdown file has the same rendered or source toggle as SKILL.md. `SkillEditorPage` only
   creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP
@@ -432,8 +461,12 @@ plugin, of the Organization library or a company marketplace, before
 others, then the older plugin, then the skill path); each other one gets `-`
 and the first 6 hex characters of SHA-256 of `<plugin id>/<skill path>` on its
 last segment (more characters if that name is taken too). Every runnable
-skill loads, so the suffix depends only on the skill and stays the same when
-other plugins come and go. Only the word `onyx` is reserved, for
+skill loads, so the suffix depends only on the skill and usually stays the
+same when other plugins come and go. It changes when the first in that order
+leaves, because the next one then gets the plain name, and when another
+skill's name, plain or suffixed, takes or frees the 6-character candidate.
+When the holder leaves and only one plugin keeps that plugin name, the
+remaining skill also loses its source prefix. Only the word `onyx` is reserved, for
 plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
 that and of the name grammar for uploads, the editor, plugin.json and
 marketplace entries. The chat VM folder is the name with `:` replaced by
@@ -577,6 +610,44 @@ characters that a `start_char` offset continues. The catalog is a snapshot:
 each agent loads the user's chat skills once, when it is built
 (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`), and renders it for its own
 model's window, so the catalog stays the same across the agent's steps.
+
+### Chat authoring
+
+`chat/execution.py:construct_chat_tools` adds the skill authoring tools
+(`tools/tool_implementations/skills/authoring_tools.py`) when
+`ChatTurnSetup.skill_authoring` is set: the owner's own turn (`owned_turn`,
+as for the sandbox tools: no incognito, bot, multi-model, deep research or
+other user's chat), not the chat of a scheduled run, and a user with
+`BASIC_ACCESS`, which the skill editor needs (chat needs only `WRITE_CHAT`).
+`skill_files` lists
+the skills the user may edit, a skill's files, or a file's text, in one
+shape for every family; the file tools take the family's file tool shape
+(`SKILL_AUTHORING_SHAPES`: `skill_apply_patch`, or `skill_edit` and
+`skill_write`), as the sandbox file tools do. A `skill_apply_patch` hunk
+must match one place after the hunk before it
+(`update_contents(unique=True)`), as a `skill_edit` `old_string` must; the
+sandbox `apply_patch` keeps Codex's first match. Paths are
+`<folder>/<file>`, where the folder is the skill's name, or its id when two
+editable skills share the name or the name looks like an id
+(`find_editable_skill` tries the id first). Every tool goes through
+`skills/authoring.py`: the editable skills are standalone custom skills that
+`plugin_editable_by_user` allows and that no GitHub marketplace syncs
+(`db/skill.py:_chat_editable_skill_filter`); a call's changes build each skill's bundle
+(`skills/bundle.py:write_custom_bundle_files`), and `SkillDrafts.save`
+creates a skill in the user's uploads, on for the user
+(`create_custom_skill__no_commit`, `enable_new_skill__no_commit`), or adds
+one version (`replace_skill_bundle` with the base version, so a concurrent
+save is `PLUGIN_VERSION_STALE`), all in one transaction. A name folder and
+an id folder of one skill share one draft. The save stores every bundle
+first, then locks the changed skills in id order
+(`db/skill.py:lock_skills_for_save`), so two editors who change the same
+skills cannot deadlock; a failed save deletes every bundle that it stored.
+One call holds at most `STAGED_BUNDLES_MAX_BYTES` of current bundles when it
+changes several skills. The end packet
+(`ApplyPatchEnd.skills`) names the saved skills. The tools have no approval:
+the model can change any skill the user may edit, including one shared with
+others; a published skill keeps its published version until the author
+publishes.
 
 The library preview of a built-in app skill calls the same renderer, with
 the app from the same rule
@@ -1049,7 +1120,10 @@ the app from the same rule
     runs any file of its plugin. `run_plugin_hooks` installs each
     plugin's files read-only as the `plugin.<id>.<version>` skill folder
     (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
-    `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
+    `HarnessSandbox.run_hook_command`. An integration action answers to
+    `mcp__<server>__<action>` for each name a hook plugin's need gives its
+    server, and always to `mcp__integration_<id>__<action>`
+    (`integration_tool_names`; a need name that starts with `integration_<n>` is ignored). It refuses a plugin with no skill,
     command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
@@ -1259,11 +1333,12 @@ the app from the same rule
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
     The beat entry `sync-due-marketplaces` (hourly,
-    `enqueue_due_marketplace_syncs`) queues a run that is not `full` for each
+    `enqueue_due_marketplace_syncs`) queues a `full` run for each
     GitHub marketplace whose last sync is older than
     `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
     has no worker for it. `request_marketplace_sync` (add, Sync now, login
-    replacement) queues a `full` run, which makes every entry eligible for the read within
+    replacement) also queues a `full` run. Only budget continuations are not
+    `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
     compares again under the marketplace row lock and writes all in one

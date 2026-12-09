@@ -33,11 +33,13 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
+    ColumnElement,
     Row,
     Select,
     and_,
     delete,
     exists,
+    func,
     select,
     update,
 )
@@ -566,6 +568,110 @@ def fetch_editable_skill(
     return db_session.scalars(stmt).one_or_none()
 
 
+class ChatEditableSkill(BaseModel):
+    """A skill that chat authoring may change (`skills/authoring.py`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str
+    version_id: UUID
+    author_user_id: UUID | None
+    author_email: str | None
+    description: str
+    # How many skills that the user may edit have this name.
+    same_name_count: int
+
+
+def _chat_editable_skill_filter(user: User) -> list[ColumnElement[bool]]:
+    """The plugins that chat authoring changes: standalone custom skills that
+    the user may edit and that no GitHub marketplace syncs."""
+    return [
+        holds_one_root_skill(Plugin.current_version_id.expression),
+        plugin_editable_by_user(user),
+        Plugin.marketplace_id.in_(
+            select(Marketplace.id).where(Marketplace.kind != MarketplaceKind.GITHUB)
+        ),
+    ]
+
+
+def list_chat_editable_skills(
+    user: User, db_session: Session, *, offset: int, limit: int
+) -> tuple[list[ChatEditableSkill], int]:
+    """One page of the skills that chat authoring may change, the user's own
+    first, then by name; and how many there are."""
+    editable = _chat_editable_skill_filter(user)
+    rows = db_session.execute(
+        # User.email is mistyped by ty, breaking the select() overload match.
+        select(  # ty: ignore[no-matching-overload]
+            Plugin.id,
+            Plugin.name,
+            Plugin.current_version_id,
+            Plugin.author_user_id,
+            User.email,
+            PluginSkill.frontmatter["description"].astext,
+        )
+        .outerjoin(User, User.id == Plugin.author_user_id)
+        .outerjoin(
+            PluginSkill,
+            and_(
+                PluginSkill.plugin_version_id == Plugin.current_version_id,
+                PluginSkill.path == "",
+            ),
+        )
+        .where(*editable)
+        .order_by(
+            (Plugin.author_user_id == user.id).is_not(True), Plugin.name, Plugin.id
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    same_name: dict[str, int] = dict(
+        db_session.execute(
+            select(Plugin.name, func.count())
+            .where(Plugin.name.in_({row[1] for row in rows}), *editable)
+            .group_by(Plugin.name)
+        )
+        .tuples()
+        .all()
+    )
+    total = db_session.scalar(select(func.count()).select_from(Plugin).where(*editable))
+    return [
+        ChatEditableSkill(
+            id=plugin_id,
+            name=name,
+            version_id=version_id,
+            author_user_id=author_user_id,
+            author_email=author_email,
+            description=description or "",
+            same_name_count=same_name.get(name, 1),
+        )
+        for plugin_id, name, version_id, author_user_id, author_email, description in rows
+    ], total or 0
+
+
+def fetch_chat_editable_skills_named(
+    name: str, user: User, db_session: Session
+) -> list[Plugin]:
+    """The skills named `name` that chat authoring may change."""
+    return list(
+        db_session.scalars(
+            select(Plugin)
+            .where(Plugin.name == name, *_chat_editable_skill_filter(user))
+            .order_by(Plugin.id)
+        )
+    )
+
+
+def fetch_chat_editable_skill(
+    skill_id: UUID, user: User, db_session: Session
+) -> Plugin | None:
+    """The skill with id `skill_id`, if chat authoring may change it."""
+    return db_session.scalars(
+        select(Plugin).where(Plugin.id == skill_id, *_chat_editable_skill_filter(user))
+    ).one_or_none()
+
+
 def add_new_skill__no_commit(
     skill: Skill,
     db_session: Session,
@@ -707,6 +813,22 @@ def lock_skill_for_save(plugin: Plugin, user: User, db_session: Session) -> None
         is None
     ):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+
+
+def lock_skills_for_save(
+    skill_ids: list[UUID], user: User, db_session: Session
+) -> None:
+    """Take the save locks of several skills at once: the user's lock, then
+    the plugin rows in id order. Two editors who change the same skills then
+    lock them in the same order and cannot deadlock. The later
+    `lock_skill_for_save` of each skill finds its locks held."""
+    lock_user_skill_preferences(user.id, db_session)
+    db_session.execute(
+        select(Plugin.id)
+        .where(Plugin.id.in_(skill_ids))
+        .order_by(Plugin.id)
+        .with_for_update(of=Plugin)
+    ).all()
 
 
 def replace_skill_bundle(

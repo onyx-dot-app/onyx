@@ -119,6 +119,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
         return AssistantMessage(content=[TextContent(text="Continued")])
 
     llm = FakeModelClient(reply)
+    hooked: list[str] = []
     restored = restore_subagent(
         history,
         depth,
@@ -126,11 +127,14 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
         llm=llm,
         tools=[],
         inject_memories=False,
+        attach_tool_hooks=lambda tools: hooked.extend(tool.name for tool in tools),
     )
     feature = restored.feature
     assert isinstance(feature, ChatFeature)
     assert restored.id == "child"
     names = {tool.name for tool in feature.application_tools}
+    # The PreToolUse hooks also cover the restored child's own agent tools.
+    assert set(hooked) == names
     assert (SPAWN_AGENT_TOOL_NAME in names) == (depth < MAX_CHILD_DEPTH)
     assert {"list_agents", "interrupt_agent", SEND_MESSAGE_TOOL_NAME} <= names
     assert (

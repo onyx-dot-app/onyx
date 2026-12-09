@@ -350,8 +350,12 @@ def _commands_and_hooks(
     return commands, hooks, [*warnings, *hook_warnings]
 
 
-def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
-    normalized = normalize_custom_bundle(zip_bytes, layout=PLUGIN_BUNDLE_LAYOUT)
+def read_plugin_bundle(zip_bytes: bytes, *, stored: bool = False) -> PluginBundle:
+    """Read a plugin bundle. A ``stored`` bundle was saved before, so it can
+    have a root file that new uploads cannot have."""
+    normalized = normalize_custom_bundle(
+        zip_bytes, layout=PLUGIN_BUNDLE_LAYOUT, allow_reserved_root_file=stored
+    )
     warnings: list[str] = []
     with open_bundle_zip(normalized.content) as bundle_zip:
         all_paths = sorted(
@@ -464,7 +468,7 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
 
     content = normalized.content
     if commands or len(all_paths) != len(file_paths):
-        content, command_skills = _with_command_skills(content, commands)
+        content, command_skills = _with_command_skills(content, commands, stored)
         skills.extend(command_skills)
     names: dict[str, str] = {}
     for skill in skills:
@@ -492,13 +496,15 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
 
 
 def _with_command_skills(
-    content: bytes, commands: Mapping[str, bytes]
+    content: bytes, commands: Mapping[str, bytes], stored: bool
 ) -> tuple[bytes, list[PluginBundleSkill]]:
     """The bundle with the generated command skills, and those skills."""
     # The generated files must keep the bundle within the upload limits, or
     # the stored bundle cannot be read again.
     content = normalize_custom_bundle(
-        with_command_skills(content, commands), layout=PLUGIN_BUNDLE_LAYOUT
+        with_command_skills(content, commands),
+        layout=PLUGIN_BUNDLE_LAYOUT,
+        allow_reserved_root_file=stored,
     ).content
     with open_bundle_zip(content) as bundle_zip:
         skills = [

@@ -3591,3 +3591,15 @@ def parent_session_id(db_session: Session, session: ChatSession) -> UUID | None:
 
 def add_chat_session__no_commit(db_session: Session, row: ChatSession) -> None:
     db_session.add(row)
+
+
+def save_chat_session_argument_headers__no_commit(
+    db_session: Session, chat_session_id: UUID, values: dict[str, str] | None
+) -> None:
+    """Save the chat's tool argument header values from a session that did
+    not load the chat."""
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id == chat_session_id)
+        .values(tool_argument_headers=values)
+    )

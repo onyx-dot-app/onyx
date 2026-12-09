@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -8,6 +9,7 @@ import {
 import BulkSkillSharingModal from "@/sections/modals/skills/BulkSkillSharingModal";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import type { PublishAction } from "@/lib/skills/types";
+import { FetchError } from "@/lib/fetcher";
 
 function owned(count: number, publishAction: PublishAction = "publish") {
   return Array.from({ length: count }, (_, index) =>
@@ -48,8 +50,62 @@ jest.mock("@/hooks/useShareableGroups", () => ({
   __esModule: true,
   default: (enabled?: boolean) => mockUseShareableGroups(enabled),
 }));
+// Serves the Organization library's Default Access.
+const mockFetchDefaultAccess = jest.fn();
+jest.mock("@/lib/fetcher", () => ({
+  ...jest.requireActual("@/lib/fetcher"),
+  errorHandlingFetcher: (...args: unknown[]) => mockFetchDefaultAccess(...args),
+}));
+
+const HIDDEN_WARNING = (count: string) =>
+  `After you apply, the selected skills are published, but ${count} hidden because Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use the hidden skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.`;
+const PUBLISH_WARNING =
+  "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.";
+
+function privateSkill(
+  id: string,
+  installation_policy: "AVAILABLE" | "NOT_AVAILABLE" | null
+) {
+  return customFixture({
+    id,
+    user_permission: "OWNER",
+    public_permission: null,
+    installation_policy,
+  });
+}
+
+async function publish(user: ReturnType<typeof setupUser>) {
+  await user.click(screen.getByRole("button", { name: "Who can access" }));
+  fireEvent.click(
+    screen.getByRole("option", { name: "Everyone in the organization" })
+  );
+}
+
+/** The next Default Access load, which the test settles inside act. */
+function nextDefaultAccess() {
+  let settle!: {
+    resolve: (value: unknown) => void;
+    reject: (error: unknown) => void;
+  };
+  mockFetchDefaultAccess.mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      settle = { resolve, reject };
+    })
+  );
+  return settle;
+}
+
+function pickInstallation(name: RegExp) {
+  fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+  fireEvent.click(screen.getByRole("option", { name }));
+}
 
 describe("BulkSkillSharingModal", () => {
+  beforeEach(() => {
+    // A load that never settles, unless the test settles it.
+    mockFetchDefaultAccess.mockReset().mockReturnValue(new Promise(() => {}));
+  });
+
   afterEach(() => {
     mockPermissions = ["manage:plugins"];
   });
@@ -255,6 +311,158 @@ describe("BulkSkillSharingModal", () => {
         installation_policy: "NOT_AVAILABLE",
       })
     );
+  });
+  it("offers Not available for private skills only with a publish, and warns that it hides them", async () => {
+    const user = setupUser();
+    const items = owned(2).map((item) => ({
+      ...item,
+      public_permission: null,
+    }));
+    render(
+      <BulkSkillSharingModal
+        items={items}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+    expect(screen.getByRole("option", { name: /^Available/ })).toBeVisible();
+    expect(
+      screen.queryByRole("option", { name: /^Not available/ })
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Who can access" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "Everyone in the organization" })
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+    fireEvent.click(screen.getByRole("option", { name: /^Not available/ }));
+    expect(
+      await screen.findByText(HIDDEN_WARNING("2 of them are"))
+    ).toBeInTheDocument();
+  });
+  it("counts the skills that a publish hides, from their own setting or from Default Access", async () => {
+    const defaultAccess = nextDefaultAccess();
+    const user = setupUser();
+    render(
+      <BulkSkillSharingModal
+        items={[
+          privateSkill("kept-not-available", "NOT_AVAILABLE"),
+          privateSkill("follows-default", null),
+          privateSkill("available", "AVAILABLE"),
+          customFixture({
+            id: "published-hidden-by-default",
+            user_permission: "OWNER",
+            installation_policy: null,
+            default_installation_policy: "NOT_AVAILABLE",
+          }),
+        ]}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    await act(async () =>
+      defaultAccess.resolve({ installation_policy: "NOT_AVAILABLE" })
+    );
+    await publish(user);
+    expect(screen.getByText(HIDDEN_WARNING("3 of them are"))).toBeVisible();
+
+    pickInstallation(/^Default access/);
+    expect(screen.getByText(HIDDEN_WARNING("4 of them are"))).toBeVisible();
+
+    pickInstallation(/^Available/);
+    expect(screen.getByText(PUBLISH_WARNING)).toBeVisible();
+  });
+  it("keeps the review notice when a member's publish needs review, even for hidden skills", async () => {
+    mockPermissions = [];
+    const user = setupUser();
+    render(
+      <BulkSkillSharingModal
+        items={["a", "b"].map((id) => ({
+          ...privateSkill(id, "NOT_AVAILABLE"),
+          publish_action: "review" as const,
+        }))}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    await publish(user);
+    expect(
+      await screen.findByText(
+        "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again."
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByText(HIDDEN_WARNING("2 of them are"))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Apply to 2 skills" })
+    ).toBeEnabled();
+  });
+
+  it("waits for Default Access before a publish of a skill that follows it", async () => {
+    const user = setupUser();
+    render(
+      <BulkSkillSharingModal
+        items={[privateSkill("follows-default", null)]}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    await publish(user);
+    expect(screen.getByText("Loading sharing details...")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Apply to 1 skill" })
+    ).toBeDisabled();
+
+    pickInstallation(/^Available/);
+    expect(screen.getByText(PUBLISH_WARNING)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Apply to 1 skill" })
+    ).toBeEnabled();
+  });
+  it("shows an error with a retry when Default Access does not load", async () => {
+    const failedLoad = nextDefaultAccess();
+    const user = setupUser();
+    render(
+      <BulkSkillSharingModal
+        items={[privateSkill("follows-default", null)]}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    await act(async () =>
+      failedLoad.reject(new FetchError("Failed", 500, null))
+    );
+    await publish(user);
+    expect(screen.getByText("Could not load Default Access.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Apply to 1 skill" })
+    ).toBeDisabled();
+
+    const retry = nextDefaultAccess();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () =>
+      retry.resolve({ installation_policy: "NOT_AVAILABLE" })
+    );
+    expect(screen.getByText(HIDDEN_WARNING("1 of them is"))).toBeVisible();
+    expect(
+      screen.queryByText("Could not load Default Access.")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Apply to 1 skill" })
+    ).toBeEnabled();
   });
   it("keeps staged edits across a generic close and drops them on Cancel", async () => {
     const user = setupUser();

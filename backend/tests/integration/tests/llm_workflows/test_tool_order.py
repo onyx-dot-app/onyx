@@ -54,6 +54,8 @@ class _FamilyTools(BaseModel):
     built_ins: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
+    # The user's own turn can create and change skills.
+    skill_authoring: list[str]
     agents: list[str]
     question: str
     scheduled_tasks: list[str]
@@ -68,6 +70,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
         skills=["skills_list", "skills_read"],
+        skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
             "spawn_agent",
             "list_agents",
@@ -87,6 +90,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
         skills=["skills_list", "skill"],
+        skill_authoring=["skill_files", "skill_edit", "skill_write"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
@@ -189,6 +193,7 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.built_ins,
                 *_MEMORY_TOOLS,
                 *family.skills,
+                *family.skill_authoring,
                 *family.agents,
                 family.question,
                 *family.scheduled_tasks,
@@ -205,7 +210,11 @@ def test_the_model_reads_the_tools_in_rank_order(
         description = definitions[0]["description"]
         listed = [
             description.index(f"async def {function}(")
-            for function in [*family.built_ins, *family.skills]
+            for function in [
+                *family.built_ins,
+                *family.skills,
+                *family.skill_authoring,
+            ]
         ]
         assert listed == sorted(listed)
         # The OpenAPI function is deferred: the program search finds it, and

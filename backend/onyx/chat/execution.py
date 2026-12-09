@@ -96,7 +96,12 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.hook_runtime import active_plugin_hooks, plugin_server_names
+from onyx.skills.hook_runtime import (
+    active_plugin_hooks,
+    plugin_servers,
+    tool_presets,
+)
+from onyx.skills.models import PluginServers
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
@@ -134,6 +139,9 @@ from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import
     scheduled_task_tools,
 )
 from onyx.tools.tool_implementations.scheduled_tasks.shapes import ScheduleShape
+from onyx.tools.tool_implementations.skills.authoring_tools import (
+    skill_authoring_tools,
+)
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -828,7 +836,7 @@ class ChatTurnExecution:
                     with get_session_with_current_tenant() as db_session:
                         hooks = active_plugin_hooks(self.user.id, db_session)
                     run_turn_start_hooks(self.setup, hooks, feature, cancellation)
-                cancellation.check()
+                _check_before_root_start(feature, cancellation)
                 run = chat_agent.start(
                     background=False,
                     messages=self.setup.input_messages,
@@ -1024,6 +1032,7 @@ def bind_run_store(
             llm=llm,
             tools=tools,
             inject_memories=setup.use_memories,
+            attach_tool_hooks=attach_tool_hooks,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1223,6 +1232,11 @@ def construct_chat_tools(
                     with_sandbox=setup.sandbox_tools,
                 ),
             ]
+        # The user's own turn can create and change the user's skills, in the
+        # file tool shape of the model's family, whatever the agent's tool
+        # selection.
+        if setup.skill_authoring:
+            tools += skill_authoring_tools(user.id, llm.config.tool_family)
         # The chat agent and its subagents share one sandbox turn. Deep
         # research turns never offer the sandbox tools.
         turn: SandboxTurn | None = None
@@ -1265,6 +1279,20 @@ def construct_chat_tools(
         return tools, turn, attach
 
 
+def _check_before_root_start(
+    feature: ChatFeature | DeepResearchFeature, cancellation: CancellationSignal
+) -> None:
+    """Raise when the turn was stopped before its new root starts. That agent
+    does not start, so its drain does not end the sandbox turn that the
+    turn's hooks started: this ends it."""
+    try:
+        cancellation.check()
+    except BaseException:
+        if isinstance(feature, ChatFeature) and feature.sandbox_turn is not None:
+            feature.sandbox_turn.end()
+        raise
+
+
 def _plugin_hook_attacher(
     user: User,
     sandbox_turn: SandboxTurn | None,
@@ -1276,17 +1304,21 @@ def _plugin_hook_attacher(
     no such hook. A turn without a sandbox runs no command hook;
     onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
-        hooks = active_plugin_hooks(user.id, db_session)
+        # Without the setting, a preset's arguments are unknown: the turn
+        # fails rather than run its tools with the model's arguments.
+        hooks = active_plugin_hooks(
+            user.id, db_session, raise_on_unreadable_setting=True
+        )
         if not any(hook.hook.event in TOOL_EVENTS for hook in hooks):
             return None
-        server_names = plugin_server_names(user, db_session, hooks)
+        servers = plugin_servers(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
-    return partial(_attach_plugin_hooks, turn_hooks, server_names, argument_headers)
+    return partial(_attach_plugin_hooks, turn_hooks, servers, argument_headers)
 
 
 def _attach_plugin_hooks(
     turn_hooks: TurnPluginHooks,
-    server_names: Mapping[int, set[str]],
+    servers: PluginServers,
     argument_headers: Mapping[str, str],
     tools: Sequence[Tool],
 ) -> None:
@@ -1297,13 +1329,12 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        names = claude_tool_names(
-            tool.name,
-            (action.integration_id, action.action) if action else None,
-            server_names,
-        )
+        integration_action = (action.integration_id, action.action) if action else None
+        names = claude_tool_names(tool.name, integration_action, servers.names)
         tool.argument_overrides = preset_argument_overrides(
-            names, turn_hooks.hooks, argument_headers, tool.argument_overrides
+            tool_presets(turn_hooks.hooks, names, integration_action, servers),
+            argument_headers,
+            tool.argument_overrides,
         )
         if before := turn_hooks.matching(PRE_TOOL_USE, names):
             tool.pre_tool_use = ToolPreToolUse(

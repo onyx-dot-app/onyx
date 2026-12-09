@@ -288,17 +288,25 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
   ).toBeInTheDocument();
 });
 
-test("the official marketplace button fills in Anthropic's marketplace", async () => {
-  const user = setupUser();
+test("the official marketplace button fills in Anthropic's marketplace and clears the folder and ref", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(
     <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
   );
+  await user.type(screen.getByLabelText("Repository"), "acme/plugins");
+  await user.click(screen.getByRole("button", { name: "Expand Advanced" }));
+  await user.type(screen.getByLabelText("Folder"), "catalog");
+  await user.type(screen.getByLabelText("Branch, Tag or Commit"), "main");
 
   await user.click(
-    screen.getByRole("button", { name: "Use Anthropic's official marketplace" })
+    screen.getByRole("button", {
+      name: "Use Anthropic's official marketplace",
+    })
   );
 
   expect(screen.getByLabelText("Repository")).toHaveValue(
     "anthropics/claude-plugins-official"
   );
+  expect(screen.getByLabelText("Folder")).toHaveValue("");
+  expect(screen.getByLabelText("Branch, Tag or Commit")).toHaveValue("");
 });

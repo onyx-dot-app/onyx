@@ -223,6 +223,37 @@ test("a Required integration cannot be uninstalled; its menu offers Disconnect",
   ).toBeVisible();
 });
 
+test("a member who calls with the organization account sees the shared account and no Disconnect", async () => {
+  open(
+    makeMemberIntegration({
+      auth_method: "api_key",
+      status: { ...connected, uses_organization_connection: true },
+      access: makeAccess({
+        state: "on",
+        installation_policy: "REQUIRED",
+        user_choice: null,
+      }),
+    })
+  );
+  const accessMode = messages.integrations.accessMode;
+  expect(
+    await screen.findByText(
+      messages.customize.integrations.row.status.forOrganization
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: accessMode.shared.label })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: accessMode.individual.label })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: menuCopy.label.replace("{name}", "Linear"),
+    })
+  ).not.toBeInTheDocument();
+});
+
 test("an integration that waits for setup is not Required yet", async () => {
   open(
     makeMemberIntegration({
@@ -666,7 +697,7 @@ test("the access mode shows once, in the Sign-in fact, with its tip", async () =
   const line = (await screen.findByText(/Installed for you/)).closest("p");
   if (!line) throw new Error("No status line");
   expect(line).toHaveTextContent(/^Installed for you$/);
-  const triggers = screen.getAllByRole("button", { name: "Personal access" });
+  const triggers = screen.getAllByRole("button", { name: "Your own account" });
   expect(triggers).toHaveLength(1);
   act(() => triggers[0]?.focus());
   expect(await screen.findByRole("tooltip")).toHaveTextContent(

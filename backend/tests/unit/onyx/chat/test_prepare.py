@@ -1202,6 +1202,48 @@ def test_regeneration_reuses_user_message_without_writing(
     setup.admission.release()
 
 
+@pytest.mark.parametrize("regeneration", [True, False])
+def test_a_regeneration_saves_its_changed_header_values(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    regeneration: bool,
+) -> None:
+    """A regeneration reserves its answer in a later session, so that session
+    saves the header values; a question saves them with its own reservation."""
+    chat_session.tool_argument_headers = {"x-visitor": "a"}
+
+    def turn_headers(
+        _db_session: Session, session: ChatSession, *_args: Any, **_kwargs: Any
+    ) -> dict[str, str]:
+        session.tool_argument_headers = {"x-visitor": "b"}
+        return {"x-visitor": "b"}
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit", turn_headers
+    )
+    save = MagicMock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.save_chat_session_argument_headers__no_commit", save
+    )
+    if regeneration:
+        parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+        monkeypatch.setattr(
+            "onyx.chat.process_message.load_message_branch",
+            lambda *_args, **_kwargs: ([parent], parent),
+        )
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    if regeneration:
+        save.assert_called_once_with(ANY, chat_session.id, {"x-visitor": "b"})
+    else:
+        save.assert_not_called()
+    setup.admission.release()
+
+
 def test_a_refused_queued_question_keeps_the_refusal_as_its_answer(
     chat_session: ChatSession,
     _mock_chat_preparation: None,

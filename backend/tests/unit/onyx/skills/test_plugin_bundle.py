@@ -540,3 +540,20 @@ def test_a_command_with_crlf_gives_a_skill_md_with_lf() -> None:
     assert b"\r" not in skill_md
     assert b"Go.\nThen stop.\n" in skill_md
     assert command == b"Go.\r\nThen stop.\r\n"
+
+
+def test_a_saved_plugin_with_a_root_version_file_reads_again() -> None:
+    """Only new uploads refuse a root .version file; a restore reads the
+    saved bundle, with its commands, as before."""
+    zip_bytes = _zip(
+        {
+            ".claude-plugin/plugin.json": json.dumps({"name": "kit"}),
+            "skills/review/SKILL.md": _skill_md("review"),
+            "commands/go.md": "Go.",
+            ".version": "1.0",
+        }
+    )
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        read_plugin_bundle(zip_bytes)
+    bundle = read_plugin_bundle(zip_bytes, stored=True)
+    assert ".version" in _paths(bundle.content)
