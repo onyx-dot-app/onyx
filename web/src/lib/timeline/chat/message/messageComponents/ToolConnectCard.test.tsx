@@ -265,13 +265,11 @@ test("Not now does not wait for the status read after a refused Continue", async
   );
 });
 
-test("a sign-in that the card cannot make links to the integration's page", async () => {
+test("a sign-in that only an admin makes says so and has no link", async () => {
   mockIntegrations.current = [makeMemberIntegration({ auth_mode: "shared" })];
   render(<Harness />);
-  expect(await screen.findByRole("link", { name: "Connect" })).toHaveAttribute(
-    "href",
-    "/app/customize/integrations/1"
-  );
+  expect(await screen.findByText("Ask your admin")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
   expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
 });
 

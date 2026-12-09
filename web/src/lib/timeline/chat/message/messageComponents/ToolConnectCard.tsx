@@ -19,7 +19,6 @@ import {
 } from "@/lib/chat/toolQuestions";
 import { integrationHref } from "@/lib/customize/paths";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
-import { connectAction } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -173,7 +172,8 @@ export default function ToolConnectCard({
               >
                 {t("continue.label")}
               </Button>
-            ) : !fresh ? null : integration && connectAction(integration) ? (
+            ) : !fresh ? null : integration ? (
+              // For a sign-in that only an admin makes, it says so.
               <IntegrationConnectButton
                 integration={integration}
                 returnPath={locationKey(pathname, searchParams.toString())}
@@ -182,8 +182,9 @@ export default function ToolConnectCard({
                 prominence="primary"
               />
             ) : (
-              // Only the integration's page can fix this sign-in. The
-              // response continues when the status shows as connected.
+              // The integration left the user's list, so only its page can
+              // say why. The response continues when the status shows as
+              // connected.
               <Button
                 prominence="primary"
                 icon={SvgArrowExchange}
