@@ -208,7 +208,8 @@ and `node_type` for `hierarchy_node`. Dates use ISO 8601 (`*_before` is exclusiv
 For `document` queries, `content_contains` matches whole words or phrases across indexed text, title prefixes,
 and indexed metadata (max 200 characters per value, 20 values per filter;
 requires the document index and cannot be combined with `group_by`).
-Returns a typed `QueryMetadataOutput` with `result` and optional `next_cursor` for paginated document lists.
+Returns a typed `QueryMetadataOutput` containing a single `result` string (which includes `next_cursor` when more
+document list pages exist).
 
 ### `search_web`
 
