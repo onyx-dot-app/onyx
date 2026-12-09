@@ -10511,7 +10511,7 @@
       },
       "requiresReview": {
         "label": "Requiere revisión",
-        "description": "Un administrador aprueba cada publicación y cada actualización de otros miembros. Los administradores y los administradores de skills de toda la organización publican al instante."
+        "description": "Los administradores y los administradores de skills de toda la organización publican al instante. Un administrador aprueba cada publicación y cada actualización de otros miembros."
       },
       "off": {
         "label": "Desactivada",
@@ -16056,7 +16056,7 @@
         },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
-          "description": "Después de publicarla, todos en la organización pueden usar esta habilidad. No podrás volver a hacerla privada. Solo un administrador de skills de toda la organización puede eliminarla.",
+          "description": "No podrás volver a hacer privada esta habilidad. Solo un administrador de skills de toda la organización puede eliminarla.",
           "reviewDescription": "La habilidad sigue privada hasta que un administrador apruebe la solicitud. Después de la aprobación, no podrás volver a hacerla privada."
         },
         "reviewRequestedToast": {
@@ -16091,7 +16091,7 @@
             "draftDescription": "Todos en la organización pueden usar este plugin después de publicarlo."
           },
           "publishWarning": {
-            "description": "Después de publicarlo, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
+            "description": "No podrás volver a hacer privado este plugin. Solo un administrador de skills de toda la organización puede eliminarlo.",
             "reviewDescription": "El plugin sigue siendo privado hasta que un administrador apruebe la solicitud. Después de la aprobación, no puedes volver a hacerlo privado."
           },
           "publishOff": {

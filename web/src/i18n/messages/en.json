@@ -10511,7 +10511,7 @@
       },
       "requiresReview": {
         "label": "Requires review",
-        "description": "An admin approves each publish and publish update from other members. Admins and organization-wide skill managers publish at once."
+        "description": "Admins and organization-wide skill managers publish at once. An admin approves each publish and publish update from other members."
       },
       "off": {
         "label": "Off",
@@ -16056,7 +16056,7 @@
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you publish this skill, everyone in the organization can use it. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+          "description": "You cannot make this skill private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -16091,7 +16091,7 @@
             "draftDescription": "Everyone in the organization can use this plugin after you publish it."
           },
           "publishWarning": {
-            "description": "After you publish this plugin, everyone in the organization can use it. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+            "description": "You cannot make this plugin private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {

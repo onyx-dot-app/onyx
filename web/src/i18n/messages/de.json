@@ -10511,7 +10511,7 @@
       },
       "requiresReview": {
         "label": "Prüfung erforderlich",
-        "description": "Ein Admin genehmigt jede Veröffentlichung und jedes Update anderer Mitglieder. Admins und organisationsweite Skill-Manager veröffentlichen sofort."
+        "description": "Admins und organisationsweite Skill-Manager veröffentlichen sofort. Ein Admin genehmigt jede Veröffentlichung und jedes Update anderer Mitglieder."
       },
       "off": {
         "label": "Aus",
@@ -16056,7 +16056,7 @@
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-          "description": "Nach der Veröffentlichung kann jeder in der Organisation diesen Skill verwenden. Sie können ihn danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
+          "description": "Sie können den Skill danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
           "reviewDescription": "Der Skill bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
         },
         "reviewRequestedToast": {
@@ -16091,7 +16091,7 @@
             "draftDescription": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden."
           },
           "publishWarning": {
-            "description": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
+            "description": "Sie können das Plugin danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
             "reviewDescription": "Das Plugin bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
           },
           "publishOff": {
