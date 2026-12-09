@@ -1398,6 +1398,15 @@ class LitellmLLM(LLM):
         if allowed_openai_params:
             optional_kwargs["allowed_openai_params"] = allowed_openai_params
 
+        # LiteLLM's Anthropic transforms judge the model behind an aliased
+        # deployment by base_model, as they judge the model's own name.
+        if (
+            self.config.model_provider == LlmProviderNames.ANTHROPIC
+            and self.config.base_model
+            and model_identity_names == [self.config.base_model]
+        ):
+            optional_kwargs["base_model"] = self.config.base_model
+
         passthrough_kwargs = build_litellm_passthrough_kwargs(
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,

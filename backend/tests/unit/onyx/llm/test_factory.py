@@ -1,9 +1,12 @@
+import json
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
+from litellm.exceptions import BadRequestError
 from litellm.types.utils import ModelResponse as LiteLLMModelResponse
 from pydantic import JsonValue
 
@@ -607,6 +610,124 @@ def test_aliased_claude_deployment_context_window_comes_from_its_base_model() ->
     ) == get_max_input_tokens(
         model_name="claude-opus-4-1", model_provider=LlmProviderNames.ANTHROPIC
     )
+
+
+def _azure_anthropic_request_body(
+    monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    base_model: str | None,
+    reasoning_effort: ReasoningEffort,
+    structured_response_format: dict[str, JsonValue] | None = None,
+) -> dict[str, Any]:
+    """The Anthropic Messages body an Azure row's Claude deployment sends,
+    without the messages."""
+    bodies: list[dict[str, Any]] = []
+
+    def send(
+        _client: httpx.Client, request: httpx.Request, **_kwargs: Any
+    ) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(400, request=request, json={"error": "stop"})
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    llm = get_llm(
+        provider=LlmProviderNames.AZURE,
+        model=model,
+        deployment_name=None,
+        api_key="resource-key",
+        api_base="https://my-resource.services.ai.azure.com",
+        api_version="v1",
+        max_input_tokens=200_000,
+        base_model=base_model,
+    )
+    with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
+        with pytest.raises(BadRequestError):
+            list(
+                llm.stream_raw(
+                    [ModelUserMessage(content="Hi")],
+                    reasoning_effort=reasoning_effort,
+                    structured_response_format=structured_response_format,
+                )
+            )
+    body = bodies[0]
+    body.pop("messages")
+    return body
+
+
+_JSON_FORMAT: dict[str, JsonValue] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "answer",
+        "schema": {
+            "type": "object",
+            "properties": {"answer": {"type": "string"}},
+            "required": ["answer"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
+}
+
+
+def test_claude_deployment_named_for_its_model_keeps_its_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _azure_anthropic_request_body(
+        monkeypatch, "claude-opus-4-7", None, ReasoningEffort.LOW
+    )
+
+    assert body == {
+        "model": "claude-opus-4-7",
+        "max_tokens": 128000,
+        "output_config": {"effort": "low"},
+        "stream": True,
+        "thinking": {"type": "adaptive"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("base_model", "reasoning_effort", "structured_response_format"),
+    [
+        ("claude-opus-4-7", ReasoningEffort.LOW, None),
+        ("claude-opus-4-7", ReasoningEffort.AUTO, _JSON_FORMAT),
+        ("claude-opus-4-7", ReasoningEffort.OFF, None),
+        ("claude-sonnet-4-5", ReasoningEffort.HIGH, _JSON_FORMAT),
+    ],
+)
+def test_aliased_claude_deployment_sends_its_base_models_request(
+    monkeypatch: pytest.MonkeyPatch,
+    base_model: str,
+    reasoning_effort: ReasoningEffort,
+    structured_response_format: dict[str, JsonValue] | None,
+) -> None:
+    """LiteLLM shapes an Anthropic request by the model name it receives. A
+    deployment with a name of its own sends the request of the model behind
+    it, under the deployment's name."""
+    alias = _azure_anthropic_request_body(
+        monkeypatch,
+        "prod-chat",
+        base_model,
+        reasoning_effort,
+        structured_response_format,
+    )
+    named = _azure_anthropic_request_body(
+        monkeypatch, base_model, None, reasoning_effort, structured_response_format
+    )
+
+    assert alias.pop("model") == "prod-chat"
+    assert named.pop("model") == base_model
+    assert alias == named
+
+
+def test_aliased_adaptive_claude_deployment_keeps_adaptive_thinking_and_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _azure_anthropic_request_body(
+        monkeypatch, "prod-chat", "claude-opus-4-7", ReasoningEffort.HIGH
+    )
+
+    assert body["thinking"] == {"type": "adaptive"}
+    assert body["output_config"] == {"effort": "high"}
 
 
 def _sentinel_policy_fn(_provider: str) -> LlmRequestPolicy:
