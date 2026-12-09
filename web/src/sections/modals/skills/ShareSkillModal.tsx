@@ -73,11 +73,8 @@ import {
   SvgUsers,
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
-import {
-  usePolicyOptions,
-  useNewSkillPublishAction,
-  useSharingAllowed,
-} from "@/lib/skills/hooks";
+import useUserSkills from "@/hooks/useUserSkills";
+import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import {
   INHERIT,
   fromPolicyChoice,
@@ -163,10 +160,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     },
   });
   const sharingAllowed = useSharingAllowed();
-  const newSkill = useNewSkillPublishAction(props.mode === "create");
+  // A new skill has no publish_action of its own; the skills list carries
+  // the user's.
+  const newSkillList = useUserSkills(props.mode === "create");
+  const newSkillListFailed = !newSkillList.data && !!newSkillList.error;
   const publishAction =
     props.mode === "create"
-      ? newSkill.publishAction
+      ? newSkillList.data?.publish_action
       : loadedSkill?.publish_action;
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
@@ -819,7 +819,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               {t("versions.locked")}
             </Text>
           )}
-          {isPublishing && newSkill.loadFailed && (
+          {isPublishing && newSkillListFailed && (
             <Section
               flexDirection="row"
               justifyContent="between"
@@ -829,7 +829,10 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               <Text as="p" font="secondary-body" color="text-03" role="alert">
                 {t("share.publishActionLoadFailed")}
               </Text>
-              <Button prominence="secondary" onClick={newSkill.retry}>
+              <Button
+                prominence="secondary"
+                onClick={() => void newSkillList.refresh()}
+              >
                 {t("share.retry")}
               </Button>
             </Section>

@@ -968,7 +968,7 @@ the app from the same rule
     skill (the share dialog, Publish update, and bulk sharing, which words
     its notice by the answers of the private skills, mixed when some need
     review), and `SkillsList.publish_action` the answer for a new skill
-    (`lib/skills/hooks.ts:useNewSkillPublishAction`). A blue dot marks a waiting request:
+    (`hooks/useUserSkills.ts`, read by `ShareSkillModal`). A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
     Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
