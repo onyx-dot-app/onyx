@@ -102,3 +102,34 @@ def test_the_control_plane_can_send_read_only() -> None:
     )
 
     assert request.application_status is ApplicationStatus.READ_ONLY
+
+
+def test_the_sets_change_under_the_settings_lock() -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    from ee.onyx.server.tenants import product_gating
+    from onyx.server.settings.models import ApplicationStatus
+
+    held: list[bool] = [False]
+    seen: list[bool] = []
+
+    @contextmanager
+    def lock() -> Iterator[None]:
+        held[0] = True
+        yield
+        held[0] = False
+
+    with (
+        patch.object(product_gating, "settings_write_lock", lock),
+        patch.object(product_gating, "load_settings", return_value=MagicMock()),
+        patch.object(product_gating, "store_settings"),
+        patch.object(
+            product_gating,
+            "update_tenant_gating",
+            side_effect=lambda *_a: seen.append(held[0]),
+        ),
+    ):
+        product_gating.store_product_gating("t_ro", ApplicationStatus.READ_ONLY)
+
+    assert seen == [True]

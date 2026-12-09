@@ -51,10 +51,23 @@ MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
 #   /auth                           — sign in and out, magic links
 #   /health                         — load-balancer probes
 #   /playground/trial/talk-to-sales — an admin asks sales to extend the trial
+#   /admin/search                   — the admin's document explorer; it reads
+#                                     the index and calls no model
 READ_ONLY_ALLOWED_WRITES: frozenset[str] = frozenset(
     {
         "/auth",
         "/health",
         "/playground/trial/talk-to-sales",
+        "/admin/search",
+    }
+)
+
+# GET routes that write, refused for a read-only playground tenant like any
+# other write. Each OAuth callback saves the credential it receives.
+READ_ONLY_REFUSED_READS: frozenset[str] = frozenset(
+    {
+        "/connector/oauth/callback",
+        "/manage/connector/gmail/callback",
+        "/manage/connector/google-drive/callback",
     }
 )

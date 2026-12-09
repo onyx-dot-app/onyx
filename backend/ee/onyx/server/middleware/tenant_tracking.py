@@ -12,6 +12,7 @@ from ee.onyx.auth.users import decode_anonymous_user_jwt_token
 from ee.onyx.configs.multi_tenant_gating_config import (
     MULTI_TENANT_GATING_ALLOWED_PREFIXES,
     READ_ONLY_ALLOWED_WRITES,
+    READ_ONLY_REFUSED_READS,
 )
 from ee.onyx.server.tenants.product_gating import (
     is_tenant_gated,
@@ -176,10 +177,11 @@ def _path_starts_with(path: str, prefixes: frozenset[str]) -> bool:
 
 
 def _is_refused_when_read_only(request: Request) -> bool:
-    """A write outside `READ_ONLY_ALLOWED_WRITES`."""
-    return request.method not in _READ_METHODS and not _path_starts_with(
-        request.url.path, READ_ONLY_ALLOWED_WRITES
-    )
+    """A write outside `READ_ONLY_ALLOWED_WRITES`, or a GET route that writes
+    (`READ_ONLY_REFUSED_READS`)."""
+    if request.method in _READ_METHODS:
+        return _path_starts_with(request.url.path, READ_ONLY_REFUSED_READS)
+    return not _path_starts_with(request.url.path, READ_ONLY_ALLOWED_WRITES)
 
 
 async def _in_tenant_set(

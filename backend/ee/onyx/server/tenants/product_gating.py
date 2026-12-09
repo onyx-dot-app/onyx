@@ -36,13 +36,13 @@ def store_product_gating(tenant_id: str, application_status: ApplicationStatus) 
     try:
         # Shares the settings write lock so a concurrent settings writer cannot
         # merge onto a stale snapshot and drop application_status.
+        # The tenant sets change under the same lock, so overlapping updates
+        # leave the sets matching the last stored status.
         with settings_write_lock():
             settings = load_settings(raise_on_error=True)
             settings.application_status = application_status
             store_settings(settings)
-
-        # Store gated tenant information in the cache
-        update_tenant_gating(tenant_id, application_status)
+            update_tenant_gating(tenant_id, application_status)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 

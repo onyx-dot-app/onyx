@@ -227,7 +227,8 @@ async def test_a_read_only_tenant_cannot_write(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "path", ["/api/auth/logout", "/api/playground/trial/talk-to-sales"]
+    "path",
+    ["/api/auth/logout", "/api/playground/trial/talk-to-sales", "/api/admin/search"],
 )
 async def test_a_read_only_tenant_signs_out_and_asks_sales(
     monkeypatch: pytest.MonkeyPatch, path: str
@@ -279,3 +280,22 @@ async def test_cloud_writes_skip_the_read_only_lookup(
 
     assert ran
     lookup.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/connector/oauth/callback/confluence",
+        "/api/manage/connector/google-drive/callback",
+    ],
+)
+async def test_a_read_only_tenant_cannot_save_an_oauth_credential(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    ran, status, body, _ = await _send_through(monkeypatch, "GET", path)
+
+    assert not ran
+    assert status == 403
+    assert body is not None
+    assert body["error_code"] == "TRIAL_READ_ONLY"
