@@ -327,6 +327,35 @@ def test_doc_granted_by_two_sources_takes_one_row(
         db_session, None, [], title_contains=[f"Dual {tag}"], limit=2
     ).rows
     assert [d.semantic_id for d, _ in rows] == [f"Dual {tag} New", f"Dual {tag} Old"]
+    # Counts take each document once, though the open pair and the ACL pair
+    # both grant the new one.
+    assert (
+        count_documents_for_tool(db_session, None, [], title_contains=[f"Dual {tag}"])
+        == 2
+    )
+    groups = count_documents_grouped_for_tool(
+        db_session, None, [], DocumentGroupBy.SOURCE, title_contains=[f"Dual {tag}"]
+    )
+    assert {g.group: g.count for g in groups} == {
+        DocumentSource.WEB.value: 2,
+        DocumentSource.GOOGLE_DRIVE.value: 1,
+    }
+
+    # Without a document filter, counts take one UNION branch per way of
+    # access. A title that every document matches keeps the branches in one
+    # OR, so both forms must agree.
+    for email, groups_of_user in ((None, []), (doc_env.alice, [doc_env.group])):
+        assert count_documents_for_tool(
+            db_session, email, groups_of_user
+        ) == count_documents_for_tool(
+            db_session, email, groups_of_user, title_contains=[""]
+        )
+        for group_by in DocumentGroupBy:
+            assert count_documents_grouped_for_tool(
+                db_session, email, groups_of_user, group_by
+            ) == count_documents_grouped_for_tool(
+                db_session, email, groups_of_user, group_by, title_contains=[""]
+            )
 
 
 def test_count_matches_row_mode(db_session: Session, doc_env: DocEnv) -> None:
