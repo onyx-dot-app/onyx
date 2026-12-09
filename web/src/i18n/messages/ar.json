@@ -17074,6 +17074,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · الإصدار v{published} متاح لمؤسستك}} · حُدّثت {updated}",
       "ownerYou": "بواسطتك",
       "ownerEmail": "بواسطة {email}",
+      "ownerOrganization": "بواسطة مؤسستك",
       "share": "مشاركة",
       "menu": "المزيد",
       "edit": "تعديل",

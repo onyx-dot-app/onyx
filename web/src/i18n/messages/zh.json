@@ -17074,6 +17074,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} 已对你的组织上线}} · 更新于 {updated}",
       "ownerYou": "由你",
       "ownerEmail": "由 {email}",
+      "ownerOrganization": "由你的组织",
       "share": "共享",
       "menu": "更多",
       "edit": "编辑",

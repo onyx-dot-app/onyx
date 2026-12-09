@@ -17074,6 +17074,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} が組織で公開中}} · {updated} に更新",
       "ownerYou": "自分",
       "ownerEmail": "{email} が作成",
+      "ownerOrganization": "組織が作成",
       "share": "共有",
       "menu": "その他",
       "edit": "編集",
