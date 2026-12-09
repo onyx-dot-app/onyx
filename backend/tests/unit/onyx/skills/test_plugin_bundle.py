@@ -535,7 +535,7 @@ def test_a_command_with_crlf_gives_a_skill_md_with_lf() -> None:
     )
 
     with zipfile.ZipFile(io.BytesIO(bundle.content)) as bundle_zip:
-        skill_md = bundle_zip.read("onyx-commands/go/SKILL.md")
+        skill_md = bundle_zip.read("onyx-commands/command-go/SKILL.md")
         command = bundle_zip.read("commands/go.md")
     assert b"\r" not in skill_md
     assert b"Go.\nThen stop.\n" in skill_md
