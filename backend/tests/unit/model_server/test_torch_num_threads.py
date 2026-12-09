@@ -1,3 +1,5 @@
+import pytest
+
 from model_server.utils import resolve_torch_num_threads
 
 
@@ -30,20 +32,28 @@ def test_torch_default_caps_configured_value() -> None:
 
 
 def test_cpu_limit_caps_torch_default() -> None:
-    assert resolve_torch_num_threads(configured=None, torch_default=8, cpu_limit=3) == (
+    assert resolve_torch_num_threads(configured=0, torch_default=8, cpu_limit=3) == (
         3,
         "cgroup CPU limit",
     )
 
 
 def test_cpu_limit_above_torch_default_keeps_default() -> None:
-    assert resolve_torch_num_threads(configured=None, torch_default=4, cpu_limit=6) == (
+    assert resolve_torch_num_threads(configured=0, torch_default=4, cpu_limit=6) == (
         4,
         "torch default",
     )
 
 
 def test_no_setting_and_no_limit_uses_torch_default() -> None:
+    assert resolve_torch_num_threads(configured=0, torch_default=8, cpu_limit=None) == (
+        8,
+        "torch default",
+    )
+
+
+@pytest.mark.parametrize("configured", [0, -2])
+def test_non_positive_setting_is_no_bound(configured: int) -> None:
     assert resolve_torch_num_threads(
-        configured=None, torch_default=8, cpu_limit=None
+        configured=configured, torch_default=8, cpu_limit=None
     ) == (8, "torch default")

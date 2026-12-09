@@ -70,19 +70,20 @@ def get_gpu_type() -> str:
 
 
 def resolve_torch_num_threads(
-    configured: int | None, torch_default: int, cpu_limit: int | None
+    configured: int, torch_default: int, cpu_limit: int | None
 ) -> tuple[int, str]:
     """Torch intra-op thread count, and the source of that count.
 
     The count is the smallest of the operator setting (when set), the torch
     default (the host's physical cores) and the container CPU limit (when set).
+    A setting of 0 or less is no setting.
     The setting is an upper bound, so the count never runs more threads than the
     CPU quota or the physical cores can run.
     """
     candidates = [(torch_default, "torch default")]
     if cpu_limit is not None:
         candidates.append((cpu_limit, "cgroup CPU limit"))
-    if configured is not None:
+    if configured > 0:
         candidates.append((configured, "MODEL_SERVER_NUM_THREADS"))
     return min(candidates, key=lambda candidate: candidate[0])
 
