@@ -1,146 +1,163 @@
 ---
 title: "Chrome Extension"
-description: "Accessing Onyx via a Chrome Extension"
+description: "Use Onyx from any web page, new tab, or side panel, and let chats drive Your Chrome"
 icon: "puzzle-piece"
 ---
 
-Use the Onyx Chrome extension to ask Onyx from any web page. You can also replace your new-tab page with Onyx.
+Use the Onyx Chrome extension to chat with Onyx in a side panel, search from the address bar, replace your new-tab page,
+and let Onyx agents interact with sites using your own Chrome sign-ins.
 
-Features include:
-
-- Onyx on every new tab
-- Onyx as a side panel on any page
-- Search or ask about selected text
-- Ask about the page you are reading
-- Search from the address bar
-
-<img
-
-className="rounded-image" src="/assets/overview/onyx_anywhere/onyx_chrome_extension.webp" alt="Onyx Chrome extension
-new-tab search and side panel" />
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/onyx_chrome_extension.webp" alt="Onyx Chrome extension new-tab search and side panel"/>
 
 <Note>
-  The extension works with Onyx Cloud and with self-hosted Onyx on all editions. It uses your normal Onyx sign-in.
-  It does not store a separate credential.
+  The Chrome extension works with Onyx Cloud and self-hosted Onyx on all editions.
+  It uses your normal Onyx browser session and does not store a separate credential.
 </Note>
 
 ## Getting Started
 
-**For Onyx Cloud users**:
-Install the extension from the [Chrome Web
-Store](https://chromewebstore.google.com/detail/onyx/dacfbnglakogghooelgjflkhjcdbemia).
+<Tabs>
+  <Tab title="Onyx Cloud">
+    Install the extension from the [Chrome Web
+    Store](https://chromewebstore.google.com/detail/onyx/dacfbnglakogghooelgjflkhjcdbemia).
+  </Tab>
 
-**For self-hosted users**: Your administrator provides the extension and the URL of your Onyx server. On first launch,
-the extension opens a welcome page. Enter your Onyx URL if your administrator has not pre-set it.
+  <Tab title="Self-Hosted">
+    Your administrator provides the extension and your Onyx server URL. On first launch,
+    the extension opens a welcome page where you can enter your **Root Domain** if your administrator has not
+    preconfigured it by policy.
+  </Tab>
+</Tabs>
+
+<Info>
+  **Updating to version 1.3**: Version 1.3 requests additional browser permissions so a chat can use Your Chrome.
+  Chrome disables the extension after the update and shows a prompt in the extensions menu.
+  Open that prompt and accept the permissions to re-enable it. Your settings are preserved.
+  If your administrator installed the extension by browser policy, Chrome does not prompt you.
+</Info>
 
 ## Using the Extension
 
-### **Side Panel**
+### Side Panel
 
-- When the side panel opens, Onyx puts the active tab in a tab group named **Onyx**,
-  unless the tab is in a group already. The group ends when you close the side panel.
-- Select **Read this tab** to let Onyx open the current page and use it as context for your question.
-  This button does not show when your admin lets chats use your Chrome,
-  because the side panel chat then uses your tab directly. Chats with more than one model get no browser,
-  so the button stays for them.
+Open the Onyx side panel on any web page from the toolbar popup (**Open Onyx Panel**) or with a keyboard shortcut.
 
-### **Selection Search**
+- When you open the side panel,
+  Onyx places the active tab into a tab group named **Onyx** unless the tab is already in a group.
+  Closing the side panel ends the group.
+- Click **Read this tab** to pass the current page as context for your question.
+  When your administrator enables **Your Chrome**,
+  the side panel chat uses your active tab directly and hides **Read this tab** (it remains visible for multi-model
+  chats, which do not use a browser).
 
-- Highlight text on a web page
-- Click the Onyx icon that appears, or right-click and choose the Onyx menu item
-- Onyx opens with the selected text as your prompt
+### Selection Search
 
-### **Address Bar**
+Highlight text on any web page and click the floating Onyx icon.
+The side panel opens with the selected text prefilled as your prompt.
 
-- Type `onyx`, press `Tab`, then type your question
-- Press `Enter` to open the answer in Onyx chat
+### Address Bar
 
-### **Shortcuts**
+Type `onyx` followed by a space or `Tab` in Chrome's address bar, enter your question,
+and press `Enter` to open the search in Onyx.
 
-- **Mac**: `Cmd+Shift+O` to toggle the new-tab page, `Ctrl+O` to open the side panel
-- **Windows**: `Ctrl+Shift+O` to toggle the new-tab page, `Alt+O` to open the side panel
-- **Linux**: `Ctrl+Shift+O` to toggle the new-tab page, `Ctrl+O` to open the side panel
+### Keyboard Shortcuts
 
-You can change these shortcuts at `chrome://extensions/shortcuts`.
+| Operating System | Toggle New-Tab Page | Open Side Panel |
+| --- | --- | --- |
+| macOS | `Cmd+Shift+O` | `Ctrl+O` |
+| Windows | `Ctrl+Shift+O` | `Alt+O` |
+| Linux | `Ctrl+Shift+O` | `Ctrl+O` |
+
+To change shortcuts,
+click the shortcut button next to **Open Onyx Panel** in the extension popup (or **Set shortcut** if none is assigned),
+or open `chrome://extensions/shortcuts`.
 
 ## Let a Chat Use Your Chrome
 
-A chat can use your own Chrome, with your sign-ins. Use this for sites that only your browser can open,
-for example sites behind SSO or a company network.
+When enabled by your administrator, a chat can drive tabs in your own Chrome browser using your existing sign-ins.
+Use **Your Chrome** for sites behind corporate SSO or internal networks that the cloud [Sandbox
+Browser](/overview/core_features/browser_agent) cannot reach.
 
-Which chats use your Chrome:
+### Which Chats Use Your Chrome
 
-- **Side panel chats** use your Chrome. The agent works in the window of the side panel.
-  It starts on the tab that is active when you send a message. Incognito chats, chats with more than one model,
-  and Deep Research get no browser.
-- **Chats in the Onyx web app** use the sandbox browser when your admin allows it,
-  or your Chrome when **Your Chrome** is on. Turn **Your Chrome** on or off in the chat's **Actions** menu.
-  The next message uses the change. Turning it off ends the chat's access to your Chrome at once.
-  Each way to end access, listed below, also turns it off.
-  New chats start from **Default Browser** in **Settings → Chat Preferences**.
-  These settings show when your admin allows Chrome. If Chrome is not connected,
-  **Your Chrome** is grayed out and shows a link to the extension in the Chrome Web Store instead of its switch.
-  If it is already on, the switch stays so you can turn it off, and the agent asks you to connect Chrome.
+- **Side panel chats**: Side panel chats use Your Chrome in the side panel's window,
+  starting on the tab that is active when you send a message. Incognito chats, multi-model chats,
+  and Deep Research do not use a browser.
+- **Web app chats**: Web chats use the [Sandbox Browser](/overview/core_features/browser_agent)
+  by default unless you enable **Your Chrome** in the chat's **Actions** menu. Changes apply on the next message,
+  and turning **Your Chrome** off ends access immediately.
+- **Default browser preference**: Choose your default browser (**Sandbox Browser** or **Your Chrome**)
+  in **Settings → Chat Preferences**. If Chrome is not connected,
+  **Your Chrome** appears disabled in the **Actions** menu with a link to install the extension.
 
-Onyx asks you before the agent uses each site. When the agent first needs a site, the chat shows an approval card.
-Choose one of these:
+### Per-Site Approvals
 
-- **Approve once**: the agent can use the site for the rest of that response.
-- **Approve for this chat**: the agent can use the site for the rest of the chat.
-- **Reject**: the agent does not use the site.
+Before an agent interacts with a site in Your Chrome, Onyx shows an approval card in the chat:
 
-A link that the agent clicks can open a site that you have not approved. Chrome loads that page,
-but the agent can use the site only after you approve it.
+- **Approve once**: Allow the agent to use the site for the rest of the current response.
+- **Approve for this chat**: Allow the agent to use the site for the rest of the chat.
+- **Reject**: Prevent the agent from using the site.
 
-While a chat uses your Chrome, its activity card shows the agent's tab,
-with the tab's site and **Chrome on your computer**. Open the activity card from the chat's header.
-It opens by itself when the chat starts to use your Chrome. In a web chat,
-the agent opens its tabs behind your current tab. To watch the agent, select **Show in Chrome** on the tab's row.
-Onyx brings the agent's tab and its window to the front.
-
-The agent does not type into standard password fields, run page scripts, upload files, or take screenshots.
-Onyx puts the tabs that the agent opens in a tab group named **Onyx**. When the agent clicks, hovers,
-drags or scrolls in the tab that is in front, a cursor in the page shows where. While the agent works in a tab,
-a blue glow frames the page.
-Chrome shows a "started debugging this browser" bar from the moment the agent first uses a tab,
-unless your admin installed the extension by policy. A chat can have access before the bar shows,
-so an absent bar does not mean that access ended.
-Use the chat's activity card or the extension popup to check or stop it.
-
-If you click or type in the agent's tab,
-the agent stops its clicks and typing in that tab until a few seconds after you stop. It can still read the page.
-Onyx does not count input that you make while the agent clicks or types, or less than 400 milliseconds after.
-To end access, do one of these:
-
-- Click **Stop** on the Chrome row in the chat's activity card.
-- Click the Onyx icon in the Chrome toolbar, then **Stop**.
-- Click **Cancel** on the "debugging this browser" bar, if Chrome shows it.
-- Close the side panel, for a side panel chat.
-
-Access also ends 8 hours after the chat starts to use your Chrome. In a side panel chat,
-each message starts the 8 hours again. One Chrome serves one chat at a time. If you close the agent's tabs,
-the chat keeps access. The agent opens a new tab when it needs one.
+If the agent clicks a link that opens an unapproved site, Chrome loads the page,
+but the agent cannot read or interact with it until you approve that site.
 
 <Warning>
-  The text,
-  URLs and form values of the pages that the agent uses go to Onyx and to your organization's AI model provider.
-  Approve only the sites that the task needs.
+  Page text, URLs, and form values from sites the agent uses are sent to Onyx and your organization's AI model provider.
+  Approve only the sites needed for your task.
 </Warning>
 
-This is off until your administrator turns it on in **Admin Panel → Chat Preferences**.
-Your administrator can also turn it off with a browser policy.
+### Watching and Controlling the Agent
+
+While a chat uses Your Chrome,
+the chat header's **Activity** card opens automatically and shows a **Your Chrome** row listing the active site and
+**Chrome on your computer**.
+
+- **Tab group and visual indicators**: Onyx places agent-opened tabs in an **Onyx** tab group.
+  A blue glow frames any tab the agent is actively using. When the agent clicks, hovers, drags,
+  or scrolls in the foreground tab, an on-page cursor shows where it acts.
+- **Show in Chrome**: In a web chat, the agent opens tabs in the background.
+  Click **Show in Chrome** in the **Activity** card to bring the agent's tab and window to the front.
+- **Take over by interacting**:
+  Clicking or typing in the agent's tab pauses the agent's clicks and typing in that tab until a few seconds after you
+  stop. The agent can still read the page.
+- **Built-in guardrails**: The agent cannot type into standard password fields, run arbitrary page scripts,
+  upload files, or take screenshots.
+
+### Ending Access
+
+Use any of the following actions to stop a chat from using Your Chrome:
+
+- Click **Stop** on the **Your Chrome** row in the chat's **Activity** card.
+- Click the Onyx icon in the Chrome toolbar and click **Stop** under **Chat browser control**.
+- Click **Cancel** on Chrome's "started debugging this browser" banner (shown when the extension is not installed by
+  enterprise policy).
+- Close the side panel (for side panel chats).
+
+Access also expires automatically 8 hours after the chat starts using Your Chrome (side panel chats reset the 8-hour
+timer on each message). One Chrome browser serves one chat at a time. Closing an agent's tab does not end access;
+the agent opens a new tab when needed.
+
+<Note>
+  **Your Chrome** is off by default until an administrator enables **Use the User's Chrome** in **Admin Panel → Chat
+  Preferences**. Administrators can also disable it through a managed browser policy.
+</Note>
 
 ## Settings and Options
 
 Click the Onyx icon in the Chrome toolbar and select **Extension Settings** (or right-click the icon and select
-**Options**). Set the **Root Domain** of your Onyx server.
-Turn **Use Onyx as new tab page** and **Use Onyx in Address Bar** on or off.
+**Options**):
+
+- **General → Root Domain**: Set the root URL of your Onyx instance (for example, `https://cloud.onyx.app`).
+- **General → Use Onyx as new tab page**: Turn the Onyx new-tab page on or off.
+  You can also toggle this directly in the toolbar popup.
+- **Search Engine → Use Onyx in the address bar**: Displays instructions for searching Onyx from Chrome's address bar by typing `onyx` and a space.
 
 <Info>
-  If your administrator manages the extension with a browser policy, the Onyx URL and the new-tab setting can be locked.
+  If your administrator manages the extension with a browser policy,
+  **Root Domain** and **Use Onyx as new tab page** may be locked and marked as managed.
 </Info>
 
 ## Deployment
 
-For deployment instructions, including self-hosted installation and managed browser policies,
+For self-hosted installation, building the extension from source, and enterprise browser policies,
 see the [Chrome Extension Deployment Guide](/deployment/configuration/chrome_extension).
