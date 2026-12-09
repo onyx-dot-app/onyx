@@ -23,7 +23,11 @@ from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
 from onyx.auth.api_key import get_hashed_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import (
+    has_explicit_permission,
+    require_permission,
+    token_allows,
+)
 from onyx.auth.users import current_chat_accessible_user
 from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
@@ -44,6 +48,7 @@ from onyx.chat.file_preview import (
     convert_chat_file_preview_pdf,
     read_stored_chat_file_preview,
 )
+from onyx.chat.files import chat_session_stored_file_ids
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
@@ -1430,6 +1435,85 @@ def fetch_chat_file(
     # database connection.
     with get_session_with_current_tenant() as db_session:
         file_record = _readable_chat_file_record(file_id, user, db_session)
+    return _chat_file_response(file_record, request, user, parsed, preview)
+
+
+@router.get("/sessions/{chat_session_id}/files/{file_id}", tags=PUBLIC_API_TAGS)
+def fetch_chat_session_file(
+    chat_session_id: UUID,
+    file_id: str,
+    request: Request,
+    # A read:chat token can download its owner's chat files. Scoped tokens
+    # cannot carry read:mcp_chat_files; that grant is for full-access tokens
+    # and API keys.
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
+) -> Response:
+    """Download a file of a chat: an attachment of its messages, a file of its
+    project, or a file of its agent while the chat's owner can use the agent.
+    `file_id` is a user file's ID or a stored file's ID. You need to be able
+    to read the chat, or to hold `read:mcp_chat_files`. Otherwise, and for a
+    file that is not the chat's, the answer is 404."""
+    with get_session_with_current_tenant() as db_session:
+        file_record = _chat_session_file_record(
+            chat_session_id, file_id, user, request, db_session
+        )
+    return _chat_file_response(
+        file_record, request, user, chat_session_id=chat_session_id
+    )
+
+
+def _chat_session_file_record(
+    chat_session_id: UUID,
+    file_id: str,
+    user: User,
+    request: Request,
+    db_session: Session,
+) -> FileRecord:
+    """The record of `file_id` when it is a file of the chat that `user` can
+    read: every file of the chat for its owner and for a holder of
+    `read:mcp_chat_files`, and only the attachments for a reader of a
+    publicly shared chat, as `fetch_chat_file` allows. Raises OnyxError
+    NOT_FOUND otherwise, so callers cannot probe for chats or files."""
+    not_found = OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    try:
+        chat_session = get_chat_session_by_id(
+            chat_session_id, user_id=None, db_session=db_session
+        )
+    except ValueError as e:
+        raise not_found from e
+    reads_every_chat = has_explicit_permission(
+        user, Permission.READ_MCP_CHAT_FILES
+    ) and token_allows(request, Permission.READ_MCP_CHAT_FILES)
+    if reads_every_chat or chat_session.user_id == user.id:
+        attachments_only = False
+    elif user_can_read_chat_session(db_session, chat_session.id, user.id):
+        attachments_only = True
+    else:
+        raise not_found
+    stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
+    if stored_file_id not in chat_session_stored_file_ids(
+        chat_session, db_session, attachments_only=attachments_only
+    ):
+        raise not_found
+    try:
+        file_record = get_default_file_store().read_file_record(
+            stored_file_id, db_session
+        )
+    except FileRecordNotFoundError as e:
+        raise not_found from e
+    return file_record
+
+
+def _chat_file_response(
+    file_record: FileRecord,
+    request: Request,
+    user: User,
+    parsed: bool = False,
+    preview: Literal["pdf"] | None = None,
+    chat_session_id: UUID | None = None,
+) -> Response:
+    """Serve a chat file that `user` may read, and record the download.
+    `chat_session_id`: the chat the file was asked for by, if any."""
     file_id = file_record.file_id
     file_store = get_default_file_store()
     file_name = file_record.display_name or file_id
@@ -1479,6 +1563,11 @@ def fetch_chat_file(
                 "file_name": file_name,
                 "file_type": file_record.file_type,
                 "form": preview or ("parsed" if parse_spreadsheet else "original"),
+                **(
+                    {}
+                    if chat_session_id is None
+                    else {"chat_session_id": str(chat_session_id)}
+                ),
             },
         )
 

@@ -867,6 +867,10 @@ class Permission(str, PyEnum):
     CREATE_USER_API_KEYS = "create:user_api_keys"
     MANAGE_SERVICE_ACCOUNT_API_KEYS = "manage:service_account_api_keys"
     MANAGE_BOTS = "manage:bots"
+    # Download any chat's files by chat session ID and file ID, for agents
+    # behind MCP servers. Checked as an explicit grant: admin rights do not
+    # include it.
+    READ_MCP_CHAT_FILES = "read:mcp_chat_files"
 
     # Role scopes — a bundle token implying the surfaces a given machine
     # identity may use. PAT-only; never granted to a group/user.

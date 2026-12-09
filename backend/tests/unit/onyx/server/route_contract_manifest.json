@@ -166,6 +166,7 @@
   "GET /chat/search": "read:chat",
   "GET /chat/sessions/{chat_session_id}/browser/chrome": "basic",
   "GET /chat/sessions/{chat_session_id}/browser/downloads/{name}": "basic",
+  "GET /chat/sessions/{chat_session_id}/files/{file_id}": "read:chat",
   "GET /connector/oauth/authorize/{source}": "basic",
   "GET /connector/oauth/callback/{source}": "basic",
   "GET /connector/oauth/details/{source}": "basic",

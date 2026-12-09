@@ -1,18 +1,20 @@
 """The chat's file list: one entry per file, with the names of a content-free
 turn from the live request, and a prompt that stays inside its budget."""
 
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 
 from onyx.chat.files import (
     build_session_files_prompt,
+    chat_session_stored_file_ids,
     collect_available_file_ids,
     list_session_files,
 )
 from onyx.chat.models import ContextUserFiles, SessionFile, SessionFileSource
 from onyx.configs.constants import MessageType
-from onyx.db.models import ChatMessage, UserFile
+from onyx.db.models import ChatMessage, ChatSession, Persona, User, UserFile
 from onyx.file_store.models import ChatFileType, FileDescriptor
 
 
@@ -99,3 +101,33 @@ def test_the_file_reader_accepts_an_attachments_user_file_id() -> None:
 
     assert available.chat_file_ids == [stored_id]
     assert available.user_file_ids == [UUID(str(user_file_id))]
+
+
+@pytest.mark.parametrize("owner_can_use_agent", [True, False])
+def test_a_project_file_stays_downloadable_when_it_is_also_an_agent_file(
+    monkeypatch: pytest.MonkeyPatch, owner_can_use_agent: bool
+) -> None:
+    shared = UserFile(id=uuid4(), file_id="stored-shared", name="shared.pdf")
+    agent_only = UserFile(id=uuid4(), file_id="stored-agent", name="agent.pdf")
+    persona = Persona(id=7, user_files=[shared, agent_only])
+    chat_session = ChatSession(
+        id=uuid4(), user=User(id=uuid4()), persona=persona, persona_id=7, project_id=3
+    )
+    monkeypatch.setattr(
+        "onyx.chat.files.get_chat_session_file_descriptors", lambda *_args: []
+    )
+    monkeypatch.setattr(
+        "onyx.chat.files.get_user_files_from_project", lambda **_kwargs: [shared]
+    )
+    monkeypatch.setattr(
+        "onyx.chat.files.user_can_access_persona",
+        lambda *_args: owner_can_use_agent,
+    )
+
+    stored_ids = chat_session_stored_file_ids(
+        chat_session, MagicMock(), attachments_only=False
+    )
+
+    assert stored_ids == (
+        {"stored-shared", "stored-agent"} if owner_can_use_agent else {"stored-shared"}
+    )
