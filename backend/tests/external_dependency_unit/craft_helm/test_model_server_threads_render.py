@@ -1,6 +1,7 @@
-"""The chart sets MODEL_SERVER_NUM_THREADS on a model server only when
-numThreads is a positive count and the server has no CPU limit. With a CPU
-limit, the model server sizes its threads from the limit.
+"""The chart sets OMP_NUM_THREADS on a model server only when numThreads is a
+positive count and the server has no CPU limit. Torch reads OMP_NUM_THREADS in
+every model server image. With a CPU limit, the model server sizes its threads
+from the limit.
 
 Lives in the ``craft_helm`` shard, the lane that provides ``helm`` and builds
 the chart dependencies."""
@@ -24,7 +25,7 @@ _ENABLED = [
 
 
 def _num_threads(template: str, extra_args: list[str]) -> str | None:
-    """The MODEL_SERVER_NUM_THREADS value of the template's container, or None."""
+    """The OMP_NUM_THREADS value of the template's container, or None."""
     result = render_chart([*_ENABLED, *extra_args, "--show-only", template])
     if result.returncode != 0:
         if "missing in charts/" in result.stderr:
@@ -32,11 +33,8 @@ def _num_threads(template: str, extra_args: list[str]) -> str | None:
         pytest.fail(f"helm template failed: {result.stderr.strip()}")
     doc = next(d for d in yaml.safe_load_all(result.stdout) if d)
     container = doc["spec"]["template"]["spec"]["containers"][0]
-    values = [
-        env.get("value")
-        for env in container.get("env") or []
-        if env["name"] == "MODEL_SERVER_NUM_THREADS"
-    ]
+    env_vars = container.get("env") or []
+    values = [env.get("value") for env in env_vars if env["name"] == "OMP_NUM_THREADS"]
     assert len(values) <= 1
     return values[0] if values else None
 

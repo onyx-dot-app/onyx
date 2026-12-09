@@ -78,7 +78,7 @@ spec:
           {{- $limits := (.Values.indexCapability.resources | default dict).limits | default dict }}
           {{- $numThreads := int (.Values.indexCapability.numThreads | default 0) }}
           {{- if and (gt $numThreads 0) (not $limits.cpu) }}
-          - name: MODEL_SERVER_NUM_THREADS
+          - name: OMP_NUM_THREADS
             value: {{ $numThreads | quote }}
           {{- end }}
           {{- with .Values.indexCapability.extraEnv }}

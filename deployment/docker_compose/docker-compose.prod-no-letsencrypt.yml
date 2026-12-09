@@ -296,7 +296,8 @@ services:
     #           capabilities: [gpu]
     restart: unless-stopped
     environment:
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      # Passed only when set: an empty OMP_NUM_THREADS makes OpenMP log warnings.
+      - OMP_NUM_THREADS
       # Set to debug to get more fine-grained logs
       - LOG_LEVEL=${LOG_LEVEL:-info}
     volumes:
@@ -340,7 +341,7 @@ services:
     #           capabilities: [gpu]
     restart: unless-stopped
     environment:
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      - OMP_NUM_THREADS
       - INDEXING_ONLY=True
       # Set to debug to get more fine-grained logs
       - LOG_LEVEL=${LOG_LEVEL:-info}

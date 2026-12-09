@@ -108,7 +108,7 @@ services:
       dockerfile: Dockerfile.model_server
     restart: on-failure
     environment:
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      - OMP_NUM_THREADS
       - LOG_LEVEL=${LOG_LEVEL:-debug}
     volumes:
       - inference_model_cache_huggingface:/app/.cache/huggingface/
@@ -125,7 +125,7 @@ services:
       dockerfile: Dockerfile.model_server
     restart: on-failure
     environment:
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      - OMP_NUM_THREADS
       - INDEXING_ONLY=True
       - LOG_LEVEL=${LOG_LEVEL:-debug}
     volumes:

@@ -242,13 +242,11 @@ inferenceCapability:
   podLabels:
     - key: app
       value: inference-model-server
-  # Upper bound of the torch threads, so the cores that one request can use.
-  # The model server uses the smallest of numThreads, the physical cores and
-  # the CPU limit. The chart sets it only when resources.limits.cpu is not set.
-  # With a CPU limit, the thread count is the smaller of the floored CPU limit
-  # and the physical cores. Empty or 0: no bound.
-  # This is the Helm control for MODEL_SERVER_NUM_THREADS: the pod env
-  # overrides a configMap value.
+  # Torch thread count, so the cores that one request can use. The chart sets
+  # it as OMP_NUM_THREADS only when resources.limits.cpu is not set. With a CPU
+  # limit, the thread count is the smaller of the floored CPU limit and the
+  # physical cores. Empty or 0: the physical cores.
+  # The pod env overrides an OMP_NUM_THREADS configMap value.
   numThreads: 4
   # Embedding work is bursty: a modest CPU request keeps the pod schedulable
   # on smaller nodes and sets the guaranteed CPU share. There is no CPU limit,
@@ -328,7 +326,7 @@ indexCapability:
     # Overrides the image tag whose default is the chart appVersion.
     tag: ""
   limitConcurrency: 10
-  # Upper bound of the torch threads: see inferenceCapability.numThreads.
+  # Torch thread count: see inferenceCapability.numThreads.
   numThreads: 6
   # Indexing embeds in batches. The CPU request sets the guaranteed CPU share.
   # For sustained large re-indexes, raise the CPU request and numThreads
