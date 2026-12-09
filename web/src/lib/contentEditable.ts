@@ -345,6 +345,21 @@ export function getTextContent(element: HTMLElement): string {
   return readContent(element).text;
 }
 
+/** The selected text inside `root`, where each rich tile reads as its
+ * `data-text`. Null when the selection is not inside `root` or holds no
+ * tile, so the browser copies it as usual. */
+export function selectedTileText(root: HTMLElement): string | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+    return null;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const selected = document.createElement("div");
+  selected.appendChild(range.cloneContents());
+  if (!selected.querySelector("[data-rich-tile]")) return null;
+  return getTextContent(selected);
+}
+
 /**
  * Remove the stray leading `<br>` Chrome inserts when the last char before a
  * leading inline tile is deleted. Scoped to a `<br>` immediately followed by a
