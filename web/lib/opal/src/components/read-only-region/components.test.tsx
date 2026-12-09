@@ -1,5 +1,10 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { Button, InputTypeIn, ReadOnlyRegion } from "@opal/components";
+import {
+  Button,
+  InputDateRangePicker,
+  InputTypeIn,
+  ReadOnlyRegion,
+} from "@opal/components";
 
 function Content() {
   return (
@@ -96,5 +101,27 @@ describe("readable", () => {
     );
 
     expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
+  });
+
+  test("keeps fields that only find or filter what is shown", () => {
+    render(
+      <ReadOnlyRegion readable>
+        <InputTypeIn
+          aria-label="Find documents"
+          readingAid
+          value=""
+          onChange={() => {}}
+        />
+        <InputDateRangePicker
+          value={{ from: new Date(2026, 7, 1), to: new Date(2026, 7, 4) }}
+          onValueChange={() => {}}
+        />
+      </ReadOnlyRegion>
+    );
+
+    expect(
+      screen.getByRole("textbox", { name: "Find documents" })
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: /custom range/i })).toBeEnabled();
   });
 });
