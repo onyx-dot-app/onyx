@@ -14603,13 +14603,11 @@
           "tomorrow": "明日削除されます",
           "today": "本日削除されます",
           "daysLeft": "{count, plural, other {ワークスペースの削除まであと # 日}}",
-          "deletedOn": "ワークスペースは {date} に削除されます",
-          "askAdmin": "管理者にお問い合わせください。"
+          "deletedOn": "ワークスペースは {date} に削除されます"
         },
         "explainer": {
           "title": "読み取り専用",
-          "description": "トライアルは終了しました。延長するには営業にご相談ください。",
-          "askAdmin": "トライアルは終了しました。延長は管理者に依頼してください。",
+          "description": "トライアルは終了しました。まだ延長できます。",
           "stillWorks": {
             "title": "引き続き使えるもの",
             "chats": "チャットを開く",

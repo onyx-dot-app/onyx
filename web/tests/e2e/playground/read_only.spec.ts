@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { ReadOnlyPage } from "@tests/e2e/pages/ReadOnlyPage";
+import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { signInAsPlaygroundCreator } from "@tests/e2e/utils/playground";
 
 // The control plane sets the status; a test deployment needs a command that
@@ -8,7 +9,7 @@ import { signInAsPlaygroundCreator } from "@tests/e2e/utils/playground";
 const STATUS_COMMAND = process.env.PLAYGROUND_E2E_STATUS_CMD;
 
 function setStatus(email: string, status: "read_only" | "active"): void {
-  if (STATUS_COMMAND) execFileSync(STATUS_COMMAND, [email, status]);
+  execFileSync(STATUS_COMMAND ?? "", [email, status]);
 }
 
 test.describe("Playground read-only week @playground", () => {
@@ -20,7 +21,6 @@ test.describe("Playground read-only week @playground", () => {
   test("reads work, changes are refused, and active again restores them", async ({
     page,
   }) => {
-    await page.context().clearCookies();
     const { email } = await signInAsPlaygroundCreator(page);
     const readOnly = new ReadOnlyPage(page);
     setStatus(email, "read_only");
@@ -48,9 +48,8 @@ test.describe("Playground read-only week @playground", () => {
     await expect(readOnly.explainer).toBeHidden();
 
     setStatus(email, "active");
-    const allowed = await page.request.post("/api/chat/create-chat-session", {
-      data: { persona_id: 0, description: "active again" },
-    });
-    expect(allowed.ok()).toBe(true);
+    await expect(
+      new OnyxApiClient(page.request).createChatSession("active again")
+    ).resolves.toBeTruthy();
   });
 });

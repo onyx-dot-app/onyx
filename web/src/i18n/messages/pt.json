@@ -14603,13 +14603,11 @@
           "tomorrow": "Eliminado amanhã",
           "today": "Eliminado hoje",
           "daysLeft": "{count, plural, one {# dia} other {# dias}} até o seu espaço de trabalho ser eliminado",
-          "deletedOn": "O seu espaço de trabalho é eliminado a {date}",
-          "askAdmin": "Contacte o seu administrador."
+          "deletedOn": "O seu espaço de trabalho é eliminado a {date}"
         },
         "explainer": {
           "title": "Só de leitura",
-          "description": "A avaliação terminou. Fale com vendas para a prolongar.",
-          "askAdmin": "A avaliação terminou. Peça ao seu administrador para a prolongar.",
+          "description": "A avaliação terminou. Ainda pode ser prolongada.",
           "stillWorks": {
             "title": "Continua a funcionar",
             "chats": "Abrir os seus chats",

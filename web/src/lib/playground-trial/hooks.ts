@@ -20,11 +20,17 @@ const TRIAL_REFRESH_MS = 15 * 60 * 1000;
  * while it is unknown. */
 function useTrialEnd(): Date | null {
   const { is_playground, playground_trial_end } = useSettings();
-  return useMemo(() => {
-    if (!is_playground || !playground_trial_end) return null;
-    const trialEnd = new Date(playground_trial_end);
-    return Number.isNaN(trialEnd.getTime()) ? null : trialEnd;
-  }, [is_playground, playground_trial_end]);
+  return useMemo(
+    () => (is_playground ? parseDate(playground_trial_end) : null),
+    [is_playground, playground_trial_end]
+  );
+}
+
+/** A date from the settings, or null when it is missing or not a date. */
+function parseDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /** Whether the playground is in the read-only week after its trial: reads
@@ -41,13 +47,17 @@ export function usePlaygroundReadOnly(): boolean {
 export function usePlaygroundDeletion(): PlaygroundDeletion | null {
   const readOnly = usePlaygroundReadOnly();
   const { playground_delete_at } = useSettings();
+  const trialEnd = useTrialEnd();
   const now = useNowMinute();
   return useMemo(() => {
-    if (!readOnly || !playground_delete_at) return null;
-    const deleteAt = new Date(playground_delete_at);
-    if (Number.isNaN(deleteAt.getTime())) return null;
-    return { deleteAt, daysLeft: daysLeftOn(deleteAt, new Date(now)) };
-  }, [readOnly, playground_delete_at, now]);
+    const deleteAt = parseDate(playground_delete_at);
+    if (!readOnly || !deleteAt) return null;
+    return {
+      deleteAt,
+      daysLeft: daysLeftOn(deleteAt, new Date(now)),
+      weekDays: trialEnd ? daysLeftOn(deleteAt, trialEnd) : null,
+    };
+  }, [readOnly, playground_delete_at, trialEnd, now]);
 }
 
 /** Whether the trial can be shown: on the playground, with a known end. */

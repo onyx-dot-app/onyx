@@ -14603,13 +14603,11 @@
           "tomorrow": "Wird morgen gelöscht",
           "today": "Wird heute gelöscht",
           "daysLeft": "{count, plural, one {# Tag} other {# Tage}} bis Ihr Workspace gelöscht wird",
-          "deletedOn": "Ihr Workspace wird am {date} gelöscht",
-          "askAdmin": "Wenden Sie sich an Ihren Admin."
+          "deletedOn": "Ihr Workspace wird am {date} gelöscht"
         },
         "explainer": {
           "title": "Schreibgeschützt",
-          "description": "Die Testphase ist beendet. Sprechen Sie mit dem Vertrieb, um sie zu verlängern.",
-          "askAdmin": "Die Testphase ist beendet. Bitten Sie Ihren Admin, sie zu verlängern.",
+          "description": "Die Testphase ist beendet. Sie kann noch verlängert werden.",
           "stillWorks": {
             "title": "Funktioniert weiter",
             "chats": "Ihre Chats öffnen",

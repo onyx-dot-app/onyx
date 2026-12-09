@@ -16,7 +16,7 @@ export class ReadOnlyPage {
       name: "Continue read-only",
     });
     this.card = page.getByTestId("playground-read-only-card");
-    this.composer = page.locator("#onyx-chat-input-textbox");
+    this.composer = page.getByRole("textbox", { name: "Message input" });
   }
 
   async goto(path = "/app"): Promise<void> {

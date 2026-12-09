@@ -14603,13 +14603,11 @@
           "tomorrow": "Supprimé demain",
           "today": "Supprimé aujourd'hui",
           "daysLeft": "{count, plural, one {# jour} other {# jours}} avant la suppression de votre espace de travail",
-          "deletedOn": "Votre espace de travail sera supprimé le {date}",
-          "askAdmin": "Contactez votre administrateur."
+          "deletedOn": "Votre espace de travail sera supprimé le {date}"
         },
         "explainer": {
           "title": "Lecture seule",
-          "description": "L'essai est terminé. Parlez aux ventes pour le prolonger.",
-          "askAdmin": "L'essai est terminé. Demandez à votre administrateur de le prolonger.",
+          "description": "L'essai est terminé. Il peut encore être prolongé.",
           "stillWorks": {
             "title": "Fonctionne toujours",
             "chats": "Ouvrir vos chats",

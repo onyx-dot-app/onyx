@@ -60,9 +60,10 @@ describe("the read-only card", () => {
 
     expect(screen.getByText("Deleted tomorrow")).toBeInTheDocument();
     expect(
-      screen.getByText(/Your workspace is deleted on Dec 16, 2026/)
+      screen.getByText(
+        "Your workspace is deleted on Dec 16, 2026 Contact your admin."
+      )
     ).toBeInTheDocument();
-    expect(screen.getByText("Contact your admin.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

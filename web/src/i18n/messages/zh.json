@@ -14603,13 +14603,11 @@
           "tomorrow": "明天删除",
           "today": "今天删除",
           "daysLeft": "{count, plural, other {距离工作区删除还有 # 天}}",
-          "deletedOn": "工作区将于 {date} 删除",
-          "askAdmin": "请联系管理员。"
+          "deletedOn": "工作区将于 {date} 删除"
         },
         "explainer": {
           "title": "只读",
-          "description": "试用已结束。联系销售以延长试用。",
-          "askAdmin": "试用已结束。请让管理员延长试用。",
+          "description": "试用已结束。仍可延长。",
           "stillWorks": {
             "title": "仍可使用",
             "chats": "打开你的对话",

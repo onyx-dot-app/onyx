@@ -7,8 +7,10 @@ import { SvgCheck, SvgEye, SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { IconFunctionComponent } from "@opal/types";
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import { salesHandoffParts } from "@/lib/playground-sales/utils";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 import { useUser } from "@/providers/UserProvider";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 const SEEN_KEY_PREFIX = "onyx:playground:read-only-explained";
 
@@ -61,6 +63,7 @@ export default function ReadOnlyExplainer() {
   }, [readOnly, seenKey]);
 
   if (!open) return null;
+  const { text, action } = salesHandoffParts(t("description"), handoff);
   // Remembered once dismissed, so a reload before that shows it again.
   const close = () => {
     if (seenKey) localStorage.setItem(seenKey, "1");
@@ -72,9 +75,7 @@ export default function ReadOnlyExplainer() {
         <Modal.Header
           icon={SvgEye}
           title={t("title")}
-          description={
-            handoff.kind === "askAdmin" ? t("askAdmin") : t("description")
-          }
+          description={text}
           onClose={close}
         />
         <Modal.Body>
@@ -103,16 +104,18 @@ export default function ReadOnlyExplainer() {
           <Button prominence="secondary" onClick={close}>
             {t("continue")}
           </Button>
-          {handoff.kind === "panel" && (
-            <Button
-              icon={handoff.action.icon}
-              onClick={() => {
-                close();
-                handoff.action.onClick();
+          {action && (
+            <SalesActionButton
+              action={{
+                ...action,
+                onClick: () => {
+                  close();
+                  action.onClick();
+                },
               }}
-            >
-              {handoff.action.label}
-            </Button>
+              prominence="primary"
+              size="md"
+            />
           )}
         </Modal.Footer>
       </Modal.Content>

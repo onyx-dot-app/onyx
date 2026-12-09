@@ -31,7 +31,7 @@ describe("the read-only explainer", () => {
     const { unmount } = render(<ReadOnlyExplainer />);
 
     expect(await screen.findByRole("dialog")).toHaveTextContent(
-      "Ask your admin to extend it."
+      "It can still be extended. Contact your admin."
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Continue read-only" })
