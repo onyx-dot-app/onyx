@@ -77,3 +77,31 @@ test("copying selected text keeps each mention's @, as the Copy button does, whi
 
   expect(setData).toHaveBeenCalledWith("text/plain", "use @code-review now");
 });
+
+test("copying a selection that ends inside a mention copies only the selected characters", () => {
+  render(
+    <HumanMessage
+      content="use @code-review now"
+      mentions={[{ type: "skill", name: "code-review" }]}
+      nodeId={1}
+      setPresentingDocument={jest.fn()}
+    />
+  );
+  const text = screen.getByTestId("human-message-bubble").firstElementChild!;
+  const chipWalker = document.createTreeWalker(
+    screen.getByTestId("mention-chip"),
+    NodeFilter.SHOW_TEXT
+  );
+  const chipText = chipWalker.nextNode()!;
+  const range = document.createRange();
+  range.setStart(text, 0);
+  range.setEnd(chipText, "code".length);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  const setData = jest.fn();
+
+  fireEvent.copy(text, { clipboardData: { setData } });
+
+  expect(setData).toHaveBeenCalledWith("text/plain", "use code");
+});

@@ -345,8 +345,9 @@ export function getTextContent(element: HTMLElement): string {
   return readContent(element).text;
 }
 
-/** The selected text inside `root`, where each rich tile reads as its
- * `data-text`. Null when the selection is not inside `root` or holds no
+/** The selected text inside `root`, where each wholly selected rich tile
+ * reads as its `data-text` and a partly selected one as its selected
+ * characters. Null when the selection is not inside `root` or holds no whole
  * tile, so the browser copies it as usual. */
 export function selectedTileText(root: HTMLElement): string | null {
   const selection = window.getSelection();
@@ -356,6 +357,19 @@ export function selectedTileText(root: HTMLElement): string | null {
   if (!root.contains(range.commonAncestorContainer)) return null;
   const selected = document.createElement("div");
   selected.appendChild(range.cloneContents());
+  // The clone holds one copy of each tile the range touches, in order.
+  const clones = selected.querySelectorAll("[data-rich-tile]");
+  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
+    (tile) => range.intersectsNode(tile)
+  );
+  const tileRange = document.createRange();
+  tiles.forEach((tile, i) => {
+    tileRange.selectNodeContents(tile);
+    const whole =
+      range.compareBoundaryPoints(Range.START_TO_START, tileRange) <= 0 &&
+      range.compareBoundaryPoints(Range.END_TO_END, tileRange) >= 0;
+    if (!whole) clones[i]?.removeAttribute("data-rich-tile");
+  });
   if (!selected.querySelector("[data-rich-tile]")) return null;
   return getTextContent(selected);
 }
