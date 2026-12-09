@@ -801,10 +801,11 @@ def model_identity_names(
     aliased deployment (`base_model`) alone when set; else model_name, plus a
     custom provider's deployment alias when set (e.g. Azure AI Foundry, where
     the alias is the string actually sent to LiteLLM). A provider-level
-    deployment receives every request, so it overrides a model's base_model."""
+    deployment receives every request, so it overrides a model's base_model.
+    Never empty: an unnamed model yields its model_name."""
     if base_model and not deployment_name:
         return [base_model]
-    return [name for name in (model_name, deployment_name) if name]
+    return [name for name in (model_name, deployment_name) if name] or [model_name]
 
 
 class ReasoningParamStyle(str, Enum):

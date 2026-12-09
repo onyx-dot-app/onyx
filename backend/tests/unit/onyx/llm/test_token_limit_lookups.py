@@ -279,3 +279,11 @@ def test_configured_model_window_follows_the_model_that_serves_it() -> None:
     assert configured_model_max_input_tokens(
         LlmProviderNames.AZURE, "my-opus", "gpt-6-sol", "claude-opus-4-1"
     ) == get_max_input_tokens("my-opus", LlmProviderNames.AZURE)
+
+
+def test_configured_model_window_of_an_unnamed_model_is_the_fallback() -> None:
+    """A row with no name, deployment or base model gets the catalog
+    fallback instead of an error."""
+    assert configured_model_max_input_tokens(
+        LlmProviderNames.AZURE, "", None, None
+    ) == get_max_input_tokens("", LlmProviderNames.AZURE)
