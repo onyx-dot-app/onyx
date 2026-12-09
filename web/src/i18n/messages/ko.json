@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "영업팀에 문의하세요.",
-          "askAdmin": "관리자에게 문의하세요."
+          "askAdmin": "관리자에게 문의하세요.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "통화가 예약되었습니다",

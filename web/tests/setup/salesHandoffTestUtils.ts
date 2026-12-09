@@ -5,7 +5,7 @@ import type { SalesHandoff } from "@/lib/playground-sales/types";
 export function panelHandoff(onClick: () => void): SalesHandoff {
   return {
     kind: "panel",
-    tail: "Talk to sales.",
+    withTail: (sentence) => `${sentence} Talk to sales.`,
     action: { icon: SvgHeadsetMic, label: "Talk to sales", onClick },
   };
 }
@@ -13,7 +13,7 @@ export function panelHandoff(onClick: () => void): SalesHandoff {
 /** A member's handoff. */
 export const ASK_ADMIN_HANDOFF: SalesHandoff = {
   kind: "askAdmin",
-  tail: "Contact your admin.",
+  withTail: (sentence) => `${sentence} Contact your admin.`,
 };
 
 /** Off the playground, or nothing set up. */

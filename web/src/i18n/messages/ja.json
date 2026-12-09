@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "営業にご相談ください。",
-          "askAdmin": "管理者にお問い合わせください。"
+          "askAdmin": "管理者にお問い合わせください。",
+          "withTail": "{sentence}{tail}"
         },
         "booked": {
           "title": "通話が予約されました",

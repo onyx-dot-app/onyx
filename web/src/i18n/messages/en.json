@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "Talk to sales.",
-          "askAdmin": "Contact your admin."
+          "askAdmin": "Contact your admin.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "Your call is booked",

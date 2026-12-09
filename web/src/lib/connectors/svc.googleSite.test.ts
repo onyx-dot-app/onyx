@@ -103,3 +103,35 @@ it("throws a refused upload with the server's body, for the caller to show", asy
   await expect(upload).rejects.toMatchObject({ status: 429, info: body });
   fetchMock.mockRestore();
 });
+
+it("throws a refused create with the server's body, after the upload", async () => {
+  const body = {
+    detail: "Your team has reached the playground's limit of 5 connectors.",
+    policy: "playground",
+  };
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async (url) =>
+      String(url).includes("/file/upload")
+        ? ({
+            ok: true,
+            json: async () => ({ file_paths: ["site.zip"] }),
+          } as Response)
+        : ({ ok: false, status: 429, json: async () => body } as Response)
+    );
+  const upload = submitGoogleSite(
+    [],
+    "https://example.com",
+    60,
+    60,
+    null,
+    "public",
+    []
+  );
+  await expect(upload).rejects.toMatchObject({
+    status: 429,
+    info: body,
+    message: body.detail,
+  });
+  fetchMock.mockRestore();
+});

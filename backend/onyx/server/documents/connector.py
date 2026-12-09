@@ -60,7 +60,11 @@ from onyx.connectors.event_inbox.source_registry import (
     webhook_callback_url,
 )
 from onyx.connectors.event_inbox.sources import load_event_sources
-from onyx.connectors.exceptions import ConnectorValidationError, ValidationError
+from onyx.connectors.exceptions import (
+    ConnectorValidationError,
+    PlaygroundLimitValidationError,
+    ValidationError,
+)
 from onyx.connectors.factory import (
     validate_ccpair_for_user,
     validate_connector_config,
@@ -482,6 +486,20 @@ def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
             file.file.seek(0)
         sizes.extend(file_sizes)
     return sizes
+
+
+def _validation_failed(error: ValidationError) -> OnyxError:
+    """A creation refused by connector validation. A playground limit carries
+    the playground's policy."""
+    return OnyxError(
+        OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
+        "Connector validation error: " + str(error),
+        extra=(
+            {"policy": LimitPolicyName.PLAYGROUND.value}
+            if isinstance(error, PlaygroundLimitValidationError)
+            else None
+        ),
+    )
 
 
 def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
@@ -1885,10 +1903,7 @@ def create_connector_with_mock_credential(
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
         _discard_unpaired_creation(db_session, connector_id, credential_id)
-        raise OnyxError(
-            OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
-            "Connector validation error: " + str(e),
-        )
+        raise _validation_failed(e)
     except ValueError as e:
         _discard_unpaired_creation(db_session, connector_id, credential_id)
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
@@ -1997,10 +2012,7 @@ def create_connector_with_credential(
         _discard_unpaired_creation(
             db_session, connector_id, None, promoted_draft_id=promoted_draft_id
         )
-        raise OnyxError(
-            OnyxErrorCode.CONNECTOR_VALIDATION_FAILED,
-            "Connector validation error: " + str(e),
-        )
+        raise _validation_failed(e)
     except ValueError as e:
         _discard_unpaired_creation(
             db_session, connector_id, None, promoted_draft_id=promoted_draft_id

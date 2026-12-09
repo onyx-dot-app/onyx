@@ -8,7 +8,7 @@ import type { SalesAction, SalesHandoff } from "@/lib/playground-sales/types";
 /** `sentence` followed by the way to sales, for a surface with no room for a
  * control, such as a tooltip. */
 export function withSalesTail(sentence: string, handoff: SalesHandoff): string {
-  return handoff.kind === "none" ? sentence : `${sentence} ${handoff.tail}`;
+  return handoff.kind === "none" ? sentence : handoff.withTail(sentence);
 }
 
 /** What a surface with room for a control shows: an admin gets the sentence

@@ -34,8 +34,12 @@ export interface SalesAction {
  *   panel through `action`;
  * - `askAdmin`: a playground member asks their admin;
  * - `none`: off the playground, or nothing is set up.
- * `tail` is the sentence a surface appends to its own. */
+ * `withTail` appends the way to sales to a surface's own sentence. */
 export type SalesHandoff =
-  | { kind: "panel"; tail: string; action: SalesAction }
-  | { kind: "askAdmin"; tail: string }
+  | {
+      kind: "panel";
+      withTail: (sentence: string) => string;
+      action: SalesAction;
+    }
+  | { kind: "askAdmin"; withTail: (sentence: string) => string }
   | { kind: "none" };

@@ -30,7 +30,8 @@ function Probe() {
   return (
     <>
       <p data-testid="handoff">
-        {handoff.kind}|{handoff.kind === "none" ? "" : handoff.tail}
+        {handoff.kind}|
+        {handoff.kind === "none" ? "" : handoff.withTail("Done.")}
       </p>
       {handoff.kind === "panel" && (
         <button onClick={handoff.action.onClick}>{handoff.action.label}</button>
@@ -57,7 +58,7 @@ beforeEach(() => {
 
 describe("sales handoff", () => {
   test("an admin on the playground opens the panel from the source", async () => {
-    expect(renderWithPanel()).toHaveTextContent("panel|Talk to sales.");
+    expect(renderWithPanel()).toHaveTextContent("panel|Done. Talk to sales.");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Talk to sales" })
@@ -68,7 +69,9 @@ describe("sales handoff", () => {
 
   test("a member asks their admin", () => {
     mockIsAdmin = false;
-    expect(renderWithPanel()).toHaveTextContent("askAdmin|Contact your admin.");
+    expect(renderWithPanel()).toHaveTextContent(
+      "askAdmin|Done. Contact your admin."
+    );
   });
 
   test("off the playground there is no handoff", () => {

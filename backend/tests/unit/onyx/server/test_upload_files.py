@@ -336,3 +336,18 @@ def test_off_the_playground_no_size_is_checked(
 
     assert upload_files([upload], FileOrigin.CONNECTOR).file_paths == ["id"]
     check.assert_not_called()
+
+
+def test_a_playground_validation_limit_carries_the_policy() -> None:
+    from onyx.connectors.exceptions import (
+        ConnectorValidationError,
+        PlaygroundLimitValidationError,
+    )
+    from onyx.server.documents.connector import _validation_failed
+
+    limit = _validation_failed(PlaygroundLimitValidationError("too many pages"))
+    other = _validation_failed(ConnectorValidationError("bad token"))
+
+    assert limit.extra == {"policy": "playground"}
+    assert other.extra is None
+    assert limit.error_code == other.error_code

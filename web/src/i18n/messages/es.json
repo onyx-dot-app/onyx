@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "Hable con ventas.",
-          "askAdmin": "Contacte con su administrador."
+          "askAdmin": "Contacte con su administrador.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "Su llamada está reservada",

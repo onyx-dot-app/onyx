@@ -52,11 +52,15 @@ export function useSalesHandoff(source: SalesSource): SalesHandoff {
 
   return useMemo((): SalesHandoff => {
     if (!is_playground) return { kind: "none" };
-    if (!isAdmin) return { kind: "askAdmin", tail: t("handoff.askAdmin") };
+    const withTail = (tail: string) => (sentence: string) =>
+      t("handoff.withTail", { sentence, tail });
+    if (!isAdmin) {
+      return { kind: "askAdmin", withTail: withTail(t("handoff.askAdmin")) };
+    }
     if (!canOpen || !open) return { kind: "none" };
     return {
       kind: "panel",
-      tail: t("handoff.talkToSales"),
+      withTail: withTail(t("handoff.talkToSales")),
       action: {
         icon: SvgHeadsetMic,
         label: t("button.label"),

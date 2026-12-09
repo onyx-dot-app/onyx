@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "Vertrieb kontaktieren.",
-          "askAdmin": "Wenden Sie sich an Ihren Administrator."
+          "askAdmin": "Wenden Sie sich an Ihren Administrator.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "Ihr Gespräch ist gebucht",

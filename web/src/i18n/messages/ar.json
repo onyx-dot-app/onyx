@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "تحدث إلى المبيعات.",
-          "askAdmin": "تواصل مع المسؤول لديك."
+          "askAdmin": "تواصل مع المسؤول لديك.",
+          "withTail": "{sentence} {tail}"
         },
         "booked": {
           "title": "تم حجز مكالمتك",

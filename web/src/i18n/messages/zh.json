@@ -14584,7 +14584,8 @@
         },
         "handoff": {
           "talkToSales": "请联系销售。",
-          "askAdmin": "请联系您的管理员。"
+          "askAdmin": "请联系您的管理员。",
+          "withTail": "{sentence}{tail}"
         },
         "booked": {
           "title": "您的通话已预约",
