@@ -1,0 +1,86 @@
+---
+title: "Code & Files"
+description: "Run code in private chat sandboxes, preview generated deliverables in the Output Panel, and reuse published files across chats"
+icon: "code"
+---
+
+When chat sandboxes are enabled for your deployment, Onyx can run shell commands and Python in a private sandbox,
+analyze your uploaded data, build charts and documents, preview every file in the Output Panel,
+and save versioned deliverables to your personal file library.
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/code_sandbox_step.webp" alt="Chat timeline showing a
+sandbox command step, file diff, and published file download cards" />
+
+## Private Chat Sandboxes
+
+In any standard chat on a sandbox-enabled deployment, Onyx automatically receives shell and file-editing tools.
+You do not need to toggle them in the actions menu.
+
+- **Preinstalled libraries**: The sandbox includes common data and document libraries, including pandas, NumPy,
+  Matplotlib, openpyxl, python-docx, python-pptx, pdfplumber, and Pillow.
+- **Automatic file access**: Files you attach to a chat, [Project](/overview/core_features/projects) files,
+  and custom [Agent](/overview/core_features/agents)
+  files are copied into your chat's sandbox automatically so commands can read, analyze, and convert them.
+- **Session persistence**: Files created in your chat's working directory persist across turns in the same conversation.
+- **Live streaming steps**: Each command streams its output in the chat timeline, and file edits show inline diffs with `+N -M` line counts.
+- **Network and approval controls**: Outbound traffic from the sandbox passes through the deployment's egress proxy.
+  If a command calls a connected app or MCP action that requires approval,
+  Onyx displays an approval card with **Approve once**, **Approve for this command**, and **Reject**.
+
+<Note>
+  Chat sandboxes do not run in [Incognito Chats](/overview/core_features/chat#incognito-chat), multi-model turns,
+  anonymous sessions, or Slack and Discord bot conversations. If your deployment does not run chat sandboxes,
+  Onyx cannot execute code.
+</Note>
+
+## Code Mode for Parallel Actions
+
+On deployments with Code Mode enabled,
+Onyx can run short Python programs in lightweight workers to orchestrate multiple searches, URL fetches,
+and integration calls in parallel, filtering results before writing the final answer.
+
+You do not see raw orchestration code in the conversation. Instead, each search, URL fetch,
+or integration action appears as its own normal step in the chat timeline,
+and generated images appear inline above the answer.
+
+## Output Panel and File Previews
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/output_panel_files.webp" alt="Output Panel Files tab
+showing a formatted file preview with Show source, copy, and download buttons" />
+
+When Onyx generates files during a conversation, a file card appears under the answer. Click any card,
+or open the **Files** tab in the Output Panel (`Cmd/Ctrl + Shift + E`), to browse and preview every file from the chat.
+
+The Output Panel keeps its **Sources**, **Files**, and **Browser** tabs open across page reloads.
+
+| File Type | Preview Behavior |
+| --- | --- |
+| **PDF, Word, PowerPoint** | Displays page by page with thumbnails and zoom controls. If a Word or PowerPoint preview cannot be rendered, Onyx shows a **Download File** button. |
+| **Spreadsheets (CSV, Excel)** | Renders as formatted tables. |
+| **Images** | Displays inline. Click any image to open the full-image viewer and step through images with previous and next controls. |
+| **HTML** | Renders as a sandboxed static preview with inline styles and images only. Scripts and external requests are blocked, and the page cannot access your Onyx session. Download the file and open it in your browser to view interactive scripts. |
+| **SVG** | Renders as a scalable image. |
+| **Code and Markdown** | Syntax-highlighted with line numbers. |
+
+Use the toolbar above the preview to switch between **Show source** and **Show preview** (available for Markdown, CSV,
+HTML, and SVG), copy the file contents, or click **Download File**.
+
+## Published Files Library and Versioning
+
+When Onyx publishes a deliverable from the sandbox,
+it saves the file to your personal Published Files library and assigns a versioned URL (`/app/artifacts/<id>/v<N>`)
+that opens directly in the Output Panel.
+
+- **Reuse across chats**: In any new chat, ask Onyx to find, read, or copy a file you published earlier.
+  Onyx can search your library by title, filename,
+  or content and pull the file into the new chat's sandbox without requiring you to re-upload it.
+- **Version history**: Updating a published file saves a new version (`v2`, `v3`, and so on). You can ask Onyx to inspect or restore an earlier version at any time.
+- **Delete protection**:
+  Onyx always asks for your approval on an approval card before deleting a file from your library.
+- **Sharing and search**: Anyone who can view a shared chat can preview and download its published files.
+  Your published files also appear in your unscoped [Internal Search](/overview/core_features/internal_search) results;
+  other users cannot search your private library.

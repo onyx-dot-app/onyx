@@ -1,53 +1,98 @@
 ---
 title: "RAG and Search"
-description: "Enterprise Search across all your applications"
+description: "Search across connected company knowledge in Search Mode and Chat with source-level permissions"
 icon: "magnifying-glass"
 ---
-Onyx enriches the LLM's general knowledge with context that is unique to your team.
-[Connectors](/overview/core_features/connectors) index knowledge from your applications,
-so Onyx understands the documents, people, and concepts in your organization.
 
-Onyx keeps documents, metadata, and access permissions up to date in near real time.
+Onyx enriches LLM responses with knowledge from your team's connected tools.
+[Connectors](/overview/core_features/connectors) index documents, metadata,
+and access permissions into OpenSearch so Onyx answers from current, permission-checked company data.
 
-## Search UI
+## Search Mode vs. Chat Search
 
-<img className="rounded-image" src="/assets/overview/core_features/search_ui.webp" alt="Onyx Search Interface"/>
+You can search your organization's knowledge in two ways:
+
+<Columns cols={2}>
+  <Card title="Search Mode" icon="magnifying-glass" href="#search-mode">
+    Best when you want to browse ranked documents, filter by source or time, and jump directly to files.
+  </Card>
+
+  <Card title="Internal Search in Chat" icon="comment" href="#internal-search-in-chat">
+    Best when you want a synthesized answer with inline citations across multiple documents.
+  </Card>
+</Columns>
 
 <Info>
-  Onyx applies each user's source permissions to search results. Permission sync requires the Enterprise Edition.
+  Onyx enforces each user's source permissions on every search result.
+  Document-level permission sync requires the Enterprise Edition.
 </Info>
 
-You can search your knowledge from both the **Search** and [Chat](/overview/core_features/chat) interfaces.
-Search mode gives a better view of documents. Use it when you want to find a document rather than get an answer.
+## Search Mode
 
-In Search mode, Onyx expands your query, runs it against the index, and shows the matching documents as source cards.
+<img
 
-Open Search mode with the mode button at the top left of the page, next to the sidebar.
-To start every new session in Search, set **Default App Mode** under **Settings → Chat Preferences → Interactions**.
+className="rounded-image" src="/assets/overview/core_features/search_ui.webp" alt="Onyx Search Mode interface showing
+ranked document cards and filters" />
+
+Search Mode gives a document-first view of your workspace knowledge. When you enter a query,
+Onyx expands it across semantic and keyword retrieval lanes, fuses the results,
+and highlights the most relevant sections as source cards.
+
+To open Search Mode, click the mode switch at the top left of the page next to the sidebar.
+To start every new session in Search Mode,
+set **Default App Mode** to **Search** under **Settings → Chat Preferences → Interactions**.
 
 <Note>
-  An admin can turn Search mode off for the workspace. If the mode button offers only **Chat**, ask your admin.
+  Search Mode requires a Business or Enterprise plan and at least one connected source.
+  If the mode switch shows only **Chat**,
+  ask your admin to enable **Search Mode** at **Admin Panel → Chat Preferences**.
 </Note>
 
-### Filters
+### Filter Search Results
 
-Narrow your results in Search mode:
+Narrow your results directly in Search Mode:
 
-<img className="rounded-image" src="/assets/overview/core_features/search_filters_1.webp" alt="Search filters"/>
+<img
 
-Filter by time range to show only recent documents.
+className="rounded-image" src="/assets/overview/core_features/search_filters_1.webp" alt="Time range filter in Search
+Mode" />
 
-<img className="rounded-image" src="/assets/overview/core_features/search_filters_2.webp" alt="Source filters"/>
+- **Time filter**: Limit results to recently updated documents.
 
-Filter by source to limit results to specific connectors or document sets.
+<img
 
-## Chat UI
+className="rounded-image" src="/assets/overview/core_features/search_filters_2.webp" alt="Source and Document Set filter
+in Search Mode" />
 
-The **Internal Search** action gives the Chat UI and your [Agents](/overview/core_features/agents) the same knowledge.
-The LLM decides when to search.
-Open the actions menu in the input bar to force or block **Internal Search** for one chat,
-or to limit the search to selected sources.
+- **Source filter**: Restrict results to specific connectors or Document Sets.
 
-The documents that the search finds appear in the [sources panel](/overview/core_features/chat#sources-panel)
-on the right. [Deep Research](/overview/core_features/chat#deep-research)
-runs many search and reasoning cycles for hard questions.
+## Internal Search in Chat
+
+The **Internal Search** action is available in all editions whenever your workspace has connected sources,
+federated sources (such as live Slack search), uploaded files,
+or [published files](/overview/core_features/code_and_files).
+
+When you ask a question in [Chat](/overview/core_features/chat):
+
+<Steps>
+  <Step title="Expand and run parallel queries">
+    Onyx decides whether internal knowledge is needed and runs parallel semantic and keyword queries across OpenSearch
+    and federated sources.
+  </Step>
+
+  <Step title="Apply automatic source and time scope">
+    If your question mentions a source (such as "in Zendesk") or timeframe (such as "last quarter"),
+    Onyx narrows the search automatically unless an admin disabled automatic filter detection.
+  </Step>
+
+  <Step title="Select passages and cite sources">
+    Onyx selects and expands the best passages and streams a cited answer.
+  </Step>
+</Steps>
+
+Open the actions menu in the input bar to force or block **Internal Search** for a chat,
+or expand **Internal Search** to limit retrieval to specific sources.
+
+Inspect every cited and discovered document in the [Sources panel](/overview/core_features/chat#sources-panel)
+on the right. For complex questions that span dozens of documents,
+turn on [Deep Research](/overview/core_features/deep_research).

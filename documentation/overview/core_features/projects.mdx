@@ -1,0 +1,91 @@
+---
+title: "Projects"
+description: "Group related chats with shared files and custom instructions in Onyx"
+icon: "folder"
+---
+
+A **Project** groups related chats with a shared set of **Files** and **Instructions**.
+Use Projects to organize ongoing work, keep reference documents handy across conversations,
+and tailor responses without building a full custom [Agent](/overview/core_features/agents).
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/projects.webp" alt="Onyx Project workspace showing project
+chats, shared files, and custom instructions" />
+
+Projects are available in all Onyx editions.
+
+## Create a Project
+
+<Steps>
+  <Step title="Start a new project">
+    In the **Chats** sidebar, click **New Project**.
+  </Step>
+
+  <Step title="Name your project">
+    Enter a **Project Name** and click **Create Project**.
+  </Step>
+
+  <Step title="Add project files">
+    In the **Files** panel, click **Add Files** or drag and drop documents, text files, spreadsheets, code, or images.
+    Every chat inside the project can access these files automatically.
+  </Step>
+
+  <Step title="Set project instructions">
+    In the **Instructions** panel, click **Set Instructions** and describe the tone, formatting, domain context,
+    or rules Onyx should follow in every chat of this project.
+  </Step>
+</Steps>
+
+## Organize Chats in a Project
+
+Start a new chat directly from the project view to inherit its files and instructions automatically.
+
+To move an existing conversation into a project, open the chat's menu in **Recents** and select **Move to Project**.
+You can also move a chat back out of a project from the same menu.
+
+## How Project Files Work
+
+Onyx indexes every uploaded project file automatically and chooses the best retrieval strategy on each turn based on the
+active model's context window:
+
+- **Small projects (inline context)**: When your project files fit comfortably within the model's context budget,
+  Onyx includes all of them directly in every turn and never truncates them as the conversation grows.
+  The default chat answers from your files directly without running a search.
+- **Large projects (automatic search)**: When your project files exceed the model's context limit,
+  Onyx displays a notice in the project panel and automatically searches your project files on each turn,
+  citing the matching sections. Because files are indexed on upload,
+  growing a project or switching to a smaller-context model requires no extra setup.
+- **Spreadsheets and code files**: Code files and large spreadsheets are not text-indexed.
+  On deployments with [Chat Sandboxes](/overview/core_features/code_and_files),
+  Onyx automatically copies your project files into the chat's sandbox so the agent can analyze them directly with
+  Python or shell tools.
+
+<Note>
+  Admins can set workspace-wide maximum file size and token limits for chat and project uploads at **Admin Panel → Chat
+  Preferences → File Attachment Size Limit**.
+</Note>
+
+## Using Custom Agents in a Project
+
+You can select a custom [Agent](/overview/core_features/agents) inside a project chat.
+The turn receives both the project's files and instructions and the Agent's files and instructions.
+
+- If project instructions and Agent instructions conflict, the Agent's instructions take precedence.
+- A custom Agent keeps its own search and action configuration alongside the project's files.
+
+## Managing Files and Deleting Projects
+
+Removing a file from a project, or deleting the project itself,
+keeps the uploaded file in your recent files so other chats and Agents are not broken.
+
+To permanently delete a file that is linked to a project or Agent, unlink it from each project and Agent first,
+then delete the file.
+
+## Limits and Availability
+
+| Behavior | Details |
+| --- | --- |
+| **Ownership and sharing** | Projects are private to your account and cannot be shared with other users. To share files and instructions across a team, create an [Agent](/overview/core_features/agents). |
+| **Deep Research** | [Deep Research](/overview/core_features/deep_research) is not available inside project chats. |
+| **Incognito chats** | Files uploaded in an [Incognito Chat](/overview/core_features/chat#incognito-chat) never join a project. |

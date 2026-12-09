@@ -1,0 +1,98 @@
+---
+title: "Deep Research & Multi-Model"
+description: "Run multi-step research reports across internal and web sources, or compare up to three LLM models side by side"
+icon: "microscope"
+---
+
+Use **Deep Research** when a question requires broad investigation across many sources and a structured report.
+Use **Multi-Model Comparison** when you want to evaluate how different LLMs answer the same prompt side by side.
+
+## Deep Research
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/deep_research.webp" alt="Deep Research toggle enabled in
+the Onyx chat input bar" />
+
+Deep Research turns a single question into a coordinated research workflow across your [Internal
+Search](/overview/core_features/internal_search) connectors and [Web Search](/overview/core_features/web_search).
+
+### Run a Deep Research Report
+
+<Steps>
+  <Step title="Enable Deep Research">
+    In the chat input bar, click **Deep Research** to turn it on for your next message.
+  </Step>
+
+  <Step title="Send your question">
+    Write a detailed prompt naming the scope, timeframe, or angle you want covered, then send it.
+  </Step>
+
+  <Step title="Answer clarifications if asked">
+    If your request is broad or ambiguous, Onyx may ask brief clarifying questions before creating its research plan.
+  </Step>
+
+  <Step title="Review the research plan and final report">
+    Onyx breaks the topic into sub-questions and dispatches research agents that run multiple cycles (up to 8 research
+    cycles per task) of searching, reading pages, and reasoning. When research completes,
+    Onyx writes a cited report and lists all cited and discovered documents in the **Sources** tab of the Output Panel.
+  </Step>
+</Steps>
+
+### When to Use Deep Research
+
+- Cross-team synthesis that pulls from Slack, Confluence, Google Drive, Jira, and public web sources together.
+- Competitive analysis, market landscapes, and vendor evaluations.
+- Technical architecture reviews and due diligence briefs.
+
+### Cost and Availability
+
+<Note>
+  Deep Research can take several minutes and can consume more than 10x the tokens of a normal chat response.
+</Note>
+
+- **Admin toggle**: Admins can turn **Deep Research** on or off workspace-wide at **Admin Panel → Chat Preferences**.
+- **Where it is unavailable**: Deep Research cannot run inside [Projects](/overview/core_features/projects),
+  in [Incognito Chats](/overview/core_features/chat#incognito-chat), or while comparing multiple models.
+  Deep Research turns do not use the sandboxed browser or Code Mode.
+
+## Multi-Model Comparison
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/multi_model.webp" alt="Multi-Model side-by-side comparison
+panels with Select This Response controls" />
+
+Multi-Model Comparison lets you send one prompt to up to three models at the same time and compare their responses side
+by side.
+
+### Compare Models Side by Side
+
+<Steps>
+  <Step title="Pick your first model">
+    Open the model selector in the input bar (`Cmd/Ctrl + /`) and select your starting model.
+  </Step>
+
+  <Step title="Add models to compare">
+    Click **Add Model** and choose a second model. Repeat to add a third model (maximum of 3 models per turn).
+  </Step>
+
+  <Step title="Send your prompt">
+    Submit your message. Each model streams its reasoning steps and answer in its own panel in parallel.
+  </Step>
+
+  <Step title="Choose a preferred response">
+    Click **Select This Response** on the answer you want to carry forward.
+    Onyx marks it as **Preferred Response** and uses it as the context for your next message.
+  </Step>
+</Steps>
+
+While reviewing responses, click **Hide response** or **Show response** to fold panels you do not need,
+or click **Deselect preferred response** to pick a different answer before continuing.
+
+### Availability and Limitations
+
+- **Admin toggle**: Admins enable or disable **Multi-Model Generation** at **Admin Panel → Chat Preferences**.
+- **Single-model features**: While comparing multiple models, **Deep Research**, **Regenerate**, message queueing,
+  chat sandboxes, and browser tools are unavailable.
+  Remove extra models to return to single-model mode and use those features.
