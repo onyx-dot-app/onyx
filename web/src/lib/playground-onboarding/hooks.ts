@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
 import { useSearchParams } from "@opal/navigation";
 import { useAgents } from "@/lib/agents/hooks";
+import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
+import { readDraft } from "@/hooks/useDraft";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { hasPermission } from "@/lib/permissions/utils";
 import {
@@ -92,9 +94,15 @@ export function useGuidedAgentEditor(
   const searchParams = useSearchParams();
   const { user } = useUser();
   const { record } = usePlaygroundOnboarding();
+  // Guided only when the editor opened on a saved draft. After a create the
+  // draft is gone, so Back to this URL shows the plain editor.
+  const [openedOnDraft, setOpenedOnDraft] = useState(false);
+  useEffect(() => {
+    setOpenedOnDraft(readDraft(NEW_AGENT_DRAFT_KEY) !== null);
+  }, []);
 
   const templateId = searchParams.get(GUIDED_AGENT_PARAM);
-  if (!isNewAgent || !templateId || !record) return null;
+  if (!isNewAgent || !openedOnDraft || !templateId || !record) return null;
   if (record.owner_user_id !== user?.id) return null;
   const useCase = guidedAgentUseCase(record.use_case);
   const template = guidedAgentTemplates(useCase, t).find(

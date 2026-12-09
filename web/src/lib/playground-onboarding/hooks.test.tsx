@@ -7,6 +7,8 @@ import {
   ONBOARDING_CREATOR,
   finishedOnboardingRecord as record,
 } from "@tests/setup/playgroundOnboardingTestUtils";
+import { clearDraft, writeDraft } from "@/hooks/useDraft";
+import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
 import { useGuidedAgentEditor } from "@/lib/playground-onboarding/hooks";
 import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
 
@@ -46,10 +48,13 @@ beforeEach(() => {
   mockParams = new URLSearchParams({ guided: "hrHelper" });
   mockPlayground = true;
   mockUserId = ONBOARDING_CREATOR;
+  // The picker leaves a draft before it opens the editor.
+  writeDraft(NEW_AGENT_DRAFT_KEY, { name: "HR helper" });
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
+  clearDraft(NEW_AGENT_DRAFT_KEY);
 });
 
 describe("useGuidedAgentEditor", () => {
@@ -96,6 +101,11 @@ describe("useGuidedAgentEditor", () => {
       true,
     ],
     ["an existing agent", () => undefined, false],
+    [
+      "an editor opened with no draft, as Back after a create",
+      () => clearDraft(NEW_AGENT_DRAFT_KEY),
+      true,
+    ],
   ])("is null for %s", async (_why, arrange, isNewAgent) => {
     arrange();
     const fetchMock = serve(record());

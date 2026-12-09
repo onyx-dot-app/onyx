@@ -52,7 +52,9 @@ function Main() {
           ccPairs={ccPairs ?? []}
           onClose={() => {
             refreshDocumentSets();
-            navigation.go(returnTo ?? "/admin/documents/sets");
+            // Going back replaces this finished form in the history.
+            if (returnTo) navigation.go(returnTo, { replace: true });
+            else navigation.go("/admin/documents/sets");
           }}
         />
       </CardSection>

@@ -85,6 +85,7 @@ test.describe("Playground onboarding @playground", () => {
 
     await editor.addDocumentSet("Handbook");
     await editor.create();
+    await editor.goBackToPlainEditor();
     await picker.expectClosedBeside("Leave helper");
   });
 });

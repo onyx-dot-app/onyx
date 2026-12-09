@@ -21,7 +21,7 @@ import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
 import { useGuidedAgentEditor } from "@/lib/playground-onboarding/hooks";
 import GuidedAgentNote from "@/sections/playground-onboarding/GuidedAgentNote";
 import GuidedKnowledgeHint from "@/sections/playground-onboarding/GuidedKnowledgeHint";
-import { Formik, Form, FieldArray } from "formik";
+import { Formik, Form, FieldArray, type FormikHelpers } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
@@ -449,7 +449,10 @@ export default function AgentEditorPage({
 
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
   // The playground creator's agent filled from a template, if any.
-  const guided = useGuidedAgentEditor(!existingAgent);
+  // Set once a new agent is created: Back can bring this page back with its
+  // state, and the spent form must not create a second agent.
+  const [created, setCreated] = useState(false);
+  const guided = useGuidedAgentEditor(!existingAgent && !created);
   const prefilledTag = guided
     ? { title: tGuided("editor.prefilled.tag") }
     : undefined;
@@ -662,7 +665,10 @@ export default function AgentEditorPage({
     reminders: Yup.string().optional(),
   });
 
-  async function handleSubmit(values: typeof initialValues) {
+  async function handleSubmit(
+    values: typeof initialValues,
+    { resetForm }: FormikHelpers<typeof initialValues>
+  ) {
     try {
       // Map conversation starters
       const starterMessages = values.starter_messages
@@ -806,8 +812,13 @@ export default function AgentEditorPage({
         refreshAgent();
       }
 
-      // Immediately start a chat with this agent.
-      appPosition.openAgent(agent.id);
+      // Immediately start a chat with this agent. A guided create replaces the
+      // editor, so Back from the chat does not reopen its used-up guided form.
+      appPosition.openAgent(agent.id, guided ? { replace: true } : undefined);
+      if (!existingAgent) {
+        resetForm();
+        setCreated(true);
+      }
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));

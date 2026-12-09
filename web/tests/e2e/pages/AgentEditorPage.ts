@@ -200,6 +200,15 @@ export class AgentEditorPage {
     await expect(this.createButton).toBeEnabled();
   }
 
+  /** Browser Back from the new agent's chat: the history holds no used-up
+   * guided form, so the editor opens plain and empty. */
+  async goBackToPlainEditor(): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(/\/app\/agents\/create\?guided=[^&]+$/);
+    await expect(this.nameInput).toHaveValue("");
+    await expect(this.page.getByText(/^We filled in /)).toBeHidden();
+  }
+
   /** Submit the form and return the new agent's id (from the resulting URL). */
   async create(): Promise<number> {
     await this.createButton.click();
