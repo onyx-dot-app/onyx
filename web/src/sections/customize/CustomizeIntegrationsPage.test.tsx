@@ -53,7 +53,15 @@ const integrations = [
       user_enabled: false,
     }),
   }),
-  makeMemberIntegration({ id: 3, name: "Canva" }),
+  makeMemberIntegration({
+    id: 3,
+    name: "Canva",
+    access: makeAccess({
+      state: "turn_on",
+      user_choice: null,
+      user_enabled: false,
+    }),
+  }),
   makeMemberIntegration({
     id: 4,
     name: "Drive",
@@ -97,6 +105,22 @@ test("each installed card shows its kind", async () => {
     screen.queryByRole("button", { name: "Open Box" })
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});
+
+test("an installed integration with no sign-in stays installed and says so", async () => {
+  showInstalled();
+  mockFetch({
+    "/api/integrations": [
+      ...integrations,
+      makeMemberIntegration({ id: 7, name: "Figma" }),
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const figma = await screen.findByRole("button", { name: "Open Figma" });
+  expect(
+    within(figma).getByText(/Installed\. Sign in to use it\./)
+  ).toBeVisible();
 });
 
 test("the page is the catalog, with no Installed pill", async () => {

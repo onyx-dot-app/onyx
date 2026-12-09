@@ -76,7 +76,16 @@ export default function CustomizeIntegrationsPage() {
     title,
     items: matches.on
       .filter((item) => kindLabel(item.shape) === title)
-      .map(card),
+      .map((item) => ({
+        ...card(item),
+        description:
+          connectAction(item) === null
+            ? title
+            : skillCopy("subtitle", {
+                source: title,
+                description: rowCopy("signIn"),
+              }),
+      })),
   }));
   const available: CatalogGroup[] = CATALOG_GROUPS.map((group) => ({
     title:

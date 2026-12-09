@@ -164,13 +164,12 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
   `app/app/customize/integrations/layout.tsx` so it stays mounted) is the
   catalog of the integrations the user has not installed. The installed ones
-  (`lib/customize/integrations.ts:integrationGroup` "on": on and working;
+  (`lib/customize/integrations.ts:integrationGroup` "on": the server state `on` or `sign_in`;
   Required first, then by name) are under Installed in the sidebar and on
   the Installed pill (`/app/customize/integrations/installed`), as cards by
-  source with their kind and state, and a kind filter (MCP, API, GraphQL, App). There is no
-  separate sign-in state: an integration that is on but needs the user's own
-  sign-in (missing or expired) is "available", so it shows in the catalog as
-  Not installed. Each installed row is a logo, the name, a type chip and one status line
+  source with their kind and state, and a kind filter (MCP, API, GraphQL, App). An integration that is on but needs the user's own
+  sign-in (missing or expired) stays installed, as it stays on in chat: its card and its page say
+  "Installed. Sign in to use it." and its page shows Connect or Reconnect beside Uninstall. Each installed row is a logo, the name, a type chip and one status line
   ("Installed for you" or "Installed for your organization" in green, then
   "using Shared/Personal access" with a tooltip; `IntegrationStatus`, shared
   with the integration page). A row has no menu; the page's "..." menu

@@ -76,7 +76,7 @@ afterEach(() => {
   mockGlobalHolder = false;
 });
 
-test("shows the status, Install and the admin setting of each action", async () => {
+test("shows the status, Connect and the admin setting of each action", async () => {
   open(makeMemberIntegration(), {
     "/api/action-policies/integration/1": {
       users_can_save_always_allow: false,
@@ -100,11 +100,12 @@ test("shows the status, Install and the admin setting of each action", async () 
     },
   });
   expect(
-    await screen.findByRole("button", { name: "Install Linear" })
+    await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
-  expect(screen.queryByText("Not installed")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Not connected/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
+  expect(screen.getByText("Installed. Sign in to use it.")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Install Linear" })
+  ).not.toBeInTheDocument();
 
   expect(await screen.findByText("List issues")).toBeVisible();
   const pressed = (name: string) =>
@@ -216,7 +217,7 @@ test("Uninstall shows after the API key form connects", async () => {
   });
   const u = user();
   const connect = await screen.findByRole("button", {
-    name: "Install Reports API",
+    name: "Connect Reports API",
   });
   expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   await u.click(connect);
@@ -277,6 +278,10 @@ test("a cancel after a list refresh still rolls back the install", async () => {
   await act(async () => {
     await refresh();
   });
+  // The list now says sign_in, and the attempt still reads as an install.
+  expect(
+    screen.getByRole("button", { name: "Install Reports API", hidden: true })
+  ).toBeInTheDocument();
   await u.keyboard("{Escape}");
 
   await waitFor(() => expect(enabled).toBe(false));
@@ -285,10 +290,29 @@ test("a cancel after a list refresh still rolls back the install", async () => {
   ).toHaveLength(2);
 });
 
-test("a member who never signed in sees only Install", async () => {
+test("an integration that is on with no sign-in stays installed", async () => {
   open(
     makeMemberIntegration({
       status: { state: "not_connected", reason: null },
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Connect Linear" })
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Uninstall Linear" })
+  ).toBeVisible();
+  expect(screen.queryByText("Not installed")).not.toBeInTheDocument();
+});
+
+test("a member who did not install sees only Install", async () => {
+  open(
+    makeMemberIntegration({
+      access: makeAccess({
+        state: "turn_on",
+        user_choice: null,
+        user_enabled: false,
+      }),
     })
   );
   expect(
@@ -312,7 +336,7 @@ test("closing the sign-in of an installed integration leaves it installed", asyn
   );
   const u = user();
   await u.click(
-    await screen.findByRole("button", { name: "Install Reports API" })
+    await screen.findByRole("button", { name: "Reconnect Reports API" })
   );
   await screen.findByRole("dialog");
   await u.keyboard("{Escape}");
@@ -359,14 +383,17 @@ test.each(["connected", "needs_reconnect"] as const)(
   }
 );
 
-test("an expired sign-in shows its reason, Install signs in again, and Uninstall stays", async () => {
+test("an expired sign-in stays installed, with its reason, Reconnect and Uninstall", async () => {
   open(
     makeMemberIntegration({
       status: { state: "needs_reconnect", reason: "The token expired." },
     })
   );
   expect(await screen.findByText("The token expired.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
+  expect(screen.getByText("Installed. Sign in to use it.")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Reconnect Linear" })
+  ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
@@ -396,13 +423,12 @@ test("a broken Onyx login asks the member to sign in again, not the admin", asyn
 test("OAuth continues in this tab when the browser blocks the new tab", async () => {
   jest.spyOn(window, "open").mockReturnValue(null);
   open(makeMemberIntegration(), {
-    "PUT /api/integrations/1/enabled": makeMemberIntegration(),
     "POST /api/integrations/1/oauth/start": {
       authorization_url: AUTHORIZATION_URL,
     },
   });
   await user().click(
-    await screen.findByRole("button", { name: "Install Linear" })
+    await screen.findByRole("button", { name: "Connect Linear" })
   );
   await waitFor(() =>
     expect(mockLoadPage).toHaveBeenCalledWith(AUTHORIZATION_URL)

@@ -16960,7 +16960,8 @@
           "notSetUp": "관리자를 기다리는 중",
           "off": "설치되지 않음",
           "forYou": "회원님에게 설치됨",
-          "forOrganization": "조직에 설치됨"
+          "forOrganization": "조직에 설치됨",
+          "signIn": "설치되었습니다. 사용하려면 로그인하세요."
         },
         "using": {
           "shared": {

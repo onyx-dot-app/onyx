@@ -16960,7 +16960,8 @@
           "notSetUp": "正在等待管理员",
           "off": "未安装",
           "forYou": "已为你安装",
-          "forOrganization": "已为你的组织安装"
+          "forOrganization": "已为你的组织安装",
+          "signIn": "已安装。请登录后使用。"
         },
         "using": {
           "shared": {

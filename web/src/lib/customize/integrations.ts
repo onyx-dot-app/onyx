@@ -1,4 +1,3 @@
-import { connectAction } from "@/lib/integrations/connect";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
 type IntegrationGroup = "on" | "available" | "unavailable";
@@ -13,8 +12,9 @@ export function integrationGroup(
       return "unavailable";
     case "turn_on":
       return "available";
+    // The server keeps it on while the sign-in is missing or expired, so
+    // chat still offers it.
     case "sign_in":
-      return connectAction(integration) === null ? "on" : "available";
     case "on":
       return "on";
   }

@@ -189,26 +189,39 @@ function InstallButton({ integration, returnPath }: InstallButtonProps) {
     ariaLabel: t("toggle.onLabel", { name: integration.name }),
   };
 
-  // In sign_in the integration is already installed and only reconnects. The
+  // In sign_in the integration is already installed and only connects. The
   // attempt records whether it installed, since a refresh can change the
-  // state before a cancel.
+  // state before a cancel. A ref holds it for the callbacks of the click
+  // that started the attempt; the state keeps the label for its length.
   const installedByAttempt = useRef(false);
+  const [installing, setInstalling] = useState(false);
+  function setAttemptInstalls(installs: boolean) {
+    installedByAttempt.current = installs;
+    setInstalling(installs);
+  }
   if (connectAction(integration) !== null)
     return (
       <IntegrationConnectButton
         integration={integration}
         returnPath={returnPath}
-        label={label}
+        label={
+          installing || integration.access.state === "turn_on"
+            ? label
+            : undefined
+        }
+        size="lg"
+        prominence="primary"
         onBeforeConnect={async () => {
-          installedByAttempt.current = integration.access.state === "turn_on";
+          setAttemptInstalls(integration.access.state === "turn_on");
           if (installedByAttempt.current)
             await setIntegrationEnabled(integration.id, true);
         }}
-        onConnectFailed={() =>
-          installedByAttempt.current
-            ? change.run(() => setIntegrationEnabled(integration.id, false))
-            : undefined
-        }
+        onConnected={() => setAttemptInstalls(false)}
+        onConnectFailed={async () => {
+          if (!installedByAttempt.current) return;
+          await change.run(() => setIntegrationEnabled(integration.id, false));
+          setAttemptInstalls(false);
+        }}
       />
     );
 
@@ -235,22 +248,21 @@ export function IntegrationActions({ integration }: IntegrationActionsProps) {
   const group = integrationGroup(integration);
   return (
     <>
-      {group === "available" && (
+      {(group === "available" ||
+        (group === "on" && connectAction(integration) !== null)) && (
         <InstallButton
           integration={integration}
           returnPath={integrationHref(integration.id)}
         />
       )}
-      {/* An expired sign-in keeps Uninstall beside Install. */}
-      {(group === "on" || hasOwnConnection(integration)) &&
-        canUninstall(integration) && (
-          <InstallToggleButton
-            installed
-            disabled={change.busy}
-            ariaLabel={t("toggle.offLabel", { name: integration.name })}
-            onClick={() => void change.run(() => uninstall(integration))}
-          />
-        )}
+      {group === "on" && canUninstall(integration) && (
+        <InstallToggleButton
+          installed
+          disabled={change.busy}
+          ariaLabel={t("toggle.offLabel", { name: integration.name })}
+          onClick={() => void change.run(() => uninstall(integration))}
+        />
+      )}
       <IntegrationMenu integration={integration} />
     </>
   );
@@ -292,6 +304,7 @@ export function IntegrationStatus({ integration }: IntegrationStatusProps) {
   const { access, auth_mode } = integration;
   if (integration.status.state === "not_set_up") return t("status.notSetUp");
   if (group !== "on") return t("status.off");
+  if (connectAction(integration) !== null) return t("status.signIn");
   const forYou = access.user_choice === true || !access.shared_with_everyone;
   return (
     <>

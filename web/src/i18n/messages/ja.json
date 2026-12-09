@@ -16960,7 +16960,8 @@
           "notSetUp": "管理者を待っています",
           "off": "未インストール",
           "forYou": "あなたにインストール済み",
-          "forOrganization": "組織にインストール済み"
+          "forOrganization": "組織にインストール済み",
+          "signIn": "インストール済みです。使用するにはサインインしてください。"
         },
         "using": {
           "shared": {

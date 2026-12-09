@@ -16960,7 +16960,8 @@
           "notSetUp": "Esperando a un administrador",
           "off": "No instalada",
           "forYou": "Instalada para ti",
-          "forOrganization": "Instalada para tu organización"
+          "forOrganization": "Instalada para tu organización",
+          "signIn": "Instalada. Inicia sesión para usarla."
         },
         "using": {
           "shared": {

@@ -16960,7 +16960,8 @@
           "notSetUp": "Wartet auf einen Admin",
           "off": "Nicht installiert",
           "forYou": "Für dich installiert",
-          "forOrganization": "Für deine Organisation installiert"
+          "forOrganization": "Für deine Organisation installiert",
+          "signIn": "Installiert. Melden Sie sich an, um sie zu verwenden."
         },
         "using": {
           "shared": {

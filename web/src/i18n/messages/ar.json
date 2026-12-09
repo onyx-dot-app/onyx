@@ -16960,7 +16960,8 @@
           "notSetUp": "في انتظار المسؤول",
           "off": "غير مثبّت",
           "forYou": "مثبّت لك",
-          "forOrganization": "مثبّت لمؤسستك"
+          "forOrganization": "مثبّت لمؤسستك",
+          "signIn": "مثبّت. سجّل الدخول لاستخدامه."
         },
         "using": {
           "shared": {
