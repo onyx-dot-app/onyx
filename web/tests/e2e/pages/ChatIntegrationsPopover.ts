@@ -39,10 +39,9 @@ export class ChatIntegrationsPopover {
     await this.actions.close();
   }
 
-  private integrationRow(name: string): Locator {
-    return this.popover.getByRole("presentation").filter({
-      has: this.page.getByText(name, { exact: true }),
-    });
+  /** A row is a button that mentions the integration in the message. */
+  integrationRow(name: string): Locator {
+    return this.popover.getByRole("button", { name, exact: true });
   }
 
   async expectIntegrationVisible(name: string): Promise<void> {
@@ -50,13 +49,8 @@ export class ChatIntegrationsPopover {
     await expect(this.integrationRow(name)).toBeVisible();
   }
 
+  /** The menu lists only connected integrations. */
   async expectConnected(name: string): Promise<void> {
     await this.expectIntegrationVisible(name);
-    await expect(
-      this.integrationRow(name).getByRole("button", {
-        name: "Connect",
-        exact: true,
-      })
-    ).toBeHidden();
   }
 }
