@@ -87,6 +87,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     code_mode_results,
     entry_bytes,
     json_text,
+    nested_call_id,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
     closed_cell_text,
@@ -1672,7 +1673,7 @@ class CodeCell:
                 record = CellCallRecord(
                     call=CodeModeCall(
                         index=external.index,
-                        id=f"{self._call_id}:{external.index}",
+                        id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
                         display_name=function.tool.display_name,
@@ -1708,6 +1709,13 @@ class CodeCell:
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
+                    if decided.request.approval:
+                        # The call keeps its request's ID through its end, so
+                        # replay shows the request on the call.
+                        waiting = self._calls[external.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={"approval_id": decided.request.request_id}
+                        )
                 return AWAITS_INPUT
             return self._run_call(
                 function, started, arguments, context, source, decided

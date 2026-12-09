@@ -84,6 +84,7 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
 from onyx.tools.tool_implementations.subagents.shapes import (
@@ -552,6 +553,26 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
     return OverallStop(stop_reason="user_cancelled")
 
 
+def _program_calls_by_approval(response: ResponseRecord) -> dict[str, int]:
+    """The index of each code mode program call that asked for approval, by
+    its request's ID. A program that a wait call continued reports its later
+    calls in the wait call's result, while their requests can belong to the
+    call that started the program, so every observation of the response
+    counts."""
+    asking: dict[str, int] = {}
+    for step in response.steps:
+        for execution in step.tools.values():
+            result = execution.result
+            details = result.details if result is not None else None
+            if not isinstance(details, CodeModeExecutionResult):
+                continue
+            closing = details.closing.calls if details.closing is not None else []
+            for program_call in (*details.calls, *closing):
+                if program_call.approval_id is not None:
+                    asking[program_call.approval_id] = program_call.index
+    return asking
+
+
 def replay_response(
     response: ResponseRecord,
     records: Mapping[tuple[str, str], ToolReplayData],
@@ -589,6 +610,7 @@ def replay_response(
     layout = layout or ResponseLayout()
     packets: list[Packet] = []
     documents_so_far = RunDocuments()
+    asking_calls = _program_calls_by_approval(response)
     for step in response.steps:
         packets.extend(user_message_packets(step.input_messages, layout, parent))
         message = step.message
@@ -644,9 +666,21 @@ def replay_response(
             ]
             for approval, agent_name in shown:
                 approval_id = str(approval.id)
+                # A background agent's request shows on the call that started
+                # the agent.
+                call_index = (
+                    asking_calls.get(approval_id) if agent_name is None else None
+                )
+                approval_placement = (
+                    tool_placement
+                    if call_index is None
+                    else tool_placement.model_copy(
+                        update={"sub_turn_index": call_index}
+                    )
+                )
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=ToolApprovalRequest(
                             approval_id=approval_id,
                             tool_call_id=call.id,
@@ -665,7 +699,7 @@ def replay_response(
                     continue
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=renderer_of_call.approval_resolved(
                             approval_id, approval_outcome(ended_answer(approval))
                         ),

@@ -921,6 +921,230 @@ test("a program call whose stream stopped for approval shows a waiting header an
   }
 });
 
+test.each([
+  ["disabled", "Disabled: Get the authenticated GitHub user"],
+  ["rejected", "Not approved: Get the authenticated GitHub user"],
+] as const)(
+  "a program call whose approval ended %s reads as not run, its record after it",
+  async (outcome, record) => {
+    // The packets of a program call blocked mid-wait (ENG-4816): its
+    // approval packets sit on the call, at its sub_turn_index.
+    seedSessionAwaitingAnswer();
+    const cell = { turn_index: 0, tab_index: 0 };
+    const call = { ...cell, sub_turn_index: 0 };
+    const answer = { turn_index: 1, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement: cell,
+        obj: { type: PacketType.CODE_MODE_START, code: "await get_user()" },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_REQUEST,
+          approval_id: "approval",
+          tool_call_id: "program:0",
+          tool_name: "custom__43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+          arguments: {},
+          agent_name: null,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_RESOLVED,
+          approval_id: "approval",
+          outcome,
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "custom__43__getAuthenticatedUser",
+          display_name: "Get the authenticated GitHub user",
+        },
+      },
+      {
+        placement: call,
+        obj: {
+          type: PacketType.ERROR,
+          message: '"Get the authenticated GitHub user" is blocked.',
+        },
+      },
+      { placement: call, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: cell,
+        obj: {
+          type: PacketType.CODE_MODE_DELTA,
+          stdout: "",
+          status: "completed",
+          cell_id: 2,
+        },
+      },
+      { placement: cell, obj: { type: PacketType.SECTION_END } },
+      {
+        placement: answer,
+        obj: {
+          type: PacketType.MESSAGE_START,
+          id: "answer",
+          content: "",
+          final_documents: null,
+        },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.MESSAGE_DELTA, content: "It did not run." },
+      },
+      {
+        placement: answer,
+        obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+      },
+    ];
+    const view = render(
+      <AgentMessage
+        rawPackets={packets}
+        packetCount={packets.length}
+        restoredPacketCount={packets.length}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        hideFooter
+        disableTTS
+      />
+    );
+    try {
+      expect(await screen.findByText("It did not run.")).toBeInTheDocument();
+      await openRun();
+      const step = await screen.findByText(
+        wholeText("Get the authenticated GitHub user was blocked")
+      );
+      expect(view.container).not.toHaveTextContent(/Executed/);
+      // The call did not run, so it did not fail.
+      expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+      const records = await screen.findAllByText(record);
+      expect(records.some((recordText) => follows(step, recordText))).toBe(
+        true
+      );
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+test("a program call that a wait call reports keeps the approval from the program's card", async () => {
+  // The call asks while execute_code's card shows the program; the program
+  // then continues on a wait card, which reports the call's end.
+  seedSessionAwaitingAnswer();
+  const cell = { turn_index: 0, tab_index: 0 };
+  const waited = { turn_index: 1, tab_index: 0 };
+  const answer = { turn_index: 2, tab_index: 0 };
+  const start = (at: typeof cell): Packet => ({
+    placement: { ...at, sub_turn_index: 1 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "mcp__3__github__close_issue",
+      display_name: "Close issue",
+    },
+  });
+  const packets: Packet[] = [
+    {
+      placement: cell,
+      obj: { type: PacketType.CODE_MODE_START, code: "await close_issue()" },
+    },
+    start(cell),
+    ...approvalPackets(
+      { ...cell, sub_turn_index: 1 },
+      "approval",
+      "Close issue"
+    ).map((packet) =>
+      packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
+        ? { ...packet, obj: { ...packet.obj, outcome: "rejected" as const } }
+        : packet
+    ),
+    {
+      placement: cell,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "running",
+        cell_id: 1,
+        observation: 0,
+      },
+    },
+    { placement: cell, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_START,
+        code: "",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    start(waited),
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.ERROR, message: "Rejected." },
+    },
+    {
+      placement: { ...waited, sub_turn_index: 1 },
+      obj: { type: PacketType.SECTION_END },
+    },
+    {
+      placement: waited,
+      obj: {
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "completed",
+        cell_id: 1,
+        observation: 1,
+      },
+    },
+    { placement: waited, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: answer,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.MESSAGE_DELTA, content: "It was rejected." },
+    },
+    {
+      placement: answer,
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    expect(await screen.findByText("It was rejected.")).toBeInTheDocument();
+    await openRun();
+    expect(
+      await screen.findByText(wholeText("Close issue was blocked"))
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
 function approvalPackets(
   placement: Packet["placement"],
   approvalId: string,
