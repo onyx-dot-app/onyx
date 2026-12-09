@@ -11913,7 +11913,8 @@
           "auto": {
             "title": "Auto",
             "description": "A model approves safe actions. You approve the others.",
-            "noModel": "An admin must set an Auto Approval Model first."
+            "noModel": "An admin must set an Auto Approval Model first.",
+            "noModelLink": "No Auto Approval Model found. Set one up in the [Default Models]({url}) page first before continuing."
           },
           "default": {
             "title": "Default",

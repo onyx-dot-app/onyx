@@ -11913,7 +11913,8 @@
           "auto": {
             "title": "Auto",
             "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie.",
-            "noModel": "Ein Admin muss zuerst ein Auto-Genehmigungsmodell festlegen."
+            "noModel": "Ein Admin muss zuerst ein Auto-Genehmigungsmodell festlegen.",
+            "noModelLink": "Kein Auto-Genehmigungsmodell gefunden. Richten Sie zuerst eines auf der Seite [Standardmodelle]({url}) ein, bevor Sie fortfahren."
           },
           "default": {
             "title": "Standard",

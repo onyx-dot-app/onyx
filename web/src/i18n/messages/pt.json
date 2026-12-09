@@ -11913,7 +11913,8 @@
           "auto": {
             "title": "Auto",
             "description": "Um modelo aprova as ações seguras. Você aprova as outras.",
-            "noModel": "Um administrador deve definir primeiro um modelo de aprovação automática."
+            "noModel": "Um administrador deve definir primeiro um modelo de aprovação automática.",
+            "noModelLink": "Nenhum modelo de aprovação automática encontrado. Configure um na página [Modelos padrão]({url}) antes de continuar."
           },
           "default": {
             "title": "Padrão",

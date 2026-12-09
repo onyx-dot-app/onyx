@@ -3,7 +3,11 @@
 import { useTranslations } from "next-intl";
 import { Dropdown, SelectButton, type DropdownItem } from "@opal/components";
 import { SvgCheckCircle, SvgSparkle } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import type { ChatApprovalMode } from "@/lib/tools/types";
@@ -31,11 +35,20 @@ export default function ChatApprovalModeMenu({
   const { defaultAutoApproval, isLoading } = useLanguageModels();
   const { approvalMode, setApprovalMode } = toolConfiguration;
 
-  // The reason a mode cannot be picked now.
-  function blocked(mode: ChatApprovalMode): string | undefined {
-    if (mode === "auto" && defaultAutoApproval === null && !isLoading)
-      return t("modes.auto.noModel");
-    return undefined;
+  const canSetModel = usePermissionAuthority(
+    Permission.MANAGE_LLMS
+  ).isGlobalHolder;
+
+  // The reason a mode cannot be picked now. Who can set the model gets a
+  // link to its page.
+  function blocked(mode: ChatApprovalMode): string | RichStr | undefined {
+    if (mode !== "auto" || defaultAutoApproval !== null || isLoading)
+      return undefined;
+    return canSetModel
+      ? markdown(
+          t("modes.auto.noModelLink", { url: ADMIN_ROUTES.LLM_MODELS.path })
+        )
+      : t("modes.auto.noModel");
   }
 
   const items: DropdownItem[] = MODES.map((mode) => ({
@@ -46,6 +59,7 @@ export default function ChatApprovalModeMenu({
     description: t(`modes.${mode}.description`),
     disabled: blocked(mode) !== undefined,
     tooltip: blocked(mode),
+    tooltipAlign: "follow",
   }));
   const label = t("tooltip", { mode: t(`modes.${approvalMode}.title`) });
 
