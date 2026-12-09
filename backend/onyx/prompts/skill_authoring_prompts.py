@@ -28,7 +28,7 @@ SKILL_FILES_OFFSET_DESCRIPTION = (
     "In a list of skills, the skills to skip; in a file, the character to start from."
 )
 
-SKILL_APPLY_PATCH_DESCRIPTION = """Creates and edits skills in the user's skill library with a patch in this format, a stripped-down, file-oriented diff:
+SKILL_APPLY_PATCH_DESCRIPTION = """Creates and edits skills in the user's skill library with a patch, a stripped-down, file-oriented diff:
 
 *** Begin Patch
 [ one or more file sections ]
@@ -40,7 +40,7 @@ Each file section starts with one of three headers:
 *** Delete File: <path> - remove an existing file. Nothing follows.
 *** Update File: <path> - patch an existing file in place, optionally followed by *** Move to: <new path> to rename it in the same skill.
 
-An update has one or more hunks, each introduced by @@ (optionally followed by a header line). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context above and below each change. If that is not unique in the file, put the enclosing heading after @@. Read a file with {files} before you update it.
+An update has one or more hunks, each introduced by @@ (optionally followed by a heading). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context above and below each change. Hunks go in file order; each changes the first match after the previous one. If that is the wrong place, add context, or put the enclosing heading after the first @@ under it. Read a file with {files} first.
 
 {rules}
 
@@ -50,7 +50,7 @@ Example:
 *** Add File: release-notes/SKILL.md
 +---
 +name: release-notes
-+description: Write release notes from merged changes. Use when the user asks for release notes.
++description: Write release notes. Use when the user asks for them.
 +---
 +
 +Group the changes by area.

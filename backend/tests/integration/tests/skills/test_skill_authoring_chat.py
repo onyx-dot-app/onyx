@@ -75,7 +75,7 @@ def _send(
 ) -> StreamedResponse:
     """Send a message. With `refused`, a skill file tool call of the turn is
     refused, which the stream reports as the error of its file card (or of
-    the code mode program that made the call)."""
+    the code mode program that made the call). The turn itself has no error."""
     response = ChatSessionManager.send_message(
         session_id,
         message,
@@ -86,10 +86,16 @@ def _send(
             else None
         ),
     )
+    assert response.error is None, f"Unexpected stream error: {response.error}"
+    tool_errors = [
+        packet["obj"]["error"]
+        for packet in response.packets
+        if packet["obj"].get("error")
+    ]
     if refused:
-        assert response.error is not None, "the refused call reports an error"
+        assert tool_errors, "the refused call reports an error"
     else:
-        assert response.error is None, f"Unexpected stream error: {response.error}"
+        assert not tool_errors, f"Unexpected tool errors: {tool_errors}"
     return response
 
 
