@@ -440,7 +440,9 @@ def run_draft_capability_checks_task(
         # Inside the try, so a failure here marks the run FAILED_TO_RUN rather
         # than leaving it RUNNING until its lease runs out.
         registered_checks = get_capability_checks(snapshot.source)
-        checks_by_id = {check.check_id: check for check in registered_checks}
+        checks_by_key = {
+            (check.check_id, check.capability): check for check in registered_checks
+        }
         pending = pending_in_run_order(snapshot, registered_checks, run.first_check_id)
         # A check an older run of this draft is still running lands in the
         # cache, so this run waits for that result, last, instead of running
@@ -449,7 +451,9 @@ def run_draft_capability_checks_task(
         needed = {
             dependency
             for check in pending
-            for dependency in checks_by_id[check.check_id].dependency_ids
+            for dependency in checks_by_key[
+                (check.check_id, check.capability)
+            ].dependency_ids
         }
         # A cached result may predate that run (a forced rerun skips the cache
         # without clearing it), so a check with one runs here instead.
@@ -496,7 +500,7 @@ def run_draft_capability_checks_task(
         save_draft_run(run)
         pair_scope: DraftRunPairScope | None = run.pair_scope
 
-        def run_checks(check_ids: frozenset[str]) -> None:
+        def run_checks(states: Sequence[DraftCheckState]) -> None:
             generate_capability_report(
                 credential,
                 source=snapshot.source,
@@ -507,22 +511,24 @@ def run_draft_capability_checks_task(
                 input_type=pair_scope.input_type if pair_scope is not None else None,
                 access_type=snapshot.access_type,
                 on_result=on_result,
-                check_ids=check_ids,
+                check_keys=frozenset(
+                    (state.check_id, state.capability) for state in states
+                ),
                 timeout_cap_seconds=DRAFT_CHECK_TIMEOUT_SECONDS,
                 prior_results=settled_results(snapshot),
                 form_run=True,
                 first_check_id=run.first_check_id,
             )
 
-        if own_ids := frozenset(
-            check.check_id for check in pending if check.check_id not in adopted_ids
-        ):
-            run_checks(own_ids)
+        if own_checks := [
+            check for check in pending if check.check_id not in adopted_ids
+        ]:
+            run_checks(own_checks)
         # The older run's results; a check whose result does not come (that
         # run stopped first) runs here after all.
-        not_adopted: list[str] = []
+        not_adopted: list[DraftCheckState] = []
         for check_state in adopted:
-            check = checks_by_id[check_state.check_id]
+            check = checks_by_key[(check_state.check_id, check_state.capability)]
             # The waits run one after another, so the lease covers each.
             run.renew_lease(
                 timeout_by_check_id[check.check_id]
@@ -534,14 +540,16 @@ def run_draft_capability_checks_task(
                 timeout_by_check_id[check.check_id],
             )
             if cached is None:
-                not_adopted.append(check.check_id)
+                not_adopted.append(check_state)
                 continue
             on_result([cached_check_result(check, cached)])
         if not_adopted:
-            not_adopted_keys = [run.result_cache_keys[i] for i in not_adopted]
+            not_adopted_keys = [
+                run.result_cache_keys[check.check_id] for check in not_adopted
+            ]
             pending_result_keys.extend(not_adopted_keys)
             mark_draft_results_in_flight(not_adopted_keys, DRAFT_RUN_TTL_SECONDS)
-            run_checks(frozenset(not_adopted))
+            run_checks(not_adopted)
         snapshot.status = DraftRunStatus.COMPLETED
         save_draft_run(run)
     except _DraftRunSupersededError:

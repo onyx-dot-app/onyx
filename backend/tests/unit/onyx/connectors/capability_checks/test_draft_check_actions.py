@@ -75,9 +75,11 @@ class _Check(CapabilityCheck):
         depends_on_any: tuple[str, ...] = (),
         discovery: bool = False,
         error: Exception | None = None,
+        capability: CredentialCapability = CredentialCapability.INDEXING,
+        access_types: frozenset[AccessType] | None = None,
     ) -> None:
         super().__init__(
-            capability=CredentialCapability.INDEXING,
+            capability=capability,
             check_id=check_id,
             display_name=f"Run {check_id}",
             required=required,
@@ -85,6 +87,7 @@ class _Check(CapabilityCheck):
             depends_on=depends_on,
             depends_on_any=depends_on_any,
             discovery=discovery,
+            access_types=access_types,
         )
         self._runs = runs
         self.error = error
@@ -235,6 +238,31 @@ def test_plain_run_runs_every_check_in_run_order(harness: _Harness) -> None:
     assert snapshot.status == DraftRunStatus.COMPLETED
     assert harness.runs == [_SIGN_IN, _LIST, _READ, _EXTRA, _FIND]
     assert {check.state for check in snapshot.checks} == {DraftCheckStateKind.PASSED}
+
+
+def test_mirrored_check_runs_only_the_pending_capability(harness: _Harness) -> None:
+    harness.checks.append(
+        _Check(
+            _LIST,
+            harness.runs,
+            capability=CredentialCapability.DOC_PERMISSION_SYNC,
+            access_types=frozenset({AccessType.SYNC}),
+        )
+    )
+
+    snapshot = harness.run()
+
+    assert snapshot.status == DraftRunStatus.COMPLETED
+    assert harness.runs.count(_LIST) == 1
+    assert _state(snapshot, _READ).state == DraftCheckStateKind.PASSED
+    assert {
+        check.capability: check.state
+        for check in snapshot.checks
+        if check.check_id == _LIST
+    } == {
+        CredentialCapability.INDEXING: DraftCheckStateKind.PASSED,
+        CredentialCapability.DOC_PERMISSION_SYNC: DraftCheckStateKind.NOT_APPLICABLE,
+    }
 
 
 def test_skipped_required_check_is_stopped_and_its_dependents_do_not_run(
