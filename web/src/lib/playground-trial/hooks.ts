@@ -28,7 +28,9 @@ function useTrialEnd(): Date | null {
  * work, and the server refuses every change. */
 export function usePlaygroundReadOnly(): boolean {
   const { is_playground, application_status } = useSettings();
-  return Boolean(is_playground) && application_status === ApplicationStatus.READ_ONLY;
+  return (
+    Boolean(is_playground) && application_status === ApplicationStatus.READ_ONLY
+  );
 }
 
 /** Whether the trial can be shown: on the playground, with a known end. */
