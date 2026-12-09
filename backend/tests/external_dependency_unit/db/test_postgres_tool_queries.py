@@ -311,6 +311,7 @@ def test_doc_granted_by_two_sources_takes_one_row(
         f"pgtool_dual_new_{tag}",
         f"Dual {tag} New",
         is_public=True,
+        primary_owners=[doc_env.alice],
         doc_updated_at=now - timedelta(days=1),
     )
     _link_doc(db_session, doc_env.cc_sync, f"pgtool_dual_new_{tag}")
@@ -340,10 +341,15 @@ def test_doc_granted_by_two_sources_takes_one_row(
         DocumentSource.WEB.value: 2,
         DocumentSource.GOOGLE_DRIVE.value: 1,
     }
+    owners = count_documents_grouped_for_tool(
+        db_session, None, [], DocumentGroupBy.OWNER, title_contains=[f"Dual {tag}"]
+    )
+    assert {g.group: g.count for g in owners} == {doc_env.alice: 1}
 
     # Without a document filter, counts take one UNION branch per way of
     # access. A title that every document matches keeps the branches in one
-    # OR, so both forms must agree.
+    # OR, so both forms must agree. Alice owns the new document, which both
+    # branches grant, so her owner count also checks the dedupe.
     for email, groups_of_user in ((None, []), (doc_env.alice, [doc_env.group])):
         assert count_documents_for_tool(
             db_session, email, groups_of_user
