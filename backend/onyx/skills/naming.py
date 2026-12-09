@@ -28,7 +28,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Annotated, Final
 
 from pydantic import AfterValidator, Field
@@ -139,27 +139,37 @@ def _source(state: UserPluginState) -> tuple[str, str]:
     return name_segment(sharer.split("@", 1)[0], _USER_SUFFIX), sharer
 
 
-def suffixed_names(name: str, seed: str) -> Iterator[str]:
-    """``name`` cut to fit a skill name, with a stable hex suffix from
-    ``seed``. Each next one has a longer suffix, for when a name is taken."""
-    digest = hashlib.sha256(seed.encode()).hexdigest()
-    for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2):
-        suffix = digest[:length]
-        yield f"{name[: SKILL_NAME_MAX_LENGTH - length - 1].rstrip('-')}-{suffix}"
-    raise AssertionError("a SHA-256 suffix cannot collide with every taken name")
-
-
-def _suffixed(
-    address: SkillAddress, key: PluginSkillKey, taken: set[str]
-) -> SkillAddress:
-    """``address`` with a stable suffix from ``key`` on its last segment,
-    longer when that name is also taken."""
-    *head, last = address.name.split(_SEPARATOR)
-    return next(
-        candidate
-        for segment in suffixed_names(last, f"{key[0]}/{key[1]}")
-        if (candidate := _address((*head, segment), address.source)).name not in taken
-    )
+def unique_names(planned: Sequence[tuple[str, str]]) -> list[str]:
+    """A unique name for each ``(name, seed)``, in order. The first holder of
+    a name keeps it when its last segment fits a skill name. Each other one
+    gets a stable hex suffix from its seed on its last segment, cut to fit
+    and longer when that name is also taken. Suffixes are chosen after every
+    kept name is known, so one never takes a name that a later holder keeps
+    and adding a name never changes a name that was free."""
+    taken: set[str] = set()
+    kept: dict[int, str] = {}
+    for index, (name, _) in enumerate(planned):
+        last = name.rsplit(_SEPARATOR, 1)[-1]
+        if name not in taken and len(last) <= SKILL_NAME_MAX_LENGTH:
+            taken.add(name)
+            kept[index] = name
+    for index, (name, seed) in enumerate(planned):
+        if index in kept:
+            continue
+        head, separator, last = name.rpartition(_SEPARATOR)
+        digest = hashlib.sha256(seed.encode()).hexdigest()
+        kept[index] = next(
+            candidate
+            for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2)
+            if (
+                candidate := f"{head}{separator}"
+                f"{last[: SKILL_NAME_MAX_LENGTH - length - 1].rstrip('-')}"
+                f"-{digest[:length]}"
+            )
+            not in taken
+        )
+        taken.add(kept[index])
+    return [kept[index] for index in range(len(planned))]
 
 
 def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
@@ -193,19 +203,14 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
                 label if prefixed else None,
             )
             planned.append(((state.plugin_id, path), address))
-    # Each first holder keeps its name before any suffix is chosen, so a
-    # suffixed name never takes a name that a later skill has unsuffixed.
-    taken: set[str] = set()
-    addresses: dict[PluginSkillKey, SkillAddress] = {}
-    clashing: list[tuple[PluginSkillKey, SkillAddress]] = []
-    for key, address in planned:
-        if address.name in taken:
-            clashing.append((key, address))
-            continue
-        taken.add(address.name)
-        addresses[key] = address
-    for key, address in clashing:
-        suffixed = _suffixed(address, key, taken)
-        taken.add(suffixed.name)
-        addresses[key] = suffixed
-    return CustomSkillNames(addresses=addresses)
+    names = unique_names(
+        [(address.name, f"{key[0]}/{key[1]}") for key, address in planned]
+    )
+    return CustomSkillNames(
+        addresses={
+            key: SkillAddress(
+                name=name, folder=skill_folder(name), source=address.source
+            )
+            for (key, address), name in zip(planned, names, strict=True)
+        }
+    )

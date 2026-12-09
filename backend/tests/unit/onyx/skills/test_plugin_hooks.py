@@ -271,22 +271,23 @@ def test_a_command_with_a_long_name_loads_with_a_shortened_name() -> None:
     assert bundle.warnings == []
 
 
-def test_a_shortened_command_name_never_takes_another_commands_name() -> None:
-    long_path = f"commands/{'a' * 64}.md"
+def test_a_shortened_command_name_never_takes_a_free_plain_name() -> None:
+    long_path = f"commands/a/{'a' * 64}.md"
     digest = hashlib.sha256(long_path.encode()).hexdigest()
-    taken = f"{'a' * 49}-{digest[:6]}"
-    bundle = read_plugin_bundle(
-        _zip(
-            {
-                ".claude-plugin/plugin.json": _plugin(),
-                long_path: "The long command.",
-                f"commands/{taken}.md": "The other command.",
-            }
-        )
-    )
-    assert sorted(skill.content.name for skill in bundle.skills) == [
+    other = f"{'a' * 49}-{digest[:6]}"
+    files = {
+        ".claude-plugin/plugin.json": _plugin(),
+        f"commands/b/{other}.md": "The other command.",
+    }
+
+    def names(bundle_files: dict[str, str]) -> list[str]:
+        bundle = read_plugin_bundle(_zip(bundle_files))
+        return sorted(skill.content.name for skill in bundle.skills)
+
+    assert names(files) == [f"command-{other}"]
+    assert names({**files, long_path: "The long command."}) == [
         f"command-{'a' * 47}-{digest[:8]}",
-        f"command-{taken}",
+        f"command-{other}",
     ]
 
 

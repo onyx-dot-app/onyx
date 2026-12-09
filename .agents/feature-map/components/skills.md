@@ -1012,7 +1012,7 @@ the app from the same rule
     generated `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read
     so a restored version reads the same. A second command file of one name,
     or a name over 64 characters, is cut to fit and gets a hex suffix from
-    its path on its name and folder (`skills/naming.py:suffixed_names`, longer when
+    its path on its name and folder (`skills/naming.py:unique_names`, longer when
     that name is taken). The bundle refuses two skills of one name, command
     skills included (a skill named command-review next to
     the command file review.md), as
