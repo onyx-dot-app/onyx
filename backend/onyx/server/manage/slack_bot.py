@@ -102,6 +102,10 @@ def _form_channel_config(
         slack_channel_config_creation_request.respond_to_bots
     )
 
+    channel_config["require_tag_in_threads"] = (
+        slack_channel_config_creation_request.require_tag_in_threads
+    )
+
     channel_config["is_ephemeral"] = slack_channel_config_creation_request.is_ephemeral
 
     channel_config["disabled"] = slack_channel_config_creation_request.disabled

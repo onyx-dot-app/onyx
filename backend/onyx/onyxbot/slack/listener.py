@@ -52,16 +52,20 @@ from onyx.onyxbot.slack.config import (
     get_slack_channel_config_for_bot_and_channel,
 )
 from onyx.onyxbot.slack.constants import (
-    DISLIKE_BLOCK_ACTION_ID,
+    ASK_ONYX_SHORTCUT_CALLBACK_ID,
     FEEDBACK_DOC_BUTTON_BLOCK_ACTION_ID,
     FOLLOWUP_BUTTON_ACTION_ID,
     FOLLOWUP_BUTTON_RESOLVED_ACTION_ID,
     GENERATE_ANSWER_BUTTON_ACTION_ID,
     IMMEDIATE_RESOLVED_BUTTON_ACTION_ID,
     KEEP_TO_YOURSELF_ACTION_ID,
-    LIKE_BLOCK_ACTION_ID,
     SHOW_EVERYONE_ACTION_ID,
     VIEW_DOC_FEEDBACK_ID,
+)
+from onyx.onyxbot.slack.handlers.handle_assistant import (
+    handle_agent_session_stopped,
+    handle_app_home_opened,
+    handle_assistant_thread_started,
 )
 from onyx.onyxbot.slack.handlers.handle_buttons import (
     handle_doc_feedback_button,
@@ -71,17 +75,24 @@ from onyx.onyxbot.slack.handlers.handle_buttons import (
     handle_publish_ephemeral_message_button,
     handle_slack_feedback,
 )
-from onyx.onyxbot.slack.handlers.handle_message import (
-    handle_message,
-    remove_scheduled_feedback_reminder,
-    schedule_feedback_reminder,
+from onyx.onyxbot.slack.handlers.handle_message import handle_message
+from onyx.onyxbot.slack.handlers.handle_tool_approval import (
+    TOOL_APPROVAL_ACTION_CHOICES,
+    handle_tool_approval_button,
 )
-from onyx.onyxbot.slack.models import SlackContext, SlackMessageInfo, ThreadMessage
+from onyx.onyxbot.slack.models import (
+    SlackContext,
+    SlackFile,
+    SlackMessageInfo,
+    ThreadMessage,
+)
+from onyx.onyxbot.slack.thread_turn import bot_is_in_thread
 from onyx.onyxbot.slack.utils import (
     TenantSocketModeClient,
     bot_user_info_fetcher,
     check_message_limit,
     decompose_action_id,
+    fetch_user_semantic_id_from_id,
     get_channel_name_from_id,
     get_channel_type_from_id,
     get_onyx_bot_auth_ids,
@@ -756,7 +767,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
 
     if req.type == "events_api":
         event = cast(dict[str, Any], req.payload.get("event", {}))
-        msg = cast(str | None, event.get("text"))
+        msg = cast(str, event.get("text") or "")
         channel = cast(str | None, event.get("channel"))
         channel_specific_logger = setup_logger(extra={SLACK_CHANNEL_ID: channel})
 
@@ -766,7 +777,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             channel_specific_logger.warning("Found message without channel - skipping")
             return False
 
-        if not msg:
+        if not msg and not event.get("files"):
             channel_specific_logger.warning(
                 "Cannot respond to empty message - skipping"
             )
@@ -876,13 +887,14 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             and event_type != "app_mention"
             and event.get("channel_type") != "im"
         ):
-            channel_specific_logger.debug(
-                "Skipping message since it is not the root of a thread"
-            )
-            return False
+            if not bot_is_in_thread(client.slack_bot_id, event["channel"], thread_ts):
+                channel_specific_logger.debug(
+                    "Skipping message since it is not the root of a thread"
+                )
+                return False
 
         msg = cast(str, event.get("text", ""))
-        if not msg:
+        if not msg and not event.get("files"):
             channel_specific_logger.error("Unable to process empty message")
             return False
 
@@ -919,7 +931,6 @@ def process_feedback(req: SocketModeRequest, client: TenantSocketModeClient) -> 
     if actions := req.payload.get("actions"):
         action = cast(dict[str, Any], actions[0])
         feedback_type = cast(str, action.get("action_id"))
-        feedback_msg_reminder = cast(str, action.get("value"))
         feedback_id = cast(str, action.get("block_id"))
         channel_id = cast(str, req.payload["container"]["channel_id"])
         thread_ts = cast(
@@ -936,7 +947,6 @@ def process_feedback(req: SocketModeRequest, client: TenantSocketModeClient) -> 
     handle_slack_feedback(
         feedback_id=feedback_id,
         feedback_type=feedback_type,
-        feedback_msg_reminder=feedback_msg_reminder,
         client=client.web_client,
         user_id_to_post_confirmation=user_id,
         channel_id_to_post_confirmation=channel_id,
@@ -955,7 +965,7 @@ def build_request_details(
     tenant_id = get_current_tenant_id()
     if req.type == "events_api":
         event = cast(dict[str, Any], req.payload["event"])
-        msg = cast(str, event["text"])
+        msg = cast(str, event.get("text", ""))
         channel = cast(str, event["channel"])
 
         bot_token_user_id, _ = get_onyx_bot_auth_ids(
@@ -1011,6 +1021,7 @@ def build_request_details(
                 channel=channel,
                 thread=thread_ts,
                 client=client.web_client,
+                until_ts=message_ts,
             )
         else:
             sender_display_name = None
@@ -1040,7 +1051,14 @@ def build_request_details(
             bypass_filters=tagged,
             is_slash_command=False,
             is_bot_dm=event.get("channel_type") == "im",
+            is_thread_follow_up=(
+                not tagged
+                and thread_ts is not None
+                and thread_ts != message_ts
+                and event.get("channel_type") != "im"
+            ),
             slack_context=slack_context,  # Add Slack context for federated search
+            files=_message_files(event),
         )
 
     elif req.type == "slash_commands":
@@ -1082,7 +1100,64 @@ def build_request_details(
             slack_context=slack_context,  # Add Slack context for federated search
         )
 
+    elif req.type == "interactive":
+        message = cast(dict[str, Any], req.payload["message"])
+        channel = cast(str, req.payload["channel"]["id"])
+        sender = cast(str, req.payload["user"]["id"])
+        message_ts = cast(str, message["ts"])
+        expert_info = expert_info_from_slack_id(
+            sender, bot_user_info_fetcher(client.web_client), user_cache={}
+        )
+        selected = ThreadMessage(
+            message=remove_onyx_bot_tag(
+                tenant_id,
+                client.slack_bot_id,
+                message.get("text", ""),
+                client=client.web_client,
+            ),
+            sender=fetch_user_semantic_id_from_id(
+                message.get("user"), client.web_client
+            ),
+            role=MessageType.USER,
+        )
+        # A reply in a thread comes with the thread before it.
+        thread_ts = message.get("thread_ts")
+        earlier = (
+            read_slack_thread(
+                tenant_id=tenant_id,
+                slack_bot_id=client.slack_bot_id,
+                channel=channel,
+                thread=thread_ts,
+                client=client.web_client,
+                until_ts=message_ts,
+            )[:-1]
+            if thread_ts and thread_ts != message_ts
+            else []
+        )
+        return SlackMessageInfo(
+            thread_messages=[*earlier, selected],
+            channel_to_respond=channel,
+            msg_to_respond=message_ts,
+            thread_to_respond=thread_ts or message_ts,
+            sender_id=sender,
+            email=expert_info.email if expert_info else None,
+            bypass_filters=True,
+            is_slash_command=False,
+            is_bot_dm=req.payload["channel"]["name"] == "directmessage",
+            slack_context=SlackContext(
+                channel_type=get_channel_type_from_id(client.web_client, channel),
+                channel_id=channel,
+                user_id=sender,
+                message_ts=message_ts,
+            ),
+            files=_message_files(message),
+        )
+
     raise RuntimeError("Programming fault, this should never happen.")
+
+
+def _message_files(message: dict[str, Any]) -> list[SlackFile]:
+    return [SlackFile.model_validate(file) for file in message.get("files", [])]
 
 
 def apologize_for_fail(
@@ -1144,29 +1219,14 @@ def process_message(
             channel_name=channel_name,
         )
 
-    follow_up = bool(
-        slack_channel_config.channel_config
-        and slack_channel_config.channel_config.get("follow_up_tags") is not None
-    )
-
-    feedback_reminder_id = schedule_feedback_reminder(
-        details=details, client=client.web_client, include_followup=follow_up
-    )
-
     failed = handle_message(
         message_info=details,
         slack_channel_config=slack_channel_config,
         client=client.web_client,
-        feedback_reminder_id=feedback_reminder_id,
     )
 
     if failed:
-        if feedback_reminder_id:
-            remove_scheduled_feedback_reminder(
-                client=client.web_client,
-                channel=details.sender_id,
-                msg_id=feedback_reminder_id,
-            )
+        # Skipping answering due to pre-filtering is not considered a failure
         if notify_no_answer:
             apologize_for_fail(details, client)
 
@@ -1188,9 +1248,7 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
     if actions := req.payload.get("actions"):
         action = cast(dict[str, Any], actions[0])
 
-        if action["action_id"] in [DISLIKE_BLOCK_ACTION_ID, LIKE_BLOCK_ACTION_ID]:
-            return process_feedback(req, client)
-        elif action["action_id"] in [
+        if action["action_id"] in [
             SHOW_EVERYONE_ACTION_ID,
             KEEP_TO_YOURSELF_ACTION_ID,
         ]:
@@ -1208,6 +1266,8 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
             return handle_followup_resolved_button(req, client, immediate=False)
         elif action["action_id"] == GENERATE_ANSWER_BUTTON_ACTION_ID:
             return handle_generate_answer_button(req, client)
+        elif action["action_id"] in TOOL_APPROVAL_ACTION_CHOICES:
+            return handle_tool_approval_button(req, client, action["action_id"])
 
 
 def view_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> None:
@@ -1305,6 +1365,27 @@ def create_process_slack_event() -> Callable[
                     return action_routing(req, client)
                 elif req.payload.get("type") == "view_submission":
                     return view_routing(req, client)
+                elif (
+                    req.payload.get("type") == "message_action"
+                    and req.payload.get("callback_id") == ASK_ONYX_SHORTCUT_CALLBACK_ID
+                ):
+                    return process_message(req, client)
+            elif (
+                req.type == "events_api"
+                and req.payload.get("event", {}).get("type")
+                == "assistant_thread_started"
+            ):
+                return handle_assistant_thread_started(req, client)
+            elif (
+                req.type == "events_api"
+                and req.payload.get("event", {}).get("type") == "agent_session_stopped"
+            ):
+                return handle_agent_session_stopped(req, client)
+            elif (
+                req.type == "events_api"
+                and req.payload.get("event", {}).get("type") == "app_home_opened"
+            ):
+                return handle_app_home_opened(req, client)
             elif req.type == "events_api" or req.type == "slash_commands":
                 return process_message(req, client)
         except Exception:

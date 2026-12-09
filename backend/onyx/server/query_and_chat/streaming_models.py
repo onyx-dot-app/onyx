@@ -125,6 +125,8 @@ class SectionEnd(BaseObj):
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
 APPROVAL_EXPIRED = "approval_expired"
+# A user's Stop ended the response.
+USER_CANCELLED = "user_cancelled"
 
 
 class OverallStop(BaseObj):
@@ -141,7 +143,11 @@ class ReplayEnd(BaseObj):
 class PacketException(BaseObj):
     type: Literal["error"] = StreamingType.ERROR.value
 
-    exception: Exception = Field(exclude=True)
+    # The stream buffer stores packets without the exception, so a reader of
+    # the buffer (a resumed Slack answer) gets this placeholder.
+    exception: Exception = Field(
+        default_factory=lambda: Exception("The tool failed"), exclude=True
+    )
     model_config = {"arbitrary_types_allowed": True}
 
 

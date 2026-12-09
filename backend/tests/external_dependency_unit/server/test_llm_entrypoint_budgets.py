@@ -51,15 +51,6 @@ def _fail_llm_resolution(*_args: object, **_kwargs: object) -> None:
     raise AssertionError("an over-budget request resolved an LLM")
 
 
-def _identity_decorator(
-    *_args: object, **_kwargs: object
-) -> Callable[[Callable[..., object]], Callable[..., object]]:
-    def _decorate(func: Callable[..., object]) -> Callable[..., object]:
-        return func
-
-    return _decorate
-
-
 @pytest.fixture
 def over_budget_user(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
@@ -206,23 +197,18 @@ def test_slack_bot_replies_with_budget_message_instead_of_answering(
             return_value=over_budget_user,
         ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id", return_value=persona),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.rate_limits", side_effect=_identity_decorator),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.retry_builder", side_effect=_identity_decorator
-        ),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
             return_value=("dm", True),
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn",
+            "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects",
             side_effect=_fail_llm_resolution,
         ) as mock_stream,
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel",
             side_effect=RuntimeError("slack down") if reply_fails else None,
         ) as mock_respond,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
         pytest.raises(RuntimeError) if reply_fails else nullcontext(),
     ):
         result = handle_regular_answer(
@@ -232,16 +218,10 @@ def test_slack_bot_replies_with_budget_message_instead_of_answering(
             client=client,
             channel="C123",
             logger=MagicMock(),
-            feedback_reminder_id="scheduled-reminder",
         )
 
-    mock_update_react.assert_called_once()
-    assert mock_update_react.call_args.kwargs["remove"] is True
     mock_stream.assert_not_called()
     mock_respond.assert_called_once()
     assert mock_respond.call_args.kwargs["text"] == _BUDGET_MESSAGE
-    client.chat_deleteScheduledMessage.assert_called_once_with(
-        channel="U123", scheduled_message_id="scheduled-reminder"
-    )
     if not reply_fails:
         assert result is False

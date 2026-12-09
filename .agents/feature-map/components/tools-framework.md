@@ -316,9 +316,9 @@ and wait tools use it.
 `chat/agent.py:build_chat_agent` gives one when `with_subagents` is set: the turn's caller
 delivers follow-up responses, the request sets `accepts_follow_ups`, as the web chat does, and
 the turn has one model.
-Mobile, the CLI and other API clients omit the flag. Incognito chats and one-shot callers
-(`chat/process_message.py:run_chat_turn`, used by Slack, evals and the non-streaming API)
-omit these controls. Preparation also rejects deep research in incognito before it saves
+Mobile, the CLI and other API clients omit the flag. Incognito chats, the Slack bot, and
+one-shot callers (`chat/process_message.py:run_chat_turn`, used by evals, scheduled tasks and
+the non-streaming API) omit these controls. Preparation also rejects deep research in incognito before it saves
 the user message (`chat/process_message.py:prepare_chat_turn`). These controls have no
 catalog rows or persona switches. `chat/agent.py:chat_subagent_factory` builds children
 with `build_chat_agent`, the same builder that restores saved children.

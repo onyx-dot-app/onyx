@@ -1,9 +1,24 @@
 from enum import Enum
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SkipValidation
 
 from onyx.configs.constants import MessageType
+from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER,
+    ONYX_BOT_DISPLAY_ERROR_MSGS,
+)
+from onyx.context.search.models import Tag
+from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
+from onyx.db.models import ChannelConfig
+from onyx.onyxbot.slack.constants import THINKING_STATUS
+from onyx.server.query_and_chat.streaming_models import (
+    AWAITING_USER,
+    USER_CANCELLED,
+    StreamingError,
+    ToolApprovalRequest,
+)
 
 
 class ChannelType(str, Enum):
@@ -29,6 +44,19 @@ class ThreadMessage(BaseModel):
     message: str
     sender: str | None = None
     role: MessageType = MessageType.USER
+    # The Slack message ts, when the message was read from a thread.
+    ts: str | None = None
+
+
+class SlackFile(BaseModel):
+    """A file attached to a Slack message, as the event lists it. A file the
+    bot cannot open (deleted, or hidden by the workspace plan) has no URL."""
+
+    id: str
+    name: str | None = None
+    mimetype: str | None = None
+    size: int = 0
+    url_private_download: str | None = None
 
 
 class SlackMessageInfo(BaseModel):
@@ -41,7 +69,9 @@ class SlackMessageInfo(BaseModel):
     bypass_filters: bool  # User has tagged @OnyxBot
     is_slash_command: bool  # User is using /OnyxBot
     is_bot_dm: bool  # User is direct messaging to OnyxBot
+    is_thread_follow_up: bool = False
     slack_context: SlackContext | None = None
+    files: list[SlackFile] = []
 
 
 class ActionValuesEphemeralMessageMessageInfo(BaseModel):
@@ -71,7 +101,67 @@ class ActionValuesEphemeralMessageChannelConfig(BaseModel):
 
 class ActionValuesEphemeralMessage(BaseModel):
     original_question_ts: str | None
-    feedback_reminder_id: str | None
     chat_message_id: int
     message_info: ActionValuesEphemeralMessageMessageInfo
     channel_conf: ActionValuesEphemeralMessageChannelConfig
+
+
+class TurnOutcome(str, Enum):
+    FINISHED = "finished"
+    AWAITING_APPROVAL = "awaiting_approval"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+class SlackAnswerView(BaseModel):
+    text: str = ""
+    # The running tool steps, by placement, with their titles.
+    open_steps: dict[str, str] = {}
+    pending_approvals: list[ToolApprovalRequest] = []
+    generated_file_ids: list[str] = []
+    message_id: int | None = None
+    stop_reason: str | None = None
+    error: StreamingError | None = None
+    internal_search_steps: set[str] = set()
+    internal_search_returned: bool = False
+
+    @property
+    def outcome(self) -> TurnOutcome:
+        if self.stop_reason == USER_CANCELLED:
+            return TurnOutcome.STOPPED
+        if self.error is not None or self.message_id is None:
+            return TurnOutcome.FAILED
+        if self.stop_reason == AWAITING_USER:
+            return TurnOutcome.AWAITING_APPROVAL
+        if self.stop_reason == "finished":
+            return TurnOutcome.FINISHED
+        return TurnOutcome.FAILED
+
+    @property
+    def status(self) -> str:
+        """The thread status: the latest running step, or thinking."""
+        if not self.open_steps:
+            return THINKING_STATUS
+        title = list(self.open_steps.values())[-1]
+        return f"is {title[:1].lower()}{title[1:]}…"
+
+
+class ThreadTurnContext(BaseModel):
+    message_info: SlackMessageInfo
+    channel_conf: SkipValidation[ChannelConfig | None]
+    offer_ephemeral_publication: bool = False
+    skip_restated_question: bool = False
+    channel_tags: list[Tag] = []
+    drop_uncited_answer: bool = False
+    drop_docs_only_answer: bool = ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER
+    rejected_files: list[str] = []
+    show_errors: bool = ONYX_BOT_DISPLAY_ERROR_MSGS
+
+
+class DecidedApproval(BaseModel):
+    user_id: UUID
+    chat_session_id: UUID
+    response_id: int
+    card: ToolApprovalRequest
+    decision: ApprovalDecision
+    decided_via: ApprovalDecidedVia
