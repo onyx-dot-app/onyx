@@ -84,6 +84,8 @@ def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue
     # is expanded again only from a shallower depth, which reaches further,
     # so each costs at most one expansion per depth.
     ref_depths: dict[str, int] = {}
+    # References that reached the depth limit before any path expanded them.
+    deferred: list[str] = []
     closed = False
 
     def move(schema: dict[str, JsonValue], depth: int) -> list[JsonValue]:
@@ -99,8 +101,7 @@ def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue
             target = _resolve_ref(ref, parameters)
             branches.append(target if isinstance(target, dict) else {"$ref": ref})
         elif isinstance(ref, str) and ref not in ref_depths:
-            # Past the depth limit, a reference that no path expanded stays.
-            kept.append({"$ref": ref})
+            deferred.append(ref)
         all_of = schema.get("allOf")
         if isinstance(all_of, list):
             branches += all_of
@@ -136,7 +137,11 @@ def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue
         return kept
 
     kept: list[JsonValue] = []
-    for branch in move(parameters, 0):
+    # A deferred reference stays only when no later, shorter path expanded it.
+    for branch in [
+        *move(parameters, 0),
+        *({"$ref": ref} for ref in deferred if ref not in ref_depths),
+    ]:
         if branch not in kept:
             kept.append(branch)
     flat = {
@@ -180,7 +185,23 @@ def strip_overridden_arguments(
     required = parameters.get("required")
     if isinstance(required, list):
         stripped["required"] = [name for name in required if name not in names]
+    if names & properties.keys():
+        # The model sends fewer arguments than the tool takes, so a lower
+        # bound on their count could reject every call.
+        stripped.pop("minProperties", None)
+        branches = stripped.get("allOf")
+        if isinstance(branches, list):
+            loosened = [_without_min_properties(branch) for branch in branches]
+            stripped["allOf"] = [branch for branch in loosened if branch != {}]
+            if not stripped["allOf"]:
+                del stripped["allOf"]
     return stripped
+
+
+def _without_min_properties(branch: JsonValue) -> JsonValue:
+    if not isinstance(branch, dict):
+        return branch
+    return {key: value for key, value in branch.items() if key != "minProperties"}
 
 
 def _resolve_ref(ref: str, root: JsonValue) -> JsonValue:

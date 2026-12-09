@@ -102,8 +102,6 @@ def test_arguments_in_root_all_of_are_stripped() -> None:
     stripped = strip_overridden_arguments(_ROOT_ALL_OF, {"count"})
     assert stripped["properties"] == {"visitorId": {"type": "string"}}
     assert stripped["required"] == ["visitorId"]
-    # A branch keyword that names no argument stays.
-    assert stripped["allOf"] == [{"minProperties": 1}]
 
 
 def test_arguments_behind_a_root_ref_are_listed() -> None:
@@ -215,3 +213,45 @@ def test_a_reference_past_the_depth_limit_stays() -> None:
     }
     stripped = strip_overridden_arguments(parameters, {"q"})
     assert stripped["allOf"] == [{"$ref": "#/$defs/Inner"}]
+
+
+def test_a_deferred_reference_that_a_shorter_path_expands_goes() -> None:
+    """Stripping an argument of the reference must not leave the reference,
+    which still requires that argument."""
+    defs: dict[str, JsonValue] = {
+        "Inner": {"properties": {"count": {"type": "integer"}}, "required": ["count"]}
+    }
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "allOf": [_wrapped({"$ref": "#/$defs/Inner"}, 7), {"$ref": "#/$defs/Inner"}],
+        "$defs": defs,
+    }
+    stripped = strip_overridden_arguments(parameters, {"count"})
+    assert stripped["properties"] == {}
+    assert stripped["required"] == []
+    assert "allOf" not in stripped
+
+
+def test_stripping_keeps_other_branch_keywords_and_drops_min_properties() -> None:
+    """With an argument removed, a minimum argument count could reject every
+    call that the model can make."""
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "minProperties": 1,
+        "allOf": [
+            {
+                "properties": {"count": {"type": "integer"}, "q": {}},
+                "required": ["count"],
+                "additionalProperties": False,
+                "minProperties": 1,
+                "not": {"required": ["x"]},
+            }
+        ],
+    }
+    stripped = strip_overridden_arguments(parameters, {"count"})
+    assert "minProperties" not in stripped
+    assert stripped["allOf"] == [{"not": {"required": ["x"]}}]
+    assert stripped["additionalProperties"] is False
+    # A name that is not an argument changes nothing.
+    unchanged = strip_overridden_arguments(parameters, {"other"})
+    assert unchanged["minProperties"] == 1
