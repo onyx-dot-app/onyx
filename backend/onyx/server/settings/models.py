@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -195,6 +196,12 @@ class UserSettings(Settings):
     playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
         default_factory=list
     )
+    # The playground trial (features/playground_trial/trial_settings.py): when
+    # it ends, the cal.com booking link for "Talk to sales", and whether a lead
+    # can be emailed. None and False elsewhere.
+    playground_trial_end: datetime | None = None
+    playground_sales_cal_link: str | None = None
+    playground_sales_email_enabled: bool = False
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
     # Git details of the server's build (server/settings/build_info.py).

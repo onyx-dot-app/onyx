@@ -1,5 +1,5 @@
 """EE usage limits: trial detection from billing, and each playground
-tenant's trial start and overrides from the control plane."""
+tenant's trial dates and overrides from the control plane."""
 
 from datetime import datetime
 
@@ -11,6 +11,7 @@ from ee.onyx.server.billing.models import TenantBillingPlan
 from ee.onyx.server.tenants.models import BillingInformation
 from ee.onyx.server.tenants.usage_limit_cache import (
     cached_tenant_limit_override,
+    cached_tenant_trial_end,
     cached_tenant_trial_start,
 )
 from onyx.db.usage import UsageType
@@ -56,6 +57,18 @@ def tenant_trial_start(tenant_id: str) -> datetime | None:
         return cached_tenant_trial_start(tenant_id)
     except Exception as e:
         logger.warning("Failed to read the trial start of tenant %s: %s", tenant_id, e)
+        return None
+
+
+def tenant_trial_end(tenant_id: str) -> datetime | None:
+    """When the playground tenant's trial ends, from the control plane. None if
+    it is not known."""
+    if not MULTI_TENANT:
+        return None
+    try:
+        return cached_tenant_trial_end(tenant_id)
+    except Exception as e:
+        logger.warning("Failed to read the trial end of tenant %s: %s", tenant_id, e)
         return None
 
 

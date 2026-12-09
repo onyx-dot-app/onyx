@@ -310,6 +310,19 @@ def tenant_trial_start_fn(tenant_id: str) -> datetime | None:
     return fn(tenant_id)
 
 
+def tenant_trial_end(tenant_id: str) -> datetime | None:  # noqa: ARG001
+    """When the tenant's trial ends. The EE version reads it from the control
+    plane; without EE there is no trial end."""
+    return None
+
+
+def tenant_trial_end_fn(tenant_id: str) -> datetime | None:
+    fn: Callable[[str], datetime | None] = fetch_versioned_implementation(
+        "onyx.server.usage_limits", "tenant_trial_end"
+    )
+    return fn(tenant_id)
+
+
 def tenant_limit_override(
     tenant_id: str,  # noqa: ARG001
     usage_type: UsageType,  # noqa: ARG001

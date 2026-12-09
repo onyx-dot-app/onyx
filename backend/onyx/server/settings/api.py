@@ -35,6 +35,11 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.features.playground_trial.trial_settings import (
+    sales_cal_link,
+    sales_email_enabled,
+    trial_end,
+)
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
     PLAYGROUND_RESTRICTED_MESSAGE,
@@ -254,6 +259,9 @@ def fetch_settings(
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
         playground_restrictions=playground_restrictions(),
+        playground_trial_end=trial_end(),
+        playground_sales_cal_link=sales_cal_link(),
+        playground_sales_email_enabled=sales_email_enabled(),
         version=onyx_version,
         commit=build_info.commit,
         commit_date=build_info.commit_date,
