@@ -46,8 +46,13 @@ icon: "comments-question"
   <Accordion title="How do approvals work when an Agent uses an external integration?">
     Each action on a connected integration has a policy: **Allow**, **Ask**, or **Blocked**.
     When an action is set to **Ask**, Onyx pauses and shows an approval card where you can choose to approve once,
-    approve for the current chat or command, or reject. Surfaces without a live approver (such as the Slack bot,
-    Discord bot, and headless Scheduled Tasks) run only **Allow** actions and do not run **Ask** actions.
+    approve for the current chat or command, or reject.
+
+    Surfaces without a live approver (such as the Slack bot and Discord bot)
+    run only **Allow** actions and do not offer **Ask** actions. Scheduled Tasks run interactively:
+    when a run reaches an **Ask** action,
+    the run pauses with status **Awaiting approval** and notifies you to approve or reject it in the run's chat.
+    Unapproved runs cancel at the next scheduled fire or after 24 hours.
   </Accordion>
 
   <Accordion title="How is my private data processed?">
