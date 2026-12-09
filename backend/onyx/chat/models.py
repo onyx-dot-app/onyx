@@ -703,10 +703,8 @@ class SavedAgentContext(BaseModel):
 
     agent_id: str
     configuration: ResearchConfiguration | ChatConfiguration | None
-    # The name of the agent definition that bounds the agent: its own, or
-    # with `agent_type_inherited` that of its nearest typed ancestor.
+    # The name of the agent definition that the agent was started with.
     agent_type: str | None = None
-    agent_type_inherited: bool = False
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -1062,9 +1060,8 @@ class ChatFeatureState(BaseModel):
     has_called_search_tool: bool
     search_context: SearchContext
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
-    # As `SavedAgentContext.agent_type` and `agent_type_inherited`.
+    # As `SavedAgentContext.agent_type`.
     agent_type: str | None = None
-    agent_type_inherited: bool = False
 
 
 class ReservedChatResponse(BaseModel):

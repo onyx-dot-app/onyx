@@ -48,14 +48,15 @@ document does not repeat it.
   binds `RunHooks.step_limit` from `maxTurns`, which lowers `max_steps` when
   each run of the child starts. The limit acts as `max_steps` does: a run can
   take the one extra answer step, and a resumed run keeps the limit it
-  started with. Nothing below a typed agent gets more than it: its descendants
-  inherit the definition's tools and step limit with the plain subagent
-  prompt (`definition_inherited`), and its spawn tool offers no types. The
+  started with. As in the Claude Code subagent format, a definition bounds
+  only its own agent: a child of a typed agent is built from the chat's
+  tools, with its own definition when the spawn call names a type. A
+  definition keeps its agent from starting agents by leaving the spawn tool
+  out of `tools`. The
   address is saved in the child's `chat_session.agent_type` column, not in
   `restoration_config`: `ChatConfiguration.agent_type` only carries it to the
   row and is never serialized, so a release from before the column still
-  reads the chat and treats the child as untyped. A descendant's row holds
-  no type: `db/chat_subagents.py:_ancestor_agent_type` finds its bound. A
+  reads the chat and treats the child as untyped. A
   suspended run saves the address in its `ChatFeatureState`. Both restore
   paths rebuild the agent from the definition that the code ships now
   (`skills/built_in.py:built_in_agent_definition`).

@@ -483,24 +483,6 @@ def _check_history_size(db_session: Session, response_ids: list[int]) -> None:
         raise ValueError("Agent history exceeds its content limit")
 
 
-def _ancestor_agent_type(db_session: Session, agent: ChatSession) -> str | None:
-    """The agent type of the nearest ancestor that has one."""
-    spawned_by = agent.spawned_by_message_id
-    # A chat's agents nest a few levels (`db/chat.py:MAX_AGENT_DEPTH`).
-    while spawned_by is not None:
-        parent = db_session.execute(
-            select(ChatSession.agent_type, ChatSession.spawned_by_message_id)
-            .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
-            .where(ChatMessage.id == spawned_by)
-        ).one_or_none()
-        if parent is None:
-            return None
-        if parent.agent_type is not None:
-            return parent.agent_type
-        spawned_by = parent.spawned_by_message_id
-    return None
-
-
 def _load_history(
     db_session: Session,
     branch: ChatBranch,
@@ -547,14 +529,10 @@ def _load_history(
         elif question.message_type != MessageType.AGENT_RESULTS:
             raise ValueError("Response question is not a user or results message")
         messages.extend(messages_from_steps(read_response_steps(response)))
-    inherited_type = (
-        _ancestor_agent_type(db_session, agent) if agent.agent_type is None else None
-    )
     restored = SavedAgentContext(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,
-        agent_type=agent.agent_type or inherited_type,
-        agent_type_inherited=inherited_type is not None,
+        agent_type=agent.agent_type,
         messages=messages,
         previous_run_id=str(responses[0].id) if responses else None,
     )

@@ -1085,15 +1085,13 @@ def bind_run_store(
             ),
             schedule_tools=_schedule_tools(setup, user),
             attach_tool_hooks=attach_tool_hooks,
-            subagent_factory=lambda depth, definition: chat_subagent_factory(
+            subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
                 tools=tools,
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
-                definition=definition,
-                definition_inherited=definition is not None,
             ),
             agent_types=lambda depth: chat_agent_types(
                 setup=setup,

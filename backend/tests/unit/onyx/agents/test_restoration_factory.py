@@ -52,7 +52,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.models import ChatSkill
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolContext
@@ -151,7 +151,7 @@ def test_factory_rebuilds_feature_and_preserves_saved_context(
         llm=llm,
         tools=[EchoTool()],
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
     )
     assert rebuilt_agent is not original_agent
     assert rebuilt_agent.id == original_agent.id
@@ -217,7 +217,7 @@ def test_restore_drops_an_old_preferred_tool_id_that_no_tool_offers() -> None:
         llm=llm,
         tools=[EchoTool()],
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
     ).feature
     assert isinstance(rebuilt, ChatFeature)
     rebuilt.restore_state(state)
@@ -269,7 +269,7 @@ def test_a_parked_run_of_the_retired_research_agents_ends_as_updated(
             llm=llm,
             tools=[EchoTool()],
             user_identity=None,
-            subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+            subagent_factory=lambda _depth: pytest.fail("No agent tools"),
         )
     # The callers of a failed resume save this failure on the response.
     failure = resume_failure(refusal.value)
@@ -290,7 +290,7 @@ def test_factory_reports_feature_state_of_another_shape_as_a_version_error() -> 
             llm=llm,
             tools=[EchoTool()],
             user_identity=None,
-            subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+            subagent_factory=lambda _depth: pytest.fail("No agent tools"),
         )
 
 
@@ -306,7 +306,7 @@ def test_a_parked_agent_whose_type_is_gone_ends_as_updated() -> None:
             llm=llm,
             tools=[EchoTool()],
             user_identity=None,
-            subagent_factory=lambda _depth, _definition: pytest.fail("Not built"),
+            subagent_factory=lambda _depth: pytest.fail("Not built"),
         )
 
 
@@ -331,7 +331,7 @@ def test_factory_rejects_checkpoint_without_supported_feature_state() -> None:
             llm=llm,
             tools=[],
             user_identity=None,
-            subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+            subagent_factory=lambda _depth: pytest.fail("No agent tools"),
         )
 
 
@@ -431,9 +431,7 @@ def test_restored_chat_keeps_the_saved_code_mode(
         llm=llm,
         tools=[EchoTool()],
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: (
-            lambda: _chat_feature(llm).agent(AgentState())
-        ),
+        subagent_factory=lambda _depth: lambda: _chat_feature(llm).agent(AgentState()),
     )
     rebuilt_feature = rebuilt.feature
     assert isinstance(rebuilt_feature, ChatFeature)
@@ -538,7 +536,7 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
         llm=FakeModelClient(second, active),
         tools=[FakeTool("send", send)],
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
         question_tool=question,
     )
     rebuilt_feature = rebuilt.feature
@@ -601,7 +599,7 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
         llm=llm,
         tools=original.configured_tools,
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
     )
     rebuilt_feature = rebuilt.feature
     assert isinstance(rebuilt_feature, ChatFeature)
@@ -656,9 +654,7 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     state = original.capture_state().model_dump(mode="json")
     child_depths: list[int] = []
 
-    def subagent_factory(
-        child_depth: int, _definition: AgentDefinition | None
-    ) -> Callable[[], Agent]:
+    def subagent_factory(child_depth: int) -> Callable[[], Agent]:
         child_depths.append(child_depth)
         return lambda: _chat_feature(llm).agent(AgentState())
 
@@ -727,7 +723,7 @@ def test_a_resumed_chat_reads_memory_only_while_this_turn_allows_it(
         llm=llm,
         tools=[],
         user_identity=None,
-        subagent_factory=lambda _depth, _definition: pytest.fail("No agent tools"),
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
         use_memories=use_memories,
     ).feature
     assert isinstance(rebuilt, ChatFeature)

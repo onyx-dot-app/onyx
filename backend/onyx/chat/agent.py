@@ -221,7 +221,6 @@ class ChatFeature(AgentFeature):
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
-        definition_inherited: bool = False,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -232,17 +231,13 @@ class ChatFeature(AgentFeature):
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `timezone` is the user's IANA time zone,
         for the date in the prompt and for new tasks. `agent_types`: the
-        typed agents the spawn tool can start. `definition`: the agent
-        definition that bounds this agent's tools and steps. It is the
-        agent's own type, whose prompt it gets, or with
-        `definition_inherited` that of its nearest typed ancestor. A bounded
-        agent starts no typed agents."""
+        typed agents the spawn tool can start. `definition`: the agent's own
+        type, which bounds its tools and steps and gives its prompt. Its
+        children are not bounded by it."""
         self.llm = llm
         self.definition = definition
-        self.definition_inherited = definition_inherited
         if definition is not None:
             tools = [tool for tool in tools if definition.offers(_names(tool.name))]
-            agent_types = ()
         self.shows_command_approvals = shows_command_approvals
         self.timezone = timezone
         tool_family = llm.config.tool_family
@@ -250,7 +245,7 @@ class ChatFeature(AgentFeature):
         # The fixed system block for the agent's role: a subagent, or a root
         # that can start agents.
         self.agent_instructions: str | None = None
-        if definition is not None and not definition_inherited:
+        if definition is not None:
             self.agent_instructions = f"{SUBAGENT_ROLE}\n\n{definition.prompt}"
         elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
@@ -593,7 +588,6 @@ class ChatFeature(AgentFeature):
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
             agent_type=None if self.definition is None else self.definition.address,
-            agent_type_inherited=self.definition_inherited,
         )
 
     def restore_state(self, state: Mapping[str, JsonValue]) -> None:
@@ -862,11 +856,9 @@ def build_chat_agent(
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
-    definition_inherited: bool = False,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
-    `definition` and `definition_inherited`: as `ChatFeature` takes them. The
-    children of a bounded agent inherit its definition.
+    `definition`: as `ChatFeature` takes it.
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -880,8 +872,6 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
-            definition=definition,
-            definition_inherited=definition is not None,
         )
         if with_subagents
         else None,
@@ -896,7 +886,6 @@ def build_chat_agent(
         if with_subagents
         else (),
         definition=definition,
-        definition_inherited=definition_inherited,
         can_spawn=depth < MAX_CHILD_DEPTH,
         is_subagent=is_subagent,
         messages=state.messages,
@@ -946,11 +935,9 @@ def chat_subagent_factory(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
-    definition_inherited: bool = False,
 ) -> Callable[[], Agent]:
     """Build children at `depth` as saved children are restored; children can
-    start children. `definition` and `definition_inherited`: as `ChatFeature`
-    takes them."""
+    start children. `definition`: as `ChatFeature` takes it."""
     return lambda: build_chat_agent(
         AgentState(),
         None,
@@ -964,7 +951,6 @@ def chat_subagent_factory(
         depth=depth,
         attach_tool_hooks=attach_tool_hooks,
         definition=definition,
-        definition_inherited=definition_inherited,
     )[0]
 
 

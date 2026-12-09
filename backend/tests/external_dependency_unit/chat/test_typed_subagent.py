@@ -174,10 +174,12 @@ class _Researching:
 
 
 class _Delegating:
-    """The root starts a delegator, which starts an agent with no type. That
-    agent calls its search tool on every step but its last."""
+    """The root starts a delegator, which starts an agent of `child_type`.
+    A typed child calls its search tool on every step but its last. A child
+    with no type answers at once."""
 
-    def __init__(self) -> None:
+    def __init__(self, child_type: str | None) -> None:
+        self.child_type = child_type
         self.root_requests: list[GenerationRequest] = []
         self.delegator_requests: list[GenerationRequest] = []
         self.child_requests: list[GenerationRequest] = []
@@ -189,7 +191,10 @@ class _Delegating:
         texts = [message.text for message in request.messages]
         if _TASK in texts:
             self.child_requests.append(request)
-            if request.options.tool_choice is ToolChoiceOptions.NONE:
+            if (
+                self.child_type is None
+                or request.options.tool_choice is ToolChoiceOptions.NONE
+            ):
                 self.answers.release()
                 return AssistantMessage(content=[TextContent(text="No date found.")])
             return AssistantMessage(
@@ -204,7 +209,7 @@ class _Delegating:
         if _DELEGATE_TASK in texts:
             self.delegator_requests.append(request)
             if len(self.delegator_requests) == 1:
-                return _spawn("delegated", _TASK, _DEFINITION.address)
+                return _spawn("delegated", _TASK, self.child_type)
             return AssistantMessage(content=[TextContent(text="Delegated.")])
         self.root_requests.append(request)
         if len(self.root_requests) == 1:
@@ -212,17 +217,14 @@ class _Delegating:
         return AssistantMessage(content=[TextContent(text="Done.")])
 
 
-def _spawn(name: str, task: str, agent_type: str) -> AssistantMessage:
+def _spawn(name: str, task: str, agent_type: str | None) -> AssistantMessage:
+    arguments = {"task_name": name, "message": task}
+    if agent_type is not None:
+        arguments["agent_type"] = agent_type
     return AssistantMessage(
         content=[
             ToolCall(
-                id=f"spawn-{name}",
-                name=SPAWN_AGENT_TOOL_NAME,
-                arguments={
-                    "task_name": name,
-                    "message": task,
-                    "agent_type": agent_type,
-                },
+                id=f"spawn-{name}", name=SPAWN_AGENT_TOOL_NAME, arguments=arguments
             )
         ]
     )
@@ -379,12 +381,12 @@ def test_a_restored_typed_agent_keeps_its_definition(
     assert _DEFINITION.prompt in _system_text(restored)
 
 
-def test_nothing_below_a_typed_agent_gets_more_than_it(
+def test_a_typed_agent_starts_a_typed_agent_with_its_own_definition(
     tenant_context: None,  # noqa: ARG001
     chat: tuple[ChatSession, User],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    script = _Delegating()
+    script = _Delegating(_DEFINITION.address)
 
     _send(chat, script, monkeypatch, "Research the launch")
     assert script.answers.acquire(timeout=WAIT_TIMEOUT_S)
@@ -393,13 +395,28 @@ def test_nothing_below_a_typed_agent_gets_more_than_it(
     delegator = script.delegator_requests[0]
     assert _tool_names(delegator) == {INTERNAL_SEARCH_TOOL_NAME, SPAWN_AGENT_TOOL_NAME}
     spawn = next(tool for tool in delegator.tools if tool.name == SPAWN_AGENT_TOOL_NAME)
-    # A typed agent starts no typed agents: the type its call named is ignored.
-    assert "agent_type" not in str(spawn.parameters)
-    assert "Agent types" not in spawn.description
+    assert "agent_type" in str(spawn.parameters)
     first = script.child_requests[0]
     assert _tool_names(first) == {INTERNAL_SEARCH_TOOL_NAME}
+    assert _DEFINITION.prompt in _system_text(first)
     assert _DELEGATOR.prompt not in _system_text(first)
-    assert _DEFINITION.prompt not in _system_text(first)
-    assert _DELEGATOR.max_turns is not None
-    assert len(script.child_requests) == _DELEGATOR.max_turns
+    assert len(script.child_requests) == _MAX_TURNS
     assert script.child_requests[-1].options.tool_choice is ToolChoiceOptions.NONE
+
+
+def test_a_typed_agent_does_not_bound_a_child_with_no_type(
+    tenant_context: None,  # noqa: ARG001
+    chat: tuple[ChatSession, User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = _Delegating(None)
+
+    _send(chat, script, monkeypatch, "Research the launch")
+    assert script.answers.acquire(timeout=WAIT_TIMEOUT_S)
+    assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
+
+    (child,) = script.child_requests
+    # The child gets the chat's tools, not only the delegator's.
+    assert {INTERNAL_SEARCH_TOOL_NAME, WEB_SEARCH_TOOL_NAME} <= _tool_names(child)
+    assert _DELEGATOR.prompt not in _system_text(child)
+    assert _DEFINITION.prompt not in _system_text(child)

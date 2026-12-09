@@ -88,7 +88,6 @@ def restore_subagent(
             depth=depth,
             attach_tool_hooks=attach_tool_hooks,
             definition=definition,
-            definition_inherited=history.agent_type_inherited,
         )[0]
     raise ValueError("This agent's external resources are no longer available")
 
@@ -100,7 +99,7 @@ def restore_chat_agent(
     llm: LLM,
     tools: list[Tool],
     user_identity: LLMUserIdentity | None,
-    subagent_factory: Callable[[int, AgentDefinition | None], Callable[[], Agent]],
+    subagent_factory: Callable[[int], Callable[[], Agent]],
     agent_types: Callable[[int], Sequence[AgentType]] = lambda _depth: (),
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature], None] | None = None,
@@ -113,9 +112,8 @@ def restore_chat_agent(
 
     `depth` counts the agent's levels below the root. A chat agent gets the
     agent tools when it had them: every subagent, and a root whose saved step
-    declared them. Its children are one level deeper: `subagent_factory(depth,
-    definition)` builds them, bounded by `definition` when the agent is, and
-    `agent_types` gives the typed ones. An agent at `MAX_CHILD_DEPTH` cannot
+    declared them. Its children are one level deeper: `subagent_factory(depth)`
+    builds them, and `agent_types` gives the typed ones. An agent at `MAX_CHILD_DEPTH` cannot
     start agents. An agent that an agent definition bounds is rebuilt from the
     definition that the code ships now, and its run ends with the message that
     Onyx was updated when the code ships none. A root chat agent gets
@@ -169,13 +167,12 @@ def restore_chat_agent(
         # waits: this turn's setting wins over the saved one.
         inject_memories_in_prompt=state.inject_memories and use_memories,
         reminders_enabled=state.reminders_enabled,
-        create_subagent=subagent_factory(depth + 1, definition)
+        create_subagent=subagent_factory(depth + 1)
         if depth > 0
         or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
         else None,
         agent_types=agent_types(depth + 1),
         definition=definition,
-        definition_inherited=state.agent_type_inherited,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))
         if question_tool is not None
