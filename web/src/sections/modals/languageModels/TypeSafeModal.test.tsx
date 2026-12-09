@@ -147,9 +147,16 @@ describe("TypeSafe provider setup", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
     await user.type(screen.getByLabelText(/API key/i), "typesafe-test-key");
-    await user.click(screen.getByRole("button", { name: "Refresh models" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     expect(await screen.findByText("Jev Latest")).toBeInTheDocument();
     expect(screen.getByText("Jev Preview")).toBeInTheDocument();
+    // With models listed, the header offers Refresh models, the search shows,
+    // and the rows scroll in a capped area.
+    expect(
+      screen.getByRole("button", { name: "Refresh models" })
+    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
+    expect(screen.getByTestId("models-card-rows")).toHaveClass("max-h-[20rem]");
     await user.click(screen.getByRole("button", { name: "Select All" }));
     await user.click(screen.getByRole("button", { name: "Connect" }));
 
@@ -220,7 +227,7 @@ describe("TypeSafe provider setup", () => {
     const user = setupUser({
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
-    await user.click(screen.getByRole("button", { name: "Refresh models" }));
+    await user.click(screen.getByRole("button", { name: "Fetch models" }));
     expect(await screen.findByText("Jev Preview")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Select All" }));
     expect(fetchSpy).toHaveBeenCalledWith(

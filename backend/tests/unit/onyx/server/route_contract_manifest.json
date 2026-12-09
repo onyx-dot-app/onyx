@@ -462,6 +462,7 @@
   "POST /admin/integrations/graphql-introspect": "manage:actions +scope",
   "POST /admin/integrations/openapi-import": "manage:actions +scope",
   "POST /admin/integrations/{integration_id}/actions/refresh": "manage:actions +scope",
+  "POST /admin/llm/azure/available-models": "manage:llms",
   "POST /admin/llm/bedrock/available-models": "manage:llms",
   "POST /admin/llm/bifrost/available-models": "manage:llms",
   "POST /admin/llm/decision-provider/test": "manage:llms",

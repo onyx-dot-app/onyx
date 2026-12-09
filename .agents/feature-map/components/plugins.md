@@ -257,7 +257,7 @@ Group or user restriction needs EE.
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A member with manage:actions adds a private integration
   ("For me" only) from the Integrations Add menu.
-- **In chat**, the tools popover lists the current agent's integrations
+- **In chat**, the tools popover lists the current agent's connected integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
   choice is saved for the agent. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable

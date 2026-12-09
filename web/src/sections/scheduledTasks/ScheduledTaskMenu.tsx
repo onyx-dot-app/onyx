@@ -3,10 +3,11 @@
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
-import { Button, useCreateModal } from "@opal/components";
+import { Button, Dropdown, useCreateModal } from "@opal/components";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
 import {
   SvgEdit,
+  SvgMoreHorizontal,
   SvgPauseCircle,
   SvgPlayCircle,
   SvgTrash,
@@ -22,7 +23,6 @@ import {
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import CustomizeRowActions from "@/sections/customize/CustomizeRowActions";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
 export function useScheduledTaskActions(
@@ -120,56 +120,80 @@ export function useScheduledTaskActions(
 
 interface ScheduledTaskMenuProps {
   task: ScheduledTaskListItem;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export default function ScheduledTaskMenu({ task }: ScheduledTaskMenuProps) {
+export default function ScheduledTaskMenu({
+  task,
+  open,
+  onOpenChange,
+}: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
   const actions = useScheduledTaskActions(task);
+  const label = t("menu", { name: task.name });
   return (
     <>
-      <CustomizeRowActions
-        menuLabel={t("menu", { name: task.name })}
-        menu={[
-          {
-            kind: "action",
-            id: "run",
-            icon: SvgZap,
-            title: t("runNow"),
-            disabled: actions.busy,
-            onSelect: actions.runNow,
-          },
-          ...(task.status === "COMPLETED"
-            ? []
-            : [
+      <Dropdown width={60} side="right" open={open} onOpenChange={onOpenChange}>
+        <Dropdown.Trigger asChild>
+          <Button
+            icon={SvgMoreHorizontal}
+            prominence="internal"
+            size="sm"
+            interaction={open ? "hover" : "rest"}
+            aria-label={label}
+          />
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label={label}
+          maxHeight="none"
+          items={[
+            {
+              kind: "action",
+              id: "run",
+              icon: SvgZap,
+              title: t("runNow"),
+              disabled: actions.busy,
+              onSelect: actions.runNow,
+            },
+            ...(task.status === "COMPLETED"
+              ? []
+              : [
+                  {
+                    kind: "action" as const,
+                    id: "toggle",
+                    icon:
+                      task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
+                    title: t(task.status === "ACTIVE" ? "pause" : "resume"),
+                    disabled: actions.busy,
+                    onSelect: actions.toggleStatus,
+                  },
+                ]),
+            {
+              kind: "action",
+              id: "edit",
+              icon: SvgEdit,
+              title: t("edit"),
+              onSelect: () => navigation.go(editScheduledTaskHref(task.id)),
+            },
+            {
+              kind: "group",
+              items: [
                 {
-                  kind: "action" as const,
-                  id: "toggle",
-                  icon:
-                    task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
-                  title: t(task.status === "ACTIVE" ? "pause" : "resume"),
+                  kind: "action",
+                  id: "delete",
+                  icon: SvgTrash,
+                  title: t("delete"),
+                  danger: true,
                   disabled: actions.busy,
-                  onSelect: actions.toggleStatus,
+                  onSelect: actions.requestDelete,
                 },
-              ]),
-          {
-            kind: "action",
-            id: "edit",
-            icon: SvgEdit,
-            title: t("edit"),
-            onSelect: () => navigation.go(editScheduledTaskHref(task.id)),
-          },
-          {
-            kind: "action",
-            id: "delete",
-            icon: SvgTrash,
-            title: t("delete"),
-            danger: true,
-            disabled: actions.busy,
-            onSelect: actions.requestDelete,
-          },
-        ]}
-      />
+              ],
+            },
+          ]}
+        />
+      </Dropdown>
       {actions.modal}
     </>
   );
