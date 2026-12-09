@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "管理者に依頼してください"
       },
-      "localServer": "ローカルサーバー",
+      "localServer": "ローカルサーバー。Onyx はローカル (stdio) MCP サーバーを実行しません。",
       "noUrl": "サーバー URL なし",
       "turnOn": {
         "label": "オンにする",
@@ -16570,7 +16570,8 @@
         "skills": "スキル · {count}",
         "integrations": "連携 · {count}",
         "unused": "Onyx では使用しない部分",
-        "warnings": "警告"
+        "warnings": "警告",
+        "hooks": "フック · {count}"
       },
       "integrationsNote": "保存すると、すでに利用できる連携がオンになります。プラグインが連携へのアクセス権を与えることはありません。",
       "integrationsNoteOff": "保存後もプラグインはオフのため、インテグレーションはオンになりません。",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {# 件のプラグインに適用} other {# 件のプラグインに適用}}",
       "publishWarning": {
         "description": "適用すると、組織内の全員が選択したプラグインを使用できます。公開したプラグインを非公開に戻すことはできません。削除できるのは組織全体のスキル管理者のみです。"
+      }
+    },
+    "hooks": {
+      "label": "フック",
+      "intro": "プラグインがオンの間、フックはあなたのサンドボックスでコマンドを実行します。Onyx は「実行」と表示されたフックを実行し、それ以外はスキップします。",
+      "columns": {
+        "event": "イベント",
+        "command": "コマンド",
+        "status": "状態"
+      },
+      "allTools": "すべてのツール",
+      "typeOnly": "{type} フック",
+      "state": {
+        "runs": "実行",
+        "skipped": "スキップ"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "スキル · {count}",
-        "integrations": "連携 · {count}"
+        "integrations": "連携 · {count}",
+        "hooks": "フック · {count}"
       }
     },
     "search": "検索",

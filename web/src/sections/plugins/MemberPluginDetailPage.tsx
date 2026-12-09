@@ -63,6 +63,7 @@ import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
@@ -154,6 +155,22 @@ function SkillsTab({ plugin, onOpenSkill }: SkillsTabProps) {
           onClick={() => onOpenSkill(skill)}
         />
       ))}
+    </Section>
+  );
+}
+
+interface HooksTabProps {
+  plugin: PluginDetail;
+}
+
+function HooksTab({ plugin }: HooksTabProps) {
+  const t = useTranslations("plugins.hooks");
+  return (
+    <Section gap={1} alignItems="stretch" height="auto">
+      <Text as="p" font="secondary-body" color="text-03">
+        {t("intro")}
+      </Text>
+      <PluginHookList hooks={plugin.hooks} />
     </Section>
   );
 }
@@ -273,6 +290,7 @@ export default function MemberPluginDetailPage({
   const canEdit = skill !== undefined && canManageSkill(skill);
   const skillCount = plugin?.skills.length ?? 0;
   const needCount = plugin?.needs.length ?? 0;
+  const hookCount = plugin?.hooks.length ?? 0;
   async function refresh(): Promise<void> {
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
   }
@@ -316,6 +334,15 @@ export default function MemberPluginDetailPage({
                     }}
                   />
                 ),
+              },
+            ]
+          : []),
+        ...(plugin && hookCount > 0
+          ? [
+              {
+                value: "hooks" as const,
+                label: pageCopy("tabs.hooks", { count: hookCount }),
+                content: <HooksTab plugin={plugin} />,
               },
             ]
           : []),

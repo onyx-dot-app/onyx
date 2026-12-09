@@ -195,6 +195,7 @@ describe("admin SkillsPage", () => {
         plugin: {
           manifest: null,
           needs: [],
+          hooks: [],
           skills: [
             {
               path: "skills/review",

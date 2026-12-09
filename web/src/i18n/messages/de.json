@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "Fragen Sie einen Admin"
       },
-      "localServer": "Lokaler Server",
+      "localServer": "Lokaler Server. Onyx führt keine lokalen (stdio-)MCP-Server aus.",
       "noUrl": "Keine Server-URL",
       "turnOn": {
         "label": "Aktivieren",
@@ -16570,7 +16570,8 @@
         "skills": "Skills · {count}",
         "integrations": "Integrationen · {count}",
         "unused": "Nicht in Onyx verwendet",
-        "warnings": "Warnungen"
+        "warnings": "Warnungen",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "Beim Speichern werden die Integrationen aktiviert, die Sie bereits verwenden können. Ein Plugin gibt nie Zugriff auf eine Integration.",
       "integrationsNoteOff": "Das Plugin ist nach dem Speichern deaktiviert, daher werden keine Integrationen aktiviert.",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Hooks führen Befehle in Ihrer Sandbox aus, solange das Plugin aktiv ist. Onyx führt die mit „Läuft“ markierten Hooks aus und überspringt die anderen.",
+      "columns": {
+        "event": "Ereignis",
+        "command": "Befehl",
+        "status": "Status"
+      },
+      "allTools": "Alle Tools",
+      "typeOnly": "Ein {type}-Hook",
+      "state": {
+        "runs": "Läuft",
+        "skipped": "Übersprungen"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "Skills · {count}",
-        "integrations": "Integrationen · {count}"
+        "integrations": "Integrationen · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Suchen",

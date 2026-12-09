@@ -135,6 +135,7 @@ test("a skill of a plugin to install is in the catalog, and + installs the plugi
     plugin: {
       manifest: null,
       needs: [],
+      hooks: [],
       skills: [
         {
           path: "skills/academy-guide",

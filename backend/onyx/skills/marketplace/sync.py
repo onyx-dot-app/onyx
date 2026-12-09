@@ -221,6 +221,7 @@ def sync_marketplace(
                 file_store=file_store,
                 manifest=bundle.manifest,
                 needs=bundle.needs,
+                hooks=bundle.hooks,
             )
             resolved[key] = ReadyEntry(
                 entry_key=key,

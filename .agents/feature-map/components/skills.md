@@ -961,7 +961,19 @@ the app from the same rule
     folder; skills in `skills/<name>/SKILL.md` and in the folders that
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
-    `mcpServers`. It refuses a plugin with no skill and no MCP server. A zip
+    `mcpServers`. Each `commands/**/<name>.md` becomes a skill
+    (`skills/plugin_commands.py`): the stored bundle gets a generated
+    `onyx-commands/<name>/SKILL.md`, rebuilt on every read so a restored
+    version reads the same (a second command file of one name gets a folder
+    suffix). A command whose name a skill also has still loads:
+    `skills/naming.py` orders a plugin's own skills first, so the skill keeps
+    the name and the command gets a suffix. The hook config
+    (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
+    read by `skills/plugin_hooks.py:read_plugin_hooks` into
+    `plugin_version.hooks`: every entry, with `unsupported_reason` for one
+    Onyx does not run (an event outside `SUPPORTED_HOOK_EVENTS`, a type other
+    than `command`). It refuses a plugin with no skill, command, supported
+    hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
     Each viewer sees that URL, so a URL with a credential (user info, or a
@@ -1119,7 +1131,7 @@ the app from the same rule
     entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
-    bundle with no skill and no MCP server, which `build_entry_bundle` reports
+    bundle with no skill, command, supported hook or MCP server, which `build_entry_bundle` reports
     as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
     entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
@@ -1232,7 +1244,7 @@ the app from the same rule
     gives the rate-limit error at once; TLS failures and other 4xx answers
     are not retried. A failed anonymous request goes to the logged-in request
     at once when a login exists. A plugin
-    with only commands, agents, hooks or other parts Onyx does not run, as
+    with only agents, unsupported hooks or other parts Onyx does not run, as
     files or as plugin.json or entry keys (`skills/plugin_bundle.py:unused_parts`),
     is not supported with `SKILLS_AND_MCP_ONLY` and its `unused_parts`, which
     the preview and the stored sync results carry and the web names. The web translates `reason_code` and keeps

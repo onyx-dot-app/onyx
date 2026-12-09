@@ -22,6 +22,7 @@ from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    PluginHook,
     PluginManifest,
     SkillBundleFile,
     SkillName,
@@ -61,6 +62,7 @@ class PluginDetail(BaseModel):
     manifest: PluginManifest | None
     skills: list[PluginSkillSummary]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook] = Field(default_factory=list)
 
 
 class SkillMarketplace(BaseModel):
@@ -364,6 +366,7 @@ class PluginUploadPreview(BaseModel):
     manifest: PluginManifest
     skills: list[PluginUploadSkill]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook]
     warnings: list[str]
     target: PluginUploadTarget
     # The plugin is on for the user after a save.

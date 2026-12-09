@@ -14,8 +14,8 @@ have the same name, each of them gets its source as a prefix:
 ``alice:skill`` for an upload that alice@acme.com shares with the user. No
 source prefix is ``onyx`` or ``uploads`` unless it means that source. When two
 skills still have the same name, the first one in a fixed order keeps it
-(company marketplaces before personal ones, then the oldest plugin, then the
-skill path). Each other one loads with a suffix of 6 hex characters from its
+(company marketplaces before personal ones, then the oldest plugin, then a
+plugin's own skills before the skills of its commands, then the skill path). Each other one loads with a suffix of 6 hex characters from its
 plugin id and path, for example ``review-kit:deploy-3f9a1c``.
 
 The chat VM folder of a skill is its name with ``:`` replaced by ``--``. A
@@ -57,6 +57,10 @@ _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
 _SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _MAX_SEGMENTS: Final = 3
+# The bundle folder of the skills that Onyx makes from a plugin's commands
+# (skills/plugin_commands.py). They come after the plugin's own skills, so a
+# skill keeps a name that a command also has, as in Claude Code.
+COMMAND_SKILLS_DIR: Final = "onyx-commands"
 # Hex characters in the suffix of a skill whose name another skill keeps.
 _SUFFIX_LENGTH: Final = 6
 SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -178,7 +182,11 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
         source, label = _source(state)
         prefixed = name_counts[(is_standalone, state.plugin_name)] > 1
         prefix = (source,) if prefixed else ()
-        for path, skill_name in zip(state.skill_paths, state.skill_names, strict=True):
+        skills = sorted(
+            zip(state.skill_paths, state.skill_names, strict=True),
+            key=lambda skill: skill[0].startswith(f"{COMMAND_SKILLS_DIR}/"),
+        )
+        for path, skill_name in skills:
             address = _address(
                 (*prefix, state.plugin_name)
                 if is_standalone

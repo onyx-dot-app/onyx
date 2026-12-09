@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "请询问管理员"
       },
-      "localServer": "本地服务器",
+      "localServer": "本地服务器。Onyx 不运行本地（stdio）MCP 服务器。",
       "noUrl": "无服务器 URL",
       "turnOn": {
         "label": "开启",
@@ -16570,7 +16570,8 @@
         "skills": "技能 · {count}",
         "integrations": "集成 · {count}",
         "unused": "Onyx 不使用的部分",
-        "warnings": "警告"
+        "warnings": "警告",
+        "hooks": "钩子 · {count}"
       },
       "integrationsNote": "保存会开启您已经可以使用的集成。插件从不授予集成的访问权限。",
       "integrationsNoteOff": "保存后插件仍为关闭状态，因此不会开启任何集成。",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
         "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
+      }
+    },
+    "hooks": {
+      "label": "钩子",
+      "intro": "插件开启时，钩子会在你的沙盒中运行命令。Onyx 会运行标记为“运行”的钩子，并跳过其他钩子。",
+      "columns": {
+        "event": "事件",
+        "command": "命令",
+        "status": "状态"
+      },
+      "allTools": "所有工具",
+      "typeOnly": "{type} 钩子",
+      "state": {
+        "runs": "运行",
+        "skipped": "已跳过"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "技能 · {count}",
-        "integrations": "集成 · {count}"
+        "integrations": "集成 · {count}",
+        "hooks": "钩子 · {count}"
       }
     },
     "search": "搜索",

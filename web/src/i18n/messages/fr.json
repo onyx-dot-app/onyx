@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "Demandez à un admin"
       },
-      "localServer": "Serveur local",
+      "localServer": "Serveur local. Onyx n’exécute pas les serveurs MCP locaux (stdio).",
       "noUrl": "Aucune URL de serveur",
       "turnOn": {
         "label": "Activer",
@@ -16570,7 +16570,8 @@
         "skills": "Skills · {count}",
         "integrations": "Intégrations · {count}",
         "unused": "Non utilisé dans Onyx",
-        "warnings": "Avertissements"
+        "warnings": "Avertissements",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "L'enregistrement active les intégrations que vous pouvez déjà utiliser. Un plugin ne donne jamais accès à une intégration.",
       "integrationsNoteOff": "Le plugin est désactivé après l'enregistrement, donc aucune intégration n'est activée.",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {Appliquer à # plugin} other {Appliquer à # plugins}}",
       "publishWarning": {
         "description": "Après l'application, tout le monde dans l'organisation peut utiliser les plugins sélectionnés. Les plugins publiés ne peuvent plus redevenir privés. Seul un gestionnaire de skills de toute l'organisation peut les supprimer."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Les hooks exécutent des commandes dans votre sandbox tant que le plugin est activé. Onyx exécute les hooks marqués « S’exécute » et ignore les autres.",
+      "columns": {
+        "event": "Événement",
+        "command": "Commande",
+        "status": "Statut"
+      },
+      "allTools": "Tous les outils",
+      "typeOnly": "Un hook de type {type}",
+      "state": {
+        "runs": "S’exécute",
+        "skipped": "Ignoré"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "Compétences · {count}",
-        "integrations": "Intégrations · {count}"
+        "integrations": "Intégrations · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Rechercher",

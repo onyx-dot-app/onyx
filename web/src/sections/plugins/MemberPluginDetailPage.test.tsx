@@ -115,6 +115,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
         { path: "skills/plan", name: "plan", description: "Plan." },
       ],
       needs,
+      hooks: [],
     },
   });
   mockFetch({
@@ -165,6 +166,7 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [searchNeed("turn_on")],
+      hooks: [],
     },
   });
   let enabled = false;
@@ -242,6 +244,7 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [need("search", "on"), need("docs", "not_added")],
+      hooks: [],
     },
   });
   mockFetch({
@@ -279,6 +282,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [],
+      hooks: [],
     },
   });
   const fetchMock = mockFetch({
@@ -331,6 +335,7 @@ test("the Skills tab opens the instructions of one skill", async () => {
         { path: "skills/plan", name: "plan", description: "Plan." },
       ],
       needs: [],
+      hooks: [],
     },
   });
   mockFetch({
@@ -372,7 +377,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -428,7 +433,7 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -464,7 +469,7 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
@@ -494,6 +499,7 @@ test("in the admin panel a skill of the plugin opens in the admin drawer", async
       manifest: null,
       skills: [{ path: "skills/review", name: "review", description: "" }],
       needs: [],
+      hooks: [],
     },
   });
   mockFetch({
@@ -519,7 +525,7 @@ test("a required plugin shows Required and no Uninstall", async () => {
     enabled: true,
     can_toggle: false,
     required_for_user: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -545,7 +551,7 @@ describe("a plugin deleted in another tab", () => {
     kind: "plugin",
     user_permission: "OWNER",
     enabled: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
 
   function mockDeletedAfterLoad(route: string) {

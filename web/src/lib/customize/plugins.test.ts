@@ -73,6 +73,7 @@ const ENTRIES = [
           },
         ],
         needs: [],
+        hooks: [],
       },
     }),
   }),

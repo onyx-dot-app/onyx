@@ -54,10 +54,25 @@ export interface PluginSkillSummary {
   description: string;
 }
 
+/** One entry of a plugin's hook config (Claude Code hook spec). */
+export interface PluginHook {
+  event: string;
+  /** Null matches every tool. */
+  matcher: string | null;
+  type: string;
+  command: string | null;
+  timeout_seconds: number | null;
+  block_on_failure: boolean;
+  /** Why Onyx does not run the entry; null when it does. */
+  unsupported_reason: string | null;
+  supported: boolean;
+}
+
 export interface PluginDetail {
   manifest: PluginManifest | null;
   skills: PluginSkillSummary[];
   needs: PluginNeed[];
+  hooks: PluginHook[];
 }
 
 export interface PluginUploadSkill extends PluginSkillSummary {
@@ -79,6 +94,7 @@ export interface PluginUploadPreview {
   manifest: PluginManifest;
   skills: PluginUploadSkill[];
   needs: PluginNeed[];
+  hooks: PluginHook[];
   warnings: string[];
   target: PluginUploadTarget;
   will_enable: boolean;
