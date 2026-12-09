@@ -116,11 +116,7 @@ def _insert_skill(
     # New ids for each user's own data, not seeded rows.
     plugin_id = uuid.uuid4()  # migration-determinism: allow
     version_id = uuid.uuid4()  # migration-determinism: allow
-    file_manifest = (
-        [entry.model_dump() for entry in content.file_manifest]
-        if content.file_manifest is not None
-        else None
-    )
+    file_manifest = [entry.model_dump() for entry in content.file_manifest or []]
     bind.execute(
         sa.text(
             """
@@ -165,24 +161,23 @@ def _insert_skill(
             "user_email": user_email,
         },
     )
-    for skill in content.skills:
-        bind.execute(
-            sa.text(
-                """
-                INSERT INTO plugin_skill
-                    (id, plugin_version_id, path, skill_md, frontmatter)
-                VALUES (:id, :version_id, :path, :skill_md,
-                        CAST(:frontmatter AS jsonb))
-                """
-            ),
-            {
-                "id": uuid.uuid4(),  # migration-determinism: allow
-                "version_id": version_id,
-                "path": skill.path,
-                "skill_md": skill.skill_md,
-                "frontmatter": json.dumps(skill.frontmatter),
-            },
-        )
+    [skill] = content.skills
+    bind.execute(
+        sa.text(
+            """
+            INSERT INTO plugin_skill
+                (id, plugin_version_id, path, skill_md, frontmatter)
+            VALUES (:id, :version_id, :path, :skill_md, CAST(:frontmatter AS jsonb))
+            """
+        ),
+        {
+            "id": uuid.uuid4(),  # migration-determinism: allow
+            "version_id": version_id,
+            "path": skill.path,
+            "skill_md": skill.skill_md,
+            "frontmatter": json.dumps(skill.frontmatter),
+        },
+    )
     bind.execute(  # migration-determinism: allow - enabled_at is the move time
         sa.text(
             """

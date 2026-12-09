@@ -172,12 +172,6 @@ def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
     return f"{message_id}:skill:{version_id}:{path}"
 
 
-def integration_message_id(message_id: str, integration_id: int) -> str:
-    """The id of the `<integration>` message that a message's pick of the
-    integration gives the model."""
-    return f"{message_id}:integration:{integration_id}"
-
-
 def _integration_message(
     message_id: str, mention: RecordedIntegrationMention
 ) -> UserMessage:
@@ -191,7 +185,7 @@ def _integration_message(
         prefixes=" or ".join(f"`{prefix}`" for prefix in prefixes),
     )
     return UserMessage(
-        id=integration_message_id(message_id, mention.integration_id),
+        id=f"{message_id}:integration:{mention.integration_id}",
         content=content,
         metadata=PromptMetadata(
             token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),

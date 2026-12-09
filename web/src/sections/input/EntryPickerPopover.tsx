@@ -17,7 +17,7 @@ import {
   type PickerEntry,
   type PickerSections,
 } from "@/lib/skills/picker";
-import { pickerEntryIcon } from "@/lib/skills/pickerIcons";
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
@@ -249,19 +249,19 @@ function buildMenuChildren({
       };
       children.push(
         entry.kind === "skill" ? (
-          <SkillRow
+          <EntryRow
             key={pickerEntryKey(entry)}
             {...rowProps}
             title={`${trigger}${entry.name}`}
-            name={entry.name}
             description={entry.description}
             source={entry.source ?? null}
+            testId={`skill-picker-row-${entry.name}`}
           />
         ) : (
-          <IntegrationRow
+          <EntryRow
             key={pickerEntryKey(entry)}
             {...rowProps}
-            logo={pickerEntryIcon(entry)}
+            icon={integrationLogo(entry.integration)}
             title={`${trigger}${entry.integration.name}`}
             description={entry.integration.description}
             testId={`integration-picker-row-${entry.integration.id}`}
@@ -285,38 +285,42 @@ function SectionHeader({ label }: { label: string | RichStr }) {
   );
 }
 
-interface SkillRowProps {
+interface EntryRowProps {
   title: string | RichStr;
-  name: string;
-  description: string | RichStr;
-  /** The source's display name, shown at the row's end. */
-  source: string | RichStr | null;
+  description: string | RichStr | null;
+  /** An integration's logo; a skill row has none. */
+  icon?: IconFunctionComponent;
+  /** A skill's source display name, shown at the row's end. */
+  source?: string | RichStr | null;
+  testId: string;
   selected: boolean;
   onHover: () => void;
   onPick: () => void;
   rowIndex: number;
 }
 
-function SkillRow({
+function EntryRow({
   title,
-  name,
   description,
+  icon,
   source,
+  testId,
   selected,
   onHover,
   onPick,
   rowIndex,
-}: SkillRowProps) {
+}: EntryRowProps) {
   return (
     <div className="cursor-pointer">
       <LineItemButton
         font="main-ui-action"
         presentational
+        icon={icon}
         title={title}
         titleMaxLines={1}
         state={selected ? "selected" : "empty"}
         selectVariant="select-heavy"
-        description={description}
+        description={description ?? undefined}
         descriptionMaxLines={1}
         onMouseEnter={onHover}
         onMouseDown={(e) => {
@@ -334,51 +338,6 @@ function SkillRow({
             </Text>
           ) : undefined
         }
-        data-row-index={rowIndex}
-        data-testid={`skill-picker-row-${name}`}
-      />
-    </div>
-  );
-}
-
-interface IntegrationRowProps {
-  logo: IconFunctionComponent;
-  title: string | RichStr;
-  description: string | RichStr | null;
-  testId: string;
-  selected: boolean;
-  onHover: () => void;
-  onPick: () => void;
-  rowIndex: number;
-}
-
-function IntegrationRow({
-  logo,
-  title,
-  description,
-  testId,
-  selected,
-  onHover,
-  onPick,
-  rowIndex,
-}: IntegrationRowProps) {
-  return (
-    <div className="cursor-pointer">
-      <LineItemButton
-        font="main-ui-action"
-        presentational
-        icon={logo}
-        title={title}
-        titleMaxLines={1}
-        state={selected ? "selected" : "empty"}
-        selectVariant="select-heavy"
-        description={description ?? undefined}
-        descriptionMaxLines={1}
-        onMouseEnter={onHover}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onPick();
-        }}
         data-row-index={rowIndex}
         data-testid={testId}
       />
