@@ -40,7 +40,7 @@ Each file section starts with one of three headers:
 *** Delete File: <path> - remove an existing file. Nothing follows.
 *** Update File: <path> - patch an existing file in place, optionally followed by *** Move to: <new path> to rename it in the same skill.
 
-An update has one or more hunks, each introduced by @@ (optionally followed by a header line). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context around each change. Read a file with {files} before you update it.
+An update has one or more hunks, each introduced by @@ (optionally followed by a header line). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context above and below each change. If that is not unique in the file, put the enclosing heading after @@. Read a file with {files} before you update it.
 
 {rules}
 
@@ -55,7 +55,7 @@ Example:
 +
 +Group the changes by area.
 *** Update File: standup/SKILL.md
-@@
+@@ ## Format
 -Keep each update to three bullets.
 +Keep each update to five bullets.
 *** End Patch
@@ -66,13 +66,14 @@ SKILL_EDIT_DESCRIPTION = """Performs exact string replacements in a file of a sk
 Usage:
 - Read the file with {files} first. `old_string` must match the file exactly, including indentation.
 - The edit will FAIL if `old_string` is not unique in the file. Either provide a larger string with more surrounding context to make it unique or use `replace_all` to change every instance of `old_string`.
-- An empty `old_string` creates the file with `new_string` as its contents; for `<new-skill>/SKILL.md` it creates the skill.
+- An empty `old_string` creates the file with `new_string` as its contents; for `<new-skill>/SKILL.md` it creates the skill. It fails when the file exists and is not empty.
 
 {rules}"""
 
 SKILL_WRITE_DESCRIPTION = """Writes a file of a skill in the user's skill library, overwriting the existing file if there is one at the path. Writing `<new-skill>/SKILL.md` creates the skill.
 
 Usage:
+- Read an existing file with {files} first: the write replaces all of its text.
 - Prefer {edit} for changes to an existing file: it sends only the changed text.
 
 {rules}"""
