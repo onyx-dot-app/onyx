@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Collapsible, Text } from "@opal/components";
+import { Collapsible, MessageCard, Text } from "@opal/components";
+import { SvgLock } from "@opal/icons";
 import { Disabled } from "@opal/core";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
@@ -19,6 +20,8 @@ import {
   GroupLimitCard,
 } from "@/views/admin/SpendingLimitsPage/GroupLimitCards";
 import { withCardModels } from "@/views/admin/SpendingLimitsPage/modelOptions";
+import { usePlaygroundRestriction } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 interface GroupSpendingLimitsSectionProps {
   groupId: number;
@@ -39,12 +42,26 @@ export default function GroupSpendingLimitsSection({
   const { isGlobalHolder: isAdmin } = usePermissionAuthority(
     Permission.FULL_ADMIN_PANEL_ACCESS
   );
+  // On the playground Onyx sets the limits, so the budgets give way to why.
+  const restriction = usePlaygroundRestriction(
+    PlaygroundRestrictedFeature.SPENDING_LIMITS
+  );
+  const locked = disabled || restriction.restricted;
   const { data, error, mutate } = useGroupSpendingLimits(
-    disabled ? null : groupId
+    locked ? null : groupId
   );
   const baseModelOptions = useModelOptions();
 
   function body() {
+    if (restriction.restricted) {
+      return (
+        <MessageCard
+          icon={SvgLock}
+          title={restriction.title}
+          description={restriction.description}
+        />
+      );
+    }
     if (disabled) return null;
     if (error) {
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
@@ -82,11 +99,19 @@ export default function GroupSpendingLimitsSection({
     <Collapsible
       title={t("groupPage.title")}
       description={t("groupPage.description")}
-      tag={disabled ? plans[Tier.ENTERPRISE].tag : undefined}
+      tag={
+        disabled && !restriction.restricted
+          ? plans[Tier.ENTERPRISE].tag
+          : undefined
+      }
     >
-      <Disabled disabled={disabled} tooltip={disabledTooltip}>
-        <div>{body()}</div>
-      </Disabled>
+      {restriction.restricted ? (
+        body()
+      ) : (
+        <Disabled disabled={disabled} tooltip={disabledTooltip}>
+          <div>{body()}</div>
+        </Disabled>
+      )}
     </Collapsible>
   );
 }
