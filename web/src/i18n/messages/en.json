@@ -4191,7 +4191,9 @@
           "serviceAccount": "Service Account",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth Client",
+          "apiToken": "API Token"
         },
         "descriptions": {
           "sharepointClientSecret": "If you select this mode, the SharePoint connector will use a client secret to authenticate. You will need to provide the client ID and client secret.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "The connector signs in with a client secret of the app registration. Provide the client ID, directory ID and secret. Give the app the Storage Blob Data Reader role on the container.",
           "azureDatalakeCertificate": "The connector signs in with a certificate uploaded to the app registration. Provide the client ID, directory ID, the PFX bundle and its password. Give the app the Storage Blob Data Reader role on the container.",
           "azureDatalakeAccountKey": "The connector signs each request with a key of the storage account. Provide the account name and one of its access keys.",
-          "s3AssumeRole": "If you select this mode, the Amazon EC2 instance will assume its existing role to access S3. No additional credentials are required."
+          "s3AssumeRole": "If you select this mode, the Amazon EC2 instance will assume its existing role to access S3. No additional credentials are required.",
+          "zendeskOAuthClient": "The connector signs in with an OAuth client from Zendesk Admin Center. Set the client kind to Confidential. Provide the client ID and secret.",
+          "zendeskApiToken": "The connector signs in with an agent's email and API token. Zendesk stops accepting API tokens on April 30, 2027. Use an OAuth client for new connectors."
         }
       },
       "oauth": {

@@ -4191,7 +4191,9 @@
           "serviceAccount": "Conta de serviço",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "Cliente OAuth",
+          "apiToken": "Token de API"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "O conector entra com um segredo do cliente do registro de aplicativo. Informe o ID do cliente, o ID do diretório e o segredo. Atribua ao aplicativo a função Storage Blob Data Reader no contêiner.",
           "azureDatalakeCertificate": "O conector entra com um certificado enviado ao registro de aplicativo. Informe o ID do cliente, o ID do diretório, o pacote PFX e sua senha. Atribua ao aplicativo a função Storage Blob Data Reader no contêiner.",
           "azureDatalakeAccountKey": "O conector assina cada solicitação com uma chave da conta de armazenamento. Informe o nome da conta e uma de suas chaves de acesso.",
-          "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária."
+          "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária.",
+          "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
+          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores."
         }
       },
       "oauth": {
