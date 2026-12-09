@@ -186,10 +186,7 @@ def build_integration_chat_tools(
     selected = {
         integration_id: agent_integration
         for integration_id, agent_integration in held.items()
-        # linked_integrations reads the state before it loads the row, so an
-        # integration that an admin turned off between the two can be here.
-        if agent_integration.integration.enabled
-        and not (
+        if not (
             user.is_anonymous
             and agent_integration.integration.auth_mode
             is IntegrationAuthMode.INDIVIDUAL

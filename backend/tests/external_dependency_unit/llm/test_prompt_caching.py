@@ -419,10 +419,10 @@ def test_vertex_claude_prompt_caching_reads_cache(
 @pytest.mark.secrets(
     TestSecret.AZURE_AI_CLAUDE_API_KEY, TestSecret.AZURE_AI_CLAUDE_API_BASE
 )
-def test_azure_ai_claude_prompt_caching_reads_cache(
-    azure_ai_claude_llm: LitellmLLM,
+def test_azure_claude_prompt_caching_reads_cache(
+    azure_claude_llm: LitellmLLM,
 ) -> None:
-    _assert_second_call_reads_cached_system_prompt(azure_ai_claude_llm)
+    _assert_second_call_reads_cached_system_prompt(azure_claude_llm)
 
 
 @pytest.mark.secrets(TestSecret.OPENAI_API_KEY)

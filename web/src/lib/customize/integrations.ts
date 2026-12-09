@@ -38,7 +38,6 @@ export function integrationInstallState(
         return required ? "required" : "installed";
       return required ? "requiredSignIn" : "install";
     case "no_access":
-    case "turned_off":
       return "unavailable";
   }
 }

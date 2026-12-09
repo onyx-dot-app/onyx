@@ -40,12 +40,7 @@ export interface CredentialField {
 }
 
 /** What one user gets from an integration (`access.state`). */
-export type MemberIntegrationState =
-  | "on"
-  | "turn_on"
-  | "sign_in"
-  | "no_access"
-  | "turned_off";
+export type MemberIntegrationState = "on" | "turn_on" | "sign_in" | "no_access";
 
 /** The access facts of one integration for the user who reads it. */
 export interface IntegrationAccess {
@@ -109,7 +104,6 @@ export interface AdminIntegration {
   name: string;
   description: string | null;
   preset_id: string | null;
-  enabled: boolean;
   auth_mode: AuthMode;
   auth_method: AuthMethod | null;
   /** The company install setting. */
@@ -244,7 +238,6 @@ export interface IntegrationCreate {
 export interface IntegrationUpdate {
   name?: string;
   description?: string | null;
-  enabled?: boolean;
   auth_mode?: AuthMode;
   auth_method?: AuthMethod | null;
   credential_fields?: CredentialField[] | null;

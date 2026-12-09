@@ -39,9 +39,10 @@ from onyx.db.document import (
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.document_access import (
-    apply_resolved_document_access_filter,
+    apply_document_access_branches,
     get_accessible_documents_by_ids,
     resolve_document_access_pairs,
+    resolved_document_access_branches,
 )
 from onyx.db.enums import (
     AccessType,
@@ -130,8 +131,11 @@ def _visible_with_resolved_pairs(
 ) -> set[str]:
     pairs = resolve_document_access_pairs(db_session, user.id)
     stmt = select(DbDocument.id).where(DbDocument.id.in_(doc_ids))
-    stmt = apply_resolved_document_access_filter(
-        db_session, stmt, pairs, user.email, [], user_id=user.id
+    stmt = apply_document_access_branches(
+        stmt,
+        resolved_document_access_branches(
+            db_session, pairs, user.email, [], user_id=user.id
+        ),
     )
     return set(db_session.execute(stmt.distinct()).scalars().all())
 

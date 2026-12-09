@@ -6,8 +6,6 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 export type ConnectAction = "connect" | "reconnect" | null;
 
 export function connectAction(integration: MemberIntegration): ConnectAction {
-  // An admin turned it off, so a sign-in gives nothing.
-  if (integration.access.state === "turned_off") return null;
   if (
     integration.auth_method !== "oauth2" &&
     integration.auth_method !== "api_key"
@@ -24,7 +22,6 @@ export function connectAction(integration: MemberIntegration): ConnectAction {
 export function needsAdmin(integration: MemberIntegration): boolean {
   return (
     connectAction(integration) === null &&
-    integration.access.state !== "turned_off" &&
     integration.status.state !== "connected" &&
     integration.auth_method !== "onyx_login"
   );

@@ -630,7 +630,7 @@
       "page": "admins/ai_models/azure_openai.mdx",
       "tab": "Admins",
       "in_nav": true,
-      "title": "Azure OpenAI",
+      "title": "Azure",
       "words": 338,
       "last_commit": "2026-11-10",
       "components": ["llm-providers", "llm-gateway", "document-index"],

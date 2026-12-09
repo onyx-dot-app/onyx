@@ -206,7 +206,6 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
         current_attempt_id=run_2_attempt_id,
         cc_pair_id=cc_pair_id,
         tenant_id=tenant_id,
-        db_session=db_session,
     )
 
     # The orphan from run 1 is gone — blob + FileRecord both deleted.
@@ -289,7 +288,6 @@ def test_run_two_sweep_does_not_touch_current_attempts_files(
         current_attempt_id=current_attempt,
         cc_pair_id=cc_pair_id,
         tenant_id=tenant_id,
-        db_session=db_session,
     )
 
     assert reaped == 0
@@ -334,7 +332,6 @@ def test_run_two_sweep_scoped_to_cc_pair(
         current_attempt_id=4002,
         cc_pair_id=cc_pair_id,
         tenant_id=tenant_id,
-        db_session=db_session,
     )
 
     assert (
@@ -560,7 +557,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
             current_attempt_id=attempt_id + 1,
             cc_pair_id=cc_pair.id,
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-            db_session=db_session,
         )
         assert reaped == 1
         assert (

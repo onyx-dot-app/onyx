@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Use the User's Chrome",
-        "description": "Let chats use the user's own Chrome through the Onyx extension. Onyx asks the user before it uses each site. Page text, page URLs and form values go to Onyx and the model provider. A link that the agent clicks can open a site that the user has not approved; the agent can use that site only after approval."
+        "description": "Use the Onyx extension to browse in the user’s Chrome with approval for each site. Page text, URLs, and form values go to Onyx and the model provider."
       },
       "memory": {
         "title": "Memory",
@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version)."
+          "endpointField": {
+            "description": "Paste an endpoint or Target URI from your Azure OpenAI or Azure AI Foundry resource. Click Fetch models to list your deployments, or add a deployment by name. For a Claude deployment that you add by name, keep \"claude\" in the name. A Target URI that names a deployment sends every model to that deployment.",
+            "title": "Endpoint"
           },
           "toasts": {
-            "targetUriParseFailed": "Failed to parse target URI — using original values."
+            "endpointParseFailed": "Failed to parse the endpoint — using original values."
           },
           "validation": {
-            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
+            "endpointInvalid": "Endpoint must be a valid URL",
+            "endpointRequired": "Endpoint is required",
+            "speechEndpoint": "This is an Azure Speech endpoint. Add it under Voice with the Azure Speech provider."
+          },
+          "models": {
+            "singleDeployment": "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.",
+            "emptyNeedsCredentials": "Enter the endpoint and API key to list your deployments, or add a deployment by name below."
           },
           "imageDeployment": {
             "title": "Image Deployment",
@@ -6435,9 +6442,10 @@
           "empty": {
             "description": "Enter the provider's details to load its models.",
             "filteredDescription": "No models match the selected filters.",
-            "addDescription": "Add a model by name below."
+            "addDescription": "Add a model by name below.",
+            "fetchDescription": "No models yet. Fetch models to list them.",
+            "fetchOrAddDescription": "No models yet. Fetch models or add one by name below."
           },
-          "item": "models",
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
@@ -6451,6 +6459,9 @@
           "refetch": {
             "label": "Refresh models",
             "errorToast": "Failed to fetch models"
+          },
+          "fetch": {
+            "label": "Fetch models"
           },
           "row": {
             "decisionTag": {
@@ -10134,7 +10145,6 @@
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "status": {
         "needsSetup": "Needs setup",
-        "off": "Off",
         "needsReconnect": "Needs reconnect",
         "ready": "Ready"
       },
@@ -10228,7 +10238,6 @@
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
           },
-          "turnOn": "Turn on",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -14355,7 +14364,7 @@
       "email": "email@yourcompany.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://your-resource.services.ai.azure.com",
         "imageGenerationsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://your_resource_name.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://your_resource_region.tts.speech.microsoft.com/"
@@ -16483,7 +16492,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "This agent has no integrations.",
+        "empty": "This agent has no connected integrations.",
         "searchEmpty": "No integrations match your search.",
         "loading": "Loading integrations",
         "loadError": "Some integrations could not load. Try again.",
@@ -16523,7 +16532,6 @@
         "turn_on": "Off",
         "sign_in": "Not signed in",
         "no_access": "No access",
-        "turned_off": "Turned off",
         "not_added": "Not added",
         "not_supported": "Not supported"
       },
@@ -16855,10 +16863,6 @@
         "label": "No access",
         "reason": "No access: this integration is not shared with you.",
         "reasonOwner": "No access: {owner} has not shared it with you."
-      },
-      "turned_off": {
-        "label": "Turned off",
-        "reason": "Turned off by an admin."
       },
       "switch": {
         "required": "Your admin made this integration required. You cannot turn it off."

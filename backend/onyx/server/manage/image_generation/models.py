@@ -15,6 +15,8 @@ class TestImageGenerationRequest(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
+    # The model behind an aliased deployment.
+    base_model: str | None = None
 
 
 class ImageGenerationProviderModel(EnabledModelFields):
@@ -24,6 +26,8 @@ class ImageGenerationProviderModel(EnabledModelFields):
     name: str
     # The stored name of a saved model; null shows `name`.
     display_name: str | None
+    # The model behind an aliased deployment (an Azure image deployment).
+    base_model: str | None = None
     # The suggested name of a model with no saved row.
     starter_display_name: str | None = None
     # Catalog or model name says this is an image generation model.
