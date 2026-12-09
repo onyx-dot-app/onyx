@@ -95,6 +95,7 @@ export default function useChatSessionController({
   const navigation = useNavigation();
   const { mutate: mutateCache } = useSWRConfig();
   const tReadiness = useTranslations("chat.readiness");
+  const [reloadCount, setReloadCount] = useState(0);
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
   const updateSessionAndMessageTree = useChatSessionStore(
@@ -143,8 +144,17 @@ export default function useChatSessionController({
         );
         if (position.location !== "chat") return;
         const store = useChatSessionStore.getState();
-        if (store.sessions.get(position.id)?.isLoaded) {
+        const session = store.sessions.get(position.id);
+        if (session?.isLoaded) {
           store.setCurrentSession(position.id);
+        } else if (
+          position.id === chatSessionIdRef.current &&
+          session &&
+          !session.isFetchingChatMessages
+        ) {
+          // The kept page stays on a chat that failed to load, so its load
+          // effect does not run again on a return.
+          setReloadCount((count) => count + 1);
         } else {
           prefetchChatPage(position.id);
         }
@@ -486,7 +496,11 @@ export default function useChatSessionController({
     }
 
     return () => load.abort();
-  }, [existingChatSessionId, searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID)]);
+  }, [
+    existingChatSessionId,
+    searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
+    reloadCount,
+  ]);
 
   const onMessageSelection = useCallback(
     (nodeId: number) => {

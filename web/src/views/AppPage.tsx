@@ -1042,7 +1042,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isStreaming={isStreaming}
                           onScrollButtonVisibilityChange={setShowScrollButton}
                           wide={wideChatActive}
-                          overlay={<ChatFind />}
+                          overlay={
+                            <ShownOnly>
+                              <ChatFind />
+                            </ShownOnly>
+                          }
                           footer={
                             <div
                               aria-hidden

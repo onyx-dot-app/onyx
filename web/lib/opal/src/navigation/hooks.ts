@@ -87,10 +87,11 @@ export function useUrl<T extends string | number | boolean>(
   select: (url: string) => T
 ): T {
   const pathname = usePathname();
+  const query = useSearchParams().toString();
   return useSyncExternalStore(
     subscribeUrl,
     () => select(readUrl()),
-    () => select(pathname)
+    () => select(query ? `${pathname}?${query}` : pathname)
   );
 }
 

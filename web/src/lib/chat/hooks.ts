@@ -959,7 +959,11 @@ export function useSendChatMessageFromURL({
   // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) return;
+    if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) {
+      // The kept chat page outlives the send, so the same hand-off can come again.
+      sentForRef.current = null;
+      return;
+    }
     const query = searchParams.toString();
     if (sentForRef.current === query) return;
     sentForRef.current = query;

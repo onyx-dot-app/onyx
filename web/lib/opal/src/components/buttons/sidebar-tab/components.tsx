@@ -180,13 +180,16 @@ function SidebarTab({
 
   const label = typeof children === "string" ? children : undefined;
   const labelId = React.useId();
-  const titleRef = React.useRef<HTMLElement | null>(null);
-  const setTitleElement = React.useCallback((element: HTMLElement | null) => {
-    titleRef.current = element;
-  }, []);
   // Measured when the tooltip can open, not on mount: a long list of tabs
   // would otherwise force a layout per tab each time it renders.
   const [overflowing, setOverflowing] = React.useState(false);
+  const titleRef = React.useRef<HTMLElement | null>(null);
+  const setTitleElement = React.useCallback((element: HTMLElement | null) => {
+    titleRef.current = element;
+    // A title that replaces the loader while the pointer rests on the tab.
+    if (element?.closest(".opal-sidebar-tab")?.matches(":hover, :focus-within"))
+      setOverflowing(overflows(element));
+  }, []);
   const measureOverflow = () => {
     const title = titleRef.current;
     if (title) setOverflowing(overflows(title));

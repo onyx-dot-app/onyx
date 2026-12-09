@@ -35,6 +35,7 @@ import { useNowMinute } from "@opal/hooks";
 import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import {
   SvgAlertCircle,
   SvgAlertTriangle,
@@ -143,6 +144,7 @@ const ChatButton = memo(
     const markUnseen = useUnseenRuns((state) => state.markUnseen);
     const markSeen = useUnseenRuns((state) => state.markSeen);
     const [menuOpen, setMenuOpen] = useState(false);
+    const shown = useKeptPageShown();
     const optionsRef = useRef<HTMLDivElement>(null);
     const prefetchTimer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
@@ -594,7 +596,7 @@ const ChatButton = memo(
       <Dropdown
         width={60}
         side="right"
-        open={menuOpen}
+        open={menuOpen && shown}
         virtualAnchor={
           contextPoint
             ? {
@@ -658,62 +660,64 @@ const ChatButton = memo(
 
     return (
       <>
-        <deleteModal.Provider>
-          <ConfirmationModalLayout
-            title={t("chatButton.deleteConfirmation.title")}
-            icon={SvgTrash}
-            onClose={() => deleteModal.toggle(false)}
-            submit={
-              <Button
-                variant="danger"
-                onClick={() => {
-                  deleteModal.toggle(false);
-                  handleChatDelete();
-                }}
-              >
-                {t("chatButton.deleteConfirmation.confirmButton.label")}
-              </Button>
-            }
-          >
-            {t("chatButton.deleteConfirmation.description")}
-          </ConfirmationModalLayout>
-        </deleteModal.Provider>
-
-        <moveCustomAgentModal.Provider>
-          <MoveCustomAgentChatModal
-            onCancel={() => {
-              moveCustomAgentModal.toggle(false);
-              setPendingMoveProjectId(null);
-              setNavigateAfterMoveProjectId(null);
-            }}
-            onConfirm={async (doNotShowAgain: boolean) => {
-              if (doNotShowAgain && typeof window !== "undefined") {
-                window.localStorage.setItem(
-                  LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
-                  "true"
-                );
+        <ShownOnly>
+          <deleteModal.Provider>
+            <ConfirmationModalLayout
+              title={t("chatButton.deleteConfirmation.title")}
+              icon={SvgTrash}
+              onClose={() => deleteModal.toggle(false)}
+              submit={
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    deleteModal.toggle(false);
+                    handleChatDelete();
+                  }}
+                >
+                  {t("chatButton.deleteConfirmation.confirmButton.label")}
+                </Button>
               }
-              const target = pendingMoveProjectId;
-              const shouldNavigate = navigateAfterMoveProjectId;
-              moveCustomAgentModal.toggle(false);
-              setPendingMoveProjectId(null);
-              if (target != null) {
-                await performMove(target);
-                if (shouldNavigate != null) {
-                  appPosition.openProject(shouldNavigate);
-                  setNavigateAfterMoveProjectId(null);
+            >
+              {t("chatButton.deleteConfirmation.description")}
+            </ConfirmationModalLayout>
+          </deleteModal.Provider>
+
+          <moveCustomAgentModal.Provider>
+            <MoveCustomAgentChatModal
+              onCancel={() => {
+                moveCustomAgentModal.toggle(false);
+                setPendingMoveProjectId(null);
+                setNavigateAfterMoveProjectId(null);
+              }}
+              onConfirm={async (doNotShowAgain: boolean) => {
+                if (doNotShowAgain && typeof window !== "undefined") {
+                  window.localStorage.setItem(
+                    LOCAL_STORAGE_KEYS.HIDE_MOVE_CUSTOM_AGENT_MODAL,
+                    "true"
+                  );
                 }
-              }
-            }}
-          />
-        </moveCustomAgentModal.Provider>
+                const target = pendingMoveProjectId;
+                const shouldNavigate = navigateAfterMoveProjectId;
+                moveCustomAgentModal.toggle(false);
+                setPendingMoveProjectId(null);
+                if (target != null) {
+                  await performMove(target);
+                  if (shouldNavigate != null) {
+                    appPosition.openProject(shouldNavigate);
+                    setNavigateAfterMoveProjectId(null);
+                  }
+                }
+              }}
+            />
+          </moveCustomAgentModal.Provider>
 
-        <shareModal.Provider>
-          <ShareChatSessionModal
-            chatSession={chatSession}
-            onClose={() => shareModal.toggle(false)}
-          />
-        </shareModal.Provider>
+          <shareModal.Provider>
+            <ShareChatSessionModal
+              chatSession={chatSession}
+              onClose={() => shareModal.toggle(false)}
+            />
+          </shareModal.Provider>
+        </ShownOnly>
 
         {draggable ? (
           <div

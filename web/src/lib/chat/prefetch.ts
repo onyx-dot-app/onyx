@@ -16,12 +16,15 @@ export function prefetchChatPage(chatId: string): void {
   if (useChatSessionStore.getState().sessions.has(chatId)) return;
   if (requests.has(chatId)) return;
   const request = fetch(chatPageUrl(chatId));
-  // The open reports a failure; one that no open takes is not an error.
-  request.catch(() => undefined);
-  requests.set(chatId, request);
-  window.setTimeout(() => {
+  const drop = () => {
     if (requests.get(chatId) === request) requests.delete(chatId);
-  }, MAX_AGE_MS);
+  };
+  // A failed request is dropped so that the open tries again.
+  request.then((response) => {
+    if (!response.ok) drop();
+  }, drop);
+  requests.set(chatId, request);
+  window.setTimeout(drop, MAX_AGE_MS);
 }
 
 /** The request `prefetchChatPage` started for the chat, once. */
