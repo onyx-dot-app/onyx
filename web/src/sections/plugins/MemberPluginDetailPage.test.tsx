@@ -387,7 +387,7 @@ test("the plugin's Overview shows its description beside its facts", async () =>
     name: "review-kit",
     description: "Reviews pull requests.",
     kind: "plugin",
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
@@ -424,6 +424,7 @@ describe("the page of a plugin's skill", () => {
         manifest: null,
         skills: [{ path: "skills/plan", name: "plan", description: "Plan." }],
         needs: [],
+        hooks: [],
       },
       ...overrides,
     });
