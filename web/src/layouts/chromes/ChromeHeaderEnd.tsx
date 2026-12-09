@@ -1,13 +1,13 @@
 "use client";
 
 import { Section } from "@opal/layouts";
-import { useSettings } from "@/lib/settings/hooks";
+import { useHasPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import PlaygroundTrialCountdown from "@/sections/playground-trial/PlaygroundTrialCountdown";
 
 /** Whether the chromes' page header has items at its end, so every page
  * renders the header for them. */
 export function useHasChromeHeaderEnd(): boolean {
-  return Boolean(useSettings().is_playground);
+  return useHasPlaygroundTrial();
 }
 
 /** The items at the end of the page header that every page shows, in the app

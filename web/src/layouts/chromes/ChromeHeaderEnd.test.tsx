@@ -25,4 +25,10 @@ describe("chrome header end", () => {
     const { container } = render(<ChromeHeaderEnd />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  test("is empty while the end date is unknown", () => {
+    mockSettings = { is_playground: true, playground_trial_end: null };
+    const { container } = render(<ChromeHeaderEnd />);
+    expect(container).toBeEmptyDOMElement();
+  });
 });

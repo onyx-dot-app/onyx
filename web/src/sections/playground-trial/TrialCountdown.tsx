@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@opal/components";
 import { SvgClock } from "@opal/icons";
-import type { PlaygroundTrial } from "@/lib/playground-trial/hooks";
+import type { PlaygroundTrial } from "@/lib/playground-trial/types";
 
 export interface TrialCountdownProps {
   trial: PlaygroundTrial;

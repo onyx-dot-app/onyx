@@ -1,7 +1,7 @@
 import { render, screen } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import TrialCountdown from "@/sections/playground-trial/TrialCountdown";
-import type { PlaygroundTrial } from "@/lib/playground-trial/hooks";
+import type { PlaygroundTrial } from "@/lib/playground-trial/types";
 
 const END = new Date(2026, 11, 21, 9, 0);
 
