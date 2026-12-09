@@ -189,7 +189,7 @@
   Overview and Contents (`?tab=versions` opens Contents). For owners and
   editors, Contents holds the versions: a picker (number, Current and status
   badges, author and date) opens `?tab=contents&version=<id>`, and Publish
-  update sits beside it on the current version. An older version shows
+  update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review. An older version shows
   read-only, from `GET /plugins/{id}/versions/{version_id}`, with no Edit,
   under a bar with Restore and Back to current. Restore, publish and the
   version labels come from `sections/skills/useSkillVersionActions.tsx`,

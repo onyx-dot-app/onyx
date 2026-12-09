@@ -1173,6 +1173,52 @@ test("a current version waiting for review says so beside the picker", async () 
   ).not.toBeInTheDocument();
 });
 
+test("a version saved after the one in review shows the review note and Publish update", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-3",
+      current_version_number: 3,
+      published_version_number: 1,
+      pending_version_number: 2,
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-3",
+          version_number: 3,
+          created_at: "2026-11-02T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: true,
+          review_status: "draft",
+        },
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "pending",
+        },
+      ],
+    }
+  );
+
+  expect(
+    await screen.findByText(
+      "An admin is reviewing v2. The organization keeps using v1 until the request is approved."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).toBeVisible();
+});
+
 test("an editor who cannot publish is told who can, where Publish update would be", async () => {
   open(
     detail({

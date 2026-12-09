@@ -47,12 +47,11 @@ export interface SkillVersionActions {
   details: (version: SkillVersion) => string;
   /** Current, then Published or Pending review. */
   badges: (version: SkillVersion) => BadgeProps[];
-  /** Publish update, or why it is off; null when the current version has
-   * nothing to publish or the user cannot publish it. */
+  /** Publish update, or why this user cannot publish the current version;
+   * null when it has nothing to publish. */
   publishControl: ReactNode;
-  /** Why Publish update is missing: the current version waits for review,
-   * or the user cannot publish an unpublished change. */
-  publishNotice: ReactNode;
+  /** Which version waits for admin review, as the Share dialog says it. */
+  reviewNotice: ReactNode;
   /** Offers Reload after a newer version refused a change. */
   staleNotice: ReactNode;
 }
@@ -164,24 +163,18 @@ export default function useSkillVersionActions({
   }
 
   const isPending = currentVersion?.review_status === "pending";
-  const changed =
+  const hasPublishableChange =
     skill !== undefined &&
     hasUnpublishedChanges(skill) &&
     !isPending &&
     !skill.content_locked;
-  const showPublish = changed && canPublish;
+  const pending = skill?.pending_version_number ?? null;
   const published = skill?.published_version_number ?? null;
-  const notice =
-    isPending && currentVersion
-      ? published === null
-        ? shareCopy("firstPublish", { number: currentVersion.version_number })
-        : shareCopy("update", {
-            number: currentVersion.version_number,
-            published,
-          })
-      : changed && !canPublish
-        ? t("publishUpdate.ownerOnly")
-        : null;
+  const muted = (text: string) => (
+    <Text font="secondary-body" color="text-03">
+      {text}
+    </Text>
+  );
 
   return {
     disabled: busy || isStale,
@@ -211,10 +204,10 @@ export default function useSkillVersionActions({
               : { title: t("status.pending"), color: "pending" as const },
           ]),
     ],
-    publishControl: !showPublish ? null : publishAction === "off" ? (
-      <Text font="secondary-body" color="text-03">
-        {t("publishUpdate.offNotice")}
-      </Text>
+    publishControl: !hasPublishableChange ? null : publishAction === "off" ? (
+      muted(t("publishUpdate.offNotice"))
+    ) : !canPublish ? (
+      muted(t("publishUpdate.ownerOnly"))
     ) : (
       <Button
         size={publishSize}
@@ -224,11 +217,13 @@ export default function useSkillVersionActions({
         {t("publishUpdate.label")}
       </Button>
     ),
-    publishNotice: notice !== null && (
-      <Text font="secondary-body" color="text-03">
-        {notice}
-      </Text>
-    ),
+    reviewNotice:
+      pending !== null &&
+      muted(
+        published === null
+          ? shareCopy("firstPublish", { number: pending })
+          : shareCopy("update", { number: pending, published })
+      ),
     staleNotice: isStale && (
       <MessageCard
         variant="warning"

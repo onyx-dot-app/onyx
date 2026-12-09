@@ -361,7 +361,7 @@ export default function SkillContentsTab({
                 />
               </Dropdown>
               {!viewingOlder && versionActions.publishControl}
-              {!viewingOlder && versionActions.publishNotice}
+              {!viewingOlder && versionActions.reviewNotice}
             </Section>
           ) : (
             <Text font="main-ui-action" color="text-04">
