@@ -770,7 +770,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   ? t("share.privateDescription")
                   : publishAction === "review"
                     ? t(`${shareCopy}.published.reviewDescription`)
-                    : t(`${shareCopy}.published.description`)
+                    : t(`${shareCopy}.published.draftDescription`)
               }
               titleSlot={
                 <SharePermissionMenu

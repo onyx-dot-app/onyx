@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Requires review",
-        "description": "An admin approves each publish and each publish update."
+        "description": "An admin approves each publish and publish update from other members. Admins and organization-wide skill managers publish at once."
       },
       "off": {
         "label": "Off",
-        "description": "Only admins publish skills to the organization."
+        "description": "Only admins and organization-wide skill managers publish skills to the organization."
       },
       "saveSuccess": {
         "message": "Setting saved."
@@ -16051,7 +16051,8 @@
         "published": {
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
-          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it."
+          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
+          "draftDescription": "Everyone in the organization can use this skill after you save."
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
@@ -16086,7 +16087,8 @@
           },
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
-            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it."
+            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
+            "draftDescription": "Everyone in the organization can use this plugin after you save."
           },
           "publishWarning": {
             "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",

@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Examen requis",
-        "description": "Un administrateur approuve chaque publication et chaque mise à jour."
+        "description": "Un administrateur approuve chaque publication et chaque mise à jour des autres membres. Les administrateurs et les gestionnaires de skills de toute l'organisation publient immédiatement."
       },
       "off": {
         "label": "Désactivée",
-        "description": "Seuls les administrateurs publient des compétences pour l'organisation."
+        "description": "Seuls les administrateurs et les gestionnaires de skills de toute l'organisation publient des compétences pour l'organisation."
       },
       "saveSuccess": {
         "message": "Paramètre enregistré."
@@ -16051,7 +16051,8 @@
         "published": {
           "title": "Organisation",
           "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence.",
-          "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur."
+          "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur.",
+          "draftDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'enregistrement."
         },
         "publishWarning": {
           "title": "La publication est irréversible",
@@ -16086,7 +16087,8 @@
           },
           "published": {
             "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin.",
-            "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur."
+            "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur.",
+            "draftDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'enregistrement."
           },
           "publishWarning": {
             "description": "Après l’enregistrement, tout le monde dans l’organisation peut utiliser ce plugin. Vous ne pouvez plus le rendre privé. Seul un gestionnaire de skills de toute l'organisation peut le supprimer.",

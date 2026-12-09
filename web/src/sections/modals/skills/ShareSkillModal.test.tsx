@@ -617,6 +617,12 @@ describe("ShareSkillModal", () => {
       await screen.findByText("Publishing cannot be undone")
     ).toBeInTheDocument();
     expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after you save."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", { name: "Change organization permission" })
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));

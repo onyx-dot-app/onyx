@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "검토 필요",
-        "description": "관리자가 각 게시와 각 업데이트를 승인합니다."
+        "description": "다른 멤버의 각 게시와 각 업데이트는 관리자가 승인합니다. 관리자와 조직 전체 스킬 관리자는 바로 게시합니다."
       },
       "off": {
         "label": "끄기",
-        "description": "관리자만 스킬을 조직에 게시합니다."
+        "description": "관리자와 조직 전체 스킬 관리자만 스킬을 조직에 게시합니다."
       },
       "saveSuccess": {
         "message": "설정이 저장되었습니다."
@@ -16051,7 +16051,8 @@
         "published": {
           "title": "조직",
           "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다.",
-          "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다."
+          "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다.",
+          "draftDescription": "저장하면 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
         },
         "publishWarning": {
           "title": "게시는 취소할 수 없습니다",
@@ -16086,7 +16087,8 @@
           },
           "published": {
             "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다.",
-            "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다."
+            "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다.",
+            "draftDescription": "저장하면 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다."
           },
           "publishWarning": {
             "description": "저장하면 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다. 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다.",

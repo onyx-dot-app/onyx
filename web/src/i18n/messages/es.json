@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Requiere revisión",
-        "description": "Un administrador aprueba cada publicación y cada actualización."
+        "description": "Un administrador aprueba cada publicación y cada actualización de otros miembros. Los administradores y los administradores de skills de toda la organización publican al instante."
       },
       "off": {
         "label": "Desactivada",
-        "description": "Solo los administradores publican habilidades en la organización."
+        "description": "Solo los administradores y los administradores de skills de toda la organización publican habilidades en la organización."
       },
       "saveSuccess": {
         "message": "Configuración guardada."
@@ -16051,7 +16051,8 @@
         "published": {
           "title": "Organización",
           "description": "Publicada. Todos en la organización pueden usar esta habilidad.",
-          "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe."
+          "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe.",
+          "draftDescription": "Todos en la organización pueden usar esta habilidad después de guardar."
         },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
@@ -16086,7 +16087,8 @@
           },
           "published": {
             "description": "Publicado. Todos en la organización pueden usar este plugin.",
-            "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe."
+            "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe.",
+            "draftDescription": "Todos en la organización pueden usar este plugin después de guardar."
           },
           "publishWarning": {
             "description": "Después de guardar, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
