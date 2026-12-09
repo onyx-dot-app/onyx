@@ -1,72 +1,19 @@
-import { pluginSwitch, type MemberPluginEntry } from "@/lib/plugins/directory";
-import type { SkillStatusFilter } from "@/lib/customize/skills";
+import type { MemberPluginEntry } from "@/lib/plugins/directory";
 
-export const PLUGIN_GROUPS = [
-  "mine",
-  "marketplace",
-  "organization",
-  "shared",
-  "private",
-] as const;
-
-type PluginGroup = (typeof PLUGIN_GROUPS)[number];
-
-type GroupedPlugins = Record<PluginGroup, MemberPluginEntry[]>;
-
-interface PluginListOptions {
-  userEmail: string | null;
-  query: string;
-  status: SkillStatusFilter;
-  locale: string;
-}
-
-/** The user's own plugins come first, as their skills do, published or not.
- * A plugin from a marketplace always shows its marketplace. */
-function pluginGroup(
-  entry: MemberPluginEntry,
-  userEmail: string | null
-): PluginGroup {
-  if (entry.section === "marketplace") return "marketplace";
-  if (userEmail !== null && entry.ownerEmail === userEmail) return "mine";
-  return entry.section;
-}
-
-function matches(
-  entry: MemberPluginEntry,
-  options: PluginListOptions
-): boolean {
-  const query = options.query.trim().toLocaleLowerCase(options.locale);
-  return (
-    (options.status === "all" ||
-      pluginSwitch(entry).enabled === (options.status === "on")) &&
-    (query === "" ||
-      [
-        entry.name,
-        entry.description ?? "",
-        ...(entry.skill.plugin?.skills ?? []).map((skill) => skill.name),
-        entry.ownerEmail ?? "",
-        entry.marketplace?.name ?? "",
-        ...entry.skill.group_summaries.map((summary) => summary.group_name),
-      ]
-        .join(" ")
-        .toLocaleLowerCase(options.locale)
-        .includes(query))
-  );
-}
-
-export function groupPlugins(
-  entries: readonly MemberPluginEntry[],
-  options: PluginListOptions
-): GroupedPlugins {
-  const groups: GroupedPlugins = {
-    mine: [],
-    marketplace: [],
-    organization: [],
-    shared: [],
-    private: [],
-  };
-  for (const entry of entries)
-    if (matches(entry, options))
-      groups[pluginGroup(entry, options.userEmail)].push(entry);
-  return groups;
+/** What a search of the Plugins tab matches: the plugin, its skills' names
+ * and descriptions, its owner, its marketplace and repository, and its
+ * groups. */
+export function pluginSearchText({ skill }: MemberPluginEntry): string {
+  return [
+    skill.name,
+    skill.description,
+    ...(skill.plugin?.skills ?? []).flatMap((entry) => [
+      entry.name,
+      entry.description,
+    ]),
+    skill.owner?.email ?? "",
+    skill.marketplace?.kind === "github" ? skill.marketplace.name : "",
+    skill.marketplace?.repository ?? "",
+    ...skill.group_summaries.map((summary) => summary.group_name),
+  ].join("\n");
 }

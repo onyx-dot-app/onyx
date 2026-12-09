@@ -772,12 +772,10 @@ test.describe("Skill Mentions", () => {
 
       for (const view of ["live", "reloaded"]) {
         if (view === "reloaded") await chatPage.reload();
-        await chatPage.expectHumanMessage(
-          `use @${first} and @${second} for $5`
-        );
+        await chatPage.expectHumanMessage(`use ${first} and ${second} for $5`);
         await expect(chatPage.skillMentionChips(0)).toHaveText([
-          `@${first}`,
-          `@${second}`,
+          `${first}`,
+          `${second}`,
         ]);
         await chatPage.expectHumanMessage(`now @${first} for $5`, 1);
         await expect(chatPage.skillMentionChips(1)).toHaveCount(0);
@@ -808,8 +806,8 @@ test.describe("Skill Mentions", () => {
       await chatPage.inputBar.send();
       await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
 
-      await chatPage.expectHumanMessage(`use @${name}`);
-      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+      await chatPage.expectHumanMessage(`use ${name}`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
     } finally {
       await deleteSkill(chatPage.page.request, pluginId);
     }
@@ -840,17 +838,17 @@ test.describe("Skill Mentions", () => {
       await chatPage.inputBar.clickAtTextOffset("use".length);
       await chatPage.inputBar.press("ArrowRight");
       await chatPage.inputBar.typeText("(");
-      await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
 
       await chatPage.reload();
-      await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`use (${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
 
       await chatPage.inputBar.send();
       await chatPage.expectAnswerParagraph(`Answered with the skill. ${nonce}`);
-      await chatPage.expectHumanMessage(`use (@${name}now)`);
-      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+      await chatPage.expectHumanMessage(`use (${name}now)`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([name]);
     } finally {
       await deleteSkill(chatPage.page.request, skill.id);
     }
@@ -879,7 +877,7 @@ test.describe("Skill Mentions", () => {
       await chatPage.inputBar.typeText(name.charAt(1));
       await chatPage.inputBar.pickSkill(name, "Enter");
       await expect(chatPage.inputBar.tile).toHaveCount(1);
-      await expect(chatPage.inputBar.textbox).toHaveText(`@${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(name);
     } finally {
       await deleteSkill(chatPage.page.request, skill.id);
     }

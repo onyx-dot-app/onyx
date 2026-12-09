@@ -175,7 +175,7 @@ covers new files that match it.
 | `backend/onyx/server/auth_check.py`, `backend/ee/onyx/server/auth_check.py` | authorization |
 | `backend/onyx/server/pat/models.py` | authorization |
 | `backend/onyx/db/tenant_shard.py`, `backend/onyx/db/engine/` | multi-tenancy |
-| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
+| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/db/tenant_catalog.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/background/celery/tasks/tenant_delete/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
 | `backend/shared_configs/contextvars.py`, `backend/alembic/run_multitenant_migrations.py`, `backend/alembic/env.py`, `backend/alembic_tenants/`, `backend/onyx/redis/tenant_redis_client.py`, `backend/onyx/redis/redis_pool.py` | multi-tenancy |
 | `backend/onyx/utils/threadpool_concurrency.py`, `backend/onyx/utils/middleware.py` | multi-tenancy |
 | `backend/ee/onyx/server/middleware/tenant_tracking.py` | multi-tenancy, billing |
@@ -299,6 +299,7 @@ covers new files that match it.
 | `web/src/lib/projects/` | projects |
 | `web/src/lib/tools/` | plugins |
 | `web/src/lib/tools/components/ToolsPopover.tsx` | plugins, chat-frontend |
+| `web/lib/opal/src/hooks/useHoverPopover.ts` | chat-frontend |
 | `web/src/lib/onboarding/` | chat-frontend |
 | `web/src/views/AgentEditorPage/`, `web/src/views/AgentsCatalogPage/`, `web/src/sections/agents/` | agents-personas |
 | `web/src/lib/notifications/`, `web/src/lib/banner/`, `web/src/sections/banners/BannerQueue.tsx`, `web/src/lib/app/components/NotificationsPopover.tsx`, `web/src/hooks/useNotifications.ts` | notifications |
@@ -316,7 +317,7 @@ covers new files that match it.
 | `web/src/lib/csv.ts` | chat-frontend |
 | `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |
 | `web/src/app/admin/skills/` | skills |
-| `web/src/views/SkillsPage.tsx`, `web/src/views/SkillEditorPage.tsx`, `web/src/sections/skills/`, `web/src/sections/modals/skills/`, `web/src/hooks/useUserSkills.ts`, `web/src/lib/skills/`, `web/src/sections/modals/SkillPreviewModal.tsx` | skills |
+| `web/src/views/SkillsPage.tsx`, `web/src/views/SkillEditorPage.tsx`, `web/src/sections/skills/`, `web/src/sections/modals/skills/`, `web/src/hooks/useUserSkills.ts`, `web/src/lib/skills/` | skills |
 
 ## Frontend: admin and platform
 

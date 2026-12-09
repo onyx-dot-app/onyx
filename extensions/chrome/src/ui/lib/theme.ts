@@ -31,6 +31,8 @@ export function applyStoredTheme(): void {
     if (area !== "local" || !(KEY in changes)) return;
     apply(asTheme(changes[KEY]?.newValue) ?? systemTheme());
   });
+  // Without a saved theme, the page follows the system.
+  scheme.addEventListener("change", () => void readTheme().then(apply));
 }
 
 /** The current theme and a setter that saves it for every extension page. */
@@ -44,8 +46,13 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
       if (area === "local" && KEY in changes)
         setTheme(asTheme(changes[KEY]?.newValue) ?? systemTheme());
     };
+    const onScheme = () => void readTheme().then(setTheme);
     chrome.storage.onChanged.addListener(onChange);
-    return () => chrome.storage.onChanged.removeListener(onChange);
+    scheme.addEventListener("change", onScheme);
+    return () => {
+      chrome.storage.onChanged.removeListener(onChange);
+      scheme.removeEventListener("change", onScheme);
+    };
   }, []);
   const save = (next: Theme) => {
     setTheme(next);

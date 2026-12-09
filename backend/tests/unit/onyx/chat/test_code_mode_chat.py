@@ -23,7 +23,7 @@ from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
 from onyx.chat.prompt_utils import build_system_prompt, calculate_reserved_tokens
 from onyx.chat.renderer import tool_renderer
-from onyx.configs.chat_configs import CODE_MODE_MAX_LLM_CYCLES, MAX_LLM_CYCLES
+from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.models import StoredToolResult
 from onyx.db.postgres_tool_models import DocumentScope
@@ -1082,21 +1082,11 @@ def test_the_next_run_of_the_same_agent_starts_new_cells() -> None:
     assert "cell 2" in second.content and "42" in second.content
 
 
-@pytest.mark.parametrize(
-    ("code_mode", "tools", "step_cap"),
-    [
-        (False, [EchoTool()], MAX_LLM_CYCLES),
-        (True, [EchoTool()], CODE_MODE_MAX_LLM_CYCLES),
-        # No tool runs inside programs, so code mode does not apply.
-        (True, [_DirectOnlyTool()], MAX_LLM_CYCLES),
-    ],
-)
-def test_the_code_mode_step_cap_applies_when_code_mode_does(
-    code_mode: bool, tools: list[Tool], step_cap: int
-) -> None:
+@pytest.mark.parametrize("code_mode", [False, True])
+def test_chat_step_cap_applies_in_both_modes(code_mode: bool) -> None:
     feature = ChatFeature(
         messages=[],
-        tools=tools,
+        tools=[EchoTool()],
         code_mode=code_mode,
         custom_agent_prompt=None,
         base_system_prompt="",
@@ -1105,8 +1095,7 @@ def test_the_code_mode_step_cap_applies_when_code_mode_does(
         user_memory_context=None,
         llm=ScriptedLLM([]),
     )
-    assert feature.max_steps == step_cap
-    assert CODE_MODE_MAX_LLM_CYCLES >= MAX_LLM_CYCLES
+    assert feature.max_steps == MAX_LLM_CYCLES
 
 
 class _ReadFileTool(EchoTool):

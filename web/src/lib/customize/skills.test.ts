@@ -1,155 +1,84 @@
-import {
-  groupSkills,
-  type SkillListItem,
-  type SkillListOptions,
-} from "@/lib/customize/skills";
+import { listSkills, skillInstallState } from "@/lib/customize/skills";
 import {
   builtinFixture,
   customFixture,
 } from "@/lib/skills/__fixtures__/picker";
-import type { SkillsList } from "@/lib/skills/types";
+import type { Skill } from "@/lib/skills/types";
 
-const ME = "user-me";
+const blocked = { enabled: false, can_toggle: false } as const;
+const rawName = (skill: Skill) => skill.name;
 
-const OPTIONS: SkillListOptions = {
-  userId: ME,
-  chatBuiltInIds: new Set(["pptx"]),
-  query: "",
-  status: "all",
-  locale: "en",
-};
-
-const LIST: SkillsList = {
-  builtins: [
-    builtinFixture({ id: "pptx", name: "pptx" }),
-    builtinFixture({ id: "browser", name: "browser" }),
-  ],
-  customs: [
-    customFixture({
-      id: "mine",
-      name: "notes",
-      owner: { id: ME, email: "me@example.com" },
-      published_version_number: 2,
-    }),
-    customFixture({
-      id: "org",
-      name: "weekly-report",
-      owner: { id: "other", email: "other@example.com" },
-      published_version_number: 1,
-      enabled: false,
-    }),
-    customFixture({
-      id: "shared",
-      name: "release-notes",
-      owner: { id: "other", email: "other@example.com" },
-      published_version_number: null,
-    }),
-  ],
-};
-
-function idOf(item: SkillListItem): string {
-  return item.type === "skill"
-    ? item.skill.id
-    : `${item.plugin.id}/${item.entry.path}`;
-}
-
-function ids(options: Partial<SkillListOptions> = {}) {
-  const groups = groupSkills(LIST, { ...OPTIONS, ...options });
-  return {
-    mine: groups.mine.map(idOf),
-    organization: groups.organization.map(idOf),
-    shared: groups.shared.map(idOf),
-    builtin: groups.builtin.map(idOf),
-  };
-}
-
-test("groups by owner first, then by publish state", () => {
-  expect(ids()).toEqual({
-    mine: ["mine"],
-    organization: ["org"],
-    shared: ["shared"],
-    builtin: ["pptx"],
+test("the user's own skill that cannot be turned on is listed with no action", () => {
+  const own = customFixture({
+    id: "own",
+    user_permission: "OWNER",
+    ...blocked,
   });
-});
-
-test("shows the built-ins that chat offers", () => {
-  expect(ids({ chatBuiltInIds: new Set() }).builtin).toEqual([]);
-  expect(ids({ chatBuiltInIds: new Set(["pptx", "browser"]) }).builtin).toEqual(
-    ["browser", "pptx"]
-  );
-});
-
-test("the status filter and the search narrow every group", () => {
-  expect(ids({ status: "off" })).toEqual({
-    mine: [],
-    organization: ["org"],
-    shared: [],
-    builtin: [],
+  const shared = customFixture({
+    id: "shared",
+    user_permission: "VIEWER",
+    ...blocked,
   });
-  expect(ids({ query: "RELEASE" }).shared).toEqual(["shared"]);
-  expect(ids({ query: "RELEASE" }).organization).toEqual([]);
-});
-
-test("a skill synced from a marketplace is grouped by its marketplace, not its owner", () => {
-  const groups = groupSkills(
-    {
-      builtins: [],
-      customs: [
-        customFixture({
-          id: "synced",
-          name: "frontend-design",
-          owner: { id: ME, email: "me@example.com" },
-          marketplace: {
-            id: "m1",
-            name: "claude-code-plugins",
-            kind: "github",
-            repository: "anthropics/claude-code",
-            personal: true,
-          },
-        }),
-      ],
-    },
-    OPTIONS
-  );
-  expect(groups.mine).toEqual([]);
-  expect(groups.marketplace.map(idOf)).toEqual(["synced"]);
-});
-
-test("an installed plugin's skills are From plugins; an uninstalled one's are with its source", () => {
-  const plugin = (id: string, enabled: boolean) =>
-    customFixture({
-      id,
-      name: `${id}-kit`,
-      kind: "plugin",
-      enabled,
-      owner: { id: ME, email: "me@example.com" },
-      plugin: {
-        manifest: null,
-        needs: [],
-        hooks: [],
-        skills: [
-          { path: "skills/plan", name: "plan", description: "Plan." },
-          { path: "skills/review", name: "review", description: "Review." },
-        ],
-      },
-    });
-  const groups = groupSkills(
-    { builtins: [], customs: [plugin("on", true), plugin("off", false)] },
-    OPTIONS
-  );
-  expect(groups.plugins.map(idOf)).toEqual([
-    "on/skills/plan",
-    "on/skills/review",
-  ]);
-  // The owner is the user, so the skills to install are under "mine".
-  expect(groups.mine.map(idOf)).toEqual([
-    "off/skills/plan",
-    "off/skills/review",
-  ]);
   expect(
-    groupSkills(
-      { builtins: [], customs: [plugin("on", true)] },
-      { ...OPTIONS, query: "review" }
-    ).plugins.map(idOf)
-  ).toEqual(["on/skills/review"]);
+    listSkills(
+      { builtins: [], customs: [own, shared] },
+      new Set(),
+      rawName,
+      "en"
+    )
+  ).toEqual([
+    { type: "skill", skill: own, state: "unavailable", name: own.name },
+  ]);
+});
+
+test("a required skill is Required, and its skills keep its state", () => {
+  const required = customFixture({
+    id: "required",
+    can_toggle: false,
+    required_for_user: true,
+  });
+  const plugin = customFixture({
+    id: "plugin",
+    kind: "plugin",
+    can_toggle: false,
+    required_for_user: true,
+    plugin: {
+      manifest: null,
+      skills: [{ path: "a", name: "a-skill", description: "" }],
+      needs: [],
+      hooks: [],
+    },
+  });
+  expect(
+    listSkills(
+      { builtins: [], customs: [required, plugin] },
+      new Set(),
+      rawName,
+      "en"
+    ).map((item) => item.state)
+  ).toEqual(["required", "required"]);
+});
+
+test("a skill that is on and cannot be turned off stays installed, with no Uninstall", () => {
+  expect(
+    skillInstallState(customFixture({ enabled: true, can_toggle: false }))
+  ).toBe("installedLocked");
+  expect(
+    skillInstallState(customFixture({ enabled: true, can_toggle: true }))
+  ).toBe("installed");
+});
+
+test("a built-in sorts by its shown name", () => {
+  const pptx = builtinFixture({ id: "builtin-pptx", name: "pptx" });
+  const practice = customFixture({ id: "practice", name: "practice" });
+  const shownName = (skill: Skill) =>
+    skill.name === "pptx" ? "Presentations" : skill.name;
+  expect(
+    listSkills(
+      { builtins: [pptx], customs: [practice] },
+      new Set([pptx.id]),
+      shownName,
+      "en"
+    ).map((item) => item.name)
+  ).toEqual(["practice", "Presentations"]);
 });

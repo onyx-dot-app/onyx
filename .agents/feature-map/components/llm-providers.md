@@ -104,10 +104,35 @@ view reads flows in one query per batch of models, not one per model.
 `llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
 (session, then model default, then user default, then `GEN_AI_TEMPERATURE`). It
-rejects a model without CHAT capability. It calls `policy_fn` with the
-resolved provider to get the `LlmRequestPolicy`. `llm/factory.py:get_llm`
-merges the request and env headers, then the provider headers
-(`_build_provider_extra_headers`), then the policy headers and model kwargs.
+rejects a model without CHAT capability. `llm/factory.py:get_llm` first
+resolves the provider that serves the call
+(`llm/api_surfaces.py:resolve_serving_provider`): a Claude deployment of an
+`azure` row is served as `anthropic` at `{origin}/anthropic` (Azure AI
+Foundry's Anthropic Messages API, key as `x-api-key`; Azure AD tokens do not
+reach it; an Azure Claude deployment with no endpoint is refused). A
+provider-level deployment name decides, else `model_configuration.base_model`,
+else the model name. `base_model` is the model behind an aliased deployment
+and, with no provider-level deployment, the model's identity for every
+capability and cost decision (`llm/model_capabilities.py:model_identity_names`;
+`LLMConfig.catalog_model` is the name usage pricing passes as `served_model`).
+The request policy, the LiteLLM route, prompt caching and the `custom_config`
+kwargs all follow that provider, and so do the catalog lookups for a saved
+model: the default context window
+(`llm/model_capabilities.py:configured_model_max_input_tokens`), vision and
+reasoning. `LLMConfig.model_provider` is the serving provider, so lookups of
+the saved model go by `model_configuration_id`, never by provider name. The Azure
+form lists a resource's ready deployments, each with its `base_model`, through
+`POST /admin/llm/azure/available-models`; image deployments become opt-in
+image rows. On an edit the listing also refreshes the stored `base_model` of
+existing rows (`db/llm.py:sync_model_configurations`). The Azure image
+catalog (`GET /admin/image-generation/catalog/azure`) lists image models only
+so the form can classify a typed name; none are recommended. `get_llm` calls `policy_fn` with the
+serving provider to get the
+`LlmRequestPolicy`, then merges the request and env headers, then the provider
+headers (`_build_provider_extra_headers`), then the policy headers and model
+kwargs. The Azure form adds Foundry resources, so the Custom Models picker
+(`GET /admin/llm/custom-provider-names`) does not offer `azure_ai`; existing
+`azure_ai` rows keep working.
 
 **Purpose.** `llm_provider.purpose` (`LLMProviderPurpose`: chat, decision or
 voice) is the one section of AI Providers a row serves.
@@ -297,8 +322,9 @@ voice row holds the Scribe model.
    with the listing endpoints shows a model in the picker that silently
    resolves to the default model.
 3. `request-policy-merges-last` **The request policy merges last.**
-   `llm/factory.py:get_llm` applies `policy_headers` and `policy_model_kwargs`
-   after every other source, so incognito retention suppression wins. A new
+   `llm/factory.py:get_llm` calls `policy_fn` with the provider that serves
+   the call and applies the returned headers and model kwargs after every
+   other source, so incognito retention suppression wins. A new
    merge step must come before it.
 4. `retry-before-first-chunk` **Retry only before the first chunk.**
    `llm/multi_llm.py:LitellmLLM.stream_raw` retries the transient LiteLLM errors while

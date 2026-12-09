@@ -215,6 +215,8 @@ def prepare_model_messages(  # noqa: C901
                 llm_config.model_name,
                 llm_config.model_provider,
                 llm_config.deployment_name,
+                llm_config.base_model,
+                llm_config.model_configuration_id,
             )
         )
 

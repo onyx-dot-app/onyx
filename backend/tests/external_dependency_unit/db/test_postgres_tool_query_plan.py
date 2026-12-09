@@ -123,7 +123,7 @@ def test_planner_sees_the_size_of_a_large_pair(
         context: Any,  # noqa: ARG001
         executemany: bool,  # noqa: ARG001
     ) -> None:
-        if statement.lstrip().upper().startswith("SELECT COUNT(DISTINCT"):
+        if statement.lstrip().upper().startswith("SELECT COUNT(*)"):
             statements.append((statement, parameters))
 
     engine = db_session.get_bind()

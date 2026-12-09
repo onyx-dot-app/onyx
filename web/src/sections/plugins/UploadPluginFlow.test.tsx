@@ -2,7 +2,6 @@ import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import type { PluginUploadResult } from "@/lib/skills/api";
-import { SvgUploadCloud } from "@opal/icons";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 
 jest.mock("next/navigation", () => ({
@@ -48,12 +47,7 @@ afterEach(() => jest.restoreAllMocks());
 test("a saved plugin says that Onyx added it", async () => {
   const warning = jest.spyOn(toast, "warning");
   const success = jest.spyOn(toast, "success");
-  render(
-    <UploadPluginFlow
-      onClose={jest.fn()}
-      page={{ trail: [], icon: SvgUploadCloud }}
-    />
-  );
+  render(<UploadPluginFlow onClose={jest.fn()} page={{ trail: [] }} />);
 
   await setupUser().click(screen.getByRole("button", { name: "Save" }));
 
@@ -65,12 +59,7 @@ test("a save replaces the upload page, so Back does not reopen it", async () => 
   window.history.replaceState(null, "", "/app/customize/plugins/upload");
   const entries = window.history.length;
   const onClose = jest.fn();
-  render(
-    <UploadPluginFlow
-      onClose={onClose}
-      page={{ trail: [], icon: SvgUploadCloud }}
-    />
-  );
+  render(<UploadPluginFlow onClose={onClose} page={{ trail: [] }} />);
 
   await setupUser().click(screen.getByRole("button", { name: "Save" }));
 

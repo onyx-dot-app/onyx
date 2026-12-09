@@ -26,8 +26,8 @@ from tests.utils.secret_names import TestSecret
 @pytest.mark.secrets(
     TestSecret.AZURE_AI_CLAUDE_API_KEY, TestSecret.AZURE_AI_CLAUDE_API_BASE
 )
-def test_azure_ai_claude_replays_signed_thinking_in_tool_loop(
-    azure_ai_claude_llm: LitellmLLM,
+def test_azure_claude_replays_signed_thinking_in_tool_loop(
+    azure_claude_llm: LitellmLLM,
 ) -> None:
     """Claude on Azure AI Foundry gets its signed thinking back on the turn
     after a tool call, and Foundry accepts it."""
@@ -53,7 +53,7 @@ def test_azure_ai_claude_replays_signed_thinking_in_tool_loop(
             )
         )
     ]
-    first = azure_ai_claude_llm.invoke(
+    first = azure_claude_llm.invoke(
         GenerationRequest(messages=messages, tools=[weather_tool], options=options),
         context,
     )
@@ -76,7 +76,7 @@ def test_azure_ai_claude_replays_signed_thinking_in_tool_loop(
     with patch.object(
         litellm, "completion", side_effect=litellm.completion
     ) as completion:
-        second = azure_ai_claude_llm.invoke(
+        second = azure_claude_llm.invoke(
             GenerationRequest(messages=messages, tools=[weather_tool], options=options),
             context,
         )

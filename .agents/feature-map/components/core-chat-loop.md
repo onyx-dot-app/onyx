@@ -14,9 +14,7 @@
 
 - **An end user** sends a message. The assistant can think, run tools (search,
   web, code, images, custom tools) for several steps, and then streams an answer
-  with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 30; when
-  code mode applies, `CODE_MODE_MAX_LLM_CYCLES`, a safety cap of 100 or
-  `MAX_LLM_CYCLES` when higher) the model must answer without tools.
+  with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 100) the model must answer without tools.
 - **One message at a time.** While a turn runs, the session is busy. The client
   waits until the session is idle before it sends again. The backend refuses a
   second streaming send on the same session with a `StreamingError` packet whose
@@ -446,9 +444,8 @@ termination grace period is much shorter, so it ends running turns first
     takes one extra step for the answer; the full rule is in "Preparing and
     completing steps" in `backend/onyx/agents/README.md`.
     Image generation does not remove tools, even when the image call fails.
-    The default cap is 30 cycles, including the final answer cycle, and the
-    extra step can make it 31; code mode uses `CODE_MODE_MAX_LLM_CYCLES`
-    instead.
+    The default cap is 100 cycles, including the final answer cycle. The
+    extra step can make it 101.
 
 
 ---
