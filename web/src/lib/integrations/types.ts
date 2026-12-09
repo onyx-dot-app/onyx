@@ -31,6 +31,9 @@ export type OAuthProviderMode = "preset" | "manual" | "discovery";
 export interface IntegrationStatus {
   state: ConnectionState;
   reason: string | null;
+  /** Calls use the organization connection, also for a migrated custom app
+   * in individual mode whose user saved no values. */
+  uses_organization_connection?: boolean;
 }
 
 export interface CredentialField {

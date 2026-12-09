@@ -22,7 +22,7 @@ import {
   setIntegrationEnabled,
   setIntegrationInstallationPolicy,
 } from "@/lib/integrations/svc";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
@@ -43,10 +43,21 @@ export function useIntegrationStateReason() {
   };
 }
 
+/** The account the user's calls use. A migrated custom app in individual
+ * mode can call with the organization account. */
+function accessMode(
+  integration: Pick<MemberIntegration, "auth_mode" | "status">
+): AuthMode {
+  return integration.auth_mode === "individual" &&
+    integration.status.uses_organization_connection
+    ? "shared"
+    : integration.auth_mode;
+}
+
 function hasOwnConnection(integration: MemberIntegration): boolean {
   const { state } = integration.status;
   return (
-    integration.auth_mode === "individual" &&
+    accessMode(integration) === "individual" &&
     (state === "connected" || state === "needs_reconnect")
   );
 }
@@ -329,12 +340,12 @@ export function IntegrationActions({ integration }: IntegrationActionsProps) {
 }
 
 interface AccessModeProps {
-  integration: Pick<MemberIntegration, "auth_mode">;
+  integration: Pick<MemberIntegration, "auth_mode" | "status">;
 }
 
 export function AccessMode({ integration }: AccessModeProps) {
   const t = useTranslations("integrations.accessMode");
-  const mode = integration.auth_mode;
+  const mode = accessMode(integration);
   if (mode === "none") return t("none");
   return (
     <>
