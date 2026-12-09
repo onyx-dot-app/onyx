@@ -135,7 +135,7 @@ ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 CHAT_NAMING_SYSTEM_PROMPT = f"""
 Given the conversation history, provide a SHORT name for the conversation. Focus the name on the important keywords to convey the topic of the conversation. \
-Write the name in the language of the user's request (the question or instruction to you). Text that the user pasted, quoted or forwarded can be in another language; do not use its language.
+Make sure the name is in the same language as the user's first message.
 
 {REMINDER_TAG_NO_HEADER}
 
