@@ -105,3 +105,35 @@ test("copying a selection that ends inside a mention copies only the selected ch
 
   expect(setData).toHaveBeenCalledWith("text/plain", "use code");
 });
+
+test("copying a selection that holds one whole mention and ends inside another reads the cut one as its selected characters", () => {
+  render(
+    <HumanMessage
+      content="use @alice and @bob"
+      mentions={[
+        { type: "skill", name: "alice" },
+        { type: "skill", name: "bob" },
+      ]}
+      nodeId={1}
+      setPresentingDocument={jest.fn()}
+    />
+  );
+  const text = screen.getByTestId("human-message-bubble").firstElementChild!;
+  const bobText = document
+    .createTreeWalker(
+      screen.getAllByTestId("mention-chip")[1]!,
+      NodeFilter.SHOW_TEXT
+    )
+    .nextNode()!;
+  const range = document.createRange();
+  range.setStart(text, 0);
+  range.setEnd(bobText, "bo".length);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  const setData = jest.fn();
+
+  fireEvent.copy(text, { clipboardData: { setData } });
+
+  expect(setData).toHaveBeenCalledWith("text/plain", "use @alice and bo");
+});

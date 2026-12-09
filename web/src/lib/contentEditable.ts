@@ -368,7 +368,8 @@ export function selectedTileText(root: HTMLElement): string | null {
     const whole =
       range.compareBoundaryPoints(Range.START_TO_START, tileRange) <= 0 &&
       range.compareBoundaryPoints(Range.END_TO_END, tileRange) >= 0;
-    if (!whole) clones[i]?.removeAttribute("data-rich-tile");
+    const clone = clones[i];
+    if (!whole && clone) clone.replaceWith(clone.textContent ?? "");
   });
   if (!selected.querySelector("[data-rich-tile]")) return null;
   return getTextContent(selected);
