@@ -18,12 +18,7 @@ and toggle them in Chat under **Actions → Integrations**.
 | **MCP** | A [Model Context Protocol](https://modelcontextprotocol.io/) server (such as Linear, Notion, or Atlassian). | Chat, custom agents, and Scheduled Tasks |
 | **API** | A REST API defined with an OpenAPI specification or custom endpoints. | Chat, custom agents, and Scheduled Tasks |
 | **GraphQL** | A GraphQL endpoint configured with its SDL schema. | Chat, custom agents, and Scheduled Tasks |
-| **App** | A built-in Onyx App (Slack, Gmail, Google Calendar, Google Drive, GitHub, HubSpot, Zendesk, plus legacy Linear and Notion Apps). | Chat, custom agents, and Scheduled Tasks |
-
-<Note>
-  The catalog provides Linear and Notion as hosted MCP servers so no custom OAuth app is required.
-  Existing Linear and Notion Apps continue to work.
-</Note>
+| **App** | A built-in Onyx App (Slack, Gmail, Google Calendar, Google Drive, GitHub, Linear, Notion, HubSpot, and Zendesk). | Chat, custom agents, and Scheduled Tasks |
 
 ### Integrations compared to Connectors
 
@@ -160,13 +155,13 @@ See [Give MCP servers the files of a chat](/admins/plugins/mcp#give-mcp-servers-
 
 ## Add and share your own integration
 
-If you have the **Manage Actions** permission,
-click **Add → Add integration** in **Customize → Integrations** to add an MCP server, OpenAPI/REST/GraphQL API,
-or built-in App.
+If you have the **Manage Actions** permission, click **Add** in **Customize → Integrations** and select **MCP server**,
+**Custom API**, or **From catalog**.
 
 - New integrations you add here start private to you.
-- Open **... → Share** on the integration page to grant access to specific people (or groups on Enterprise).
-  If the integration uses a single shared account, everyone you share it with uses that connection.
+- Open **... → Share** on the integration page to grant access to specific people (or User Groups on Business,
+  Enterprise, and Onyx Cloud). If the integration uses a single shared account,
+  everyone you share it with uses that connection.
 - Users with organization-wide **Manage Actions** can click **... → Publish to Org** to make it available
   workspace-wide.
 

@@ -72,7 +72,7 @@ Its access comes from the **groups** you assign to it when you create the key.
 | None | Chat only. It can create sessions and send messages, but it cannot search and cannot reach any admin endpoint. |
 | Basic | Chat, search, projects, and its own agents. |
 | Admin | Every endpoint, including the ones prefixed with `admin/`. |
-| A custom group | Whatever that group grants. A group with **Manage Connectors & Document Sets**, for example, unlocks the connector and document set endpoints. |
+| A custom group | Whatever that group grants. A group with **Manage Connectors** and **Manage Document Sets**, for example, unlocks the connector and document set endpoints. |
 
 Permissions add together. A key in several groups receives the union of their permissions.
 
@@ -143,8 +143,9 @@ Each value maps to a permission an admin grants to a group in the Admin Panel:
 
 | Admin Panel | Permission |
 |---|---|
-| Manage LLMs | `manage:llms` |
-| Manage Connectors & Document Sets | `manage:connectors`, `manage:document_sets` |
+| Manage Providers | `manage:llms` |
+| Manage Connectors | `manage:connectors` |
+| Manage Document Sets | `manage:document_sets` |
 | Manage Actions | `manage:actions` |
 | Manage Groups | `manage:user_groups` |
 | Manage Service Accounts | `manage:service_account_api_keys` |
