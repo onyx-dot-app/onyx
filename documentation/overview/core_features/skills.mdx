@@ -1,0 +1,244 @@
+---
+title: "Skills"
+description: "Give agents reusable instructions, templates, and supporting files for repeatable work"
+icon: "wand-magic-sparkles"
+---
+
+Skills teach an agent **how to do a repeatable task**.
+A skill bundles instructions in `SKILL.md` with optional examples, templates,
+and scripts that you can reuse across chats.
+
+- **Instructions-only skills** work in every chat surface.
+- **Supporting files** require a chat with sandbox tools. In chats without a sandbox, the agent reads only `SKILL.md`.
+
+<Note>
+  Skills do not hold credentials or connect external accounts. To let an agent read or act in services like Slack,
+  Gmail, or GitHub, connect an [Integration](/overview/core_features/integrations).
+</Note>
+
+<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page in Customize showing the Discover catalog and installed skills"/>
+
+## Use a skill in Chat
+
+Onyx automatically reads an installed skill when your prompt matches its description.
+To invoke a specific skill directly, type **@** at the start of a word in the chat input and select the skill.
+
+- **Plugin skills** use `plugin:skill` namespacing, for example `review-kit:review`.
+- **Built-in skills** use the `onyx:` prefix, for example `onyx:pptx`.
+- **Name collisions**: If two enabled plugins share a name, Onyx prepends the source, for example
+  `acme-tools:review-kit:review`. If two skills still collide, one receives a 6-character suffix,
+  for example `acme-tools:review-kit:review-3f9a1c`.
+- Filter the **@** picker by typing the start of the full name or the skill name after `:`.
+- Click **Manage skills** at the bottom of the picker to open **Customize → Skills**.
+
+<Tip>
+  A skill's `description` tells the agent when to pick it automatically. If the agent misses a skill,
+  make the description specific about when it applies or mention the skill with **@**.
+</Tip>
+
+## Browse and install skills
+
+Open **Customize → Skills** (`/app/customize/skills`) from the left window rail.
+The filter row under the title switches between **Discover** and **Created by you**:
+
+- **Discover** lists skills from your organization, shared skills, and built-in Onyx skills. Each section shows 8 cards;
+  click **Show all (N)** to view all items (during a search, every matching item appears).
+- **Created by you** lists skills that you own, including skills you published to the organization.
+- Each card shows your state on the right:
+
+| Card | State |
+| --- | --- |
+| **+** | Not installed. Click **+** to install the skill. |
+| **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
+| **Required** | Your admin requires the skill. You cannot uninstall it. |
+| **Always on** | A built-in skill from Onyx. |
+
+- A skill belonging to a plugin installs and uninstalls with its plugin (`Install plugin` / `Uninstall plugin` on its page).
+- The Customize sidebar lists installed skills under **Installed**,
+  followed by one row per installed plugin with its skill count.
+  Point to **Installed** and click the search icon to filter them.
+
+### Built-in chat skills
+
+Built-in skills (such as Presentations, `onyx:pptx`) are always on when your deployment provides chat sandboxes.
+Click a built-in skill to open its read-only page with its source and instructions.
+Chat offers built-in skills only in turns with sandbox tools; they do not appear in multi-model chats, Deep Research,
+incognito chats, or Slack and Discord chats.
+
+## Create or upload a skill
+
+Open **Customize → Skills** and click **Add**. Every new skill starts private to you.
+
+<Tabs>
+  <Tab title="Create in Onyx">
+    Click **Add → Create a skill** to open the skill editor at `/app/customize/skills/new`.
+
+    <Steps>
+      <Step title="Write SKILL.md">
+        Fill in the YAML frontmatter between `---` lines with a lowercase, hyphenated `name` and a clear `description`.
+        Write the workflow, constraints, and expected output below the frontmatter.
+      </Step>
+
+      <Step title="Add supporting files (optional)">
+        Click **Add File** (or drag files, a folder, or a ZIP onto it) to attach examples, templates, or scripts.
+        Onyx unpacks ZIPs while preserving directory structure. Click a file and click the trash icon to remove it.
+      </Step>
+
+      <Step title="Create the skill">
+        Click **Create**. Onyx saves `SKILL.md` and all supporting files as version 1 and opens the skill page.
+      </Step>
+    </Steps>
+
+    <Info>
+      You can also import an existing `SKILL.md`, ZIP, or folder via **Add File** inside the editor.
+      Onyx asks before replacing content you already typed.
+    </Info>
+  </Tab>
+
+  <Tab title="Upload SKILL.md or ZIP">
+    Upload a standalone `SKILL.md` for instructions-only skills,
+    or a ZIP/folder with `SKILL.md` at the top level when you have supporting files:
+
+    ```text
+    weekly-customer-update/
+    ├── SKILL.md
+    ├── examples/
+    │   └── finished-update.md
+    └── templates/
+        └── update-template.md
+    ```
+
+    `SKILL.md` requires `name` and `description` in YAML frontmatter:
+
+    ```md
+    ---
+    name: weekly-customer-update
+    description: Create a concise weekly customer update from meeting notes and account activity.
+    ---
+
+    # Weekly customer update
+
+    Summarize material changes since the previous update.
+    Separate customer decisions, open risks, and next steps with an owner and due date.
+    Follow the format in `templates/update-template.md`.
+    ```
+
+    <Steps>
+      <Step title="Open the upload form">
+        Open **Customize → Skills** and click **Add → Upload skill**.
+      </Step>
+
+      <Step title="Select files and configure access">
+        Choose a `SKILL.md`, folder, or ZIP file. For a single skill,
+        review it in the editor and optionally set **Edit sharing**. To bulk-import several skills,
+        select multiple ZIPs (one skill per ZIP) and set sharing once.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+To import a multi-skill Claude Code or Codex plugin, or sync skills from a GitHub repository,
+use **Customize → Plugins**. See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin)
+and [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
+
+## Edit, version, and restore
+
+Click any custom skill to open its page with two tabs:
+
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | Description, **Problem** (if unavailable), source, owner, who has access, and groups. |
+| **Contents** | `SKILL.md` and supporting files. Owners, editors, and skill managers also see **Edit**, the version picker (with **Current**, **Published**, and **Pending review** badges), and ZIP download. |
+
+### Update a skill
+
+Open the skill and click **Edit** (in the header menu or on the **Contents** tab).
+
+- Edit `SKILL.md` description and instructions in place (`name` cannot change).
+- Add or replace files with **Add File**, or remove supporting files with the trash icon (`SKILL.md` cannot be removed).
+- Click **Save Version** to create a new version, or **Cancel** to discard changes.
+
+If another editor saves while you are editing,
+Onyx shows **This skill changed since you opened it** without overwriting their work. Copy your edits, click **Reload**,
+and reapply them.
+
+### Inspect and restore versions
+
+- On **Contents**, open the version picker at the top of the tab to inspect earlier versions read-only
+  (**Viewing version N** appears above the editor). Click **Back to current** to return to the latest version.
+- Click the download button on **Contents** to export any version as a ZIP file.
+- Click **Restore** on an older version to copy it into a new current version. Earlier versions remain in history.
+
+## Share and publish
+
+Owners and editors click **Share** on a skill page to grant **Can use** or **Can edit** access to specific people or
+groups, or publish to the organization (**Can use** only). Publishing to the organization cannot be undone.
+
+Organization-wide skill managers (`manage:plugins`) set how a published skill installs:
+
+| Installation option | Effect |
+| --- | --- |
+| **Default access** | Follows the organization's **Default Access** setting. |
+| **Required** | Installed and always on. Members cannot uninstall it. |
+| **Installed** | Installed by default. Members can uninstall it. |
+| **Available** | Listed in the catalog for members to install. |
+| **Not available** | Hidden from members unless shared directly or enabled by a group policy. |
+
+### Publish updates and admin review
+
+Saving a new version of a published skill does not update the organization immediately.
+The skill shows an **Unpublished changes** badge until the owner (or a skill manager with `manage:plugins`)
+opens **Contents** and clicks **Publish update** next to the version picker.
+
+If your admin enables **Requires review**, publishing creates a review request:
+
+- The version shows **Pending review**, a blue dot appears on the skill in **Customize** and on **Contents**,
+  and **Share** shows **Waiting for admin review**.
+- Admins inspect file-by-file diffs of the requested version in **Admin Panel → Skills** before approving or rejecting.
+  See [Review publish requests](/admins/managing_features/skills#review-publish-requests).
+- Saving a newer version while a request is pending lets you click **Publish update** again to replace the pending
+  version.
+
+<Warning>
+  Never store passwords, API keys, or tokens inside a skill bundle.
+  Use [Integrations](/overview/core_features/integrations) for authenticated service access,
+  and review scripts before uploading bundles you did not write.
+</Warning>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="A skill is missing from the @ picker">
+    Confirm the skill is installed and shared with you.
+    Built-in skills do not appear in chats without sandbox tools (such as multi-model, Deep Research, incognito, Slack,
+    or Discord chats).
+  </Accordion>
+
+  <Accordion title="My edit was rejected because the skill changed">
+    Another user saved a newer version while you edited. Copy your changes, click **Reload**, and save again.
+  </Accordion>
+
+  <Accordion title="My skill ZIP will not upload">
+    Put one skill per ZIP with `SKILL.md` at the archive root or inside one enclosing folder.
+    Verify non-empty YAML `name` and `description` fields, lowercase hyphenated folder names, and a unique identifier.
+  </Accordion>
+
+  <Accordion title="I hit the skill storage limit">
+    Enabled skills can total at most 500 MB and 5,000 files per user. Uninstall unused skills and retry.
+  </Accordion>
+
+  <Accordion title="My SKILL.md is too large">
+    `SKILL.md` has a 256 KiB limit across uploads, marketplace syncs, and edits.
+    Move long reference material into supporting files and link to them from `SKILL.md`.
+  </Accordion>
+</AccordionGroup>
+
+<Columns cols={2}>
+  <Card title="For admins" icon="user-shield" href="/admins/managing_features/skills">
+    Configure publishing policies, review version diffs, and manage organization skills.
+  </Card>
+
+  <Card title="Connect integrations" icon="plug" href="/overview/core_features/integrations">
+    Give agents authenticated access to MCP servers, APIs, and Apps.
+  </Card>
+</Columns>

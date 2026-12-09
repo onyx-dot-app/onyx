@@ -1,0 +1,61 @@
+---
+title: "Image Generation"
+description: "Create and edit images directly in Onyx chat using your connected AI providers"
+icon: "image"
+---
+
+Use the **Image Generation** action to create visuals from text prompts or edit images you attach or generated earlier
+in a conversation.
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/image_generation.webp" alt="Generated image displayed
+inline inside an Onyx chat response" />
+
+Image Generation is available in all editions after an admin enables an image model at **Admin Panel → AI Providers**
+and sets the default at **Admin Panel → Default Models**.
+
+## Create and Edit Images
+
+<Steps>
+  <Step title="Start from text or an image">
+    Describe the visual you want, or attach an existing image (or refer to an image generated earlier in the chat)
+    and describe the edits.
+  </Step>
+
+  <Step title="Prefer Image Generation if needed">
+    Select **Image Generation** in the input bar actions menu to prefer it for the chat,
+    or let the Agent trigger it automatically when you ask for a visual.
+  </Step>
+
+  <Step title="Inspect and iterate">
+    Onyx displays each generated image inline right after the step that created it.
+    Click any image to open the full-image viewer and step through generated images with previous and next controls,
+    or ask for follow-up edits in the next message.
+  </Step>
+</Steps>
+
+<Tip>
+  Be explicit when you want an image created or modified, for example:
+  "Generate a clean architecture diagram of..." or "Edit the attached mockup to use a light background".
+</Tip>
+
+## Supported Providers and Models
+
+Image models come directly from your connected LLM providers on **Admin Panel → AI Providers** without entering a
+separate API key. Supported providers include OpenAI, Azure OpenAI, Google AI and Vertex AI, Amazon Bedrock, OpenRouter,
+and LiteLLM Proxy.
+
+- **Recommended models**: GPT Image models (strong prompt adherence and in-image text),
+  Gemini image models (fast iteration and high-detail output), Imagen, and Bedrock image models.
+- **Image editing and reference images**: Editing works on providers that support reference images,
+  including OpenAI and Azure OpenAI (up to 16 reference images), Google Vertex AI (up to 14 reference images), Bedrock,
+  OpenRouter, and LiteLLM Proxy.
+
+<Note>
+  The default image model inherits the access rules of its AI provider.
+  If an admin restricts that provider to specific User Groups or Agents,
+  only those users and Agents can generate images.
+</Note>
+
+For setup instructions, see the [Image Generation admin guide](/admins/actions/image_generation).

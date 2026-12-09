@@ -1,0 +1,127 @@
+---
+title: "Use Cases"
+description: "Practical ways teams use Onyx for search, chat, custom agents, sandboxes, and scheduled workflows."
+icon: "lightbulb-on"
+---
+
+<Tip>
+  [See how Ramp uses Onyx](https://www.onyx.app/blog/ramp-case-study) to resolve 93% of internal and customer questions.
+</Tip>
+
+## Enterprise Search
+
+Search knowledge across wikis, file stores, chat channels, and ticketing tools from one place.
+
+<AccordionGroup>
+  <Accordion title="Find documents in seconds">
+    Search across every connected source with hybrid keyword and vector retrieval.
+    Onyx respects source permissions and links every answer back to the original document.
+  </Accordion>
+
+  <Accordion title="Identify knowledge gaps">
+    Use [Usage & Analytics](/admins/analytics/overview)
+    and user feedback to find missing or outdated documentation across your organization.
+  </Accordion>
+
+  <Accordion title="Accelerate teammate onboarding">
+    Let new hires ask questions about policies, architecture, and past decisions without waiting on senior teammates.
+  </Accordion>
+</AccordionGroup>
+
+## AI-Powered Team
+
+Give everyone secure access to major LLMs (OpenAI, Anthropic, Google, Azure, Bedrock, and local models)
+with [Internal Search](/overview/core_features/internal_search), [Web Search](/overview/core_features/web_search),
+[Deep Research](/overview/core_features/web_search), [Plugins](/overview/core_features/plugins),
+[Skills](/overview/core_features/skills), and [Scheduled Tasks](/overview/core_features/scheduled_tasks).
+
+<AccordionGroup>
+  <Accordion title="Chat with uploaded files and web pages">
+    Attach PDFs, spreadsheets, slides, or images to a chat or a Project, or paste a URL for Onyx to read.
+    Summarize long documents, extract structured tables, or draft new work from existing material.
+  </Accordion>
+
+  <Accordion title="Run data analysis and create deliverables">
+    On deployments with chat sandboxes enabled,
+    Onyx runs Python and shell commands in an isolated sandbox to analyze datasets, generate charts, and produce PDFs,
+    spreadsheets, or slide decks you can preview in the **Files** tab.
+  </Accordion>
+
+  <Accordion title="Automate recurring briefings and reports">
+    Create [Scheduled Tasks](/overview/core_features/scheduled_tasks) to run a proven prompt daily or weekly.
+    Review every run in its own chat history or send summaries directly to Slack, email,
+    or a document store via connected integrations.
+  </Accordion>
+
+  <Accordion title="Automate browser tasks">
+    Use the built-in **Sandbox Browser** to research and navigate public sites with live view and takeover controls,
+    or enable **Your Chrome** with the [Chrome Extension](/overview/onyx_anywhere/chrome_extension)
+    to work with tabs that use your existing sign-ins.
+  </Accordion>
+
+  <Accordion title="Standardize workflows with Skills">
+    Package team playbooks, formatting rules, and review checklists as [Skills](/overview/core_features/skills)
+    and invoke them in any chat with the `@` picker.
+  </Accordion>
+</AccordionGroup>
+
+## Sales
+
+Help account teams prepare faster, research markets, and keep CRM records current.
+
+<AccordionGroup>
+  <Accordion title="Prepare for customer calls">
+    Pull account history, support tickets, and past call transcripts before every meeting in a single prompt.
+  </Accordion>
+
+  <Accordion title="Research competitors with Deep Research">
+    Combine **Web Search** and internal battlecards with **Deep Research** to produce cited competitive briefs.
+  </Accordion>
+
+  <Accordion title="Review and update your sales pipeline">
+    Build a [Custom Agent](/overview/core_features/agents)
+    connected to your CRM via [Plugins](/overview/core_features/plugins).
+    Keep read actions automatic and require in-chat approval before the Agent writes updates.
+  </Accordion>
+</AccordionGroup>
+
+## Support
+
+Resolve customer questions faster with grounded answers and automated triage.
+
+<AccordionGroup>
+  <Accordion title="Draft accurate ticket responses">
+    Search past tickets, release notes, and internal runbooks to draft grounded replies with source links.
+  </Accordion>
+
+  <Accordion title="Stay current with product changes">
+    Connectors refresh on a schedule, so answers reflect recent documentation, changelog, and policy updates.
+  </Accordion>
+
+  <Accordion title="Deflect repeat questions automatically">
+    Deploy a Custom Agent in [Slack](/overview/onyx_anywhere/slack), [Discord](/overview/onyx_anywhere/discord_bot),
+    the [Website Widget](/overview/onyx_anywhere/website_widget),
+    or through the API to answer repeat questions where users already work.
+  </Accordion>
+</AccordionGroup>
+
+## Engineering
+
+Give developers fast access to internal context alongside their preferred coding tools.
+
+<AccordionGroup>
+  <Accordion title="Search specs, runbooks, and incident history">
+    Find design docs, architecture decisions, and past postmortems across GitHub, Confluence, Jira, Linear, and Slack.
+  </Accordion>
+
+  <Accordion title="Analyze logs and data in a sandbox">
+    Upload logs, metrics exports, or CSVs and let the chat sandbox parse, plot, and summarize anomalies.
+  </Accordion>
+
+  <Accordion title="Connect Onyx to coding tools">
+    Expose company knowledge to Claude Code, Codex,
+    or ChatGPT through the [Onyx MCP Server](/overview/onyx_anywhere/mcp_server),
+    or route requests through the [LLM Gateway](/developers/guides/llm_gateway)
+    and [Onyx CLI](/overview/onyx_anywhere/cli).
+  </Accordion>
+</AccordionGroup>

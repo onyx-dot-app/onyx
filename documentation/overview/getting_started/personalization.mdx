@@ -1,0 +1,159 @@
+---
+title: "Personalization & Settings"
+description: "Configure your Onyx profile, accessibility and font preferences, chat behavior, memory, third-party access, and usage tracking."
+icon: "sliders"
+---
+
+Customize how Onyx looks, addresses you, remembers context, and connects to external tools.
+Select your avatar in the bottom-left corner of the rail, then click **Settings** (or open `/app/settings`).
+
+User Settings is organized into five tabs: **Account**, **Appearance**, **Chat Preferences**, **3rd Party Access**,
+and **Usage**.
+
+<img className="rounded-image" src="/assets/overview/getting_started/user_settings.webp" alt="Onyx User Settings"/>
+
+## Account
+
+Open **Settings → Account** (`/app/settings/account`) to manage your profile, workspace role, password,
+and chat history.
+
+### Profile
+
+- **Profile Photo**: Upload a PNG, JPEG, or WebP image up to 10 MB.
+  Use the **Crop photo** dialog to reposition (drag or arrow keys) and zoom, then click **Save**.
+  Click your avatar again to **Replace photo** or **Remove** it.
+- **Full Name**: Displayed across the app. Included in chat context when it differs from your **Nickname**.
+- **Nickname**: The name Onyx uses when talking to you. Custom Agents, Projects, and Scheduled Tasks also substitute this name for `{{user.name}}` (falling back to **Full Name**).
+- **Role**: Pick from built-in work roles (**Engineering**, **Product**, **Design**, **Data & Analytics**, **Sales**,
+  **Marketing**, **Customer Support & Success**, **Operations**, **Finance**, **People & HR**, **Legal**,
+  **Leadership**) or select **Other** to enter a custom title under **Your Work**.
+  Onyx uses your role to tailor responses.
+- **Password** (when password sign-in is enabled): Click **Change Password** to update your password.
+
+<Warning>
+  Changing your password signs out your other active sessions and revokes all personal access tokens.
+</Warning>
+
+### Organization and Danger Zone
+
+- **Your Role**: Shows your workspace access level (**Admin**, **Group Manager**, or **Basic User**).
+- **Tenant ID** (when applicable): Copy this identifier when contacting support.
+- **Delete All Chats**: Permanently deletes all of your chat sessions and history. This action cannot be undone.
+
+## Appearance
+
+Open **Settings → Appearance** (`/app/settings/appearance`) to customize visuals, fonts, and accessibility controls.
+
+### General
+
+| Setting | Options | Behavior |
+| --- | --- | --- |
+| **Theme** | **System**, **Light**, **Dark** | Sets the UI color mode. |
+| **Display Language** | Workspace default or supported locales | Sets the language for both the interface and chat responses. |
+| **Chat Background** | **None**, **Clouds**, **Hills**, **Plant**, **Mountains**, **Night** | Sets the backdrop behind the chat canvas. |
+| **Transcript Width** | **Standard**, **Wide** | Widens open conversations on desktop. Stored per browser and hidden on mobile screens. |
+| **Chat Auto-scroll** | On / Off | Scrolls automatically as new response text streams in. |
+| **Smooth Streaming** | On / Off | Animates streamed responses character by character. Turn off to render chunks as they arrive. |
+
+### Fonts
+
+- **Interface Font**: Choose **Default**, **System**, **OpenDyslexic**,
+  or **Atkinson Hyperlegible Next** for text across the app.
+- **Response Font**: Choose **Match interface** (follows **Interface Font**) or **Default** for chat answers.
+
+### Accessibility
+
+- **Motion**: Select **System** to follow your operating system's reduced-motion setting,
+  or **Reduced** to minimize animations everywhere in Onyx.
+- **Notifications**: Select **Auto-dismiss** to close toast notifications automatically,
+  or **Stay on screen** to keep them open until you dismiss them (use **Close all** to clear multiple notifications).
+- **Dynamic Conversations**: Unloads off-screen messages as you scroll long chats to improve performance.
+  Turn this **off** when using a screen reader so every message stays loaded and reachable.
+
+## Chat Preferences
+
+Open **Settings → Chat Preferences** (`/app/settings/chat-preferences`) to control standing instructions,
+default models, memory, chat interactions, and voice.
+
+### Instructions and Model Preferences
+
+- **Instructions**: Enter standing preferences (up to 500 characters), such as tone, formatting, or level of detail.
+  Onyx applies them across your chats starting on your next message.
+- **Default Model**: Choose a default model for new chats, or leave it on the workspace default.
+- **Default Temperature** (when enabled by an admin): Set the starting temperature (`0.0` to `2.0`) for new chats.
+- **Default Reasoning Level** (when enabled by an admin): Set the starting reasoning effort (**Off**, **Low**,
+  **Medium**, **High**, **XHigh**) for new chats.
+
+<Note>
+  Admin settings on a model always apply. You can override the model, temperature,
+  and reasoning level for any individual chat from the input bar.
+</Note>
+
+### Memory
+
+Onyx stores memories as named Markdown files (`MEMORY.md` plus topic files)
+with per-line source links back to the chats that taught them.
+
+- **Search Past Chats**: Lets Onyx search your earlier conversations when you ask about past discussions.
+  This toggle is independent of stored memories.
+- **Reference Stored Memories** (shown when workspace memory is enabled):
+  Lets Onyx read your stored memories during chats.
+- **Update Memories** (shown when workspace memory is enabled): Lets Onyx save and update memories as you chat.
+  Any edit that removes existing memory entries asks for your approval in chat first.
+- **View All**: Opens the read-only Memory Explorer. Inspect each memory file, its last-updated date,
+  and the source chats for each line (including lines marked **Updated by the daily tidy-up**).
+  To change or remove memories, type a request into **Tell Onyx what to change** at the bottom to open a chat.
+
+<Tip>
+  Turning off **Reference Stored Memories** stops Onyx from reading saved memories,
+  but does not stop it from writing new ones. To stop all memory writes, also turn off **Update Memories**.
+  Incognito chats never save memories.
+</Tip>
+
+### Interactions
+
+| Setting | Options | Behavior |
+| --- | --- | --- |
+| **Send Behavior While Working** | **After the current step**, **Interrupt current work** | Controls what **Enter** and the send button do while an answer is in progress. **Ctrl+Enter** (Windows/Linux) or **Cmd+Enter** (macOS) always queues a follow-up turn. |
+| **Collapse Large Pastes** | On / Off (default: On) | Collapses pasted text longer than 3 lines or 200 characters into a compact tile. Click the tile to view or edit the full text. |
+| **Use Prompt Shortcuts** | On / Off | Enables `/` shortcuts in chat. When on, create, edit, or delete personal shortcuts below the toggle. Organization-wide shortcuts appear as read-only. |
+| **Default App Mode** | **Chat**, **Search** | Sets whether new sessions start in Chat or Search mode. Requires Business or Enterprise with Search UI enabled by an admin. |
+| **Default Browser** | **Sandbox Browser**, **Your Chrome** | Sets which browser new chats use by default (each chat keeps its own **Your Chrome** switch). **Your Chrome** requires the [Chrome Extension](/overview/onyx_anywhere/chrome_extension). Multi-model and Deep Research turns do not use a browser. |
+
+### Voice
+
+Configure [Voice Mode](/overview/core_features/voice_mode) behavior for your account:
+
+- **Auto-Send on Pause**: Sends your spoken message automatically when you stop talking.
+- **Auto-Playback**: Plays spoken responses automatically.
+- **Playback Speed**: Sets voice playback speed from `0.5x` to `2.0x`.
+
+## 3rd Party Access
+
+Open **Settings → 3rd Party Access** (`/app/settings/third-party-access`) to manage tokens, connected clients,
+and external tool access.
+
+- **Access Tokens**: Create Personal Access Tokens (PATs) for the Onyx API, CLI,
+  or LLM Gateway (requires an active paid subscription on Onyx Cloud).
+  Choose **Full access** or **Limited access** scopes and an expiration (**7 days**, **30 days**, **365 days**,
+  or **No expiration**). Copy each token right after creation; Onyx displays it only once.
+  Use the search bar to filter tokens and the trash icon to revoke them.
+- **Connected apps** (when OAuth provider is enabled):
+  Lists external applications (such as [MCP clients](/overview/onyx_anywhere/mcp_server)) you authorized to access Onyx,
+  with a **Disconnect** button for each grant.
+- **Connectors** (when federated connectors are configured):
+  Shows your personal OAuth status for federated sources and lets you **Connect** or **Disconnect** each account.
+- **LLM Gateway** (Business and Enterprise, when enabled by an admin): Copy the **Gateway URL**,
+  create a scoped access token, and expand each provider to copy model IDs for OpenAI- and Anthropic-compatible tools.
+  See [LLM Gateway](/developers/guides/llm_gateway).
+
+## Usage
+
+Open **Settings → Usage** (`/app/settings/usage`) to review your model spend, budget, and token pricing.
+
+- **Usage This Period**: Shows your total spend and a per-model breakdown of cost, input tokens, output tokens,
+  and prompt cache reads and writes for any date range (defaults to the last 30 days). Click **Show \{count\}
+  more** if you used more than three models.
+- **Budget**: Displays your remaining balance, spending limit,
+  and reset date when your admin has configured a budget for you (otherwise shows **No budget set**).
+- **Model Prices**: Expand any provider to view USD per 1 million tokens (`in`, `out`, and `cache`) for every model available to your account. Your default model is labeled **default**.

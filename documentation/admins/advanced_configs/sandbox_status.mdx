@@ -1,0 +1,62 @@
+---
+title: "Sandbox Status"
+description: "Check whether chats get sandbox tools, and why they are off"
+icon: "box"
+---
+
+The **Sandbox Status** page shows where chat sandbox tools run, and why chats do not get them. Chat sandboxes run code,
+files, and the browser for an agent. Use this page to confirm that your sandbox nodes work.
+
+<Note>
+  Sandbox Status is available on **self-hosted** deployments only. You need full Admin Panel access.
+</Note>
+
+## Open the page
+
+Go to **Admin Panel → Sandbox Status**, in the **Usage** section.
+
+## Read the summary
+
+The summary card at the top shows one of these titles:
+
+- **Chat Sandbox Tools Are On**: chats get sandbox tools.
+- **Chat Sandbox Tools Are Off**: chats do not get sandbox tools. The card shows the reason.
+
+<img className="rounded-image" src="/assets/admins/advanced_configs/sandbox_status.webp" alt="Sandbox Status page with the Chat Sandbox Tools Are Off card, the runtime and template, and the Nodes list"/>
+
+The card also shows the **Runtime** and the **Template**. The template is the sandbox image that the nodes run.
+With the runtime `firecracker`, chats always get the tools. A sandbox then fails to start when no node serves it.
+
+### Why the tools are off
+
+| Reason on the card | What to do |
+| --- | --- |
+| The sandbox runtime is not Firecracker. | Set the runtime to `auto` or `firecracker` on a cluster with KVM nodes. |
+| No sandbox template is set (`SANDBOX_FC_TEMPLATE`). | Set the sandbox template. |
+| No sandbox node is registered. | Add KVM nodes with the label `onyx.app/kvm=true`. |
+| No live sandbox node has the sandbox template. | Check the host agent pods and their reports. |
+| Unable to read the sandbox node state. | Check that Onyx can reach its cache, then reload the page. |
+
+See [Choose your setup](/deployment/getting_started/choose_your_setup)
+and [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker) to configure the runtime and the nodes.
+
+## Read the node list
+
+The **Nodes** section lists each registered sandbox node. Each node shows:
+
+| Item | Meaning |
+| --- | --- |
+| **Live** or **Not Reporting** | Whether the node sends its reports. |
+| **Draining** | The node accepts no new sandboxes. |
+| **Template Ready** or **No Template** | Whether the node has the configured template. |
+| Last report | How many seconds ago the node reported, or **No report yet**. |
+| Agent version | The version of the host agent on the node. |
+| VMs | The number of sandbox VMs on the node, and the limit when one is set. |
+| Templates | The templates that the node has. |
+
+A node can serve new sandboxes when it is **Live**, has **Template Ready**, and is not **Draining**.
+
+## Refresh
+
+The page refreshes in the background. If a refresh fails,
+the page keeps the last status that it read and tries again every 20 seconds.

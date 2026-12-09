@@ -1,0 +1,64 @@
+---
+title: "Slack Bot"
+description: "Ask Onyx questions and summarize threads directly inside Slack"
+icon: "slack"
+---
+
+Bring Onyx into your Slack channels, threads, and direct messages with **OnyxBot**.
+
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/slack.webp" alt="OnyxBot answering a question in Slack"/>
+
+## Features
+
+- Connect multiple Slack apps and assign each app or channel to a dedicated Agent.
+- Configure channel-level rules for triggers, document sets, answer verbosity, and ephemeral replies.
+- Receive cited answers from internal knowledge and web search directly in threads, channels, and DMs.
+- Tag **@OnyxBot** in any thread to summarize the discussion.
+- Click **Continue Chat in Onyx** to open a Slack conversation in the Onyx web app (preserving message text, files,
+  and final reasoning).
+
+## How It Works
+
+Administrators connect Slack apps in **Admin Panel → Channels → Slack Bot** (`/admin/bots`).
+Onyx connects over Slack Socket Mode, so no public webhook URL is required.
+
+For each channel, administrators can configure:
+
+- **Response trigger**: Answer every message or only messages that tag **@OnyxBot**.
+- **Filters**: Respond only to questions, restrict to specific users or groups, or allow messages from other bots.
+- **Knowledge scope**: Use organization-wide knowledge, specific Document Sets, or a specific Agent.
+- **Reply style**: Standard or detailed answers, and public thread replies or private (ephemeral) replies.
+- **Follow-up tags**: Tag designated responders when OnyxBot cannot answer.
+
+## Document Permissions
+
+Which documents OnyxBot can cite depends on where you ask:
+
+- **Public channels**: OnyxBot searches only indexed documents accessible to an anonymous user,
+  even if the person asking has broader access in Onyx. (Federated Slack search does not apply this restriction.)
+- **Direct messages, slash commands, and ephemeral channels**:
+  OnyxBot uses the Onyx account matching the sender's Slack email address (creating the account on first contact,
+  or falling back to anonymous access if Slack provides no email). For ephemeral replies,
+  click **Share with Everyone** to post the answer to the thread.
+
+## Actions and Approvals
+
+<Warning>
+  OnyxBot runs without an interactive approver. It runs MCP and custom Actions with the **Allow** policy automatically.
+  Actions set to **Ask** or **Blocked** are not offered and cannot run in Slack.
+</Warning>
+
+<Note>
+  The Slack bot is available on all editions. Standard Answers (pre-written replies for matching keywords or regexes)
+  require Enterprise Edition or Onyx Cloud.
+</Note>
+
+For installation and channel configuration steps,
+see the [Slack Bot Setup Guide](/admins/getting_started/slack_bot_setup).
+
+## Try It Out
+
+Join the [Onyx community Slack](https://join.slack.com/t/onyx-dot-app/shared_invite/zt-34lu4m7xg-TsKGO6h8PDvR5W27zTdyhA)
+and try `#ask-onyx` or tag **@OnyxBot** in a thread.
+
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/onyxbot.webp" alt="OnyxBot thread response in Slack"/>

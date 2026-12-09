@@ -1,0 +1,298 @@
+---
+title: "CLI"
+description: "Chat with Onyx Agents and search your knowledge base from the terminal"
+icon: "terminal"
+---
+
+<img className="rounded-image" src="/assets/overview/cli/cli_hero.webp" alt="Onyx CLI terminal interface"/>
+
+Use the Onyx CLI (`onyx-cli`) to chat with Onyx Agents in an interactive terminal UI (TUI)
+or run non-interactive search and question commands in scripts and AI coding agents.
+The CLI is available on all editions.
+
+## Installation
+
+<Tabs>
+  <Tab title="PyPI (Recommended)">
+    ```shell
+    uv tool install onyx-cli
+    ```
+
+    Or install with `pip`:
+
+    ```shell
+    pip install onyx-cli
+    ```
+  </Tab>
+
+  <Tab title="Standalone Binaries">
+    Download prebuilt binaries for Linux, macOS, and Windows (`amd64` and `arm64`)
+    from the [`cli/v*` GitHub Releases](https://github.com/onyx-dot-app/onyx/releases?q=cli%2Fv).
+  </Tab>
+
+  <Tab title="Build from Source">
+    Requires [Go 1.27+](https://go.dev/dl/).
+
+    ```shell
+    git clone --depth 1 https://github.com/onyx-dot-app/onyx.git
+    cd onyx/cli
+    go build -o onyx-cli .
+    sudo mv onyx-cli /usr/local/bin/
+    ```
+  </Tab>
+</Tabs>
+
+## Setup
+
+<Steps>
+  <Step title="Create an access token">
+    In Onyx, open **Settings → 3rd Party Access → Access Tokens** (`/app/settings/third-party-access`)
+    and click **New Access Token**.
+
+    <Note>
+      On Onyx Cloud, personal access tokens require an active paid subscription.
+    </Note>
+
+    <img className="rounded-image" src="/assets/overview/cli/access_tokens.webp" alt="Access Tokens section in Settings> 3rd Party Access" width="600"/>
+
+    <img className="rounded-image" src="/assets/overview/cli/create_access_token.webp" alt="Create Access Token modal with name and expiration options" width="500"/>
+  </Step>
+
+  <Step title="Run first-time configuration">
+    Start the interactive chat TUI. On first run, it prompts for your Onyx server URL and personal access token (PAT),
+    tests the connection,
+    and saves settings to `~/.config/onyx-cli/config.json` (or `$XDG_CONFIG_HOME/onyx-cli/config.json`).
+
+    ```shell
+    onyx-cli chat
+    ```
+
+    To reconfigure later, run `/configure` inside the TUI.
+  </Step>
+
+  <Step title="Verify the connection">
+    Confirm your configuration and server reachability at any time:
+
+    ```shell
+    onyx-cli validate-config
+    ```
+  </Step>
+</Steps>
+
+### Environment Variables
+
+Environment variables override values in `config.json` and are recommended for CI/CD or agent environments:
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `ONYX_SERVER_URL` | Onyx server base URL | `https://cloud.onyx.app` |
+| `ONYX_API_PREFIX` | API path prefix | `/api` |
+| `ONYX_PAT` | Personal access token (required if no config file exists) | None |
+| `ONYX_PERSONA_ID` | Default Agent ID | None |
+| `ONYX_STREAM_MARKDOWN` | Enable progressive Markdown rendering (`true` or `false`) | `true` |
+
+## Command Reference
+
+| Command | Description |
+| --- | --- |
+| `onyx-cli chat` | Launch the interactive chat TUI |
+| `onyx-cli ask` | Ask a one-shot question (non-interactive) |
+| `onyx-cli search` | Search indexed knowledge and return ranked documents |
+| `onyx-cli agents` | List available Agents (`--json` supported) |
+| `onyx-cli document-sets` | List searchable Document Sets (`--json` supported) |
+| `onyx-cli image` | Generate or edit images with the configured image provider |
+| `onyx-cli validate-config` | Validate configuration and test server connectivity |
+| `onyx-cli install-skill` | Install the Onyx CLI skill for AI coding agents |
+| `onyx-cli experiments` | List experimental features and their status |
+| `onyx-cli serve` | Serve the chat TUI over SSH |
+| `onyx-cli deploy` | Install and manage a self-hosted Docker Compose deployment |
+
+Pass `--version` to print client and server versions, or `--debug` for verbose logging.
+
+## Interactive Chat (`onyx-cli chat`)
+
+Start an interactive session with the default Agent or pass `--agent-id` / `--agent-name` to target a specific Agent.
+Use `--no-stream-markdown` to disable progressive Markdown rendering.
+
+### Tool Approvals in Chat
+
+When an Action requires approval (such as an MCP Action with the **Ask** policy),
+the TUI pauses and displays a card with up to 10 arguments (shortened when long).
+Use these keys while the input is empty:
+
+| Key | Action |
+| --- | --- |
+| `y` | Approve once |
+| `a` | Approve for this chat (or for this command on sandbox command requests; omitted when the action always asks) |
+| `n` | Reject |
+| `d` | Toggle full argument display |
+| `Up` / `Down`, `Enter` | Select and confirm an action |
+| `Escape`, `Ctrl+C` | Stop a running response (rejects open approval requests) |
+
+A paused response cannot be stopped with `Escape` or `Ctrl+C`; decide each card instead.
+You can quit and decide later by opening the session with `/resume`. Background subagent requests display `{agent}
+wants to run {tool}` and do not block sending new messages.
+
+### Agent Questions in Chat
+
+When an Agent asks 1 to 4 clarifying questions,
+the TUI pauses and shows each question with numbered choices and an **Other** option:
+
+| Key | Action |
+| --- | --- |
+| `Up` / `Down`, `Enter` | Select and confirm a choice |
+| Number key, `Enter` | Pick that choice by number |
+| `Enter` on **Other** | Type a custom answer in the input and press `Enter` (`Escape` returns to choices) |
+| Type a reply, `Enter` | Answer every waiting question for the response with one message |
+
+If a tool approval is also waiting in the same response, decide the approval first.
+
+### Slash Commands and Shortcuts
+
+<AccordionGroup>
+  <Accordion title="TUI Slash Commands">
+    | Command | Description |
+    | --- | --- |
+    | `/help` | Show help message |
+    | `/clear` or `/new` | Clear chat and start a new session |
+    | `/agent` | List and switch Agents by ID or name |
+    | `/model` | List and switch models |
+    | `/attach <path>` | Attach a file to the next message |
+    | `/sessions` or `/resume` | Browse and resume previous sessions |
+    | `/configure` | Re-run connection setup |
+    | `/connectors` | Open connectors in browser |
+    | `/settings` | Open settings in browser |
+    | `/experiments` | List experimental features |
+    | `/quit` | Exit Onyx CLI |
+  </Accordion>
+
+  <Accordion title="TUI Keyboard Shortcuts">
+    | Key | Action |
+    | --- | --- |
+    | `Enter` | Send message |
+    | `Escape`, `Ctrl+C` | Cancel current generation |
+    | `y` / `a` / `n` / `d` | Decide or expand a waiting tool approval |
+    | `Up` / `Down`, `Enter` | Select an approval option or question answer |
+    | `Ctrl+O` | Toggle source citations |
+    | `Ctrl+D` | Quit (press twice) |
+    | `Scroll` / `Shift+Up/Down` | Scroll chat history |
+    | `Page Up` / `Page Down` | Scroll half page |
+  </Accordion>
+</AccordionGroup>
+
+## One-Shot Questions (`onyx-cli ask`)
+
+Ask a question and print the answer without opening the TUI:
+
+```shell
+onyx-cli ask "What is our company's PTO policy?"
+onyx-cli ask --agent-id 5 "Summarize our Q4 roadmap"
+```
+
+| Flag | Description |
+| --- | --- |
+| `--agent-id <int>` | Target Agent by ID |
+| `--agent-name <string>` | Target Agent by exact name or unique substring |
+| `--json` | Emit NDJSON stream events instead of plain text |
+| `--prompt <string>` | Question text when piping context on stdin |
+| `--quiet` | Buffer output and print once at completion |
+| `--max-output <int>` | Maximum output bytes before truncating (default `50000` non-interactive; `0` disables) |
+| `--approve <mode>` | Non-interactive approval policy: `fail` (default), `reject`, `once`, or `session` |
+| `--questions <mode>` | Non-interactive question policy: `fail` (default) or `skip` |
+
+### Approvals and Questions in `ask`
+
+- **Interactive terminal**: When stderr is a terminal and `--approve` / `--questions` are not set, `ask` prompts on stderr (`[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject` for approvals, or numbered choices / custom text / empty Enter for questions). Interrupting at a waiting prompt exits with code `11` and leaves the request open so you can decide it later with `/resume`.
+- **Non-interactive, CI, or `--json`**: `ask` applies `--approve` (`fail` rejects and exits `10`; `reject` declines and continues; `once`/`session` approve automatically) and `--questions` (`fail` tells the Agent no one can answer and exits `12`; `skip` continues and exits `0`).
+
+## Search and Document Sets
+
+Search indexed knowledge and return ranked documents without generating an answer:
+
+```shell
+onyx-cli document-sets
+onyx-cli search "deployment rollback procedure"
+onyx-cli search --source slack,google_drive --days 30 "release checklist"
+onyx-cli search --document-set "Engineering Wiki" "on-call runbook"
+```
+
+| Flag | Description |
+| --- | --- |
+| `--source <list>` | Filter by comma-separated source types (for example, `slack,google_drive`) |
+| `--document-set <name>` | Filter by Document Set name (repeat the flag for multiple sets) |
+| `--days <int>` | Restrict results to the last N days |
+| `--agent-id <int>` / `--agent-name <string>` | Search using an Agent's knowledge scope |
+| `--raw` | Print the full API JSON response |
+| `--no-query-expansion` | Skip query expansion for faster retrieval |
+
+Run `onyx-cli document-sets` (or `onyx-cli document-sets --json`)
+to list the exact Document Set names you can pass to `--document-set`.
+
+## Images, SSH, and Self-Hosted Deployment
+
+- **Generate or edit images** using your workspace's configured image provider:
+
+  ```shell
+  onyx-cli image generate --prompt "A diagram of our deployment pipeline" --output pipeline.png
+  onyx-cli image edit --input-image logo.png --prompt "Make the background transparent"
+  ```
+
+- **Serve the TUI over SSH** so teammates can connect (`ssh your-host -p 2222`) with their own PAT without installing the CLI:
+
+  ```shell
+  onyx-cli serve --host 0.0.0.0 --port 2222
+  ```
+
+- **Deploy self-hosted Onyx** with Docker Compose (`install`, `upgrade`, `status`, `logs`, `stop`, `uninstall`):
+
+  ```shell
+  onyx-cli deploy install
+  ```
+
+  <Card title="Deploy with the Onyx CLI" icon="server" href="/deployment/local/onyx_cli">
+    Full lifecycle documentation for `onyx-cli deploy`.
+  </Card>
+
+## AI Coding Agent Skill and Automation
+
+Install the bundled skill into your project or home directory so coding agents (such as Claude Code or Cursor)
+query Onyx automatically for internal company knowledge:
+
+```shell
+onyx-cli install-skill
+onyx-cli install-skill --global
+onyx-cli install-skill --agent claude-code
+```
+
+The skill is written to `.agents/skills/onyx-cli/` (use `--copy` to copy files instead of symlinking).
+View the source skill at
+[`cli/internal/embedded/SKILL.md`](https://github.com/onyx-dot-app/onyx/blob/main/cli/internal/embedded/SKILL.md).
+
+### Exit Codes and NDJSON Events
+
+In non-interactive mode, `onyx-cli` writes results to stdout, progress to stderr, disables ANSI formatting,
+and returns structured exit codes:
+
+| Exit Code | Meaning |
+| --- | --- |
+| `3` | CLI not configured |
+| `4` | Authentication failed |
+| `5` | Server unreachable |
+| `6` | Rate limited |
+| `10` | Tool approval required and rejected by `--approve=fail` |
+| `11` | Interrupted at a waiting approval or question prompt |
+| `12` | Agent asked questions and `--questions=fail` was set |
+
+Use `onyx-cli ask --json "<prompt>"` for structured NDJSON events:
+
+| Event Type | Description |
+| --- | --- |
+| `message_delta` | Answer text chunk (concatenate `content` fields for the full answer) |
+| `search_tool_start` | Document search started |
+| `citation_info` | Citation metadata (`citation_number` and `document_id`) |
+| `tool_approval_request` | Tool call waiting for approval |
+| `tool_approval_resolved` | Approval outcome (`outcome`) |
+| `tool_question_request` | Clarifying questions from the Agent |
+| `tool_question_resolved` | Question outcome (`outcome` and `answers`) |
+| `stop` | Stream finished (`stop_reason` is `awaiting_user` when paused for input) |
+| `error` | Error payload (`error`) |

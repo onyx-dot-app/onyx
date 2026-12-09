@@ -1,0 +1,260 @@
+---
+title: "Onyx MCP Server"
+sidebarTitle: "Overview"
+description: "Connect Claude, ChatGPT, Codex, and Claude Code to search your Onyx knowledge base over MCP"
+icon: "plug"
+---
+
+Connect external AI clients to the Onyx MCP server so they can search your Onyx documents, read full indexed documents,
+query document metadata, search the web, and open web pages using your Onyx permissions.
+
+<Note>
+  This page covers Onyx as an MCP **server**. To connect external MCP servers as Actions inside Onyx Chat,
+  see [MCP Plugins](/admins/plugins/mcp).
+</Note>
+
+## Before You Connect
+
+- Get your Onyx MCP URL from your administrator (for example, `https://onyx.example.com/mcp/`).
+- Confirm your Onyx account has the **Search** and **Create User Access Token** permissions.
+- Self-hosted deployments require HTTPS for OAuth. The MCP server is included in all editions and enabled by default.
+
+## Connect Your AI Client
+
+<CardGroup cols={2}>
+  <Card title="Claude" icon="message" href="/overview/onyx_anywhere/mcp_server/claude">
+    Claude Desktop and claude.ai.
+  </Card>
+
+  <Card title="ChatGPT" icon="comments" href="/overview/onyx_anywhere/mcp_server/chatgpt">
+    ChatGPT on the web and desktop.
+  </Card>
+
+  <Card title="Codex" icon="terminal" href="/overview/onyx_anywhere/mcp_server/codex">
+    CLI, desktop app, and IDE extension.
+  </Card>
+
+  <Card title="Claude Code" icon="square-terminal" href="/overview/onyx_anywhere/mcp_server/claude_code">
+    User or project configuration.
+  </Card>
+</CardGroup>
+
+For any other MCP client, add your Onyx MCP URL as a remote Streamable HTTP server with OAuth.
+
+## Sign In and Approve Access
+
+When your client connects with OAuth, it opens Onyx in your browser. Sign in with your regular user account,
+verify the app name and account, and click **Allow access**. API keys and service accounts cannot approve OAuth consent.
+
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/mcp/oauth_consent.webp" alt="Onyx OAuth consent page showing app name, requested access, Allow access, and Deny" width="320"/>
+
+### Test the Connection
+
+Send this prompt from your AI client:
+
+```text
+Use the Onyx MCP server to search for our onboarding guide.
+Return the matching document titles and source links.
+If you cannot access Onyx or find a relevant document, say so explicitly.
+```
+
+Your client should call `search_indexed_documents` and return matching document titles and source links.
+
+## Permissions, Scopes, and Expiry
+
+An OAuth connection grants the `read:search` and `read:chat` scopes.
+Every tool and resource on the MCP server is read-only and enforces your Onyx document permissions.
+Connected apps cannot create API keys or modify documents or settings.
+
+<Warning>
+  Your AI client receives the document content Onyx returns.
+  Connect only clients that your organization approves to handle your workspace data.
+</Warning>
+
+| Credential | Lifetime |
+| --- | --- |
+| Access token | 15 minutes (refreshed automatically by the client) |
+| Authorization | 30 days from approval (refreshing does not extend it) |
+
+After 30 days, sign in and approve access again. If a client reuses an old refresh token,
+Onyx revokes the authorization and requires a fresh sign-in.
+
+## Manage Connected Apps
+
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/mcp/connected_apps.webp" alt="Connected apps in Settings> 3rd Party Access> Connected apps" width="640"/>
+
+To revoke an OAuth client, open **Settings → 3rd Party Access → Connected apps** and click **Disconnect**.
+Removing Onyx from your client or signing out of Onyx does not revoke the grant. To switch accounts,
+sign out of Onyx in your client and reconnect with the other account.
+
+## Use a Personal Access Token Instead
+
+If your client does not support OAuth, create a [personal access token](/developers/overview#personal-access-tokens)
+in **Settings → 3rd Party Access → Access Tokens**. Select **Search → Read** (`read:search`) to enable document search,
+full-document reads, and metadata queries (you can also grant **Chat → Read** (`read:chat`) if needed). On Onyx Cloud,
+personal access tokens require a paid subscription.
+
+Export the token without saving it to shell history:
+
+```bash
+read -r -s -p "Onyx personal access token: " ONYX_TOKEN
+printf '\n'
+export ONYX_TOKEN
+```
+
+Then follow the token setup in [Codex](/overview/onyx_anywhere/mcp_server/codex#personal-access-token)
+or [Claude Code](/overview/onyx_anywhere/mcp_server/claude_code#personal-access-token).
+
+## Example Prompts
+
+<AccordionGroup>
+  <Accordion title="Find a procedure with citations">
+    ```text
+    Search Onyx for our deployment rollback procedure.
+    Summarize the steps from the documents you find and cite a source link for each step.
+    Flag missing or conflicting instructions instead of filling in gaps.
+    ```
+  </Accordion>
+
+  <Accordion title="Search a specific Document Set">
+    ```text
+    Use Onyx to search only the document set named "Engineering guides" for the release checklist.
+    Pass that name through the document_set_names filter.
+    If the name is not available, show me the suggested names and ask which one to use.
+    Do not retry without the document-set filter.
+    ```
+  </Accordion>
+
+  <Accordion title="Use an Onyx Agent's knowledge scope">
+    ```text
+    Search Onyx for the deployment checklist using the agent named "Engineering support".
+    Pass the agent name through the agent parameter so the search uses that agent's knowledge scope.
+    Cite the source documents. If the agent cannot be found, ask me to choose an available agent.
+    ```
+
+    This runs search with the Agent's knowledge scope and model without starting a chat.
+    Do not combine `agent` with `document_set_names` in the same call.
+  </Accordion>
+
+  <Accordion title="Filter by source and update time">
+    ```text
+    Search Onyx for release notes in GitHub documents updated on or after October 1, 2026 UTC.
+    Use source_types ["github"] and time_cutoff "2026-10-01T00:00:00Z".
+    Return document titles, update dates, and source links.
+    ```
+  </Accordion>
+
+  <Accordion title="Compare internal guidance with public docs">
+    ```text
+    Search Onyx for our Python dependency upgrade procedure.
+    Then use Onyx web search to find the relevant public package documentation,
+    and open the relevant public pages if their snippets do not answer the question.
+    Keep our procedure and the public recommendations separate, with links for each.
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Tool Reference
+
+Failed calls return an MCP error (`isError: true`) with an explanatory message. A search with zero matches is a valid,
+empty result.
+
+To avoid doubling token usage in clients,
+`search_indexed_documents` and `open_urls` return a single JSON text block with no duplicate `structuredContent`.
+`query_metadata` and `search_web` return typed output schemas (`QueryMetadataOutput` and `WebSearchOutput`).
+
+### `search_indexed_documents`
+
+Search indexed Onyx knowledge with query expansion, retrieval, document selection, and context expansion.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `query` | string | Yes | Question or search query |
+| `source_types` | string[] | No | Connector identifiers (for example, `github`, `google_drive`) |
+| `document_set_names` | string[] | No | Accessible Document Set names |
+| `tags` | object[] | No | Metadata pairs (`{"tag_key": "assignee", "tag_value": "Jane Doe"}`). Excludes federated sources such as live Slack search |
+| `time_cutoff` | string | No | ISO 8601 timestamp with timezone; keeps documents updated on or after this time |
+| `skip_query_expansion` | boolean | No | Defaults to `false`. Set `true` to skip query expansion |
+| `agent` | string | No | Accessible Agent name whose knowledge scope and model to use |
+| `retrieval_only` | boolean | No | Defaults to `false`. Set `true` for up to 10 retrieval-ranked sections with no LLM calls (can be enforced globally via [`MCP_SERVER_SEARCH_RETRIEVAL_ONLY`](/deployment/configuration/mcp_server#service-settings)) |
+
+Unknown source types, Document Sets, Agents,
+or invalid `time_cutoff` values return an error with valid suggestions instead of silently broadening the search.
+
+Each item in `results` includes `title`, `url`, `source_type`, `content`, and `updated_at`.
+Indexed documents also include `uri` (for reading the full document via `onyx://documents/{document_id}`)
+and non-empty `metadata` fields you can filter on with `tags`. Live Slack results do not include a `uri`.
+
+### `query_metadata`
+
+Run exact counts and paginated listings over accessible document and folder metadata (`document` and `hierarchy_node`
+tables). Use `query_metadata` for questions top-k search cannot answer completely,
+such as "How many Jira tickets changed last week?" or "List every document with 'pricing' in the title".
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `table` | string | Yes | `document` or `hierarchy_node` (folders, spaces, and channels) |
+| `count` | boolean | No | Defaults to `false`. Set `true` to return only the count |
+| `group_by` | string | No | With `count: true`: `source` or `owner` (documents only) |
+| `limit` | integer | No | Page size or row count (default `25`, max `100`) |
+| `order_by` | string | No | Documents only: `updated_desc` (default), `updated_asc`, `created_desc`, `created_asc`, `title_asc`, or `title_desc` |
+| `cursor` | string | No | `next_cursor` from the previous document list page (keep the same filters and `order_by`) |
+| `agent` | string | No | Restrict document queries to an accessible Agent's knowledge scope |
+
+Additional table filters include `source_type`, `title_contains`, `owned_by`, `updated_after`, `updated_before`,
+`parent_hierarchy_node_id`, and `content_contains` for `document`, and `name_contains`, `parent_id`,
+and `node_type` for `hierarchy_node`. Dates use ISO 8601 (`*_before` is exclusive).
+
+For `document` queries, `content_contains` matches whole words or phrases across indexed text, title prefixes,
+and indexed metadata (max 200 characters per value, 20 values per filter;
+requires the document index and cannot be combined with `group_by`).
+Returns a typed `QueryMetadataOutput` containing a single `result` string (which includes `next_cursor` when more
+document list pages exist).
+
+### `search_web`
+
+Search the public web using your workspace's configured web search provider.
+Returns a typed `WebSearchOutput` with `query` and `results` (titles, URLs, and snippets).
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `query` | string | Yes | Public web search query |
+| `limit` | integer | No | Maximum results to request (default `5`) |
+
+### `open_urls`
+
+Fetch full text from public web URLs. Does not bypass site authentication or Onyx document permissions.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `urls` | string[] | Yes | URLs to fetch (default max `20` per call) |
+
+## Resource Reference
+
+Clients that support MCP resources can read the following JSON resources:
+
+| Resource | Returns | Use |
+| --- | --- | --- |
+| `resource://indexed_sources` | Array of indexed source identifiers (includes `ingestion_api` when documents exist there) | Populate `source_types` |
+| `resource://document_sets` | Accessible Document Sets (`name`, `description`) | Populate `document_set_names` |
+| `resource://agents` | Accessible Agents (`id`, `name`, `description`) | Populate `agent` |
+| `onyx://documents/{document_id}` | Full document JSON (`document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, `truncated`). Truncates above 100,000 characters (`truncated: true`) | Read the full text of any indexed search result using its `uri` |
+
+`onyx://documents/{document_id}` is a resource template (not listed with static resources).
+It enforces the same ACLs as search and returns a resource-not-found error (`-32002`)
+for unknown or inaccessible documents.
+
+## Troubleshooting
+
+| Problem | What to Check |
+| --- | --- |
+| Sign-in does not open or server unavailable | Verify the MCP URL and ask your administrator to check [discovery and routing](/deployment/configuration/mcp_server#verify-the-deployment). |
+| Approval is forbidden | Sign in as a regular user in the right workspace with **Search** and **Create User Access Token** permissions. |
+| Request returns `401` | Re-authenticate. The 30-day authorization expired or was disconnected. |
+| Request returns `403` | Check workspace membership and permissions. Signing in again does not restore removed permissions. |
+| Request returns `402` | Ask your administrator to check billing or license status. |
+| Request returns `503` | A required service or the Onyx API is temporarily unavailable. Retry, then check service health. |
+| ChatGPT returns `Client ID ... not found` | Recreate the plugin with **Registration method** set to **Dynamic Client Registration (DCR)**. See [ChatGPT](/overview/onyx_anywhere/mcp_server/chatgpt#chatgpt-on-the-web). |
+| Expected document missing | Confirm you can see the document in Onyx and check your `source_types`, `document_set_names`, and `time_cutoff` filters. |
+| Claude or ChatGPT cannot reach self-hosted Onyx | Both connect from the cloud. Your Onyx MCP URL must be reachable from the internet. |
+| **Connected apps** is missing | Confirm OAuth is enabled on your deployment. Personal access token connections do not appear in **Connected apps**. |

@@ -1,0 +1,302 @@
+---
+title: "Chat UI"
+description: "Navigate the Onyx chat workspace, compose messages, manage actions, and inspect sources"
+icon: "comment"
+---
+
+Use the Onyx Chat UI to ask questions across your company knowledge, search the web, run code in a sandbox,
+and work with custom [Agents](/overview/core_features/agents).
+
+<video
+className="rounded-image" src="/assets/overview/core_features/chat_walkthrough.mp4" controls autoPlay muted loop
+playsInline aria-label="Walkthrough of the Onyx Chat workspace, input bar, output panel, and activity popover" />
+
+<Note>
+  Looking for Onyx Craft? Its features now live directly in Chat: [Skills](/overview/core_features/skills),
+  [Plugins and Integrations](/overview/core_features/plugins),
+  [Scheduled Tasks](/overview/core_features/scheduled_tasks),
+  and [Code & Files](/overview/core_features/code_and_files).
+</Note>
+
+<Columns cols={2}>
+  <Card title="Projects" icon="folder" href="/overview/core_features/projects">
+    Group related chats with shared files and custom instructions.
+  </Card>
+
+  <Card title="Memory" icon="brain" href="/overview/core_features/memory">
+    Let Onyx remember preferences across chats and inspect saved memory files.
+  </Card>
+
+  <Card title="Code & Files" icon="code" href="/overview/core_features/code_and_files">
+    Run commands in a private sandbox, preview generated files, and reuse published files.
+  </Card>
+
+  <Card title="Deep Research & Multi-Model" icon="microscope" href="/overview/core_features/deep_research">
+    Run multi-step research reports or compare up to three models side by side.
+  </Card>
+</Columns>
+
+## Workspace Navigation
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/chat_ui.webp" alt="Onyx Chat workspace showing the Window
+Rail, sidebar, and chat canvas" />
+
+### Window Rail
+
+The left Window Rail switches between four top-level workspaces:
+
+- **Chats**: Your active conversations, **Projects**, and pinned **Agents**.
+- **Agents**: Browse, run, and create custom [Agents](/overview/core_features/agents).
+- **Scheduled**: Manage [Scheduled Tasks](/overview/core_features/scheduled_tasks).
+  A dot appears when a task has unseen results.
+- **Customize**: Manage [Skills](/overview/core_features/skills), [Integrations,
+  and Plugins](/overview/core_features/plugins).
+
+Each rail tab remembers the last page you opened in that workspace.
+Click the logo at the top of the sidebar to return to the home view of the active workspace.
+
+At the bottom of the rail, admins can open the **Admin Panel**,
+and every user can open their account menu for **Settings**, **Notifications**, **Help & FAQ**, **About**,
+and **Log Out**.
+
+### Sidebar and Chat Status Badges
+
+In the **Chats** sidebar, start a **New Session**, open **Search Chats** (`Cmd/Ctrl + K`), expand **Projects**,
+or open chats from **Recents**.
+
+Each chat in **Recents** shows a live status badge while background work runs or needs your input:
+
+- **Working**: The model or a background agent is running.
+- **Needs approval**: A tool call is waiting for your approval.
+- **Question waiting**: The agent asked a clarifying question.
+- **Done** or **Failed**: The latest run finished or stopped with an error.
+
+Open the context menu on any chat to rename it, **Move to Project**, or delete it.
+
+### Chat Header
+
+The top header of an open chat provides quick session controls:
+
+- **Share…**: Create or manage a share link for the conversation.
+- **Export As…**: Download the conversation as **Markdown** or **Plain Text**.
+- **Incognito Chat**: Available before the first message to start a private, unsaved session.
+- **Activity**: Track pending approvals, running background agents, generated files, and browser sessions.
+
+## Input Bar
+
+The input bar remembers an unsent draft (text, `@` skill picks, and uploaded files) for each chat across reloads.
+Typing anywhere on the chat page focuses the input automatically.
+
+### Attach Files and Large Pastes
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/files.webp" alt="Attach Files control in the chat input
+bar" />
+
+Click **Attach Files** to upload documents, spreadsheets, code, or images.
+You can also drag and drop files onto the chat window or paste images directly.
+Onyx shows upload progress and lets you cancel before sending.
+Attached files appear under **Attached files** in the Sources panel and are copied into the chat sandbox when sandboxes
+are active.
+
+When you paste text longer than 3 lines or 200 characters,
+Onyx collapses it into a compact tile so the composer stays readable. Click the tile to view or edit the full text.
+Turn this behavior on or off with **Collapse Large Pastes** under **Settings → Chat Preferences → Interactions**.
+
+<Note>
+  To reference a web page, paste its link in your message. The **Open URL** action reads the page automatically.
+  Pages behind logins, captchas, or paywalls require a [Connector](/overview/core_features/connectors)
+  or [Your Chrome](/overview/onyx_anywhere/chrome_extension).
+</Note>
+
+### Actions
+
+<img className="rounded-image" src="/assets/overview/core_features/actions.webp" alt="Chat actions menu with the Internal Search sources panel open"/>
+
+Open the actions menu in the input bar to prefer or disable actions for the current chat:
+
+- **[Internal Search](/overview/core_features/internal_search)**:
+  Searches knowledge indexed from [Connectors](/overview/core_features/connectors).
+  Hover over **Internal Search** or select **Select Search Sources** to choose which sources to search.
+- **[Web Search](/overview/core_features/web_search)**: Searches the internet.
+  Appears after an admin connects a search engine.
+- **[Image Generation](/overview/core_features/image_generation)**: Creates or edits images.
+  Appears after an admin selects a default image model.
+- **Your Chrome**:
+  Lets the agent control tabs in your local Chrome browser with your sign-ins when the [Chrome
+  Extension](/overview/onyx_anywhere/chrome_extension) is connected.
+- **Integrations**: Turn connected MCP servers and OpenAPI apps on or off for the chat.
+  See [Plugins](/overview/core_features/plugins).
+
+Sandbox code execution and file tools run automatically when sandboxes are enabled for your deployment and do not appear
+in the actions menu. See [Code & Files](/overview/core_features/code_and_files).
+
+### Skills
+
+Onyx applies relevant [Skills](/overview/core_features/skills) automatically when your request matches.
+To invoke a specific skill, type **@** in the input bar and pick it from the menu.
+
+Plugin skills display as `plugin:skill` (for example `review-kit:review`), and built-in skills display as `onyx:pptx`.
+If two active plugins share a name, Onyx prefixes the source (for example `acme-tools:review-kit:review`).
+Select **Manage skills** in the **@** menu, or open **Customize → Skills** in the Window Rail, to manage your skills.
+
+### Model Selector, Editing, and Regenerate
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/model_selector.webp" alt="Model Selector menu in the chat
+input bar" />
+
+Onyx supports major LLM providers and self-hosted runtimes such as Ollama and vLLM.
+Open the model selector (`Cmd/Ctrl + /`) to configure:
+
+- **Auto Model**: Routes each message to the best model through an admin-configured router model.
+  See [Workspace Model Settings](/admins/ai_models/overview#workspace-model-settings).
+- **Reasoning Level**: Choose **Off**, **Low**, **Medium**, **High**,
+  or **XHigh** for models that support reasoning controls.
+- **Temperature**: Choose **Deterministic**, **Balanced**, or **Creative** when enabled by your admin.
+- **Add Model**: Compare up to three models side by side.
+  See [Multi-Model Comparison](/overview/core_features/deep_research#multi-model-comparison).
+
+Set your personal defaults under **Settings → Chat Preferences → Model Preferences**.
+
+After a turn finishes, you can edit any sent message directly in the composer to branch the conversation,
+or click **Regenerate** under an answer to rerun it with the model currently selected in the input bar.
+**Regenerate** is not available in multi-model turns.
+
+### Deep Research
+
+Click **Deep Research** in the input bar to run a multi-step research workflow that plans sub-questions,
+delegates research agents across internal and web sources, and writes a cited report.
+See [Deep Research](/overview/core_features/deep_research).
+
+### Send While Working
+
+You can type and submit follow-up messages while Onyx is still generating an answer:
+
+- Press **Enter** to steer the active response. Onyx reads your message after its current step.
+- Press **Ctrl+Enter** (**Cmd+Enter** on macOS) to queue a follow-up turn.
+  Onyx sends it after the current response finishes.
+
+Pending messages appear in a bar above the input box. From that bar you can edit a pending message, remove it,
+or click **Send now** to interrupt the current response and send it immediately. Stopping a response pauses the queue.
+
+To make **Enter** interrupt the current response instead of waiting for the next step,
+change **Send Behavior While Working** to **Interrupt current work** under **Settings → Chat Preferences →
+Interactions**.
+
+<Note>
+  Queueing and sending while working are unavailable in multi-model turns, incognito chats, and anonymous sessions,
+  and pending messages do not accept new file attachments.
+</Note>
+
+## Find in Session
+
+Press **Ctrl+F** (**Cmd+F** on macOS) inside an open chat,
+or choose **Find in session** from **Search Chats** (`Cmd/Ctrl + K`),
+to search the entire conversation including off-screen messages. Outside a chat,
+`Ctrl/Cmd + F` opens your browser's normal find bar.
+
+Find is case-insensitive and searches your messages and answer text (including code blocks). It skips tool steps,
+thinking blocks, and citation chips. In long chats,
+the first search loads up to 20 pages of older messages and shows **Loading older messages…** while fetching.
+
+- Press **Enter** for the next match or **Shift+Enter** for the previous match.
+- Press **Escape** to close the find bar.
+
+## Output Panel and Sources
+
+The collapsible Output Panel on the right (`Cmd/Ctrl + Shift + E`) keeps singleton tabs open across page reloads:
+
+- **Sources**: Inspect and filter cited and retrieved documents.
+- **Files**: Preview, inspect source, and download files created during the chat.
+  See [Code & Files](/overview/core_features/code_and_files).
+- **Browser**: Watch the sandboxed browser live, click **Take control** or **Release control**,
+  navigate with the URL bar, or click **Clear browser data**.
+
+### Sources Panel
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/sources_sidebar.webp" alt="Sources panel with search bar,
+source and time filters, and cited documents" />
+
+When an answer uses **Internal Search** or **Web Search**,
+click **Sources** under the answer to open the **Sources** tab. The list groups documents into:
+
+- **Cited**: Documents cited in the answer, in citation order.
+- **Found** (or **Also found** when cited documents exist): Other documents returned by the search.
+- **Attached files**: Files attached to the turn.
+
+Filter the list with **Search sources**, **All sources** (by connector), or **Any time** (past 24 hours, week, month,
+or year). Applying a connector or time filter hides attached files until you clear the filter.
+
+Click any source to open its original URL in a new tab.
+Uploaded files open directly as a preview tab inside the Output Panel.
+
+## Activity, Approvals, and Agent Questions
+
+### Activity Popover
+
+Click **Activity** in the chat header to monitor everything happening in the conversation:
+
+- **Needs You**: Pending tool approvals and agent questions. Click any item to jump to it in the chat.
+- **Agents**: Running background subagents with live elapsed timers and individual **Stop** buttons.
+  Finished subagents appear under **Previous agents**. Click any subagent to open its live transcript,
+  then click **Open parent** or the chat title to return.
+- **Files**: Files generated in the chat. Click a file to open it in the **Files** tab.
+- **Your Chrome**: Shows when the agent is using your local Chrome browser,
+  with **Show in Chrome** and **Stop using your Chrome** controls.
+
+The Activity popover opens automatically when a chat starts background subagents.
+
+### Tool Approvals and Integration Sign-In
+
+When an action requires your permission (such as a write action on an integration, a memory removal,
+or a scheduled task change), Onyx pauses and displays an approval card at the bottom of the chat:
+
+- **Approve once**: Allow this single action.
+- **Approve for this chat** (or **Approve for this command** for sandbox commands):
+  Allow matching calls for the rest of the chat or command.
+- **Reject**: Decline the action and let the agent continue without it.
+
+If an agent tries to use an integration you have not signed in to yet, Onyx displays an in-chat sign-in card.
+Complete authentication and Onyx resumes the turn automatically.
+
+### Agent Questions
+
+When an agent needs clarification before acting,
+it displays an interactive question card with one to four single-select or multi-select questions.
+Pick your answers and submit to continue the turn.
+
+## Incognito Chat
+
+Click **Incognito Chat** in the chat header before sending your first message to start an unsaved session.
+Incognito chats:
+
+- Do not appear in your chat history.
+- Do not save or update your [Memory](/overview/core_features/memory).
+- Support file and image attachments for the active session.
+- Do not support **Deep Research**, sandbox code execution, or message queueing.
+
+Your workspace's data and security policies still apply.
+Admins control who can start incognito chats at **Admin Panel → Organization → Security & Hardening**.
+Set **Incognito Chats** to **Everyone**, **Designated Groups**, or **Off**.
+**Incognito Chat Records** sets what the workspace keeps: **Full History** or **Usage Only**.
+
+## Keyboard Shortcuts
+
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Open **Search Chats** menu | `Cmd + K` | `Ctrl + K` |
+| Start a **New Session** | `Cmd + Shift + O` | `Ctrl + Shift + O` |
+| Toggle sidebar | `Cmd + Shift + S` | `Ctrl + Shift + S` |
+| Toggle Output Panel | `Cmd + Shift + E` | `Ctrl + Shift + E` |
+| Open or close Model Selector | `Cmd + /` | `Ctrl + /` |
+| Open **Find in session** | `Cmd + F` | `Ctrl + F` |
+| Queue follow-up while working | `Cmd + Enter` | `Ctrl + Enter` |
+| Previous / next chat in **Recents** | `Alt + Up / Down` | `Alt + Up / Down` |
+| Jump to Nth chat in **Recents** | `Cmd + Option + 1–9` | `Ctrl + Alt + 1–9` |

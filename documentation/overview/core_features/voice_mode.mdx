@@ -1,0 +1,85 @@
+---
+title: "Voice"
+description: "Dictate messages with speech-to-text and listen to spoken responses in Onyx chat"
+icon: "microphone"
+---
+
+Use **Voice** to speak your questions instead of typing and hear Onyx read responses aloud while keeping the full
+written transcript on screen.
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/voice_onyx_listening.webp" alt="Onyx Voice Mode actively
+listening and transcribing speech" />
+
+Voice is available in all editions after an admin connects a voice provider at **Admin Panel → AI Providers** and
+selects default models at **Admin Panel → Default Models**.
+
+## Requirements and Supported Providers
+
+Admins can configure speech-to-text (STT) and text-to-speech (TTS) independently using different providers:
+
+| Provider | Speech-to-Text | Text-to-Speech | Notes |
+| --- | --- | --- | --- |
+| **OpenAI** | Yes (Whisper, GPT Transcribe) | Yes (TTS-1, TTS-1 HD) | Shared with your unified OpenAI provider. |
+| **Azure Speech** | Yes | Yes | Supports automatic language detection across configured locales. |
+| **ElevenLabs** | Yes | Yes | Custom voices and streaming playback. |
+| **Zoom** | Yes (Zoom Scribe) | No | Shared with your unified Zoom provider. |
+
+Until an admin configures a provider, voice controls are hidden for regular users,
+and admins see the microphone disabled with a setup prompt.
+
+## Dictate Messages (Speech-to-Text)
+
+<Steps>
+  <Step title="Start dictating">
+    Click the **microphone** button in the chat input bar and speak your question.
+    Onyx transcribes your speech into the input box in real time.
+  </Step>
+
+  <Step title="Send your message">
+    With **Auto-Send on Pause** enabled, Onyx sends the message automatically when you pause speaking. Otherwise,
+    click the microphone button again to stop and send manually.
+  </Step>
+</Steps>
+
+## Listen to Answers (Text-to-Speech)
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/voice_onyx_speaking.webp" alt="Onyx Voice Mode reading a
+response aloud" />
+
+When **Auto-Playback** is on,
+Onyx streams spoken audio as the answer is written and resumes listening afterward for a hands-free conversation.
+The full text stays visible during playback.
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/voice_read_aloud.webp" alt="Read aloud button below a chat
+response" />
+
+When **Auto-Playback** is off, click **Read aloud** under any finished message to play it on demand.
+
+## Voice Preferences
+
+Configure your personal voice behavior under **Settings → Chat Preferences → Voice**:
+
+<img
+
+className="rounded-image" src="/assets/overview/core_features/voice_user_settings.webp" alt="Voice preferences section
+in Settings → Chat Preferences" />
+
+- **Auto-Send on Pause**: Sends your transcribed message automatically when you pause speaking.
+  If Onyx hears no new words for about 10 seconds after a pause, it stops listening.
+  Note that OpenAI speech-to-text does not detect pauses, so click the microphone button to stop when using OpenAI.
+- **Auto-Playback**: Reads each response aloud automatically as it streams and starts listening again when finished.
+- **Playback Speed**: Adjusts how slowly or quickly Onyx speaks responses.
+
+<Note>
+  Onyx does not store audio.
+  Recorded speech is sent to the configured STT provider and only the text transcript is saved in your chat history.
+  Synthesized audio streams directly to your browser and is not saved.
+</Note>
+
+For provider credentials and setup steps, see the [Voice admin guide](/admins/actions/voice_mode).

@@ -1,0 +1,223 @@
+---
+title: "Website Widget"
+description: "Embed Onyx AI chat on any website as a floating launcher or inline panel"
+icon: "window"
+---
+
+Embed Onyx chat on any website or web app using a standard Web Component with Shadow DOM isolation.
+Visitors can ask questions, review citations, approve actions, answer agent questions, copy formatted replies,
+and rate answers without leaving your page.
+
+<Info>
+  The website widget is available on all editions.
+  Service Account API keys (**Admin Panel → Permissions → Service Accounts**, `/admin/service-accounts`)
+  require Business, Enterprise, or Onyx Cloud.
+  Community Edition deployments can authenticate visitors with JWT passthrough.
+</Info>
+
+## Quick Start
+
+Add the script tag and `<onyx-chat-widget>` element to your HTML:
+
+```html
+<!-- Load the widget -->
+<script type="module" src="https://cdn.onyx.app/widget/1.1/dist/onyx-widget.js"></script>
+
+<!-- Configure and display -->
+<onyx-chat-widget
+  backend-url="https://cloud.onyx.app/api"
+  api-key="your_api_key_here"
+  mode="launcher"
+>
+</onyx-chat-widget>
+```
+
+<Warning>
+  **Always use a limited-scope API key for the widget.** Client-side HTML attributes are visible to visitors.
+  Restrict the key's permissions and rate limits, and never use an admin or full-access key.
+</Warning>
+
+## Display Modes
+
+### Launcher Mode (Default)
+
+Displays a floating button in the bottom-right corner. On desktop it opens a `400×600px` popup;
+on mobile it opens a full-screen overlay.
+
+<video className="rounded-image" src="/assets/overview/onyx_anywhere/widget_popup.mov" autoPlay muted loop playsInline aria-label="Onyx Website Widget launcher popup demo" />
+
+```html
+<onyx-chat-widget mode="launcher"></onyx-chat-widget>
+```
+
+### Inline Mode
+
+Embeds the chat directly inside your page layout.
+
+<video className="rounded-image" src="/assets/overview/onyx_anywhere/widget_inline.mov" autoPlay muted loop playsInline aria-label="Onyx Website Widget inline mode demo" />
+
+```html
+<div style="width: 400px; height: 600px;">
+  <onyx-chat-widget mode="inline"></onyx-chat-widget>
+</div>
+```
+
+<Tip>
+  Inline mode fills its parent container.
+  Give the container an explicit height so the panel does not grow indefinitely with the conversation.
+  Add `start-expanded` to show the full chat panel before the first message.
+</Tip>
+
+## Chat Interactions
+
+### Copy and Feedback
+
+Every assistant response includes controls to copy the answer with its formatting preserved and to rate the response
+with thumbs up or thumbs down feedback.
+
+### Tool Approval Cards
+
+When an Agent invokes an Action with the **Ask** policy,
+the widget pauses the turn and renders an approval card showing the action name and arguments (with **Show more** /
+**Show less** toggles for long values). Visitors can choose:
+
+- **Approve once**: Run the action one time.
+- **Approve for this chat**: Approve the action for the remainder of the conversation.
+- **Approve for this command**: Shown for sandbox command requests to approve until the command exits.
+- **Reject**: Decline the action so the Agent continues without it.
+
+Background subagent requests display `{agent} wants to run {tool}` and do not block new messages. For security,
+sandbox command approval cards are omitted from browser `sessionStorage`.
+
+### Agent Questions
+
+When an Agent asks clarifying questions before proceeding,
+the widget displays a card titled **The agent has a question**:
+
+- **Answer on the card**: Select an option or choose **Other** to type a custom answer.
+  For multi-question requests (**Question N of M**), navigate with **Back** and **Next**, then click **Submit**.
+- **Reply in the chat input**:
+  Typing and sending a message while a question card is waiting answers every open question for that response at once.
+
+### Session Persistence
+
+Conversations persist in `sessionStorage` for 24 hours across page reloads in the same browser tab and are scoped to the
+active credential identity.
+
+## Configuration Reference
+
+### Required Attributes
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `backend-url` | string | Your Onyx API URL (for example, `https://onyx.example.com/api`) |
+| `api-key` | string | Scoped API key. Omit when using `tokenProvider` (see [Authentication](#authentication)) |
+
+### Optional Attributes
+
+| Attribute | Type | Default | Description |
+| --- | --- | --- | --- |
+| `agent-id` | number | `undefined` | Specific Agent ID to use |
+| `agent-name` | string | `"Assistant"` | Display name shown in the widget header |
+| `logo` | string | Onyx logo | URL to a custom logo image |
+| `primary-color` | string | `#1c1c1c` | Primary brand color for buttons and accents |
+| `background-color` | string | `#ffffff` | Widget background color |
+| `text-color` | string | `#000000bf` | Primary text color (75% opacity black) |
+| `mode` | string | `"launcher"` | Display mode: `"launcher"` or `"inline"` |
+| `include-citations` | boolean | `false` | Show citation badges linking to source documents |
+| `start-expanded` | boolean | `false` | Inline mode: open the full chat panel before the first message |
+
+<Note>
+  `include-citations` and `start-expanded` are HTML boolean attributes.
+  Their presence alone sets them to `true` (even `include-citations="false"` enables them).
+  Omit the attribute to keep it off.
+</Note>
+
+<Warning>
+  **Citations and private documents**: When `include-citations` is enabled,
+  the widget cites any document accessible to the configured Agent or credential.
+  Scope document access carefully or omit `include-citations` on public sites with internal sources.
+</Warning>
+
+### Full Example
+
+```html
+<onyx-chat-widget
+  backend-url="https://cloud.onyx.app/api"
+  api-key="on_abc123"
+  agent-id="42"
+  agent-name="Support Bot"
+  logo="https://yoursite.com/logo.png"
+  primary-color="#FF6B35"
+  background-color="#FFFFFF"
+  text-color="#1A1A1A"
+  mode="launcher"
+  include-citations
+>
+</onyx-chat-widget>
+```
+
+### CSS Custom Properties
+
+You can also theme the widget through CSS custom properties:
+
+| CSS Variable | Default | Description |
+| --- | --- | --- |
+| `--theme-primary-05` | `#1c1c1c` | Primary brand color for buttons and accents |
+| `--theme-primary-06` | `#000000` | Hover state for primary buttons |
+| `--background-neutral-00` | `#ffffff` | Primary widget background |
+| `--background-neutral-03` | `#e6e6e6` | Secondary neutral surface |
+| `--text-04` | `#000000bf` | Primary text |
+| `--text-light-05` | `#ffffff` | Text on dark surfaces |
+| `--border-01` | `#00000033` | Borders |
+
+## Authentication
+
+The widget authenticates every API request using either a shared API key or a per-visitor identity token.
+
+<Tabs>
+  <Tab title="API Key">
+    Set the `api-key` attribute on `<onyx-chat-widget>`.
+    Every visitor shares the same service account identity and document permissions.
+  </Tab>
+
+  <Tab title="Visitor Identity Token (JWT Passthrough)">
+    Omit `api-key` and assign a `tokenProvider` JavaScript property that returns the visitor's IdP token before each
+    request. Each visitor runs as their own Onyx user with their own document permissions.
+
+    ```html
+    <onyx-chat-widget id="onyx-widget" backend-url="https://onyx.example.com/api">
+    </onyx-chat-widget>
+
+    <script type="module">
+      const widget = document.getElementById("onyx-widget");
+      widget.tokenProvider = async () => {
+        const result = await msalInstance.acquireTokenSilent({
+          scopes: ["api://onyx/.default"],
+        });
+        return result.accessToken;
+      };
+    </script>
+    ```
+
+    When both `api-key` and `tokenProvider` are set, `tokenProvider` takes precedence.
+
+    <Note>
+      JWT passthrough is supported on self-hosted, single-tenant deployments only.
+      Configure token verification on your server following the [Website Widget Deployment
+      Guide](/deployment/configuration/website_widget).
+    </Note>
+  </Tab>
+</Tabs>
+
+## Browser Support
+
+- Chrome and Edge 90+
+- Firefox 90+
+- Safari 15+
+- Mobile Safari (iOS 15+) and Mobile Chrome (Android)
+
+## Deployment
+
+For self-hosted builds, CORS setup, JWT passthrough configuration, and API key security practices,
+see the [Website Widget Deployment Guide](/deployment/configuration/website_widget).

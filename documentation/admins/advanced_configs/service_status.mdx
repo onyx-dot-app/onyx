@@ -1,0 +1,76 @@
+---
+title: "Service Status"
+description: "Check the health, the load, and the capacity of your OpenSearch cluster"
+icon: "heart-pulse"
+---
+
+The **Service Status** page shows the current resource usage and the search cluster health of your Onyx instance.
+Use it to find capacity problems before they slow down or stop search.
+
+<Note>
+  Service Status is available on **self-hosted** deployments on the **Business** plan or higher.
+  You need full Admin Panel access.
+</Note>
+
+## Open the page
+
+Go to **Admin Panel → Service Status**, in the **Usage** section. The page refreshes every minute.
+Click **Refresh** to read the status now. If a refresh fails, the page shows the last result.
+
+<img className="rounded-image" src="/assets/admins/advanced_configs/service_status.webp" alt="The Service Status page with the cluster card, the search charts, the data nodes, and the indexes"/>
+
+## Search cluster
+
+The **Search Cluster - OpenSearch** card shows the OpenSearch version and these values:
+
+| Value | Meaning |
+| --- | --- |
+| **Cluster Status** | Green, yellow, or red. See the table below. |
+| **Data Nodes** | The number of OpenSearch data nodes. |
+| **Shards** | The primary shards and the copies of each. |
+| **Index Size** | The disk size of the index. |
+| **Chunks** | The number of indexed chunks. |
+
+| Status | Meaning |
+| --- | --- |
+| Green | Every shard copy is assigned. |
+| Yellow | Some replica shards are not assigned. Search works, but the loss of a data node can lose data. With one data node, yellow is normal. |
+| Red | Some primary shards are not assigned, so part of the index cannot be searched. |
+
+## Search activity
+
+Two charts show the searches of the last 30 minutes:
+
+- **Search Load**: searches per second (calls/s), and the failed searches of each minute.
+- **Search Latency**: the time of each search. The band shows the p10 to p90 range of each minute.
+  The line shows the 90th percentile. Point to a minute to see its p90 and p10.
+
+## Data nodes and indexes
+
+The **Data Nodes** list shows each node with its **Disk Usage**, its **Vector Memory**, and its number of shards.
+Keep the vectors in memory for fast search.
+
+The **Indexes** list shows the current index, and a reindex when one runs. Each index shows its **Chunks**,
+its **Shards**, the embedding model, the dimensions, and the vector quantization.
+It also shows the percentage of deleted chunks. A reindex shows its progress as a percentage of the current index.
+
+## Issues & Recommendations
+
+The **Issues & Recommendations** panel lists each problem with its severity and the fix.
+It shows **No issues found.** when the cluster is healthy.
+
+| Issue | Fix |
+| --- | --- |
+| The cluster status is red | Check the OpenSearch logs. |
+| Shard copies are not assigned | Add data nodes or lower the replica count. |
+| Disk usage is high | Add storage or data nodes. OpenSearch stops placing shards on a data node at 85%. A reindex needs room for a second index. |
+| Vector memory is high | Add memory or data nodes, or use a smaller vector quantization. |
+| JVM heap is high | Add memory or data nodes. |
+| The search index is missing | Check the OpenSearch logs, then start a reindex from **Index Settings**. |
+| Data nodes did not answer | Check that every data node runs, then refresh. |
+
+Click **Dismiss** to hide a warning in your browser until it changes. Critical issues stay on the page. Every 5 minutes,
+Onyx also sends each critical issue to every active full admin as a notification.
+
+See [Resourcing](/deployment/getting_started/resourcing) to size your cluster,
+and [Search Settings](/admins/advanced_configs/search_configs) for vector quantization.

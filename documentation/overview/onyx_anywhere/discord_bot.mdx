@@ -1,0 +1,62 @@
+---
+title: "Discord Bot"
+description: "Ask Onyx questions in Discord channels, threads, and forums"
+icon: "discord"
+---
+
+Add **OnyxBot** to your Discord servers so members can ask questions and receive cited answers directly in channels,
+threads, and forums.
+
+<img className="rounded-image" src="/assets/overview/onyx_anywhere/discordbot.webp" alt="Onyx Discord Bot answering in a channel"/>
+
+## Features
+
+- Install on any Discord server you manage.
+- Set a default Agent for the server and override it per channel.
+- Answer every message in an enabled channel, or only messages that mention or reply to the bot.
+- Reply inline in the channel or automatically create a thread in thread-only mode.
+- Include up to five cited source links with each answer.
+
+## How It Works
+
+<Steps>
+  <Step title="Register your Discord server">
+    An Onyx administrator creates a server registration in **Admin Panel → Channels → Discord Bot**
+    (`/admin/discord-bot`) to get a one-time registration key.
+    A Discord server administrator runs `!register <key>` in any channel to link the server.
+  </Step>
+
+  <Step title="Sync and enable channels">
+    Run `!sync-channels` in Discord to sync your text and forum channels.
+    Every channel starts disabled until an Onyx administrator turns it on in **Admin Panel → Channels → Discord Bot**.
+  </Step>
+</Steps>
+
+## Document Permissions
+
+Every Discord member is answered using one shared Onyx service identity for your workspace.
+The documents the bot can cite depend on the Agent configured for the server or channel,
+not on the Discord user who asked.
+
+- Enabling a private Discord channel does not restrict document access to that channel's members.
+- Direct messages (DMs) to the Discord bot are not supported.
+
+## Actions and Approvals
+
+<Warning>
+  The Discord bot runs without an interactive approver.
+  It runs MCP and custom Actions with the **Allow** policy automatically.
+  Actions set to **Ask** or **Blocked** are not offered and cannot run in Discord.
+</Warning>
+
+<Note>
+  The Discord bot is available on all editions. On Onyx Cloud, use the official OnyxBot.
+  Self-hosted deployments can run their own bot with a custom Discord bot token.
+</Note>
+
+## Setup and Community
+
+Follow the [Discord Bot Setup Guide](/admins/miscellaneous/discord_bot) to configure your server,
+or use the [OnyxBot installation link](https://discord.com/oauth2/authorize?client_id=1460722463431327804).
+
+To test the bot, join the [Onyx community Discord](https://discord.gg/rkCS5RY4) and tag **@OnyxBot** in `#support`.

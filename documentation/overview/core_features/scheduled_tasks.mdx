@@ -1,0 +1,258 @@
+---
+title: "Scheduled Tasks"
+description: "Automate recurring chat prompts on a schedule with run history, time zones, and approval controls"
+icon: "calendar-clock"
+---
+
+A Scheduled Task runs a prompt automatically on a recurring schedule, even when you are offline.
+Each run opens a new chat with the default Agent, runs with your permissions and selected integrations,
+and saves the result in the task's run history so you can read or continue it later.
+
+<Tip>
+  Test your prompt in a regular chat with the default Agent first.
+  Schedule it once it finds the right sources and handles empty results cleanly.
+</Tip>
+
+<video className="rounded-image" src="/assets/overview/core_features/scheduled_tasks_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of creating and managing Scheduled Tasks in Onyx" />
+
+## Create a Scheduled Task
+
+Create tasks from the **Scheduled** window in the left rail, or ask Onyx directly in any chat.
+
+<Tabs>
+  <Tab title="From the Scheduled page">
+    Select **Scheduled** in the left rail (`/app/scheduled-tasks`),
+    then select **New Task** (or pick a starter template such as **Morning briefing**, **Industry news**,
+    **Competitor watch**, **Weekly team update**, **Research digest**,
+    or **Customer feedback** and replace the bracketed placeholders).
+
+    <Steps>
+      <Step title="Name the task and write a self-contained prompt">
+        Enter a **Name**. In **Prompt**, state the scope, relative time window, selection criteria, output format,
+        delivery destination, and fallback when nothing qualifies.
+      </Step>
+
+      <Step title="Pick a schedule">
+        Choose **Daily / Weekly** (time of day and optional weekdays), **Interval** (every N minutes, hours, or days),
+        or **Advanced** (five-field cron expression).
+      </Step>
+
+      <Step title="Scope integrations and action policies">
+        Under **Integrations**, keep only the integrations the task needs.
+        New tasks start with each available integration on.
+        Open **Manage actions** on any integration to set per-action policies (**Use integration setting**, **Allow**,
+        **Ask**, or **Blocked**).
+      </Step>
+
+      <Step title="Save and test">
+        Select **Save** to wait for the next scheduled run,
+        or **Save and run now** to trigger the first run immediately.
+      </Step>
+    </Steps>
+
+    <img className="rounded-image" src="/assets/overview/core_features/scheduled_task_new.webp" alt="New Scheduled Task form showing Name, Prompt, Daily / Weekly schedule, and Integrations"/>
+
+  </Tab>
+
+  <Tab title="From a chat (Web and Mobile)">
+    Ask Onyx in any interactive chat to manage your Scheduled Tasks. Available operations depend on the model family:
+    Claude models can create, list, and delete tasks, while other models can create, find, update, and run tasks.
+    For example: *"Every weekday at 9 AM, summarize my unread email and post urgent items to #triage."*
+
+    Before creating a new task or resuming a paused task, Onyx shows a dedicated approval card on both Web and Mobile:
+
+    - **Create scheduled task** / **Resume scheduled task**: Displays the prompt (expandable),
+    schedule and time zone (with the task name when resuming),
+    and clickable counts of integrations and skills (with warnings if an integration needs sign-in).
+    - Select **Create** (or **Resume**) to confirm, or **Reject** to cancel.
+    Each create or resume requires its own approval.
+    - Tasks created from chat use your current client time zone (UTC if unavailable)
+    and start with all available integrations enabled. On **Resume scheduled task** cards,
+    select **Open task** to jump to the task page. After creating a task from chat,
+    open it from the **Scheduled** sidebar (or the task link in the chat result)
+    to adjust integrations or action policies.
+  </Tab>
+</Tabs>
+
+## What each run can access
+
+Each run executes as one headless chat turn of the default Agent, acting as the task owner:
+
+- **Permissions and knowledge**: Uses your current Onyx permissions and indexed knowledge access.
+- **Fresh context**: Starts in a new chat with no prior messages or attachments. Put all required context in the prompt,
+  company knowledge, or an enabled integration.
+- **Integrations**: Can use MCP servers, OpenAPI/GraphQL integrations, and built-in [Apps](/admins/plugins/apps)
+  that you turn on for the task. [URL-pattern Apps](/admins/plugins/apps#url-pattern-apps)
+  do not expose chat actions and cannot be enabled for new tasks.
+- **Delivery**: Runs do not email or message you their output automatically. To deliver results to Slack, Gmail, Linear,
+  or another app, name the destination in the prompt, enable that integration, and set its delivery action to **Allow**.
+
+## Schedules, RRULEs, and time zones
+
+Onyx stores every schedule as an RFC 5545 recurrence rule (`RRULE`)
+paired with an IANA time zone (taken from your browser when you create or edit a schedule).
+
+| Mode | Best for | Daylight saving time (DST) behavior |
+| --- | --- | --- |
+| **Daily / Weekly** | Fixed local times (for example, weekdays at 9:00 AM) | Keeps the same local wall-clock time across DST changes. |
+| **Interval** | Repeating every N minutes, hours, or days | Minute and hour intervals count elapsed time (local clock time shifts across DST). Day intervals keep local time. |
+| **Advanced** | Five-field cron expressions (for example, `0 9 * * 1-5`) | Keeps local wall-clock time in the task's time zone. |
+
+- **Dispatch jitter**:
+  Onyx queues each run within up to five minutes after its scheduled time (using a consistent per-task offset)
+  so tasks sharing a round hour do not collide. **Next Run** shows the scheduled time in the task's time zone.
+- **Finite schedules**:
+  A task created with a fixed end date or run count transitions to **Completed** after its final run.
+  Completed tasks keep their run history and still support **Run once**, but cannot be resumed or rescheduled.
+
+## Action policies and approvals
+
+Every task has its own **Integrations** configuration. Integrations turned off on the task are blocked for its runs.
+Each action defaults to **Use integration setting**:
+
+| Task policy | Behavior during a scheduled run |
+| --- | --- |
+| **Use integration setting** | Uses the policy configured on the integration. |
+| **Allow** | Runs without waiting for approval. |
+| **Ask** | Pauses the run with status **Awaiting approval** and sends you a notification. |
+| **Blocked** | Prevents the run from calling the action. |
+
+Saved personal **Always allow** choices from regular chats do not apply to Scheduled Tasks. To run an action unattended,
+set it to **Allow** directly on the task (when your admin permits it).
+Admin **Blocked** and locked policies cannot be overridden.
+
+<Warning>
+  Keep each task's enabled integrations and **Allow** actions as narrow as possible,
+  especially for actions that send messages, edit customer records, or delete data.
+</Warning>
+
+### Responding to an approval request
+
+When a run stops at an **Ask** action, select the Onyx notification (or open the run from run history)
+to open the run chat:
+
+- Select **Approve once** or **Approve for this chat** to execute the action and resume the run.
+- Select **Reject** to skip the action and let the Agent finish without it.
+- If no one responds, Onyx cancels the run when the next scheduled run starts,
+  or 24 hours after the approval was requested.
+
+## Run history and task management
+
+Open any task in the **Scheduled** sidebar to inspect its **Runs** and **Overview** tabs.
+A blue dot on **Scheduled** in the rail, on a task, and on individual runs marks unread results.
+Select **Mark all viewed** to clear dots for a task.
+
+Select any run row to open its full chat transcript (marked with a task banner).
+Run chats stay out of your main chat history and chat search. You can send follow-up messages inside a run chat;
+follow-ups continue using the task's integration policies.
+
+| Run status | Meaning |
+| --- | --- |
+| **Queued** | Waiting for a worker to start (no chat yet). |
+| **Running** | Actively executing in its run chat. |
+| **Awaiting approval** | Paused on an **Ask** action until you approve or reject in the run chat. |
+| **Succeeded** | Finished normally. |
+| **Failed** | Encountered an error or hit the one-hour chat turn limit. Sends a notification; Onyx does not auto-retry. |
+| **Cancelled** | Stopped by you, or an approval timed out before a response. |
+| **Skipped** | Skipped because the previous run was still in progress when this run became due. |
+
+### Managing tasks
+
+Use the task header controls (**Run once**, **Edit**, **Run on schedule** switch, and **More actions**)
+or the sidebar menu:
+
+- **Run once**: Starts an immediate one-off run without changing the schedule (works even on paused or completed tasks).
+- **Pause / Resume** (or **Run on schedule**): Stops or restarts scheduled runs.
+  Resuming calculates the next run from the current time without backfilling missed runs.
+- **Edit**: Updates the name, prompt, schedule, or integration policies.
+- **Delete**: Stops future runs and removes the task from **Scheduled**. Past run chats are preserved,
+  and an already-running turn is not aborted.
+
+## Practical recipes
+
+Include six elements in unattended prompts: **scope**, **relative time window**, **selection criteria**,
+**output format**, **destination**, and **fallback**.
+
+<Tabs>
+  <Tab title="Daily escalations briefing">
+    **Schedule**: Daily / Weekly, Mon to Fri at 8:30 AM. **Integrations**: Slack (Allow read & post),
+    Linear (Allow read).
+
+    ```text
+    Review messages in #customer-escalations and open P1 issues in Linear from the last 24 hours.
+    Include only items that are blocked, overdue, or need an owner decision.
+    Output a Markdown table with columns: Account, Issue, Owner, Impact, Next Step.
+    Post the summary to #support-leads in Slack.
+    If no items qualify, post "No new escalations in the last 24 hours."
+    ```
+  </Tab>
+
+  <Tab title="Weekly competitor watch">
+    **Schedule**: Daily / Weekly, Monday at 8:00 AM. **Integrations**: Web Search (built-in), optional Slack or Gmail.
+
+    ```text
+    Search the web for news from the past 7 days about [Competitor A] and [Competitor B]:
+    product launches, pricing changes, partnerships, and leadership updates.
+    Group findings by competitor with 3 concise bullets each and include source links.
+    If there are no notable updates for a competitor, state "No major news this week."
+    ```
+  </Tab>
+
+  <Tab title="Stale PR and issue triage">
+    **Schedule**: Daily / Weekly, Tue and Thu at 9:00 AM. **Integrations**: GitHub or Linear (Allow read;
+    Ask or Allow comment).
+
+    ```text
+    Find open pull requests in [org/repo] with no review activity in the last 72 hours.
+    List each PR with author, age, reviewers, and whether CI is passing.
+    Draft a short reminder message for the team channel; do not post comments directly without approval.
+    ```
+  </Tab>
+
+  <Tab title="Customer feedback digest">
+    **Schedule**: Daily / Weekly, Friday at 3:00 PM. **Integrations**:
+    Internal Search (connected support tickets and call notes).
+
+    ```text
+    Search our company documents for customer feedback from the past 7 days across support tickets and call transcripts.
+    Group feedback into the top 5 themes, count mentions per theme, and include one verbatim quote per theme.
+    Flag any theme that increased sharply compared to previous weeks.
+    ```
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="A run succeeded, but nothing was posted to Slack or email">
+    Open the run chat from **Runs** to inspect the output. Scheduled Tasks do not deliver results automatically.
+    Name the destination explicitly in the prompt, turn on that integration for the task,
+    and set the delivery action to **Allow**.
+  </Accordion>
+
+  <Accordion title="A run was skipped">
+    The previous run was still executing when the next scheduled run arrived.
+    Narrow the prompt scope or increase the interval between runs so each run finishes before the next one fires.
+  </Accordion>
+
+  <Accordion title="A run is stuck in Awaiting approval">
+    Open the run chat from your notification or **Runs**, then select **Approve once**, **Approve for this chat**,
+    or **Reject**. To avoid future pauses on safe actions,
+    edit the task and set that action to **Allow** (if your admin permits it).
+  </Accordion>
+
+  <Accordion title="A run failed">
+    Open the run chat to view the error. Verify that required integrations are still connected and enabled on the task,
+    and that the prompt completes within the one-hour turn limit. After fixing the issue, select **Run once** to verify.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={2}>
+  <Card title="Plugins & Integrations" icon="plug" href="/overview/core_features/plugins">
+    Connect integrations, sign in to external apps, and manage action policies.
+  </Card>
+
+  <Card title="Custom Agents" icon="robot" href="/overview/core_features/agents">
+    Build specialized Agents with dedicated prompts, knowledge, and actions.
+  </Card>
+</CardGroup>
