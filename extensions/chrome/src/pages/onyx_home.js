@@ -8,7 +8,7 @@ import {
   showErrorModal,
   hideErrorModal,
   initErrorModal,
-} from "../utils/error-modal.js";
+} from "../ui/lib/modals.tsx";
 import {
   getOnyxDomain,
   getUseOnyxAsDefaultNewTab,

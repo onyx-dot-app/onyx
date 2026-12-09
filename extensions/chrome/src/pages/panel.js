@@ -1,4 +1,4 @@
-import { showErrorModal, showAuthModal } from "../utils/error-modal.js";
+import { showErrorModal, showAuthModal } from "../ui/lib/modals.tsx";
 import {
   ACTIONS,
   CHROME_MESSAGE,
@@ -9,7 +9,7 @@ import {
   SIDE_PANEL_PORT,
   IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
-import { getInstallationId } from "../utils/storage.js";
+import { getInstallationId, getOnyxDomain } from "../utils/storage.js";
 (function () {
   // Opening the panel connects the chat browser socket now, not at the next retry.
   chrome.runtime.sendMessage({ action: BROWSER_MESSAGES.WAKE }).catch(() => {});
