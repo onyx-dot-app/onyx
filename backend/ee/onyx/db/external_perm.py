@@ -1,5 +1,5 @@
 from collections.abc import Collection, Sequence
-from datetime import datetime, timezone
+from datetime import timedelta
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -127,7 +127,15 @@ def _mark_group_documents_for_sync__no_commit(
             Document.chunk_count.is_not(None),
             Document.external_user_group_ids.overlap(list(external_group_ids)),
         )
-        .values(last_modified=datetime.now(timezone.utc))
+        # Read the clock per row, after its lock, and stay past the stored
+        # value, so a newer change that commits during the wait keeps a later
+        # last_modified than the sync that reads it.
+        .values(
+            last_modified=func.greatest(
+                func.clock_timestamp(),
+                Document.last_modified + timedelta(microseconds=1),
+            )
+        )
     )
 
 
