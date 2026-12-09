@@ -3,7 +3,13 @@
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useNavigation, useParams, usePathname } from "@opal/navigation";
+import {
+  useNavigation,
+  useParams,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { locationKey } from "@/app/app/services/submitLocation";
 import {
   groupBySection,
   searchItems,
@@ -64,6 +70,11 @@ export default function CustomizeIntegrationsPage() {
   );
   const canAdd = isGlobalHolder || isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
+  // A sign-in that continues in this tab returns to the list as it shows.
+  const returnPath = locationKey(
+    customizeTabHref("integrations"),
+    useSearchParams()
+  );
   // Ready-made apps that nobody set up show only to users who can set
   // them up.
   const catalog = useIntegrationCatalog(canAdd);
@@ -123,7 +134,7 @@ export default function CustomizeIntegrationsPage() {
         <IntegrationCardControl
           integration={integration}
           state={state}
-          returnPath={customizeTabHref("integrations")}
+          returnPath={returnPath}
         />
       ),
     };

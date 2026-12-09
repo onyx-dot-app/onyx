@@ -1,4 +1,10 @@
-import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
@@ -323,6 +329,55 @@ test("+ on an integration that needs no sign-in installs it in one click", async
     expect.objectContaining({ method: "PUT" })
   );
   expect(window.location.pathname).toBe("/app/customize/integrations");
+});
+
+test("a sign-in from the catalog returns to the catalog's filter and search", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine&q=notion&utm_source=docs"
+  );
+  jest.spyOn(window, "open").mockReturnValue({
+    closed: false,
+    close: jest.fn(),
+    location: { href: "" },
+  } as never);
+  const notion = makeMemberIntegration({
+    id: 9,
+    name: "Notion",
+    access: makeAccess({
+      state: "turn_on",
+      is_owner: true,
+      user_choice: null,
+      user_enabled: false,
+    }),
+  });
+  const fetchMock = mockFetch({
+    "/api/integrations": [notion],
+    "PUT /api/integrations/9/enabled": notion,
+    "POST /api/integrations/9/oauth/start": {
+      authorization_url: "https://auth.example.com",
+    },
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Install Notion" })
+  );
+
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/integrations/9/oauth/start",
+      expect.objectContaining({ method: "POST" })
+    )
+  );
+  const start = fetchMock.mock.calls.find(
+    ([url]) => url === "/api/integrations/9/oauth/start"
+  );
+  expect(JSON.parse(String(start?.[1]?.body))).toMatchObject({
+    return_path:
+      "/app/customize/integrations?filter=mine&q=notion&utm_source=docs",
+  });
 });
 
 test("an integration the user cannot use is not shown", async () => {
