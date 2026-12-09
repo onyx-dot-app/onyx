@@ -393,13 +393,14 @@ class Tool(abc.ABC):
 
     @final
     def call_approval_details(
-        self, call_id: str, arguments: dict[str, JsonValue]
+        self, run_id: str, call_id: str, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         """`approval_details`, and a card with the hook's reason when a
-        PreToolUse plugin hook asked to confirm the call ``call_id``."""
+        PreToolUse plugin hook asked to confirm the call ``call_id`` of the
+        run ``run_id``."""
         details = self.approval_details(arguments)
         ask = (
-            self.pre_tool_use.ask_reason(call_id)
+            self.pre_tool_use.ask_reason(run_id, call_id)
             if self.pre_tool_use is not None
             else None
         )
@@ -428,18 +429,21 @@ class Tool(abc.ABC):
         call_id: str,
         arguments: dict[str, JsonValue],
         cancellation: CancellationSignal,
+        *,
+        run_id: str | None,
     ) -> dict[str, JsonValue]:
-        """The arguments that the call ``call_id`` runs with, for the model's
-        ``arguments``: the preset argument values, then the PreToolUse plugin
-        hooks' result, with the preset values kept. This runs before the
-        user's approval, so the approval shows these arguments. Raises
-        ToolCallException when a preset value is not available or a hook
-        refuses the call."""
+        """The arguments that the call ``call_id`` of the run ``run_id`` runs
+        with, for the model's ``arguments``: the preset argument values, then
+        the PreToolUse plugin hooks' result, with the preset values kept. This
+        runs before the user's approval, so the approval shows these
+        arguments. `run_id` is None for a call that no approval step follows.
+        Raises ToolCallException when a preset value is not available or a
+        hook refuses the call."""
         arguments = self._with_argument_overrides(arguments)
         if self.pre_tool_use is None:
             return arguments
         with cancellation_scope(cancellation):
-            hooked = self.pre_tool_use(arguments, call_id=call_id)
+            hooked = self.pre_tool_use(arguments, run_id=run_id, call_id=call_id)
         # A hook cannot change a preset argument.
         return self._with_argument_overrides(hooked)
 
@@ -451,7 +455,10 @@ class Tool(abc.ABC):
             return invocation
         prepared = copy.copy(invocation)
         prepared.arguments = self.prepare_arguments(
-            invocation.call_id, invocation.arguments, invocation.cancellation
+            invocation.call_id,
+            invocation.arguments,
+            invocation.cancellation,
+            run_id=None,
         )
         prepared.arguments_prepared = True
         return prepared
@@ -595,12 +602,15 @@ class Tool(abc.ABC):
         if self.prepares_arguments:
 
             def prepare_arguments(
+                run_id: str,
                 call_id: str,
                 arguments: dict[str, JsonValue],
                 cancellation: CancellationSignal,
             ) -> dict[str, JsonValue] | ToolResult:
                 try:
-                    return self.prepare_arguments(call_id, arguments, cancellation)
+                    return self.prepare_arguments(
+                        call_id, arguments, cancellation, run_id=run_id
+                    )
                 except ToolCallException as error:
                     logger.warning("Tool call rejected by %s: %s", self.name, error)
                     return ToolResult(content=error.llm_facing_message, is_error=True)

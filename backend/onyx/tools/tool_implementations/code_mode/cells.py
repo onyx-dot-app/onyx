@@ -1734,7 +1734,10 @@ class CodeCell:
                 # user's approval, which get the prepared arguments.
                 try:
                     run_arguments = function.tool.prepare_arguments(
-                        started.id, arguments, self._stopping
+                        started.id,
+                        arguments,
+                        self._stopping,
+                        run_id=gate.run_id if gate is not None else None,
                     )
                     prepared = True
                 except ToolCallException as error:
