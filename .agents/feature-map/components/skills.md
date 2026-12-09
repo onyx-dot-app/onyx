@@ -829,8 +829,8 @@ the app from the same rule
     the API refuses the reserved name `onyx` there and in an upload `name`
     (`server/features/skill/api.py:_requested_name`, `skills/naming.py:name_error`).
     No foreign key checks the
-    version pointers (`current_version_id`, `published_version_id`,
-    `pending_version_id`); write them only through `db/plugin.py`, which sets
+    version pointers (`current_version_id`, `published_version_id`); write
+    them only through `db/plugin.py`, which sets
     them to a version of the same plugin.
     Public and author-less skills go to the Organization library, published.
     Other skills go to the author's "My uploads". Only the admin user-delete
@@ -913,8 +913,9 @@ the app from the same rule
     (`GET /plugins/{id}/versions`), preview one
     (`GET .../versions/{version_id}`) and restore one
     (`POST .../versions/{version_id}/restore`); a viewer or a version of
-    another skill gets 404. `review_status` is derived from the plugin
-    pointers: `published`, `pending` or `draft`. Restore needs
+    another skill gets 404. `review_status` is `published`, `pending`,
+    `denied` or `draft`, from the published pointer and the plugin's newest
+    review request (`db/plugin_access.py:review_state`). Restore needs
     `base_version_id` (409 `PLUGIN_VERSION_STALE`) and saves through the
     editor save path, so equal files add no version. The list gives the
     plugin.json version (`manifest_version`) of a plugin version. UI: the
@@ -925,15 +926,27 @@ the app from the same rule
 18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
     (`db/skill.py:ensure_can_edit_org_visibility`); an editor saves versions
-    only. `db/plugin.py:publish_or_request_review__no_commit` is the one place
-    `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies; a
-    failed settings read stops the publish. Global `MANAGE_PLUGINS` and a
-    system write (`actor` None: community downgrade, approve) always
-    publish. Every publish path calls it: the access-change
+    only. `db/plugin.py:publish_action` is the one place
+    `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies.
+    It decides the outcome (`publish`, `review`, `off`) for
+    `db/plugin.py:publish_or_request_review__no_commit`, where a failed
+    settings read stops the publish, and for skill responses: global
+    `MANAGE_PLUGINS` publishes, and a member's publish of a plugin whose new
+    or published version runs hooks (`db/plugin_access.py:version_runs_hooks`)
+    needs review also under `OPEN`. A system write (`actor` None: community
+    downgrade, approve) always publishes. Every publish path calls it: the access-change
     write path for a private plugin, `POST /plugins/{id}/publish` and
-    approve. A save never moves `published_version_id`. Review state is two
-    pointers on `plugin`: a request sets `pending_version_id` (a newer request
-    replaces it), and a publish or a deny clears it. There is no denied state.
+    approve. A save never moves `published_version_id`. Review state is the
+    `plugin_review_request` table, one row per request: `PENDING`,
+    `APPROVED`, `DENIED` (with the admin's optional `reason`) or
+    `SUPERSEDED` (a newer request or a publish without review ended it).
+    A partial unique index allows one `PENDING` row per plugin. The newest
+    row is the plugin's state (`db/plugin_access.py:review_state`): a
+    `DENIED` row stands until a newer request or a publish of that version
+    or a newer one, and `SkillResponse.denied_review` shows it to editors.
+    A deny (`POST .../deny`, optional body `{reason}`) creates a
+    `SKILL_REVIEW_DENIED` notification for the requester in the same
+    transaction, linked to the skill page.
     A new skill created published and other publishes return CONFLICT on a
     clash. Requests
     (`GET /plugins/review-requests`, approve, deny) need global
@@ -946,8 +959,10 @@ the app from the same rule
     which opens the bundle only for a legacy version without a manifest).
     `.../file?path=` returns one file's text and the published version's text
     when it differs; the browser diffs them with the chat's
-    `lib/timeline/components/bodies/DiffBody`. The web hook `usePublishAction` mirrors the setting for the
-    share dialog and Publish update. A blue dot marks a waiting request:
+    `lib/timeline/components/bodies/DiffBody`. `SkillResponse.publish_action` carries
+    `publish_action` for the caller; the web hook `usePublishAction` reads it
+    for the share dialog, bulk sharing and Publish update, and reads the
+    setting only for a skill that is not saved yet. A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
     Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
