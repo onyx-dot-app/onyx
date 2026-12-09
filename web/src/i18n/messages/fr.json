@@ -16897,12 +16897,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Accès partagé",
-        "tooltip": "Tous les membres partagent une seule connexion"
+        "label": "Compte partagé",
+        "tooltip": "Tout le monde utilise un seul compte et a le même accès"
       },
       "individual": {
-        "label": "Accès personnel",
-        "tooltip": "Chaque membre connecte son propre compte"
+        "label": "Votre propre compte",
+        "tooltip": "Chaque membre se connecte avec son propre compte et n’a que ses propres autorisations"
       },
       "none": "Aucune connexion requise"
     }
@@ -16971,7 +16971,7 @@
           "notSetUp": "En attente d’un administrateur",
           "off": "Non installée",
           "forYou": "Installée pour vous",
-          "forOrganization": "Installée pour votre organisation",
+          "forOrganization": "Installée par votre administrateur",
           "signIn": "<warning>{problem, select, expired {Connexion expirée} other {Non connecté}}</warning> · {fix, select, install {Installez pour vous connecter} signIn {Connectez-vous pour l’utiliser} onyxAgain {Reconnectez-vous à Onyx} onyxSso {Connectez-vous à Onyx avec l’authentification unique} other {En attente d’un administrateur}}",
           "why": "{problem, select, expired {Pourquoi la connexion a expiré} other {Pourquoi vous n’êtes pas connecté}}"
         }

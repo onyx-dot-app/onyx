@@ -666,7 +666,7 @@ test("the access mode shows once, in the Sign-in fact, with its tip", async () =
   const line = (await screen.findByText(/Installed for you/)).closest("p");
   if (!line) throw new Error("No status line");
   expect(line).toHaveTextContent(/^Installed for you$/);
-  const triggers = screen.getAllByRole("button", { name: "Personal access" });
+  const triggers = screen.getAllByRole("button", { name: "Your own account" });
   expect(triggers).toHaveLength(1);
   act(() => triggers[0]?.focus());
   expect(await screen.findByRole("tooltip")).toHaveTextContent(

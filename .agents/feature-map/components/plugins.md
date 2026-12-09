@@ -200,8 +200,8 @@ Group or user restriction needs EE.
   `connectAction` is not null, else an Onyx sign-in for an Onyx login, else
   an admin. It holds the server's reason in a named tooltip. One the member cannot act on is hidden,
   except the member's own and one the member turned on. The integration page's status line (`IntegrationStatus`) says
-  "Installed for you" or "Installed for your organization" in green; the
-  Overview's Sign-in fact (`AccessMode`) names Shared or Personal access, with
+  "Installed for you" or "Installed by your admin" in green; the Overview's
+  Sign-in fact (`AccessMode`) says "Shared account" or "Your own account", with
   a tooltip. An installed card's "..." menu has Uninstall; the page's "..." menu
   (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one,
   and Share and Publish for a private one. Install turns the integration on and, when it
