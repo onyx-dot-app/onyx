@@ -59,7 +59,7 @@ describe("BulkSkillSharingModal", () => {
     ],
     [
       "REQUIRES_REVIEW",
-      "The selected skills stay private until an admin approves each request. After approval, you cannot make them private again.",
+      "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
       true,
     ],
     [
@@ -91,6 +91,42 @@ describe("BulkSkillSharingModal", () => {
       const apply = screen.getByRole("button", { name: "Apply to 2 skills" });
       if (canApply) expect(apply).toBeEnabled();
       else expect(apply).toBeDisabled();
+    }
+  );
+
+  it.each(["OPEN", "REQUIRES_REVIEW", "OFF"])(
+    "under %s publishing, already-published skills get no publish notice and can apply",
+    async (policy) => {
+      mockPermissions = [];
+      mockPublishing = policy;
+      const user = setupUser();
+      render(
+        <BulkSkillSharingModal
+          items={owned(2).map((item) => ({
+            ...item,
+            public_permission: "VIEWER" as const,
+            published_version_number: 1,
+          }))}
+          open
+          saving={false}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+      await user.click(screen.getByRole("button", { name: "Who can access" }));
+      fireEvent.click(
+        screen.getByRole("option", { name: "Everyone in the organization" })
+      );
+
+      expect(
+        screen.queryByText("Publishing cannot be undone")
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/An admin turned off publishing/)
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Apply to 2 skills" })
+      ).toBeEnabled();
     }
   );
 

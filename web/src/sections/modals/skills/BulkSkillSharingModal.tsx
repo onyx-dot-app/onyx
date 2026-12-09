@@ -77,6 +77,11 @@ export default function BulkSkillSharingModal({
   );
   const sharingAllowed = useSharingAllowed();
   const publishAction = usePublishAction();
+  // Only a private skill publishes; a selection with none publishes nothing.
+  const publishes = items.some(
+    (item) => item.published_version_number === null
+  );
+  const publishOff = publishes && publishAction === "off";
   const companyOptions = usePolicyOptions({
     inherit: { scope: "skill", policy: null },
   });
@@ -171,7 +176,7 @@ export default function BulkSkillSharingModal({
                   },
                 ]}
               />
-              {scope === "PUBLIC" && publishAction === "off" && (
+              {scope === "PUBLIC" && publishOff && (
                 <MessageCard
                   variant="error"
                   outerPadding={1}
@@ -180,7 +185,7 @@ export default function BulkSkillSharingModal({
                   description={nounCopy("publishOff.description")}
                 />
               )}
-              {scope === "PUBLIC" && publishAction !== "off" && (
+              {scope === "PUBLIC" && publishes && !publishOff && (
                 <MessageCard
                   variant="warning"
                   outerPadding={1}
@@ -249,11 +254,7 @@ export default function BulkSkillSharingModal({
             {shareCopy("cancelButton.label")}
           </Button>
           <Button
-            disabled={
-              !changed ||
-              saving ||
-              (scope === "PUBLIC" && publishAction === "off")
-            }
+            disabled={!changed || saving || (scope === "PUBLIC" && publishOff)}
             onClick={() => void save()}
           >
             {nounCopy("apply", { count })}
