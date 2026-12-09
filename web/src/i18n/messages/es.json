@@ -16072,6 +16072,12 @@
           "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe.",
           "draftDescription": "Todos en la organización pueden usar esta habilidad después de publicarla."
         },
+        "hidden": {
+          "description": "Oculta para la organización: Instalación es No disponible. Solo las personas y los grupos con acceso, y los grupos con una configuración de instalación más abierta, pueden usar esta habilidad."
+        },
+        "defaultAccessError": {
+          "description": "Una publicación sigue el acceso predeterminado y Onyx no puede cargarlo. Elige una configuración de Instalación o vuelve a intentarlo."
+        },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
           "description": "No podrás volver a hacer privada esta habilidad. Solo un administrador de skills de toda la organización puede eliminarla.",
@@ -16107,6 +16113,9 @@
             "description": "Publicado. Todos en la organización pueden usar este plugin.",
             "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe.",
             "draftDescription": "Todos en la organización pueden usar este plugin después de publicarlo."
+          },
+          "hidden": {
+            "description": "Oculto para la organización: Instalación es No disponible. Solo las personas y los grupos con acceso, y los grupos con una configuración de instalación más abierta, pueden usar este plugin."
           },
           "publishWarning": {
             "description": "No podrás volver a hacer privado este plugin. Solo un administrador de skills de toda la organización puede eliminarlo.",
@@ -16293,7 +16302,8 @@
         "title": "La publicación no se puede deshacer",
         "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas.",
         "reviewDescription": "Cada habilidad seleccionada que aún es privada sigue privada hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerla privada.",
-        "mixedDescription": "Las habilidades que necesitan revisión siguen siendo privadas hasta que un administrador las apruebe. Las demás se publican ahora. Las habilidades publicadas no pueden volver a ser privadas."
+        "mixedDescription": "Las habilidades que necesitan revisión siguen siendo privadas hasta que un administrador las apruebe. Las demás se publican ahora. Las habilidades publicadas no pueden volver a ser privadas.",
+        "hiddenDescription": "Después de aplicar, las habilidades seleccionadas se publican, pero {count, plural, one {# de ellas queda oculta} other {# de ellas quedan ocultas}} porque Instalación es No disponible. Solo las personas y los grupos con acceso, y los grupos con una configuración de instalación más abierta, pueden usar las habilidades ocultas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas."
       },
       "publishOff": {
         "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique las habilidades seleccionadas. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."
@@ -16851,7 +16861,8 @@
       "publishWarning": {
         "description": "Después de aplicar, todos en la organización pueden usar los plugins seleccionados. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos.",
         "reviewDescription": "Cada plugin seleccionado que aún es privado sigue privado hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerlo privado.",
-        "mixedDescription": "Los plugins que necesitan revisión siguen siendo privados hasta que un administrador los apruebe. Los demás se publican ahora. Los plugins publicados no pueden volver a ser privados."
+        "mixedDescription": "Los plugins que necesitan revisión siguen siendo privados hasta que un administrador los apruebe. Los demás se publican ahora. Los plugins publicados no pueden volver a ser privados.",
+        "hiddenDescription": "Después de aplicar, los plugins seleccionados se publican, pero {count, plural, one {# de ellos queda oculto} other {# de ellos quedan ocultos}} porque Instalación es No disponible. Solo las personas y los grupos con acceso, y los grupos con una configuración de instalación más abierta, pueden usar los plugins ocultos. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos."
       },
       "publishOff": {
         "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique los plugins seleccionados. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."

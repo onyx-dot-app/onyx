@@ -16072,6 +16072,12 @@
           "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt.",
           "draftDescription": "Nach der Veröffentlichung können alle in der Organisation diesen Skill verwenden."
         },
+        "hidden": {
+          "description": "Für die Organisation ausgeblendet: Installation ist auf Nicht verfügbar gesetzt. Nur Personen und Gruppen mit Zugriff sowie Gruppen mit einer offeneren Installationseinstellung können diesen Skill verwenden."
+        },
+        "defaultAccessError": {
+          "description": "Eine Veröffentlichung folgt dem Standardzugriff, und Onyx kann ihn nicht laden. Wählen Sie eine Installationseinstellung oder versuchen Sie es erneut."
+        },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
           "description": "Sie können den Skill danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
@@ -16107,6 +16113,9 @@
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
             "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",
             "draftDescription": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden."
+          },
+          "hidden": {
+            "description": "Für die Organisation ausgeblendet: Installation ist auf Nicht verfügbar gesetzt. Nur Personen und Gruppen mit Zugriff sowie Gruppen mit einer offeneren Installationseinstellung können dieses Plugin verwenden."
           },
           "publishWarning": {
             "description": "Sie können das Plugin danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
@@ -16293,7 +16302,8 @@
         "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
         "reviewDescription": "Jeder ausgewählte Skill, der noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen.",
-        "mixedDescription": "Skills, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Skills werden jetzt veröffentlicht. Veröffentlichte Skills können nicht wieder privat werden."
+        "mixedDescription": "Skills, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Skills werden jetzt veröffentlicht. Veröffentlichte Skills können nicht wieder privat werden.",
+        "hiddenDescription": "Nach dem Anwenden sind die ausgewählten Skills veröffentlicht, aber {count, plural, one {# davon ist} other {# davon sind}} ausgeblendet, weil Installation auf Nicht verfügbar gesetzt ist. Nur Personen und Gruppen mit Zugriff sowie Gruppen mit einer offeneren Installationseinstellung können die ausgeblendeten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
       },
       "publishOff": {
         "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Skills zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
@@ -16851,7 +16861,8 @@
       "publishWarning": {
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
         "reviewDescription": "Jedes ausgewählte Plugin, das noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen.",
-        "mixedDescription": "Plugins, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Plugins werden jetzt veröffentlicht. Veröffentlichte Plugins können nicht wieder privat werden."
+        "mixedDescription": "Plugins, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Plugins werden jetzt veröffentlicht. Veröffentlichte Plugins können nicht wieder privat werden.",
+        "hiddenDescription": "Nach dem Anwenden sind die ausgewählten Plugins veröffentlicht, aber {count, plural, one {# davon ist} other {# davon sind}} ausgeblendet, weil Installation auf Nicht verfügbar gesetzt ist. Nur Personen und Gruppen mit Zugriff sowie Gruppen mit einer offeneren Installationseinstellung können die ausgeblendeten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
       },
       "publishOff": {
         "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Plugins zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."

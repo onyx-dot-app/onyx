@@ -16072,6 +16072,12 @@
           "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
           "draftDescription": "Everyone in the organization can use this skill after you publish it."
         },
+        "hidden": {
+          "description": "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+        },
+        "defaultAccessError": {
+          "description": "A publish follows Default Access, and Onyx cannot load it. Choose an Installation setting, or try again."
+        },
         "publishWarning": {
           "title": "Publishing cannot be undone",
           "description": "You cannot make this skill private again. Only an organization-wide skill manager can delete it.",
@@ -16107,6 +16113,9 @@
             "description": "Published. Everyone in the organization can use this plugin.",
             "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
             "draftDescription": "Everyone in the organization can use this plugin after you publish it."
+          },
+          "hidden": {
+            "description": "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this plugin."
           },
           "publishWarning": {
             "description": "You cannot make this plugin private again. Only an organization-wide skill manager can delete it.",
@@ -16293,7 +16302,8 @@
         "title": "Publishing cannot be undone",
         "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.",
         "reviewDescription": "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
-        "mixedDescription": "Skills that need review stay private until an admin approves them. The other skills publish now. Published skills cannot be made private again."
+        "mixedDescription": "Skills that need review stay private until an admin approves them. The other skills publish now. Published skills cannot be made private again.",
+        "hiddenDescription": "After you apply, the selected skills are published, but {count, plural, one {# of them is} other {# of them are}} hidden because Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use the hidden skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "publishOff": {
         "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected skills. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."
@@ -16851,7 +16861,8 @@
       "publishWarning": {
         "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them.",
         "reviewDescription": "Each selected plugin that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
-        "mixedDescription": "Plugins that need review stay private until an admin approves them. The other plugins publish now. Published plugins cannot be made private again."
+        "mixedDescription": "Plugins that need review stay private until an admin approves them. The other plugins publish now. Published plugins cannot be made private again.",
+        "hiddenDescription": "After you apply, the selected plugins are published, but {count, plural, one {# of them is} other {# of them are}} hidden because Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use the hidden plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "publishOff": {
         "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected plugins. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."

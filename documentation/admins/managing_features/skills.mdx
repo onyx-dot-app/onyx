@@ -414,6 +414,19 @@ and choose a value under **Installation**:
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on, unless a share or a more open group setting gives them access. |
 
+**Not available** shows for a published Skill, for a Skill that you publish in the same save,
+and for a private Skill that already has it. A private Skill reaches only the people and groups that it is shared with,
+and they always get at least **Available**, so **Not available** has no effect on it.
+When a published Skill is **Not available**, from its own policy or from **Default Access**,
+**General access** shows **Hidden from the organization**. Only the people and groups with access,
+and groups with a more open group setting, can use it.
+**General access** also shows this before you publish such a Skill.
+When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
+
+A publish moves a private Skill to the **Organization library**,
+so a Skill with no policy of its own then uses the **Default Access** of that library. If Onyx cannot load it,
+choose a policy under **Installation**, or try again.
+
 A policy of the Skill's own replaces **Default Access**. For example, with **Default Access** set to **Not available**,
 choose **Available** to show one Skill to every member. The policy follows the current audience;
 changing who can access the Skill does not reset it.

@@ -635,6 +635,287 @@ describe("ShareSkillModal", () => {
     );
   });
 
+  it("offers Not available only for a skill that is or will be published", async () => {
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: null,
+      })
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole("combobox", { name: "Installation" })
+    );
+    expect(screen.getByRole("option", { name: /^Available/ })).toBeVisible();
+    expect(
+      screen.queryByRole("option", { name: /^Not available/ })
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    await pickCompanySetting(/^Not available/);
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Not available"
+    );
+  });
+
+  it("keeps a stored Not available on a private skill visible", async () => {
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: "NOT_AVAILABLE",
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Not available");
+    expect(
+      screen.getByText("Only the people with access can use it.")
+    ).toBeInTheDocument();
+  });
+
+  it("shows a published skill that is Not available as hidden from the organization", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        installation_policy: null,
+        default_installation_policy: "NOT_AVAILABLE",
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(await screen.findByText("Organization")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Published. Everyone in the organization can use this skill."
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it("updates General access when an admin makes a published skill Not available", async () => {
+    mockLoadSkill.mockResolvedValue(
+      customFixture({ user_permission: "OWNER", public_permission: "VIEWER" })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        "Published. Everyone in the organization can use this skill."
+      )
+    ).toBeInTheDocument();
+    await pickCompanySetting(/^Not available/);
+    expect(
+      screen.getByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("shows that a publish under a Not available Default Access hides the skill", async () => {
+    mockLoadSkill.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/plugins/organization-library/default-access"
+          ? { installation_policy: "NOT_AVAILABLE" }
+          : customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+              default_installation_policy: "AVAILABLE",
+            })
+      )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Default access (Available)");
+    await user.click(
+      screen.getByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You cannot make this skill private again. Only an organization-wide skill manager can delete it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Default access (Not available)"
+    );
+
+    await pickCompanySetting(/^Available/);
+    expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after you publish it."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/^Hidden from the organization/)
+    ).not.toBeInTheDocument();
+  });
+
+  it("waits for Default Access before it publishes a skill with no own setting", async () => {
+    mockLoadSkill.mockImplementation((url: string) =>
+      url === "/api/plugins/organization-library/default-access"
+        ? new Promise(() => {})
+        : Promise.resolve(
+            customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+            })
+          )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findAllByText("Loading sharing details...")
+    ).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await pickCompanySetting(/^Available/);
+    expect(
+      screen.queryByText("Loading sharing details...")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("shows an error with a retry when Default Access does not load", async () => {
+    let defaultAccess: Promise<unknown> = Promise.reject(
+      new FetchError("Failed", 500, null)
+    );
+    defaultAccess.catch(() => {});
+    mockLoadSkill.mockImplementation((url: string) =>
+      url === "/api/plugins/organization-library/default-access"
+        ? defaultAccess
+        : Promise.resolve(
+            customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+            })
+          )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findByText("Could not load Default Access.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A publish follows Default Access, and Onyx cannot load it. Choose an Installation setting, or try again."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    defaultAccess = Promise.resolve({ installation_policy: "NOT_AVAILABLE" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Could not load Default Access.")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("tells a non-admin author when the server says a publish needs review", async () => {
     mockIsAdmin = false;
     mockLoadSkill.mockResolvedValue(
