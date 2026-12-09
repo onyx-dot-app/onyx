@@ -12,7 +12,11 @@ and a statement timeout.
 import base64
 import hashlib
 import json
-from collections.abc import Callable
+import threading
+import time
+import weakref
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from typing import Any
 
@@ -73,6 +77,7 @@ from onyx.tools.tool_implementations.postgres.models import (
     PostgresToolTable,
 )
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -88,6 +93,20 @@ _CODE_MODE_RESULT = CodeModeResultSpec(
         "pass the token as cursor= with the same filters for the next page."
     ),
 )
+
+# A broad document count reads most of the document table. Agents often start
+# many counts at once, and on a small database a few in parallel already push
+# each one past the statement timeout. Each process runs at most this many
+# document counts per tenant; the others wait for a slot. Per tenant, so one
+# tenant's burst does not block another tenant's counts.
+_MAX_CONCURRENT_DOCUMENT_COUNTS = 2
+_DOCUMENT_COUNT_WAIT_SECONDS = 30.0
+_DOCUMENT_COUNT_POLL_SECONDS = 0.5
+# Weak values: a tenant's semaphore goes away when no call holds or waits on it.
+_document_count_slots: weakref.WeakValueDictionary[str, threading.BoundedSemaphore] = (
+    weakref.WeakValueDictionary()
+)
+_document_count_slots_lock = threading.Lock()
 
 _SCOPE_NOTE = "Results are limited to this agent's knowledge and this chat's filters."
 _NO_SOURCES_MESSAGE = (
@@ -620,6 +639,55 @@ def _format_rows(lines: list[str], noun: str, effective_limit: int) -> str:
     return header + "\n" + "\n".join(lines)
 
 
+def _tenant_document_count_slots() -> threading.BoundedSemaphore:
+    """The current tenant's document-count slots in this process."""
+    tenant_id = get_current_tenant_id()
+    with _document_count_slots_lock:
+        slots = _document_count_slots.get(tenant_id)
+        if slots is None:
+            slots = threading.BoundedSemaphore(_MAX_CONCURRENT_DOCUMENT_COUNTS)
+            _document_count_slots[tenant_id] = slots
+        return slots
+
+
+@contextmanager
+def _document_count_slot() -> Iterator[None]:
+    """Hold one of the tenant's document-count slots. Waits up to
+    `_DOCUMENT_COUNT_WAIT_SECONDS`, and stops waiting when the chat turn is
+    cancelled."""
+    slots = _tenant_document_count_slots()
+    deadline = time.monotonic() + _DOCUMENT_COUNT_WAIT_SECONDS
+    while not slots.acquire(timeout=_DOCUMENT_COUNT_POLL_SECONDS):
+        check_cancelled()
+        if time.monotonic() >= deadline:
+            raise ToolCallException(
+                message=(
+                    "postgres_query document count found no free slot in "
+                    f"{_DOCUMENT_COUNT_WAIT_SECONDS:.0f}s"
+                ),
+                llm_facing_message=(
+                    "Too many document counts are running at once, so this "
+                    "count did not start. Run counts one after another instead "
+                    "of in parallel. For counts per source, use one count with "
+                    "group_by='source' instead of one count per source."
+                ),
+            )
+    try:
+        yield
+    finally:
+        slots.release()
+
+
+def _is_document_count(args: PostgresQueryArgs) -> bool:
+    """A count over the document table that Postgres answers alone. Counts by
+    content go through the document index first."""
+    return (
+        args.table == PostgresToolTable.DOCUMENT
+        and args.count
+        and args.content_contains is None
+    )
+
+
 class PostgresTool(Tool):
     rank = ToolRank.POSTGRES_QUERY
     NAME = POSTGRES_TOOL_NAME
@@ -679,6 +747,10 @@ class PostgresTool(Tool):
 
         try:
             with (
+                # Before the session: a waiting count holds no connection.
+                _document_count_slot()
+                if _is_document_count(args) and not self._scope_skips_query()
+                else nullcontext(),
                 get_session_with_current_tenant() as db_session,
                 tool_transaction(db_session),
             ):
@@ -692,6 +764,10 @@ class PostgresTool(Tool):
                     "filter) or use count=true."
                 ),
             ) from e
+
+    def _scope_skips_query(self) -> bool:
+        """The scope matches nothing, so `_execute` answers without a query."""
+        return self._scope.source_types == [] or self._scope.matches_no_documents
 
     def _execute(
         self,
@@ -789,15 +865,24 @@ class PostgresTool(Tool):
             **filters,
         )
         total = None
-        if after is None and page.next_cursor is not None:
-            total = try_count_documents_for_tool(
-                db_session,
-                user_email,
-                external_group_ids,
-                user_id=self._user.id,
-                prior_emails=self._user.prior_emails,
-                **filters,
-            )
+        # The total is optional: skip it rather than wait for a count slot.
+        slots = _tenant_document_count_slots()
+        if (
+            after is None
+            and page.next_cursor is not None
+            and slots.acquire(blocking=False)
+        ):
+            try:
+                total = try_count_documents_for_tool(
+                    db_session,
+                    user_email,
+                    external_group_ids,
+                    user_id=self._user.id,
+                    prior_emails=self._user.prior_emails,
+                    **filters,
+                )
+            finally:
+                slots.release()
         next_cursor = (
             _encode_cursor(page.next_cursor, query_key)
             if page.next_cursor is not None

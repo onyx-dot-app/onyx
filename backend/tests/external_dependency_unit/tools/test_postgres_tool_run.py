@@ -8,7 +8,10 @@ exercise the tool end-to-end minus the LLM and HTTP layers, with a real
 Postgres.
 """
 
-from collections.abc import Generator
+import contextvars
+import threading
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -33,6 +36,9 @@ from onyx.kg.models import KGStage
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.postgres import (
+    postgres_tool as postgres_tool_module,
+)
 from onyx.tools.tool_implementations.postgres.postgres_tool import (
     PostgresTool,
 )
@@ -400,3 +406,72 @@ def test_scope_that_matches_no_documents(tool_env: ToolEnv) -> None:
     no_sources = _scoped_tool(tool_env, DocumentScope(source_types=[]))
     message = _run(no_sources, table="document", title_contains=tag)
     assert message.startswith("This chat's search filters exclude every source")
+
+
+@contextmanager
+def _all_document_count_slots_taken() -> Iterator[None]:
+    slots = postgres_tool_module._tenant_document_count_slots()
+    for _ in range(postgres_tool_module._MAX_CONCURRENT_DOCUMENT_COUNTS):
+        assert slots.acquire(blocking=False)
+    try:
+        yield
+    finally:
+        for _ in range(postgres_tool_module._MAX_CONCURRENT_DOCUMENT_COUNTS):
+            slots.release()
+
+
+def test_document_counts_give_up_when_no_slot_frees(
+    tool_env: ToolEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = tool_env.tag
+    tool = tool_env.tool
+    monkeypatch.setattr(postgres_tool_module, "_DOCUMENT_COUNT_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(postgres_tool_module, "_DOCUMENT_COUNT_POLL_SECONDS", 0.05)
+    with _all_document_count_slots_taken():
+        for group_by in (None, "source"):
+            kwargs: dict[str, JsonValue] = {"group_by": group_by} if group_by else {}
+            message = _run_error(
+                tool, table="document", count=True, title_contains=tag, **kwargs
+            )
+            assert "Too many document counts are running at once" in message
+        # A listing skips its optional total instead of waiting.
+        first = _run(tool, table="document", title_contains=tag, limit=1)
+        assert first.startswith("The first 1 matching documents, newest first")
+        # Other tables, and scopes that match nothing, do not use the slots.
+        _run(tool, table="hierarchy_node", count=True)
+        no_sources = _scoped_tool(tool_env, DocumentScope(source_types=[]))
+        message = _run(no_sources, table="document", count=True)
+        assert message.startswith("This chat's search filters exclude every source")
+    assert _run(tool, table="document", count=True, title_contains=tag) == (
+        "2 matching documents."
+    )
+
+
+def test_document_count_runs_when_a_slot_frees(
+    tool_env: ToolEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = tool_env.tag
+    # The cancellation check runs on each poll while a count waits for a slot.
+    waiting = threading.Event()
+    monkeypatch.setattr(postgres_tool_module, "check_cancelled", waiting.set)
+    monkeypatch.setattr(postgres_tool_module, "_DOCUMENT_COUNT_POLL_SECONDS", 0.05)
+    results: list[str] = []
+    errors: list[BaseException] = []
+
+    def count() -> None:
+        try:
+            results.append(
+                _run(tool_env.tool, table="document", count=True, title_contains=tag)
+            )
+        except BaseException as e:
+            errors.append(e)
+
+    with _all_document_count_slots_taken():
+        worker = threading.Thread(target=contextvars.copy_context().run, args=(count,))
+        worker.start()
+        assert waiting.wait(timeout=10), errors
+        assert results == []
+    worker.join(timeout=30)
+    assert not worker.is_alive()
+    assert errors == []
+    assert results == ["2 matching documents."]
