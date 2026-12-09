@@ -11,6 +11,7 @@ interface CustomizeRowActionsProps {
   date?: string | null;
   menuLabel: string;
   menu: DropdownMenuItem[];
+  onMenuOpenChange?: (open: boolean) => void;
 }
 
 /** The end of an Agents or Scheduled tasks row: Turn on, or the date, and
@@ -20,6 +21,7 @@ export default function CustomizeRowActions({
   date,
   menuLabel,
   menu,
+  onMenuOpenChange,
 }: CustomizeRowActionsProps) {
   return (
     <Section
@@ -48,7 +50,11 @@ export default function CustomizeRowActions({
         )
       )}
       {menu.length > 0 ? (
-        <MoreMenu label={menuLabel} items={menu} />
+        <MoreMenu
+          label={menuLabel}
+          items={menu}
+          onMenuOpenChange={onMenuOpenChange}
+        />
       ) : (
         <Section width={1.5} height="auto" />
       )}

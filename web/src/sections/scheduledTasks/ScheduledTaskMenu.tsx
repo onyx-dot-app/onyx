@@ -120,15 +120,20 @@ export function useScheduledTaskActions(
 
 interface ScheduledTaskMenuProps {
   task: ScheduledTaskListItem;
+  onMenuOpenChange?: (open: boolean) => void;
 }
 
-export default function ScheduledTaskMenu({ task }: ScheduledTaskMenuProps) {
+export default function ScheduledTaskMenu({
+  task,
+  onMenuOpenChange,
+}: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
   const actions = useScheduledTaskActions(task);
   return (
     <>
       <CustomizeRowActions
+        onMenuOpenChange={onMenuOpenChange}
         menuLabel={t("menu", { name: task.name })}
         menu={[
           {
