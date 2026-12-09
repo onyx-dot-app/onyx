@@ -13,6 +13,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, text
 
 from onyx.db.engine.shard_registry import ALEMBIC_TARGET_URL_ATTRIBUTE
+from onyx.db.engine.sql_engine import ASYNC_DB_API
 from tests.integration.common_utils.reset import alembic_config
 
 CASES = [
@@ -66,9 +67,10 @@ def test_empty_table_index_is_built_in_the_migration_transaction(
 ) -> None:
     cfg = alembic_config()
     cfg.attributes["configure_logger"] = False
-    cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = alembic_engine.url.render_as_string(
-        hide_password=False
-    )
+    # env.py migrates on the async driver; the fixture engine is psycopg2.
+    cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = alembic_engine.url.set(
+        drivername=f"postgresql+{ASYNC_DB_API}"
+    ).render_as_string(hide_password=False)
     cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
     cfg.cmd_opts.x = ["schemas=public"]  # ty: ignore[invalid-assignment]
     command.upgrade(cfg, previous)
