@@ -12,14 +12,26 @@ interface IntegrationConnectModalProps {
   integrations: readonly MemberIntegration[];
   /** Where an OAuth callback returns when no waiting tab closes it. */
   returnPath: string;
+  /** Replaces the chat copy under the title. */
+  description?: string;
+  /** Replaces the chat copy under the list. */
+  hint?: string;
   onClose: () => void;
+  /** Called after an integration connects in a new tab or a modal. */
+  onConnected?: (integrationId: number) => void;
+  /** Called before a blocked popup moves the sign-in to this tab. */
+  onRedirect?: (integrationId: number) => void;
   onCloseAutoFocus?: ComponentProps<typeof Modal.Content>["onCloseAutoFocus"];
 }
 
 export default function IntegrationConnectModal({
   integrations,
   returnPath,
+  description,
+  hint,
   onClose,
+  onConnected,
+  onRedirect,
   onCloseAutoFocus,
 }: IntegrationConnectModalProps) {
   const t = useTranslations("plugins.chat.connectPrompt");
@@ -34,7 +46,7 @@ export default function IntegrationConnectModal({
         <Modal.Header
           icon={SvgKey}
           title={t("title")}
-          description={t("description")}
+          description={description ?? t("description")}
           onClose={onClose}
         />
         <Modal.Body padding={4} gap={3} alignItems="stretch">
@@ -57,6 +69,12 @@ export default function IntegrationConnectModal({
                       <IntegrationConnectButton
                         integration={integration}
                         returnPath={returnPath}
+                        onConnected={
+                          onConnected && (() => onConnected(integration.id))
+                        }
+                        onRedirect={
+                          onRedirect && (() => onRedirect(integration.id))
+                        }
                       />
                     }
                   />
@@ -65,7 +83,7 @@ export default function IntegrationConnectModal({
             })}
           </Section>
           <Text font="secondary-body" color="text-03">
-            {t("hint")}
+            {hint ?? t("hint")}
           </Text>
         </Modal.Body>
         <Modal.Footer>

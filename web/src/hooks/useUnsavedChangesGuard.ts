@@ -18,6 +18,8 @@ export default function useUnsavedChangesGuard({
   const { registerGuard } = useUnsavedChangesNavigation();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const pendingNavigation = useRef<(() => void) | null>(null);
+  // Set by allowUnload: the page saved its changes elsewhere and leaves now.
+  const unloadAllowed = useRef(false);
   const onDiscardRef = useRef(onDiscard);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function useUnsavedChangesGuard({
     if (!isDirty) return;
 
     function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (unloadAllowed.current) return;
       event.preventDefault();
     }
 
@@ -109,7 +112,14 @@ export default function useUnsavedChangesGuard({
     };
   }, [isDirty, requestLeave, navigation]);
 
+  /** Lets the next page unload go without a warning, such as a sign-in
+   * redirect after the page saved a draft. */
+  const allowUnload = useCallback(() => {
+    unloadAllowed.current = true;
+  }, []);
+
   return {
+    allowUnload,
     confirmationOpen,
     requestLeave,
     cancelLeave,
