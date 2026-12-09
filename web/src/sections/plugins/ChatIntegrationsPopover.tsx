@@ -55,11 +55,11 @@ export default function ChatIntegrationsPopover({
   const error = catalog.error ?? preferences.error;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
-  const { open, changeOpen, triggerProps, contentProps } =
+  const { open, changeOpen, focusSearch, triggerProps, contentProps } =
     useHoverPopover(disabled);
   const [search, setSearch] = useState("");
   if (!open && search) setSearch("");
-  const focusOnMount = useFocusOnMount<HTMLInputElement>();
+  const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
   const matching = integrations.filter(
     (integration) =>
       integration.status.state === "connected" &&

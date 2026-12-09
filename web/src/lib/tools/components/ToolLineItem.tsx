@@ -106,8 +106,14 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
   const ownsSources = isSearchTool && !inProject;
   const needsConnectors = ownsSources && ccPairs.length === 0;
   const hasSourcePanel = ownsSources && !needsConnectors;
-  const { open, changeOpen, triggerProps, contentProps } =
-    useHoverPopover(!hasSourcePanel);
+  const {
+    open,
+    changeOpen,
+    focusSearch,
+    closeAndFocus,
+    triggerProps,
+    contentProps,
+  } = useHoverPopover(!hasSourcePanel);
 
   const isConfigured = availableTools.some(({ id }) => id === tool.id);
   // Search is advertised even when unconfigured, so an admin can go set it up.
@@ -304,7 +310,7 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
             width={60}
             aria-label={connectorsLabel}
           >
-            <SourcesView onBack={() => changeOpen(false)} />
+            <SourcesView focusSearch={focusSearch} onBack={closeAndFocus} />
           </Popover.Content>
         </Popover>
       ) : (

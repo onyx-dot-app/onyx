@@ -133,3 +133,28 @@ test("says when the agent has no connected integrations", async () => {
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
   expect(await screen.findByText(copy.empty)).toBeVisible();
 });
+
+test("hover preserves Actions search focus until explicit activation", async () => {
+  const u = user();
+  render(
+    <>
+      <input aria-label="Search actions" />
+      <ChatIntegrationsPopover
+        agentId={8}
+        toolConfiguration={handle()}
+        catalog={catalog}
+        onBrowse={jest.fn()}
+      />
+    </>
+  );
+  const actionsSearch = screen.getByRole("textbox", { name: "Search actions" });
+  const trigger = screen.getByRole("button", { name: copy.trigger.label });
+  await u.click(actionsSearch);
+  await u.hover(trigger);
+  const integrationSearch = await screen.findByRole("searchbox", {
+    name: copy.search.placeholder,
+  });
+  expect(actionsSearch).toHaveFocus();
+  await u.click(trigger);
+  expect(integrationSearch).toHaveFocus();
+});

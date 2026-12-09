@@ -6,7 +6,7 @@ import useScreenSize from "@/hooks/useScreenSize";
 
 export default function useHoverPopover(disabled = false) {
   const { isMobile } = useScreenSize();
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"hover" | "explicit" | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -17,20 +17,26 @@ export default function useHoverPopover(disabled = false) {
 
   function changeOpen(next: boolean) {
     cancelHover();
-    if (!disabled || !next) setOpen(next);
+    if (!disabled || !next) setMode(next ? "explicit" : null);
   }
 
   function hover(event: PointerEvent, next: boolean) {
     if (event.pointerType !== "mouse") return;
     cancelHover();
     if (!disabled || !next) {
-      timer.current = setTimeout(() => changeOpen(next), next ? 100 : 250);
+      timer.current = setTimeout(
+        () => {
+          timer.current = null;
+          setMode((current) => (next ? (current ?? "hover") : null));
+        },
+        next ? 100 : 250
+      );
     }
   }
 
-  function closeAndFocus(event: Event | KeyboardEvent) {
-    event.preventDefault();
-    event.stopPropagation();
+  function closeAndFocus(event?: Event | KeyboardEvent) {
+    event?.preventDefault();
+    event?.stopPropagation();
     changeOpen(false);
     trigger.current?.focus();
   }
@@ -41,7 +47,9 @@ export default function useHoverPopover(disabled = false) {
   }, [disabled]);
 
   return {
-    open,
+    open: mode !== null,
+    focusSearch: mode === "explicit",
+    closeAndFocus,
     changeOpen,
     triggerProps: {
       ref: trigger,
@@ -61,6 +69,7 @@ export default function useHoverPopover(disabled = false) {
       alignOffset: isMobile ? 0 : -5,
       onPointerEnter: cancelHover,
       onPointerLeave: (event: PointerEvent) => hover(event, false),
+      onOpenAutoFocus: (event: Event) => event.preventDefault(),
       onCloseAutoFocus: (event: Event) => event.preventDefault(),
       onEscapeKeyDown: closeAndFocus,
       onKeyDown: (event: KeyboardEvent) => {
