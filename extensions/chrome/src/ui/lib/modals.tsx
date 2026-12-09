@@ -94,7 +94,7 @@ function Modals() {
               <Text font="secondary-body" color="text-03">
                 Tried to load
               </Text>
-              <Text font="secondary-mono" color="text-04">
+              <Text font="secondary-mono" color="text-04" wordWrap="wrap-anywhere">
                 {current.url}
               </Text>
             </Section>
