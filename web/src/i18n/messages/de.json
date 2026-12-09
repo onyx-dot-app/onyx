@@ -10589,6 +10589,37 @@
         },
         "title": "Erweiterte Optionen"
       },
+      "argumentOverrides": {
+        "title": "Überschreibungen von Tool-Argumenten",
+        "description": "Legen Sie ein Argument für den Agenten fest. Das Modell sieht es nicht. Verwenden Sie {example}, um es aus einem Header der Chat-Anfrage zu füllen.",
+        "add": {
+          "label": "Überschreibung hinzufügen",
+          "disabledTooltip": "Fügen Sie dem Agenten zuerst eine Integration mit Aktionen hinzu, die Argumente annehmen."
+        },
+        "tool": {
+          "placeholder": "Tool auswählen",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Argument auswählen"
+        },
+        "value": {
+          "ariaLabel": "Wert",
+          "placeholder": "42 oder {example}"
+        },
+        "remove": {
+          "ariaLabel": "Überschreibung entfernen"
+        },
+        "error": {
+          "argumentRequired": "Wählen Sie ein Argument aus.",
+          "invalidPlaceholder": "Nur Platzhalter der Form {example} sind erlaubt."
+        },
+        "warning": {
+          "actionUnavailable": "Diese Aktion ist nicht mehr in der Integration.",
+          "argumentUnavailable": "Diese Aktion hat dieses Argument nicht mehr."
+        },
+        "invalid": "Korrigieren Sie die Überschreibungen der Tool-Argumente."
+      },
       "avatar": {
         "edit": {
           "label": "Bearbeiten"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "Hooks",
-      "intro": "Hooks führen Befehle in Ihrer Sandbox aus, solange das Plugin aktiv ist. Onyx führt die mit „Läuft“ markierten Hooks aus und überspringt die anderen.",
+      "intro": "Hooks führen Befehle in Ihrer Sandbox aus oder setzen Tool-Argumente, solange das Plugin aktiv ist. Onyx führt die mit „Läuft“ markierten Hooks aus und überspringt die anderen.",
       "columns": {
         "event": "Ereignis",
         "command": "Befehl",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "Alle Tools",
       "typeOnly": "Ein {type}-Hook",
+      "presetArgument": "Setzt {name} auf {value}",
       "state": {
         "runs": "Läuft",
         "skipped": "Übersprungen"

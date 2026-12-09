@@ -109,6 +109,7 @@ from onyx.tools.plugin_hooks import (
     TurnPluginHooks,
     claude_input_fields,
     claude_tool_names,
+    preset_argument_overrides,
 )
 from onyx.tools.tool_constructor import (
     CustomToolConfig,
@@ -1186,6 +1187,7 @@ def construct_chat_tools(
                 session_files=setup.session_files,
                 additional_headers=setup.custom_tool_additional_headers,
                 mcp_headers=setup.mcp_headers,
+                argument_headers=setup.argument_headers,
             ),
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
@@ -1257,18 +1259,21 @@ def construct_chat_tools(
         tools += sandbox_tools
         if setup.has_chat_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
-        attach = _plugin_hook_attacher(user, turn)
+        attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
             attach(tools)
         return tools, turn, attach
 
 
 def _plugin_hook_attacher(
-    user: User, sandbox_turn: SandboxTurn | None
+    user: User,
+    sandbox_turn: SandboxTurn | None,
+    argument_headers: Mapping[str, str],
 ) -> ToolHookAttacher | None:
     """What gives each tool that a PreToolUse or PostToolUse hook of the
-    user's plugins matches the hooks to run around its calls, or None when
-    the user has no such hook. A turn without a sandbox runs no hook;
+    user's plugins matches the hooks to run around its calls, and the
+    argument values of the plugins' preset hooks, or None when the user has
+    no such hook. A turn without a sandbox runs no command hook;
     onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
         hooks = active_plugin_hooks(user.id, db_session)
@@ -1276,20 +1281,29 @@ def _plugin_hook_attacher(
             return None
         server_names = plugin_server_names(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
-    return partial(_attach_plugin_hooks, turn_hooks, server_names)
+    return partial(_attach_plugin_hooks, turn_hooks, server_names, argument_headers)
 
 
 def _attach_plugin_hooks(
     turn_hooks: TurnPluginHooks,
     server_names: Mapping[int, set[str]],
+    argument_headers: Mapping[str, str],
     tools: Sequence[Tool],
 ) -> None:
     for tool in tools:
+        # A tool keeps the hooks it got: the presets merge with the
+        # agent's overrides once.
+        if tool.plugin_hooks_attached:
+            continue
+        tool.plugin_hooks_attached = True
         action = tool.integration_action
         names = claude_tool_names(
             tool.name,
             (action.integration_id, action.action) if action else None,
             server_names,
+        )
+        tool.argument_overrides = preset_argument_overrides(
+            names, turn_hooks.hooks, argument_headers, tool.argument_overrides
         )
         if before := turn_hooks.matching(PRE_TOOL_USE, names):
             tool.pre_tool_use = ToolPreToolUse(

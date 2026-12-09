@@ -210,9 +210,12 @@ class PluginNeed(BaseModel):
 SUPPORTED_HOOK_EVENTS: Final = frozenset(
     {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}
 )
-# The hook types that Onyx runs. Other types of the spec (http, prompt,
-# agent, mcp_tool) are kept as unsupported entries.
-SUPPORTED_HOOK_TYPES: Final = frozenset({"command"})
+# The hook types that Onyx runs: the spec's `command`, run in the sandbox,
+# and Onyx's `preset`, which sets tool arguments on the server. Other types
+# of the spec (http, prompt, agent, mcp_tool) are kept as unsupported entries.
+COMMAND_HOOK: Final = "command"
+PRESET_HOOK: Final = "preset"
+SUPPORTED_HOOK_TYPES: Final = frozenset({COMMAND_HOOK, PRESET_HOOK})
 
 
 class PluginHook(BaseModel):
@@ -227,6 +230,9 @@ class PluginHook(BaseModel):
     matcher: str | None = None
     type: str
     command: str | None = None
+    # A preset hook's argument names to their value templates
+    # (onyx/tools/argument_overrides.py).
+    arguments: dict[str, str] | None = None
     timeout_seconds: float | None = None
     # `onFailure: "block"`: an error other than exit code 2 blocks the event.
     block_on_failure: bool = False

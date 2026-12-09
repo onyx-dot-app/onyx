@@ -11,17 +11,20 @@ Every entry is kept. An entry that Onyx does not run (another event or type)
 carries the reason, so people can see what Onyx skips.
 """
 
+import re
 from collections.abc import Callable
 from typing import Final
 
 from pydantic import JsonValue
 
 from onyx.skills.models import (
+    PRESET_HOOK,
     SUPPORTED_HOOK_EVENTS,
     SUPPORTED_HOOK_TYPES,
     PluginHook,
     strip_bidi_controls,
 )
+from onyx.tools.argument_overrides import check_override_template
 
 HOOKS_JSON_PATH: Final = "hooks/hooks.json"
 MAX_PLUGIN_HOOKS: Final = 100
@@ -65,11 +68,42 @@ def _timeout(value: JsonValue) -> float | None:
     return float(value)
 
 
-def _unsupported_reason(event: str, hook_type: str, command: str | None) -> str | None:
+# A preset hook names one tool exactly: it sets that tool's arguments. GraphQL
+# actions have a dot in their names (``query.account``).
+_EXACT_TOOL_NAME: Final = re.compile(r"[A-Za-z0-9_.\-]+")
+
+
+def _preset_arguments(value: JsonValue) -> dict[str, str] | str:
+    """A preset hook's arguments, or why Onyx skips the hook."""
+    if not isinstance(value, dict) or not value:
+        return "A preset hook needs 'arguments': argument names to text values."
+    arguments: dict[str, str] = {}
+    for name, template in value.items():
+        if not isinstance(template, str):
+            return f"The value of the preset argument '{name}' must be text."
+        try:
+            arguments[name] = check_override_template(template)
+        except ValueError as exc:
+            return str(exc)
+    return arguments
+
+
+def _unsupported_reason(
+    event: str, hook_type: str, command: str | None, matcher: str | None
+) -> str | None:
     if event not in SUPPORTED_HOOK_EVENTS:
         return f"Onyx does not run {event} hooks yet."
     if hook_type not in SUPPORTED_HOOK_TYPES:
-        return f"Onyx does not run '{hook_type}' hooks. It runs 'command' hooks."
+        return (
+            f"Onyx does not run '{hook_type}' hooks. It runs 'command' and "
+            "'preset' hooks."
+        )
+    if hook_type == PRESET_HOOK:
+        if event != "PreToolUse":
+            return "A preset hook runs on PreToolUse only."
+        if matcher is None or not _EXACT_TOOL_NAME.fullmatch(matcher):
+            return "A preset hook needs the exact name of one tool as its matcher."
+        return None
     if command is None:
         return "A command hook needs a 'command'."
     if len(command) > MAX_HOOK_COMMAND_CHARS:
@@ -104,22 +138,31 @@ def _config_hooks(config: JsonValue, source: str) -> tuple[list[PluginHook], lis
                         f"Onyx skips a {event} hook in {source}. A hook needs a 'type'."
                     )
                     continue
+                arguments = (
+                    _preset_arguments(entry.get("arguments"))
+                    if hook_type == PRESET_HOOK
+                    else None
+                )
                 raw_command = entry.get("command")
                 command = (
                     strip_bidi_controls(raw_command).strip() or None
                     if isinstance(raw_command, str)
                     else None
                 )
+                matcher = _matcher(group)
                 hooks.append(
                     PluginHook(
                         event=event,
-                        matcher=_matcher(group),
+                        matcher=matcher,
                         type=hook_type,
                         command=command,
+                        arguments=arguments if isinstance(arguments, dict) else None,
                         timeout_seconds=_timeout(entry.get("timeout")),
                         block_on_failure=entry.get("onFailure") == "block",
-                        unsupported_reason=_unsupported_reason(
-                            event, hook_type, command
+                        unsupported_reason=(
+                            arguments
+                            if isinstance(arguments, str)
+                            else _unsupported_reason(event, hook_type, command, matcher)
                         ),
                     )
                 )

@@ -75,6 +75,8 @@ class IntegrationActionView(BaseModel):
     effective_admin_policy: EffectivePolicy
     # Onyx asks before each call, whatever the policy is, unless Blocked.
     always_asks: bool
+    # The top-level arguments of the action, which an agent can override.
+    argument_names: list[str] = []
 
 
 class MemberAction(IntegrationActionView):

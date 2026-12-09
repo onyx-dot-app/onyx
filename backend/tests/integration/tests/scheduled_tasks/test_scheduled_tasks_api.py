@@ -352,7 +352,7 @@ def test_a_new_task_uses_each_available_integration(
     )
     catalog.raise_for_status()
     view = next(row for row in catalog.json() if row["id"] == task_integration)
-    inherit = {"default": "inherit", "actions": {}}
+    inherit = {"default": "inherit", "actions": {}, "argument_overrides": {}}
     assert view["enabled"] is True
     assert view["action_settings"] == inherit
 
@@ -379,7 +379,11 @@ def test_create_and_patch_task_integrations(
 ) -> None:
     link = {
         "integration_id": task_integration,
-        "action_settings": {"default": "inherit", "actions": {"send_report": "allow"}},
+        "action_settings": {
+            "default": "inherit",
+            "actions": {"send_report": "allow"},
+            "argument_overrides": {},
+        },
     }
     response = _create_task(admin_user, integrations=[link])
     response.raise_for_status()

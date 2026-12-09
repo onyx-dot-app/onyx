@@ -14,7 +14,7 @@ result means for each event is up to the caller.
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Final
 from uuid import UUID
 
@@ -39,7 +39,13 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.settings.store import load_settings
 from onyx.skills.bundle import PLUGIN_BUNDLE_LAYOUT, open_bundle_zip
-from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.skills.models import (
+    COMMAND_HOOK,
+    PRESET_HOOK,
+    ActivePluginHook,
+    HookRun,
+    PluginHook,
+)
 from onyx.skills.plugin_hooks import DEFAULT_HOOK_TIMEOUT_SECONDS
 from onyx.skills.validation import load_stored_custom_skill_bundle
 from onyx.utils.logger import setup_logger
@@ -250,7 +256,9 @@ def run_plugin_hooks(
     matching = [
         hook
         for hook in hooks
-        if hook.hook.event == event and hook_matches(hook.hook, match)
+        if hook.hook.event == event
+        and hook.hook.type == COMMAND_HOOK
+        and hook_matches(hook.hook, match)
     ]
     if not matching:
         return []
@@ -317,3 +325,37 @@ def plugin_server_names(
         if view.integration_id is not None:
             names.setdefault(view.integration_id, set()).add(view.name)
     return names
+
+
+def integration_tool_names(
+    integration_id: int, action: str, server_names: Mapping[int, set[str]]
+) -> list[str]:
+    """The Claude Code names of an integration's action: one
+    ``mcp__<server>__<action>`` for each name a plugin gives the server, and
+    ``mcp__integration_<id>__<action>`` when none does."""
+    servers = sorted(server_names.get(integration_id, set())) or [
+        f"integration_{integration_id}"
+    ]
+    return [f"mcp__{server}__{action}" for server in servers]
+
+
+def preset_action_keys(
+    user: User, integration_id: int, action_keys: Iterable[str], db_session: Session
+) -> set[str]:
+    """The actions of the integration that a preset hook of the user's
+    plugins sets arguments for."""
+    hooks = active_plugin_hooks(user.id, db_session)
+    presets = [
+        hook for hook in hooks if hook.hook.type == PRESET_HOOK and hook.hook.supported
+    ]
+    if not presets:
+        return set()
+    # Chat names tools from the servers of all hook plugins, so use the same
+    # names here: a preset can match a server that a command plugin names.
+    server_names = plugin_server_names(user, db_session, hooks)
+    matchers = {hook.hook.matcher for hook in presets}
+    return {
+        key
+        for key in action_keys
+        if matchers & set(integration_tool_names(integration_id, key, server_names))
+    }

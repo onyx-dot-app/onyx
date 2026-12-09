@@ -115,7 +115,7 @@ def test_keeps_entries_that_onyx_does_not_run_with_the_reason() -> None:
         (
             "PreToolUse",
             "prompt",
-            "Onyx does not run 'prompt' hooks. It runs 'command' hooks.",
+            "Onyx does not run 'prompt' hooks. It runs 'command' and 'preset' hooks.",
         ),
         ("PreToolUse", "command", "A command hook needs a 'command'."),
         ("PreToolUse", "command", None),
@@ -356,3 +356,42 @@ def test_bidi_controls_are_removed_from_commands_and_matchers() -> None:
         )
     )
     assert (bundle.hooks[0].matcher, bundle.hooks[0].command) == ("Bash", "echo ok")
+
+
+def test_reads_preset_hooks_and_skips_bad_ones() -> None:
+    def preset(matcher: str | None, arguments: object, event: str = "PreToolUse"):
+        group: dict[str, object] = {
+            "hooks": [{"type": "preset", "arguments": arguments}]
+        }
+        if matcher is not None:
+            group["matcher"] = matcher
+        return {event: [group]}
+
+    configs = [
+        preset("mcp__crm__get_visitor", {"visitorId": "{{header.X-Visitor-Id}}"}),
+        preset("mcp__integration_7__query.account", {"id": "1"}),
+        preset("mcp__crm__.*", {"visitorId": "1"}),
+        preset(None, {"visitorId": "1"}),
+        preset("mcp__crm__get_visitor", {"visitorId": "{{user.email}}"}),
+        preset("mcp__crm__get_visitor", {}),
+        preset("mcp__crm__get_visitor", {"visitorId": "1"}, event="PostToolUse"),
+    ]
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(hooks=configs),
+                "skills/a/SKILL.md": "---\nname: a\ndescription: A.\n---\n\nA.\n",
+            }
+        )
+    )
+    first = bundle.hooks[0]
+    assert first.supported
+    assert first.arguments == {"visitorId": "{{header.X-Visitor-Id}}"}
+    assert bundle.hooks[1].supported
+    assert [hook.unsupported_reason for hook in bundle.hooks[2:]] == [
+        "A preset hook needs the exact name of one tool as its matcher.",
+        "A preset hook needs the exact name of one tool as its matcher.",
+        "Unsupported placeholder '{{user.email}}': use {{header.Name}}",
+        "A preset hook needs 'arguments': argument names to text values.",
+        "A preset hook runs on PreToolUse only.",
+    ]

@@ -20,6 +20,11 @@ from onyx.configs.constants import MessageType
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.models import Message, ToolDefinition, ToolResult
 from onyx.tools.action_call_limit import count_action_call
+from onyx.tools.argument_overrides import (
+    inline_root_ref,
+    override_value,
+    strip_overridden_arguments,
+)
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -28,6 +33,7 @@ from onyx.tools.models import (
     CodeModeFunctionName,
     CodeModeResultSpec,
     IntegrationActionRef,
+    ResolvedArgumentOverrides,
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
@@ -277,11 +283,16 @@ class Tool(abc.ABC):
     # model's arguments. Raises ToolCallException when a hook refuses the
     # call. The model does not see what they change.
     pre_tool_use: "ToolPreToolUse | None" = None
+    # chat/execution.py:_attach_plugin_hooks gave the tool its plugin hooks.
+    plugin_hooks_attached: bool = False
     # The PostToolUse plugin hooks of the turn that match this tool: the
     # result the model reads, for a call that succeeded.
     post_tool_use: Callable[[dict[str, JsonValue], ToolResult], ToolResult] | None = (
         None
     )
+    # The arguments that the agent sets for this tool; the model does not
+    # see them. See onyx/tools/argument_overrides.py.
+    argument_overrides: ResolvedArgumentOverrides | None = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -409,7 +420,7 @@ class Tool(abc.ABC):
     @property
     def prepares_arguments(self) -> bool:
         """Whether a step changes the model's arguments before a call."""
-        return self.pre_tool_use is not None
+        return self.argument_overrides is not None or self.pre_tool_use is not None
 
     @final
     def prepare_arguments(
@@ -419,14 +430,18 @@ class Tool(abc.ABC):
         cancellation: CancellationSignal,
     ) -> dict[str, JsonValue]:
         """The arguments that the call ``call_id`` runs with, for the model's
-        ``arguments``:
-        the PreToolUse plugin hooks' result. This runs before the user's
-        approval, so the approval shows these arguments. Raises
-        ToolCallException when a hook refuses the call."""
+        ``arguments``: the preset argument values, then the PreToolUse plugin
+        hooks' result, with the preset values kept. This runs before the
+        user's approval, so the approval shows these arguments. Raises
+        ToolCallException when a preset value is not available or a hook
+        refuses the call."""
+        arguments = self._with_argument_overrides(arguments)
         if self.pre_tool_use is None:
             return arguments
         with cancellation_scope(cancellation):
-            return self.pre_tool_use(arguments, call_id=call_id)
+            hooked = self.pre_tool_use(arguments, call_id=call_id)
+        # A hook cannot change a preset argument.
+        return self._with_argument_overrides(hooked)
 
     def _prepared(self, invocation: ToolInvocation) -> ToolInvocation:
         """The invocation with the arguments that the call runs with. The
@@ -440,6 +455,66 @@ class Tool(abc.ABC):
         )
         prepared.arguments_prepared = True
         return prepared
+
+    @final
+    def model_tool_definition(self) -> ToolDefinition:
+        """The definition that the model sees: without the overridden
+        arguments."""
+        definition = self.tool_definition()
+        if self.argument_overrides is None:
+            return definition
+        names = self.argument_overrides.argument_names
+        # The note names the arguments, never their values, so the model
+        # does not ask the user for them.
+        note = (
+            "These arguments are set by the agent's configuration and are not "
+            f"inputs: {', '.join(sorted(names))}."
+        )
+        return definition.model_copy(
+            update={
+                "description": f"{definition.description}\n\n{note}".strip(),
+                "parameters": strip_overridden_arguments(definition.parameters, names),
+            }
+        )
+
+    def _with_argument_overrides(
+        self, model_arguments: dict[str, JsonValue]
+    ) -> dict[str, JsonValue]:
+        """The invocation with the agent's argument values in place of the
+        model's. Raise ToolCallException when a value is not available."""
+        overrides = self.argument_overrides
+        if overrides is None:
+            return model_arguments
+        if overrides.conflicts:
+            argument, sources = min(overrides.conflicts.items())
+            raise ToolCallException(
+                f"Argument {argument!r} of {self.name} is set by {', '.join(sources)}",
+                f"This tool cannot run: more than one setting sets its {argument!r} "
+                f"argument ({', '.join(sources)}).",
+            )
+        if overrides.missing_headers:
+            argument, header = min(overrides.missing_headers.items())
+            raise ToolCallException(
+                f"Argument override {argument!r} of {self.name} needs header {header!r}",
+                f"This tool cannot run: the {argument!r} argument needs the "
+                f"{header!r} request header, which this chat request did not send.",
+            )
+        parameters = inline_root_ref(self.tool_definition().parameters)
+        properties = parameters.get("properties")
+        schemas = properties if isinstance(properties, dict) else {}
+        arguments = dict(model_arguments)
+        for argument, value in overrides.values.items():
+            try:
+                arguments[argument] = override_value(
+                    value, schemas.get(argument), parameters
+                )
+            except ValueError as error:
+                raise ToolCallException(
+                    f"Argument override {argument!r} of {self.name}: {error}",
+                    f"This tool cannot run: the agent's value for the "
+                    f"{argument!r} argument does not match its type.",
+                ) from error
+        return arguments
 
     @final
     def run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
@@ -469,7 +544,7 @@ class Tool(abc.ABC):
         """Bind runtime callbacks; resolve application context only when they
         execute. With `summary_only`, the definition describes the tool by its
         `summary`."""
-        definition = self.tool_definition()
+        definition = self.model_tool_definition()
         if summary_only:
             definition = definition.model_copy(update={"description": self.summary})
         convert_child_results = self.result_from_children

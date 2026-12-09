@@ -15,8 +15,8 @@ interface PluginHookListProps {
   hooks: readonly PluginHook[];
 }
 
-/** A plugin's hook entries: the event, the tools it matches, the command,
- * and whether Onyx runs it, with the reason when it does not. */
+/** A plugin's hook entries: the event, the tools it matches, the command or
+ * preset arguments, and whether Onyx runs it, with the reason when it does not. */
 export default function PluginHookList({ hooks }: PluginHookListProps) {
   const t = useTranslations("plugins.hooks");
   const rows = useMemo(
@@ -54,15 +54,30 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
         width: { weight: 56 },
         cell: ({ hook }) => (
           <Section gap={0} alignItems="start" height="auto">
-            <Text
-              as="p"
-              font="secondary-mono"
-              color="text-04"
-              maxLines={2}
-              overflowTooltip
-            >
-              {hook.command ?? t("typeOnly", { type: hook.type })}
-            </Text>
+            {hook.arguments ? (
+              Object.entries(hook.arguments).map(([name, value]) => (
+                <Text
+                  key={name}
+                  as="p"
+                  font="secondary-mono"
+                  color="text-04"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {t("presetArgument", { name, value })}
+                </Text>
+              ))
+            ) : (
+              <Text
+                as="p"
+                font="secondary-mono"
+                color="text-04"
+                maxLines={2}
+                overflowTooltip
+              >
+                {hook.command ?? t("typeOnly", { type: hook.type })}
+              </Text>
+            )}
             {hook.unsupported_reason && (
               <Text as="p" font="secondary-body" color="status-warning-05">
                 {hook.unsupported_reason}

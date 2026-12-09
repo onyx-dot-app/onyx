@@ -10589,6 +10589,37 @@
         },
         "title": "詳細オプション"
       },
+      "argumentOverrides": {
+        "title": "ツール引数の上書き",
+        "description": "エージェント用に引数を設定します。モデルからは見えません。{example} を使うと、チャットリクエストのヘッダーから値を入れます。",
+        "add": {
+          "label": "上書きを追加",
+          "disabledTooltip": "先に、引数を受け取るアクションを持つ連携をエージェントに追加してください。"
+        },
+        "tool": {
+          "placeholder": "ツールを選択",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "引数を選択"
+        },
+        "value": {
+          "ariaLabel": "値",
+          "placeholder": "42 または {example}"
+        },
+        "remove": {
+          "ariaLabel": "上書きを削除"
+        },
+        "error": {
+          "argumentRequired": "引数を選択してください。",
+          "invalidPlaceholder": "使用できるプレースホルダーは {example} のみです。"
+        },
+        "warning": {
+          "actionUnavailable": "このアクションは連携に含まれなくなりました。",
+          "argumentUnavailable": "このアクションにはこの引数がなくなりました。"
+        },
+        "invalid": "ツール引数の上書きを修正してください。"
+      },
       "avatar": {
         "edit": {
           "label": "編集"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "フック",
-      "intro": "プラグインがオンの間、フックはあなたのサンドボックスでコマンドを実行します。Onyx は「実行」と表示されたフックを実行し、それ以外はスキップします。",
+      "intro": "プラグインが有効な間、フックはサンドボックスでコマンドを実行するか、ツールの引数を設定します。Onyx は「実行」と表示されたフックを実行し、それ以外はスキップします。",
       "columns": {
         "event": "イベント",
         "command": "コマンド",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "すべてのツール",
       "typeOnly": "{type} フック",
+      "presetArgument": "{name} を {value} に設定",
       "state": {
         "runs": "実行",
         "skipped": "スキップ"

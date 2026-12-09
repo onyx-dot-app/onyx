@@ -317,6 +317,7 @@ export default function AgentIntegrationsSection({
         integration_name: option.name,
         default: "inherit",
         actions: {},
+        argument_overrides: [],
       },
     ]);
   }

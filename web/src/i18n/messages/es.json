@@ -10589,6 +10589,37 @@
         },
         "title": "Opciones avanzadas"
       },
+      "argumentOverrides": {
+        "title": "Valores fijos de argumentos de herramientas",
+        "description": "Fija un argumento para el agente. El modelo no lo ve. Usa {example} para tomarlo de un encabezado de la solicitud del chat.",
+        "add": {
+          "label": "Añadir valor fijo",
+          "disabledTooltip": "Primero añade al agente una integración con acciones que acepten argumentos."
+        },
+        "tool": {
+          "placeholder": "Selecciona una herramienta",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Selecciona un argumento"
+        },
+        "value": {
+          "ariaLabel": "Valor",
+          "placeholder": "42 o {example}"
+        },
+        "remove": {
+          "ariaLabel": "Quitar valor fijo"
+        },
+        "error": {
+          "argumentRequired": "Selecciona un argumento.",
+          "invalidPlaceholder": "Solo se permiten marcadores {example}."
+        },
+        "warning": {
+          "actionUnavailable": "Esta acción ya no está en la integración.",
+          "argumentUnavailable": "Esta acción ya no tiene este argumento."
+        },
+        "invalid": "Corrige los valores fijos de los argumentos de herramientas."
+      },
       "avatar": {
         "edit": {
           "label": "Editar"
@@ -16808,7 +16839,7 @@
     },
     "hooks": {
       "label": "Hooks",
-      "intro": "Los hooks ejecutan comandos en tu sandbox mientras el plugin está activado. Onyx ejecuta los hooks marcados como «Se ejecuta» y omite los demás.",
+      "intro": "Los hooks ejecutan comandos en tu sandbox, o fijan argumentos de herramientas, mientras el plugin está activo. Onyx ejecuta los hooks marcados como «Se ejecuta» y omite los demás.",
       "columns": {
         "event": "Evento",
         "command": "Comando",
@@ -16816,6 +16847,7 @@
       },
       "allTools": "Todas las herramientas",
       "typeOnly": "Un hook de tipo {type}",
+      "presetArgument": "Fija {name} en {value}",
       "state": {
         "runs": "Se ejecuta",
         "skipped": "Omitido"

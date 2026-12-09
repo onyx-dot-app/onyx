@@ -985,7 +985,7 @@ class CodeCell:
                 function is not None
                 and function.tool.name == record.call.tool_name
                 and function.tool.id == record.call.tool_id
-                and function.tool.tool_definition().parameters
+                and function.tool.model_tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
             # A denial stands; an approval runs only an unchanged tool.
@@ -1535,7 +1535,7 @@ class CodeCell:
                         monty_version=pydantic_monty.__version__,
                         parameters={
                             record.call.tool_name: functions[record.call.function_name]
-                            .tool.tool_definition()
+                            .tool.model_tool_definition()
                             .parameters
                             for record in (
                                 self._calls[index] for index in self._requests

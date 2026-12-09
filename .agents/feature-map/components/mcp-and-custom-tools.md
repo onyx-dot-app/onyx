@@ -575,8 +575,9 @@ built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
-  chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments runs
-  them before decide_call; a deny or an ask that the tool cannot ask returns
+  chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
+  argument overrides (agent and preset hooks), runs the command hooks, and
+  applies the overrides again, all before decide_call; a deny or an ask that the tool cannot ask returns
   a ToolResult; otherwise their input goes to the card and the call, and
   Run.record_executed_arguments saves it, so an approved call runs with what
   the user saw and does not run the hooks again (tool_call.executed_arguments;
