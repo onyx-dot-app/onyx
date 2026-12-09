@@ -142,7 +142,9 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await openSourceManagement(page);
 
     // Find the first source switch
-    const switches = page.locator('[role="switch"]');
+    const switches = page
+      .getByRole("dialog", { name: "Select Search Sources" })
+      .getByRole("switch");
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
 
     const firstSwitch = switches.first();
@@ -172,7 +174,9 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
   /** Number of source switches in the open source management view. */
   async function countEnabledSources(page: Page): Promise<number> {
-    const switches = page.locator('[role="switch"]');
+    const switches = page
+      .getByRole("dialog", { name: "Select Search Sources" })
+      .getByRole("switch");
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
     const total = await switches.count();
     let enabled = 0;

@@ -65,32 +65,26 @@ function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-test("an integration that needs sign-in keeps its switch, and Connect turns it on", async () => {
-  const configuration = handle([2]);
-  const onConnect = jest.fn();
+test("only connected integrations have chat switches", async () => {
+  const configuration = handle([1]);
   const u = user();
   render(
     <ChatIntegrationsPopover
       agentId={8}
       toolConfiguration={configuration}
       catalog={catalog}
-      onConnect={onConnect}
       onBrowse={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
-  expect(
-    await screen.findByRole("switch", {
-      name: "Use Reports API with this agent",
-    })
-  ).not.toBeChecked();
-  await u.click(
-    screen.getByRole("button", {
-      name: messages.plugins.member.connection.connect.label,
-    })
-  );
-  expect(configuration.setIntegrationEnabled).toHaveBeenCalledWith([2], true);
-  expect(onConnect).toHaveBeenCalledWith(reports);
+  const toggle = await screen.findByRole("switch", {
+    name: "Use Linear with this agent",
+  });
+  expect(toggle).not.toBeChecked();
+  expect(screen.getAllByRole("switch")).toHaveLength(1);
+  expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
+  await u.click(toggle);
+  expect(configuration.setIntegrationEnabled).toHaveBeenCalledWith([1], true);
 });
 
 test("a Required integration shows on and its switch is locked", async () => {
@@ -112,7 +106,6 @@ test("a Required integration shows on and its switch is locked", async () => {
           },
         ],
       }}
-      onConnect={jest.fn()}
       onBrowse={jest.fn()}
     />
   );
@@ -127,14 +120,13 @@ test("a Required integration shows on and its switch is locked", async () => {
   ).toBeVisible();
 });
 
-test("says when the agent has no integrations", async () => {
+test("says when the agent has no connected integrations", async () => {
   const u = user();
   render(
     <ChatIntegrationsPopover
       agentId={8}
       toolConfiguration={handle()}
-      catalog={{ ...catalog, integrationIds: [], integrations: [] }}
-      onConnect={jest.fn()}
+      catalog={{ ...catalog, integrationIds: [2], integrations: [reports] }}
       onBrowse={jest.fn()}
     />
   );

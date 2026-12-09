@@ -1,4 +1,4 @@
-import { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const TOOL_IDS = {
   actionToggle: '[data-testid="action-management-toggle"]',
@@ -76,10 +76,10 @@ export async function toggleToolDisabled(row: Locator): Promise<void> {
  * Assumes the ToolsPopover is already open.
  */
 export async function openSourceManagement(page: Page): Promise<void> {
-  await toolOption(page, TOOL_NAMES.internalSearch)
-    .locator('button[aria-label="Select Search Sources"]')
-    .click();
-  await page.locator('button[aria-label="Back"]').waitFor({ timeout: 5000 });
+  await toolOption(page, TOOL_NAMES.internalSearch).hover();
+  await expect(
+    page.getByRole("dialog", { name: "Select Search Sources" })
+  ).toBeVisible();
 }
 
 /**

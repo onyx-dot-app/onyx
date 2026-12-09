@@ -49,7 +49,7 @@ export class ToolsPopover {
     });
     await sourcesButton.click();
     await expect(
-      this.popover.getByRole("button", { name: "Back", exact: true })
+      this.page.getByRole("dialog", { name: "Select Search Sources" })
     ).toBeVisible();
   }
 }
