@@ -44,11 +44,13 @@ export function usePlaygroundTrial(): PlaygroundTrial | null {
   }, [trialEnd, now]);
 }
 
-/** Re-reads the settings every 15 minutes while the tab is visible, so a
- * sales extension reaches an open tab. Mount it once, where the trial shows. */
+/** On the playground, re-reads the settings every 15 minutes while the tab is
+ * visible, so a sales extension, or the end date after an outage, reaches an
+ * open tab. The chromes run it, so it keeps going while the pill is hidden. */
 export function useRefreshPlaygroundTrial(): void {
+  const { is_playground } = useSettings();
   useVisibilityGatedInterval(
     () => void mutate(SWR_KEYS.settings),
-    TRIAL_REFRESH_MS
+    is_playground ? TRIAL_REFRESH_MS : null
   );
 }

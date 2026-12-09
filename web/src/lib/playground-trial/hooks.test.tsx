@@ -8,13 +8,22 @@ jest.mock("swr", () => ({
   mutate: jest.fn(),
 }));
 
+let mockPlayground = true;
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ is_playground: mockPlayground }),
+}));
+
 function Refresher() {
   useRefreshPlaygroundTrial();
   return null;
 }
 
 describe("refreshing the trial", () => {
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockPlayground = true;
+    jest.mocked(mutate).mockClear();
+  });
   afterEach(() => jest.useRealTimers());
 
   test("re-reads the settings every 15 minutes, so an extension shows", () => {
@@ -24,5 +33,14 @@ describe("refreshing the trial", () => {
     act(() => jest.advanceTimersByTime(15 * 60 * 1000));
 
     expect(mutate).toHaveBeenCalledWith(SWR_KEYS.settings);
+  });
+
+  test("does nothing off the playground", () => {
+    mockPlayground = false;
+    render(<Refresher />);
+
+    act(() => jest.advanceTimersByTime(60 * 60 * 1000));
+
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

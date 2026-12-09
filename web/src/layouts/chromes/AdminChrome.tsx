@@ -28,6 +28,7 @@ import {
 } from "@/lib/permissions/utils";
 import LiteModeIndexingNotice from "@/sections/admin/LiteModeIndexingNotice";
 import PlaygroundRestrictedPage from "@/sections/admin/PlaygroundRestrictedPage";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
 import ChromeHeaderEnd, {
   useHasChromeHeaderEnd,
 } from "@/layouts/chromes/ChromeHeaderEnd";
@@ -54,6 +55,7 @@ export default function AdminChrome({
   const routeRendering = useRouteRendering(base);
   const renderedPathname = useRenderedPathname(base);
   const { vectorDbEnabled, isLoading, application_status } = useSettings();
+  useRefreshPlaygroundTrial();
   const hasHeaderEnd = useHasChromeHeaderEnd();
   useAdminDocumentTitle();
   const navigation = useNavigation();
