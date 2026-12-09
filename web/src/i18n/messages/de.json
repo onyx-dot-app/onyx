@@ -11877,7 +11877,8 @@
           "placeholder": "Wie kann ich Ihnen heute helfen?",
           "queuedPlaceholder": "Pfeil nach oben drücken, um Nachrichten in der Warteschlange zu bearbeiten",
           "searchPlaceholder": "Verbundene Quellen durchsuchen",
-          "speakingPlaceholder": "{appName} spricht..."
+          "speakingPlaceholder": "{appName} spricht...",
+          "readOnlyPlaceholder": "Schreibgeschützt"
         },
         "sendButton": {
           "processingFilesTooltip": "Warten, bis die angehängten Dateien verarbeitet sind",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
         "noModels": {
           "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
+        },
+        "readOnly": {
+          "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
         }
       },
       "baseInputBar": {

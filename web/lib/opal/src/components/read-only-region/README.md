@@ -11,6 +11,11 @@ controls inside. On top of that the region is `inert`, so the browser also skips
 focusable without being form controls, such as cards and rows with a key handler. Nothing inside can
 take focus, so no popup or editor can open from it.
 
+With `readable`, the region keeps its content readable: full contrast, selectable text, working links
+and scrolling. Only the form controls inside are disabled (a disabled fieldset) and dimmed, and no
+tooltip is shown. Use it for content the user still reads and copies, such as a workspace that can no
+longer be changed.
+
 Use `ReadOnlyRegion` for a region of the page. For one control, use that control's own `disabled`
 prop.
 
@@ -19,7 +24,8 @@ prop.
 | Prop       | Type                | Default | Description                                                              |
 | ---------- | ------------------- | ------- | ------------------------------------------------------------------------ |
 | `readOnly` | `boolean`           | `true`  | Shown but unusable when `true`; renders the children as they are when `false` |
-| `tooltip`  | `string \| RichStr` | —       | Why the region is read-only, shown on hover. Supports `markdown()`.      |
+| `tooltip`  | `string \| RichStr` | —       | Why the region is read-only, shown on hover. Supports `markdown()`. Not shown when `readable`. |
+| `readable` | `boolean`           | `false` | Keeps the content readable; only form controls are disabled and dimmed |
 
 ## Usage
 
@@ -32,5 +38,10 @@ prop.
 // A form while its request is pending
 <ReadOnlyRegion readOnly={isSaving}>
   <Form />
+</ReadOnlyRegion>
+
+// A page the user still reads and copies from
+<ReadOnlyRegion readOnly={trialEnded} readable>
+  <Page />
 </ReadOnlyRegion>
 ```

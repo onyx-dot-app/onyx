@@ -9,6 +9,7 @@ export const SALES_SOURCES = [
   "restricted-feature",
   "chat-limit",
   "refusal-toast",
+  "read-only",
 ] as const;
 export type SalesSource = (typeof SALES_SOURCES)[number];
 

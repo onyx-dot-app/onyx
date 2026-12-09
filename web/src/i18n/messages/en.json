@@ -11877,7 +11877,8 @@
           "placeholder": "How can I help you today?",
           "queuedPlaceholder": "Press up to edit queued messages",
           "searchPlaceholder": "Search connected sources",
-          "speakingPlaceholder": "{appName} is speaking..."
+          "speakingPlaceholder": "{appName} is speaking...",
+          "readOnlyPlaceholder": "Read-only"
         },
         "sendButton": {
           "processingFilesTooltip": "Waiting for attached file(s) to finish processing",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
         "noModels": {
           "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
+        },
+        "readOnly": {
+          "tooltip": "The playground is read-only: its trial has ended."
         }
       },
       "baseInputBar": {

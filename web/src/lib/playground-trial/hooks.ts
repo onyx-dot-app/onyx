@@ -7,6 +7,7 @@ import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
 import { daysLeftOn, trialPhase } from "@/lib/playground-trial/days";
 import type { PlaygroundTrial } from "@/lib/playground-trial/types";
 import { useSettings } from "@/lib/settings/hooks";
+import { ApplicationStatus } from "@/lib/settings/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 // Settings do not refresh on their own; a sales extension moves the end.
@@ -21,6 +22,13 @@ function useTrialEnd(): Date | null {
     const trialEnd = new Date(playground_trial_end);
     return Number.isNaN(trialEnd.getTime()) ? null : trialEnd;
   }, [is_playground, playground_trial_end]);
+}
+
+/** Whether the playground is in the read-only week after its trial: reads
+ * work, and the server refuses every change. */
+export function usePlaygroundReadOnly(): boolean {
+  const { is_playground, application_status } = useSettings();
+  return Boolean(is_playground) && application_status === ApplicationStatus.READ_ONLY;
 }
 
 /** Whether the trial can be shown: on the playground, with a known end. */

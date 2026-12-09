@@ -1,0 +1,7 @@
+@reference "#reference.css";
+
+/* A readable read-only region keeps its text at full contrast; only the form
+   controls the disabled fieldset turns off are dimmed. */
+[data-opal-read-only-readable] :disabled {
+  @apply cursor-not-allowed opacity-50;
+}

@@ -26,6 +26,7 @@ import {
   useHorizontalScroll,
 } from "@opal/components/tabs/hooks";
 import { useOpalStrings } from "@opal/strings";
+import { useInReadableRegion } from "@opal/components/read-only-region/context";
 
 // Tabs are laid out horizontally only, so the Radix `orientation` is omitted.
 interface TabsRootProps extends WithoutStyles<
@@ -354,6 +355,7 @@ function TabsTrigger({
   };
   const isActive = props.value === activeValue;
   const contained = variant === "contained";
+  const inReadableRegion = useInReadableRegion();
   // Only contained tabs have room for a description.
   const shownDescription = variant === "contained" ? description : undefined;
 
@@ -413,6 +415,15 @@ function TabsTrigger({
     </>
   );
 
+  const label =
+    tooltip && !disabled ? (
+      <Tooltip tooltip={tooltip} side={tooltipSide}>
+        <span className="inline-flex items-center gap-inherit">{inner}</span>
+      </Tooltip>
+    ) : (
+      inner
+    );
+
   // An Interactive surface: hover, pressed and disabled text colours come
   // from the default tertiary styles (styles.css drops their backgrounds).
   // The selected tab holds the hover state.
@@ -429,6 +440,9 @@ function TabsTrigger({
         disabled={disabled}
         data-variant={variant}
         className="opal-tabs-trigger"
+        // A disabled fieldset turns a button off but not a div, so in a
+        // readable read-only region the tab stays usable.
+        asChild={inReadableRegion}
         {...props}
         onMouseDown={(event) => {
           props.onMouseDown?.(event);
@@ -445,15 +459,7 @@ function TabsTrigger({
           }
         }}
       >
-        {tooltip && !disabled ? (
-          <Tooltip tooltip={tooltip} side={tooltipSide}>
-            <span className="inline-flex items-center gap-inherit">
-              {inner}
-            </span>
-          </Tooltip>
-        ) : (
-          inner
-        )}
+        {inReadableRegion ? <div>{label}</div> : label}
       </TabsPrimitive.Trigger>
     </Interactive.Stateless>
   );

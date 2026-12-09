@@ -11877,7 +11877,8 @@
           "placeholder": "무엇을 도와드릴까요?",
           "queuedPlaceholder": "위쪽 방향키를 눌러 대기 중인 메시지를 편집하세요",
           "searchPlaceholder": "연결된 소스 검색",
-          "speakingPlaceholder": "{appName}가 말하는 중..."
+          "speakingPlaceholder": "{appName}가 말하는 중...",
+          "readOnlyPlaceholder": "읽기 전용"
         },
         "sendButton": {
           "processingFilesTooltip": "첨부 파일 처리가 끝나기를 기다리는 중",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
         "noModels": {
           "askAdminTooltip": "채팅이 아직 준비되지 않았습니다. 관리자에게 AI 모델 연결을 요청하면 바로 시작할 수 있습니다."
+        },
+        "readOnly": {
+          "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
         }
       },
       "baseInputBar": {

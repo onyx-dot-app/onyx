@@ -11877,7 +11877,8 @@
           "placeholder": "Comment puis-je vous aider aujourd'hui ?",
           "queuedPlaceholder": "Appuyez sur la flèche haut pour modifier les messages en attente",
           "searchPlaceholder": "Rechercher dans les sources connectées",
-          "speakingPlaceholder": "{appName} parle..."
+          "speakingPlaceholder": "{appName} parle...",
+          "readOnlyPlaceholder": "Lecture seule"
         },
         "sendButton": {
           "processingFilesTooltip": "En attente de la fin du traitement des fichiers joints",
@@ -11910,6 +11911,9 @@
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "noModels": {
           "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
+        },
+        "readOnly": {
+          "tooltip": "Le playground est en lecture seule : son essai est terminé."
         }
       },
       "baseInputBar": {
