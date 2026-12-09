@@ -516,7 +516,10 @@ new attempt starts with `completed_batches` = next batch number - moved batches,
 set before the reissued tasks go out, so completion still fires at
 `completed_batches >= total_batches`. A batch that a task deleted before the
 move is skipped (`change_file_id` returns `False`), and `store_batch` refuses
-to overwrite an existing batch.
+to overwrite an existing batch. The move makes one file-store call per batch,
+so docfetching holds no session during it. A connection left idle in a
+transaction for that long can be dropped by the database or a proxy. The
+writes after the move use a new session.
 
 `check_checkpoint_size` enforces a 200MB cap on the serialized checkpoint
 (`deep_getsizeof`), raising rather than silently truncating a runaway checkpoint
