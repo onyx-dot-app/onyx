@@ -53,7 +53,7 @@ Select **View all** at the bottom of the list to open **Installed (N)**, where y
   Admins manage private plugins of other users in **Admin Panel → Plugins**.
 </Note>
 
-<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugins_directory.webp" alt="The Plugins page of Customize showing installed plugins and available integration counts"/>
+<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugins_directory.webp" alt="The Plugins tab in Customize showing the plugin catalog and installed plugins sidebar"/>
 
 ### Inspect a plugin
 
@@ -67,21 +67,24 @@ Click any plugin card or sidebar item to open its page. Only tabs with content a
 | **Hooks** | Each hook, its event and matcher, and whether it **Runs** or is **Skipped**. |
 | **Versions** | Version history for plugins you own or can edit, with **Restore** to copy an older version into a new one. |
 
-### Enable in Default Chat
+### Install or uninstall a plugin
 
 Default Chat (a chat without a custom agent) uses every plugin that you install.
 Click **Install** or **Uninstall** in a plugin's header to turn it on or off.
+
+Install settings your admin can set:
 
 | Install setting | Behavior |
 | --- | --- |
 | **Required** | Always installed and on. You cannot uninstall it. |
 | **Installed** | Installed by default. You can uninstall it. |
 | **Available** | In the catalog until you install it. |
+| **Not available** | Hidden from members unless shared directly or enabled by a group policy. |
 
 When you install or save a plugin, Onyx turns on every needed integration that you can already use.
 If a needed integration still requires sign-in or admin setup, a dialog lists each one with its next action.
 If you own or edit a plugin, use **Share** or the **...** menu (**Upload New Version**, **Delete Plugin**).
-Only users with the organization-wide `manage:plugins` permission can delete a published plugin.
+Only organization-wide skill managers (`manage:plugins`) can delete a published plugin.
 
 ## Add a marketplace
 
@@ -118,8 +121,8 @@ connect GitHub under **Customize → Integrations** first.
 ### Personal and company marketplaces
 
 A marketplace you add is personal by default, and its plugins start off so you can install only what you need.
-Users with the organization-wide `manage:plugins` permission can choose **Marketplace Type** (personal or company)
-and **Default Access** (**Available**, **Installed**, **Required**, or **Not available**) on the confirm step.
+Skill managers can choose **Marketplace Type** (personal or company) and **Default Access** (**Available**,
+**Installed**, **Required**, or **Not available**) on the confirm step.
 You cannot add a personal marketplace for a source that a company marketplace already provides.
 
 ### Manage marketplaces
@@ -182,8 +185,8 @@ You can also update directly from a plugin page via **... → Upload New Version
 ## Integrations that a plugin needs
 
 A plugin never grants access to an external service.
-Onyx matches each plugin MCP server to an existing integration by URL (ignoring scheme/host case, trailing slashes,
-default ports, and `client` query parameters). Plugins still run without unavailable integrations.
+Onyx matches each plugin MCP server to an existing integration by server URL.
+Plugins still run without unavailable integrations.
 
 The plugin's **Integrations** tab shows one state and action per server:
 
@@ -193,9 +196,24 @@ The plugin's **Integrations** tab shows one state and action per server:
 | **Off** | Click **Turn on** to enable it in Default Chat. |
 | **Not signed in** | Click **Connect** to sign in with your account. |
 | **No access** | **Ask an admin** to share the integration with you. |
-| **Turned off** | **Turned off by your admin**. |
-| **Not added** | Users with Manage Actions see **Add integration** (prefilled) or a matching built-in app link (such as **Use GitHub**). Other users see **Ask an admin**. |
+| **Turned off** | An admin turned off this integration. |
+| **Not added** | Users with **Manage Actions** see **Add integration**, which opens a prefilled form (it offers **Use [name]** if you already have a matching integration). Other users see **Ask an admin**. |
 | **Not supported** | Local (stdio) server, missing type, `${...}` variable in URL, or embedded credentials in URL. |
+
+### Install an integration
+
+Browse, install, and sign in to integrations under **Customize → Integrations**.
+See [Browse and install integrations](/overview/core_features/integrations#browse-and-install-integrations).
+
+### Approve requests of a command
+
+When a script in your chat sandbox calls an App action set to **Ask**, Chat pauses and shows a command approval card.
+See [Approve sandbox command requests](/overview/core_features/integrations#approve-sandbox-command-requests).
+
+## Plugin hooks
+
+Plugins can include `command` and `preset` hooks that run checks, inject context,
+or enforce tool arguments in a chat turn. See [Plugin Hooks](/overview/core_features/plugin_hooks).
 
 ## For admins
 

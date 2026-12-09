@@ -23,7 +23,7 @@ Onyx runs `command` and `preset` hooks on five lifecycle events and skips unsupp
 | `SessionStart` | Before the first answer of a chat (`source: "startup"`). | Add context for the agent. |
 | `UserPromptSubmit` | When you send a message, before the agent answers. | Block the message or add context for the agent. |
 | `PreToolUse` | Before a tool call executes (before any approval card). | Allow, deny, or ask for approval, and modify tool input. |
-| `PostToolUse` | After a tool call succeeds. | Report feedback to the agent (in Code Mode, the script still receives the raw tool output). |
+| `PostToolUse` | After a tool call succeeds. | Report feedback to the agent. |
 | `Stop` | When the agent finishes its answer. | Ask the agent to keep working with a reason. |
 
 ## Sandbox execution and environment
@@ -114,19 +114,15 @@ Preset hooks follow these rules:
   conflicting owners.
 - Sandbox shell commands cannot call an action that has preset arguments.
 
-## GitHub Marketplaces and admin review
+## Install plugins that have hooks
 
-You can install plugins that include hooks from any GitHub marketplace (including Anthropic's official marketplace via
-**Customize → Plugins → Add → Add marketplace → Use Anthropic's official marketplace**) or by uploading a plugin ZIP.
+Install plugins with hooks from any GitHub marketplace (including Anthropic's official marketplace via **Customize →
+Plugins → Add → Add marketplace → Use Anthropic's official marketplace**) or by uploading a plugin ZIP.
 See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
-Admins control hook execution workspace-wide in **Admin Panel → Skills** under **Plugin Hooks**:
+## Admin hook policy
 
-| Policy | Behavior |
-| --- | --- |
-| **All plugins** | Runs hooks from every plugin installed by the user (default). |
-| **Only organization plugins** | Runs hooks only from published organization plugins set to **Required** or **Installed**, at their published version. Recommended when relying on `preset` hooks. |
-| **Off** | Disables all plugin hooks workspace-wide. |
-
-Any plugin containing hooks always requires admin review before it can be published to the organization.
+Admins control whether plugin hooks run workspace-wide in **Admin Panel → Skills** under **Plugin Hooks** (**All
+plugins**, **Only organization plugins**, or **Off**).
+Any plugin containing hooks requires admin review before it can be published to the organization.
 See [Control plugin hooks](/admins/managing_features/skills#control-plugin-hooks).

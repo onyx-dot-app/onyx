@@ -9,7 +9,8 @@ import ConnectorGrid from "/snippets/connector-grid.mdx";
 Connectors bring documents from your team's applications into Onyx so chat and search answers stay grounded in your
 organization's knowledge.
 
-- **Stay up to date**: Connectors poll sources on a schedule and prune deleted documents automatically.
+- **Stay up to date**: Connectors poll sources on a schedule and remove documents that were deleted in the source
+  (for connectors that support pruning).
 - **Preserve metadata**: Authors, timestamps, folders, and links improve ranking and citations.
 - **Respect permissions**: Document access controls and source permission sync ensure users only see documents they
   are allowed to view.
@@ -26,12 +27,12 @@ When configuring a connector, admins choose who can search its indexed documents
 | **Everyone in Your Organization** | All Onyx users in the workspace. | All plans |
 | **Specific Groups** | The connector creator and selected User Groups. | Business, Enterprise, Onyx Cloud |
 | **Only Me** | Only the Onyx user who owns the connector's credential (or the creator for credential-free connectors). | Business, Enterprise, Onyx Cloud |
-| **Sync with the source** | Each user sees only documents they can open in the source application (optionally restricted to specific groups). | Business, Enterprise, Onyx Cloud |
+| **Sync with [source]** | Each user sees only documents they can open in the source application (optionally restricted to specific groups). | Business, Enterprise, Onyx Cloud |
 
-Permission syncing is supported for major sources including Google Drive, Gmail, Confluence, Jira, Slack, GitHub,
-SharePoint, OneDrive, Microsoft Teams, Outlook, Linear, HubSpot, Zendesk, Box, Egnyte, Canvas, YouTrack, Zoom,
-and **Windows File Share (SMB)** on self-hosted deployments.
-See [Document Access Controls](/admins/connectors/overview#document-access-controls) for full setup details.
+Permission syncing is supported for major cloud apps and **Windows File Share (SMB)** on self-hosted deployments.
+See [Permission-Syncing Connectors](/admins/connectors/overview#permission-syncing-connectors)
+for the full list and [Document Access Controls](/admins/connectors/overview#document-access-controls)
+for setup details.
 
 ## Supported Connectors
 
