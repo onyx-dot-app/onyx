@@ -11,17 +11,14 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgCheckCircle, SvgLogOut, SvgPlug } from "@opal/icons";
+import { SvgCheckCircle, SvgLogOut, SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { loginPath } from "@/lib/auth/paths";
 import { Logo } from "@/lib/app/components/Logo";
 import { LOGOUT_DISABLED } from "@/lib/constants";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { integrationInstallState } from "@/lib/customize/integrations";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import {
-  isGateBypassed,
-  useRequiredGateBypass,
-} from "@/lib/integrations/requiredGate";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { isOAuthCallbackPath } from "@/lib/oauth/desktopCallback";
 import { checkUserIsNoAuthUser, logout } from "@/lib/users/svc";
@@ -33,25 +30,19 @@ const LOGO_SIZE_PX = 44;
 export default function RequiredIntegrationGate() {
   const { user } = useUser();
   const pathname = usePathname();
-  const signedIn =
-    !!user && !user.is_anonymous_user && !checkUserIsNoAuthUser(user.id);
-  // A session can end with no call to logout, for example when it expires.
-  useEffect(() => {
-    if (!signedIn) useRequiredGateBypass.getState().clear();
-  }, [signedIn]);
-  if (!signedIn) return null;
+  if (!user || user.is_anonymous_user || checkUserIsNoAuthUser(user.id))
+    return null;
   // The OAuth callback must finish while the gate waits for it.
   if (isOAuthCallbackPath(pathname)) return null;
-  return <GateForUser userId={user.id} />;
+  return <GateForUser />;
 }
 
-function GateForUser({ userId }: { userId: string }) {
+function GateForUser() {
   const { isAdmin } = useUser();
   // A failed read shows no gate until data arrives; a failed refresh keeps
   // the last data.
   const { data } = useMemberIntegrations();
   const [trackedIds, setTrackedIds] = useState<number[]>([]);
-  const retainBypass = useRequiredGateBypass((state) => state.retain);
 
   const blockingIds = useMemo(
     () =>
@@ -65,13 +56,6 @@ function GateForUser({ userId }: { userId: string }) {
             .map((integration) => integration.id),
     [data]
   );
-  const bypassed = useRequiredGateBypass(
-    (state) => isAdmin && isGateBypassed(state, userId, blockingIds)
-  );
-
-  useEffect(() => {
-    if (data !== undefined) retainBypass(blockingIds);
-  }, [data, blockingIds, retainBypass]);
 
   useEffect(() => {
     setTrackedIds((current) => {
@@ -95,18 +79,14 @@ function GateForUser({ userId }: { userId: string }) {
     });
   }, [trackedIds, blockingIds, data]);
 
-  if (bypassed || rows.length === 0) return null;
+  if (rows.length === 0) return null;
 
   return (
     <RequiredIntegrationGateView
       integrations={rows}
-      canContinue={isAdmin || blockingIds.length === 0}
+      canContinue={blockingIds.length === 0}
       isAdmin={isAdmin}
-      onContinue={() => {
-        if (isAdmin && blockingIds.length > 0)
-          useRequiredGateBypass.getState().bypass(userId, blockingIds);
-        setTrackedIds([]);
-      }}
+      onContinue={() => setTrackedIds([])}
     />
   );
 }
@@ -224,6 +204,16 @@ function RequiredIntegrationGateView({
                 >
                   {t("continue")}
                 </Button>
+                {isAdmin && (
+                  <Button
+                    width="full"
+                    prominence="secondary"
+                    icon={SvgSettings}
+                    href={ADMIN_ROUTES.INTEGRATIONS.path}
+                  >
+                    {t("adminPanel")}
+                  </Button>
+                )}
                 {!LOGOUT_DISABLED && (
                   <Button
                     width="full"
