@@ -4,16 +4,6 @@ import type {
   ConnectorBase,
   ConnectorSnapshot,
 } from "@/lib/connectors/types";
-async function handleResponse(
-  response: Response
-): Promise<[string | null, any]> {
-  const responseJson = await response.json();
-  if (response.ok) {
-    return [null, responseJson];
-  }
-  return [responseJson.detail, null];
-}
-
 export async function fetchConnectors(
   credential_id: number
 ): Promise<ConnectorSnapshot[]> {
