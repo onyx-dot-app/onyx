@@ -51,6 +51,7 @@ from onyx.file_store.models import (
     ExtractedContextFiles,
     FileDescriptor,
     FileToolMetadata,
+    SessionFile,
 )
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.interfaces import LLM, LLMUserIdentity
@@ -960,6 +961,8 @@ class ChatFeatureState(BaseModel):
     code_mode: bool
     base_prompt: str
     custom_prompt: str | None
+    # Checkpoints saved before the file list have none.
+    session_files_prompt: str | None = None
     request_context: str | None = None
     reminders_enabled: bool
     timezone: str = "UTC"
@@ -1032,6 +1035,10 @@ class ChatTurnSetup(BaseModel):
     auto_name: bool = False
     chat_files_for_tools: list[ChatFile]
     custom_agent_prompt: str | None
+    # The chat session ID and the chat's files (`build_session_files_prompt`).
+    session_files_prompt: str | None
+    # When the prompt cannot list them, the turn's list_files tool does.
+    session_files: list[SessionFile]
     user_memory_context: UserMemoryContext
     use_memories: bool
     enable_memory_tool: bool
@@ -1046,6 +1053,8 @@ class ChatTurnSetup(BaseModel):
     litellm_additional_headers: dict[str, str] | None = None
     custom_tool_additional_headers: dict[str, str] | None
     mcp_headers: dict[str, str] | None
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # Only server-side callers set it; the public request has no such field.
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE
     # The suspended response that this turn continues after its approvals,
@@ -1146,6 +1155,8 @@ class SavedToolApproval(BaseModel):
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
+    # Why a plugin hook asked for the request.
+    reason: str | None = None
     created_at: datetime
     decision: ApprovalDecision | None
     decided_via: ApprovalDecidedVia | None

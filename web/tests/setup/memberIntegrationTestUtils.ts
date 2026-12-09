@@ -57,6 +57,7 @@ export function makeMemberAction(
     admin_policy: null,
     effective_admin_policy: "ask",
     always_asks: false,
+    argument_names: [],
     user_policy: null,
     ...overrides,
   };

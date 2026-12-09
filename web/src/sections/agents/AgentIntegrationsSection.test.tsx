@@ -74,6 +74,7 @@ function draft(
     integration_name: "Linear",
     default: "inherit",
     actions: {},
+    argument_overrides: [],
     ...overrides,
   };
 }

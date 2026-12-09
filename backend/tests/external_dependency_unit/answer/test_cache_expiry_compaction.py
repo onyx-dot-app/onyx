@@ -428,7 +428,9 @@ def test_a_rebuild_keeps_the_sandbox_copy_generation(
                 request_rebuild=True,
             ).model_copy(update={"sandbox_tools": True})
         before = cache.get(key)
-        tools, turn = construct_chat_tools(setup, user, 0, CancellationSignal(), False)
+        tools, turn, _ = construct_chat_tools(
+            setup, user, 0, CancellationSignal(), False
+        )
         assert turn is not None and any(tool.name for tool in tools)
         assert cache.get(key) == before
         construct_chat_tools(

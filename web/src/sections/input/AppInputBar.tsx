@@ -142,7 +142,11 @@ export type ComposerSubmission = ComposedMessage & {
 };
 
 export interface AppInputBarProps {
-  initialMessage?: string;
+  /** What a link puts in a new chat's composer: a message and the skills it
+   * picks, as from the `@` menu. It fills the composer once the composer
+   * takes input and the menu offers each picked skill, unless the user typed
+   * first. It never loads or saves the chat's draft. */
+  initialContent?: ComposedMessage | null;
   stopGenerating: () => void;
   onSubmit: (submission: ComposerSubmission) => void;
   llmManager: LlmManager;
@@ -225,7 +229,7 @@ function isChatDraftEmpty(draft: StoredChatDraft): boolean {
 let attachmentsScope: string | null = null;
 
 const AppInputBar = React.memo(function AppInputBar({
-  initialMessage = "",
+  initialContent = null,
   persistDraft = true,
   stopGenerating,
   onSubmit,
@@ -308,7 +312,7 @@ const AppInputBar = React.memo(function AppInputBar({
     updateTileText,
     expandTile,
   } = useContentEditable({
-    initialContent: initialMessage,
+    initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
   });
@@ -427,7 +431,7 @@ const AppInputBar = React.memo(function AppInputBar({
     ? draftKey("chat", `${draftOwner}:${draftConversation}`)
     : null;
   const composerScope =
-    !persistDraft || incognitoEnabled || isSearchMode || initialMessage
+    !persistDraft || incognitoEnabled || isSearchMode || initialContent
       ? null
       : chatDraftStorageKey;
   const editorScope = JSON.stringify([
@@ -487,6 +491,33 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles([]);
   }, [editorScope, clearMessage, setCurrentMessageFiles]);
 
+  // A link's content fills the composer once it takes input and the `@`
+  // menu offers each skill it picks, with the caret at its end. It runs
+  // after the scope reset above, so a composer that stays mounted fills
+  // for the new chat. Text the user typed while it waited stays, and the
+  // link fills nothing.
+  const seededContent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialContent) {
+      seededContent.current = null;
+      return;
+    }
+    const key = JSON.stringify([editorScope, initialContent]);
+    if (disabled || seededContent.current === key) return;
+    // The editor's own text: `message` can still hold the text the scope
+    // reset above just cleared.
+    if (inputRef.current?.textContent?.trim()) {
+      seededContent.current = key;
+      return;
+    }
+    const offered = initialContent.mentions.every((mention) =>
+      chatSkills.entries.skills.some((skill) => skill.name === mention.name)
+    );
+    if (!offered) return;
+    seededContent.current = key;
+    setMessage(initialContent.message, initialContent.mentions);
+  }, [disabled, initialContent, editorScope, chatSkills.entries, setMessage]);
+
   // Restore once read: a URL prompt wins and a non-empty input is never
   // clobbered.
   useEffect(() => {
@@ -504,7 +535,7 @@ const AppInputBar = React.memo(function AppInputBar({
         ? files
         : (draft?.files ?? [])
     );
-    if (draft && !initialMessage && !hasMessage) {
+    if (draft && !hasMessage) {
       setMessage(draft.message, draft.mentions, { focus: false });
       setEditing(draft.edit ?? null);
     }
@@ -512,7 +543,6 @@ const AppInputBar = React.memo(function AppInputBar({
     chatDraftLoaded,
     chatDraft,
     editorScope,
-    initialMessage,
     setMessage,
     setCurrentMessageFiles,
   ]);
@@ -694,24 +724,18 @@ const AppInputBar = React.memo(function AppInputBar({
     },
   }));
 
-  // Sync non-empty prop changes to internal state (e.g. NRFPage reads URL params
-  // after mount). Intentionally skips empty strings — clearing is handled via the
-  // imperative ref.reset() method, not by passing initialMessage="".
-  useEffect(() => {
-    if (initialMessage) {
-      setMessage(initialMessage);
-    }
-  }, [initialMessage]);
   const shouldShowRecordingWaveformBelow =
     isRecording &&
     !isVoicePlaybackActive &&
     (isNewSession || recordingCycleCount === 1);
 
+  // A new chat starts empty, unless a link fills it.
+  const fromLink = initialContent !== null;
   useEffect(() => {
-    if (isNewSession && !initialMessage) {
+    if (isNewSession && !fromLink) {
       clearMessage();
     }
-  }, [isNewSession, initialMessage]);
+  }, [isNewSession, fromLink]);
 
   const { clearPreferredTool } = toolConfiguration;
   const preference = effectiveChatPreference({

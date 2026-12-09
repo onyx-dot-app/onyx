@@ -1808,6 +1808,23 @@ def get_active_index_attempts(db_session: Session) -> Sequence[IndexAttempt]:
     )
 
 
+def has_running_index_attempt(db_session: Session, updated_since: datetime) -> bool:
+    """True when an attempt is IN_PROGRESS or NOT_STARTED and was updated at or
+    after `updated_since`. A running attempt's heartbeat moves `time_updated`."""
+    return bool(
+        db_session.execute(
+            select(
+                exists().where(
+                    IndexAttempt.status.in_(
+                        [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+                    ),
+                    IndexAttempt.time_updated >= updated_since,
+                )
+            )
+        ).scalar()
+    )
+
+
 def has_active_index_attempt(
     db_session: Session, cc_pair_id: int, search_settings_id: int
 ) -> bool:

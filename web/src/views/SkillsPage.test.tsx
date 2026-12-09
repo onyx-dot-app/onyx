@@ -31,6 +31,15 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   useRouter: () => ({ replace: mockRouterReplace }),
   usePathname: () => "/admin/skills",
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => mockParams,
+}));
+
+let mockParams: { id?: string } = {};
+
+jest.mock("@/sections/customize/CustomizeSkillPage", () => ({
+  __esModule: true,
+  default: ({ skillId }: { skillId: string }) => <p>Skill page {skillId}</p>,
 }));
 
 jest.mock("@/hooks/useUserSkills", () => ({
@@ -77,11 +86,6 @@ jest.mock("@/sections/skills/SkillPublishingCard", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/sections/modals/SkillPreviewModal", () => ({
-  __esModule: true,
-  default: ({ open }: { open: boolean }) =>
-    open ? <div role="dialog">Skill instructions</div> : null,
-}));
 
 function customSkill(id: string, name: string): CustomSkill {
   return {
@@ -109,9 +113,9 @@ function customSkill(id: string, name: string): CustomSkill {
     user_shares: [],
     group_shares: [],
     public_permission: "VIEWER",
-    user_permission: "VIEWER",
+    // The backend gives an organization-wide skill manager edit access.
+    user_permission: "EDITOR",
     member_visible: true,
-    name_in_use: null,
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
@@ -140,7 +144,11 @@ describe("admin SkillsPage", () => {
   let skillsData: SkillsList;
   let fetchMock: jest.SpyInstance;
 
-  afterEach(() => fetchMock.mockRestore());
+  afterEach(() => {
+    fetchMock.mockRestore();
+    window.history.replaceState(null, "", "/");
+    mockParams = {};
+  });
 
   beforeEach(() => {
     fetchMock = mockFetch({ [SWR_KEYS.shareableUsers(true)]: [] });
@@ -178,7 +186,6 @@ describe("admin SkillsPage", () => {
         ...customSkill("shared-id", "shared-skill"),
         user_permission: "VIEWER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     render(<SkillsPage />);
@@ -197,6 +204,7 @@ describe("admin SkillsPage", () => {
         plugin: {
           manifest: null,
           needs: [],
+          hooks: [],
           skills: [
             {
               path: "skills/review",
@@ -226,47 +234,147 @@ describe("admin SkillsPage", () => {
     );
   });
 
-  it("drops the library filter when no published skill is left", async () => {
+  it("says why a plugin's skill or a skill the user cannot edit cannot be selected", async () => {
     skillsData.customs = [
       {
-        ...customSkill("first-id", "first-skill"),
-        published_version_number: 1,
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            {
+              path: "skills/review",
+              name: "review-patterns",
+              description: "Review code.",
+            },
+          ],
+        },
       },
-      customSkill("second-id", "second-skill"),
+      {
+        ...customSkill("viewed-id", "viewed-skill"),
+        user_permission: "VIEWER",
+      },
+      customSkill("edited-id", "edited-skill"),
     ];
-    const { rerender } = render(<SkillsPage />);
-    await setupUser().click(
-      screen.getByRole("button", { name: "Organization library" })
+    render(<SkillsPage />);
+    const user = setupUser();
+
+    const pluginSkill = screen.getByRole("checkbox", {
+      name: "Select review-patterns",
+    });
+    expect(pluginSkill).toHaveAttribute("aria-disabled", "true");
+    expect(pluginSkill).toHaveAccessibleDescription(
+      "Part of the agent-teams plugin. Select the plugin on the Plugins page."
+    );
+    const viewed = screen.getByRole("checkbox", {
+      name: "Select viewed-skill",
+    });
+    expect(viewed).toHaveAttribute("aria-disabled", "true");
+    expect(viewed).toHaveAccessibleDescription(
+      "You can only change skills you own or can edit."
     );
     expect(
-      screen.queryByRole("row", { name: "Open second-skill" })
+      screen.getByRole("checkbox", { name: "Select edited-skill" })
+    ).not.toHaveAttribute("aria-disabled");
+
+    await user.hover(viewed);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "You can only change skills you own or can edit."
+    );
+  });
+
+  it("wires in the admin table's source filter", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("library-id", "library-skill"),
+        marketplace: {
+          id: "library",
+          name: "Organization library",
+          kind: "organization_library",
+          repository: null,
+          personal: false,
+        },
+      },
+      customSkill("upload-id", "upload-skill"),
+    ];
+    render(<SkillsPage />);
+    const user = setupUser();
+
+    const source = screen.getByRole("combobox", { name: "Filter by source" });
+    expect(source).toHaveValue("All sources");
+    await user.click(source);
+    await user.click(
+      screen.getByRole("option", { name: "Organization library" })
+    );
+    // The filter keeps its name after a pick.
+    expect(
+      screen.getByRole("combobox", { name: "Filter by source" })
+    ).toHaveValue("Organization library");
+    expect(
+      screen.getByRole("row", { name: "Open library-skill" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open upload-skill" })
     ).not.toBeInTheDocument();
+  });
 
-    skillsData = {
-      ...skillsData,
-      customs: skillsData.customs.map((skill) => ({
-        ...skill,
-        published_version_number: null,
-      })),
+  it("keeps the source and group filters after a skill's page shows", async () => {
+    const sales = {
+      group_id: 4,
+      group_name: "Sales",
+      permission: null,
+      installation_policy: "AVAILABLE" as const,
     };
+    const library = {
+      id: "library",
+      name: "Organization library",
+      kind: "organization_library" as const,
+      repository: null,
+      personal: false,
+    };
+    skillsData.customs = [
+      {
+        ...customSkill("sales-id", "sales-skill"),
+        marketplace: library,
+        group_summaries: [sales],
+      },
+      { ...customSkill("library-id", "library-skill"), marketplace: library },
+      { ...customSkill("upload-id", "upload-skill"), group_summaries: [sales] },
+    ];
+    const { rerender } = render(<SkillsPage />);
+    const user = setupUser();
+    await user.click(
+      screen.getByRole("combobox", { name: "Filter by source" })
+    );
+    await user.click(
+      screen.getByRole("option", { name: "Organization library" })
+    );
+    await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
+    await user.click(screen.getByRole("option", { name: "Sales" }));
+
+    mockParams = { id: "sales-id" };
+    rerender(<SkillsPage />);
+    expect(screen.getByText("Skill page sales-id")).toBeInTheDocument();
+    mockParams = {};
     rerender(<SkillsPage />);
 
     expect(
-      screen.getByRole("row", { name: "Open second-skill" })
-    ).toBeInTheDocument();
-
-    skillsData = {
-      ...skillsData,
-      customs: skillsData.customs.map((skill, index) => ({
-        ...skill,
-        published_version_number: index === 0 ? 2 : null,
-      })),
-    };
-    rerender(<SkillsPage />);
-
+      screen.getByRole("combobox", { name: "Filter by source" })
+    ).toHaveValue("Organization library");
     expect(
-      screen.getByRole("row", { name: "Open second-skill" })
+      screen.getByRole("combobox", { name: "Filter by group" })
+    ).toHaveValue("Sales");
+    expect(
+      screen.getByRole("row", { name: "Open sales-skill" })
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open library-skill" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open upload-skill" })
+    ).not.toBeInTheDocument();
   });
 
   it("leaves plugins out: they have their own admin page", () => {
@@ -371,7 +479,6 @@ describe("admin SkillsPage", () => {
       public_permission: null,
       user_permission: "OWNER",
       member_visible: true,
-      name_in_use: null,
     }));
     render(<SkillsPage />);
     const user = setupUser();
@@ -453,6 +560,12 @@ describe("admin SkillsPage", () => {
     await user.type(search, "design");
     expect(screen.getByText("second-skill")).toBeInTheDocument();
     expect(screen.queryByText("first-skill")).not.toBeInTheDocument();
+
+    // Each word can match a different field.
+    await user.clear(search);
+    await user.type(search, "first ana");
+    expect(screen.getByText("first-skill")).toBeInTheDocument();
+    expect(screen.queryByText("second-skill")).not.toBeInTheDocument();
   });
 
   it("filters the list by a group of the visible group summaries", async () => {
@@ -501,7 +614,7 @@ describe("admin SkillsPage", () => {
     expect(screen.getByText("No matching skills")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "No skills in this group match. Try a different group or search."
+        "No skills match these filters. Try a different filter or search."
       )
     ).toBeInTheDocument();
   });
@@ -569,7 +682,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockResolvedValue({
@@ -611,7 +723,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockRejectedValue(new Error("Delete failed"));

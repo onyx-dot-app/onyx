@@ -14,6 +14,7 @@ from onyx.db.models import User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.tools import get_builtin_tool
 from onyx.document_index.factory import get_default_document_index
+from onyx.file_store.models import SessionFile
 from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
 from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
@@ -72,8 +73,12 @@ class FileReaderToolConfig(BaseModel):
 class CustomToolConfig(BaseModel):
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     additional_headers: dict[str, str] | None = None
     mcp_headers: dict[str, str] | None = None
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
 
 
 def _require_chat_session_id(
@@ -390,8 +395,10 @@ def _construct_tools_impl(
             approval_mode=approval_mode,
             chat_session_id=custom_tool_config.chat_session_id,
             message_id=custom_tool_config.message_id,
+            session_files=custom_tool_config.session_files,
             additional_headers=custom_tool_config.additional_headers or {},
             mcp_headers=custom_tool_config.mcp_headers,
+            argument_headers=custom_tool_config.argument_headers,
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),

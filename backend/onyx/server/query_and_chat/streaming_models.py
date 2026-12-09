@@ -558,6 +558,8 @@ class ToolApprovalRequest(BaseObj):
     can_approve_for_command: bool = False
     app_name: str | None = None
     expires_at: datetime | None = None
+    # Why a plugin hook asked to confirm the call. None when no hook asked.
+    reason: str | None = None
 
 
 # How a tool approval request ended: the user's decision, an approval of the

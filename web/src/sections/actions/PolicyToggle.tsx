@@ -6,6 +6,7 @@ import { Section } from "@opal/layouts";
 import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import type { PolicyValue } from "@/lib/integrations/types";
+import { cn } from "@opal/utils";
 
 interface PolicyToggleProps {
   /** `null` presses no button, for a value that is not set. */
@@ -53,18 +54,33 @@ export default function PolicyToggle({
           aria-label={label}
         >
           {policyOptions.map((option) => (
-            <Button
+            // The chosen option sits on a raised surface, like the selected
+            // tab of contained Tabs; the others keep a clear border so the
+            // row does not shift. Opal has no pressed-button group with this
+            // surface, so it is drawn here.
+            <span
               key={option.value}
-              icon={option.icon}
-              disabled={disabled || disabledValues.includes(option.value)}
-              aria-pressed={value === option.value}
-              aria-label={option.label}
-              tooltip={option.label}
-              size="sm"
-              prominence="tertiary"
-              interaction={value === option.value ? "hover" : undefined}
-              onClick={() => onChange(option.value)}
-            />
+              className={cn(
+                "rounded-08 border",
+                value === option.value
+                  ? "bg-background-neutral-00 border-border-01 shadow-box-00"
+                  : "border-transparent"
+              )}
+            >
+              <Button
+                icon={option.icon}
+                disabled={disabled || disabledValues.includes(option.value)}
+                aria-pressed={value === option.value}
+                aria-label={option.label}
+                tooltip={option.label}
+                size="sm"
+                // No hover fill, so the chosen option's surface stays
+                // white; hover only darkens the icon.
+                prominence="internal"
+                interaction={value === option.value ? "active" : undefined}
+                onClick={() => onChange(option.value)}
+              />
+            </span>
           ))}
         </Section>
       </Card>

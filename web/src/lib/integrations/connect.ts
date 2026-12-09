@@ -18,17 +18,6 @@ export function connectAction(integration: MemberIntegration): ConnectAction {
   return null;
 }
 
-export function requiredSignIns(
-  integrations: readonly MemberIntegration[]
-): MemberIntegration[] {
-  return integrations.filter(
-    (integration) =>
-      integration.access.installation_policy === "REQUIRED" &&
-      integration.access.state === "sign_in" &&
-      connectAction(integration) !== null
-  );
-}
-
 /** The connection does not work and only an admin can fix it. */
 export function needsAdmin(integration: MemberIntegration): boolean {
   return (

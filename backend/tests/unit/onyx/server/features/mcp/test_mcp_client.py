@@ -16,6 +16,7 @@ from mcp.types import (
     TextContent,
     TextResourceContents,
 )
+from pydantic import JsonValue
 
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp import client
@@ -144,7 +145,7 @@ def test_call_tool_preserves_server_error_flag() -> None:
 
     assert received is result
     session.initialize.assert_awaited_once()
-    session.call_tool.assert_awaited_once_with("lookup", {"id": 1})
+    session.call_tool.assert_awaited_once_with("lookup", {"id": 1}, meta=None)
 
 
 def test_cancellation_stops_a_running_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,6 +196,19 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     session.send_request.assert_awaited_once()
     request = session.send_request.await_args_list[0].args[0]
     assert isinstance(request.root, CallToolRequest)
+
+
+def test_call_tool_sends_meta_in_the_request() -> None:
+    session = ClientSession(MagicMock(), MagicMock())
+    session.initialize = AsyncMock()
+    session.send_request = AsyncMock(return_value=CallToolResult(content=[]))
+    meta: dict[str, JsonValue] = {"onyx": {"chat_session_id": "abc", "files": []}}
+
+    asyncio.run(client._call_mcp_tool("lookup", {"id": 1}, meta=meta)(session))
+
+    request = session.send_request.await_args_list[0].args[0]
+    wire = request.model_dump(by_alias=True, mode="json", exclude_none=True)
+    assert wire["params"]["_meta"] == meta
 
 
 @pytest.mark.parametrize(

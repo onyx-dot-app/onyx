@@ -48,6 +48,9 @@ test("lists each marketplace with its source, plugin count and sync", async () =
   render(<Table />);
 
   const table = await screen.findByRole("table", { name: "Marketplaces" });
+  // A company marketplace shows only its name.
+  expect(within(table).getByText("acme/plugins")).toBeVisible();
+  expect(within(table).queryByText(/\(company\)/)).not.toBeInTheDocument();
   expect(
     within(table).getByText("acme/plugins/catalog@v2")
   ).toBeInTheDocument();
@@ -60,7 +63,48 @@ test("a marketplace named after its repository shows no source line", async () =
   render(<Table />);
 
   const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getAllByText("acme/plugins")).toHaveLength(1);
+  // The title says whose it is: two marketplaces can have one name.
+  expect(within(table).getByText("acme/plugins (personal)")).toBeVisible();
+  expect(within(table).queryByText("acme/plugins")).not.toBeInTheDocument();
+});
+
+test("the search matches the title the table shows", async () => {
+  mockFetch({ "/api/marketplaces": { marketplaces: [summaryFixture()] } });
+  render(<Table />);
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+
+  await user().type(
+    screen.getByPlaceholderText("Search marketplaces"),
+    "(personal)"
+  );
+
+  expect(within(table).getByText("acme/plugins (personal)")).toBeVisible();
+});
+
+test("each search term matches the name or the repository on its own", async () => {
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          id: "m-team",
+          name: "Team Tools",
+          repository: "acme/tools",
+          scope: "company",
+        }),
+        summaryFixture({ id: "m-other", name: "Other", repository: "x/y" }),
+      ],
+    },
+  });
+  render(<Table />);
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+
+  await user().type(
+    screen.getByPlaceholderText("Search marketplaces"),
+    "tools acme"
+  );
+
+  expect(within(table).getByText("Team Tools")).toBeVisible();
+  expect(within(table).queryByText(/^Other/)).not.toBeInTheDocument();
 });
 
 test("a failed sync shows its reason and offers Sync now", async () => {
@@ -74,7 +118,7 @@ test("a failed sync shows its reason and offers Sync now", async () => {
   render(<Table />);
 
   expect(
-    await screen.findByText("The last sync of acme/plugins failed")
+    await screen.findByText("The last sync of acme/plugins (personal) failed")
   ).toBeInTheDocument();
   // The attention card gives the reason; the Sync cell gives the time.
   expect(screen.getAllByText(error)).toHaveLength(1);
@@ -99,7 +143,7 @@ test("a running sync disables Sync now", async () => {
 
   expect(await screen.findByText("Syncing")).toBeInTheDocument();
   await actor.click(
-    screen.getByRole("button", { name: "Actions for acme/plugins" })
+    screen.getByRole("button", { name: "Actions for acme/plugins (personal)" })
   );
   expect(
     await screen.findByRole("menuitem", { name: /Sync now/ })
@@ -119,7 +163,7 @@ test("a marketplace that never synced offers Sync now", async () => {
 
   expect(await screen.findByText("Not synced")).toBeInTheDocument();
   await actor.click(
-    screen.getByRole("button", { name: "Actions for acme/plugins" })
+    screen.getByRole("button", { name: "Actions for acme/plugins (personal)" })
   );
   expect(
     await screen.findByRole("menuitem", { name: /Sync now/ })
@@ -135,7 +179,9 @@ test("Uninstall names the plugins that it uninstalls before it asks to confirm",
   render(<Table />);
 
   await user().click(
-    await screen.findByRole("button", { name: "Actions for acme/plugins" })
+    await screen.findByRole("button", {
+      name: "Actions for acme/plugins (personal)",
+    })
   );
   await user().click(
     await screen.findByRole("menuitem", { name: /Uninstall/ })
@@ -168,7 +214,9 @@ test("Uninstall stays disabled when the plugin list does not load", async () => 
   render(<Table />);
 
   await user().click(
-    await screen.findByRole("button", { name: "Actions for acme/plugins" })
+    await screen.findByRole("button", {
+      name: "Actions for acme/plugins (personal)",
+    })
   );
   await user().click(
     await screen.findByRole("menuitem", { name: /Uninstall/ })
@@ -194,6 +242,7 @@ test("the default access item shows only for a company marketplace", async () =>
   render(<Table />);
   const actor = user();
 
+  // A company marketplace's menu names it without a scope.
   await actor.click(
     await screen.findByRole("button", { name: "Actions for acme/plugins" })
   );
@@ -224,7 +273,9 @@ test("a member sees a company marketplace with no actions", async () => {
 
   await screen.findByRole("table", { name: "Marketplaces" });
   expect(
-    screen.queryByRole("button", { name: "Actions for acme/plugins" })
+    screen.queryByRole("button", {
+      name: "Actions for acme/plugins",
+    })
   ).not.toBeInTheDocument();
 });
 
@@ -262,7 +313,9 @@ test("Replace login warns when the new login has no GitHub connection", async ()
   const actor = user();
 
   await actor.click(
-    await screen.findByRole("button", { name: "Actions for acme/plugins" })
+    await screen.findByRole("button", {
+      name: "Actions for acme/plugins (personal)",
+    })
   );
   await actor.click(
     await screen.findByRole("menuitem", { name: /Replace login/ })

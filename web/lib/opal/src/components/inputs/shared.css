@@ -22,6 +22,11 @@
   padding: calc(0.375rem - 1px);
 }
 
+.opal-input[data-size="md"] {
+  height: var(--spacing-block-28);
+  padding: calc(0.125rem - 1px);
+}
+
 .opal-input[data-grows] {
   @apply items-start;
   height: auto;
@@ -80,6 +85,10 @@
   @apply flex flex-1 min-w-0 h-6 items-center gap-1 p-0.5;
 }
 
+.opal-input[data-size="md"] .opal-input-row {
+  @apply h-4 p-0;
+}
+
 .opal-input-row[data-grows] {
   @apply h-auto items-start;
 }
@@ -88,8 +97,24 @@
   @apply h-5 min-w-0 px-0.5 py-0;
 }
 
+.opal-input[data-size="md"] .opal-input-row > .opal-input-field {
+  @apply h-4;
+}
+
 .opal-input-leading-icon {
   display: contents;
+}
+
+/* The slot's own color at every size: the "secondary" slot of size md is
+   text-02 by itself. */
+.opal-input-leading-icon:not([data-muted]) .opal-icon-container {
+  @apply text-text-03;
+}
+
+/* At md the slot hugs its 12px glyph, so the glyph starts where the line's
+   text would, like a section label's text. */
+.opal-input[data-size="md"] .opal-input-leading-icon .opal-icon-container {
+  width: auto;
 }
 
 .opal-input-leading-icon[data-muted] .opal-icon-container {

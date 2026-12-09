@@ -5,7 +5,7 @@ An overview can be found in the README.md file in this directory.
 
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
@@ -25,6 +25,7 @@ from onyx.browser_extension.relay import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.argument_headers import turn_argument_headers__no_commit
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     ChatTurnAdmission,
@@ -39,10 +40,12 @@ from onyx.chat.chat_utils import (
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
+    build_session_files_prompt,
     collect_available_file_ids,
     convert_loaded_files_to_chat_files,
     determine_search_params,
     extract_context_files,
+    list_session_files,
     load_chat_files,
     place_chat_files,
     resolve_context_user_files,
@@ -104,6 +107,7 @@ from onyx.db.chat_inputs import (
     accept_queued_turn__no_commit,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
+    queued_argument_headers,
     read_chat_inbox,
 )
 from onyx.db.document_set import require_document_set_access
@@ -324,6 +328,7 @@ def prepare_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     slack_context: SlackContext | None = None,
     additional_context: str | None = None,
     queued_turn: QueuedChatTurn | None = None,
@@ -415,6 +420,22 @@ def prepare_chat_turn(
                 admission.check_owner(chat_session.id)
             elif not request_rebuild:
                 admission.claim(chat_session.id)
+            # A queued message runs with the values of the request that
+            # queued it.
+            queued_headers = (
+                queued_argument_headers(
+                    db_session, chat_session.id, queued_turn.message.id
+                )
+                if queued_turn is not None and queued_turn.message is not None
+                else None
+            )
+            argument_headers = turn_argument_headers__no_commit(
+                db_session,
+                chat_session,
+                request_headers if queued_headers is None else queued_headers,
+                save=record_mode_persists_content(chat_session.incognito_record_mode),
+                complete=queued_headers is not None,
+            )
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
@@ -990,6 +1011,12 @@ def prepare_chat_turn(
             available_files = collect_available_file_ids(
                 chat_history, context_user_files
             )
+            session_files = list_session_files(
+                chat_history, context_files, new_msg_req.file_descriptors
+            )
+            session_files_prompt = build_session_files_prompt(
+                chat_session.id, session_files
+            )
             memory = keep_chat_memory_prompt(
                 chat_session.id, get_memories(user, preferences, db_session)
             )
@@ -1018,6 +1045,7 @@ def prepare_chat_turn(
                         else ""
                     )
                     + (custom_prompt or "")
+                    + (session_files_prompt or "")
                     + (
                         render_skills_catalog(
                             chat_skills,
@@ -1275,6 +1303,8 @@ def prepare_chat_turn(
             preferred_tool_saved=server_started and saved_options is not None,
             chat_files_for_tools=chat_files_for_tools,
             custom_agent_prompt=custom_prompt,
+            session_files_prompt=session_files_prompt,
+            session_files=session_files,
             user_memory_context=memory,
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,
@@ -1287,6 +1317,7 @@ def prepare_chat_turn(
             litellm_additional_headers=litellm_additional_headers,
             custom_tool_additional_headers=custom_tool_additional_headers,
             mcp_headers=mcp_headers,
+            argument_headers=argument_headers,
             approval_mode=approval_mode,
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
@@ -1670,6 +1701,7 @@ def _stream_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     response_future: Future[ChatResponseOutcome] | None = None,
@@ -1694,6 +1726,7 @@ def _stream_chat_turn(
             litellm_additional_headers=litellm_additional_headers,
             custom_tool_additional_headers=custom_tool_additional_headers,
             mcp_headers=mcp_headers,
+            request_headers=request_headers,
             slack_context=slack_context,
             additional_context=additional_context,
             approval_mode=approval_mode,
@@ -1747,6 +1780,7 @@ def handle_stream_message_objects(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     response_future: Future[ChatResponseOutcome] | None = None,
@@ -1766,6 +1800,7 @@ def handle_stream_message_objects(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         additional_context=additional_context,
         slack_context=slack_context,
         response_future=response_future,
@@ -1783,6 +1818,7 @@ def handle_multi_model_stream(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     query_observation: QueryObservation | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
 ) -> AnswerStream:
@@ -1810,6 +1846,7 @@ def handle_multi_model_stream(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         approval_mode=approval_mode,
     )
 
@@ -1944,6 +1981,7 @@ def run_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
@@ -1963,6 +2001,7 @@ def run_chat_turn(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         additional_context=additional_context,
         slack_context=slack_context,
         response_future=response_future,

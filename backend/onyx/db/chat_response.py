@@ -980,6 +980,7 @@ def read_response_steps(response: ChatMessage) -> list[StepRecord]:
                     status=tool.operation_status,
                     result=result.model_copy(deep=True) if result is not None else None,
                     display_name=tool.display_name,
+                    executed_arguments=tool.executed_arguments,
                 )
         steps.append(step)
     if any(tool.result is not None for tool in tools.values()):
@@ -1188,6 +1189,11 @@ def write_response_items(
             tool.operation_status = execution.status if execution is not None else None
             if execution is not None:
                 tool.display_name = execution.display_name
+                tool.executed_arguments = (
+                    sanitize_json_like(execution.executed_arguments)
+                    if execution.executed_arguments is not None
+                    else None
+                )
             if (step_index, stored_call_id) not in stored_tools:
                 response_tools.append(tool)
             db_session.add(tool)

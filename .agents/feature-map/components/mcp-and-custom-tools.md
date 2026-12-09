@@ -21,6 +21,12 @@
   error and nothing is saved. A server with a sign-in is saved with no
   actions, and the admin refreshes the actions after the sign-in. A URL that SSRF protection blocks fails with a hint that names the
   SSRF Protection level that allows it, or says that no level does.
+  The admin can turn on `sends_chat_file_ids` (API only for now). Then each
+  tool call in a chat carries the chat session ID and the chat's files in the
+  MCP `_meta` under `onyx`; a call outside a chat has no `onyx` key. The
+  server fetches a file from `GET /api/chat/sessions/{id}/files/{file_id}` on
+  the public host with the user's PAT or an API key with
+  `read:mcp_chat_files` (see [File Store](file-store-and-user-files.md)).
 - **An admin adds an OpenAPI action.** In the Add dialog, the admin enters a
   spec URL or uploads an OpenAPI 3 spec. When the spec has no single server
   URL, or comes from a file, the dialog asks for the base URL. Each operation
@@ -335,7 +341,8 @@ which the SDK can have renewed during the call, with the stored one. A failed re
 through `fresh_call_credentials` and `note_rejected_credential`
 (`tools/tool_implementations/http_request.py`).
 Request MCP headers do not stand in for a missing connection. The kind handler (`build_chat_tools`) builds the tools:
-`MCPTool` for an MCP server, one `RestTool` per operation for an OpenAPI spec,
+`MCPTool` for an MCP server (with `OnyxChatMeta` from `ChatToolContext.session_files` when the server has
+`sends_chat_file_ids` and the turn has a chat session; `call_mcp_tool(meta=...)` sends it), one `RestTool` per operation for an OpenAPI spec,
 one `GraphQLTool` (`tools/tool_implementations/api_app/graphql_tool.py`, an
 `ApiTool` that writes a one-root-field document with variables and an
 optional `selection`) per root field of a GraphQL app, and one `PresetActionTool` (`tools/tool_implementations/api_app/preset_tool.py`)
@@ -567,6 +574,14 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
 built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
+PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
+  chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
+  argument overrides (agent and preset hooks), runs the command hooks, and
+  applies the overrides again, all before decide_call; a deny or an ask that the tool cannot ask returns
+  a ToolResult; otherwise their input goes to the card and the call, and
+  Run.record_executed_arguments saves it, so an approved call runs with what
+  the user saw and does not run the hooks again (tool_call.executed_arguments;
+  the model's history keeps the model's arguments)
 agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program calls
   through ToolInvocation.nested_calls, a NestedCallGate)
   -> coordinator ToolApprovals = chat/run_store.py:ChatRunStore.request_approval

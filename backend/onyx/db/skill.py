@@ -113,7 +113,6 @@ from onyx.skills.models import (
     CustomSkillNames,
     PluginFileEntry,
     PluginVersionContent,
-    SkillNameInUse,
     SkillUsage,
 )
 from onyx.skills.naming import (
@@ -177,8 +176,6 @@ class SkillUserState(BaseModel):
     enabled: bool
     can_toggle: bool
     required: bool = False
-    # A skill of the plugin does not load: another skill keeps its name.
-    name_in_use: SkillNameInUse | None = None
 
 
 def is_published(plugin: Plugin, db_session: Session) -> bool:
@@ -793,14 +790,10 @@ def skill_user_states(
             or built_in_skill_id in selection.built_in_app_skills,
             can_toggle=False,
         )
-    first_skipped: dict[UUID, SkillNameInUse] = {}
-    for (plugin_id, _), skipped in selection.names.skipped.items():
-        first_skipped.setdefault(plugin_id, skipped)
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
         states[skill_id] = SkillUserState(
             enabled=selection.enabled(skill_id),
-            name_in_use=first_skipped.get(skill_id),
             can_toggle=state is not None
             and state.version_is_valid is not False
             and state.installation_policy != PluginInstallationPolicy.REQUIRED,

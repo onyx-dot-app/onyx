@@ -2,13 +2,15 @@
 
 import json
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
+from mcp.types import CallToolResult, ToolAnnotations
 from mcp.types import Tool as MCPLibTool
-from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
@@ -21,17 +23,19 @@ from onyx.db.models import Integration, IntegrationAction, MCPServer
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
+from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import mcp_server as mcp_kind
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import BUILTIN_ACTION_PREFIX
+from onyx.llm.cancellation import CancellationSignal
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
-from onyx.tools.models import ToolApprovalScope
+from onyx.tools.models import ToolApprovalScope, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 
 DB = MagicMock(spec=Session)
@@ -66,6 +70,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> MCPServer:
         oauth_cimd_enabled=True,
         oauth_authorization_endpoint=None,
         oauth_token_endpoint=None,
+        sends_chat_file_ids=False,
     )
     monkeypatch.setattr(
         mcp_kind, "get_mcp_server_for_integration", lambda *_args: server
@@ -348,3 +353,53 @@ def test_build_chat_tools_sets_approval_and_schemas(
     assert create.tool_definition().parameters == {"type": "object", "properties": {}}
     assert search.bind(MagicMock()).approval_required == frozenset()
     assert create.bind(MagicMock()).approval_required == frozenset({create.name})
+
+
+@pytest.mark.parametrize("sends_chat_file_ids", [True, False])
+def test_build_chat_tools_sends_chat_file_ids_in_meta(
+    integration: Integration, server: MCPServer, sends_chat_file_ids: bool
+) -> None:
+    server.sends_chat_file_ids = sends_chat_file_ids
+    chat_session_id = uuid4()
+    files = [SessionFile(file_id="f1", filename="a.pdf", source=SessionFileSource.CHAT)]
+    ctx = ChatToolContext(
+        user_email="u@example.com",
+        chat_session_id=chat_session_id,
+        session_files=files,
+        credentials=CallCredentials(
+            integration_id=integration.id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        approval_for=lambda _key: None,
+    )
+    actions = [IntegrationAction(id=11, key="search", description=None)]
+    (tool,) = McpServerKindHandler().build_chat_tools(integration, actions, ctx, DB)
+
+    with patch(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
+        return_value=CallToolResult(content=[]),
+    ) as call:
+        tool.run(
+            ToolInvocation(
+                call_id="call",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _: None,
+            ),
+            ToolContext(),
+        )
+
+    expected = (
+        {
+            "onyx": {
+                "chat_session_id": str(chat_session_id),
+                "files": [{"file_id": "f1", "filename": "a.pdf", "source": "chat"}],
+            }
+        }
+        if sends_chat_file_ids
+        else None
+    )
+    assert call.call_args.kwargs["meta"] == expected
