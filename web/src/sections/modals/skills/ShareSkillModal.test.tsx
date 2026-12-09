@@ -11,7 +11,6 @@ import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import { FetchError } from "@/lib/fetcher";
 
 let mockIsAdmin = true;
-let mockPublishing = "OPEN";
 let mockSharing: boolean | undefined = undefined;
 const mockToast = { success: jest.fn(), info: jest.fn(), error: jest.fn() };
 let mockIsManager = false;
@@ -27,7 +26,6 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({
-    plugin_publishing: mockPublishing,
     plugin_sharing: mockSharing,
   }),
 }));
@@ -84,7 +82,6 @@ describe("ShareSkillModal", () => {
     mockGroupsError = undefined;
     mockRefreshGroups.mockReset();
     mockIsAdmin = true;
-    mockPublishing = "OPEN";
     mockSharing = undefined;
     Object.values(mockToast).forEach((fn) => fn.mockReset());
     mockIsManager = false;
@@ -638,11 +635,14 @@ describe("ShareSkillModal", () => {
     );
   });
 
-  it("tells a non-admin author that a publish under Requires review goes to an admin", async () => {
+  it("tells a non-admin author when the server says a publish needs review", async () => {
     mockIsAdmin = false;
-    mockPublishing = "REQUIRES_REVIEW";
     mockLoadSkill.mockResolvedValue(
-      customFixture({ user_permission: "OWNER", public_permission: null })
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        publish_action: "review",
+      })
     );
     mockUpdateSkillShares.mockResolvedValue(
       customFixture({
@@ -686,41 +686,8 @@ describe("ShareSkillModal", () => {
     expect(mockToast.success).not.toHaveBeenCalled();
   });
 
-  it("follows the server when a plugin's hooks need review under Open", async () => {
-    mockIsAdmin = false;
-    mockPublishing = "OPEN";
-    mockLoadSkill.mockResolvedValue(
-      customFixture({
-        user_permission: "OWNER",
-        public_permission: null,
-        publish_action: "review",
-      })
-    );
-    const user = setupUser();
-    render(
-      <ShareSkillModal
-        mode="edit"
-        skillId="custom-1"
-        fallbackTitle="custom-1"
-        open
-        onClose={jest.fn()}
-        onSaved={jest.fn()}
-      />
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
-    fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
-    );
-    expect(
-      await screen.findByText(/stays private until an admin approves/)
-    ).toBeInTheDocument();
-  });
-
   it("shows a pending publish request when the dialog opens again", async () => {
     mockIsAdmin = false;
-    mockPublishing = "REQUIRES_REVIEW";
     mockLoadSkill.mockResolvedValue(
       customFixture({
         user_permission: "OWNER",
@@ -748,10 +715,9 @@ describe("ShareSkillModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no review notice to a non-admin with organization-wide manage:plugins", async () => {
+  it("shows no review notice when the server publishes at once", async () => {
     mockIsAdmin = false;
     mockIsManager = true;
-    mockPublishing = "REQUIRES_REVIEW";
     mockLoadSkill.mockResolvedValue(
       customFixture({ user_permission: "OWNER", public_permission: null })
     );
@@ -780,11 +746,14 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("blocks a publish when the Publishing setting is Off for the user", async () => {
+  it("blocks a publish when the server says publishing is off", async () => {
     mockIsAdmin = false;
-    mockPublishing = "OFF";
     mockLoadSkill.mockResolvedValue(
-      customFixture({ user_permission: "OWNER", public_permission: null })
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        publish_action: "off",
+      })
     );
     const user = setupUser();
     render(
@@ -818,6 +787,28 @@ describe("ShareSkillModal", () => {
     expect(mockUpdateSkillShares).not.toHaveBeenCalled();
   });
 
+  it("says a new skill needs review when the server says so", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockImplementation(async (url: string) =>
+      url === "/api/plugins"
+        ? { builtins: [], customs: [], publish_action: "review" }
+        : customFixture({ user_permission: "OWNER" })
+    );
+    render(
+      <ShareSkillModal
+        mode="create"
+        draft={customFixture({ user_permission: "OWNER" })}
+        onSaveDraft={jest.fn()}
+        open
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText(/stays private until an admin approves/)
+    ).toBeInTheDocument();
+  });
+
   it("keeps creation settings local until the skill is created", async () => {
     const user = setupUser();
     const onSaveDraft = jest.fn();
@@ -841,7 +832,7 @@ describe("ShareSkillModal", () => {
     expect(mockUpdateSkillShares).not.toHaveBeenCalled();
   });
 
-  it("does not offer installation policies to non-admin owners", () => {
+  it("does not offer installation policies to non-admin owners", async () => {
     mockIsAdmin = false;
     render(
       <ShareSkillModal
@@ -852,6 +843,9 @@ describe("ShareSkillModal", () => {
         onClose={jest.fn()}
       />
     );
+    expect(
+      await screen.findByText("Publishing cannot be undone")
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: "Installation" })
     ).not.toBeInTheDocument();

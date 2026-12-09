@@ -192,8 +192,8 @@
   Uninstall (`can_toggle` is false), and a user with `can_delete` deletes it
   with Uninstall in the menu; it cannot be turned on; or another skill keeps its name. For owners and
   editors, Contents holds the versions: a picker (number, Current and status
-  badges, author and date) opens `?tab=contents&version=<id>`, and Publish
-  update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review. An older version shows
+  badges, among them Not approved, author and date) opens `?tab=contents&version=<id>`, and Publish
+  update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review, or the version an admin did not approve with the admin's reason. An older version shows
   read-only, from `GET /plugins/{id}/versions/{version_id}`, with no Edit,
   under a bar with Restore and Back to current. Restore, publish and the
   version labels come from `sections/skills/useSkillVersionActions.tsx`,
@@ -930,10 +930,12 @@ the app from the same rule
     `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies.
     It decides the outcome (`publish`, `review`, `off`) for
     `db/plugin.py:publish_or_request_review__no_commit`, where a failed
-    settings read stops the publish, and for skill responses: global
-    `MANAGE_PLUGINS` publishes, and a member's publish of a plugin whose new
-    or published version runs hooks (`db/plugin_access.py:version_runs_hooks`)
-    needs review also under `OPEN`. A system write (`actor` None: community
+    settings read stops the publish, and for skill responses, which fail
+    the same way: global `MANAGE_PLUGINS` publishes, and a member's publish
+    of a plugin whose new or published version has a hook that Onyx runs
+    (`PluginHook.supported`, read in one batched `get_versions_hooks` call)
+    needs review also under `OPEN`. The access-change write path reads the
+    setting and the hooks once for the set. A system write (`actor` None: community
     downgrade, approve) always publishes. Every publish path calls it: the access-change
     write path for a private plugin, `POST /plugins/{id}/publish` and
     approve. A save never moves `published_version_id`. Review state is the
@@ -946,7 +948,9 @@ the app from the same rule
     or a newer one, and `SkillResponse.denied_review` shows it to editors.
     A deny (`POST .../deny`, optional body `{reason}`) creates a
     `SKILL_REVIEW_DENIED` notification for the requester in the same
-    transaction, linked to the skill page.
+    transaction, linked to the versions of the skill or plugin page
+    (`?tab=versions`). Approve and deny end the request with one UPDATE on
+    its version and return CONFLICT when no pending request matches.
     A new skill created published and other publishes return CONFLICT on a
     clash. Requests
     (`GET /plugins/review-requests`, approve, deny) need global
@@ -959,10 +963,12 @@ the app from the same rule
     which opens the bundle only for a legacy version without a manifest).
     `.../file?path=` returns one file's text and the published version's text
     when it differs; the browser diffs them with the chat's
-    `lib/timeline/components/bodies/DiffBody`. `SkillResponse.publish_action` carries
-    `publish_action` for the caller; the web hook `usePublishAction` reads it
-    for the share dialog, bulk sharing and Publish update, and reads the
-    setting only for a skill that is not saved yet. A blue dot marks a waiting request:
+    `lib/timeline/components/bodies/DiffBody`. The browser never decides
+    a publish: `SkillResponse.publish_action` carries the answer for each
+    skill (the share dialog, Publish update, and bulk sharing, which words
+    its notice by the answers of the private skills, mixed when some need
+    review), and `SkillsList.publish_action` the answer for a new skill
+    (`lib/skills/hooks.ts:useNewSkillPublishAction`). A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
     Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the

@@ -16273,7 +16273,8 @@
       "publishWarning": {
         "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
-        "reviewDescription": "Jeder ausgewählte Skill, der noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
+        "reviewDescription": "Jeder ausgewählte Skill, der noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen.",
+        "mixedDescription": "Skills, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Skills werden jetzt veröffentlicht. Veröffentlichte Skills können nicht wieder privat werden."
       },
       "publishOff": {
         "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Skills zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
@@ -16300,7 +16301,7 @@
       "deny": {
         "label": "Ablehnen",
         "title": "v{number} von {name} ablehnen?",
-        "description": "Der Autor sieht, dass diese Version nicht genehmigt wurde, mit Ihrer Begründung.",
+        "description": "Der Autor sieht, dass diese Version nicht genehmigt wurde, mit Ihrer Begründung, wenn Sie eine angeben.",
         "reason": {
           "title": "Begründung",
           "placeholder": "Teilen Sie dem Autor mit, was er ändern soll"
@@ -16830,7 +16831,8 @@
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
-        "reviewDescription": "Jedes ausgewählte Plugin, das noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
+        "reviewDescription": "Jedes ausgewählte Plugin, das noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen.",
+        "mixedDescription": "Plugins, die eine Prüfung brauchen, bleiben privat, bis ein Admin sie genehmigt. Die anderen Plugins werden jetzt veröffentlicht. Veröffentlichte Plugins können nicht wieder privat werden."
       },
       "publishOff": {
         "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Plugins zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."

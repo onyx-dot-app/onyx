@@ -79,7 +79,7 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
     published_version_number: null,
     pending_version_number: null,
     denied_review: null,
-    publish_action: null,
+    publish_action: "publish",
     kind: "skill",
     available_count: 0,
     needed_count: 0,

@@ -75,7 +75,7 @@ import {
 import { markdown } from "@opal/utils";
 import {
   usePolicyOptions,
-  usePublishAction,
+  useNewSkillPublishAction,
   useSharingAllowed,
 } from "@/lib/skills/hooks";
 import {
@@ -163,7 +163,9 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     },
   });
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction(loadedSkill ? [loadedSkill] : []);
+  const newSkillAction = useNewSkillPublishAction(props.mode === "create");
+  const publishAction =
+    props.mode === "create" ? newSkillAction : loadedSkill?.publish_action;
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
   const publishedVersion = loadedSkill?.published_version_number ?? null;
@@ -824,7 +826,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               description={t(`${shareCopy}.publishOff.description`)}
             />
           )}
-          {isPublishing && publishAction !== "off" && (
+          {isPublishing && publishAction && publishAction !== "off" && (
             <MessageCard
               variant="warning"
               outerPadding={1}
@@ -970,7 +972,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   !isDirty ||
                   saving ||
                   !!loadError ||
-                  (isPublishing && publishAction === "off")
+                  (isPublishing && (!publishAction || publishAction === "off"))
                 }
                 onClick={handleSave}
               >

@@ -42,7 +42,8 @@ import { SKILL_MD } from "@/sections/customize/SkillBundleEditor";
 
 type ReviewDecision = "approve" | "deny";
 
-/** The server's limit on a denial reason. */
+/** The server's limit on a denial reason: SKILL_REVIEW_REASON_MAX_LENGTH in
+ * backend/onyx/server/features/skill/models.py matches it. */
 const MAX_REASON_LENGTH = 2000;
 
 function useVersionLabel(): (request: SkillReviewRequest) => string {

@@ -380,30 +380,6 @@ def holds_one_root_skill(version_id: ColumnElement[UUID]) -> ColumnElement[bool]
     )
 
 
-def version_runs_hooks(
-    version_id: UUID
-    | None
-    | InstrumentedAttribute[UUID]
-    | InstrumentedAttribute[UUID | None],
-) -> ColumnElement[bool]:
-    """SQL form of ``PluginHook.supported``: the version, a value or a column,
-    stores a hook entry with no unsupported_reason, so Onyx runs it. A version
-    with no hooks stores SQL or JSON null."""
-    return (
-        select(PluginVersion.id)
-        .where(
-            PluginVersion.id == version_id,
-            func.jsonb_path_exists(
-                PluginVersion.hooks,
-                '$[*] ? (@.type() == "object" && '
-                "(!exists(@.unsupported_reason) || @.unsupported_reason == null))",
-            ),
-        )
-        .correlate_except(PluginVersion)
-        .exists()
-    )
-
-
 def manifest_description_in_version(
     version_id: ColumnElement[UUID],
 ) -> ColumnElement[str | None]:
@@ -916,13 +892,12 @@ class PluginAccess(BaseModel):
     installation_policy: PluginInstallationPolicy | None
     current_version_id: UUID
     current_version_number: int
+    published_version_id: UUID | None
     published_version_number: int | None
     pending_version_number: int | None
     # The denied version and the admin's reason, while the denial stands.
     denied_version_number: int | None
     denied_reason: str | None
-    # The current or the published version has a hook that Onyx runs.
-    runs_hooks: bool
     version_user_runs: UUID
     name: str
     description: str
@@ -1005,10 +980,7 @@ def load_plugin_access(
             Marketplace.owner_user_id,
             review.c.denied_version_number,
             review.c.denied_reason,
-            or_(
-                version_runs_hooks(Plugin.current_version_id),
-                version_runs_hooks(Plugin.published_version_id),
-            ),
+            Plugin.published_version_id,
         )
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
         .join(current, current.id == Plugin.current_version_id)
@@ -1082,7 +1054,7 @@ def load_plugin_access(
             marketplace_owner_user_id=row[21],
             denied_version_number=row[22],
             denied_reason=row[23],
-            runs_hooks=bool(row[24]),
+            published_version_id=row[24],
             user_shares=tuple(user_shares.get(row[0], ())),
             group_rows=tuple(group_rows.get(row[0], ())),
         )

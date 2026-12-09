@@ -48,7 +48,6 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
 import { Permission } from "@/lib/types";
 import {
   INHERIT,
@@ -68,23 +67,17 @@ import type {
   SkillsList,
 } from "@/lib/skills/types";
 
-/** What publishing does for the current user. The server answers for each
- * saved skill, whose hooks can require a review; a set of skills takes the
- * strictest answer. With no saved skill, such as a new one, the Publishing
- * setting answers. */
-export function usePublishAction(
-  skills: readonly Pick<CustomSkill, "publish_action">[] = []
-): PublishAction {
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { plugin_publishing: policy } = useSettings();
-  const actions = skills.map((skill) => skill.publish_action);
-  if (actions.includes("off")) return "off";
-  if (actions.includes("review")) return "review";
-  if (actions.includes("publish")) return "publish";
-  if (isGlobalHolder) return "publish";
-  if (policy === PluginPublishingPolicy.REQUIRES_REVIEW) return "review";
-  if (policy === PluginPublishingPolicy.OFF) return "off";
-  return "publish";
+/** What a publish of a new skill by the current user does, as the server
+ * decides it. A saved skill carries its own `publish_action`. Undefined
+ * while it loads or when not `enabled`. */
+export function useNewSkillPublishAction(
+  enabled: boolean
+): PublishAction | undefined {
+  const { data } = useSWR<SkillsList>(
+    enabled ? SWR_KEYS.userSkills : null,
+    errorHandlingFetcher
+  );
+  return data?.publish_action;
 }
 
 /** How many publish requests wait for review, for a user who reviews them;
@@ -549,6 +542,7 @@ export function usePluginEnablement(
           const apply = (skill: Skill): Skill =>
             skill.id === updated.id ? updated : skill;
           return {
+            ...current,
             builtins: current.builtins.map(apply),
             customs: current.customs.map(apply),
           };

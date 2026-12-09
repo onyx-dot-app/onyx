@@ -145,6 +145,8 @@ export interface ChatSkill {
 export interface SkillsList {
   builtins: Skill[];
   customs: Skill[];
+  /** What a publish of a new skill by the caller does. */
+  publish_action: PublishAction;
 }
 
 export interface SkillPreview {

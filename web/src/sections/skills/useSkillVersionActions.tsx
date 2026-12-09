@@ -11,7 +11,7 @@ import {
   restorePluginVersion,
 } from "@/lib/skills/api";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
-import { usePublishAction, useSkillLimitCopy } from "@/lib/skills/hooks";
+import { useSkillLimitCopy } from "@/lib/skills/hooks";
 import type {
   CustomSkill,
   SkillVersion,
@@ -85,7 +85,6 @@ export default function useSkillVersionActions({
   const shareCopy = useTranslations("skills.modals.share.pendingReview");
   const { describeError } = useSkillLimitCopy();
   const format = useFormatter();
-  const publishAction = usePublishAction(skill ? [skill] : []);
   const [busy, setBusy] = useState(false);
   const [isStale, setIsStale] = useState(false);
   // The current version the caller shows, so Restore and Publish update act
@@ -220,7 +219,8 @@ export default function useSkillVersionActions({
             },
           ]),
     ],
-    publishControl: !hasPublishableChange ? null : publishAction === "off" ? (
+    publishControl: !hasPublishableChange ? null : skill.publish_action ===
+      "off" ? (
       muted(t("publishUpdate.offNotice"))
     ) : !canPublish ? (
       muted(t("publishUpdate.ownerOnly"))

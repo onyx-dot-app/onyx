@@ -197,6 +197,8 @@ def _import_skill_bundles(
     """Store each bundle and create its skill in its own savepoint, then
     commit once. A rejected skill drops its blob and lands in not_imported; a
     failed commit drops every blob."""
+    # Read before the commit, so a failed read imports nothing.
+    publishing_policy = load_settings(raise_on_error=True).plugin_publishing
     file_store = get_default_file_store()
     created: list[Plugin] = []
     bundle_file_ids: list[str] = []
@@ -230,7 +232,6 @@ def _import_skill_bundles(
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
-    publishing_policy = load_settings().plugin_publishing
     return GitHubSkillsImportResponse(
         imported=[
             GitHubImportedSkill(

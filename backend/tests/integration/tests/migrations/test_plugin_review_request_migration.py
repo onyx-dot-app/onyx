@@ -110,6 +110,15 @@ def test_pending_versions_move_to_review_requests_and_back(engine: Engine) -> No
     assert [tuple(row) for row in rows] == [
         (pending_plugin, pending_version, "PENDING")
     ]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO notification (notif_type, dismissed, last_shown, "
+                "first_shown, title, additional_data) VALUES "
+                "('SKILL_REVIEW_DENIED', false, now(), now(), 'Denied', :data)"
+            ),
+            {"data": f'{{"review_request_id": "{pending_plugin}"}}'},
+        )
 
     downgrade_postgres(
         database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
@@ -121,4 +130,11 @@ def test_pending_versions_move_to_review_requests_and_back(engine: Engine) -> No
                 {"ids": [pending_plugin, idle_plugin]},
             ).tuples()
         )
+        denials = conn.execute(
+            text(
+                "SELECT count(*) FROM notification "
+                "WHERE notif_type = 'SKILL_REVIEW_DENIED'"
+            )
+        ).scalar_one()
     assert restored == {(pending_plugin, pending_version), (idle_plugin, None)}
+    assert denials == 0

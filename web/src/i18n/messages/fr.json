@@ -16273,7 +16273,8 @@
       "publishWarning": {
         "title": "La publication est irréversible",
         "description": "Après l'application, tout le monde dans l'organisation peut utiliser les compétences sélectionnées. Les compétences publiées ne peuvent plus redevenir privées. Seul un gestionnaire de skills de toute l'organisation peut les supprimer.",
-        "reviewDescription": "Chaque compétence sélectionnée encore privée reste privée jusqu'à ce qu'un administrateur approuve sa demande. Après l'approbation, vous ne pourrez plus la rendre privée."
+        "reviewDescription": "Chaque compétence sélectionnée encore privée reste privée jusqu'à ce qu'un administrateur approuve sa demande. Après l'approbation, vous ne pourrez plus la rendre privée.",
+        "mixedDescription": "Les compétences à examiner restent privées jusqu'à ce qu'un administrateur les approuve. Les autres sont publiées maintenant. Une compétence publiée ne peut plus redevenir privée."
       },
       "publishOff": {
         "description": "Un administrateur a désactivé la publication dans l'organisation. Demandez à un administrateur de publier les compétences sélectionnées. Pour appliquer vos autres modifications, réglez « Qui peut accéder » sur « Ne pas modifier »."
@@ -16300,7 +16301,7 @@
       "deny": {
         "label": "Refuser",
         "title": "Refuser la v{number} de {name} ?",
-        "description": "L'auteur verra que cette version n'a pas été approuvée, avec votre motif.",
+        "description": "L'auteur verra que cette version n'a pas été approuvée, avec votre motif si vous en ajoutez un.",
         "reason": {
           "title": "Motif",
           "placeholder": "Indiquez à l'auteur ce qu'il doit modifier"
@@ -16830,7 +16831,8 @@
       "apply": "{count, plural, one {Appliquer à # plugin} other {Appliquer à # plugins}}",
       "publishWarning": {
         "description": "Après l'application, tout le monde dans l'organisation peut utiliser les plugins sélectionnés. Les plugins publiés ne peuvent plus redevenir privés. Seul un gestionnaire de skills de toute l'organisation peut les supprimer.",
-        "reviewDescription": "Chaque plugin sélectionné encore privé reste privé jusqu'à ce qu'un administrateur approuve sa demande. Après l'approbation, vous ne pourrez plus le rendre privé."
+        "reviewDescription": "Chaque plugin sélectionné encore privé reste privé jusqu'à ce qu'un administrateur approuve sa demande. Après l'approbation, vous ne pourrez plus le rendre privé.",
+        "mixedDescription": "Les plugins à examiner restent privés jusqu'à ce qu'un administrateur les approuve. Les autres sont publiés maintenant. Un plugin publié ne peut plus redevenir privé."
       },
       "publishOff": {
         "description": "Un administrateur a désactivé la publication dans l'organisation. Demandez à un administrateur de publier les plugins sélectionnés. Pour appliquer vos autres modifications, réglez « Qui peut accéder » sur « Ne pas modifier »."

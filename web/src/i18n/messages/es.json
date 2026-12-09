@@ -16273,7 +16273,8 @@
       "publishWarning": {
         "title": "La publicación no se puede deshacer",
         "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas.",
-        "reviewDescription": "Cada habilidad seleccionada que aún es privada sigue privada hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerla privada."
+        "reviewDescription": "Cada habilidad seleccionada que aún es privada sigue privada hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerla privada.",
+        "mixedDescription": "Las habilidades que necesitan revisión siguen siendo privadas hasta que un administrador las apruebe. Las demás se publican ahora. Las habilidades publicadas no pueden volver a ser privadas."
       },
       "publishOff": {
         "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique las habilidades seleccionadas. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."
@@ -16300,10 +16301,10 @@
       "deny": {
         "label": "Rechazar",
         "title": "¿Rechazar v{number} de {name}?",
-        "description": "El autor verá que esta versión no se aprobó, junto con su motivo.",
+        "description": "El autor verá que esta versión no se aprobó, junto con tu motivo si agregas uno.",
         "reason": {
           "title": "Motivo",
-          "placeholder": "Indique al autor qué debe cambiar"
+          "placeholder": "Indica al autor qué debe cambiar"
         },
         "back": "Atrás"
       },
@@ -16830,7 +16831,8 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Después de aplicar, todos en la organización pueden usar los plugins seleccionados. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos.",
-        "reviewDescription": "Cada plugin seleccionado que aún es privado sigue privado hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerlo privado."
+        "reviewDescription": "Cada plugin seleccionado que aún es privado sigue privado hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerlo privado.",
+        "mixedDescription": "Los plugins que necesitan revisión siguen siendo privados hasta que un administrador los apruebe. Los demás se publican ahora. Los plugins publicados no pueden volver a ser privados."
       },
       "publishOff": {
         "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique los plugins seleccionados. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."

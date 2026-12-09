@@ -9,7 +9,8 @@ a request.
 The foreign keys of the new table wait for open transactions on plugin,
 plugin_version and user, and dropping the column locks plugin, so each change
 runs with a bounded lock wait. The downgrade restores the column from the
-PENDING rows.
+PENDING rows and deletes the denial notifications, whose type the previous
+release does not know.
 
 Revision ID: ed3195b6435c
 Revises: a3c5e7f9b1d2
@@ -93,8 +94,9 @@ def upgrade() -> None:
         bind, _create_plugin_review_request, "Creating plugin_review_request"
     )
     # Only a pointer to a version of the same plugin moves; nothing else
-    # can be a valid pending request. A plugin had at most one, so the row
-    # takes the plugin's id.
+    # can be a valid pending request. Migration rows must be the same on
+    # every schema, so a row takes the id of its plugin, which had at most
+    # one pending version.
     bind.execute(
         sa.text(
             """
@@ -138,6 +140,9 @@ def downgrade() -> None:
               AND plugin_review_request.status = 'PENDING'
             """
         )
+    )
+    bind.execute(
+        sa.text("DELETE FROM notification WHERE notif_type = 'SKILL_REVIEW_DENIED'")
     )
     with_bounded_lock_wait(
         bind,

@@ -258,6 +258,8 @@ class SkillResponse(BaseModel):
 class SkillsList(BaseModel):
     builtins: list[SkillResponse]
     customs: list[SkillResponse]
+    # What a publish of a new skill by the caller does.
+    publish_action: PublishAction
 
 
 class SkillPreviewResponse(BaseModel):
@@ -356,11 +358,16 @@ class SkillPublishRequest(BaseModel):
     base_version_id: UUID | None = None
 
 
+# MAX_REASON_LENGTH in web/src/sections/skills/SkillReviewRequests.tsx
+# matches it.
+SKILL_REVIEW_REASON_MAX_LENGTH = 2000
+
+
 class SkillReviewDenyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Shown to the user who made the request. Blank means no reason.
-    reason: str | None = Field(default=None, max_length=2000)
+    reason: str | None = Field(default=None, max_length=SKILL_REVIEW_REASON_MAX_LENGTH)
 
     @field_validator("reason")
     @classmethod

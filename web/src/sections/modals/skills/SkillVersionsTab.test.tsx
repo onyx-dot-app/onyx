@@ -21,20 +21,6 @@ jest.mock("@/lib/skills/api", () => ({
   publishPlugin: (...args: unknown[]) => mockPublishSkill(...args),
 }));
 
-let mockPublishing = "OPEN";
-let mockIsManager = false;
-
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_publishing: mockPublishing }),
-}));
-
-jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockIsManager,
-    isScopedManager: false,
-  }),
-}));
-
 jest.mock("@opal/layouts", () => ({
   ...jest.requireActual("@opal/layouts"),
   toast: {
@@ -91,8 +77,6 @@ function staleError(): Error {
 
 describe("SkillVersionsTab", () => {
   beforeEach(() => {
-    mockPublishing = "OPEN";
-    mockIsManager = false;
     mockFetch.mockReset().mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions") return VERSIONS;
       if (url === "/api/plugins/skill-1/versions/version-2") {
@@ -178,6 +162,29 @@ describe("SkillVersionsTab", () => {
     ).toBeVisible();
   });
 
+  it("shows the version an admin did not approve, with the reason", async () => {
+    mockFetch.mockResolvedValue([
+      version({
+        id: "version-3",
+        version_number: 3,
+        is_current: true,
+        review_status: "denied",
+      }),
+    ]);
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        denied_review: { version_number: 3, reason: "Remove the API key." },
+      },
+    });
+
+    expect(await screen.findByText("Not approved")).toBeVisible();
+    expect(
+      screen.getByText("Version 3 was not approved: Remove the API key.")
+    ).toBeVisible();
+  });
+
   it("shows no Publish update button to an editor", async () => {
     renderTab({
       skill: {
@@ -195,9 +202,8 @@ describe("SkillVersionsTab", () => {
   });
 
   it("explains that publishing is off instead of offering Publish update", async () => {
-    mockPublishing = "OFF";
     const { unmount } = renderTab({
-      skill: { ...SKILL, published_version_number: 2 },
+      skill: { ...SKILL, published_version_number: 2, publish_action: "off" },
     });
 
     expect(
@@ -210,8 +216,13 @@ describe("SkillVersionsTab", () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    mockIsManager = true;
-    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        publish_action: "publish",
+      },
+    });
     const button = await screen.findByRole("button", {
       name: "Publish update",
     });
