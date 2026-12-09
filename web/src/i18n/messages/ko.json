@@ -16123,7 +16123,8 @@
           "successToast": "버전 {number}을(를) 조직에 게시했습니다.",
           "failedToast": "이 업데이트를 게시할 수 없습니다.",
           "sentForReviewToast": "버전 {number}을(를) 관리자에게 검토 요청했습니다.",
-          "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요."
+          "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요.",
+          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다.",

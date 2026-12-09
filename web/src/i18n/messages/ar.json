@@ -16123,7 +16123,8 @@
           "successToast": "تم نشر الإصدار {number} للمؤسسة.",
           "failedToast": "تعذّر نشر هذا التحديث.",
           "sentForReviewToast": "تم إرسال الإصدار {number} إلى مسؤول للمراجعة.",
-          "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث."
+          "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث.",
+          "ownerOnly": "يمكن للمالك أو المسؤول فقط نشر التحديثات."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "تتم مزامنة هذه الإضافة من GitHub، لذلك تغيّرها في GitHub.",

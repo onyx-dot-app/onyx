@@ -16123,7 +16123,8 @@
           "successToast": "バージョン {number} を組織に公開しました。",
           "failedToast": "この更新を公開できませんでした。",
           "sentForReviewToast": "バージョン {number} を管理者のレビューに送信しました。",
-          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。"
+          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。",
+          "ownerOnly": "更新を公開できるのはオーナーまたは管理者のみです。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "このプラグインは GitHub から同期されるため、変更は GitHub で行います。",

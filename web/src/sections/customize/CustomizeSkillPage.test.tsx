@@ -1127,6 +1127,76 @@ test("a built-in the deployment turned off shows why, not Always on", async () =
   ).not.toBeInTheDocument();
 });
 
+test("a current version waiting for review says so beside the picker", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 1,
+      pending_version_number: 2,
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: true,
+          review_status: "pending",
+        },
+        {
+          id: "version-1",
+          version_number: 1,
+          created_at: "2026-10-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "published",
+        },
+      ],
+    }
+  );
+
+  expect(
+    await screen.findByText(
+      "An admin is reviewing v2. The organization keeps using v1 until the request is approved."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
+test("an editor who cannot publish is told who can, where Publish update would be", async () => {
+  open(
+    detail({
+      user_permission: "EDITOR",
+      owner: { id: "user-owner", email: "owner@example.com" },
+      current_version_id: "version-2",
+      current_version_number: 2,
+      published_version_number: 1,
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+
+  expect(
+    await screen.findByText(
+      messages.skills.modals.versions.publishUpdate.ownerOnly
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  ).not.toBeInTheDocument();
+});
+
 test("Publish update does not show when the current version is published", async () => {
   open(
     detail({

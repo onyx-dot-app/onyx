@@ -16123,7 +16123,8 @@
           "successToast": "Versão {number} publicada para a organização.",
           "failedToast": "Não foi possível publicar esta atualização.",
           "sentForReviewToast": "A versão {number} foi enviada a um administrador para revisão.",
-          "offNotice": "A publicação está desativada. Peça a um administrador para publicar esta atualização."
+          "offNotice": "A publicação está desativada. Peça a um administrador para publicar esta atualização.",
+          "ownerOnly": "Somente o proprietário ou um administrador pode publicar atualizações."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Este plugin é sincronizado do GitHub, então você o altera no GitHub.",

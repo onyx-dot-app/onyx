@@ -16123,7 +16123,8 @@
           "successToast": "Published version {number} to the organization.",
           "failedToast": "Couldn't publish this update.",
           "sentForReviewToast": "Version {number} went to an admin for review.",
-          "offNotice": "Publishing is turned off. Ask an admin to publish this update."
+          "offNotice": "Publishing is turned off. Ask an admin to publish this update.",
+          "ownerOnly": "Only the owner or an admin can publish updates."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "This plugin syncs from GitHub, so you change it in GitHub.",

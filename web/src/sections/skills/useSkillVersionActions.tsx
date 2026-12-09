@@ -50,6 +50,9 @@ export interface SkillVersionActions {
   /** Publish update, or why it is off; null when the current version has
    * nothing to publish or the user cannot publish it. */
   publishControl: ReactNode;
+  /** Why Publish update is missing: the current version waits for review,
+   * or the user cannot publish an unpublished change. */
+  publishNotice: ReactNode;
   /** Offers Reload after a newer version refused a change. */
   staleNotice: ReactNode;
 }
@@ -66,6 +69,7 @@ export default function useSkillVersionActions({
 }: SkillVersionActionsOptions): SkillVersionActions {
   const t = useTranslations("skills.modals.versions");
   const editorCopy = useTranslations("skills.editor");
+  const shareCopy = useTranslations("skills.modals.share.pendingReview");
   const { describeError } = useSkillLimitCopy();
   const format = useFormatter();
   const publishAction = usePublishAction();
@@ -160,12 +164,24 @@ export default function useSkillVersionActions({
   }
 
   const isPending = currentVersion?.review_status === "pending";
-  const showPublish =
+  const changed =
     skill !== undefined &&
-    canPublish &&
     hasUnpublishedChanges(skill) &&
     !isPending &&
     !skill.content_locked;
+  const showPublish = changed && canPublish;
+  const published = skill?.published_version_number ?? null;
+  const notice =
+    isPending && currentVersion
+      ? published === null
+        ? shareCopy("firstPublish", { number: currentVersion.version_number })
+        : shareCopy("update", {
+            number: currentVersion.version_number,
+            published,
+          })
+      : changed && !canPublish
+        ? t("publishUpdate.ownerOnly")
+        : null;
 
   return {
     disabled: busy || isStale,
@@ -207,6 +223,11 @@ export default function useSkillVersionActions({
       >
         {t("publishUpdate.label")}
       </Button>
+    ),
+    publishNotice: notice !== null && (
+      <Text font="secondary-body" color="text-03">
+        {notice}
+      </Text>
     ),
     staleNotice: isStale && (
       <MessageCard

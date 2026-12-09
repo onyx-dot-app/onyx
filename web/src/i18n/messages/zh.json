@@ -16123,7 +16123,8 @@
           "successToast": "已将版本 {number} 发布到组织。",
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
-          "offNotice": "发布已关闭。请让管理员发布此更新。"
+          "offNotice": "发布已关闭。请让管理员发布此更新。",
+          "ownerOnly": "只有所有者或管理员可以发布更新。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
