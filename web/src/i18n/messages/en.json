@@ -14596,6 +14596,34 @@
           "description": "A calendar invite is on its way to {email}."
         },
         "done": "Back to Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Read-only",
+          "tomorrow": "Deleted tomorrow",
+          "today": "Deleted today",
+          "daysLeft": "{count, plural, one {# day} other {# days}} until your workspace is deleted",
+          "deletedOn": "Your workspace is deleted on {date}",
+          "askAdmin": "Contact your admin."
+        },
+        "explainer": {
+          "title": "Read-only",
+          "description": "The trial has ended. Talk to sales to extend it.",
+          "askAdmin": "The trial has ended. Ask your admin to extend it.",
+          "stillWorks": {
+            "title": "Still works",
+            "chats": "Open your chats",
+            "agents": "See your agents and settings",
+            "copy": "Copy what you need"
+          },
+          "paused": {
+            "title": "Paused",
+            "messages": "New messages and search",
+            "uploads": "Uploads and new sources",
+            "changes": "Invites and changes"
+          },
+          "continue": "Continue read-only"
+        }
       }
     },
     "placeholders": {

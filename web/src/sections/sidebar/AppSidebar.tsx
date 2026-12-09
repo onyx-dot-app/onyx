@@ -71,6 +71,8 @@ import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
+import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
+import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 
 interface RecentsSectionProps {
   chatSessions: ChatSession[];
@@ -197,6 +199,7 @@ export default function AppSidebar() {
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
   const navigation = useNavigation();
   const homes = useWindowHomes();
+  const readOnly = usePlaygroundReadOnly();
   useTrackChatRuns();
 
   const {
@@ -482,7 +485,14 @@ export default function AppSidebar() {
               </DndContext>
             </>
           </SidebarLayouts.Body>
-          <GettingStartedFooter />
+          {/* The trial's steps cannot be done in the read-only week. */}
+          {readOnly ? (
+            <SidebarLayouts.Footer>
+              <ReadOnlyCard />
+            </SidebarLayouts.Footer>
+          ) : (
+            <GettingStartedFooter />
+          )}
         </KeptPage>
       </SidebarLayouts.Root>
     </ChatSearchCommandMenu>

@@ -5,7 +5,10 @@ import { mutate } from "swr";
 import { useNowMinute } from "@opal/hooks";
 import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
 import { daysLeftOn, trialPhase } from "@/lib/playground-trial/days";
-import type { PlaygroundTrial } from "@/lib/playground-trial/types";
+import type {
+  PlaygroundDeletion,
+  PlaygroundTrial,
+} from "@/lib/playground-trial/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { ApplicationStatus } from "@/lib/settings/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -31,6 +34,20 @@ export function usePlaygroundReadOnly(): boolean {
   return (
     Boolean(is_playground) && application_status === ApplicationStatus.READ_ONLY
   );
+}
+
+/** When a read-only workspace is deleted, following the clock. Null unless
+ * the playground is read-only with a known delete date. */
+export function usePlaygroundDeletion(): PlaygroundDeletion | null {
+  const readOnly = usePlaygroundReadOnly();
+  const { playground_delete_at } = useSettings();
+  const now = useNowMinute();
+  return useMemo(() => {
+    if (!readOnly || !playground_delete_at) return null;
+    const deleteAt = new Date(playground_delete_at);
+    if (Number.isNaN(deleteAt.getTime())) return null;
+    return { deleteAt, daysLeft: daysLeftOn(deleteAt, new Date(now)) };
+  }, [readOnly, playground_delete_at, now]);
 }
 
 /** Whether the trial can be shown: on the playground, with a known end. */

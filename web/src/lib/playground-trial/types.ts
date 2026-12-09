@@ -6,3 +6,10 @@ export interface PlaygroundTrial {
   daysLeft: number;
   phase: TrialPhase;
 }
+
+/** The read-only week after the trial, until the workspace is deleted. */
+export interface PlaygroundDeletion {
+  deleteAt: Date;
+  /** Calendar days to the delete date; 0 on the day itself. */
+  daysLeft: number;
+}

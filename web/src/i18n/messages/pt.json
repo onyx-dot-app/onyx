@@ -14596,6 +14596,34 @@
           "description": "Um convite de calendário está a caminho de {email}."
         },
         "done": "Voltar ao Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Só de leitura",
+          "tomorrow": "Eliminado amanhã",
+          "today": "Eliminado hoje",
+          "daysLeft": "{count, plural, one {# dia} other {# dias}} até o seu espaço de trabalho ser eliminado",
+          "deletedOn": "O seu espaço de trabalho é eliminado a {date}",
+          "askAdmin": "Contacte o seu administrador."
+        },
+        "explainer": {
+          "title": "Só de leitura",
+          "description": "A avaliação terminou. Fale com vendas para a prolongar.",
+          "askAdmin": "A avaliação terminou. Peça ao seu administrador para a prolongar.",
+          "stillWorks": {
+            "title": "Continua a funcionar",
+            "chats": "Abrir os seus chats",
+            "agents": "Ver os seus agentes e definições",
+            "copy": "Copiar o que precisar"
+          },
+          "paused": {
+            "title": "Em pausa",
+            "messages": "Novas mensagens e pesquisa",
+            "uploads": "Carregamentos e novas fontes",
+            "changes": "Convites e alterações"
+          },
+          "continue": "Continuar só de leitura"
+        }
       }
     },
     "placeholders": {

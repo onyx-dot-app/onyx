@@ -40,6 +40,7 @@ import { NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK } from "@/lib/constants";
 import { WideChatProvider } from "@/providers/WideChatProvider";
 import { IncognitoProvider } from "@/providers/IncognitoProvider";
 import { UnsavedChangesNavigationProvider } from "@/providers/UnsavedChangesNavigationProvider";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 interface SidebarPersistenceProviderProps {
   children: React.ReactNode;
@@ -96,7 +97,10 @@ export default function AppProvider({ children }: AppProviderProps) {
                                 : undefined
                             }
                           >
-                            <SalesPanelProvider>{children}</SalesPanelProvider>
+                            <SalesPanelProvider>
+                              <ReadOnlyExplainer />
+                              {children}
+                            </SalesPanelProvider>
                           </ToastProvider>
                         </UnsavedChangesNavigationProvider>
                       </IncognitoProvider>

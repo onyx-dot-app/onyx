@@ -14596,6 +14596,34 @@
           "description": "Una invitación de calendario va de camino a {email}."
         },
         "done": "Volver a Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Solo lectura",
+          "tomorrow": "Se elimina mañana",
+          "today": "Se elimina hoy",
+          "daysLeft": "{count, plural, one {# día} other {# días}} hasta que se elimine su espacio de trabajo",
+          "deletedOn": "Su espacio de trabajo se elimina el {date}",
+          "askAdmin": "Contacte a su administrador."
+        },
+        "explainer": {
+          "title": "Solo lectura",
+          "description": "La prueba ha terminado. Hable con ventas para ampliarla.",
+          "askAdmin": "La prueba ha terminado. Pida a su administrador que la amplíe.",
+          "stillWorks": {
+            "title": "Sigue funcionando",
+            "chats": "Abrir sus chats",
+            "agents": "Ver sus agentes y ajustes",
+            "copy": "Copiar lo que necesite"
+          },
+          "paused": {
+            "title": "En pausa",
+            "messages": "Mensajes nuevos y búsqueda",
+            "uploads": "Subidas y fuentes nuevas",
+            "changes": "Invitaciones y cambios"
+          },
+          "continue": "Continuar en solo lectura"
+        }
       }
     },
     "placeholders": {

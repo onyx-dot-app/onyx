@@ -14596,6 +14596,34 @@
           "description": "カレンダーの招待を {email} に送信しています。"
         },
         "done": "Onyx に戻る"
+      },
+      "readOnly": {
+        "card": {
+          "title": "読み取り専用",
+          "tomorrow": "明日削除されます",
+          "today": "本日削除されます",
+          "daysLeft": "{count, plural, other {ワークスペースの削除まであと # 日}}",
+          "deletedOn": "ワークスペースは {date} に削除されます",
+          "askAdmin": "管理者にお問い合わせください。"
+        },
+        "explainer": {
+          "title": "読み取り専用",
+          "description": "トライアルは終了しました。延長するには営業にご相談ください。",
+          "askAdmin": "トライアルは終了しました。延長は管理者に依頼してください。",
+          "stillWorks": {
+            "title": "引き続き使えるもの",
+            "chats": "チャットを開く",
+            "agents": "エージェントと設定を見る",
+            "copy": "必要な内容をコピーする"
+          },
+          "paused": {
+            "title": "一時停止中",
+            "messages": "新しいメッセージと検索",
+            "uploads": "アップロードと新しいソース",
+            "changes": "招待と変更"
+          },
+          "continue": "読み取り専用のまま続ける"
+        }
       }
     },
     "placeholders": {

@@ -14596,6 +14596,34 @@
           "description": "캘린더 초대가 {email}(으)로 발송됩니다."
         },
         "done": "Onyx로 돌아가기"
+      },
+      "readOnly": {
+        "card": {
+          "title": "읽기 전용",
+          "tomorrow": "내일 삭제됨",
+          "today": "오늘 삭제됨",
+          "daysLeft": "{count, plural, other {워크스페이스 삭제까지 #일}}",
+          "deletedOn": "워크스페이스는 {date}에 삭제됩니다",
+          "askAdmin": "관리자에게 문의하세요."
+        },
+        "explainer": {
+          "title": "읽기 전용",
+          "description": "체험 기간이 끝났습니다. 연장하려면 영업팀에 문의하세요.",
+          "askAdmin": "체험 기간이 끝났습니다. 관리자에게 연장을 요청하세요.",
+          "stillWorks": {
+            "title": "계속 사용 가능",
+            "chats": "채팅 열기",
+            "agents": "에이전트와 설정 보기",
+            "copy": "필요한 내용 복사"
+          },
+          "paused": {
+            "title": "일시 중지됨",
+            "messages": "새 메시지와 검색",
+            "uploads": "업로드와 새 소스",
+            "changes": "초대와 변경"
+          },
+          "continue": "읽기 전용으로 계속"
+        }
       }
     },
     "placeholders": {

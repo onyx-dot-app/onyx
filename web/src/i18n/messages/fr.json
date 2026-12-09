@@ -14596,6 +14596,34 @@
           "description": "Une invitation d'agenda est en route vers {email}."
         },
         "done": "Retour à Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Lecture seule",
+          "tomorrow": "Supprimé demain",
+          "today": "Supprimé aujourd'hui",
+          "daysLeft": "{count, plural, one {# jour} other {# jours}} avant la suppression de votre espace de travail",
+          "deletedOn": "Votre espace de travail sera supprimé le {date}",
+          "askAdmin": "Contactez votre administrateur."
+        },
+        "explainer": {
+          "title": "Lecture seule",
+          "description": "L'essai est terminé. Parlez aux ventes pour le prolonger.",
+          "askAdmin": "L'essai est terminé. Demandez à votre administrateur de le prolonger.",
+          "stillWorks": {
+            "title": "Fonctionne toujours",
+            "chats": "Ouvrir vos chats",
+            "agents": "Voir vos agents et paramètres",
+            "copy": "Copier ce dont vous avez besoin"
+          },
+          "paused": {
+            "title": "En pause",
+            "messages": "Nouveaux messages et recherche",
+            "uploads": "Imports et nouvelles sources",
+            "changes": "Invitations et modifications"
+          },
+          "continue": "Continuer en lecture seule"
+        }
       }
     },
     "placeholders": {
