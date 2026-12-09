@@ -7,6 +7,8 @@ from pydantic import JsonValue
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import (
     AgentState,
+    InputMessageMetadata,
+    InputSource,
     PreparedStep,
     RunHooks,
     StepInput,
@@ -82,6 +84,7 @@ from onyx.tools.models import (
     ToolPreference,
 )
 from onyx.tools.ordering import tool_order
+from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
@@ -145,6 +148,11 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tracing.flows import LLMFlow
+
+# What the model reads when a Stop hook makes its turn go on.
+STOP_HOOK_INPUT = (
+    "A plugin hook asks you to keep going before you end your turn: {reason}"
+)
 
 
 def _offered_preference(
@@ -273,7 +281,7 @@ class ChatFeature(AgentFeature):
         self.chat_files = list(chat_files or [])
         # Restored agents and subagents receive the configured tools, so the
         # sandbox tools give each of them the chat's sandbox turn.
-        self._sandbox_turn = next(
+        self.sandbox_turn = next(
             (
                 tool.turn
                 for tool in self.configured_tools
@@ -281,6 +289,13 @@ class ChatFeature(AgentFeature):
             ),
             None,
         )
+        # The plugin hooks of a new root's turn (chat/plugin_hook_events.py),
+        # for its Stop hooks. None for subagents and restored roots.
+        self.plugin_hooks: TurnPluginHooks | None = None
+        # A Stop hook made the turn go on; the next Stop run is told so.
+        self._stop_hook_active = False
+        # The reason a Stop hook gave, for the next step's input.
+        self._stop_hook_reason: str | None = None
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -429,7 +444,7 @@ class ChatFeature(AgentFeature):
                     and tool.target is BrowserTarget.SANDBOX
                 )
             )
-            if self._sandbox_turn is not None and not is_subagent
+            if self.sandbox_turn is not None and not is_subagent
             else frozenset()
         )
 
@@ -465,10 +480,8 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
-            prepare_tool_result=partial(
-                self._prepare_sandbox_result, self._sandbox_turn
-            )
-            if self._sandbox_turn is not None
+            prepare_tool_result=partial(self._prepare_sandbox_result, self.sandbox_turn)
+            if self.sandbox_turn is not None
             else None,
             unknown_tool_hint=self._unknown_tool_hint,
             on_finish=None if self.code_cells is None else self._finished_cells,
@@ -598,8 +611,8 @@ class ChatFeature(AgentFeature):
             called_name=self.called_name,
             inject_memories_in_prompt=self.inject_memories,
             memory_seen=self.memory_seen,
-            sandbox_search_files=self._sandbox_turn.search_files.offer
-            if self._sandbox_turn is not None
+            sandbox_search_files=self.sandbox_turn.search_files.offer
+            if self.sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
@@ -676,8 +689,17 @@ class ChatFeature(AgentFeature):
             timezone=self.timezone,
             tool_family=self.llm.config.tool_family,
         )
+        input_messages = list(received.messages)
+        if self._stop_hook_reason is not None:
+            input_messages.append(
+                UserMessage(
+                    content=STOP_HOOK_INPUT.format(reason=self._stop_hook_reason),
+                    metadata=InputMessageMetadata(source=InputSource.AGENT),
+                )
+            )
+            self._stop_hook_reason = None
         return PreparedStep(
-            input_messages=received.messages,
+            input_messages=input_messages,
             allowed_tool_names=allowed_tool_names,
             options=GenerationOptions(
                 tool_choice=tool_choice, reasoning_effort=self.reasoning_effort
@@ -740,7 +762,26 @@ class ChatFeature(AgentFeature):
                     else result.options.tool_choice
                 ),
             )
-        return bool(result.message.tool_calls)
+        if result.message.tool_calls:
+            return True
+        return self._stop_hooks_continue()
+
+    def _stop_hooks_continue(self) -> bool:
+        """Run the turn's Stop hooks when the model ends its turn. A hook that
+        blocks makes the turn go on with its reason, until the step limit."""
+        if self.plugin_hooks is None:
+            return False
+        reason = stop_hook_reason(
+            self.plugin_hooks.run(
+                STOP, {"stop_hook_active": self._stop_hook_active}, match=None
+            )
+        )
+        if reason is None:
+            self._stop_hook_active = False
+            return False
+        self._stop_hook_active = True
+        self._stop_hook_reason = reason
+        return True
 
     def _finished_cells(
         self, results: list[ToolResultMessage]

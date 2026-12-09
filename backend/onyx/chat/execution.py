@@ -48,6 +48,7 @@ from onyx.chat.models import (
     CreateChatSessionID,
 )
 from onyx.chat.persistence import ChatResponsePersistence
+from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.presentation import ResponsePresenter, overall_stop
 from onyx.chat.prompt_utils import build_language_section
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
@@ -100,7 +101,10 @@ from onyx.skills.hook_runtime import active_plugin_hooks, plugin_server_names
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
+    POST_TOOL_USE,
     PRE_TOOL_USE,
+    TOOL_EVENTS,
+    ToolPostToolUse,
     ToolPreToolUse,
     TurnPluginHooks,
     claude_input_fields,
@@ -157,7 +161,7 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
-# Gives tools the PreToolUse plugin hooks of a turn.
+# Gives tools the PreToolUse and PostToolUse plugin hooks of a turn.
 ToolHookAttacher = Callable[[Sequence[Tool]], None]
 _CANCEL_POLL_INTERVAL_S = 0.25
 # Each response run ends itself at the turn deadline. The turn cancels later only
@@ -814,6 +818,16 @@ class ChatTurnExecution:
                         latest_run_id=self.setup.previous_run_id,
                     )
                 )
+                # The first response of a turn for a user message runs its
+                # plugin hooks; a resumed turn and the other models do not.
+                if (
+                    isinstance(feature, ChatFeature)
+                    and index == 0
+                    and self.setup.user_message_id is not None
+                ):
+                    with get_session_with_current_tenant() as db_session:
+                        hooks = active_plugin_hooks(self.user.id, db_session)
+                    run_turn_start_hooks(self.setup, hooks, feature, cancellation)
                 cancellation.check()
                 run = chat_agent.start(
                     background=False,
@@ -1252,13 +1266,13 @@ def construct_chat_tools(
 def _plugin_hook_attacher(
     user: User, sandbox_turn: SandboxTurn | None
 ) -> ToolHookAttacher | None:
-    """What gives each tool that a PreToolUse hook of the user's plugins
-    matches the hooks to run before its calls, or None when the user has no
-    PreToolUse hook. A turn without a sandbox runs no hook;
+    """What gives each tool that a PreToolUse or PostToolUse hook of the
+    user's plugins matches the hooks to run around its calls, or None when
+    the user has no such hook. A turn without a sandbox runs no hook;
     onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
         hooks = active_plugin_hooks(user.id, db_session)
-        if not any(hook.hook.event == PRE_TOOL_USE for hook in hooks):
+        if not any(hook.hook.event in TOOL_EVENTS for hook in hooks):
             return None
         server_names = plugin_server_names(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
@@ -1272,20 +1286,21 @@ def _attach_plugin_hooks(
 ) -> None:
     for tool in tools:
         action = tool.integration_action
-        names = turn_hooks.matching(
-            PRE_TOOL_USE,
-            claude_tool_names(
-                tool.name,
-                (action.integration_id, action.action) if action else None,
-                server_names,
-            ),
+        names = claude_tool_names(
+            tool.name,
+            (action.integration_id, action.action) if action else None,
+            server_names,
         )
-        if names:
+        if before := turn_hooks.matching(PRE_TOOL_USE, names):
             tool.pre_tool_use = ToolPreToolUse(
                 turn_hooks,
-                names,
+                before,
                 can_ask_user=tool.approval is not None,
                 input_fields=claude_input_fields(tool.name),
+            )
+        if after := turn_hooks.matching(POST_TOOL_USE, names):
+            tool.post_tool_use = ToolPostToolUse(
+                turn_hooks, after, input_fields=claude_input_fields(tool.name)
             )
 
 

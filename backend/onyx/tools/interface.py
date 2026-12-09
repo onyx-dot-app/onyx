@@ -277,6 +277,11 @@ class Tool(abc.ABC):
     # model's arguments. Raises ToolCallException when a hook refuses the
     # call. The model does not see what they change.
     pre_tool_use: "ToolPreToolUse | None" = None
+    # The PostToolUse plugin hooks of the turn that match this tool: the
+    # result the model reads, for a call that succeeded.
+    post_tool_use: Callable[[dict[str, JsonValue], ToolResult], ToolResult] | None = (
+        None
+    )
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -448,7 +453,10 @@ class Tool(abc.ABC):
                 observation.tool_started(kind)
             if self.counts_as_action_call:
                 count_action_call()
-            return self._run(self._prepared(invocation), context)
+            prepared = self._prepared(invocation)
+            return _after_call(
+                self, prepared, prepared.arguments, self._run(prepared, context)
+            )
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:
@@ -486,10 +494,17 @@ class Tool(abc.ABC):
                 invocation: ToolInvocation, answers: list[NestedInputAnswer]
             ) -> ToolOutcome:
                 context = get_context()
+                # A call that waited for nested input, such as an approval,
+                # completes here, so its post hooks run here too.
                 return _invoke_tool(
                     self.name,
                     invocation,
-                    lambda: continue_with_input(invocation, context, answers),
+                    lambda: _after_call(
+                        self,
+                        invocation,
+                        invocation.arguments,
+                        continue_with_input(invocation, context, answers),
+                    ),
                 )
 
         take_open_input = self.continue_open_input
@@ -539,6 +554,26 @@ class Tool(abc.ABC):
                 if tool.approval is not None
             ],
         )
+
+
+def _after_call(
+    tool: Tool,
+    invocation: ToolInvocation,
+    arguments: dict[str, JsonValue],
+    outcome: ToolOutcome,
+) -> ToolOutcome:
+    """The outcome after the PostToolUse hooks of a call that succeeded."""
+    if (
+        tool.post_tool_use is None
+        or not isinstance(outcome, ToolResult)
+        or outcome.is_error
+    ):
+        return outcome
+    with cancellation_scope(invocation.cancellation):
+        hooked = tool.post_tool_use(arguments, outcome)
+    # A program reads the tool's own value; the hooks' feedback would change
+    # it.
+    return outcome if invocation.in_program else hooked
 
 
 def tool_definition_from_arguments(
