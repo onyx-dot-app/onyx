@@ -178,7 +178,7 @@ test.describe("Plugin upload", () => {
       })
     );
     await plugins.expectUploadError(
-      "This plugin has no skill and no MCP server."
+      "This plugin has no skill, command, hook or MCP server that Onyx uses."
     );
 
     await plugins.chooseZip(
