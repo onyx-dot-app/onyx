@@ -12,9 +12,10 @@ import type {
 } from "@/lib/integrations/types";
 
 /**
- * An integration owns its access. A member row shows one state (On, Turn on,
- * Sign in, No access); the member turns an integration on and off; the owner
- * shares a private one; an admin sets the company install setting.
+ * An integration owns its access. A member's card shows one state
+ * (installed, Required, Install, or no card); the member installs and
+ * uninstalls an integration; the owner shares a private one; an admin sets
+ * the company install setting.
  */
 test.describe("Integration access", () => {
   test.describe.configure({ mode: "serial" });
@@ -117,7 +118,7 @@ test.describe("Integration access", () => {
     });
   });
 
-  test("a member sees installed, installable and sign-in integrations, and a manager sees No access", async ({
+  test("a member sees installed and installable integrations, and a manager sees No access", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -128,8 +129,8 @@ test.describe("Integration access", () => {
     await customize.goto("Integrations");
     await customize.search(suffix);
     await customize.expectIntegrationState(onName, "on");
-    await customize.expectIntegrationState(turnOnName, "turn_on");
-    await customize.expectIntegrationState(signInName, "sign_in");
+    await customize.expectIntegrationState(turnOnName, "install");
+    await customize.expectIntegrationState(signInName, "install");
     await customize.expectIntegrationAbsent(privateName);
 
     await page.context().clearCookies();
@@ -154,7 +155,7 @@ test.describe("Integration access", () => {
 
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(turnOnName, "turn_on");
+    await customize.expectIntegrationState(turnOnName, "install");
   });
 
   test("the owner shares a private integration and the member then sees it", async ({
@@ -171,7 +172,7 @@ test.describe("Integration access", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(privateName, "turn_on");
+    await customize.expectIntegrationState(privateName, "install");
   });
 
   test("an admin makes an integration Required and the member cannot uninstall it", async ({
@@ -188,7 +189,7 @@ test.describe("Integration access", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(turnOnName, "on");
+    await customize.expectIntegrationState(turnOnName, "required");
     const detail = new CustomizeIntegrationPage(page);
     await detail.goto(ids[turnOnName]!);
     await expect(detail.uninstallButton(turnOnName)).toHaveCount(0);

@@ -128,6 +128,22 @@ describe("ToolApprovalCard", () => {
     expect(view.getByText("weather")).toBeTruthy();
   });
 
+  it("shows and speaks a hook's reason without bidi controls", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={{
+          turnIndex: 0,
+          request: { ...request, reason: "Checks\u202E the query." },
+          status: "pending",
+        }}
+      />,
+    );
+    expect(view.getByText("Checks the query.")).toBeTruthy();
+    expect(
+      view.getByLabelText("Approval requested: Lookup. Checks the query."),
+    ).toBeTruthy();
+  });
+
   it("offers no approval for the chat when the action asks each time", () => {
     const view = render(
       <ToolApprovalCard
@@ -653,6 +669,24 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       view.getByText("Daily digest · Every day at 9:00 AM · America/New_York"),
     ).toBeTruthy();
     expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
+  });
+
+  it("shows and speaks a hook's reason on a task card", () => {
+    const pending = taskApproval(task);
+    const view = render(
+      <ToolApprovalCard
+        approval={{
+          ...pending,
+          request: { ...pending.request, reason: "Needs\u2066 review." },
+        }}
+      />,
+    );
+    expect(view.getByText("Needs review.")).toBeTruthy();
+    expect(
+      view.getByLabelText(
+        "Create scheduled task. Every day at 9:00 AM · America/New_York. Needs review.",
+      ),
+    ).toBeTruthy();
   });
 
   it.each<[string, Record<string, unknown>, string | undefined]>([

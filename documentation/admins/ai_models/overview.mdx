@@ -41,7 +41,7 @@ The page has these sections:
   - **Memory Model**: the model that tidies each user's memory once a day.
     Choose a small model, such as Claude Haiku or GPT-6 Luna, to keep the cost low.
     It runs for every active user once a day, and a frontier model costs 40 to 80 times more.
-    See **Memory** in [Chat Preferences](/admins/managing_features/chat#chat-settings).
+    See **Memory** in [Actions & Tools](/admins/managing_features/chat#actions--tools).
   - The workspace model settings. See [Workspace Model Settings](#workspace-model-settings).
 - **Image Generation**: **Image Model**, the model the Image Generation action uses.
   See [Image Generation](/admins/actions/image_generation).
@@ -68,7 +68,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 <AccordionGroup>
   <Accordion title="Add Provider: Direct Model Providers" icon="cloud">
     These cards connect to a model vendor or cloud platform directly: **GPT** (OpenAI), **Claude** (Anthropic),
-    **Gemini** (Google Cloud Vertex AI), **Amazon Bedrock**, and **Azure OpenAI**.
+    **Gemini** (Google Cloud Vertex AI), **Amazon Bedrock**, and **Azure** (Azure OpenAI and Azure AI Foundry).
 
     For OpenAI, Anthropic, and Vertex AI, Onyx lists the recommended models and can update the list automatically.
   </Accordion>
@@ -100,7 +100,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 - Start with one primary provider for most users.
 - Use a recent **GPT**, **Claude**,
   or **Gemini** family model as your default for the strongest out-of-the-box experience.
-- Use **Bedrock**, **Vertex AI**, **Azure OpenAI**, or a gateway when procurement, routing,
+- Use **Bedrock**, **Vertex AI**, **Azure**, or a gateway when procurement, routing,
   or cloud alignment matters more than a direct vendor integration.
 - Use open-weight families such as **Llama**, **Qwen**, **DeepSeek**, or **gpt-oss** if you self-host.
 - Keep the list of enabled models short so users choose between a few intentional options.
@@ -110,7 +110,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 <Columns cols={3}>
   <Card title="OpenAI" icon="bolt" href="/admins/ai_models/openai"/>
 
-  <Card title="Azure OpenAI" icon="microsoft" href="/admins/ai_models/azure_openai"/>
+  <Card title="Azure" icon="microsoft" href="/admins/ai_models/azure_openai"/>
 
   <Card title="Anthropic" icon="brain" href="/admins/ai_models/anthropic"/>
 
@@ -146,7 +146,7 @@ Every provider dialog has a **Models** section. Use it to control what users see
 - Select the models to enable. Users can pick enabled chat models in chat.
   Enabled image models are not in the chat model picker.
   A model that you clear stays configured but does not appear in the model picker.
-- Click **Refresh models** to reload the list from a provider that publishes one.
+- Click **Fetch models** to load the list from a provider that publishes one, and **Refresh models** to reload it.
   Type a name and click **Add Model** to add one by hand.
 - **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them,
   and removes chat models the vendor retires. It does not change image models.

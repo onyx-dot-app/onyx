@@ -104,6 +104,64 @@ describe("credential edit helpers", () => {
     });
   });
 
+  it.each([
+    [
+      "an API token",
+      {
+        zendesk_subdomain: "acme",
+        zendesk_email: "agent@acme.com",
+        zendesk_token: "masked-token",
+      },
+      {
+        authentication_method: "api_token",
+        zendesk_subdomain: "acme",
+        zendesk_email: "agent@acme.com",
+        zendesk_token: "masked-token",
+      },
+    ],
+    [
+      "an OAuth client",
+      {
+        zendesk_subdomain: "acme",
+        zendesk_client_id: "onyx",
+        zendesk_client_secret: "masked-secret",
+      },
+      {
+        authentication_method: "oauth_client",
+        zendesk_subdomain: "acme",
+        zendesk_client_id: "onyx",
+        zendesk_client_secret: "masked-secret",
+      },
+    ],
+  ])(
+    "a Zendesk credential saved without a method edits %s",
+    (_label, credentialJson, expected) => {
+      const credential = buildCredential({
+        credential_json: credentialJson,
+        source: ValidSources.Zendesk,
+      });
+
+      expect(
+        getEditableCredentialFields(credential, ValidSources.Zendesk)
+      ).toEqual(expected);
+    }
+  );
+
+  it("a certificate credential saved without a method edits the certificate", () => {
+    const credential = buildCredential({
+      credential_json: {
+        sp_client_id: "client-id",
+        sp_directory_id: "directory-id",
+        sp_private_key: "masked-certificate",
+      },
+      source: ValidSources.Sharepoint,
+    });
+
+    expect(
+      getEditableCredentialFields(credential, ValidSources.Sharepoint)
+    ).toMatchObject({ authentication_method: "certificate" });
+  });
+
   it("does not expose OAuth-managed credential internals in the edit form", () => {
     const credential = buildCredential({
       credential_json: {

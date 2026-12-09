@@ -67,7 +67,7 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolContext
+from onyx.tools.models import ResolvedArgumentOverrides, ToolContext
 from onyx.tools.tool_implementations.code_mode import sandbox
 from onyx.tools.tool_implementations.code_mode import store as store_module
 from onyx.tools.tool_implementations.code_mode.cells import (
@@ -211,6 +211,8 @@ class Agents:
         # Set once a request shows; later model steps wait for it.
         self.shown = threading.Event()
         self.prepare: Callable[[ToolResultContext], ToolResult] | None = None
+        # The agent's argument values for `send`.
+        self.overrides: ResolvedArgumentOverrides | None = None
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
@@ -235,12 +237,10 @@ class Agents:
 
     def agent(self, state: AgentState | None = None) -> Agent:
         cells = CodeCells(OPENAI_CODE_MODE)
+        send = FakeTool("send", self.send, parameters=self.parameters)
+        send.argument_overrides = self.overrides
         tools: list[Tool] = [
-            *(
-                []
-                if self.send_removed
-                else [FakeTool("send", self.send, parameters=self.parameters)]
-            ),
+            *([] if self.send_removed else [send]),
             FakeTool("wait", self.wait),
             FakeTool("stuck", self.stuck),
         ]
@@ -1083,6 +1083,37 @@ def test_a_restored_call_whose_tool_changed_does_not_run(change: str) -> None:
     assert UNAVAILABLE_CALL_MESSAGE in output
 
 
+def test_a_restored_call_whose_overridden_argument_changed_does_not_run() -> None:
+    """The model-facing schema omits an overridden argument, so the saved
+    check compares the full schema."""
+
+    def schema(count_type: str) -> dict[str, JsonValue]:
+        return {
+            "type": "object",
+            "properties": {
+                "value": {"type": "string"},
+                "count": {"type": count_type},
+            },
+            "required": ["value"],
+        }
+
+    agents = Agents(_execute("program", PROGRAM), parameters=schema("string"))
+    agents.overrides = ResolvedArgumentOverrides(values={"count": "5"})
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+
+    agents.parameters = schema("integer")
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    output = resumed.result(timeout=20).output.text
+    assert resumed.wait_for_idle(10)
+
+    assert agents.sent == []
+    assert UNAVAILABLE_CALL_MESSAGE in output
+
+
 def test_a_run_that_ends_while_its_program_waits_closes_the_cell() -> None:
     agents = Agents(_execute("program", PROGRAM))
     events: list[AgentEvent] = []
@@ -1620,16 +1651,18 @@ def test_a_resumed_background_program_shows_its_next_request_in_its_saved_card()
     card = _card_placement(live, BACKGROUND_SEND_TWICE)
     assert _card_placement(packets[:replayed], BACKGROUND_SEND_TWICE) == card
     later = packets[replayed:]
+    # The request shows on the program's second call, the one that waits.
+    second_call = card.model_copy(update={"sub_turn_index": 1})
     assert [
         (packet.placement, packet.obj.approval_id)
         for packet in later
         if isinstance(packet.obj, ToolApprovalRequest)
-    ] == [(card, SECOND_BACKGROUND_REQUEST_ID)]
+    ] == [(second_call, SECOND_BACKGROUND_REQUEST_ID)]
     assert [
         (packet.placement, packet.obj.approval_id, packet.obj.outcome)
         for packet in later
         if isinstance(packet.obj, ToolApprovalResolved)
-    ] == [(card, SECOND_BACKGROUND_REQUEST_ID, "approved")]
+    ] == [(second_call, SECOND_BACKGROUND_REQUEST_ID, "approved")]
     assert not [
         packet
         for packet in later

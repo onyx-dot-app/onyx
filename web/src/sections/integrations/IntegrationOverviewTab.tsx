@@ -51,10 +51,7 @@ export default function IntegrationOverviewTab({
         </Text>
       )}
       <DetailOverview
-        description={{
-          label: t("description"),
-          text: integration.description || t("noDescription"),
-        }}
+        description={{ text: integration.description }}
         facts={[
           { label: t("signIn"), value: labels.signIn(integration) },
           ...(integration.created_by_email &&

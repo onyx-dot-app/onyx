@@ -23,7 +23,6 @@ from onyx.image_gen.factory import get_image_generation_provider
 from onyx.image_gen.generation import (
     generate_images_with_provider,
     is_image_generation_configured,
-    resolve_image_size,
 )
 from onyx.image_gen.interfaces import (
     ImageGenerationProviderCredentials,
@@ -87,6 +86,7 @@ class ImageGenerationTool(Tool):
         self.provider = provider
         self.num_imgs = num_imgs
 
+        self._credentials = image_generation_credentials
         self.img_provider = get_image_generation_provider(
             provider, image_generation_credentials
         )
@@ -139,14 +139,13 @@ class ImageGenerationTool(Tool):
         shape: ImageShape,
         reference_images: list[ReferenceImage] | None = None,
     ) -> ImageGenerationResponse:
-        size = resolve_image_size(self.model, shape)
-        logger.debug("Generating image with model: %s, size: %s", self.model, size)
         try:
             generated = generate_images_with_provider(
                 provider=self.img_provider,
                 model=self.model,
+                credentials=self._credentials,
                 prompt=prompt,
-                size=size,
+                shape=shape,
                 n=1,
                 reference_images=reference_images,
             )

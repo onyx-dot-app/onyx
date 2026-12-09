@@ -13,7 +13,11 @@ from onyx.configs.app_configs import (
     MAX_EMBEDDING_RATE_LIMIT_REQUESTS,
 )
 from onyx.configs.constants import QueryHistoryType
-from onyx.db.enums import PluginPublishingPolicy, SupportedLanguage
+from onyx.db.enums import (
+    PluginHooksPolicy,
+    PluginPublishingPolicy,
+    SupportedLanguage,
+)
 from onyx.server.features.notifications.models import NotificationResponse
 from onyx.server.playground import PlaygroundRestrictedFeature
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
@@ -148,6 +152,8 @@ class Settings(BaseModel):
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
+    # Which plugins' hooks run (onyx/skills/hook_runtime.py).
+    plugin_hooks: PluginHooksPolicy = PluginHooksPolicy.ALL
     # Whether members can share skills with people and groups.
     # Organization-wide skill managers always can.
     plugin_sharing: bool = True

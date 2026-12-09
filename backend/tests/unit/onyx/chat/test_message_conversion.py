@@ -702,10 +702,16 @@ def test_resolved_image_capability_avoids_lookup(
 def test_unknown_image_capability_uses_existing_lookup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    looked_up: list[tuple[str, str, str | None]] = []
+    looked_up: list[tuple[str, str, str | None, str | None, int | None]] = []
 
-    def lookup(name: str, provider: str, deployment: str | None) -> bool:
-        looked_up.append((name, provider, deployment))
+    def lookup(
+        name: str,
+        provider: str,
+        deployment: str | None,
+        base_model: str | None,
+        config_id: int | None,
+    ) -> bool:
+        looked_up.append((name, provider, deployment, base_model, config_id))
         return True
 
     monkeypatch.setattr(conversion_module, "model_supports_image_input", lookup)
@@ -722,7 +728,13 @@ def test_unknown_image_capability_uses_existing_lookup(
     assert isinstance(prepared, UserMessage) and isinstance(prepared.content, list)
     assert any(isinstance(part, ImageContentPart) for part in prepared.content)
     assert looked_up == [
-        (model.model_name, model.model_provider, model.deployment_name)
+        (
+            model.model_name,
+            model.model_provider,
+            model.deployment_name,
+            model.base_model,
+            model.model_configuration_id,
+        )
     ]
 
 

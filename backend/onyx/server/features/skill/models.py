@@ -4,7 +4,7 @@ import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
@@ -14,6 +14,7 @@ from onyx.db.enums import (
     SkillSharePermission,
 )
 from onyx.db.models import Plugin, Skill
+from onyx.db.plugin import PublishAction, VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
@@ -22,10 +23,10 @@ from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    PluginHook,
     PluginManifest,
     SkillBundleFile,
     SkillName,
-    SkillNameInUse,
     UserPastWriteLimit,
 )
 
@@ -62,6 +63,7 @@ class PluginDetail(BaseModel):
     manifest: PluginManifest | None
     skills: list[PluginSkillSummary]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook] = Field(default_factory=list)
 
 
 class SkillMarketplace(BaseModel):
@@ -71,6 +73,11 @@ class SkillMarketplace(BaseModel):
     repository: str | None
     # A personal GitHub marketplace: only its owner gets the plugin.
     personal: bool
+
+
+class SkillDeniedReview(BaseModel):
+    version_number: int
+    reason: str | None
 
 
 class SkillResponse(BaseModel):
@@ -117,8 +124,6 @@ class SkillResponse(BaseModel):
     # False for a skill that an organization-wide manager sees only through
     # that permission. The member pages leave it out.
     member_visible: bool = True
-    # A skill of the plugin does not load: another skill keeps its name.
-    name_in_use: SkillNameInUse | None = None
     # The plugin version of a custom skill whose files this response shows.
     # Edits send it back as base_version_id. None for built-ins.
     current_version_id: UUID | None = None
@@ -127,6 +132,12 @@ class SkillResponse(BaseModel):
     published_version_number: int | None = None
     # The version that waits for an admin's review, if any.
     pending_version_number: int | None = None
+    # The admin's denial of the latest request, until a new request or a
+    # publish. Only for a user who can edit the skill.
+    denied_review: SkillDeniedReview | None = None
+    # What a publish of the current version by the caller does. None for
+    # built-ins.
+    publish_action: PublishAction | None = None
     marketplace: SkillMarketplace | None = None
     content_locked: bool = False
 
@@ -161,12 +172,12 @@ class SkillResponse(BaseModel):
         enabled: bool,
         can_toggle: bool = True,
         required_for_user: bool = False,
-        name_in_use: SkillNameInUse | None = None,
         user_permission: SkillAccessLevel | None = None,
         can_delete: bool = False,
         include_share_details: bool = False,
         group_summaries: list[SkillGroupSummary] | None = None,
         current_version_id: UUID | None = None,
+        publish_action: PublishAction | None = None,
         counts: NeedCounts | None = None,
         plugin_detail: PluginDetail | None = None,
     ) -> "SkillResponse":
@@ -201,7 +212,6 @@ class SkillResponse(BaseModel):
             default_installation_policy=access.marketplace_default_policy,
             can_delete=can_delete,
             required_for_user=required_for_user,
-            name_in_use=name_in_use,
             enabled=enabled,
             can_toggle=can_toggle,
             author_user_id=access.author_user_id,
@@ -224,6 +234,16 @@ class SkillResponse(BaseModel):
             current_version_number=access.current_version_number,
             published_version_number=access.published_version_number,
             pending_version_number=access.pending_version_number,
+            publish_action=publish_action,
+            denied_review=(
+                SkillDeniedReview(
+                    version_number=access.denied_version_number,
+                    reason=access.denied_reason,
+                )
+                if access.denied_version_number is not None
+                and user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
+                else None
+            ),
             marketplace=SkillMarketplace(
                 id=access.marketplace_id,
                 name=access.marketplace_name,
@@ -238,6 +258,8 @@ class SkillResponse(BaseModel):
 class SkillsList(BaseModel):
     builtins: list[SkillResponse]
     customs: list[SkillResponse]
+    # What a publish of a new skill by the caller does.
+    publish_action: PublishAction
 
 
 class SkillPreviewResponse(BaseModel):
@@ -297,7 +319,7 @@ class SkillVersionResponse(BaseModel):
     created_at: datetime.datetime
     created_by_email: str | None
     is_current: bool
-    review_status: Literal["draft", "pending", "published"]
+    review_status: VersionReviewStatus
     # The version in plugin.json, for a plugin version that has one.
     manifest_version: str | None = None
 
@@ -336,6 +358,25 @@ class SkillPublishRequest(BaseModel):
     base_version_id: UUID | None = None
 
 
+# MAX_REASON_LENGTH in web/src/sections/skills/SkillReviewRequests.tsx
+# matches it.
+SKILL_REVIEW_REASON_MAX_LENGTH = 2000
+
+
+class SkillReviewDenyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Shown to the user who made the request. Blank means no reason.
+    reason: str | None = Field(default=None, max_length=SKILL_REVIEW_REASON_MAX_LENGTH)
+
+    @field_validator("reason")
+    @classmethod
+    def _blank_is_none(cls, reason: str | None) -> str | None:
+        if reason is None:
+            return None
+        return reason.strip() or None
+
+
 class SkillReviewRequestResponse(BaseModel):
     skill_id: UUID
     name: str | None
@@ -369,6 +410,7 @@ class PluginUploadPreview(BaseModel):
     manifest: PluginManifest
     skills: list[PluginUploadSkill]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook]
     warnings: list[str]
     target: PluginUploadTarget
     # The plugin is on for the user after a save.

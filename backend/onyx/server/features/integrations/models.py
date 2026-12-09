@@ -75,6 +75,8 @@ class IntegrationActionView(BaseModel):
     effective_admin_policy: EffectivePolicy
     # Onyx asks before each call, whatever the policy is, unless Blocked.
     always_asks: bool
+    # The top-level arguments of the action, which an agent can override.
+    argument_names: list[str] = []
 
 
 class MemberAction(IntegrationActionView):
@@ -164,6 +166,9 @@ class McpServerConfigInput(BaseModel):
     shape: Literal[IntegrationShape.MCP_SERVER] = IntegrationShape.MCP_SERVER
     server_url: str
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP
+    # Send the chat session ID and the chat's file IDs in the MCP _meta of
+    # each tool call. None keeps the stored value (off for a new server).
+    sends_chat_file_ids: bool | None = None
 
 
 class OpenApiConfigInput(BaseModel):

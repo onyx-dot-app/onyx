@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from onyx.file_store.models import SessionFile
 from onyx.integrations.models import CallCredentials, IntegrationConfig
 from onyx.tools.models import ToolApprovalScope
 
@@ -21,6 +22,8 @@ class ChatToolContext(BaseModel):
     user_email: str | None = None
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     credentials: CallCredentials
     config: IntegrationConfig | None = None
     additional_headers: dict[str, str] = {}

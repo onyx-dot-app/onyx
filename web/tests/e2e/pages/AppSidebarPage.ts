@@ -105,10 +105,6 @@ export class AppSidebarPage {
     return this.page.locator("#onyx-user-dropdown img[src*='/profile-image']");
   }
 
-  get newProjectTab(): Locator {
-    return this.page.getByRole("button", { name: "New Project" });
-  }
-
   /** Opens a new session in the running app, without a page load. */
   async newSession(): Promise<void> {
     await this.page.getByTestId("AppSidebar/new-session").click();

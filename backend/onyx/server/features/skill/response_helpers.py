@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -8,6 +8,7 @@ from onyx.db.app_skill import built_in_app_skills
 from onyx.db.enums import (
     Permission,
     PermissionAuthority,
+    PluginPublishingPolicy,
     SkillAccessLevel,
     SkillSharePermission,
 )
@@ -15,7 +16,12 @@ from onyx.db.models import Plugin, Skill, User
 from onyx.db.persona_sharing import (
     get_user_group_ids_for_user,
 )
-from onyx.db.plugin import get_versions_manifests, list_versions_skills
+from onyx.db.plugin import (
+    get_versions_hooks,
+    get_versions_manifests,
+    list_versions_skills,
+    publish_action,
+)
 from onyx.db.plugin_access import (
     PluginAccess,
     load_plugin_access,
@@ -44,6 +50,7 @@ from onyx.server.features.skill.models import (
     SkillResponse,
     SkillsList,
 )
+from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
@@ -53,6 +60,7 @@ from onyx.skills.content import (
     read_builtin_skill_instructions,
     read_version_contents,
 )
+from onyx.skills.models import PluginHook
 from onyx.skills.rendering import render_external_app_files
 from onyx.utils.logger import setup_logger
 
@@ -151,6 +159,8 @@ def skill_response_for_user(
     needs: dict[UUID, list[PluginNeedView]] | None = None,
     include_plugin_detail: bool = False,
     plugin_details: dict[UUID, PluginDetail] | None = None,
+    publishing_policy: PluginPublishingPolicy | None = None,
+    hooks: Mapping[UUID, list[PluginHook]] | None = None,
 ) -> SkillResponse:
     """``shown_version_id`` is the version whose files the response shows, and
     so the edit base; by default the plugin's current version. When given, the
@@ -158,7 +168,10 @@ def skill_response_for_user(
     runs. ``needs`` are the need views by version (``needs_of_versions``);
     read when not given. ``include_plugin_detail`` adds the skills, needs and
     plugin.json fields; ``plugin_details`` holds them by version
-    (``plugin_version_details``), read when not given."""
+    (``plugin_version_details``), read when not given. ``publishing_policy``
+    is the Publishing setting and ``hooks`` are the hooks by version
+    (``get_versions_hooks``) of the current and published versions, both read
+    when not given."""
     if state is None:
         state = skill_user_states(user, [skill.id], db_session)[skill.id]
     if isinstance(skill, Skill):
@@ -191,13 +204,21 @@ def skill_response_for_user(
     if needs is None:
         needs = needs_of_versions(user, [described], db_session)
     version_needs = needs.get(described, [])
+    if publishing_policy is None:
+        publishing_policy = load_settings(raise_on_error=True).plugin_publishing
+    publish_versions = [
+        version_id
+        for version_id in (access.current_version_id, access.published_version_id)
+        if version_id is not None
+    ]
+    if hooks is None:
+        hooks = get_versions_hooks(publish_versions, db_session)
     return SkillResponse.from_custom(
         skill,
         access,
         enabled=state.enabled,
         can_toggle=state.can_toggle,
         required_for_user=state.required,
-        name_in_use=state.name_in_use,
         user_permission=user_permission,
         can_delete=user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
         and may_delete_skill(
@@ -214,6 +235,11 @@ def skill_response_for_user(
             managed_user_group_ids,
         ),
         current_version_id=shown_version_id,
+        publish_action=publish_action(
+            user,
+            publishing_policy,
+            (hook for version in publish_versions for hook in hooks.get(version, [])),
+        ),
         counts=need_counts(version_needs),
         plugin_detail=(
             (
@@ -234,6 +260,7 @@ def plugin_version_details(
 ) -> dict[UUID, PluginDetail]:
     ids = set(version_ids)
     manifests = get_versions_manifests(ids, db_session)
+    hooks = get_versions_hooks(ids, db_session)
     return {
         version_id: PluginDetail(
             manifest=manifests.get(version_id),
@@ -246,6 +273,7 @@ def plugin_version_details(
                 for skill_row in skill_rows
             ],
             needs=needs.get(version_id, []),
+            hooks=hooks.get(version_id, []),
         )
         for version_id, skill_rows in list_versions_skills(ids, db_session).items()
     }
@@ -264,6 +292,8 @@ def skills_list_response_for_user(
     user: User,
     db_session: Session,
 ) -> SkillsList:
+    # A setting that cannot be read fails the list, as it fails a publish.
+    publishing_policy = load_settings(raise_on_error=True).plugin_publishing
     builtins: list[SkillResponse] = []
     customs: list[SkillResponse] = []
     custom_ids = [skill.id for skill in rows if isinstance(skill, Plugin)]
@@ -285,6 +315,15 @@ def skills_list_response_for_user(
             if not access.is_skill
         ),
         needs,
+        db_session,
+    )
+    hooks = get_versions_hooks(
+        (
+            version_id
+            for access in plugin_access.values()
+            for version_id in (access.current_version_id, access.published_version_id)
+            if version_id is not None
+        ),
         db_session,
     )
     member_visible_ids = (
@@ -319,12 +358,18 @@ def skills_list_response_for_user(
                 and not _access_of(skill, plugin_access).is_skill
             ),
             plugin_details=plugin_details,
+            publishing_policy=publishing_policy,
+            hooks=hooks,
         )
         if member_visible_ids is not None and isinstance(skill, Plugin):
             response.member_visible = skill.id in member_visible_ids
         (customs if isinstance(skill, Plugin) else builtins).append(response)
 
-    return SkillsList(builtins=builtins, customs=customs)
+    return SkillsList(
+        builtins=builtins,
+        customs=customs,
+        publish_action=publish_action(user, publishing_policy, []),
+    )
 
 
 def skill_preview_response(

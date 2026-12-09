@@ -1461,7 +1461,7 @@
       },
       "chromeBrowser": {
         "title": "استخدام Chrome الخاص بالمستخدم",
-        "description": "السماح للمحادثات باستخدام Chrome الخاص بالمستخدم عبر إضافة Onyx. يسأل Onyx المستخدم قبل أن يستخدم كل موقع. يُرسَل نص الصفحات وعناوين URL الخاصة بها وقيم النماذج إلى Onyx وإلى مزوّد النموذج. قد يفتح رابط ينقر عليه الوكيل موقعًا لم يوافق عليه المستخدم؛ ولا يمكن للوكيل استخدام هذا الموقع إلا بعد الموافقة."
+        "description": "استخدم إضافة Onyx للتصفح في Chrome الخاص بالمستخدم بعد موافقته على كل موقع. تُرسل نصوص الصفحات وعناوين URL وقيم حقول النماذج إلى Onyx ومزوّد النموذج."
       },
       "memory": {
         "title": "الذاكرة",
@@ -4202,7 +4202,9 @@
           "serviceAccount": "حساب الخدمة",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "عميل OAuth",
+          "apiToken": "رمز API"
         },
         "descriptions": {
           "sharepointClientSecret": "إذا اخترت هذا الوضع، فسيستخدم موصل SharePoint سر العميل للمصادقة. ستحتاج إلى تقديم معرّف العميل وسر العميل.",
@@ -4214,7 +4216,9 @@
           "azureDatalakeClientSecret": "يسجّل الموصل الدخول باستخدام سر العميل لتسجيل التطبيق. أدخل معرّف العميل ومعرّف الدليل والسر. امنح التطبيق دور Storage Blob Data Reader على الحاوية.",
           "azureDatalakeCertificate": "يسجّل الموصل الدخول باستخدام شهادة مرفوعة إلى تسجيل التطبيق. أدخل معرّف العميل ومعرّف الدليل وحزمة PFX وكلمة مرورها. امنح التطبيق دور Storage Blob Data Reader على الحاوية.",
           "azureDatalakeAccountKey": "يوقّع الموصل كل طلب بمفتاح حساب التخزين. أدخل اسم الحساب وأحد مفاتيح الوصول الخاصة به.",
-          "s3AssumeRole": "إذا اخترت هذا الوضع، فسيتولّى مثيل Amazon EC2 دوره الحالي للوصول إلى S3. لا حاجة إلى بيانات اعتماد إضافية."
+          "s3AssumeRole": "إذا اخترت هذا الوضع، فسيتولّى مثيل Amazon EC2 دوره الحالي للوصول إلى S3. لا حاجة إلى بيانات اعتماد إضافية.",
+          "zendeskOAuthClient": "يسجّل الموصل الدخول باستخدام عميل OAuth من مركز إدارة Zendesk. اضبط نوع العميل على سري. أدخل معرّف العميل والسر.",
+          "zendeskApiToken": "يسجّل الموصل الدخول باستخدام البريد الإلكتروني ورمز API لأحد الوكلاء. يتوقف Zendesk عن قبول رموز API في 30 أبريل 2027. استخدم عميل OAuth للموصلات الجديدة."
         }
       },
       "oauth": {
@@ -6245,14 +6249,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API)."
+          "endpointField": {
+            "description": "الصق نقطة نهاية أو عنوان Target URI من مورد Azure OpenAI أو Azure AI Foundry. انقر على جلب النماذج لعرض عمليات النشر، أو أضف عملية نشر باسمها. لعملية نشر Claude تضيفها باسمها، احتفظ بـ \"claude\" في الاسم. عنوان Target URI الذي يسمي عملية نشر يرسل كل نموذج إلى تلك العملية.",
+            "title": "نقطة النهاية"
           },
           "toasts": {
-            "targetUriParseFailed": "فشل تحليل عنوان URI الهدف، وتُستخدم القيم الأصلية."
+            "endpointParseFailed": "فشل تحليل نقطة النهاية، وتُستخدم القيم الأصلية."
           },
           "validation": {
-            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
+            "endpointInvalid": "يجب أن تكون نقطة النهاية عنوان URL صالحًا",
+            "endpointRequired": "نقطة النهاية مطلوبة",
+            "speechEndpoint": "هذه نقطة نهاية Azure Speech. أضفها ضمن الصوت باستخدام موفر Azure Speech."
+          },
+          "models": {
+            "singleDeployment": "يسمي عنوان Target URI هذا عملية نشر واحدة، لذا تستخدمها كل النماذج. لاستخدام عمليات نشر أكثر، الصق نقطة نهاية المورد.",
+            "emptyNeedsCredentials": "أدخل نقطة النهاية ومفتاح API لعرض عمليات النشر، أو أضف عملية نشر باسمها أدناه."
           },
           "imageDeployment": {
             "title": "نشر الصور",
@@ -6442,9 +6453,10 @@
           "empty": {
             "description": "أدخل تفاصيل المزوّد لتحميل نماذجه.",
             "filteredDescription": "لا توجد نماذج تطابق عوامل التصفية المحددة.",
-            "addDescription": "أضف نموذجًا باسمه أدناه."
+            "addDescription": "أضف نموذجًا باسمه أدناه.",
+            "fetchDescription": "لا توجد نماذج بعد. اجلب النماذج لعرضها.",
+            "fetchOrAddDescription": "لا توجد نماذج بعد. اجلب النماذج أو أضف نموذجًا باسمه أدناه."
           },
-          "item": "نماذج",
           "field": {
             "description": "اختر النماذج المسموح باستخدامها في جميع أنحاء التطبيق.",
             "title": "النماذج"
@@ -6458,6 +6470,9 @@
           "refetch": {
             "label": "تحديث النماذج",
             "errorToast": "فشل جلب النماذج"
+          },
+          "fetch": {
+            "label": "جلب النماذج"
           },
           "row": {
             "decisionTag": {
@@ -10120,7 +10135,9 @@
       },
       "filters": {
         "mcp": "خوادم MCP",
-        "api": "التطبيقات"
+        "api": "التطبيقات",
+        "label": "التصفية حسب النوع",
+        "all": "كل الأنواع"
       },
       "columns": {
         "name": "الاسم",
@@ -10217,7 +10234,6 @@
         },
         "overview": {
           "readOnly": "يمكنك رؤية هذا التكامل، لكن لا يمكنك تغييره.",
-          "noDescription": "لا يوجد وصف",
           "signIn": "تسجيل الدخول",
           "createdBy": "أضافه",
           "needsSetup": "يحتاج إلى إعداد",
@@ -10231,7 +10247,6 @@
           "deleted": "تم إلغاء تثبيت {name}.",
           "deleteFailed": "تعذّر إلغاء تثبيت التكامل.",
           "saveFailed": "تعذّر حفظ التغيير.",
-          "description": "الوصف",
           "menu": "إجراءات أخرى",
           "owner": "المالك",
           "urlPatternApp": {
@@ -10345,7 +10360,11 @@
         "deleted": "{count, plural, one {تم إلغاء تثبيت تكامل واحد} other {تم إلغاء تثبيت # تكاملات}}",
         "deleteFailure": "{count, plural, one {تعذر إلغاء تثبيت تكامل واحد} other {تعذر إلغاء تثبيت # تكاملات}}"
       },
-      "select": "تحديد {name}"
+      "select": "تحديد {name}",
+      "selectReason": {
+        "notManaged": "يمكنك حذف التكاملات الخاصة بك فقط.",
+        "onyxProvided": "يوفّر Onyx هذا التطبيق، لذا لا يمكنك حذفه."
+      }
     },
     "plugins": {
       "title": "الإضافات",
@@ -10506,11 +10525,11 @@
       },
       "requiresReview": {
         "label": "يتطلب مراجعة",
-        "description": "يوافق مسؤول على كل نشر وكل تحديث."
+        "description": "ينشر المسؤولون ومديرو المهارات على مستوى المؤسسة فورًا. يوافق مسؤول على كل نشر وكل تحديث من الأعضاء الآخرين."
       },
       "off": {
         "label": "متوقف",
-        "description": "المسؤولون فقط ينشرون المهارات في المؤسسة."
+        "description": "المسؤولون ومديرو المهارات على مستوى المؤسسة فقط ينشرون المهارات في المؤسسة."
       },
       "saveSuccess": {
         "message": "تم حفظ الإعداد."
@@ -10527,6 +10546,21 @@
       "sharing": {
         "title": "المشاركة",
         "description": "يمكن للأعضاء مشاركة المهارات مع الأشخاص والمجموعات. يمكن لمديري المهارات المشاركة دائمًا."
+      },
+      "hooks": {
+        "title": "خطافات المكوّنات الإضافية",
+        "ALL": {
+          "label": "كل المكوّنات الإضافية",
+          "description": "تعمل الخطافات من كل مكوّن إضافي مفعّل للمستخدم."
+        },
+        "ORG_INSTALLED": {
+          "label": "مكوّنات المؤسسة فقط",
+          "description": "تعمل الخطافات فقط من المكوّنات الإضافية المنشورة المطلوبة أو المثبّتة افتراضيًا."
+        },
+        "OFF": {
+          "label": "إيقاف",
+          "description": "لا يعمل أي خطاف لمكوّن إضافي."
+        }
       }
     }
   },
@@ -10583,6 +10617,37 @@
           "title": "التذكيرات"
         },
         "title": "خيارات متقدمة"
+      },
+      "argumentOverrides": {
+        "title": "تجاوزات وسيطات الأدوات",
+        "description": "عيّن وسيطة للوكيل. لا يرى النموذج قيمتها ولا يختارها، لكن قد تُرجع الأداة القيمة في مخرجاتها. استخدم {example} لملئها من ترويسة في طلب الدردشة.",
+        "add": {
+          "label": "إضافة تجاوز",
+          "disabledTooltip": "أضف أولاً إلى الوكيل تكاملاً يحتوي على إجراءات تقبل وسائط."
+        },
+        "tool": {
+          "placeholder": "اختر أداة",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "اختر وسيطة"
+        },
+        "value": {
+          "ariaLabel": "القيمة",
+          "placeholder": "42 أو {example}"
+        },
+        "remove": {
+          "ariaLabel": "إزالة التجاوز"
+        },
+        "error": {
+          "argumentRequired": "اختر وسيطة.",
+          "invalidPlaceholder": "يُسمح فقط بالعناصر النائبة {example}."
+        },
+        "warning": {
+          "actionUnavailable": "لم يعد هذا الإجراء موجودًا في التكامل.",
+          "argumentUnavailable": "لم تعد لهذا الإجراء هذه الوسيطة."
+        },
+        "invalid": "أصلح تجاوزات وسيطات الأدوات."
       },
       "avatar": {
         "edit": {
@@ -12594,6 +12659,16 @@
             },
             "movedFrom": {
               "label": "نُقل من {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {تم إنشاء المهارة {name}} unchanged {لم تتغير المهارة {name}} other {تم تحديث المهارة {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {لم يتم تغيير أي مهارة} zero {لم يتم تغيير أي مهارة} one {تم تغيير مهارة واحدة} two {تم تغيير مهارتين} few {تم تغيير # مهارات} many {تم تغيير # مهارة} other {تم تغيير # مهارة}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {مهارة جديدة، خاصة بك ومفعّلة في محادثاتك} unchanged {لا جديد للحفظ} other {تم حفظ إصدار جديد}}",
+              "open": "فتح"
             }
           },
           "stopped": {
@@ -12689,6 +12764,14 @@
             "running": "جارٍ عرض قائمة المهارات",
             "done": "تم عرض قائمة المهارات",
             "failed": "تعذّر عرض قائمة المهارات"
+          },
+          "files": {
+            "running": "جارٍ قراءة {name}",
+            "done": "تمت قراءة {name}",
+            "failed": "تعذّرت قراءة {name}",
+            "runningUnnamed": "جارٍ عرض المهارات القابلة للتعديل",
+            "doneUnnamed": "تم عرض المهارات القابلة للتعديل",
+            "failedUnnamed": "تعذّر عرض المهارات القابلة للتعديل"
           }
         },
         "agentTool": {
@@ -14321,7 +14404,7 @@
       "email": "albarid@sharikatuk.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://mawriduk.services.ai.azure.com",
         "imageGenerationsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ism_almawrid.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://mintaqat_almawrid.tts.speech.microsoft.com/"
@@ -15954,33 +16037,6 @@
           "configureButton": "إعداد الوصول"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "إغلاق"
-        },
-        "fallbackTitle": "معاينة المهارة",
-        "instructions": {
-          "frontmatter": "البيانات الأمامية",
-          "source": "عرض المصدر",
-          "rendered": "عرض المنسّق",
-          "edit": "تعديل"
-        },
-        "loadError": {
-          "description": "تعذّر تحميل تعليمات هذه المهارة.",
-          "title": "فشل تحميل المهارة"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "أنشأها"
-          }
-        },
-        "noInstructions": {
-          "message": "لم يتم العثور على تعليمات."
-        },
-        "unavailable": {
-          "title": "المهارة غير متاحة"
-        }
-      },
       "share": {
         "backButton": {
           "label": "رجوع"
@@ -16035,11 +16091,12 @@
         "published": {
           "title": "المؤسسة",
           "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة.",
-          "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول."
+          "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول.",
+          "draftDescription": "يمكن لكل شخص في المؤسسة استخدام هذه المهارة بعد نشرها."
         },
         "publishWarning": {
           "title": "لا يمكن التراجع عن النشر",
-          "description": "بعد الحفظ، يمكن لكل شخص في المؤسسة استخدام هذه المهارة. لا يمكنك جعلها خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها.",
+          "description": "لا يمكنك جعل هذه المهارة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها.",
           "reviewDescription": "تبقى المهارة خاصة حتى يوافق مسؤول على الطلب. بعد الموافقة، لا يمكنك جعلها خاصة مرة أخرى."
         },
         "reviewRequestedToast": {
@@ -16070,10 +16127,11 @@
           },
           "published": {
             "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي.",
-            "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول."
+            "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول.",
+            "draftDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد نشره."
           },
           "publishWarning": {
-            "description": "بعد الحفظ، يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي. لا يمكنك جعله خاصًا مرة أخرى. لا يمكن حذفه إلا لمدير المهارات على مستوى المؤسسة.",
+            "description": "لا يمكنك جعل هذا المكوّن الإضافي خاصًا مرة أخرى. لا يمكن حذفه إلا لمدير المهارات على مستوى المؤسسة.",
             "reviewDescription": "يظل المكوّن الإضافي خاصًا حتى يوافق المسؤول على الطلب. بعد الموافقة، لا يمكنك جعله خاصًا مرة أخرى."
           },
           "publishOff": {
@@ -16081,7 +16139,8 @@
           }
         },
         "groupsLoadFailed": "تعذّر على Onyx تحميل مجموعاتك، لذا لا يمكن تغيير مشاركات المجموعات.",
-        "groupsRetry": "حاول مرة أخرى",
+        "retry": "حاول مرة أخرى",
+        "publishActionLoadFailed": "تعذّر على Onyx التحقق مما يفعله النشر، لذا لا يمكن نشر هذه المهارة بعد.",
         "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
         "generalAccessTitle": "الوصول العام",
         "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
@@ -16113,14 +16172,16 @@
         },
         "status": {
           "pending": "بانتظار المراجعة",
-          "published": "منشور"
+          "published": "منشور",
+          "denied": "لم تتم الموافقة"
         },
         "publishUpdate": {
           "label": "نشر التحديث",
           "successToast": "تم نشر الإصدار {number} للمؤسسة.",
           "failedToast": "تعذّر نشر هذا التحديث.",
           "sentForReviewToast": "تم إرسال الإصدار {number} إلى مسؤول للمراجعة.",
-          "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث."
+          "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث.",
+          "ownerOnly": "يمكن للمالك أو المسؤول فقط نشر التحديثات."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "تتم مزامنة هذه الإضافة من GitHub، لذلك تغيّرها في GitHub.",
@@ -16130,7 +16191,10 @@
           }
         },
         "tableLabel": "الإصدارات",
-        "open": "فتح الإصدار {number}"
+        "denied": {
+          "notice": "لم تتم الموافقة على الإصدار {number}.",
+          "noticeWithReason": "لم تتم الموافقة على الإصدار {number}: {reason}"
+        }
       }
     },
     "page": {
@@ -16151,7 +16215,7 @@
         "noMatches": {
           "description": "جرّب بحثًا مختلفًا.",
           "title": "لا توجد مهارات مطابقة",
-          "groupDescription": "لا توجد مهارات مطابقة في هذه المجموعة. جرّب مجموعة أو بحثًا مختلفًا."
+          "filterDescription": "لا توجد مهارات تطابق عوامل التصفية هذه. جرّب عامل تصفية أو بحثًا مختلفًا."
         },
         "noSkills": {
           "title": "لا توجد مهارات مخصصة بعد",
@@ -16165,9 +16229,6 @@
         "description": "راجع وحدة التحكم لمعرفة التفاصيل وحاول تحديث الصفحة.",
         "title": "فشل تحميل المهارات"
       },
-      "preview": {
-        "unavailableFallback": "هذه المهارة غير متاحة حاليًا."
-      },
       "search": {
         "placeholder": "البحث عن مهارات..."
       },
@@ -16175,7 +16236,8 @@
         "disableFailed": "فشل تعطيل {name}",
         "enableFailed": "فشل تفعيل {name}",
         "refreshFailed": "تم تحديث {name}، لكن تعذّر تحديث قائمة المهارات.",
-        "listRefreshFailed": "تعذّر تحديث قائمة المهارات. أعد تحميل الصفحة لرؤية التغيير."
+        "listRefreshFailed": "تعذّر تحديث قائمة المهارات. أعد تحميل الصفحة لرؤية التغيير.",
+        "pluginInstalled": "تم تثبيت المكوّن الإضافي {name}"
       }
     },
     "sections": {
@@ -16251,7 +16313,12 @@
       "moreActions": "المزيد من الإجراءات",
       "publishWarning": {
         "title": "لا يمكن التراجع عن النشر",
-        "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام المهارات المحددة. لا يمكن جعل المهارات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها."
+        "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام المهارات المحددة. لا يمكن جعل المهارات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها.",
+        "reviewDescription": "تبقى كل مهارة محددة لا تزال خاصة خاصةً حتى يوافق مسؤول على طلبها. بعد الموافقة، لا يمكنك جعلها خاصة مرة أخرى.",
+        "mixedDescription": "تبقى المهارات التي تحتاج إلى مراجعة خاصة حتى يوافق عليها المسؤول. تُنشر المهارات الأخرى الآن. لا يمكن جعل المهارات المنشورة خاصة مرة أخرى."
+      },
+      "publishOff": {
+        "description": "أوقف مسؤول النشر إلى المؤسسة. اطلب من مسؤول نشر المهارات المحددة. لتطبيق تغييراتك الأخرى، اضبط «من يمكنه الوصول» على «الإبقاء دون تغيير»."
       },
       "editSharing": "تعديل المشاركة"
     },
@@ -16273,7 +16340,14 @@
         "label": "موافقة"
       },
       "deny": {
-        "label": "رفض"
+        "label": "رفض",
+        "title": "هل تريد رفض v{number} من {name}؟",
+        "description": "سيرى المؤلف أنه لم تتم الموافقة على هذا الإصدار، مع السبب الذي تذكره إن أضفته.",
+        "reason": {
+          "title": "السبب",
+          "placeholder": "أخبر المؤلف بما يجب تغييره"
+        },
+        "back": "رجوع"
       },
       "approvedToast": "تم نشر الإصدار {number} من {name}.",
       "deniedToast": "تم رفض الإصدار {number} من {name}.",
@@ -16349,7 +16423,6 @@
         "version": "الإصدار",
         "audience": "الجمهور"
       },
-      "organizationLibrary": "مكتبة المؤسسة",
       "version": "v{current}{published, select, none {} other { · v{published} منشور}}",
       "private": "المالك فقط",
       "shared": "مشاركة مع أشخاص أو مجموعات",
@@ -16358,6 +16431,10 @@
       "share": "مشاركة",
       "delete": "حذف",
       "select": "تحديد {name}",
+      "selectReason": {
+        "pluginSkill": "جزء من الإضافة {plugin}. حدّد الإضافة في صفحة الإضافات.",
+        "noEditAccess": "{kind, select, plugin {يمكنك تغيير الإضافات التي تملكها أو يمكنك تعديلها فقط.} other {يمكنك تغيير المهارات التي تملكها أو يمكنك تعديلها فقط.}}"
+      },
       "viewDetails": "عرض التفاصيل"
     },
     "takenName": {
@@ -16369,16 +16446,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "مكتبة المؤسسة",
-        "mine": "ملفاتي المرفوعة",
-        "shared": "تمت مشاركتها معك",
-        "marketplace": "من سوق",
-        "private": "خاص بمستخدم آخر"
-      },
       "detail": {
         "title": "إضافة",
-        "notFound": "هذه الإضافة غير متاحة لك.",
         "loadFailed": "تعذر تحميل الإضافة.",
         "tabs": {
           "overview": "نظرة عامة",
@@ -16386,28 +16455,24 @@
           "versions": "الإصدارات"
         },
         "overview": {
-          "location": "الموقع",
           "owner": "المالك",
           "version": "الإصدار في plugin.json",
           "author": "المؤلف",
           "homepage": "الصفحة الرئيسية",
           "license": "الترخيص",
-          "notUsed": "غير مستخدم في Onyx"
+          "notUsed": "غير مستخدم في Onyx",
+          "localServers": "خوادم MCP المحلية ({count})",
+          "remoteServers": "خوادم MCP البعيدة التي لا يمكن لـ Onyx استخدامها ({count})",
+          "skippedHooks": "خطافات يتخطاها Onyx ({count})"
         },
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "noInstructions": "لا تحتوي هذه المهارة على تعليمات.",
-          "kind": "مهارة",
           "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
-          "editSynced": "متزامن من {repository} على GitHub. غيّره هناك."
-        },
-        "switch": {
-          "title": "استخدام هذا المكوّن الإضافي",
-          "required": "جعل المسؤول هذا المكوّن الإضافي مطلوبًا. لا يمكنك إيقافه.",
-          "unavailable": "لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه."
+          "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
+          "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل."
         },
         "actions": {
           "share": "مشاركة",
@@ -16489,7 +16554,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "لا يحتوي هذا الوكيل على تكاملات.",
+        "empty": "لا توجد عمليات تكامل متصلة بهذا الوكيل.",
         "searchEmpty": "لا توجد تكاملات تطابق بحثك.",
         "loading": "جارٍ تحميل التكاملات",
         "loadError": "تعذر تحميل بعض التكاملات. حاول مرة أخرى.",
@@ -16557,7 +16622,7 @@
       "note": {
         "askAdmin": "اسأل مسؤولًا"
       },
-      "localServer": "خادم محلي",
+      "localServer": "خادم محلي. لا يشغّل Onyx خوادم MCP المحلية (stdio).",
       "noUrl": "لا يوجد عنوان URL للخادم",
       "turnOn": {
         "label": "تفعيل",
@@ -16581,6 +16646,7 @@
     },
     "upload": {
       "title": "رفع إضافة",
+      "versionTitle": "تحميل إصدار جديد",
       "description": "ارفع مكونًا إضافيًا لـ Claude Code أو Codex. اختر ملف .zip أو اسحب مجلد المكون الإضافي إلى هنا.",
       "reading": "جارٍ القراءة…",
       "requirements": {
@@ -16609,7 +16675,8 @@
         "skills": "المهارات · {count}",
         "integrations": "التكاملات · {count}",
         "unused": "غير مستخدم في Onyx",
-        "warnings": "تحذيرات"
+        "warnings": "تحذيرات",
+        "hooks": "الخطافات · {count}"
       },
       "integrationsNote": "يؤدي الحفظ إلى تفعيل التكاملات التي يمكنك استخدامها بالفعل. لا تمنح الإضافة أبدًا وصولًا إلى أي تكامل.",
       "integrationsNoteOff": "يبقى المكون الإضافي متوقفًا بعد الحفظ، لذلك لا يشغّل الحفظ أي تكامل.",
@@ -16713,7 +16780,8 @@
           "personal": "لقد أضفت هذا السوق بالفعل.",
           "company": "مؤسستك تحصل على هذا السوق بالفعل."
         },
-        "advanced": "متقدم"
+        "advanced": "متقدم",
+        "official": "استخدام السوق الرسمي من Anthropic"
       },
       "sync": {
         "now": "مزامنة الآن",
@@ -16740,7 +16808,7 @@
       "loadFailed": "تعذر تحميل الأسواق.",
       "page": {
         "title": "الأسواق",
-        "description": "مستودعات GitHub التي تحصل منها على الإضافات، مع مصدرها. زامن سوقًا للحصول على التغييرات من GitHub."
+        "description": "مستودعات GitHub التي تنشر الإضافات. زامن أحدها للحصول على أحدث إضافاته."
       },
       "attention": {
         "failedTitle": "فشلت آخر مزامنة لـ {name}"
@@ -16803,7 +16871,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "الإدخالات",
         "noMatches": "لا توجد إدخالات تطابق البحث.",
-        "filterLabel": "التصفية حسب الحالة"
+        "filterLabel": "التصفية حسب الحالة",
+        "notAvailable": "غير متاح لك"
       },
       "search": "البحث في الأسواق",
       "copyLink": "نسخ رابط GitHub"
@@ -16823,7 +16892,28 @@
       "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل إضافة محددة. يحصل الأشخاص والمجموعات المدرجون على الصلاحية المختارة. ويحتفظ الآخرون بصلاحيات الوصول الحالية.",
       "apply": "{count, plural, zero {تطبيق} one {تطبيق على إضافة واحدة} two {تطبيق على إضافتين} few {تطبيق على # إضافات} many {تطبيق على # إضافة} other {تطبيق على # إضافة}}",
       "publishWarning": {
-        "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام الإضافات المحددة. لا يمكن جعل الإضافات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها."
+        "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام الإضافات المحددة. لا يمكن جعل الإضافات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها.",
+        "reviewDescription": "تبقى كل إضافة محددة لا تزال خاصة خاصةً حتى يوافق مسؤول على طلبها. بعد الموافقة، لا يمكنك جعلها خاصة مرة أخرى.",
+        "mixedDescription": "تبقى المكونات الإضافية التي تحتاج إلى مراجعة خاصة حتى يوافق عليها المسؤول. تُنشر المكونات الإضافية الأخرى الآن. لا يمكن جعل المكونات الإضافية المنشورة خاصة مرة أخرى."
+      },
+      "publishOff": {
+        "description": "أوقف مسؤول النشر إلى المؤسسة. اطلب من مسؤول نشر الإضافات المحددة. لتطبيق تغييراتك الأخرى، اضبط «من يمكنه الوصول» على «الإبقاء دون تغيير»."
+      }
+    },
+    "hooks": {
+      "label": "الخطافات",
+      "intro": "تشغّل الخطافات أوامر في بيئة الحماية الخاصة بك، أو تعيّن وسائط الأدوات، أثناء تشغيل المكوّن الإضافي. يشغّل Onyx الخطافات المميزة بـ «يعمل» ويتخطى الباقي.",
+      "columns": {
+        "event": "الحدث",
+        "command": "الأمر",
+        "status": "الحالة"
+      },
+      "allTools": "كل الأدوات",
+      "typeOnly": "خطاف من نوع {type}",
+      "presetArgument": "يعيّن {name} إلى {value}",
+      "state": {
+        "runs": "يعمل",
+        "skipped": "متخطّى"
       }
     }
   },
@@ -16883,7 +16973,6 @@
         "failed": "تعذر نشر التكامل."
       },
       "toggle": {
-        "on": "تثبيت",
         "off": "إلغاء التثبيت",
         "failed": "تعذّر تغيير التكامل.",
         "onLabel": "تثبيت {name}",
@@ -16905,12 +16994,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "وصول مشترك",
-        "tooltip": "يتشارك جميع الأعضاء اتصالًا واحدًا"
+        "label": "حساب مشترك",
+        "tooltip": "يستخدم حسابًا مشتركًا، فيعمل ضمن صلاحيات ذلك الحساب"
       },
       "individual": {
-        "label": "وصول شخصي",
-        "tooltip": "يربط كل عضو حسابه الخاص"
+        "label": "حسابك الخاص",
+        "tooltip": "يسجّل كل عضو الدخول بحسابه الخاص، فلا تعمل إلا ضمن صلاحياته"
       },
       "none": "لا يلزم تسجيل الدخول"
     }
@@ -16924,12 +17013,6 @@
     },
     "skills": {
       "loadFailed": "تعذر تحميل مهاراتك.",
-      "filter": {
-        "label": "تصفية",
-        "all": "كل المهارات",
-        "on": "مثبّتة",
-        "off": "غير مثبّتة"
-      },
       "add": {
         "label": "إضافة",
         "upload": "رفع مهارة",
@@ -16937,35 +17020,21 @@
         "uploadPlugin": "رفع إضافة",
         "marketplace": "إضافة سوق"
       },
-      "groups": {
-        "mine": "أنشأتها أنت",
-        "organization": "من مؤسستك",
-        "shared": "تمت مشاركتها معك",
-        "builtin": "مدمجة",
-        "marketplace": "من الأسواق",
-        "private": "خاصة بمستخدمين آخرين",
-        "plugins": "من المكونات الإضافية"
-      },
       "source": {
-        "mine": "بواسطتك",
-        "organization": "من مؤسستك",
-        "shared": "تمت مشاركتها معك",
-        "builtin": "مدمجة",
-        "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})",
-        "plugin": "من {name}"
+        "from": "من {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "مطلوبة",
         "pending": "بانتظار المراجعة",
         "invalid": "غير صالحة"
       },
-      "open": "فتح {name}",
       "menu": {
         "label": "المزيد لـ {name}",
         "install": "تثبيت",
         "uninstall": "إلغاء التثبيت",
-        "share": "مشاركة"
+        "share": "مشاركة",
+        "installPlugin": "تثبيت الإضافة",
+        "uninstallPlugin": "إلغاء تثبيت الإضافة"
       },
       "empty": {
         "title": "لا توجد مهارات بعد",
@@ -16974,17 +17043,16 @@
       "noMatches": {
         "title": "لا توجد مهارات مطابقة",
         "description": "جرّب بحثًا أو عامل تصفية آخر.",
-        "clear": "عرض كل المهارات"
+        "clear": "مسح البحث"
       },
-      "available": {
-        "none": "لقد ثبّت كل المهارات التي يمكنك استخدامها."
-      },
-      "adminSettings": "إدارة المهارات لمؤسستك"
+      "adminSettings": "إدارة المهارات لمؤسستك",
+      "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
+      "search": "البحث في المهارات",
+      "partlySupported": "مدعوم جزئيًا"
     },
     "integrations": {
       "title": "عمليات التكامل",
       "loadFailed": "تعذر تحميل عمليات التكامل.",
-      "open": "فتح {name}",
       "empty": {
         "title": "لا توجد عمليات تكامل بعد",
         "description": "اطلب من المسؤول إضافة تكامل.",
@@ -16993,34 +17061,16 @@
       "noMatches": {
         "title": "لا توجد تكاملات مطابقة",
         "description": "جرّب بحثًا آخر.",
-        "clear": "عرض كل التكاملات"
+        "clear": "مسح البحث"
       },
       "row": {
-        "required": "مطلوب",
         "status": {
           "notSetUp": "في انتظار المسؤول",
           "off": "غير مثبّت",
           "forYou": "مثبّت لك",
-          "forOrganization": "مثبّت لمؤسستك"
-        },
-        "using": {
-          "shared": {
-            "label": " · باستخدام <access>وصول مشترك</access>",
-            "tooltip": "يتشارك جميع الأعضاء اتصالًا واحدًا"
-          },
-          "individual": {
-            "label": " · باستخدام <access>وصول شخصي</access>",
-            "tooltip": "يربط كل عضو حسابه الخاص"
-          }
-        }
-      },
-      "catalog": {
-        "add": "إضافة {name}",
-        "source": {
-          "shared": "شاركه {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "ثبّته المسؤول",
+          "signIn": "<warning>{problem, select, expired {انتهت صلاحية تسجيل الدخول} other {لم يتم تسجيل الدخول}}</warning> · {fix, select, install {ثبّت لتسجيل الدخول} signIn {سجّل الدخول لاستخدامه} onyxAgain {سجّل الدخول إلى Onyx مجددًا} onyxSso {سجّل الدخول إلى Onyx باستخدام الدخول الموحّد} other {في انتظار المسؤول}}",
+          "why": "{problem, select, expired {سبب انتهاء صلاحية تسجيل الدخول} other {سبب عدم تسجيل الدخول}}"
         }
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
@@ -17032,13 +17082,24 @@
         "graphql": "GraphQL",
         "preset": "تطبيق",
         "custom": "تطبيق"
+      },
+      "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
+      "search": "البحث في التكاملات",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "ابحث في رسائل Slack وانشر في القنوات.",
+        "GOOGLE_CALENDAR": "ابحث عن الأحداث وأنشئها وحدّثها في تقويم Google.",
+        "GOOGLE_DRIVE": "ابحث في ملفات Google Drive واقرأها.",
+        "GMAIL": "ابحث في رسائل Gmail واقرأها واكتب مسوداتها.",
+        "LINEAR": "ابحث عن مشكلات Linear ومشاريعها وأنشئها وحدّثها.",
+        "GITHUB": "اعمل مع مستودعات GitHub ومشكلاتها وطلبات السحب.",
+        "HUBSPOT": "اعرض جهات اتصال HubSpot وشركاتها وصفقاتها وحدّثها.",
+        "NOTION": "ابحث في صفحات Notion وقواعد بياناتها واقرأها وعدّلها.",
+        "ZENDESK": "ابحث في تذاكر Zendesk وحدّثها."
       }
     },
     "plugins": {
       "loadFailed": "تعذر تحميل الإضافات.",
-      "filter": {
-        "all": "كل الإضافات"
-      },
       "empty": {
         "title": "لا توجد إضافات بعد",
         "description": "ارفع إضافة أو أضف سوقًا من GitHub.",
@@ -17046,22 +17107,36 @@
       },
       "noMatches": {
         "title": "لا توجد إضافات مطابقة",
-        "clear": "عرض كل الإضافات"
+        "description": "جرّب بحثًا آخر.",
+        "clear": "مسح البحث"
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
-      "available": {
-        "none": "لقد ثبّت كل المكونات الإضافية التي يمكنك استخدامها."
-      },
       "manageMarketplaces": "إدارة الأسواق",
       "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
-      "nameInUse": "لم يتم التحميل: {plugin} ({source}) يستخدم {name} بالفعل"
+      "description": "حزم من المهارات والتكاملات تُثبَّت معًا.",
+      "search": "البحث في الإضافات"
+    },
+    "detail": {
+      "description": "الوصف",
+      "noDescription": "لا يوجد وصف.",
+      "notFound": "غير متاح",
+      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
+      "source": {
+        "label": "المصدر",
+        "status": "الحالة"
+      },
+      "problem": {
+        "title": "مشكلة",
+        "unavailable": "{kind, select, plugin {لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه.} other {لا يمكنك تشغيل هذه المهارة أو إيقافها.}}",
+        "invalid": "{kind, select, plugin {في الإصدار الحالي من هذا المكوّن الإضافي أخطاء. لا يعمل، ولا يمكنك تشغيله أو إيقافه حتى يصلحه مالكه.} other {في الإصدار الحالي من هذه المهارة أخطاء. لا تعمل، ولا يمكنك تشغيلها أو إيقافها حتى يصلحها مالكها.}}"
+      }
     },
     "skillPage": {
       "title": "مهارة",
       "meta": "{owner} · v{version}{published, select, none {} other { · الإصدار v{published} متاح لمؤسستك}} · حُدّثت {updated}",
       "ownerYou": "بواسطتك",
       "ownerEmail": "بواسطة {email}",
-      "ownerYouTitle": "أنت",
+      "ownerOrganization": "بواسطة مؤسستك",
       "share": "مشاركة",
       "menu": "المزيد",
       "edit": "تعديل",
@@ -17069,17 +17144,7 @@
       "tabs": {
         "overview": "نظرة عامة",
         "contents": "المحتويات",
-        "versions": "الإصدارات",
         "contentsCount": "المحتويات · {count}"
-      },
-      "overview": {
-        "description": "الوصف",
-        "noDescription": "لا يوجد وصف.",
-        "createdBy": "أنشأها",
-        "access": "الوصول",
-        "accessValue": "{access, select, personal {أنت فقط} private {المالك فقط} shared {مشاركة مع أشخاص أو مجموعات} other {مكتبة المؤسسة}}",
-        "tools": "عمليات التكامل والإجراءات",
-        "instructionsOnly": "تضيف تعليمات للوكيل فقط"
       },
       "contents": {
         "edit": "تعديل",
@@ -17091,6 +17156,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "يعرض Onyx نص SKILL.md فقط. هذا الملف جزء من المهارة.",
         "addedFile": "يضيف «حفظ الإصدار» هذا الملف إلى المهارة.",
+        "notText": "يعرض Onyx الملفات النصية التي لا يزيد حجمها عن 1 ميغابايت فقط. هذا الملف جزء من المهارة.",
+        "fileLoadFailed": "تعذّر تحميل هذا الملف.",
+        "truncated": "يتم عرض أول {count, number} سطر.",
         "errors": {
           "frontmatter": "يجب أن يبدأ SKILL.md بكتلة --- تحتوي على الاسم والوصف.",
           "description": "أضف وصفًا إلى كتلة --- في SKILL.md.",
@@ -17103,7 +17171,8 @@
         "versionPicker": "الإصدار",
         "currentVersion": "v{number} · الحالي",
         "download": "تنزيل ZIP",
-        "olderVersion": "أنت تعرض الإصدار {number}. لتغيير المهارة، عدّل الإصدار الحالي، أو استعد هذا الإصدار من علامة تبويب الإصدارات."
+        "olderVersion": "عرض الإصدار {number}",
+        "backToCurrent": "العودة إلى الإصدار الحالي"
       }
     },
     "integrationPage": {
@@ -17114,38 +17183,73 @@
         "signIn": "تسجيل الدخول",
         "url": "عنوان URL للخادم",
         "owner": "المالك",
+        "you": "أنت",
         "organization": "المؤسسة"
       },
-      "connection": "الاتصال",
-      "access": {
-        "required": "مطلوب من المسؤول"
-      },
-      "advanced": "متقدم",
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
         "open": "فتح {name}"
+      },
+      "tabs": {
+        "overview": "نظرة عامة",
+        "actions": "الإجراءات"
       }
     },
     "pluginPage": {
       "tabs": {
         "skills": "المهارات · {count}",
-        "integrations": "التكاملات · {count}"
+        "integrations": "التكاملات · {count}",
+        "hooks": "الخطافات · {count}"
       }
     },
     "search": "بحث",
-    "drawer": {
-      "create": "إنشاء",
-      "backTo": "العودة إلى {name}"
-    },
     "installed": {
-      "link": "المثبتة ({count})",
-      "empty": "لم يتم تثبيت أي شيء بعد.",
       "title": "المثبتة",
-      "viewAll": "عرض الكل ({count})"
+      "search": "البحث في المثبّت",
+      "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}"
     },
     "catalog": {
-      "all": "الكل",
-      "install": "تثبيت {name}"
+      "marketplace": "{scope, select, personal {{name} (شخصي)} other {{name}}}",
+      "sections": {
+        "mine": "أنشأتها أنت",
+        "organization": "من مؤسستك",
+        "plugins": "من إضافاتك",
+        "builtin": "من Onyx"
+      },
+      "filters": {
+        "discover": "استكشف",
+        "mine": "أنشأتها أنت"
+      },
+      "showAll": "عرض الكل ({count})",
+      "showLess": "عرض أقل",
+      "viewPlugins": "عرض الإضافات",
+      "pluginMatches": "{count, plural, zero {لا توجد إضافات بها} one {إضافة واحدة بها} two {إضافتان بهما} few {# إضافات بها} many {# إضافة بها} other {# إضافة بها}} مهارات مطابقة.",
+      "mineEmpty": "لم تنشئ أي {tab, select, skills {مهارات} plugins {إضافات} other {تكاملات}} بعد.",
+      "state": {
+        "installLabel": "تثبيت {name}",
+        "required": "مطلوب",
+        "setUp": "إعداد",
+        "setUpLabel": "إعداد {name}",
+        "menuLabel": "المزيد لـ {name}",
+        "tryInChat": "جرّبه في المحادثة",
+        "uninstall": "إلغاء التثبيت",
+        "needsSetup": "يحتاج إلى إعداد",
+        "alwaysOn": "مفعّل دائمًا",
+        "signIn": "تسجيل الدخول",
+        "signInLabel": "تسجيل الدخول إلى {name}"
+      },
+      "discoverEmpty": "لا يوجد شيء من مؤسستك بعد.",
+      "marketplaceFrom": "سوق · {repository}",
+      "marketplaceHint": "سوق"
+    },
+    "adminSource": {
+      "all": "كل المصادر",
+      "library": "مكتبة المؤسسة",
+      "upload": "ما رفعه المستخدمون",
+      "label": "التصفية حسب المصدر"
+    },
+    "builtinNames": {
+      "pptx": "العروض التقديمية"
     }
   },
   "scheduledTasks": {

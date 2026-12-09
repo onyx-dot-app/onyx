@@ -33,6 +33,9 @@ export type OAuthProviderMode = "preset" | "manual" | "discovery";
 export interface IntegrationStatus {
   state: ConnectionState;
   reason: string | null;
+  /** Calls use the organization connection, also for a migrated custom app
+   * in individual mode whose user saved no values. */
+  uses_organization_connection?: boolean;
 }
 
 export interface CredentialField {
@@ -89,6 +92,8 @@ export interface IntegrationAction {
   effective_admin_policy: PolicyValue;
   /** Onyx asks before each call of this action, so Allow has no effect. */
   always_asks: boolean;
+  /** The top-level argument names of the action's input schema, sorted. */
+  argument_names: string[];
 }
 
 /** One integration in `GET /integrations/agent-catalog`. */

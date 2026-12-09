@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -13,10 +13,8 @@ import {
 import { SvgChevronRight, SvgPlug } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { useFocusOnMount } from "@opal/hooks";
+import { useFocusOnMount, useHoverPopover } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
-import useScreenSize from "@/hooks/useScreenSize";
-import { connectAction, needsAdmin } from "@/lib/integrations/connect";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
   useAgentIntegrationPreferences,
@@ -35,7 +33,6 @@ export interface ChatIntegrationsPopoverProps {
   /** The integrations a chat of the agent uses for the user. */
   catalog: AgentChatIntegrations;
   disabled?: boolean;
-  onConnect: (integration: MemberIntegration) => void;
   onBrowse: () => void;
 }
 
@@ -46,12 +43,10 @@ export default function ChatIntegrationsPopover({
   toolConfiguration,
   catalog,
   disabled = false,
-  onConnect,
   onBrowse,
 }: ChatIntegrationsPopoverProps) {
   const t = useTranslations("plugins.chat.popover");
   const stateCopy = useTranslations("integrations.memberState");
-  const connectionCopy = useTranslations("plugins.member.connection");
   const { integrations, isLoading, refresh } = catalog;
   const { user } = useUser();
   const preferences = useAgentIntegrationPreferences(
@@ -60,17 +55,19 @@ export default function ChatIntegrationsPopover({
   const error = catalog.error ?? preferences.error;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
-  const { isMobile } = useScreenSize();
-  const [open, setOpen] = useState(false);
+  const { open, changeOpen, focusSearch, triggerProps, contentProps } =
+    useHoverPopover(disabled);
   const [search, setSearch] = useState("");
   // The integration whose actions the menu lists, for this chat only.
   const [actionsOf, setActionsOf] = useState<MemberIntegration | null>(null);
   const chatSessionId = appPosition.chat();
-  const trigger = useRef<HTMLElement | null>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const focusOnMount = useFocusOnMount<HTMLInputElement>();
-  const matching = integrations.filter((integration) =>
-    integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  if (!open && search) setSearch("");
+  if (!open && actionsOf !== null) setActionsOf(null);
+  const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
+  const matching = integrations.filter(
+    (integration) =>
+      integration.status.state === "connected" &&
+      integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
   );
   const browseLink = navigation.linkTo(customizeTabHref("integrations"));
 
@@ -78,38 +75,10 @@ export default function ChatIntegrationsPopover({
     if (appPosition.chat() === null) {
       toolConfiguration.handOffToNewChatWith(agentId, appPosition.project());
     }
-    setOpen(false);
+    changeOpen(false);
     onBrowse();
     browseLink.onClick(event);
   }
-
-  function cancelHover() {
-    if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
-    hoverTimer.current = null;
-  }
-
-  function changeOpen(next: boolean) {
-    cancelHover();
-    if (disabled && next) return;
-    setOpen(next);
-    if (next && !open) {
-      setSearch("");
-      setActionsOf(null);
-    }
-  }
-
-  function hover(next: boolean) {
-    cancelHover();
-    if (disabled && next) return;
-    hoverTimer.current = setTimeout(() => changeOpen(next), next ? 100 : 250);
-  }
-
-  useEffect(
-    () => () => {
-      if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
-    },
-    []
-  );
 
   function row(integration: MemberIntegration) {
     const required = integration.access.installation_policy === "REQUIRED";
@@ -117,20 +86,13 @@ export default function ChatIntegrationsPopover({
       integration,
       toolConfiguration.isIntegrationEnabled
     );
-    const action = connectAction(integration);
     return (
       <LineItemButton
         font="main-ui-action"
         key={integration.id}
         title={integration.name}
         titleMaxLines={1}
-        description={
-          required
-            ? stateCopy("switch.required")
-            : needsAdmin(integration)
-              ? connectionCopy("askAdmin")
-              : undefined
-        }
+        description={required ? stateCopy("switch.required") : undefined}
         descriptionMaxLines={1}
         icon={SvgPlug}
         padding={0}
@@ -144,24 +106,6 @@ export default function ChatIntegrationsPopover({
             height="auto"
             alignItems="center"
           >
-            {action && (
-              <Button
-                size="sm"
-                prominence="secondary"
-                disabled={disabled}
-                onClick={() => {
-                  setOpen(false);
-                  if (!enabled && toolConfiguration.ready)
-                    toolConfiguration.setIntegrationEnabled(
-                      [integration.id],
-                      true
-                    );
-                  onConnect(integration);
-                }}
-              >
-                {connectionCopy(`${action}.label`)}
-              </Button>
-            )}
             {chatSessionId !== null && enabled && (
               <Button
                 size="sm"
@@ -197,7 +141,7 @@ export default function ChatIntegrationsPopover({
       <Popover.Trigger asChild>
         <LineItemButton
           font="main-ui-action"
-          ref={trigger}
+          {...triggerProps}
           disabled={disabled}
           icon={SvgPlug}
           title={t("trigger.label")}
@@ -214,55 +158,16 @@ export default function ChatIntegrationsPopover({
               <SvgChevronRight size={16} />
             </Section>
           }
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") hover(true);
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") hover(false);
-          }}
-          onFocus={cancelHover}
           onClick={(event) => {
             event.preventDefault();
-            changeOpen(true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowRight") return;
-            event.preventDefault();
-            event.stopPropagation();
             changeOpen(true);
           }}
         />
       </Popover.Trigger>
       <Popover.Content
-        // No room beside the parent menu on phones, so open over it.
-        side={isMobile ? "top" : "right"}
-        align={isMobile ? "start" : "end"}
-        alignOffset={isMobile ? 0 : -5}
+        {...contentProps}
         width={actionsOf !== null ? 90 : 60}
         aria-label={t("trigger.label")}
-        onPointerEnter={cancelHover}
-        onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") hover(false);
-        }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
-          trigger.current?.focus();
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft") return;
-          if (
-            event.target instanceof HTMLInputElement &&
-            event.target.selectionStart !== 0
-          )
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
-          trigger.current?.focus();
-        }}
       >
         {actionsOf !== null && chatSessionId !== null ? (
           <ChatActionPolicyList
@@ -271,7 +176,7 @@ export default function ChatIntegrationsPopover({
             toolConfiguration={toolConfiguration}
             onBack={() => setActionsOf(null)}
             onNavigate={() => {
-              setOpen(false);
+              changeOpen(false);
               onBrowse();
             }}
           />

@@ -756,7 +756,7 @@ def tool_function(
     Past the limit the result becomes Any, then the arguments, and last the
     signature takes any keyword arguments.
     """
-    definition = tool.tool_definition()
+    definition = tool.model_tool_definition()
     description = _clip(
         tool.describe(called_name) or definition.description or tool.description,
         MAX_TOOL_DESCRIPTION_CHARS,

@@ -195,6 +195,7 @@ from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
+from onyx.tools.argument_overrides import top_level_argument_schemas
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -1121,6 +1122,7 @@ def create_integration__no_commit(
             owner_email=user.email,
             server_url=config.server_url,
             transport=config.transport,
+            sends_chat_file_ids=bool(config.sends_chat_file_ids),
             db_session=db_session,
         ).id
     elif openapi is not None:
@@ -1237,6 +1239,8 @@ def _apply_config(
         )
         server.server_url = config.server_url
         server.transport = config.transport
+        if config.sends_chat_file_ids is not None:
+            server.sends_chat_file_ids = config.sends_chat_file_ids
         return changed
     if isinstance(config, OpenApiConfigInput):
         stored = get_api_app_for_integration(integration.id, db_session)
@@ -1575,6 +1579,10 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     return fields
 
 
+def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
+    return sorted(top_level_argument_schemas(input_schema))
+
+
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
@@ -1594,6 +1602,7 @@ def _action_views(
             ),
             effective_admin_policy=admin_policy(admin_rows, action.key, action),
             always_asks=always_asks(kind, action.key),
+            argument_names=_argument_names(action.input_schema),
         )
         for action in actions
     ]
@@ -1781,6 +1790,7 @@ def _config_view(
         return McpServerConfigInput(
             server_url=server.server_url,
             transport=server.transport or MCPTransport.STREAMABLE_HTTP,
+            sends_chat_file_ids=server.sends_chat_file_ids,
         )
     if shape is IntegrationShape.OPENAPI:
         api_app = get_api_app_for_integration(integration.id, db_session)

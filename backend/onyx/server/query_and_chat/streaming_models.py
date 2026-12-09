@@ -22,6 +22,7 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
+    ChangedSkill,
     FileToolName,
     PublishedFileView,
     PublishFileArgument,
@@ -521,6 +522,9 @@ class ApplyPatchEnd(BaseObj):
     files: list[ApplyPatchFileChange] = []
     # Set when the patch failed; no file changed then, unless a write failed.
     error: str | None = None
+    # The skills that a skill file tool call created or saved; None for the
+    # sandbox file tools.
+    skills: list[ChangedSkill] | None = None
 
 
 class PublishFilesStart(BaseObj):
@@ -561,6 +565,8 @@ class ToolApprovalRequest(BaseObj):
     can_approve_for_command: bool = False
     app_name: str | None = None
     expires_at: datetime | None = None
+    # Why a plugin hook asked to confirm the call. None when no hook asked.
+    reason: str | None = None
 
 
 # How a tool approval request ended: the user's decision, an approval of the

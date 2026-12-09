@@ -361,6 +361,11 @@ class ToolExecutionRecord(BaseModel):
     result: ToolResultMessage | None = None
     # The called tool's display name; None for a tool without one.
     display_name: str | None = None
+    # The arguments that the call runs with, when the tool's
+    # `prepare_arguments` gave them; None runs the call's own arguments. A
+    # call that waits for approval runs with them once approved. The model
+    # never reads them: its history keeps the call's own arguments.
+    executed_arguments: dict[str, JsonValue] | None = None
 
 
 class StepRecord(BaseModel):

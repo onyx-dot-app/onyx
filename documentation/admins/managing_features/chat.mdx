@@ -17,29 +17,6 @@ The page is available in all editions.
 - **Multi-Model Generation**: Lets users run several models in parallel on the same message.
 - **Deep Research**: Agentic research across the web and connected sources.
   It uses many more tokens per query than normal chat.
-- **Browser**: Lets the agent use a web browser in the user's sandbox. In the chat panel, the user can
-  watch the browser live, open pages, and take control of a tab.
-  Sign-ins stay in the user's browser across all of that user's chats. Only the chat's owner can see it,
-  and only where chat sandboxes run.
-- **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
-  [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).
-  The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
-  The chat's activity card shows the agent's tab, with a button that brings it to the front in Chrome. Page text,
-  page URLs and form values go to Onyx and to the model provider. This switch is off by default.
-  It shows only when **Browser** is on. It does not need chat sandboxes.
-  Users choose their default browser in their own settings, and turn Chrome on or off for each chat.
-  Chats in the extension side panel use Chrome, except incognito, multi-model and Deep Research chats,
-  which get no browser.
-- **Memory**: Lets the agent remember facts about each user across chats.
-  Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
-  and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,
-  and you cannot turn it off, so the agent can still find facts in a user's earlier chats. Once a day,
-  memory also reviews the last 25 hours of chats of each user who has **Update Memories** on at that time.
-  It adds facts that the chats missed and updates entries that are out of date.
-  It also merges duplicate entries and removes stale ones without asking the user first, so memory does not only grow.
-  Each user sees the result in their memory. It skips a user who is over a usage limit,
-  and its cost counts against each user's usage limits. It also runs on Onyx Lite, which has no background workers.
-  To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
 - **Chat Auto-Scroll**: Scrolls the chat view to new content while the model generates a response.
   Users can override this in their personal settings.
 - **Search Mode**: A quick document search view across your organization.
@@ -47,8 +24,6 @@ The page is available in all editions.
   The switch is disabled until you add at least one [connector](/admins/connectors/overview).
 - **Auto-Detect Search Filters**: Applies source and time filters that Onyx infers from the query,
   for example "in Slack" or "last quarter".
-
-<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_features.webp" alt="Chat Preferences switches for Multi-Model Generation, Deep Research, Browser, Use the User's Chrome, Memory, Chat Auto-Scroll, Search Mode, and Auto-Detect Search Filters"/>
 
 ## Search Settings
 
@@ -121,6 +96,32 @@ See [Connectors](/admins/connectors/overview) for setup details.
 
 ## Actions & Tools
 
+Use the **Browser** and **Memory** cards to set these options for your workspace.
+
+- **Browser**: Lets the agent use a web browser in the user's sandbox. In the chat panel, the user can
+  watch the browser live, open pages, and take control of a tab.
+  Sign-ins stay in the user's browser across all of that user's chats. Only the chat's owner can see it,
+  and only where chat sandboxes run.
+- **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
+  [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).
+  The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
+  The chat's activity card shows the agent's tab, with a button that brings it to the front in Chrome. Page text,
+  page URLs and form values go to Onyx and to the model provider. This switch is off by default.
+  It shows only when **Browser** is on. It does not need chat sandboxes.
+  Users choose their default browser in their own settings, and turn Chrome on or off for each chat.
+  Chats in the extension side panel use Chrome, except incognito, multi-model and Deep Research chats,
+  which get no browser.
+- **Memory**: Lets the agent remember facts about each user across chats.
+  Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
+  and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,
+  and you cannot turn it off, so the agent can still find facts in a user's earlier chats. Once a day,
+  memory also reviews the last 25 hours of chats of each user who has **Update Memories** on at that time.
+  It adds facts that the chats missed and updates entries that are out of date.
+  It also merges duplicate entries and removes stale ones without asking the user first, so memory does not only grow.
+  Each user sees the result in their memory. It skips a user who is over a usage limit,
+  and its cost counts against each user's usage limits. It also runs on Onyx Lite, which has no background workers.
+  To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
+
 Turn on the tools that the default chat can use:
 
 - **Internal Search**: Searches your connected sources.
@@ -138,11 +139,10 @@ To add MCP servers and OpenAPI actions to the default chat, configure them in **
 See [Plugins](/admins/plugins/overview).
 
 <Note>
-  These settings do not apply to [Agents](/admins/agents/overview).
+  The Internal Search, Image Generation, Web Search,
+  and Open URL switches do not apply to [Agents](/admins/agents/overview).
   Configure knowledge and tools for each Agent on its own page.
 </Note>
-
-<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_connectors_actions_tools.webp" alt="Connectors and Actions & Tools on Chat Preferences"/>
 
 ## Advanced Options
 
@@ -171,8 +171,9 @@ Files attached in chats and projects must fit within **both** limits:
 When on, Onyx removes the default chat. Users always start in an Agent, and new chats open in their last active Agent.
 
 <Note>
-  This mode disables the **Connectors** and **Actions & Tools** sections on this page.
-  Configure knowledge and tools on each [Agent](/admins/agents/overview) instead.
+  This mode disables the connector controls and the Internal Search, Image Generation, Web Search,
+  and Open URL switches. Configure knowledge and tools on each [Agent](/admins/agents/overview).
+  The **Browser** and **Memory** cards still apply to the workspace.
 </Note>
 
 Set [featured Agents](/admins/agents/overview) so new users have a clear starting point.
