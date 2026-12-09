@@ -17,6 +17,10 @@ Self-hosted admins can change this limit with the `GOOGLE_DRIVE_CONNECTOR_SIZE_T
 Onyx checks Google Drive for new and changed files on the connector's refresh schedule.
 The default is every **30** minutes.
 
+Onyx lists each shared drive, My Drive, shared-with-me list, and folder in parallel.
+It splits a location with many files into smaller time ranges, so a large drive lists faster.
+Service account and OAuth connectors use the same listing. If a run stops, the next run continues from its checkpoint.
+
 ## Setting up
 
 - **[Recommended]** To set up the connector with a service account, follow the guide
@@ -61,13 +65,14 @@ After you select a credential, choose the indexing scope under **Index Configura
 
 ## Document access and permission sync
 
-Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Google Drive**.
-**Sync with Google Drive** mirrors Google Drive sharing. A user finds a file in Onyx only if their Google account,
-matched by email, can open it in Drive.
+Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, **Only Me**,
+or **Sync with Google Drive**. **Sync with Google Drive** mirrors Google Drive sharing.
+A user finds a file in Onyx only if their Google account, matched by email, can open it in Drive.
 Onyx re-reads file permissions and Google group membership every 5 minutes by default.
 Self-hosted admins can change the group interval with `GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY`, in seconds.
 
-**Specific Groups** and **Sync with Google Drive** need a Business plan or higher, or Onyx Cloud.
+**Specific Groups**, **Only Me**, and **Sync with Google Drive** need the Business plan or higher. With **Only Me**,
+only you can find the indexed files.
 
 ## Connection checks
 

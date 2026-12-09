@@ -7,7 +7,7 @@ icon: "sliders"
 <Warning>
   This page is for configuring your **deployment**.
 
-  To find out more about configuring the Onyx app, checkout our [Admin docs](/admins/overview)!
+  To configure the Onyx application, see the [Admin docs](/admins/overview).
 </Warning>
 
 ## Onyx Lite
@@ -189,7 +189,7 @@ The key environment variables that drive this are:
 To host Onyx on a custom domain,
 set the `WEB_DOMAIN` environment variable and update your DNS records to point to your public Onyx deployment IP.
 
-For additional instructions, read the [EC2 Deployment Guide](/deployment/cloud/aws/ec2)!
+For additional instructions, see the [EC2 Deployment Guide](/deployment/cloud/aws/ec2).
 
 ### SSL
 
@@ -204,7 +204,8 @@ If your proxy sends plain HTTP to port 80 without that header, set `NGINX_HTTPS_
 
 ### Web Search
 
-To enable the Web Search Tool, set the `EXA_API_KEY` environment variable.
+To enable Web Search with Exa,
+set the `EXA_API_KEY` environment variable or configure a provider in **Admin Panel → Web Search**.
 
 ### Logging
 
@@ -218,7 +219,7 @@ We support the following observability providers:
 
 **Braintrust (recommended)**
 
-Braintrust is what we use internally for the cloud version of Onyx. Set the following environment variables:
+Set the following environment variables:
 
 ```bash
 BRAINTRUST_PROJECT="Your project name"
@@ -275,11 +276,55 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     It can lower LLM usage for Agents with many actions, such as large MCP servers,
     and raise it for Agents with few actions. The programs run on the API server.
     Plan for about 1.3 GB more memory for each API server process.
+
+    `QUERY_EMBEDDING_CACHE_ENABLED`: Cache query embeddings in Redis or PostgreSQL. Defaults to `true`.
+
+    `QUERY_EMBEDDING_CACHE_TTL_S`: Cache TTL in seconds for query embeddings. Defaults to `900` (must be positive).
+
+    `SCHEDULED_TASK_FIRE_WINDOW_SECONDS`:
+    Window in seconds after a scheduled task's cron time over which Onyx spreads task starts,
+    so tasks on the same schedule do not all start at once. Defaults to `300`. Set to `0` to disable the offset.
+  </Accordion>
+
+  <Accordion title="Chat Sandboxes Configuration">
+    <Note>
+      `ENABLE_CRAFT` and `CODE_INTERPRETER_*` environment variables were removed in Onyx v6.0.0.
+      Code execution runs inside chat sandboxes.
+    </Note>
+
+    `SANDBOX_BACKEND`: Sandbox orchestration backend: `kubernetes` (default) or `docker`.
+
+    `SANDBOX_RUNTIME`: Chat sandbox runtime: `auto`, `firecracker`, `pod`, or `off`.
+    The Helm chart defaults to `auto` (Firecracker microVMs on KVM nodes, sandbox pods otherwise);
+    the backend code default when unset is `pod`.
+
+    `SANDBOX_CONTAINER_HARNESS`:
+    Set to `true` to enable container-based chat sandboxes (Kubernetes pods or Docker containers).
+
+    `SANDBOX_FC_TEMPLATE`: Firecracker root drive template version (for example `v6.0.0`).
+    Set automatically by the Helm chart.
+
+    `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS`:
+    Idle time in seconds before Onyx saves sessions and stops a container sandbox. Defaults to `900`.
+
+    `SANDBOX_POD_CPU_LIMIT`: CPU limit for each Kubernetes sandbox pod (default `2000m`).
+
+    `SANDBOX_POD_MEMORY_LIMIT`: Memory limit for each Kubernetes sandbox pod (default `10Gi`).
+
+    `SANDBOX_DOCKER_RUNTIME`: Docker container runtime for sandboxes on Docker Compose.
+    Leave empty for default `runc` (gVisor is not supported on Docker Compose).
+
+    `SANDBOX_DOCKER_MEMORY_LIMIT`: Memory limit for each Docker sandbox container (default `2g`).
+
+    `SANDBOX_DOCKER_CPU_LIMIT`: CPU limit for each Docker sandbox container (default `1.0`).
+
+    `SANDBOX_DOCKER_PIDS_LIMIT`: PID limit for each Docker sandbox container (default `2048`).
   </Accordion>
 
   <Accordion title="Authentication & Security">
-    `AUTH_TYPE`: Legacy (pre-`v4.4.0`). Authentication is always enabled and SSO is configured in the admin panel,
-    so the variable is inert. Planned for full removal in `v4.5`.
+    `AUTH_TYPE`: Legacy and ignored.
+    Authentication is always enabled and SSO is configured in **Admin Panel → Organization → SSO Providers**.
+    Remove this variable from your deployment.
 
     `PASSWORD_MIN_LENGTH`: For basic auth. The minimum password length requirement
 
@@ -365,7 +410,7 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
 
     `TRACK_EXTERNAL_IDP_EXPIRY`: Honor the `expires_at` field returned by the external identity provider.
-    Disabled be default because many auth providers have very short expiry times.
+    Disabled by default because many auth providers have very short expiry times.
 
     `JWT_PUBLIC_KEY_URL`: JWKS or PEM endpoint for verifying API bearer JWTs.
     See [JWT Header Auth](/deployment/authentication/jwt).
@@ -560,6 +605,14 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     `OPENSEARCH_EXPLAIN_ENABLED`: Return per-hit score breakdowns for relevance debugging (large performance cost)
 
     `ONYX_SEARCH_UI_USES_OPENSEARCH_KEYWORD_SEARCH`: Use OpenSearch keyword search for the Search UI
+
+    `PRE_SWAP_WARMUP_MAX_QUERIES`:
+    Maximum number of warmup queries run against a new index before switching search to it (default `500`;
+    `0` disables warmup)
+
+    `PRE_SWAP_WARMUP_MAX_SECONDS`: Time budget in seconds for pre-swap index warmup (default `900`)
+
+    `PRE_SWAP_WARMUP_TARGET_MS`: Median latency target in milliseconds that stops pre-swap warmup early (default `500`)
   </Accordion>
 
   <Accordion title="Celery Configuration">
@@ -574,6 +627,16 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     `CELERY_WORKER_DOCPROCESSING_CONCURRENCY`: Document processing worker concurrency
 
     `CELERY_WORKER_DOCFETCHING_CONCURRENCY`: Document fetching worker concurrency
+
+    `CELERY_WORKER_DOCCONVERSION_CONCURRENCY`:
+    Conversion threads for the `docconversion` worker in Docker Compose (default `2`).
+    See [Conversion Stage](/deployment/production/conversion_stage).
+
+    `DOCCONVERSION_WINDOW_BATCHES`:
+    Maximum number of batches of one indexing run waiting for or running conversion at once (default `32`).
+
+    `DOCCONVERSION_STALL_SECONDS`:
+    Seconds with no new conversion task before Onyx checks the run and resends lost batches (default `300`).
 
     `CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT`: Document-index sync lock TTL in seconds. Defaults to `120`.
     Raise it if the sync pass aborts with "no longer owned" or "Lock not owned on completion".
@@ -668,6 +731,18 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     `GOOGLE_DRIVE_CONVERSION_WORKERS`:
     Number of Google Drive files that one indexing run downloads and converts at the same time. The default is 32.
 
+    `GOOGLE_DRIVE_QUOTA_MODEL`: Google Drive API quota model for your GCP project: `units` (default) or `requests`.
+
+    `GOOGLE_DRIVE_QUOTA_PER_PROJECT`: Shared per-project Drive quota budget in Redis (default `1000000` for `units`,
+    `12000` for `requests`).
+
+    `GOOGLE_DRIVE_QUOTA_PER_USER`: Shared per-user Drive quota budget in Redis (default `325000` for `units`,
+    `12000` for `requests`).
+
+    `GOOGLE_DOCS_READS_PER_PROJECT`: Shared per-project Google Docs read budget in Redis (default `3000`).
+
+    `GOOGLE_DOCS_READS_PER_USER`: Shared per-user Google Docs read budget in Redis (default `300`).
+
     **SharePoint Connector**
 
     `SHAREPOINT_CONNECTOR_SIZE_THRESHOLD`: File size threshold for SharePoint
@@ -706,13 +781,32 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
 
     `ZENDESK_CONNECTOR_SKIP_ARTICLE_LABELS`: Article labels to skip
 
-    **Egnyte Integration**
+    `ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY`: Seconds between Zendesk document permission syncs (default `21600`,
+    6 hours).
+
+    `ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY`: Seconds between Zendesk group permission syncs (default `21600`,
+    6 hours).
+
+    **Egnyte Connector**
 
     `EGNYTE_CLIENT_ID`: Egnyte OAuth client ID
 
     `EGNYTE_CLIENT_SECRET`: Egnyte OAuth client secret
 
-    **Linear Integration**
+    `EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY`: Seconds between Egnyte document permission syncs (default `21600`, 6 hours).
+
+    `EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY`: Seconds between Egnyte group permission syncs (default `21600`, 6 hours).
+
+    **Windows File Share (SMB) Connector**
+
+    `SMB_ACL_READ_CONCURRENCY`: Concurrent ACL reads during SMB indexing and permission sync (default `8`).
+
+    `SMB_PERMISSION_DOC_SYNC_FREQUENCY`: Seconds between SMB document permission syncs (default `3600`, 1 hour).
+
+    `SMB_PERMISSION_GROUP_SYNC_FREQUENCY`: Seconds between SMB Active Directory group syncs (default `1800`,
+    30 minutes).
+
+    **Linear Connector**
 
     `LINEAR_CLIENT_ID`: Linear OAuth client ID
 

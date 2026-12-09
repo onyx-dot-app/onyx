@@ -1,144 +1,127 @@
 ---
 title: "Use Cases"
-description: "Ideas for an AI-powered workplace."
+description: "Practical ways teams use Onyx for search, chat, custom agents, sandboxes, and scheduled workflows."
 icon: "lightbulb-on"
 ---
 
 <Tip>
-  [See how Ramp uses Onyx](https://www.onyx.app/blog/ramp-case-study)
-  to automatically resolve 93% of internal and customer questions!
+  [See how Ramp uses Onyx](https://www.onyx.app/blog/ramp-case-study) to resolve 93% of internal and customer questions.
 </Tip>
 
 ## Enterprise Search
 
-Find knowledge across all of your team's applications, from wikis to chats and everything in between.
+Search knowledge across wikis, file stores, chat channels, and ticketing tools from one place.
 
 <AccordionGroup>
   <Accordion title="Find documents in seconds">
-    A single interface to find knowledge across the entire organization.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Meeting search" /> */}
+    Search across every connected source with hybrid keyword and vector retrieval.
+    Onyx respects source permissions and links every answer back to the original document.
   </Accordion>
 
-  <Accordion title="Identify opportunities in knowledge management">
-    Use usage analytics and user feedback to find gaps in your team's knowledge base.
-    Reduce misinformation and downstream costs.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Bug search" /> */}
+  <Accordion title="Identify knowledge gaps">
+    Use [Usage & Analytics](/admins/analytics/overview)
+    and user feedback to find missing or outdated documentation across your organization.
   </Accordion>
 
   <Accordion title="Accelerate teammate onboarding">
-    Let new team members unblock themselves and reduce distractions for more senior members.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Policy search" /> */}
+    Let new hires ask questions about policies, architecture, and past decisions without waiting on senior teammates.
   </Accordion>
 </AccordionGroup>
 
 ## AI-Powered Team
 
-Give your team secure access to all major LLMs such as GPT, Claude, Gemini, DeepSeek, Llama,
-and more - all with Internal Search, Web Search, Image Generation, and Plugins.
+Give everyone secure access to major LLMs (OpenAI, Anthropic, Google, Azure, Bedrock, and local models)
+with [Internal Search](/overview/core_features/internal_search), [Web Search](/overview/core_features/web_search),
+[Deep Research](/overview/core_features/web_search), [Plugins](/overview/core_features/plugins),
+[Skills](/overview/core_features/skills), and [Scheduled Tasks](/overview/core_features/scheduled_tasks).
 
 <AccordionGroup>
-  <Accordion title="Chat with uploaded files and URLs">
-    Upload files to a chat or a Project, or ask Onyx to open a URL. Use LLMs to summarize documents,
-    explain key concepts, or create new work from them.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Ask questions" /> */}
+  <Accordion title="Chat with uploaded files and web pages">
+    Attach PDFs, spreadsheets, slides, or images to a chat or a Project, or paste a URL for Onyx to read.
+    Summarize long documents, extract structured tables, or draft new work from existing material.
   </Accordion>
 
-  <Accordion title="Access up to date information">
-    Get answers on any topic from a combination of Web Search and internal knowledge,
-    or turn on Deep Research for a detailed report.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Email assistance" /> */}
+  <Accordion title="Run data analysis and create deliverables">
+    On deployments with chat sandboxes enabled,
+    Onyx runs Python and shell commands in an isolated sandbox to analyze datasets, generate charts, and produce PDFs,
+    spreadsheets, or slide decks you can preview in the **Files** tab.
   </Accordion>
 
-  <Accordion title="Run data analysis">
-    Where chat sandboxes run, the LLM runs Python in your sandbox for complex data tasks and charts.
-    Chat with the LLM to interpret the results.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Code investigation" /> */}
+  <Accordion title="Automate recurring briefings and reports">
+    Create [Scheduled Tasks](/overview/core_features/scheduled_tasks) to run a proven prompt daily or weekly.
+    Review every run in its own chat history or send summaries directly to Slack, email,
+    or a document store via connected integrations.
   </Accordion>
 
-  <Accordion title="Generate mockups and accelerate creative work">
-    Generate images, draft content from scratch, or refine existing work with AI suggestions.
+  <Accordion title="Automate browser tasks">
+    Use the built-in **Sandbox Browser** to research and navigate public sites with live view and takeover controls,
+    or enable **Your Chrome** with the [Chrome Extension](/overview/onyx_anywhere/chrome_extension)
+    to work with tabs that use your existing sign-ins.
+  </Accordion>
 
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Code investigation" /> */}
+  <Accordion title="Standardize workflows with Skills">
+    Package team playbooks, formatting rules, and review checklists as [Skills](/overview/core_features/skills)
+    and invoke them in any chat with the `@` picker.
   </Accordion>
 </AccordionGroup>
 
 ## Sales
 
-Help your sales team stay up to date and focus on closing.
+Help account teams prepare faster, research markets, and keep CRM records current.
 
 <AccordionGroup>
-  <Accordion title="Get up to speed before customer calls">
-    Access customer history, past interactions, and account details before any call,
-    or ask questions about past call transcripts.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Customer prep" /> */}
+  <Accordion title="Prepare for customer calls">
+    Pull account history, support tickets, and past call transcripts before every meeting in a single prompt.
   </Accordion>
 
-  <Accordion title="Investigate competitors with Deep Research">
-    Gather competitive intelligence and stay ahead of the market.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Competitor research" /> */}
+  <Accordion title="Research competitors with Deep Research">
+    Combine **Web Search** and internal battlecards with **Deep Research** to produce cited competitive briefs.
   </Accordion>
 
-  <Accordion title="Analyze your sales pipeline">
-    Create custom Agents that analyze your pipeline from all connected knowledge,
-    and use Plugins to read and update your CRM.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="CRM automation" /> */}
+  <Accordion title="Review and update your sales pipeline">
+    Build a [Custom Agent](/overview/core_features/agents)
+    connected to your CRM via [Plugins](/overview/core_features/plugins).
+    Keep read actions automatic and require in-chat approval before the Agent writes updates.
   </Accordion>
 </AccordionGroup>
 
 ## Support
 
-Keep customers happy with faster resolutions and more reliable support.
+Resolve customer questions faster with grounded answers and automated triage.
 
 <AccordionGroup>
-  <Accordion title="Resolve customer requests faster">
-    Onyx finds past tickets and runbooks so your team can write accurate answers quickly.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Fast resolution" /> */}
+  <Accordion title="Draft accurate ticket responses">
+    Search past tickets, release notes, and internal runbooks to draft grounded replies with source links.
   </Accordion>
 
-  <Accordion title="Provide more correct answers">
-    Connectors refresh on a schedule, so answers use the latest product and documentation changes.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Consistent support" /> */}
+  <Accordion title="Stay current with product changes">
+    Connectors refresh on a schedule, so answers reflect recent documentation, changelog, and policy updates.
   </Accordion>
 
-  <Accordion title="Automate handling of repeat questions">
-    Deploy an Agent in Slack, on your website, or through the API to answer repeat questions automatically.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Scale support" /> */}
+  <Accordion title="Deflect repeat questions automatically">
+    Deploy a Custom Agent in [Slack](/overview/onyx_anywhere/slack), [Discord](/overview/onyx_anywhere/discord_bot),
+    the [Website Widget](/overview/onyx_anywhere/website_widget),
+    or through the API to answer repeat questions where users already work.
   </Accordion>
 </AccordionGroup>
 
 ## Engineering
 
-Help your team ship with speed and confidence through access to GenAI and internal knowledge.
+Give developers fast access to internal context alongside their preferred coding tools.
 
 <AccordionGroup>
-  <Accordion title="Generate code and explain technical concepts">
-    Give every developer an AI copilot that knows your internal context. Use the chat sandbox for quick analysis.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Code generation" /> */}
+  <Accordion title="Search specs, runbooks, and incident history">
+    Find design docs, architecture decisions, and past postmortems across GitHub, Confluence, Jira, Linear, and Slack.
   </Accordion>
 
-  <Accordion title="Learn about internal APIs, libraries, and technical specs">
-    Onyx finds and explains design docs, internal services,
-    and related projects so developers have full context for every project.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Technical answers" /> */}
+  <Accordion title="Analyze logs and data in a sandbox">
+    Upload logs, metrics exports, or CSVs and let the chat sandbox parse, plot, and summarize anomalies.
   </Accordion>
 
-  <Accordion title="Reduce repeat work">
-    Check past tickets and projects quickly to avoid duplicate work and tech debt.
-
-    {/* <img className="rounded-image" src="/assets/overview/GENERIC_PLACEHOLDER.webp" alt="Standup prep" /> */}
+  <Accordion title="Connect Onyx to coding tools">
+    Expose company knowledge to Claude Code, Codex,
+    or ChatGPT through the [Onyx MCP Server](/overview/onyx_anywhere/mcp_server),
+    or route requests through the [LLM Gateway](/developers/guides/llm_gateway)
+    and [Onyx CLI](/overview/onyx_anywhere/cli).
   </Accordion>
 </AccordionGroup>

@@ -1,9 +1,127 @@
 ---
 title: "Quickstart"
-description: "Recommended way to deploy Onyx in minutes"
+description: "Get productive in Onyx in five minutes across chat, search, sandboxes, Agents, and Scheduled Tasks."
 icon: "bolt"
 ---
 
-import Quickstart from "/snippets/quickstart.mdx";
+This guide walks through your first five minutes in Onyx as a user.
 
-<Quickstart />
+<Info>
+  Looking to deploy Onyx yourself? Follow the [Self-Hosting Quickstart](/deployment/getting_started/quickstart)
+  for Docker, Kubernetes, or cloud deployment, or sign up at [Onyx Cloud](https://cloud.onyx.app).
+</Info>
+
+## Navigate the workspace
+
+The rail on the far left switches between four main areas:
+
+- **Chats**: Start conversations, search internal knowledge, attach files, and review past threads.
+- **Agents**: Browse shared Custom Agents or create your own.
+- **Scheduled**: Automate recurring prompts and review completed runs.
+- **Customize**: Manage **Skills**, **Integrations**, and **Plugins** for your chats.
+
+Select your avatar at the bottom of the rail to open **Settings**, **Notifications**, **Help & FAQ**, or **Log Out**.
+Admins also see **Admin Panel** above the avatar.
+
+## First five minutes in Onyx
+
+<Steps>
+  <Step title="Sign in and personalize your profile">
+    Open your workspace URL (or [cloud.onyx.app](https://cloud.onyx.app)) and sign in.
+
+    Select your avatar in the bottom-left corner, then click **Settings**:
+    - On the **Account** tab, add your **Full Name**, **Nickname** (the name Onyx uses when addressing you), **Role**,
+    and **Profile Photo**.
+    - On the **Chat Preferences** tab, add standing **Instructions** (up to 500 characters)
+    and pick a **Default Model** if you prefer one over the workspace default.
+    - On the **Appearance** tab, set your **Theme**, **Display Language**, and **Interface Font**.
+
+    Changes take effect on your next message.
+    See [Personalization & Settings](/overview/getting_started/personalization) for every option.
+  </Step>
+
+  <Step title="Ask your first question with Internal Search and Web Search">
+    Select **Chats** in the left rail to start a new chat.
+
+    Type a question about your team's docs, tickets, or recent events, then press **Enter**.
+    - Open the actions menu in the input bar to control **Internal Search**, **Web Search**, **Image Generation**,
+    and connected **Integrations**.
+    - Click **Attach Files** (or drag files into the chat) to ask questions about PDFs, spreadsheets, images,
+    or documents.
+    - Turn on **Deep Research** for multi-step research reports across internal and web sources.
+
+    Onyx cites every retrieved source inline.
+    Click any citation or open the **Sources** tab in the Output Panel on the right to browse grouped sections
+    (**Cited**, **Also found**, **Found**, and **Attached files**) and filter by source (**All sources**)
+    or date (**Any time**).
+
+    <img className="rounded-image" src="/assets/overview/core_features/chat_ui.webp" alt="Onyx Chat interface"/>
+  </Step>
+
+  <Step title="Run code or create a file">
+    On deployments with chat sandboxes enabled, Onyx runs commands and Python in an isolated sandbox to analyze data,
+    build charts, and create files.
+
+    Try attaching a CSV or spreadsheet and asking:
+
+    ```text
+    Analyze this file, summarize the top trends, and create a chart as a PDF report.
+    ```
+
+    When Onyx creates a file, open the **Files** tab in the Output Panel to preview PDFs, slides, spreadsheets, SVG,
+    HTML, or syntax-highlighted code, then click **Download File**.
+
+    <Tip>
+      While Onyx is working, press **Enter** to send an update at the next step (or interrupt immediately,
+      depending on **Send Behavior While Working** in **Settings → Chat Preferences**).
+      Press **Ctrl+Enter** (Windows/Linux) or **Cmd+Enter** (macOS) to queue a follow-up turn.
+    </Tip>
+  </Step>
+
+  <Step title="Create a Custom Agent">
+    Turn a repeatable workflow into an Agent you can reuse or share with your team.
+
+    Select **Agents** in the left rail, then create a new Agent:
+    - Write clear **Instructions** describing the task, format, and constraints.
+    - Attach **Knowledge** (Connectors, Document Sets, or uploaded files) so the Agent searches only relevant sources.
+    - Enable **Actions** and **Integrations** the Agent needs, and set per-action approval policies (**Allow**, **Ask**,
+    or **Blocked**).
+    - Save the Agent and pin it to your sidebar, or share it under **Share**.
+
+    See [Custom Agents](/overview/core_features/agents) for advanced options and prompt tips.
+  </Step>
+
+  <Step title="Automate with a Scheduled Task">
+    Turn a proven prompt into a recurring workflow that runs even when Onyx is closed.
+
+    Select **Scheduled** in the left rail,
+    then click **New Task** (or pick a built-in suggestion like **Morning briefing** or **Industry news**):
+    - Enter a **Name** and a self-contained **Prompt** that states what to check and what to output.
+    - Review which **Integrations** the task can use and set delivery actions to **Allow** if you want them to run
+    without waiting for approval.
+    - Pick a schedule under **Daily / Weekly**, **Interval**, or **Advanced**, then save.
+
+    Each run executes in its own chat and appears in the task's run history. When a new run finishes,
+    a dot appears on the **Scheduled** icon in the rail. See [Scheduled Tasks](/overview/core_features/scheduled_tasks).
+  </Step>
+</Steps>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Personalization & Settings" icon="sliders" href="/overview/getting_started/personalization">
+    Configure your profile, accessibility fonts, memory controls, prompt shortcuts, access tokens, and usage tracking.
+  </Card>
+
+  <Card title="Chat UI" icon="comment" href="/overview/core_features/chat">
+    Learn about keyboard shortcuts, Skills (`@` picker), Sandbox Browser, Memory, and multi-model comparisons.
+  </Card>
+
+  <Card title="Plugins & Integrations" icon="puzzle-piece" href="/overview/core_features/plugins">
+    Connect MCP servers, OpenAPI actions, and built-in Apps from the Customize surface.
+  </Card>
+
+  <Card title="Onyx Anywhere" icon="laptop" href="/overview/onyx_anywhere/desktop_app">
+    Use Onyx from the Desktop App, Chrome Extension, Slack, Discord, CLI, or MCP clients.
+  </Card>
+</Columns>

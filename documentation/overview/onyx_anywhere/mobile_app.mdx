@@ -1,0 +1,102 @@
+---
+title: "Mobile App"
+description: "Chat with Onyx, approve agent actions, and answer questions from iOS and Android"
+icon: "mobile"
+---
+
+Use the Onyx mobile app on iOS and Android to chat with your Agents, browse Projects,
+approve tool calls and scheduled tasks, and answer agent questions on the go.
+
+<Note>
+  The mobile app works with Onyx Cloud and self-hosted Onyx on all editions.
+</Note>
+
+## Connect and Sign In
+
+<Steps>
+  <Step title="Enter your Onyx server URL">
+    On the **Connect to Onyx** screen, enter your **Root Domain** (for example,
+    `https://cloud.onyx.app` or `https://onyx.example.com`) and tap **Save & Connect**.
+  </Step>
+
+  <Step title="Sign in to your account">
+    Sign in with your email and password, or tap **Google** to sign in through your device's system browser.
+    If your instance allows self-registration with password auth, tap **Create an Account**.
+  </Step>
+</Steps>
+
+Your session token is stored securely on your device per server URL. To switch workspaces or instances,
+tap **Connect to a different instance** on the sign-in screen.
+Switching instances clears all cached data from the previous server.
+
+<Info>
+  Mobile sign-in currently supports email/password and Google OAuth.
+  OIDC and SAML SSO providers are not yet supported on mobile.
+</Info>
+
+## Chat and Projects
+
+Open the sidebar to start a new chat, resume past conversations, or open a Project with its files and chats.
+
+- **Pick an Agent and model**: Choose any accessible Agent and LLM before sending a message.
+- **Attach files and photos**: Attach documents or photos from your device library.
+- **Control actions and sources**: Toggle Deep Research, prefer a specific Action,
+  or turn individual tools and search sources on or off.
+- **View answers and citations**: Watch responses and reasoning stream in real time,
+  view generated images above the answer, tap cited sources to open the sources sheet, or stop a running response.
+
+<Note>
+  Turning a tool off on mobile also turns it off on the web app because tool toggles are saved per Agent on the server.
+  Your preferred Action, Deep Research switch, and source selections stay local to your device.
+</Note>
+
+## Tool Approval Cards
+
+When an Agent calls an Action with the **Ask** policy,
+the response pauses and displays an approval card with the action name and arguments.
+Choose one of the following options:
+
+- **Approve once**: Run this action once.
+- **Approve for this chat**: Run this action without asking again for the rest of the chat.
+- **Approve for this command**: Shown for sandbox command requests to approve until the command exits.
+- **Reject**: Decline the action so the Agent continues without it.
+
+After you decide, the card collapses to a status record (**Approved**, **Approved for this chat**,
+**Approved for this command**, **Not approved**, or **No longer waiting**), and the response resumes automatically.
+
+Background subagent approval requests show `{agent} wants to run {tool}`. They do not pause the chat,
+so you can keep sending messages while they wait.
+
+## Scheduled Task Approvals
+
+When an Agent asks to create or resume a [Scheduled Task](/overview/core_features/scheduled_tasks),
+the mobile app displays a compact approval card titled **Create scheduled task** or **Resume scheduled task**:
+
+- Review the schedule description, timezone, and expandable prompt preview.
+- Tap the integrations or skills count in the footer to open a bottom sheet listing every integration and skill the task
+  uses (with a warning indicator if an integration needs sign-in).
+- For a resume request, tap the link to open the task in your browser.
+- Tap **Create** (or **Resume**) to approve, or **Reject** to decline.
+
+## Answering Agent Questions
+
+When an Agent needs clarification before continuing,
+the response pauses with **Waiting for your answer** and displays a question card:
+
+- **Answer on the card**: Select one option (or multiple checkboxes for multi-select questions),
+  or choose **Other** to add a custom note. For multi-question cards (**Question N of M**), use **Back** and **Next**,
+  then tap **Submit** on the final question.
+- **Reply in the composer**: While a question card is waiting, the composer shows **Type your answer…**.
+  Sending a text message answers every waiting question for that response at once.
+
+After you submit, the card records your answers and the Agent resumes.
+
+## Differences from the Web App
+
+The mobile app is focused on reading, chatting, and responding to agent requests.
+The following web features are not available on mobile:
+
+- Regenerating or editing sent messages, rating answers with feedback, or comparing multiple models side by side
+- Voice mode and taking new photos directly with the camera
+- Detailed tool-activity inspection in the timeline (tool steps show progress status without full web previews)
+- OIDC and SAML SSO sign-in

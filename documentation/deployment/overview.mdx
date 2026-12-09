@@ -8,22 +8,22 @@ icon: "server"
 
 Onyx supports two deployment modes:
 
-**Onyx Standard** — The full Onyx platform, recommended for serious users and larger teams.
-Includes everything in Lite plus:
-- Vector + Keyword index for RAG
-- Background containers for syncing knowledge from connectors
-- AI model inference servers for deep learning models used during indexing and inference
+**Onyx Standard:** The full Onyx platform for teams that use connectors and document search.
+It includes everything in Lite plus:
+- OpenSearch vector and keyword index for RAG
+- Background workers for syncing knowledge from connectors
+- AI model inference servers for deep learning models used during indexing and search
 - File storage in the object store
-- Performance optimizations via Redis
+- Redis for caching, sessions, and background queues
+- Chat sandboxes for running code and built-in skills
 
-**Onyx Lite** — A lightweight Chat UI that uses fewer resources than Onyx Standard.
-It is great for users who want to try Onyx quickly or teams only interested in Chat and Agents. Includes LLM chat,
-tools, file uploads, and Projects, but does not use the vector database or background workers.
-Docker Compose Lite skips both model servers;
-Helm Lite still starts the inference model server unless you disable it explicitly.
+**Onyx Lite:** A lightweight Chat UI that uses fewer resources than Onyx Standard. It includes LLM chat,
+Actions (except chat sandbox Actions), file uploads, Agents, and Projects, without OpenSearch or background workers.
+Docker Compose Lite skips both model servers. Helm Lite still starts the inference model server unless you disable it.
 
 <Note>
-  Onyx Lite does not include indexing. Use Onyx Standard to index knowledge from connected applications.
+  Onyx Lite does not include indexing or chat sandboxes.
+  Use Onyx Standard to index knowledge from connected applications or run chat sandboxes.
 </Note>
 
 ## Quickstart
@@ -36,7 +36,7 @@ Helm Lite still starts the inference model server unless you disable it explicit
 
 <Card title="Choose Your Setup" icon="signs-post" href="/deployment/getting_started/choose_your_setup">
   Find the platform and sandbox runtime for your deployment.
-  Kubernetes nodes with KVM run chat sandbox tools in Firecracker microVMs.
+  Kubernetes runs chat sandboxes as Firecracker microVMs on KVM nodes or as sandbox pods without KVM.
 </Card>
 
 ## Resourcing
@@ -48,25 +48,23 @@ Helm Lite still starts the inference model server unless you disable it explicit
 ## Deployment Options
 
 <CardGroup cols={1}>
-  <Card title="Self-Host Open Source" icon="code" href="/deployment/getting_started/quickstart">
-    Get all of Onyx's core features, including Internal Search, Connectors, Chat, Agents, Plugins, Deep Research,
-    and more! All of your data remains secure within your Onyx deployment.
+  <Card title="Self-Host Community Edition" icon="code" href="/deployment/getting_started/quickstart">
+    Core Onyx features including Internal Search, Connectors, Chat, Agents, Plugins, and Deep Research.
+    All data stays inside your own infrastructure.
 
-    **For teams looking for a powerful free solution**
+    **For teams that want to self-host open-source Onyx**
   </Card>
 
   <Card title="Onyx Cloud" icon="cloud" href="https://cloud.onyx.app">
-    Onyx managed solution with all Enterprise Edition features. Comes with a 2 week free trial (no credit card needed)!
+    Managed Onyx with all Business and Enterprise features and a 2-week free trial. SOC2 Type II and GDPR compliant.
 
-    SOC2 Type II and GDPR compliant.
-
-    **The most effortless way to get Onyx to your whole team**
+    **For teams that want a managed deployment**
   </Card>
 
-  <Card title="Self-Host Enterprise Edition" icon="building" href="/deployment/enterprise_edition">
-    Self-Host with all premium features such as Role-Based Access Control (RBAC), automatic permission sync,
-    and advanced knowledge curation options.
+  <Card title="Self-Host Business and Enterprise" icon="building" href="/deployment/enterprise_edition">
+    Self-hosted Onyx with Role-Based Access Control (RBAC), automatic permission sync, LLM Gateway,
+    and advanced governance controls.
 
-    **Best for large teams with strict data requirements**
+    **For organizations with strict data and compliance requirements**
   </Card>
 </CardGroup>

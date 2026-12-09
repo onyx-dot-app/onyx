@@ -6,7 +6,8 @@ icon: "magnifying-glass"
 
 ## Overview
 
-OpenSearch is the document index Onyx uses for keyword and vector retrieval. It replaced Vespa.
+OpenSearch is the document index Onyx uses for keyword and vector retrieval.
+The bundled OpenSearch image in Docker Compose and Helm is version `3.10.1`.
 Every full deployment needs one OpenSearch cluster. Onyx Lite runs without a document index,
 so connectors and search over indexed documents are disabled there.
 
@@ -58,6 +59,25 @@ auth:
 | `OPENSEARCH_ADMIN_USERNAME` | `admin` | Username for HTTP basic auth. |
 | `OPENSEARCH_ADMIN_PASSWORD` | Compose default | Password for HTTP basic auth. |
 | `USING_AWS_MANAGED_OPENSEARCH` | `false` | Set to `true` for an Amazon OpenSearch Service domain. |
+
+## Vector quantization default
+
+On a new self-hosted deployment, Onyx defaults to **7-bit** vector quantization (`SCALAR_7_BIT`)
+when OpenSearch is version `2.16` or later and no prior index, documents, connectors, or user files exist.
+7-bit quantization uses 4x less vector memory than full 32-bit precision while rescoring top results with full-precision
+vectors from disk. Existing deployments keep their current quantization setting.
+To change quantization later (for example to **1-bit**, which requires OpenSearch `3.6` or later),
+see [Vector Quantization](/admins/advanced_configs/search_configs#vector-quantization).
+
+## Monitoring cluster health
+
+On self-hosted Business and Enterprise deployments (hidden on Onyx Cloud),
+open **Admin Panel → Usage → Service Status** (`/admin/service-status`) to inspect the OpenSearch cluster.
+The page shows:
+
+- Cluster status (**Green**, **Yellow**, or **Red**) and OpenSearch version
+- Data node count, primary and replica shard layout, index size, and total chunks
+- Recent search load (calls per second) and search latency (p10 and p90)
 
 ## Startup after a restart
 

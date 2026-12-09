@@ -1,56 +1,87 @@
 ---
 title: "FAQ"
-description: "Frequently asked questions about using Onyx"
+description: "Frequently asked questions about using, configuring, and troubleshooting Onyx."
 icon: "comments-question"
 ---
 
 ## General Questions
 
 <AccordionGroup>
-  <Accordion title="What kind of questions can I ask Onyx?">
-    You can ask Onyx about knowledge from [connected applications](/overview/core_features/internal_search),
-    general world knowledge known to the LLM,
-    or anything on the web (if your admin has configured [Web Search](/overview/core_features/web_search)).
-    Onyx can also run Python code, generate images, and use [Plugins](/overview/core_features/plugins)
-    to work in your team's applications.
+  <Accordion title="What can I do in Onyx Chat?">
+    You can ask questions grounded in [connected applications](/overview/core_features/internal_search),
+    general LLM knowledge, or the internet (when [Web Search](/overview/core_features/web_search) is configured).
+    Onyx can also run **Deep Research**, execute code and create files in a chat sandbox, browse web pages,
+    generate images, apply [Skills](/overview/core_features/skills),
+    call external [Plugins](/overview/core_features/plugins),
+    and run prompts on a timer with [Scheduled Tasks](/overview/core_features/scheduled_tasks).
+  </Accordion>
+
+  <Accordion title="What happened to Onyx Craft?">
+    Onyx Craft is retired as a separate product. Its capabilities now live directly in Onyx Chat:
+    [Skills](/overview/core_features/skills), [Plugins and Integrations](/overview/core_features/plugins),
+    [Scheduled Tasks](/overview/core_features/scheduled_tasks), and chat sandboxes for running code and creating files.
   </Accordion>
 
   <Accordion title="What is the difference between Chat and Search?">
     Use the **Chat / Search** toggle at the top of the page.
-    **Chat** gives you a conversation with an AI Agent that answers with citations.
-    **Search** gives you a ranked list of documents from your connected sources, without an AI answer.
-    Search appears only after your admin has connected at least one source.
+    **Chat** starts a conversation with an AI Agent that answers with inline citations.
+    **Search** returns a ranked list of documents from your connected sources without an AI answer.
+    Search Mode requires Business or Enterprise, an admin enabling Search UI, and at least one connected source.
   </Accordion>
 
-  <Accordion title="How is my private data being processed?">
-    See the [Security](/security/architecture/system_description) section to learn more.
+  <Accordion title="How do Memory and Search Past Chats work?">
+    When enabled, Onyx saves preferences and facts as Markdown files (`MEMORY.md` and topic files)
+    that carry over across chats.
+    You can inspect these files read-only in **Settings → Chat Preferences → Memory** and click **View All** to see
+    source chats. Onyx asks for your approval in chat before removing existing memory entries.
+    **Search Past Chats** is a separate toggle that lets Onyx search your earlier conversations when you ask about them.
+    See [Personalization & Settings](/overview/getting_started/personalization#memory).
   </Accordion>
 
   <Accordion title="Can I keep a conversation out of my history?">
     Yes. Click **Incognito Chat** at the top of a new chat. An incognito chat does not appear in your Recents,
-    and Onyx does not use it to update your memories.
+    and Onyx never saves memories from it.
+  </Accordion>
+
+  <Accordion title="How do approvals work when an Agent uses an external integration?">
+    Each action on a connected integration has a policy: **Allow**, **Ask**, or **Blocked**.
+    When an action is set to **Ask**, Onyx pauses and shows an approval card where you can choose to approve once,
+    approve for the current chat or command, or reject.
+
+    Surfaces without a live approver (such as the Slack bot and Discord bot)
+    run only **Allow** actions and do not offer **Ask** actions. Scheduled Tasks run interactively:
+    when a run reaches an **Ask** action,
+    the run pauses with status **Awaiting approval** and notifies you to approve or reject it in the run's chat.
+    Unapproved runs cancel at the next scheduled fire or after 24 hours.
+  </Accordion>
+
+  <Accordion title="How is my private data processed?">
+    See the [Security](/security/architecture/system_description) section for architecture, encryption,
+    and data handling details.
   </Accordion>
 
   <Accordion title="Which editions of Onyx exist?">
-    The **Community Edition** is free and open source. **Business** and **Enterprise** add features such as SSO,
-    permission sync, and usage analytics. **Onyx Cloud** is hosted by Onyx.
-    See the [Enterprise Edition](/admins/getting_started/enterprise_edition) page for details.
+    **Community Edition** is free and open source.
+    **Business** and **Enterprise** add features such as multiple SSO providers, permission sync, User Groups,
+    LLM Gateway, Search Mode, SCIM, custom roles, and usage analytics.
+    **Onyx Cloud** is hosted by Onyx and includes Business and Enterprise features based on your plan.
+    See [Enterprise Edition](/admins/getting_started/enterprise_edition).
   </Accordion>
 
   <Accordion title="Why does Onyx always use prompt caching?">
-    Onyx marks stable chat history for prompt caching, including earlier messages and tool results.
+    Onyx marks stable chat history for prompt caching, including earlier messages and action results.
     Supported providers can reuse this prefix across model calls to reduce repeated processing.
     Shared context and image messages can also be reused when the provider supports caching.
     Cache reuse depends on the provider and model.
 
     Onyx retains earlier action results so follow-up questions can use the same evidence.
-    As a conversation approaches the model’s context limit, Onyx tries to summarize older history to make room.
-    If the summary fails or does not fit, Onyx removes older history from the model’s context instead.
+    As a conversation approaches the model's context limit, Onyx tries to summarize older history to make room.
+    If the summary fails or does not fit, Onyx removes older history from the model's context instead.
     This changes the cached prefix, but the new prefix can be reused on later calls.
-    Cached input still occupies space in the model’s context window.
+    Cached input still occupies space in the model's context window.
 
     Onyx keeps prompt caching enabled to reduce the total cost of conversations and agents that repeatedly use the same
-    context. A tool step usually sends earlier context back to the model along with new results.
+    context. A multi-step turn sends earlier context back to the model along with new results.
     Caching lets those repeated input tokens cost less.
 
     Some providers charge more to write a cache than to process ordinary input.
@@ -85,8 +116,9 @@ icon: "comments-question"
   </Accordion>
 
   <Accordion title="Can I run Onyx offline?">
-    Yes, but Onyx needs an LLM to function. You can air gap the entire system if you run a local LLM.
-    We strongly recommend a recent, non-quantized LLM for the best experience.
+    Yes, provided you configure a local LLM (such as Ollama or LM Studio).
+    You can air-gap the entire deployment when all models and services run inside your network. Use a recent,
+    capable model for the best retrieval and action accuracy.
   </Accordion>
 </AccordionGroup>
 
@@ -94,16 +126,15 @@ icon: "comments-question"
 
 <AccordionGroup>
   <Accordion title="Why is my Onyx deployment not coming up?">
-    The most common cause is a deployment with too few resources.
-    See the [Resourcing](/deployment/getting_started/resourcing) page to check.
+    The most common cause is insufficient CPU or memory.
+    Check the requirements on the [Resourcing](/deployment/getting_started/resourcing) page.
   </Accordion>
 
-  <Accordion title="Responses are really slow, is this expected?">
-    No. If responses are slow, check these causes:
-    - The LLM is slow, has low throughput, or does not support streaming.
-    - You configured local models that are not the default, but the system has no GPU.
-    This usually comes from a local reranking or embedding model.
-    - A high **Reasoning Level** or **Deep Research** is on. Both take longer by design.
+  <Accordion title="Why are responses slow?">
+    Check these common causes:
+    - The configured LLM has low throughput or does not support streaming.
+    - A local reranking or embedding model is configured without a GPU.
+    - A high **Reasoning Level** or **Deep Research** is turned on; both perform extra work before answering.
   </Accordion>
 </AccordionGroup>
 
@@ -111,19 +142,20 @@ icon: "comments-question"
 
 <AccordionGroup>
   <Accordion title="Why can't Onyx find information that I know exists?">
-    For an internal document, the connector may not have finished indexing, or the access controls may be wrong.
-    When permissions are unclear, Onyx always defaults to the least permissive option.
-    The most common cause is a [connector](/admins/connectors/overview) that is not configured correctly.
+    For internal documents, the connector may still be indexing or access permissions may exclude your account.
+    When permissions are unclear, Onyx defaults to the least permissive access.
+    Ask an admin to check the connector's status and access settings in [Connectors](/admins/connectors/overview).
   </Accordion>
 
   <Accordion title="Does Onyx keep its knowledge up to date?">
-    Connectors fetch updates on a schedule. The default refresh frequency is 30 minutes.
-    An admin can set the refresh frequency for each connector. Documents, metadata,
-    and access permissions all receive updates.
+    Yes. Connectors fetch updates on a schedule (30 minutes by default),
+    and an admin can adjust the refresh frequency per connector. Documents, metadata,
+    and synced permissions all update automatically.
   </Accordion>
 
   <Accordion title="Why is Onyx refusing to search the internet?">
-    An admin must configure Web Search before you can use it. This requires a supported search provider,
-    such as Google or Exa. A content provider for reading pages is optional, because Onyx includes a built-in one.
+    An admin must configure [Web Search](/admins/actions/web_search)
+    with a supported search provider before users can search the web.
+    A separate page-reading provider is optional because Onyx includes a built-in content fetcher.
   </Accordion>
 </AccordionGroup>

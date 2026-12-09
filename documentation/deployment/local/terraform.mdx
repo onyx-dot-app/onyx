@@ -7,15 +7,15 @@ icon: "grid"
 import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 
 <Note>
-  This page covers the Terraform **modules** that provision the infrastructure Onyx runs on — network,
-  Kubernetes cluster, database, and the rest. They run before Onyx exists.
+  This page covers the Terraform **modules** that provision the infrastructure Onyx runs on (network,
+  Kubernetes cluster, database, and storage). They run before Onyx exists.
 
-  To configure a deployment that is already running — LLM providers, connectors, document sets,
-  agents — use the [Onyx Terraform provider](/admins/advanced_configs/terraform_provider) instead.
+  To configure a deployment that is already running (LLM providers, integrations, connectors, document sets,
+  and agents), use the [Onyx Terraform provider](/admins/advanced_configs/terraform_provider) instead.
 </Note>
 
 <Tip>
-  Check out the [Resourcing Guide](/deployment/getting_started/resourcing) before getting started.
+  Read the [Resourcing Guide](/deployment/getting_started/resourcing) before you start.
 </Tip>
 
 Onyx ships [Terraform modules](https://github.com/onyx-dot-app/onyx/tree/main/deployment/terraform/modules) for AWS,
@@ -45,10 +45,8 @@ because those clouds have no managed OpenSearch service that the modules use.
 The rest of this page covers the **AWS** modules.
 
 <Info>
-  These modules are intended as a **reference implementation**.
-  They reflect how we deploy Onyx and encode sensible defaults,
-  but every environment is different — you should treat them as a starting point to fork and adapt to your account,
-  networking, and compliance requirements rather than a black box to consume as-is.
+  These modules are a **reference implementation**. They reflect how Onyx deploys the stack and set sensible defaults.
+  Fork and adapt them to match your account, networking, and compliance requirements.
 </Info>
 
 ## What gets provisioned
@@ -170,8 +168,7 @@ output "sandbox_helm_values" {
 }
 ```
 
-{/* depends: the first tf/ tag after tf/v1.0.2. Pin it in the examples above when it exists. */}
-The `sandbox_helm_values` output needs a module tag later than `tf/v1.0.2`. With an older tag, remove this output.
+The `sandbox_helm_values` output requires a module tag later than `tf/v1.0.2`. With an older tag, remove this output.
 
 Apply it:
 
@@ -183,7 +180,7 @@ terraform plan
 terraform apply
 ```
 
-The full apply takes ~20 minutes — most of the time is spent waiting on EKS, RDS, and ElastiCache.
+The full apply takes about 20 minutes. Most of the time is spent waiting on EKS, RDS, and ElastiCache.
 
 ## Common configuration
 
@@ -205,8 +202,8 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 </ParamField>
 
 <ParamField path="postgres_password" type="string" required>
-  Master password for the RDS Postgres instance.
-  Marked sensitive — pass via `TF_VAR_postgres_password` or your secrets manager rather than hard-coding.
+  Master password for the RDS Postgres instance. Marked sensitive.
+  Pass it through `TF_VAR_postgres_password` or your secrets manager rather than hard-coding it.
 </ParamField>
 
 <ParamField path="size" type="string" default="medium">
@@ -224,8 +221,8 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 ### Networking
 
 <ParamField path="create_vpc" type="bool" default="true">
-  When `true`, the module creates a new VPC sized for EKS.
-  Set to `false` to reuse an existing VPC — see [Using an existing VPC](#using-an-existing-vpc).
+  When `true`, the module creates a new VPC sized for EKS. Set to `false` to reuse an existing VPC.
+  See [Using an existing VPC](#using-an-existing-vpc).
 </ParamField>
 
 <ParamField path="public_cluster_enabled" type="bool" default="true">
@@ -280,6 +277,7 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
   With the Firecracker runtime, also create a small node group for sandbox pods, without the `onyx.app/kvm` taint.
   A new sandbox runs as a pod only when no live KVM node has the sandbox template and accepts new sandboxes.
   A pod that runs keeps its runtime until it stops. Size the group with the `craft_pod_sandbox_node_*` variables.
+  On GKE and AKS, the equivalent opt-in variable is `enable_craft_pod_sandbox_node_pool`.
 </ParamField>
 
 <Warning>
@@ -418,7 +416,7 @@ Once `terraform apply` finishes, the `onyx` module exposes the values you'll nee
 
 | Output                          | Description                                                  |
 | ------------------------------- | ------------------------------------------------------------ |
-| `cluster_name`                  | EKS cluster name — pass to `aws eks update-kubeconfig`       |
+| `cluster_name`                  | EKS cluster name to pass to `aws eks update-kubeconfig`       |
 | `postgres_endpoint`             | RDS hostname                                                 |
 | `postgres_port`                 | RDS port                                                     |
 | `postgres_db_name`              | Database name (defaults to `postgres`)                       |
@@ -537,7 +535,8 @@ while the same call in `dev` produces `onyx-dev` resources.
 ## Configure Onyx as code
 
 <Card title="Onyx Terraform Provider" icon="cubes" href="/admins/advanced_configs/terraform_provider">
-  Declare LLM providers, connectors, document sets, agents, and user groups in Terraform and apply them from CI.
+  Declare LLM providers, integrations (`onyx_integration`), connectors, document sets, agents,
+  and user groups in Terraform and apply them from CI.
 </Card>
 
 <DeploymentNextSteps />
