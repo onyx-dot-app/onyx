@@ -27,7 +27,6 @@ from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
-    chat_max_steps,
     chat_subagent_factory,
 )
 from onyx.chat.cache_expiry import schedule_compaction_before_expiry
@@ -63,7 +62,7 @@ from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
-    CODE_MODE_ENABLED,
+    MAX_LLM_CYCLES,
     SKIP_DEEP_RESEARCH_CLARIFICATION,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
@@ -794,7 +793,7 @@ class ChatTurnExecution:
                     llm=persistence.llm,
                     tools=tools,
                     coordinator=persistence.coordinator,
-                    follow_up_steps=chat_max_steps(tools, CODE_MODE_ENABLED),
+                    follow_up_steps=MAX_LLM_CYCLES,
                     root_response=persistence,
                     on_child_released=self._dispatch_after_release,
                     on_root_drained=on_root_drained,
@@ -1112,7 +1111,7 @@ def host_agent_work(
                 llm=response.llm,
                 tools=tools,
                 coordinator=AgentCoordinator(),
-                follow_up_steps=chat_max_steps(tools, CODE_MODE_ENABLED),
+                follow_up_steps=MAX_LLM_CYCLES,
                 root_response=None,
                 on_child_released=dispatch_pending_messages,
                 on_root_drained=None,
