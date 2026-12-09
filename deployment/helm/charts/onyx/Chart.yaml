@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.14.5
+version: 0.15.0
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,11 +20,27 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
+    - kind: changed
+      description: Onyx services, OpenSearch and Redis have no default CPU
+        limit. CPU requests and memory limits do not change. The sandbox pods,
+        the sandbox proxy and the Craft components keep their CPU limits. The
+        redis-operator subchart keeps its own upstream CPU limit.
     - kind: added
-      description: The light worker also consumes the memory_dreaming queue,
-        which runs the daily memory consolidation of each user.
-    - kind: added
-      description: The light worker also consumes the tenant_delete queue.
+      description: inferenceCapability.numThreads (default 4) and
+        indexCapability.numThreads (default 6) set the upper bound of the
+        torch thread count of each model server. The chart sets them only on a
+        model server without resources.limits.cpu. With a CPU limit, the
+        thread count is the smaller of the floored CPU limit and the physical
+        cores.
+    - kind: changed
+      description: opensearchJavaOpts sets -XX:ActiveProcessorCount=4, so
+        OpenSearch sizes its thread pools as it did with the 4-CPU limit. If
+        you override opensearchJavaOpts, keep -XX:ActiveProcessorCount. If you
+        set opensearch.resources.limits.cpu, set ActiveProcessorCount to that
+        limit in whole cores (2 for 2000m, 1 for 1.5), or remove the flag so
+        the JVM reads the limit.
+    - kind: removed
+      description: configMap.MIN_THREADS_ML_MODELS. Use numThreads.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

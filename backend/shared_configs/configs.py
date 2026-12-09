@@ -63,7 +63,10 @@ DISABLE_RERANK_FOR_STREAMING = (
     os.environ.get("DISABLE_RERANK_FOR_STREAMING", "").lower() == "true"
 )
 
-MIN_THREADS_ML_MODELS = int(os.environ.get("MIN_THREADS_ML_MODELS") or 1)
+# Upper bound of the torch intra-op thread count of the model server. The count is
+# the smallest of this value, the torch default (physical cores) and the container
+# CPU limit when one is set. 0 or less: no bound from this setting.
+MODEL_SERVER_NUM_THREADS = _int_env_or_default("MODEL_SERVER_NUM_THREADS", 0)
 
 # Model server that has indexing only set will throw exception if used for reranking
 # or intent classification

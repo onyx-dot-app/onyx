@@ -173,7 +173,6 @@ opensearch:
       cpu: 2000m
       memory: 4Gi
     limits:
-      cpu: 4000m
       memory: 8Gi
 
   persistence:
@@ -187,7 +186,12 @@ opensearch:
   # Java heap should be ~50% of memory limit.
   # See https://opster.com/guides/opensearch/opensearch-basics/opensearch-heap-size-usage-and-jvm-garbage-collection/
   # Xms is the starting size, Xmx is the maximum size. These should be the same.
-  opensearchJavaOpts: "-Xmx4g -Xms4g"
+  # ActiveProcessorCount sets the processor count that OpenSearch sizes its
+  # thread pools and GC threads from. Without a CPU limit, the JVM otherwise
+  # uses every core of the node. Keep it in this value when you override it.
+  # If you set resources.limits.cpu, set it to that limit in whole cores (2 for
+  # 2000m, 1 for 1.5), or remove it so the JVM reads the limit.
+  opensearchJavaOpts: "-Xmx4g -Xms4g -XX:ActiveProcessorCount=4"
 
 persistent:
   storageClassName: ""
@@ -238,15 +242,22 @@ inferenceCapability:
   podLabels:
     - key: app
       value: inference-model-server
+  # Upper bound of the torch threads, so the cores that one request can use.
+  # The model server uses the smallest of numThreads, the physical cores and
+  # the CPU limit. The chart sets it only when resources.limits.cpu is not set.
+  # With a CPU limit, the thread count is the smaller of the floored CPU limit
+  # and the physical cores. Empty or 0: no bound.
+  # This is the Helm control for MODEL_SERVER_NUM_THREADS: the pod env
+  # overrides a configMap value.
+  numThreads: 4
   # Embedding work is bursty: a modest CPU request keeps the pod schedulable
-  # on smaller nodes while the limit provides burst headroom for query-time
-  # embedding.
+  # on smaller nodes and sets the guaranteed CPU share. There is no CPU limit,
+  # so query-time embedding can use idle node CPU up to numThreads cores.
   resources:
     requests:
       cpu: 1000m
       memory: 3Gi
     limits:
-      cpu: 4000m
       memory: 10Gi
   # readinessProbe: {} uses the chart default, set null to drop it.
   startupProbe: {}
@@ -317,17 +328,18 @@ indexCapability:
     # Overrides the image tag whose default is the chart appVersion.
     tag: ""
   limitConcurrency: 10
-  # Indexing embeds in batches and tolerates throttling at low ingest volume;
-  # the limit, not the request, governs re-index throughput. Deployments doing
-  # sustained large re-indexes should raise the CPU limit (and consider a
-  # second replica) — an embedder pegged at its limit for hours can starve
-  # docprocessing heartbeats and trip the indexing watchdog.
+  # Upper bound of the torch threads: see inferenceCapability.numThreads.
+  numThreads: 6
+  # Indexing embeds in batches. The CPU request sets the guaranteed CPU share.
+  # For sustained large re-indexes, raise the CPU request and numThreads
+  # together (and consider a second replica): an embedder that cannot get CPU
+  # for hours can starve docprocessing heartbeats and trip the indexing
+  # watchdog.
   resources:
     requests:
       cpu: 1000m
       memory: 3Gi
     limits:
-      cpu: 6000m
       memory: 6Gi
   # readinessProbe: {} uses the chart default, set null to drop it. The default is a
   # TCP check: --limit-concurrency answers HTTP probes with 503 under load.
@@ -537,7 +549,6 @@ webserver:
       cpu: 200m
       memory: 512Mi
     limits:
-      cpu: 1000m
       memory: 1Gi
 
   # readinessProbe: {} uses the chart default (TCP check on the http port), set
@@ -649,16 +660,14 @@ api:
     targetPort: api-server-port
     portName: api-server-port
 
-  # CPU limit must stay well above the request: under concurrent slow-stream
-  # load a 1-core limit exhausts the CFS quota and stalls the async /health
-  # endpoint, causing liveness kills. Idle RSS is ~1.1Gi, so keep the memory
-  # request at or above 1Gi.
+  # No CPU limit, so concurrent slow-stream load cannot use up a CFS quota and
+  # stall the async /health endpoint into liveness kills. Idle RSS is ~1.1Gi,
+  # so keep the memory request at or above 1Gi.
   resources:
     requests:
       cpu: 1000m
       memory: 1Gi
     limits:
-      cpu: 3000m
       memory: 3Gi
 
   # Health probes.
@@ -833,7 +842,6 @@ celery_beat:
       cpu: 500m
       memory: 512Mi
     limits:
-      cpu: 1000m
       memory: 1Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -874,7 +882,6 @@ celery_worker_heavy:
       cpu: 500m
       memory: 1Gi
     limits:
-      cpu: 1000m
       memory: 4Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -916,7 +923,6 @@ celery_worker_docprocessing:
       cpu: 500m
       memory: 2Gi
     limits:
-      cpu: 1000m
       memory: 12Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -972,7 +978,6 @@ celery_worker_docconversion:
       cpu: 500m
       memory: 2Gi
     limits:
-      cpu: 1000m
       memory: 4Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1014,7 +1019,6 @@ celery_worker_light:
       cpu: 250m
       memory: 512Mi
     limits:
-      cpu: 2000m
       memory: 4Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1056,7 +1060,6 @@ celery_worker_monitoring:
       cpu: 500m
       memory: 512Mi
     limits:
-      cpu: 1000m
       memory: 4Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1098,7 +1101,6 @@ celery_worker_primary:
       cpu: 500m
       memory: 2Gi
     limits:
-      cpu: 1000m
       memory: 4Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1140,7 +1142,6 @@ celery_worker_user_file_processing:
       cpu: 500m
       memory: 512Mi
     limits:
-      cpu: 2000m
       memory: 2Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1192,7 +1193,6 @@ celery_worker_scheduled_tasks:
       cpu: 500m
       memory: 512Mi
     limits:
-      cpu: 2000m
       memory: 2Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1235,7 +1235,6 @@ discordbot:
       cpu: "500m"
       memory: "512Mi"
     limits:
-      cpu: "1000m"
       memory: "2000Mi"
   volumes: []
   volumeMounts: []
@@ -1266,7 +1265,6 @@ slackbot:
       cpu: "500m"
       memory: "512Mi"
     limits:
-      cpu: "1000m"
       memory: "2000Mi"
   nodeSelector: {}
   tolerations: []
@@ -1307,7 +1305,6 @@ mcpServer:
       cpu: "250m"
       memory: "256Mi"
     limits:
-      cpu: "500m"
       memory: "512Mi"
   livenessProbe:
     initialDelaySeconds: 10
@@ -1360,7 +1357,6 @@ webhookServer:
       cpu: "100m"
       memory: "256Mi"
     limits:
-      cpu: "500m"
       memory: "512Mi"
   livenessProbe:
     initialDelaySeconds: 10
@@ -1412,7 +1408,6 @@ celery_worker_docfetching:
       cpu: 500m
       memory: 2Gi
     limits:
-      cpu: 1000m
       memory: 16Gi
   volumes: []  # Additional volumes on the output Deployment definition.
   volumeMounts: []  # Additional volumeMounts on the output Deployment definition.
@@ -1455,7 +1450,6 @@ redis:
         cpu: 100m
         memory: 128Mi
       limits:
-        cpu: 500m
         memory: 512Mi
     # Use existing secret for Redis password
     redisSecret:
@@ -1906,7 +1900,6 @@ configMap:
   # self-hosted embedding model, including a download if it is not cached;
   # "" = 1800. Startup fails when the wait runs out. "0" disables the wait.
   LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT: ""
-  MIN_THREADS_ML_MODELS: ""
   # Indexing Configs
   NUM_INDEXING_WORKERS: ""
   # Fail an indexing attempt when its worker exceeds this RSS (MB) instead of

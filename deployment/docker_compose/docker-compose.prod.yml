@@ -296,7 +296,7 @@ services:
     #           capabilities: [gpu]
     restart: unless-stopped
     environment:
-      - MIN_THREADS_ML_MODELS=${MIN_THREADS_ML_MODELS:-}
+      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
       # Set to debug to get more fine-grained logs
       - LOG_LEVEL=${LOG_LEVEL:-info}
     volumes:
@@ -340,7 +340,7 @@ services:
     #           capabilities: [gpu]
     restart: unless-stopped
     environment:
-      - MIN_THREADS_ML_MODELS=${MIN_THREADS_ML_MODELS:-}
+      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
       - INDEXING_ONLY=True
       # Set to debug to get more fine-grained logs
       - LOG_LEVEL=${LOG_LEVEL:-info}
