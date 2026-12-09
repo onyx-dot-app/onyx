@@ -63,6 +63,8 @@ class TestSecret(StrEnum):
     ZENDESK_SUBDOMAIN = "zendesk-subdomain"
     ZENDESK_EMAIL = "zendesk-email"
     ZENDESK_TOKEN = "zendesk-token"
+    ZENDESK_CLIENT_ID = "zendesk-client-id"
+    ZENDESK_CLIENT_SECRET = "zendesk-client-secret"
     SF_PASSWORD = "sf-password"
     SF_SECURITY_TOKEN = "sf-security-token"
     HUBSPOT_ACCESS_TOKEN = "hubspot-access-token"

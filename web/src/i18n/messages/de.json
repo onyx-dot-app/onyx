@@ -4191,7 +4191,9 @@
           "serviceAccount": "Dienstkonto",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth-Client",
+          "apiToken": "API-Token"
         },
         "descriptions": {
           "sharepointClientSecret": "In diesem Modus authentifiziert sich der SharePoint-Konnektor mit einem Client-Secret. Geben Sie die Client-ID und das Client-Secret an.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "Der Connector meldet sich mit einem geheimen Clientschlüssel der App-Registrierung an. Geben Sie die Client-ID, die Verzeichnis-ID und den Schlüssel an. Weisen Sie der App die Rolle Storage Blob Data Reader für den Container zu.",
           "azureDatalakeCertificate": "Der Connector meldet sich mit einem Zertifikat an, das in die App-Registrierung hochgeladen wurde. Geben Sie die Client-ID, die Verzeichnis-ID, die PFX-Datei und ihr Kennwort an. Weisen Sie der App die Rolle Storage Blob Data Reader für den Container zu.",
           "azureDatalakeAccountKey": "Der Connector signiert jede Anfrage mit einem Schlüssel des Speicherkontos. Geben Sie den Kontonamen und einen seiner Zugriffsschlüssel an.",
-          "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich."
+          "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich.",
+          "zendeskOAuthClient": "Der Connector meldet sich mit einem OAuth-Client aus dem Zendesk Admin Center an. Legen Sie als Client-Art „Vertraulich“ fest. Geben Sie die Client-ID und das Client-Secret an.",
+          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client."
         }
       },
       "oauth": {

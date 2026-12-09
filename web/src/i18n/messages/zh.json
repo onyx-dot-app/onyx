@@ -4191,7 +4191,9 @@
           "serviceAccount": "服务账号",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth 客户端",
+          "apiToken": "API 令牌"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "连接器使用应用注册的客户端密码登录。请提供客户端 ID、目录 ID 和密码。请在容器上为应用分配 Storage Blob Data Reader 角色。",
           "azureDatalakeCertificate": "连接器使用上传到应用注册的证书登录。请提供客户端 ID、目录 ID、PFX 文件及其密码。请在容器上为应用分配 Storage Blob Data Reader 角色。",
           "azureDatalakeAccountKey": "连接器使用存储帐户的密钥为每个请求签名。请提供帐户名称及其一个访问密钥。",
-          "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。"
+          "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。",
+          "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
+          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。"
         }
       },
       "oauth": {

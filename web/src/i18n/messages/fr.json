@@ -4191,7 +4191,9 @@
           "serviceAccount": "Compte de service",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "Client OAuth",
+          "apiToken": "Jeton d'API"
         },
         "descriptions": {
           "sharepointClientSecret": "Dans ce mode, le connecteur SharePoint s'authentifie avec un secret client. Vous devez fournir l'ID client et le secret client.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "Le connecteur se connecte avec un secret client de l'inscription d'application. Indiquez l'ID client, l'ID d'annuaire et le secret. Donnez à l'application le rôle Storage Blob Data Reader sur le conteneur.",
           "azureDatalakeCertificate": "Le connecteur se connecte avec un certificat chargé dans l'inscription d'application. Indiquez l'ID client, l'ID d'annuaire, le fichier PFX et son mot de passe. Donnez à l'application le rôle Storage Blob Data Reader sur le conteneur.",
           "azureDatalakeAccountKey": "Le connecteur signe chaque requête avec une clé du compte de stockage. Indiquez le nom du compte et l'une de ses clés d'accès.",
-          "s3AssumeRole": "Dans ce mode, l'instance Amazon EC2 endosse son rôle existant pour accéder à S3. Aucun autre identifiant n'est nécessaire."
+          "s3AssumeRole": "Dans ce mode, l'instance Amazon EC2 endosse son rôle existant pour accéder à S3. Aucun autre identifiant n'est nécessaire.",
+          "zendeskOAuthClient": "Le connecteur se connecte avec un client OAuth du Centre d'administration Zendesk. Définissez le type de client sur Confidentiel. Indiquez l'ID et le secret du client.",
+          "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs."
         }
       },
       "oauth": {

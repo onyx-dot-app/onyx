@@ -4191,7 +4191,9 @@
           "serviceAccount": "Cuenta de servicio",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "Cliente OAuth",
+          "apiToken": "Token de API"
         },
         "descriptions": {
           "sharepointClientSecret": "Si seleccionas este modo, el conector de SharePoint usará un secreto de cliente para autenticarse. Deberás proporcionar el ID de cliente y el secreto de cliente.",
@@ -4203,7 +4205,9 @@
           "azureDatalakeClientSecret": "El conector inicia sesión con un secreto de cliente del registro de la aplicación. Proporcione el ID de cliente, el ID de directorio y el secreto. Asigne a la aplicación el rol Storage Blob Data Reader en el contenedor.",
           "azureDatalakeCertificate": "El conector inicia sesión con un certificado cargado en el registro de la aplicación. Proporcione el ID de cliente, el ID de directorio, el paquete PFX y su contraseña. Asigne a la aplicación el rol Storage Blob Data Reader en el contenedor.",
           "azureDatalakeAccountKey": "El conector firma cada solicitud con una clave de la cuenta de almacenamiento. Proporcione el nombre de la cuenta y una de sus claves de acceso.",
-          "s3AssumeRole": "Si seleccionas este modo, la instancia de Amazon EC2 asumirá su rol existente para acceder a S3. No se necesitan más credenciales."
+          "s3AssumeRole": "Si seleccionas este modo, la instancia de Amazon EC2 asumirá su rol existente para acceder a S3. No se necesitan más credenciales.",
+          "zendeskOAuthClient": "El conector inicia sesión con un cliente OAuth del Centro de administración de Zendesk. Establezca el tipo de cliente en Confidencial. Proporcione el ID y el secreto del cliente.",
+          "zendeskApiToken": "El conector inicia sesión con el correo electrónico y el token de API de un agente. Zendesk deja de aceptar tokens de API el 30 de abril de 2027. Use un cliente OAuth para los conectores nuevos."
         }
       },
       "oauth": {
