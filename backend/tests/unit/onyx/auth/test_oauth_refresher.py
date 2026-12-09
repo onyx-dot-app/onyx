@@ -940,3 +940,133 @@ def test_discovery_under_contention_works_on_each_new_event_loop(
     assert all(
         len(locks) == 0 for locks in oauth_refresher._OIDC_DISCOVERY_LOCKS.values()
     )
+
+
+def _idp_response(status_code: int, body: dict[str, str]) -> MagicMock:
+    response = MagicMock()
+    response.status_code = status_code
+    response.json.return_value = body
+    return response
+
+
+async def _refresh_expiring_account(
+    user: MagicMock,
+    account: MagicMock,
+    user_manager: MagicMock,
+    db_session: MagicMock,
+    response: MagicMock,
+    calls: int,
+) -> AsyncMock:
+    """Runs the per-request refresh `calls` times against one IdP response."""
+    account.oauth_name = "google"
+    account.expires_at = datetime.now(timezone.utc).timestamp() + 60
+    user.oauth_accounts = [account]
+    mock_client = AsyncMock()
+    mock_client.post.return_value = response
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
+        client_class_mock.return_value.__aenter__.return_value = mock_client
+        for _ in range(calls):
+            await check_and_refresh_oauth_tokens(user, db_session, user_manager)
+    return mock_client.post
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+@pytest.mark.parametrize(
+    "response",
+    [
+        _idp_response(401, {"error": "invalid_client"}),
+        _idp_response(401, {}),
+        _idp_response(400, {"error": "invalid_grant"}),
+    ],
+    ids=["401-invalid_client", "401-no-error", "400-invalid_grant"],
+)
+async def test_refused_refresh_token_is_not_retried(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+    response: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """After the IdP refuses a refresh token, later requests in the backoff
+    window do not POST it again and do not log again."""
+    with caplog.at_level("INFO"):
+        post = await _refresh_expiring_account(
+            mock_user,
+            mock_oauth_account,
+            mock_user_manager,
+            mock_db_session,
+            response,
+            calls=5,
+        )
+
+    post.assert_called_once()
+    assert caplog.text.count("Failed to refresh OAuth token: Status") == 1
+    assert caplog.text.count("about to expire - refreshing") == 1
+    assert mock_oauth_account.refresh_token not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+async def test_new_refresh_token_is_tried_after_refusal(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+) -> None:
+    """A new login stores a new refresh token, which the backoff does not block."""
+    refused = _idp_response(400, {"error": "invalid_grant"})
+    await _refresh_expiring_account(
+        mock_user, mock_oauth_account, mock_user_manager, mock_db_session, refused, 1
+    )
+
+    mock_oauth_account.refresh_token = "refresh-token-from-new-login"
+    post = await _refresh_expiring_account(
+        mock_user, mock_oauth_account, mock_user_manager, mock_db_session, refused, 1
+    )
+
+    post.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+async def test_transient_refresh_failure_is_retried(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+) -> None:
+    """A server error can clear on its own, so the next request retries."""
+    post = await _refresh_expiring_account(
+        mock_user,
+        mock_oauth_account,
+        mock_user_manager,
+        mock_db_session,
+        _idp_response(503, {"error": "temporarily_unavailable"}),
+        calls=2,
+    )
+
+    assert post.call_count == 2
+
+
+@pytest.mark.usefixtures("legacy_env_mode")
+def test_sync_refresh_skips_refused_refresh_token(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The no-request refresh path honors the same backoff."""
+    monkeypatch.setattr(
+        oauth_refresher, "fetch_sso_provider_by_name", MagicMock(return_value=None)
+    )
+    mock_client = AsyncMock()
+    mock_client.post.return_value = _idp_response(400, {"error": "invalid_grant"})
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
+        client_class_mock.return_value.__aenter__.return_value = mock_client
+        for _ in range(3):
+            assert not oauth_refresher.refresh_oauth_account_sync(
+                mock_user, mock_oauth_account, MagicMock()
+            )
+
+    mock_client.post.assert_called_once()
