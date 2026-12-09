@@ -101,13 +101,21 @@ until it is published. Only a user with the organization-wide `manage:plugins` p
 
 ## Upload a plugin
 
-You can upload a Claude Code or Codex plugin. Onyx uses two parts of the plugin:
+You can upload a Claude Code or Codex plugin. Onyx uses these parts of the plugin:
 
 - the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
-- the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
+- the commands in `commands/`. Each command becomes a skill with the name of its file, and its `description` and
+  `argument-hint`. In the command text, `$ARGUMENTS` is the text that you give with the request.
+  If a skill of the plugin has the same name, both load:
+  the skill keeps the name and the command gets a suffix of 6 characters.
+  Onyx skips a command that uses `${CLAUDE_PLUGIN_ROOT}`,
+  because a command skill cannot read the other files of the plugin,
+- the hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`. See [Plugin hooks](#plugin-hooks),
+- the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`. Onyx does not run local (stdio) MCP servers.
 
-Onyx does not use commands, agents, hooks, LSP servers, output styles, executables (`bin/`), themes or monitors.
-The upload shows these parts under **Not used in Onyx**. A plugin with no skill and no MCP server is refused.
+Onyx does not use agents, LSP servers, output styles, executables (`bin/`), themes or monitors.
+The upload shows these parts under **Not used in Onyx**, and a plugin card shows **Partly supported**.
+A plugin with no skill, command, hook that Onyx runs or MCP server is refused.
 
 <Steps>
   <Step title="Open the upload form">
@@ -122,7 +130,8 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
 
   <Step title="Check the preview">
     Onyx shows the name, the version, the skills, each integration that the plugin needs with your state,
-    the parts that Onyx does not use, and the warnings. If the zip is not valid, the form shows the reason.
+    the hooks with **Runs** or **Skipped**, the parts that Onyx does not use, and the warnings. If the zip is not valid,
+    the form shows the reason.
   </Step>
 
   <Step title="Save">
@@ -170,7 +179,7 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | **No access** | **Ask an admin**. The integration is not shared with you. |
 | **Turned off** | **Turned off by your admin**. |
 | **Not added** | No integration has this URL. If you can add integrations, **Add integration** opens the **Add an Integration** page with the name and the URL filled in. For an admin, the page is the admin page and the owner is the organization. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see **Ask an admin**. |
-| **Not supported** | **Not supported in Onyx**. The server runs a local command, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
+| **Not supported** | **Not supported in Onyx**. The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
 
 A link applies to all plugins with that server URL, for all users of the integration. To remove a link,
 an admin opens the integration in **Admin Panel → Integrations** and clicks **x** next to the URL under **Linked plugin
@@ -194,6 +203,80 @@ The default agent uses only the plugins that you install.
 
 An admin sets the install setting of each plugin in the Organization library.
 
+## Plugin hooks
+
+A hook is a command that a plugin runs at a fixed point of a chat, as in Claude Code. For example,
+a hook can block a risky command, add a reminder to each message, or ask the agent to keep working.
+When a plugin is on for you, all of its hooks run in your chats. You cannot turn off one hook. To stop a hook,
+uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
+and **Runs** or **Skipped** with the reason.
+
+Onyx reads the hook config of the Claude Code plugin format and runs `command` hooks. It skips the other types (`http`,
+`prompt`, `agent`, `mcp_tool`) and the other events.
+
+| Event | When it runs | What a hook can do |
+| --- | --- | --- |
+| `SessionStart` | Before the first answer of a chat (`source: "startup"`) | Add context for the agent |
+| `UserPromptSubmit` | When you send a message, before the agent answers | Block the message, or add context for the agent |
+| `PreToolUse` | Before a tool call, before an approval card | Allow, block, or ask for approval, and change the call's input |
+| `PostToolUse` | After a tool call that succeeded | Tell the agent about the result. In a code mode program, the hook runs, and the program gets the tool's own result. |
+| `Stop` | When the agent ends its answer | Make the agent keep working, with a reason |
+
+### Where hooks run
+
+Hooks run in your chat sandbox, the same sandbox as the agent's commands. Onyx installs the plugin's files read-only,
+sets `CLAUDE_PLUGIN_ROOT` to their folder and `CLAUDE_PROJECT_DIR` to the chat's folder,
+and sends the event as JSON on standard input: `session_id` (the chat ID), `cwd`, `hook_event_name`, `permission_mode`,
+and the fields of the event, such as `tool_name` and `tool_input`. Onyx does not send `transcript_path`.
+
+A hook's `timeout` is in seconds, 60 by default and at most 600.
+Onyx keeps 64 KiB of each of standard output and standard error, and reads at most 100 hooks of a plugin.
+A chat without a sandbox runs no hook, for example a Slack chat or an incognito chat. In such a chat,
+a hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
+each hook ends with an error and follows the same rule.
+
+<Warning>
+  Hooks are not a security control. They run as the same user as the agent's own commands,
+  so code that the agent runs can change what a hook does. Use hooks for checks and reminders, not to protect data.
+</Warning>
+
+### Hook results
+
+Onyx reads a hook's result as Claude Code does:
+
+| Result | Effect |
+| --- | --- |
+| Exit code `0` | Success. Onyx reads JSON on standard output. For `SessionStart` and `UserPromptSubmit`, plain text on standard output is context for the agent. |
+| Exit code `2` | Blocks the event. Standard error is the reason. |
+| Another exit code, or the timeout | An error. The event goes on, unless the hook sets `"onFailure": "block"`. |
+
+For `PreToolUse`, `hookSpecificOutput.permissionDecision` is `allow`, `deny` or `ask`, with `permissionDecisionReason`.
+`updatedInput` changes the call's input. When several hooks run for one event,
+they run at the same time and the strictest decision wins: `deny`, then `ask`, then `allow`.
+If two hooks change the input of one call, Onyx blocks the call and names the plugins.
+`ask` shows an approval card with the hook's reason for an action that has the **Ask** policy.
+The card asks about this call only: an earlier approval for the whole chat does not skip it. For a tool that cannot ask,
+Onyx blocks the call with the hook's reason. The approval card and the call use the input after the hooks.
+The agent's own history keeps the input that the agent sent.
+
+A matcher works as in Claude Code. `*`, an empty matcher or no matcher matches every tool.
+A matcher of only letters, digits, `_`, `-`, spaces, `|` and `,` is a list of exact names, for example `Edit|Write`.
+Any other matcher is a regular expression that can match any part of the name, for example `mcp__linear__.*`.
+Hook matchers use the names of Claude Code's tools. Onyx tools answer to these names:
+
+| Matcher name | Onyx tools |
+| --- | --- |
+| `Bash` | The sandbox shell |
+| `Edit`, `Write`, `Read` | The sandbox file tools |
+| `WebSearch`, `WebFetch` | Web search, and opening a URL |
+| `mcp__<server>__<tool>` | An action of an integration. `<server>` is the name that the plugin gives the MCP server in its config. |
+
+Other tools have the name `onyx__<tool name>`. `tool_input` has the Onyx tool's own fields,
+except that the shell command of `Bash` is always `command`.
+
+An admin can limit which plugins' hooks run, and a plugin with hooks always needs an admin's review to be published.
+See [Skills for admins](/admins/managing_features/skills#control-plugin-hooks).
+
 ## Add a marketplace
 
 A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file, as Claude Code uses.
@@ -205,8 +288,8 @@ Each entry of the file becomes one plugin. A sync gets the changes from GitHub.
   </Step>
 
   <Step title="Add from a repository">
-    Enter the repository as `owner/repo` or as its GitHub URL.
-    If `marketplace.json` is not at the root of the repository,
+    Enter the repository as `owner/repo` or as its GitHub URL. To add Anthropic's plugin marketplace,
+    click **Use Anthropic's official marketplace**. If `marketplace.json` is not at the root of the repository,
     enter the **Folder** that holds `.claude-plugin/marketplace.json`. To use a branch,
     tag or commit that is not the default branch, enter it in **Branch, Tag or Commit**. Click **Continue**.
   </Step>
@@ -230,7 +313,7 @@ An entry that Onyx can add shows no state. An entry that Onyx cannot add has one
 | State | What it means |
 | --- | --- |
 | **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run yet, such as commands, agents, hooks or LSP servers. The entry says why. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run, such as agents, LSP servers or hooks that Onyx skips. The entry says why. |
 
 The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and,
 in a very large marketplace, the entries past what the confirm step builds.
@@ -292,7 +375,8 @@ The **...** menu of a row has these actions:
 | **Replace login** | Makes you the login. Onyx reads the repository with your GitHub connection, or without one for a public repository. Use it when the login is gone. If you have not connected GitHub, Onyx warns you that it can read only a public repository. |
 | **Uninstall** | Uninstalls the marketplace and its plugins. The dialog names each plugin that it uninstalls before you confirm. |
 
-Onyx syncs a marketplace only when you add it, when you click **Sync now**, and after you replace the login.
+Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login.
+Onyx also syncs each marketplace once a day, except on Onyx Lite, which has no scheduled syncs.
 One sync of a marketplace runs at a time. A sync applies these changes:
 
 - A new entry adds a plugin. The plugin has the name of the entry in `marketplace.json`.
