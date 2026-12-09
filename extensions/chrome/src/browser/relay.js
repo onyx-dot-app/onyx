@@ -61,6 +61,8 @@ let connecting = false;
 let failures = 0;
 let retryTimer = null;
 let lastWake = 0;
+// A wake during a connect attempt: connect again when that attempt ends.
+let wakePending = false;
 // Each reconnect starts a new generation; an older connect attempt stops.
 let generation = 0;
 
@@ -122,8 +124,14 @@ async function refusedState(response) {
     : "offline";
 }
 
+/** Chrome lacks the permissions for browser control; the popup hides it. */
+export async function markUnavailable() {
+  await setStatus("unsupported");
+}
+
 export async function connect() {
-  if (socket || connecting) return;
+  // Without the debugger permission Chrome cannot run the chat's commands.
+  if (socket || connecting || !chrome.debugger) return;
   connecting = true;
   const attempt = generation;
   const stale = () => attempt !== generation;
@@ -208,18 +216,28 @@ export async function connect() {
     await setStatus("offline");
     scheduleRetry();
   } finally {
-    if (!stale()) connecting = false;
+    if (!stale()) {
+      connecting = false;
+      if (wakePending && !socket) {
+        wakePending = false;
+        void connect();
+      }
+    }
   }
 }
 
 /** Connect now when the user is looking, for example after an admin turns
  * the feature back on, instead of at the end of the backoff. */
 function wake() {
-  if (socket || connecting || Date.now() - lastWake < WAKE_MS) return;
+  if (socket || Date.now() - lastWake < WAKE_MS) return;
   lastWake = Date.now();
   failures = 0;
   clearTimeout(retryTimer);
-  void chrome.storage.session.remove(UNSUPPORTED_KEY).then(connect);
+  void chrome.storage.session.remove(UNSUPPORTED_KEY).then(() => {
+    // The attempt in progress can stop on the pause it read before the removal.
+    if (connecting) wakePending = true;
+    else void connect();
+  });
 }
 
 export async function reconnect() {
@@ -227,6 +245,7 @@ export async function reconnect() {
   socket?.close();
   socket = null;
   connecting = false;
+  wakePending = false;
   failures = 0;
   // Another domain can be a newer server.
   await chrome.storage.session.remove(UNSUPPORTED_KEY);

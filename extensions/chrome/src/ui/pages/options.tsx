@@ -20,8 +20,10 @@ function Options() {
   const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef(0);
   const statusTimer = useRef(0);
-  // Only the newest read or edit shows: a read from before an edit is stale.
-  const latest = useRef(0);
+  // Only the newest read shows, and a read does not undo a field's later edit.
+  const latestRead = useRef(0);
+  const domainEdits = useRef(0);
+  const newTabEdits = useRef(0);
 
   const domainManaged = managed?.domain != null;
   const newTabManaged = managed?.newTab != null;
@@ -29,11 +31,13 @@ function Options() {
   const locked = managed === null || !loaded;
 
   useEffect(() => {
-    const read = ++latest.current;
+    const read = ++latestRead.current;
+    const domainEdit = domainEdits.current;
+    const newTabEdit = newTabEdits.current;
     void Promise.all([getOnyxDomain(), getUseOnyxAsDefaultNewTab()]).then(([d, n]) => {
-      if (read !== latest.current) return;
-      setDomain(String(d));
-      setNewTab(!!n);
+      if (read !== latestRead.current) return;
+      if (domainEdit === domainEdits.current) setDomain(String(d));
+      if (newTabEdit === newTabEdits.current) setNewTab(!!n);
       setLoaded(true);
     });
   }, [managed]);
@@ -60,14 +64,14 @@ function Options() {
   }
 
   function onDomain(value: string) {
-    latest.current += 1;
+    domainEdits.current += 1;
     setDomain(value);
     clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => save({ domain: value }), SAVE_DELAY_MS);
   }
 
   function onNewTab(value: boolean) {
-    latest.current += 1;
+    newTabEdits.current += 1;
     setNewTab(value);
     save({ newTab: value });
   }

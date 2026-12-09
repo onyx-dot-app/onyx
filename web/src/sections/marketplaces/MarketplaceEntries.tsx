@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
+  Button,
+  Dropdown,
   InputTypeIn,
   Table,
   Text,
@@ -11,15 +13,17 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { SvgBlocks } from "@opal/icons";
+import { SvgBlocks, SvgFilter } from "@opal/icons";
+import useUserSkills from "@/hooks/useUserSkills";
+import { usePanel } from "@/lib/customize/hooks";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
+import { panelShowsSkill } from "@/lib/plugins/directory";
 import type {
   MarketplaceDetail,
   MarketplaceEntry,
   SyncedEntryStatus,
 } from "@/lib/marketplaces/types";
 import { sortMarketplaceEntries } from "@/lib/marketplaces/utils";
-import { FilterButton } from "@/sections/customize/CustomizeList";
 import { ENTRY_STATUS_COLOR } from "@/sections/marketplaces/MarketplacePreview";
 
 const STATUSES: SyncedEntryStatus[] = ["ok", "blocked", "not_supported"];
@@ -32,6 +36,51 @@ interface MarketplaceEntriesProps {
 
 /** The entries of the marketplace file in a table that a search and the
  * status pills filter, with why an entry did not become a plugin. */
+interface FilterButtonProps<T extends string> {
+  value: T;
+  /** The first option shows everything; the button looks pressed on any other. */
+  options: { value: T; title: string }[];
+  onChange: (value: T) => void;
+  label: string;
+}
+
+/** An icon button that opens a menu with one choice of filter. */
+function FilterButton<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: FilterButtonProps<T>) {
+  return (
+    <Dropdown align="end" width={60}>
+      <Dropdown.Trigger asChild>
+        <Button
+          prominence="tertiary"
+          icon={SvgFilter}
+          interaction={value === options[0]?.value ? "rest" : "hover"}
+          aria-label={label}
+          tooltip={label}
+        />
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        label={label}
+        items={options.map((option) => ({
+          kind: "option" as const,
+          value: option.value,
+          title: option.title,
+        }))}
+        value={value}
+        onSelect={(selected) => {
+          const next = options.find(
+            (option) => option.value === selected.value
+          );
+          if (next) onChange(next.value);
+        }}
+      />
+    </Dropdown>
+  );
+}
+
 export default function MarketplaceEntries({
   marketplace,
   onOpenPlugin,
@@ -41,6 +90,17 @@ export default function MarketplaceEntries({
   const copy = useMarketplaceCopy();
   const [query, setQuery] = useState("");
   const [chosenStatus, setStatus] = useState<SyncedEntryStatus | "all">("all");
+  const panel = usePanel();
+  const skills = useUserSkills();
+  // The marketplace lists every plugin; the user opens only the ones the
+  // plugin list gives them.
+  const openable = new Set(
+    (skills.data?.customs ?? [])
+      .filter((skill) => panelShowsSkill(skill, panel))
+      .map((skill) => skill.id)
+  );
+  const canOpen = (entry: MarketplaceEntry) =>
+    entry.plugin_id !== null && openable.has(entry.plugin_id);
   const entries = marketplace.entries;
   if (entries.length === 0)
     return (
@@ -50,7 +110,10 @@ export default function MarketplaceEntries({
     );
 
   const detail = (entry: MarketplaceEntry) =>
-    copy.entryReason(entry) ?? entry.path ?? "";
+    copy.entryReason(entry) ??
+    (entry.plugin_id !== null && skills.data && !canOpen(entry)
+      ? t("entries.notAvailable")
+      : (entry.path ?? ""));
   const filters = [
     { value: "all" as const, label: t("entries.all"), count: entries.length },
     ...STATUSES.map((value) => ({
@@ -127,9 +190,9 @@ export default function MarketplaceEntries({
         query={query}
         pageSize={25}
         onRowClick={(entry) => {
-          if (entry.plugin_id) onOpenPlugin(entry.plugin_id);
+          if (entry.plugin_id && canOpen(entry)) onOpenPlugin(entry.plugin_id);
         }}
-        canClickRow={(entry) => entry.plugin_id !== null}
+        canClickRow={canOpen}
         getRowLabel={(entry) => t("open", { name: entry.key })}
         emptyState={
           <Text as="p" font="secondary-body" color="text-03">

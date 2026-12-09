@@ -6,10 +6,9 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
-import { SvgBlocks, SvgUploadCloud } from "@opal/icons";
 import { CreateSkillForm } from "@/sections/skills/CreateSkillForm";
 
-const page = { trail: [], icon: SvgUploadCloud };
+const page = { trail: [] };
 import type { SkillSharingDraft } from "@/lib/skills/sharing";
 import type { SkillBundleContents } from "@/lib/skills/types";
 
@@ -281,10 +280,7 @@ describe("CreateSkillForm", () => {
 
     render(
       <CreateSkillForm
-        page={{
-          trail: [{ label: "Skills", onClick: onClose }],
-          icon: page.icon,
-        }}
+        page={{ trail: [{ label: "Skills", onClick: onClose }] }}
         onRequestClose={jest.fn()}
         onImported={jest.fn()}
         onContinue={jest.fn()}
@@ -295,14 +291,15 @@ describe("CreateSkillForm", () => {
 
     expect(screen.getByRole("button", { name: "Opening…" })).toBeDisabled();
     expect(mockInspectSkillBundle).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Back to Skills" }));
+    // The trail does not leave the page while the file is read.
+    await user.click(screen.getByRole("button", { name: "Skills" }));
     expect(onClose).not.toHaveBeenCalled();
 
     await act(async () => {
       inspection.resolve(inspectedContents);
       await inspection.promise;
     });
-    await user.click(screen.getByRole("button", { name: "Back to Skills" }));
+    await user.click(screen.getByRole("button", { name: "Skills" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

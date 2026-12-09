@@ -152,12 +152,12 @@ pendingTest(
       await chatPage.inputBar.discardPending(0);
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);
       await chatPage.inputBar.editPending(0);
-      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this @${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this ${name}`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(0);
       await chatPage.reload();
       await chatPage.expectHumanMessage(heldResponse.question);
-      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this @${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this ${name}`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
       await chatPage.inputBar.submitPending("Edited instruction");
       await releaseMockLlmGate(heldResponse.gateId);
@@ -194,9 +194,9 @@ pendingTest(
         "The additional instruction was received."
       );
       await chatPage.expectSavedTurns([heldResponse.question]);
-      await expect(chatPage.skillMentionChips(1)).toHaveText([`@${name}`]);
+      await expect(chatPage.skillMentionChips(1)).toHaveText([name]);
       await chatPage.reload();
-      await expect(chatPage.skillMentionChips(1)).toHaveText([`@${name}`]);
+      await expect(chatPage.skillMentionChips(1)).toHaveText([name]);
       await expect(chatPage.skillMentionChips(0)).toHaveCount(0);
     } finally {
       await deleteSkill(page.request, skill.id);

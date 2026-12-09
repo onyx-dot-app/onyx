@@ -345,7 +345,14 @@ export function UploadPluginForm({
       {...page}
       canLeave={() => !disabled}
       parts={{
-        title: t("title"),
+        // The preview names the target; before it, the page it opened from.
+        title: (
+          state.step === "plugin"
+            ? state.preview.target.kind === "new_version"
+            : pluginId
+        )
+          ? t("versionTitle")
+          : t("title"),
         description: t("description"),
         body: (
           <>

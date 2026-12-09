@@ -16,7 +16,7 @@ and scripts that you can reuse across chats.
   Gmail, or GitHub, connect an [Integration](/overview/core_features/integrations).
 </Note>
 
-<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page in Customize showing the catalog and installed skills"/>
+<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page in Customize showing the Discover catalog and installed skills"/>
 
 ## Use a skill in Chat
 
@@ -29,7 +29,7 @@ To invoke a specific skill directly, type **@** at the start of a word in the ch
   `acme-tools:review-kit:review`. If two skills still collide, one receives a 6-character suffix,
   for example `acme-tools:review-kit:review-3f9a1c`.
 - Filter the **@** picker by typing the start of the full name or the skill name after `:`.
-- Select **Manage skills** at the bottom of the picker to open **Customize → Skills**.
+- Click **Manage skills** at the bottom of the picker to open **Customize → Skills**.
 
 <Tip>
   A skill's `description` tells the agent when to pick it automatically. If the agent misses a skill,
@@ -39,30 +39,31 @@ To invoke a specific skill directly, type **@** at the start of a word in the ch
 ## Browse and install skills
 
 Open **Customize → Skills** (`/app/customize/skills`) from the left window rail.
-The page shows a catalog of skills that you can install and have not installed yet.
+The filter row under the title switches between **Discover** and **Created by you**:
 
-- Use the **source pills** under the title (**All**, **Shared with you**, and other sources) to filter.
-- Click **+** on a card to install a skill in one click, or click the card to inspect it first.
-- Skills from uninstalled plugins appear under the plugin's source (for example **from agent-teams**).
-  Clicking **+** installs the parent plugin.
+- **Discover** lists skills from your organization, shared skills, and built-in Onyx skills. Each section shows 8 cards;
+  click **Show all (N)** to view all items (during a search, every matching item appears).
+- **Created by you** lists skills that you own, including skills you published to the organization.
+- Each card shows your state on the right:
 
-The Customize sidebar lists your first 10 installed skills. Click **View all** to open **Installed (N)**,
-where you can search and filter by group:
-
-| Group | Skills |
+| Card | State |
 | --- | --- |
-| **Created by you** | Skills that you own, including skills you published to the organization. |
-| **From plugins** | Skills belonging to plugins you installed (each shows a tag linking to its plugin). |
-| **From marketplaces** | Skills from connected GitHub marketplaces. |
-| **From your organization** | Skills published to your organization. |
-| **Shared with you** | Skills shared with you or your user group. |
-| **Built-in** | Onyx-maintained skills, such as Presentations (`onyx:pptx`). |
+| **+** | Not installed. Click **+** to install the skill. |
+| **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
+| **Required** | Your admin requires the skill. You cannot uninstall it. |
+| **Always on** | A built-in skill from Onyx. |
+
+- A skill belonging to a plugin installs and uninstalls with its plugin (`Install plugin` / `Uninstall plugin` on its page).
+- The Customize sidebar lists installed skills under **Installed**,
+  followed by one row per installed plugin with its skill count.
+  Point to **Installed** and click the search icon to filter them.
 
 ### Built-in chat skills
 
-Built-in skills are always on when your deployment provides chat sandboxes.
-Chat offers the built-in presentations skill (`pptx`) only in turns with sandbox tools.
-Built-in skills do not appear in multi-model chats, Deep Research, incognito chats, or Slack and Discord chats.
+Built-in skills (such as Presentations, `onyx:pptx`) are always on when your deployment provides chat sandboxes.
+Click a built-in skill to open its read-only page with its source and instructions.
+Chat offers built-in skills only in turns with sandbox tools; they do not appear in multi-model chats, Deep Research,
+incognito chats, or Slack and Discord chats.
 
 ## Create or upload a skill
 
@@ -80,7 +81,7 @@ Open **Customize → Skills** and click **Add**. Every new skill starts private 
 
       <Step title="Add supporting files (optional)">
         Click **Add File** (or drag files, a folder, or a ZIP onto it) to attach examples, templates, or scripts.
-        Onyx unpacks ZIPs while preserving directory structure. Use the trash icon to remove a file.
+        Onyx unpacks ZIPs while preserving directory structure. Click a file and click the trash icon to remove it.
       </Step>
 
       <Step title="Create the skill">
@@ -142,13 +143,12 @@ and [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
 ## Edit, version, and restore
 
-Click any custom skill to open its page with three tabs:
+Click any custom skill to open its page with two tabs:
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | Description, owner, current and published versions, and who has access. |
-| **Contents** | `SKILL.md` and supporting files. Owners and editors also see **Edit**, a version picker, and ZIP download. |
-| **Versions** | Immutable version history with **Current**, **Published**, and **Pending review** badges (owners, editors, and admins only). |
+| **Overview** | Description, **Problem** (if unavailable), source, owner, who has access, and groups. |
+| **Contents** | `SKILL.md` and supporting files. Owners, editors, and skill managers also see **Edit**, the version picker (with **Current**, **Published**, and **Pending review** badges), and ZIP download. |
 
 ### Update a skill
 
@@ -164,8 +164,8 @@ and reapply them.
 
 ### Inspect and restore versions
 
-- On **Versions**, click any row to inspect that version read-only on **Contents**, or use the version picker at the
-  top of **Contents**.
+- On **Contents**, open the version picker at the top of the tab to inspect earlier versions read-only
+  (**Viewing version N** appears above the editor). Click **Back to current** to return to the latest version.
 - Click the download button on **Contents** to export any version as a ZIP file.
 - Click **Restore** on an older version to copy it into a new current version. Earlier versions remain in history.
 
@@ -187,12 +187,12 @@ Organization-wide skill managers (`manage:plugins`) set how a published skill in
 ### Publish updates and admin review
 
 Saving a new version of a published skill does not update the organization immediately.
-The skill shows an **Unpublished changes** badge until the author (or a skill manager)
-opens **Versions** and clicks **Publish update**.
+The skill shows an **Unpublished changes** badge until the owner (or a skill manager with `manage:plugins`)
+opens **Contents** and clicks **Publish update** next to the version picker.
 
 If your admin enables **Requires review**, publishing creates a review request:
 
-- The version shows **Pending review**, a blue dot appears on the skill in **Customize** and **Versions**,
+- The version shows **Pending review**, a blue dot appears on the skill in **Customize** and on **Contents**,
   and **Share** shows **Waiting for admin review**.
 - Admins inspect file-by-file diffs of the requested version in **Admin Panel → Skills** before approving or rejecting.
   See [Review publish requests](/admins/managing_features/skills#review-publish-requests).

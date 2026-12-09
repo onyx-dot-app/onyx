@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.14.4
+version: 0.14.5
 appVersion: latest
 annotations:
   category: Productivity
@@ -23,6 +23,8 @@ annotations:
     - kind: added
       description: The light worker also consumes the memory_dreaming queue,
         which runs the daily memory consolidation of each user.
+    - kind: added
+      description: The light worker also consumes the tenant_delete queue.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

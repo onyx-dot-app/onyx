@@ -1,18 +1,19 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { cn } from "@opal/utils";
 import { useTableSize } from "@opal/components/table/TableSizeContext";
 import type { IconFunctionComponent } from "@opal/types";
 import type { QualifierContentType } from "@opal/components/table/types";
-import { InputCheckbox } from "@opal/components";
+import { InputCheckbox, Tooltip } from "@opal/components";
 import { useOpalStrings } from "@opal/strings";
 
 interface TableQualifierProps {
   /** Content type displayed in the qualifier */
   content: QualifierContentType;
-  /** Disables interaction */
-  disabled?: boolean;
+  /** Why the row cannot be selected. Given, the checkbox is disabled but
+   * focusable, and the qualifier shows the reason on hover and focus. */
+  disabledReason?: string;
   /** Whether to show a selection checkbox overlay */
   selectable?: boolean;
   /** Whether the row is currently selected */
@@ -39,8 +40,11 @@ const AVATAR_SIZES = { 2.75: 28, 2.25: 24 } as const;
 const ICON_SIZE = 16;
 
 function getOverlayStyles(selected: boolean, disabled: boolean) {
+  // A disabled checkbox shows over the icon only while it has focus.
   if (disabled) {
-    return selected ? "flex bg-action-selection-00" : "hidden";
+    return selected
+      ? "flex bg-action-selection-00"
+      : "flex opacity-0 focus-within:opacity-100 bg-background-tint-01";
   }
   if (selected) {
     return "flex bg-action-selection-00";
@@ -50,7 +54,7 @@ function getOverlayStyles(selected: boolean, disabled: boolean) {
 
 function TableQualifier({
   content,
-  disabled = false,
+  disabledReason,
   selectable = false,
   selected = false,
   onSelectChange,
@@ -63,6 +67,8 @@ function TableQualifier({
 }: TableQualifierProps) {
   const resolvedSize = useTableSize();
   const strings = useOpalStrings();
+  const reasonId = useId();
+  const disabled = disabledReason !== undefined;
   const iconSize = avatar ? AVATAR_SIZES[resolvedSize] : ICON_SIZE;
   const overlayStyles = getOverlayStyles(selected, disabled);
 
@@ -97,7 +103,7 @@ function TableQualifier({
   const inner = renderContent();
   const showBackground = background && content !== "checkbox";
 
-  return (
+  const qualifier = (
     <div
       className={cn(
         "group relative inline-flex shrink-0 items-center justify-center",
@@ -134,13 +140,32 @@ function TableQualifier({
         >
           <InputCheckbox
             aria-label={selectLabel ?? strings.selectRow}
+            aria-describedby={disabled ? reasonId : undefined}
             checked={selected}
             onCheckedChange={onSelectChange}
             disabled={disabled}
+            focusableWhenDisabled
           />
+          {/* Hidden, so it is read only as the checkbox's description. */}
+          {disabled && (
+            <span id={reasonId} hidden>
+              {disabledReason}
+            </span>
+          )}
         </div>
       )}
     </div>
+  );
+
+  if (!selectable) return qualifier;
+
+  // Over an icon or image the disabled checkbox shows only on focus, so the
+  // whole qualifier carries the reason, on hover and on focus. The tooltip
+  // stays mounted while the reason comes and goes, so the checkbox keeps focus.
+  return (
+    <Tooltip tooltip={disabledReason ?? ""} suppressed={!disabled}>
+      {qualifier}
+    </Tooltip>
   );
 }
 
