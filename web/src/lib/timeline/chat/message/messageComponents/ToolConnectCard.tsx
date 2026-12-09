@@ -61,6 +61,11 @@ export default function ToolConnectCard({
     const read = await mutate(SWR_KEYS.integrations).catch(() => undefined);
     return Array.isArray(read);
   }, [mutate]);
+  const recheck = useCallback(async () => {
+    const read = await refresh();
+    setFresh(read);
+    setRefreshFailed(!read);
+  }, [refresh]);
   useEffect(() => {
     if (!pending) return;
     let shown = true;
@@ -75,6 +80,7 @@ export default function ToolConnectCard({
   }, [refresh, pending]);
 
   const sending = useRef(false);
+  const continued = useRef(false);
   async function answer(label: string) {
     if (sending.current) return;
     sending.current = true;
@@ -91,6 +97,13 @@ export default function ToolConnectCard({
     } catch (cause) {
       console.error("Failed to continue after connect:", cause);
       setError(fetchErrorDetail(cause) ?? tQuestion("submitError"));
+      // The server decides whether the sign-in works. After it refuses
+      // Connect, a new status read shows Reconnect for a sign-in that
+      // stopped working, and the next sign-in continues the response.
+      if (label === CONNECTED_LABEL) {
+        continued.current = false;
+        await recheck();
+      }
     } finally {
       sending.current = false;
       setSubmitting(false);
@@ -103,7 +116,6 @@ export default function ToolConnectCard({
   const state = fresh ? (integration?.status.state ?? null) : null;
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
-  const continued = useRef(false);
   useEffect(() => {
     if (state !== null && state !== "connected") setSawNotConnected(true);
   }, [state]);
@@ -137,15 +149,7 @@ export default function ToolConnectCard({
               {t("notNow.label")}
             </Button>
             {refreshFailed ? (
-              <Button
-                prominence="primary"
-                onClick={() =>
-                  void refresh().then((read) => {
-                    setFresh(read);
-                    setRefreshFailed(!read);
-                  })
-                }
-              >
+              <Button prominence="primary" onClick={() => void recheck()}>
                 {t("refresh.retry")}
               </Button>
             ) : connected ? (

@@ -200,6 +200,40 @@ test("a sign-in that already works waits for the user's Continue", async () => {
   });
 });
 
+test("a Continue that the server refuses reads the status again", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
+        status: 400,
+      })
+  );
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  // Only a new read shows that the sign-in stopped working.
+  mockRead.current = async () => {
+    mockIntegrations.current = [
+      makeMemberIntegration({
+        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+      }),
+    ];
+    return mockIntegrations.current;
+  };
+  await user.click(proceed);
+  expect(
+    await screen.findByRole("button", { name: "Reconnect Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Linear is not connected"
+  );
+  expect(followChatStream).not.toHaveBeenCalled();
+});
+
 test("a failed status read offers a retry, not a stale Continue", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({ status: { state: "connected", reason: null } }),

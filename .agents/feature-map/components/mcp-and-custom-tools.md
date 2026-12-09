@@ -369,7 +369,9 @@ its call is the model's own and waits.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
 connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
-works when the card shows gets a Continue button. An `MCPTool` call waits only
+works when the card shows gets a Continue button. When the answers route
+refuses "Connect", the card reads the status again, so a sign-in that stopped
+working shows Reconnect. An `MCPTool` call waits only
 when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
 sign-in resolves, and the resumed run builds the integration's tools. The
 mobile app shows the request as a plain question. Tool names use the integration id
