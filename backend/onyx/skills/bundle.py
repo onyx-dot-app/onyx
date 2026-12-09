@@ -21,6 +21,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
     ZipDirectoryLimitError,
     open_zip_within_directory_limit,
+    read_zip_member,
 )
 from onyx.skills.metadata import (
     parse_skill_document,
@@ -600,6 +601,31 @@ def _copy_validated_bundle_file(
     return size
 
 
+def _skill_mds_have_cr(
+    source_zip: zipfile.ZipFile,
+    skill_mds: list[zipfile.ZipInfo],
+    per_file_max_bytes: int,
+    total_max_bytes: int,
+) -> bool:
+    """Whether any SKILL.md entry holds a CR, bounded by actual decompressed
+    bytes. Returns False when an entry exceeds a limit or cannot be read, so
+    the copy pass reports its own error."""
+    remaining_total = total_max_bytes
+    try:
+        for info in skill_mds:
+            content = read_zip_member(
+                source_zip,
+                info,
+                max_bytes=min(per_file_max_bytes, remaining_total),
+            )
+            if b"\r" in content:
+                return True
+            remaining_total -= len(content)
+    except Exception:
+        return False
+    return False
+
+
 def normalize_custom_bundle(
     zip_bytes: bytes,
     *,
@@ -640,23 +666,19 @@ def normalize_custom_bundle(
         skill_mds = [
             info
             for info, normalized in normalized_infos
-            if not info.is_dir() and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
+            if not info.is_dir()
+            and not is_ignored_bundle_path(normalized)
+            and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
         ]
-        # The declared sizes bound these reads. An entry over a limit or that
-        # cannot be read fails in the copy below, with its own error.
-        try:
-            skill_md_has_cr = (
-                skill_md_to_lf
-                and all(info.file_size <= per_file_max_bytes for info in skill_mds)
-                and sum(info.file_size for info in skill_mds) <= total_max_bytes
-                and any(b"\r" in source_zip.read(info) for info in skill_mds)
-            )
-        except Exception:
-            skill_md_has_cr = False
         needs_rewrite = (
             wrapper_prefix is not None
             or any(is_ignored_bundle_path(path) for path in file_paths)
-            or skill_md_has_cr
+            or (
+                skill_md_to_lf
+                and _skill_mds_have_cr(
+                    source_zip, skill_mds, per_file_max_bytes, total_max_bytes
+                )
+            )
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"
