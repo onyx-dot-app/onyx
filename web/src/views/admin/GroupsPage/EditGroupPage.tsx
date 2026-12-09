@@ -70,6 +70,8 @@ import SharedGroupResources from "@/views/admin/GroupsPage/SharedGroupResources"
 import GroupPermissionsSection from "./GroupPermissionsSection";
 import GroupSpendingLimitsSection from "./GroupSpendingLimitsSection";
 import { can } from "@/lib/permissions/resource-actions";
+import { usePlaygroundRestriction } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 interface EditGroupPageProps {
   groupId: number;
@@ -84,6 +86,9 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const currentUserId = user?.id;
   const isEnterpriseTier = tierAtLeast(settings.tier, Tier.ENTERPRISE);
   const tokenLimitsDisabledTooltip = markdown(t("tokenLimits.disabledTooltip"));
+  const spendingLimitsRestriction = usePlaygroundRestriction(
+    PlaygroundRestrictedFeature.SPENDING_LIMITS
+  );
 
   // Fetch the group data — poll every 5s while syncing so the UI updates
   // automatically when the backend finishes processing the previous edit.
@@ -690,8 +695,16 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
 
                   <GroupSpendingLimitsSection
                     groupId={groupId}
-                    disabled={!isEnterpriseTier || !canEditTokenLimits}
-                    disabledTooltip={tokenLimitsDisabledTooltip}
+                    disabled={
+                      !isEnterpriseTier ||
+                      !canEditTokenLimits ||
+                      spendingLimitsRestriction.restricted
+                    }
+                    disabledTooltip={
+                      spendingLimitsRestriction.restricted
+                        ? spendingLimitsRestriction.tooltip
+                        : tokenLimitsDisabledTooltip
+                    }
                   />
                 </>
               )}

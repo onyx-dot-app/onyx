@@ -72,7 +72,9 @@ export function usePlaygroundRestriction(
         ? t("restricted.ownKeys.description", args)
         : reason === PlaygroundRestrictionReason.SWITCHED_OFF
           ? t("restricted.switchedOff.description", args)
-          : t("restricted.enterprise.description", args);
+          : reason === PlaygroundRestrictionReason.OWN_BUDGETS
+            ? t("restricted.ownBudgets.description", args)
+            : t("restricted.enterprise.description", args);
     return {
       known,
       restricted,

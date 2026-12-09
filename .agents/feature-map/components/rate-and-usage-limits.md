@@ -23,7 +23,10 @@ limits are CE.
   thousands of tokens per day, week or month, on all models or one model, for
   the workspace pool, each user, a group's pool or each member of a group. A
   group manager edits their group's pool on the group page; per-member limits
-  are admin-only. A CE workspace has no such page.
+  are admin-only. A CE workspace has no such page. On the playground the page,
+  the group page's budgets and `POST /admin/usage/reset` are locked
+  (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's
+  limits, and the Usage page notes that Onyx pays for its models.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.

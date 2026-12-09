@@ -8908,6 +8908,10 @@
           "ariaLabel": "Benutzer nach E-Mail-Adresse suchen",
           "placeholder": "Benutzer nach E-Mail-Adresse suchen…"
         }
+      },
+      "playgroundNote": {
+        "title": "Onyx bezahlt die Modelle des Playgrounds",
+        "description": "Die Ausgaben zeigen, was die Nutzung Ihres Teams mit diesen Modellen kosten würde. In Ihrem eigenen Onyx legen Sie Budgets pro Person und Gruppe fest."
       }
     },
     "users": {
@@ -14359,7 +14363,10 @@
           "description": "Diese Funktion ist im Playground ausgeschaltet. Ihr eigenes Onyx hat sie. [Mit dem Vertrieb sprechen]({salesUrl})"
         },
         "title": "Playground-Limit",
-        "tooltip": "Im Playground nicht verfügbar. Ihr eigenes Onyx hat sie."
+        "tooltip": "Im Playground nicht verfügbar. Ihr eigenes Onyx hat sie.",
+        "ownBudgets": {
+          "description": "Onyx legt die Limits des Playgrounds fest. In Ihrem eigenen Onyx legen Sie hier Budgets für den Workspace, Gruppen und Personen fest. [Mit dem Vertrieb sprechen]({salesUrl})"
+        }
       }
     },
     "placeholders": {

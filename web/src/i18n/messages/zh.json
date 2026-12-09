@@ -8908,6 +8908,10 @@
           "ariaLabel": "按邮箱搜索用户",
           "placeholder": "按邮箱搜索用户…"
         }
+      },
+      "playgroundNote": {
+        "title": "playground 的模型费用由 Onyx 承担",
+        "description": "支出显示你团队的使用量在这些模型上的成本。在你自己的 Onyx 中，你可以按成员和组设定预算。"
       }
     },
     "users": {
@@ -14359,7 +14363,10 @@
           "description": "此功能在 Playground 中已关闭。您自己的 Onyx 包含此功能。[联系销售]({salesUrl})"
         },
         "title": "Playground 限制",
-        "tooltip": "在 Playground 中不可用。您自己的 Onyx 包含此功能。"
+        "tooltip": "在 Playground 中不可用。您自己的 Onyx 包含此功能。",
+        "ownBudgets": {
+          "description": "playground 的上限由 Onyx 设定。在你自己的 Onyx 中，你可以在这里为工作区、组和成员设定预算。"
+        }
       }
     },
     "placeholders": {
