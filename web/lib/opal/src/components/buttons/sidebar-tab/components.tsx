@@ -2,6 +2,7 @@
 
 import "@opal/components/buttons/sidebar-tab/styles.css";
 import React, { useContext } from "react";
+import { flushSync } from "react-dom";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
 import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
@@ -192,7 +193,10 @@ function SidebarTab({
   }, []);
   const measureOverflow = () => {
     const title = titleRef.current;
-    if (title) setOverflowing(overflows(title));
+    if (!title) return;
+    const overflowing = overflows(title);
+    // A suppressed tooltip ignores the pointer move that follows.
+    flushSync(() => setOverflowing(overflowing));
   };
   const labelProps =
     label !== undefined

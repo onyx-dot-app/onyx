@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Tooltip } from "@opal/components/tooltip/components";
 import { TextElement, type TextProps } from "@opal/components/text/components";
 import { overflows } from "@opal/hooks/useOverflow";
@@ -21,9 +22,12 @@ function TooltipText({
   const measures = tooltip === undefined && !!overflowTooltip;
 
   // Measured when the tooltip can open, not on mount: a list of clamped rows
-  // would otherwise force a layout per row each time it renders.
+  // would otherwise force a layout per row each time it renders. Applied at
+  // once, as a suppressed tooltip ignores the pointer move that follows.
   const measure = (event: React.SyntheticEvent<HTMLElement>) => {
-    if (measures) setOverflowing(overflows(event.currentTarget));
+    if (!measures) return;
+    const overflowing = overflows(event.currentTarget);
+    flushSync(() => setOverflowing(overflowing));
   };
 
   const content =
