@@ -2,10 +2,11 @@
 
 A Claude Code command is a markdown prompt in ``commands/<name>.md``, with
 optional frontmatter (``description``, ``argument-hint``). Onyx loads each one
-as a skill named after the file: the bundle gets a generated
-``onyx-commands/<name>/SKILL.md``, so the skill loads like any other. A name
-that a skill or another command also has loads with a suffix
-(``skills/naming.py``).
+as the skill ``command-<name>``, so a command never has the name of a skill:
+the bundle gets a generated ``onyx-commands/command-<name>/SKILL.md``, and the
+skill loads like any other. Two commands with one file name, in different
+folders, get different names: the second one gets a suffix of 6 hex
+characters from its path.
 """
 
 import hashlib
@@ -19,9 +20,12 @@ from typing import Final
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import SKILL_MD_NAME, build_skill_md, check_skill_md_size
 from onyx.skills.metadata import parse_skill_md_frontmatter
-from onyx.skills.naming import COMMAND_SKILLS_DIR, name_error
+from onyx.skills.naming import name_error
 
 COMMANDS_DIR: Final = "commands"
+# The bundle folder of the generated command skills.
+COMMAND_SKILLS_DIR: Final = "onyx-commands"
+_COMMAND_SKILL_PREFIX: Final = "command-"
 _ARGUMENTS_PLACEHOLDER: Final = "$ARGUMENTS"
 _PLUGIN_ROOT_VARIABLE: Final = "CLAUDE_PLUGIN_ROOT"
 # Authors often write `argument-hint: [pr-number] [priority]` without quotes,
@@ -40,7 +44,7 @@ def command_skill_folder(folder: str) -> str:
 
 
 def _command_skill_md(
-    name: str, raw: bytes, plugin_name: str
+    name: str, skill_name: str, raw: bytes, plugin_name: str
 ) -> tuple[str | None, str | None]:
     """The generated SKILL.md of a command, or a warning when Onyx skips it."""
     try:
@@ -73,7 +77,9 @@ def _command_skill_md(
         )
     try:
         skill_md = build_skill_md(
-            name=name, description=description, instructions_markdown=instructions
+            name=skill_name,
+            description=description,
+            instructions_markdown=instructions,
         )
         check_skill_md_size(skill_md.encode("utf-8"))
     except OnyxError as exc:
@@ -115,27 +121,30 @@ def command_skill_files(
     files: Mapping[str, bytes], plugin_name: str
 ) -> tuple[dict[str, bytes], list[str]]:
     """The generated SKILL.md files for the commands in ``files``, by bundle
-    path, and a warning for each command Onyx skips. Two commands with one
-    file name, in different folders, get their own skill folders."""
+    path, and a warning for each command Onyx skips. Each skill folder has
+    the name of its skill."""
     generated: dict[str, bytes] = {}
     warnings: list[str] = []
-    folders: set[str] = set()
+    skill_names: set[str] = set()
     for path in sorted(files):
         if not path.startswith(f"{COMMANDS_DIR}/") or not path.endswith(".md"):
             continue
         name = path.rsplit("/", 1)[-1].removesuffix(".md")
-        if (error := name_error(name, f"command name '{name}'")) is not None:
+        skill_name = f"{_COMMAND_SKILL_PREFIX}{name}"
+        if skill_name in skill_names:
+            suffix = hashlib.sha256(path.encode()).hexdigest()[:6]
+            skill_name = f"{skill_name}-{suffix}"
+        if (error := name_error(skill_name, f"skill name '{skill_name}'")) is not None:
             warnings.append(f"Onyx skips {path}. {error}")
             continue
-        skill_md, warning = _command_skill_md(name, files[path], plugin_name)
+        skill_md, warning = _command_skill_md(
+            name, skill_name, files[path], plugin_name
+        )
         if warning is not None:
             warnings.append(warning)
             continue
-        folder = name
-        if folder in folders:
-            folder = f"{name}-{hashlib.sha256(path.encode()).hexdigest()[:6]}"
-        folders.add(folder)
-        generated[f"{command_skill_folder(folder)}/{SKILL_MD_NAME}"] = (
+        skill_names.add(skill_name)
+        generated[f"{command_skill_folder(skill_name)}/{SKILL_MD_NAME}"] = (
             skill_md or ""
         ).encode("utf-8")
     return generated, warnings

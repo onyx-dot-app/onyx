@@ -309,7 +309,7 @@ test("Try in chat opens a new chat with the skill as the @ menu names it", async
   );
 });
 
-test("Try in chat on each of a plugin's skills with the same name opens that skill", async () => {
+test("Try in chat on a plugin's skill and command opens each one, also under a suffixed name", async () => {
   open(
     [
       shared("kit", "kit", {
@@ -322,8 +322,8 @@ test("Try in chat on each of a plugin's skills with the same name opens that ski
           skills: [
             { path: "skills/review", name: "review", description: "Skill." },
             {
-              path: "onyx-commands/review",
-              name: "review",
+              path: "onyx-commands/command-review",
+              name: "command-review",
               description: "Command.",
             },
           ],
@@ -332,14 +332,15 @@ test("Try in chat on each of a plugin's skills with the same name opens that ski
     ],
     {
       chatSkills: [
+        // Another plugin holds `kit:review`, so this skill has a suffix.
         chatSkill({
-          name: "kit:review",
+          name: "kit:review-1a2b3c",
           path: "skills/review",
           plugin_id: "kit",
         }),
         chatSkill({
-          name: "kit:review-1a2b",
-          path: "onyx-commands/review",
+          name: "kit:command-review",
+          path: "onyx-commands/command-review",
           plugin_id: "kit",
         }),
       ],
@@ -347,22 +348,12 @@ test("Try in chat on each of a plugin's skills with the same name opens that ski
   );
   const u = user();
   const plugins = await screen.findByRole("region", { name: sections.plugins });
-  const menuLabel = catalogCopy.state.menuLabel.replace("{name}", "review");
-  // The card's title links to its skill's path; its menu is the first
-  // button that an ancestor of the title holds.
-  const tryInChat = async (path: string) => {
-    const title = within(plugins)
-      .getAllByRole("link", { name: "review" })
-      .find(
-        (link) =>
-          link.getAttribute("href") ===
-          `/app/customize/plugins/kit?skill=${encodeURIComponent(path)}`
-      );
-    let card = title?.parentElement ?? null;
-    while (card && !within(card).queryByRole("button", { name: menuLabel }))
-      card = card.parentElement;
-    if (!card) throw new Error(`No card for ${path}`);
-    await u.click(within(card).getByRole("button", { name: menuLabel }));
+  const tryInChat = async (name: string) => {
+    await u.click(
+      within(plugins).getByRole("button", {
+        name: catalogCopy.state.menuLabel.replace("{name}", name),
+      })
+    );
     await u.click(
       await screen.findByRole("menuitem", {
         name: catalogCopy.state.tryInChat,
@@ -370,10 +361,10 @@ test("Try in chat on each of a plugin's skills with the same name opens that ski
     );
     return window.location.pathname + window.location.search;
   };
-  expect(await tryInChat("skills/review")).toBe("/app?skill=kit%3Areview");
+  expect(await tryInChat("review")).toBe("/app?skill=kit%3Areview-1a2b3c");
   window.history.replaceState(null, "", "/app/customize/skills");
-  expect(await tryInChat("onyx-commands/review")).toBe(
-    "/app?skill=kit%3Areview-1a2b"
+  expect(await tryInChat("command-review")).toBe(
+    "/app?skill=kit%3Acommand-review"
   );
 });
 

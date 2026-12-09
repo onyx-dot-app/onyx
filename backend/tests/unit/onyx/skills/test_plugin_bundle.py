@@ -94,7 +94,7 @@ def test_reads_a_wrapped_claude_plugin() -> None:
             ],
         ),
         ("skills/review", "review", []),
-        ("onyx-commands/go", "go", []),
+        ("onyx-commands/command-go", "command-go", []),
     ]
     assert [need.model_dump() for need in bundle.needs] == [
         {
@@ -138,7 +138,7 @@ def test_reads_a_wrapped_claude_plugin() -> None:
         ".claude-plugin/plugin.json",
         ".mcp.json",
         "commands/go.md",
-        "onyx-commands/go/SKILL.md",
+        "onyx-commands/command-go/SKILL.md",
         "skills/lint/SKILL.md",
         "skills/review/SKILL.md",
         "skills/review/ref.md",

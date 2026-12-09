@@ -35,6 +35,22 @@ describe("filterMentionEntries", () => {
     expect(matches("acme:review-kit:p")).toEqual(["acme:review-kit:plan"]);
     expect(matches("kit:")).toEqual([]);
   });
+
+  it("matches a plugin command by its name after `command-`", () => {
+    const commands: PickerSections = {
+      ...entries,
+      skills: ["kit:command-review", "kit:review"].map((name) => ({
+        kind: "skill",
+        name,
+        path: "",
+        description: "",
+      })),
+    };
+    const names = (query: string) =>
+      filterMentionEntries(commands, query).skills.map((skill) => skill.name);
+    expect(names("rev")).toEqual(["kit:command-review", "kit:review"]);
+    expect(names("command-r")).toEqual(["kit:command-review"]);
+  });
 });
 
 describe("placeMentions", () => {
