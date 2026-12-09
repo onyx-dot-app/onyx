@@ -98,6 +98,9 @@ def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue
             ref_depths[ref] = depth
             target = _resolve_ref(ref, parameters)
             branches.append(target if isinstance(target, dict) else {"$ref": ref})
+        elif isinstance(ref, str) and ref not in ref_depths:
+            # Past the depth limit, a reference that no path expanded stays.
+            kept.append({"$ref": ref})
         all_of = schema.get("allOf")
         if isinstance(all_of, list):
             branches += all_of

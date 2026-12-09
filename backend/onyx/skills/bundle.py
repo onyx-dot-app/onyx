@@ -628,6 +628,14 @@ def _skill_mds_have_cr(
     return False
 
 
+def _reserved_root_file_error() -> OnyxError:
+    return OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        f"A bundle cannot have a '{RESERVED_BUNDLE_ROOT_FILE}' file at its root: "
+        "Onyx writes that file when it installs the bundle.",
+    )
+
+
 def normalize_custom_bundle(
     zip_bytes: bytes,
     *,
@@ -731,12 +739,7 @@ def normalize_custom_bundle(
                     output_path == RESERVED_BUNDLE_ROOT_FILE
                     and not allow_reserved_root_file
                 ):
-                    raise OnyxError(
-                        OnyxErrorCode.INVALID_INPUT,
-                        f"A bundle cannot have a '{RESERVED_BUNDLE_ROOT_FILE}' file "
-                        "at its root: Onyx writes that file when it installs "
-                        "the bundle.",
-                    )
+                    raise _reserved_root_file_error()
                 if output_path.endswith(TEMPLATE_SUFFIX):
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,
@@ -798,6 +801,18 @@ def normalize_stored_bundle(
         skill_md_to_lf=skill_md_to_lf,
         allow_reserved_root_file=True,
     )
+
+
+def _check_merged_upload_paths(paths: list[str]) -> None:
+    """Raise when files that an upload merges into a bundle cannot go in."""
+    if len(paths) != len(set(paths)):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "upload contains duplicate paths")
+    if any(path.endswith(TEMPLATE_SUFFIX) for path in paths):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "custom skills cannot ship templates"
+        )
+    if RESERVED_BUNDLE_ROOT_FILE in paths:
+        raise _reserved_root_file_error()
 
 
 def update_custom_bundle_files(
@@ -877,15 +892,7 @@ def update_custom_bundle_files(
                 ).content
             if not upload_file_paths:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, "upload contains no files")
-            if len(upload_file_paths) != len(set(upload_file_paths)):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT, "upload contains duplicate paths"
-                )
-            if any(path.endswith(TEMPLATE_SUFFIX) for path in upload_file_paths):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "custom skills cannot ship templates",
-                )
+            _check_merged_upload_paths(upload_file_paths)
             changed_paths = set(upload_file_paths)
         else:
             if remove_path is None:
@@ -946,10 +953,12 @@ def update_custom_bundle_files(
 
     if remove_path is not None:
         return normalize_stored_bundle(output.getvalue()).content
+    # The upload cannot add the reserved root file; a saved one stays.
     return normalize_custom_bundle(
         output.getvalue(),
         per_file_max_bytes=per_file_max_bytes,
         total_max_bytes=total_max_bytes,
+        allow_reserved_root_file=True,
     ).content
 
 

@@ -204,3 +204,14 @@ def test_a_reference_first_reached_deep_is_read_again_from_a_shorter_path(
         "anyOf": [_wrapped({"$ref": "#/$defs/Int"}, levels), {"$ref": "#/$defs/Int"}]
     }
     assert override_value("42", argument, {"$defs": _NESTED_DEFS}) == 42
+
+
+def test_a_reference_past_the_depth_limit_stays() -> None:
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"q": {}},
+        "allOf": [_wrapped({"$ref": "#/$defs/Inner"}, 7)],
+        "$defs": _NESTED_DEFS,
+    }
+    stripped = strip_overridden_arguments(parameters, {"q"})
+    assert stripped["allOf"] == [{"$ref": "#/$defs/Inner"}]

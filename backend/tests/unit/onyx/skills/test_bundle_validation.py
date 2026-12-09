@@ -22,6 +22,7 @@ from onyx.skills.bundle import (
     read_custom_bundle_instructions,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
+    update_custom_bundle_files,
 )
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.validation import load_stored_custom_skill_bundle
@@ -218,6 +219,16 @@ def test_validator_rejects_a_root_version_file(wrapper: str) -> None:
     stored = normalize_stored_bundle(zip_bytes)
     with zipfile.ZipFile(io.BytesIO(stored.content)) as bundle:
         assert ".version" in bundle.namelist()
+
+
+def test_an_edit_keeps_a_saved_version_file_but_cannot_add_one() -> None:
+    saved = _build_zip([("SKILL.md", VALID_SKILL_MD), (".version", b"1.0")])
+    edited = update_custom_bundle_files(saved, b"hi", filename="notes.txt")
+    with zipfile.ZipFile(io.BytesIO(edited)) as bundle:
+        assert sorted(bundle.namelist()) == [".version", "SKILL.md", "notes.txt"]
+    fresh = _build_zip([("SKILL.md", VALID_SKILL_MD)])
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        update_custom_bundle_files(fresh, b"1.0", filename=".version")
 
 
 def test_validator_accepts_a_nested_version_file() -> None:
