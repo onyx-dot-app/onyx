@@ -121,7 +121,8 @@ export default function InputTypeIn({
   ...props
 }: InputTypeInProps) {
   const strings = useOpalStrings();
-  const variant: InputVariants = useInputDisabled(false)
+  // A search field only helps reading, so a read-only page keeps it.
+  const variant: InputVariants = useInputDisabled(false, Icon === "search")
     ? "disabled"
     : variantProp;
   const disabled = variant === "disabled";

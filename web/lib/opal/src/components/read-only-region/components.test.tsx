@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
-import { ReadOnlyRegion, Tabs } from "@opal/components";
+import { render, screen } from "@tests/setup/test-utils";
+import { Button, InputTypeIn, ReadOnlyRegion } from "@opal/components";
 
 function Content() {
   return (
@@ -53,29 +53,32 @@ describe("readable", () => {
       <div>
         <p>Indexed 1,204 documents.</p>
         <a href="https://docs.onyx.app">Open the docs</a>
-        <button type="button">Save</button>
-        <input aria-label="Name" />
+        <Button>Open the connector</Button>
+        <InputTypeIn aria-label="Name" value="Docs" onChange={() => {}} />
+        <InputTypeIn
+          aria-label="Search"
+          icon="search"
+          value=""
+          onChange={() => {}}
+        />
       </div>
     );
   }
 
-  test("disables the form controls but keeps the content usable", () => {
+  test("turns off the input fields and keeps everything else", () => {
     render(
       <ReadOnlyRegion readable tooltip="Read-only">
         <Page />
       </ReadOnlyRegion>
     );
 
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
-    // Not inert, not dimmed as a whole: text and links stay usable.
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Open the connector" })
+    ).toBeEnabled();
     expect(
       screen.getByText("Indexed 1,204 documents.").closest("[inert]")
-    ).toBeNull();
-    expect(
-      screen
-        .getByText("Indexed 1,204 documents.")
-        .closest("[data-opal-disabled]")
     ).toBeNull();
     expect(screen.getByRole("link", { name: "Open the docs" })).toHaveAttribute(
       "href",
@@ -85,37 +88,13 @@ describe("readable", () => {
     expect(screen.queryByText("Read-only")).toBeNull();
   });
 
-  test("readOnly false leaves the controls enabled", () => {
+  test("readOnly false leaves the fields on", () => {
     render(
       <ReadOnlyRegion readable readOnly={false}>
         <Page />
       </ReadOnlyRegion>
     );
 
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-  });
-
-  test("tabs keep working, so every tab can be read", async () => {
-    render(
-      <ReadOnlyRegion readable>
-        <Tabs defaultValue="setup">
-          <Tabs.List>
-            <Tabs.Trigger value="setup">Setup</Tabs.Trigger>
-            <Tabs.Trigger value="runs">Runs</Tabs.Trigger>
-          </Tabs.List>
-          <Tabs.Content value="setup">Setup details</Tabs.Content>
-          <Tabs.Content value="runs">Run history</Tabs.Content>
-        </Tabs>
-      </ReadOnlyRegion>
-    );
-
-    // Radix selects a tab on mouse down.
-    await act(async () => {
-      fireEvent.mouseDown(screen.getByRole("tab", { name: "Runs" }), {
-        button: 0,
-      });
-    });
-
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("Run history");
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
   });
 });

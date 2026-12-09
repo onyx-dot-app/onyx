@@ -9,9 +9,11 @@ export interface PlaygroundReadOnlyRegionProps {
   children: React.ReactNode;
 }
 
-/** A page in the playground's read-only week: readable and copyable, with its
- * form controls disabled. The server refuses every change anyway; this shows
- * it before a click. */
+/**
+ * A page in the playground's read-only week: readable, copyable and
+ * navigable, with its input fields turned off. The server refuses every
+ * change; a button that still sends one gets the refusal toast.
+ */
 export default function PlaygroundReadOnlyRegion({
   exempt = false,
   children,

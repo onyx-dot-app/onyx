@@ -659,13 +659,7 @@ export default function AppChrome({ children }: AppChromeProps) {
                     {/* Reading a chat is the point of the read-only week; the
                         composer locks itself there. */}
                     <PlaygroundReadOnlyRegion
-                      exempt={
-                        appPosition.isChat() ||
-                        appPosition.isNewSession() ||
-                        appPosition.isAgent() ||
-                        appPosition.isProject() ||
-                        appPosition.isSharedChat()
-                      }
+                      exempt={appPosition.isChatSurface()}
                     >
                       {children}
                     </PlaygroundReadOnlyRegion>

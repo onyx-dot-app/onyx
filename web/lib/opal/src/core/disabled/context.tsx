@@ -19,16 +19,37 @@ interface AncestorDimsBoundaryProps {
 }
 
 /**
- * Ends an enclosing `Disabled`'s dimming at a portal. React context crosses
- * portals but the wrapper's opacity does not, so portaled content (modals,
- * popovers, dropdowns, tooltips) draws its own disabled looks again.
+ * Ends an enclosing `Disabled`'s dimming, and a readable read-only region, at
+ * a portal. React context crosses portals but the wrapper's opacity does not,
+ * so portaled content (modals, popovers, dropdowns, tooltips) draws its own
+ * disabled looks again.
  */
 function AncestorDimsBoundary({ children }: AncestorDimsBoundaryProps) {
   return (
     <AncestorDimsContext.Provider value={false}>
-      {children}
+      <ReadOnlyRegionContext.Provider value={false}>
+        {children}
+      </ReadOnlyRegionContext.Provider>
     </AncestorDimsContext.Provider>
   );
 }
 
-export { AncestorDimsContext, AncestorDimsBoundary, useAncestorDims };
+// True inside a readable `ReadOnlyRegion` that is read-only.
+const ReadOnlyRegionContext = React.createContext(false);
+
+/**
+ * Whether a readable read-only region around this input field turns it off. A
+ * field that only helps reading, such as a search field, passes `readingAid`
+ * and stays on.
+ */
+function useReadOnlyRegionDisables(readingAid: boolean | undefined): boolean {
+  return React.useContext(ReadOnlyRegionContext) && !readingAid;
+}
+
+export {
+  AncestorDimsContext,
+  AncestorDimsBoundary,
+  ReadOnlyRegionContext,
+  useAncestorDims,
+  useReadOnlyRegionDisables,
+};

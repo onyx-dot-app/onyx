@@ -1,7 +1,6 @@
-import "@opal/components/read-only-region/styles.css";
 import type { ReactNode } from "react";
 import { Disabled } from "@opal/core";
-import { ReadableRegionContext } from "@opal/components/read-only-region/context";
+import { ReadOnlyRegionContext } from "@opal/core/disabled/context";
 import type { RichStr } from "@opal/types";
 
 export interface ReadOnlyRegionProps {
@@ -21,8 +20,10 @@ export interface ReadOnlyRegionProps {
   tooltip?: string | RichStr;
 
   /**
-   * Keeps the content readable: full contrast, selectable text, working links
-   * and scrolling. Only the form controls are disabled, and they are dimmed.
+   * Keeps the page usable for reading: full contrast, selectable text, and
+   * working links, buttons, tabs and scrolling. Only the Opal input fields
+   * inside are turned off (search fields stay on), so values show but cannot
+   * be edited. A change a button still sends is for the server to refuse.
    * @default false
    */
   readable?: boolean;
@@ -43,9 +44,8 @@ export interface ReadOnlyRegionProps {
  * reachable by pointer.
  *
  * A `readable` region is for content the user still reads and copies, such
- * as a workspace that can no longer be changed: only the form controls are
- * disabled (a disabled fieldset) and dimmed; text, links, tabs and scrolling
- * work.
+ * as a workspace whose server refuses every change. It changes no markup: the
+ * Opal input fields inside read it and turn off; everything else works.
  *
  * @example
  * ```tsx
@@ -65,17 +65,10 @@ export function ReadOnlyRegion({
   children,
 }: ReadOnlyRegionProps) {
   if (readable) {
-    // Always rendered, so toggling `readOnly` does not remount the children.
     return (
-      <fieldset
-        disabled={readOnly}
-        className="contents"
-        data-opal-read-only-readable={readOnly || undefined}
-      >
-        <ReadableRegionContext.Provider value={readOnly}>
-          {children}
-        </ReadableRegionContext.Provider>
-      </fieldset>
+      <ReadOnlyRegionContext.Provider value={readOnly}>
+        {children}
+      </ReadOnlyRegionContext.Provider>
     );
   }
   return (

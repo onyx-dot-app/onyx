@@ -1,4 +1,5 @@
 import { render, screen } from "@tests/setup/test-utils";
+import { InputTypeIn } from "@opal/components";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 
 let mockSettings: Record<string, unknown> = {};
@@ -10,7 +11,7 @@ function Page() {
   return (
     <div>
       <p>3 connectors indexed.</p>
-      <button type="button">Add connector</button>
+      <InputTypeIn aria-label="Name" value="Docs" onChange={() => {}} />
     </div>
   );
 }
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("a page in the read-only week", () => {
-  test("keeps its text and turns its controls off", () => {
+  test("keeps its text and turns its input fields off", () => {
     render(
       <PlaygroundReadOnlyRegion>
         <Page />
@@ -28,9 +29,7 @@ describe("a page in the read-only week", () => {
     );
 
     expect(screen.getByText("3 connectors indexed.")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Add connector" })
-    ).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
   });
 
   test("a chat is exempt: its composer locks itself", () => {
@@ -40,7 +39,7 @@ describe("a page in the read-only week", () => {
       </PlaygroundReadOnlyRegion>
     );
 
-    expect(screen.getByRole("button", { name: "Add connector" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
   });
 
   test.each([
@@ -54,6 +53,6 @@ describe("a page in the read-only week", () => {
       </PlaygroundReadOnlyRegion>
     );
 
-    expect(screen.getByRole("button", { name: "Add connector" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();
   });
 });

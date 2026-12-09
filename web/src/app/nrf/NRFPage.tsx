@@ -83,6 +83,7 @@ interface NRFPageProps {
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName, chrome_browser_available } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
@@ -219,7 +220,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const [showTurnOffModal, setShowTurnOffModal] = useState<boolean>(false);
 
   const inputRef = useRef<HTMLDivElement>(null);
-  const playgroundReadOnly = usePlaygroundReadOnly();
   const chatInputBarRef = useRef<AppInputBarHandle | null>(null);
   const submitOnLoadPerformed = useRef<boolean>(false);
 
