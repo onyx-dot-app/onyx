@@ -118,10 +118,6 @@ jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,
 }));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
-}));
 jest.mock("@/hooks/useDraft", () => ({
   ...jest.requireActual("@/hooks/useDraft"),
   draftKey: (scope: string, id: string) => `${scope}:${id}`,

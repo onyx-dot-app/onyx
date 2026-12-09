@@ -520,9 +520,6 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         "ChatSession", back_populates="user"
     )
 
-    input_prompts: Mapped[list["InputPrompt"]] = relationship(
-        "InputPrompt", back_populates="user"
-    )
     # Personas owned by this user
     personas: Mapped[list["Persona"]] = relationship("Persona", back_populates="user")
     # Custom tools created by this user
@@ -619,9 +616,6 @@ class UserPreferences(Base):
 
     # None = the frontend follows the workspace setting.
     auto_scroll: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    shortcut_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="false"
-    )
     theme_preference: Mapped[ThemePreference | None] = mapped_column(
         Enum(ThemePreference, native_enum=False), nullable=True
     )
@@ -7422,44 +7416,6 @@ class UsageReport(Base):
 
     requestor = relationship("User")
     file = relationship("FileRecord")
-
-
-class InputPrompt(Base):
-    __tablename__ = "inputprompt"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    prompt: Mapped[str] = mapped_column(String)
-    content: Mapped[str] = mapped_column(String)
-    active: Mapped[bool] = mapped_column(Boolean)
-    user: Mapped[User | None] = relationship("User", back_populates="input_prompts")
-    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), nullable=True
-    )
-
-    __table_args__ = (
-        # Unique constraint on (prompt, user_id) for user-owned prompts
-        UniqueConstraint("prompt", "user_id", name="uq_inputprompt_prompt_user_id"),
-        # Partial unique index for public prompts (user_id IS NULL)
-        Index(
-            "uq_inputprompt_prompt_public",
-            "prompt",
-            unique=True,
-            postgresql_where=text("user_id IS NULL"),
-        ),
-    )
-
-
-class InputPrompt__User(Base):
-    __tablename__ = "inputprompt__user"
-
-    input_prompt_id: Mapped[int] = mapped_column(
-        ForeignKey("inputprompt.id"), primary_key=True
-    )
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id"), primary_key=True
-    )
-    disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class Project__UserFile(Base):
