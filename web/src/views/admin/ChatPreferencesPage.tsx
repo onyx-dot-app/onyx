@@ -589,9 +589,11 @@ export default function ChatPreferencesPage() {
                       title={t("tools.imageGeneration.title")}
                       description={t("tools.imageGeneration.description")}
                       disabled={defaultChatDisabled || !imageGenTool}
-                      disabledTooltip={t(
-                        "tools.imageGeneration.disabledTooltip"
-                      )}
+                      disabledTooltip={
+                        !defaultChatDisabled && !imageGenTool
+                          ? t("tools.imageGeneration.disabledTooltip")
+                          : undefined
+                      }
                       withLabel
                     >
                       <InputSwitch
