@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_access import (
+    UserIntegrationState,
     load_integration_shares,
     load_user_integration_states,
     replace_integration_shares__no_commit,
@@ -49,6 +50,15 @@ def agent_integration_ids_for_user(
     )
 
 
+def check_user_choice(state: UserIntegrationState, enabled: bool) -> None:
+    """A user cannot turn off an integration that is Required for them."""
+    if not enabled and state.installation_policy == PluginInstallationPolicy.REQUIRED:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Your admin made this integration Required. You cannot turn it off.",
+        )
+
+
 def set_integration_enabled__no_commit(
     user: User, integration_id: int, enabled: bool, db_session: Session
 ) -> None:
@@ -57,14 +67,7 @@ def set_integration_enabled__no_commit(
     states = load_user_integration_states([user.id], db_session, [integration_id])
     if not states:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
-    if (
-        not enabled
-        and states[0].installation_policy == PluginInstallationPolicy.REQUIRED
-    ):
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Your admin made this integration Required. You cannot turn it off.",
-        )
+    check_user_choice(states[0], enabled)
     set_integration_preferences__no_commit(
         user.id, [integration_id], enabled, db_session
     )
