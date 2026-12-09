@@ -60,6 +60,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ScheduledTaskApprovalCard
             task={request.arguments}
             toolName={request.tool_name}
+            reason={request.reason}
             expiresAt={request.expires_at}
             status={approval.status}
             onDecide={decide}
@@ -68,6 +69,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ApprovalCard
             actions={[{ id: request.tool_name, name: request.display_name }]}
             appName={request.app_name ?? undefined}
+            subtitle={request.reason ?? undefined}
             body={<PayloadView payload={request.arguments} />}
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}

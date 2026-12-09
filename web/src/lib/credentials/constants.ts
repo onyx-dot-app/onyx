@@ -563,9 +563,29 @@ export const CREDENTIAL_SPECS = {
         realm: true,
         realmHostSuffix: ".zendesk.com",
       }),
+      zendesk_client_id: text("clientId"),
+      zendesk_client_secret: secret("clientSecret"),
       zendesk_email: email("accountEmail"),
       zendesk_token: secret("apiToken"),
     },
+    methods: [
+      {
+        value: "oauth_client",
+        label: "oauthClient",
+        description: "zendeskOAuthClient",
+        fields: [
+          "zendesk_subdomain",
+          "zendesk_client_id",
+          "zendesk_client_secret",
+        ],
+      },
+      {
+        value: "api_token",
+        label: "apiToken",
+        description: "zendeskApiToken",
+        fields: ["zendesk_subdomain", "zendesk_email", "zendesk_token"],
+      },
+    ],
   }),
   discourse: defineCredentialSpec({
     brandName: "Discourse",

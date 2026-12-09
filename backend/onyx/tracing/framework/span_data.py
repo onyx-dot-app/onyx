@@ -137,7 +137,8 @@ class GenerationSpanData(SpanData):
         self.reasoning = reasoning
         self.model = model
         self.model_config = model_config
-        # Model a router actually served; prices the call when set.
+        # Model that served the call when it differs from `model` (a router's
+        # choice, or an aliased deployment's base model); prices the call.
         self.routed_model = routed_model
         # The saved model configuration; admin cost overrides are keyed on it.
         self.model_configuration_id = model_configuration_id

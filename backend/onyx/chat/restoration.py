@@ -1,7 +1,7 @@
 """Rebuild chat agents and persist file resources needed to resume them."""
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from io import BytesIO
 from typing import Annotated
@@ -67,6 +67,7 @@ def restore_subagent(
     llm: LLM,
     tools: list[Tool],
     inject_memories: bool,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
@@ -87,6 +88,7 @@ def restore_subagent(
             with_subagents=True,
             is_subagent=True,
             depth=depth,
+            attach_tool_hooks=attach_tool_hooks,
         )[0]
     if isinstance(configuration, ResearchConfiguration):
         return ResearchFeature(
@@ -118,6 +120,7 @@ def restore_chat_agent(
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
     use_memories: bool = True,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -156,6 +159,7 @@ def restore_chat_agent(
             tools=tools,
             code_mode=state.code_mode,
             custom_agent_prompt=state.custom_prompt,
+            session_files_prompt=state.session_files_prompt,
             additional_context=state.request_context,
             base_system_prompt=state.base_prompt,
             context_files=state.context_files.restore(),
@@ -188,6 +192,7 @@ def restore_chat_agent(
             )
             else None,
             timezone=state.timezone,
+            attach_tool_hooks=attach_tool_hooks,
         )
         if is_root and on_root_restored is not None:
             on_root_restored(chat)

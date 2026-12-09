@@ -12,6 +12,7 @@ from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
 from onyx.file_store.models import (
+    SessionFile,
     install_lazy_content_loader,
     maybe_materialize_lazy_content,
 )
@@ -223,6 +224,34 @@ class ToolConfiguration(BaseModel):
     enabled: bool
 
 
+class ResolvedArgumentOverrides(BaseModel):
+    """The arguments that an agent sets for one tool in one turn
+    (onyx/tools/argument_overrides.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Argument name to its rendered value.
+    values: dict[str, str] = {}
+    # Argument name to a header that the turn has no value for. A call of the
+    # tool fails, so the model never chooses the argument.
+    missing_headers: dict[str, str] = {}
+    # Argument name to the sources that both set it (the agent, plugin preset
+    # hooks). A call of the tool fails rather than pick one.
+    conflicts: dict[str, list[str]] = {}
+    # Argument name to the plugins whose preset hook names the tool by a
+    # server name that more than one server has. A call of the tool fails.
+    ambiguous_presets: dict[str, list[str]] = {}
+
+    @property
+    def argument_names(self) -> set[str]:
+        return (
+            set(self.values)
+            | set(self.missing_headers)
+            | set(self.conflicts)
+            | set(self.ambiguous_presets)
+        )
+
+
 class IntegrationLinkConfiguration(BaseModel):
     """An integration that an agent or a task attaches, with its action
     settings."""
@@ -243,8 +272,12 @@ class IntegrationChatRequest(BaseModel):
     approval_mode: ApprovalMode
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
+    # Request header values for argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
@@ -494,6 +527,29 @@ class ToolApprovalDetails(BaseModel):
     payload: dict[str, JsonValue] | None = None
     # Per-call action key that replaces the scope's, e.g. one site.
     action_id: str | None = None
+    # A PreToolUse plugin hook asked to confirm the call: the user decides
+    # it, also when a session grant covers the action.
+    ask_reason: str | None = None
+
+
+class PromptHookOutcome(BaseModel):
+    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    block_reason: str | None = None
+    # Text the model gets for this turn.
+    context: list[str] = []
+
+
+class PreToolUseOutcome(BaseModel):
+    """What the PreToolUse plugin hooks of one call decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deny_reason: str | None = None
+    ask_reason: str | None = None
+    updated_input: dict[str, JsonValue] | None = None
 
 
 class ChatFile(BaseModel):

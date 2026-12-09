@@ -56,8 +56,8 @@ export default function CustomizeLayout({
               <InputTypeIn
                 icon="search"
                 value={query}
-                placeholder={t("search")}
-                aria-label={t("search")}
+                placeholder={t(`${tab}.search`)}
+                aria-label={t(`${tab}.search`)}
                 onChange={(event) => onQueryChange(event.target.value)}
               />
             </Section>

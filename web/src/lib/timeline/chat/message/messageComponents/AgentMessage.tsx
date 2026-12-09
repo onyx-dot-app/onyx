@@ -57,6 +57,7 @@ import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
+import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import { LlmManager } from "@/lib/hooks";
@@ -198,12 +199,15 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason,
     generatedImages,
     publishedFiles,
+    savedSkillIds,
     isComplete,
     onRenderComplete,
     finalAnswerComing,
     toolProcessingDuration,
     acceptedPacketCount,
   } = usePacketProcessor(rawPackets, nodeId);
+  // A saved skill shows in the skill lists, the `@` menu and its page.
+  useRefreshSavedSkills(savedSkillIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
@@ -967,8 +971,10 @@ function callStepKey(call: ToolCallPlacement): string {
 
 /**
  * Lays out one response section in turn order: steps, generated images, text,
- * and approval and question records. Consecutive steps form one run, and an
- * image or an approval record ends the run of its step to show right after it.
+ * and approval and question records. Consecutive steps form one run. An
+ * approval record shows right before the step of its call, since the user
+ * decided before the call ran, and starts a new run there; an image ends the
+ * run of its step to show right after it.
  */
 function buildSectionSegments(
   section: ResponseSection,
@@ -1009,8 +1015,9 @@ function buildSectionSegments(
       ]);
     }
   }
-  // An approval record follows the step of its call the same way. A question
-  // call has no step, so its record always follows its turn.
+  // An approval record goes with the step of its call the same way, but
+  // before it. A question call has no step, so its record always follows its
+  // turn.
   const recordsByStep = new Map<string, ToolRequestRecord[]>();
   const recordsByTurn: ToolRequestRecord[] = [];
   for (const record of section.toolRequests) {
@@ -1025,8 +1032,8 @@ function buildSectionSegments(
     }
   }
 
-  // At one turn, the steps come first, each with its images and records, then
-  // the turn's other images, its text, and its other records.
+  // At one turn, the steps come first, each after its records and before its
+  // images, then the turn's other images, its text, and its other records.
   type Item =
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; images: GeneratedImage[] }
@@ -1089,15 +1096,19 @@ function buildSectionSegments(
       };
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
+        // The decision on the call, then the call.
+        const records = recordsByStep.get(step.key);
+        if (records !== undefined) {
+          if (steps.length > 0) pushRun({ ...item.group, steps });
+          for (const record of records)
+            segments.push({ kind: "record", record });
+          steps = [];
+        }
         steps.push(step);
         const images = imagesByStep.get(step.key);
-        const records = recordsByStep.get(step.key);
-        if (images === undefined && records === undefined) continue;
+        if (images === undefined) continue;
         pushRun({ ...item.group, steps });
-        if (images !== undefined)
-          segments.push({ kind: "images", key: `images-${step.key}`, images });
-        for (const record of records ?? [])
-          segments.push({ kind: "record", record });
+        segments.push({ kind: "images", key: `images-${step.key}`, images });
         steps = [];
       }
       if (steps.length > 0) pushRun({ ...item.group, steps });

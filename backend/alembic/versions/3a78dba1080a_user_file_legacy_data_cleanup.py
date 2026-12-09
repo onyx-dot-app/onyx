@@ -238,11 +238,9 @@ def upgrade() -> None:
               FOR r IN (
                 SELECT conname
                 FROM pg_constraint c
-                JOIN pg_class t ON c.conrelid = t.oid
-                JOIN pg_class ft ON c.confrelid = ft.oid
                 WHERE c.contype = 'f'
-                  AND t.relname = 'user_file'
-                  AND ft.relname = 'connector_credential_pair'
+                  AND c.conrelid = to_regclass('user_file')
+                  AND c.confrelid = to_regclass('connector_credential_pair')
               ) LOOP
                 EXECUTE format('ALTER TABLE user_file DROP CONSTRAINT IF EXISTS %I', r.conname);
               END LOOP;

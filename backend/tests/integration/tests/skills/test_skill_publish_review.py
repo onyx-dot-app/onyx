@@ -9,9 +9,15 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from onyx.configs.constants import NotificationType
 from onyx.db.enums import PluginPublishingPolicy, SkillSharePermission
+from onyx.server.features.notifications.models import (
+    NotificationResponse,
+    PaginatedNotifications,
+)
 from onyx.server.features.skill.models import (
     SkillBulkResponse,
+    SkillDeniedReview,
     SkillPatchRequest,
     SkillResponse,
     SkillUserShareRequest,
@@ -69,6 +75,16 @@ def _published_with_newer_draft(owner: DATestUser, admin: DATestUser) -> SkillRe
     assert skill.public_permission == SkillSharePermission.VIEWER
     assert (skill.published_version_number, skill.current_version_number) == (1, 2)
     return skill
+
+
+def _denial_notifications(user: DATestUser) -> list[NotificationResponse]:
+    response = client.get(
+        f"{API_SERVER_URL}/notifications",
+        params={"notif_type": NotificationType.SKILL_REVIEW_DENIED.value},
+        headers=user.headers,
+    )
+    response.raise_for_status()
+    return PaginatedNotifications.model_validate(response.json()).notifications
 
 
 def _assert_refused_off(response: Any) -> None:
@@ -261,7 +277,7 @@ def test_approve_publishes_the_pending_version(
     }
 
 
-def test_deny_keeps_the_skill_private(
+def test_deny_keeps_the_skill_private_and_tells_the_owner(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
     SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
@@ -272,16 +288,64 @@ def test_deny_keeps_the_skill_private(
     preview = SkillManager.preview_version(skill.id, version_id, admin_user)
     assert preview.description == skill.description
 
-    denied = SkillManager.review(skill.id, version_id, "deny", admin_user)
+    denied = SkillManager.review(
+        skill.id, version_id, "deny", admin_user, reason="  Remove the API key.  "
+    )
 
     assert denied.public_permission is None
     assert denied.pending_version_number is None
-    assert _statuses(skill.id, owner) == {1: "draft"}
+    assert _statuses(skill.id, owner) == {1: "denied"}
+    assert SkillManager.get_for_user(skill.id, owner).denied_review == (
+        SkillDeniedReview(version_number=1, reason="Remove the API key.")
+    )
+    [notification] = _denial_notifications(owner)
+    assert notification.title == f'Version 1 of "{skill.name}" was not approved'
+    assert notification.description == "Remove the API key."
+    assert notification.additional_data is not None
+    assert notification.additional_data["link"] == (
+        f"/app/customize/skills/{skill.id}?tab=versions"
+    )
+    assert not _denial_notifications(admin_user)
     again = SkillManager.review_response(skill.id, version_id, "approve", admin_user)
     assert again.status_code == 409
     assert skill.id not in {
         request.skill_id for request in SkillManager.list_review_requests(admin_user)
     }
+
+
+def test_a_new_request_or_a_publish_ends_the_denial(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    published = _published_with_newer_draft(owner, admin_user)
+    SkillManager.publish(published.id, owner)
+    SkillManager.review(
+        published.id, _version_id(published.id, 2, owner), "deny", admin_user
+    )
+    assert SkillManager.get_for_user(published.id, owner).denied_review == (
+        SkillDeniedReview(version_number=2, reason=None)
+    )
+    [notification] = _denial_notifications(owner)
+    assert notification.description is None
+    viewer = UserManager.create(name=f"publish_viewer_{uuid4().hex[:8]}")
+    assert SkillManager.get_for_user(published.id, viewer).denied_review is None
+
+    again = SkillManager.publish(published.id, owner)
+
+    assert again.pending_version_number == 2
+    assert again.denied_review is None
+    assert _statuses(published.id, owner) == {2: "pending", 1: "published"}
+
+    SkillManager.review(
+        published.id, _version_id(published.id, 2, owner), "deny", admin_user
+    )
+    assert _statuses(published.id, owner) == {2: "denied", 1: "published"}
+    assert len(_denial_notifications(owner)) == 2
+
+    after_publish = SkillManager.publish(published.id, admin_user)
+
+    assert after_publish.published_version_number == 2
+    assert after_publish.denied_review is None
+    assert _statuses(published.id, owner) == {2: "published", 1: "draft"}
 
 
 def test_newer_request_and_direct_publish_replace_the_pending_one(
@@ -387,4 +451,118 @@ def test_changes_compare_a_request_with_the_published_version(
             skill.id, pending, "file", viewer, {"path": "hi"}
         ).status_code
         == 404
+    )
+
+
+def _plugin_bundle(name: str, hook_event: str | None) -> bytes:
+    files = {
+        ".claude-plugin/plugin.json": json.dumps({"name": name}),
+        f"skills/{name}/SKILL.md": (
+            f"---\nname: {name}\ndescription: Checks things\n---\n\nCheck.\n"
+        ),
+    }
+    if hook_event is not None:
+        files["hooks/hooks.json"] = json.dumps(
+            {
+                "hooks": {
+                    hook_event: [{"hooks": [{"type": "command", "command": "x.sh"}]}]
+                }
+            }
+        )
+    return _bundle(files)
+
+
+@pytest.mark.parametrize(
+    ("event", "action"), [("PreToolUse", "review"), ("Notification", "publish")]
+)
+def test_a_hook_that_runs_makes_a_publish_a_request(
+    owner: DATestUser, admin_user: DATestUser, event: str, action: str
+) -> None:
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    plugin = SkillManager.upload_plugin(
+        owner, _plugin_bundle(f"hooked-{uuid4().hex[:8]}", event)
+    ).plugin
+
+    assert plugin.publish_action == action
+    assert SkillManager.get_for_user(plugin.id, admin_user).publish_action == (
+        "publish"
+    )
+    published = SkillManager.publish(plugin.id, owner)
+    if action == "review":
+        assert published.pending_version_number == 1
+        assert published.published_version_number is None
+    else:
+        assert published.published_version_number == 1
+
+
+@pytest.mark.parametrize(
+    ("policy", "action"),
+    [
+        (PluginPublishingPolicy.OPEN, "publish"),
+        (PluginPublishingPolicy.REQUIRES_REVIEW, "review"),
+        (PluginPublishingPolicy.OFF, "off"),
+    ],
+)
+def test_skill_responses_say_what_a_publish_does(
+    owner: DATestUser,
+    admin_user: DATestUser,
+    policy: PluginPublishingPolicy,
+    action: str,
+) -> None:
+    skill = SkillManager.create_custom(owner)
+    SkillManager.set_publishing(policy, admin_user)
+
+    assert SkillManager.get_for_user(skill.id, owner).publish_action == action
+    listed = client.get(f"{API_SERVER_URL}/plugins", headers=owner.headers)
+    listed.raise_for_status()
+    assert listed.json()["publish_action"] == action
+    assert {
+        item["publish_action"]
+        for item in listed.json()["customs"]
+        if item["id"] == str(skill.id)
+    } == {action}
+
+
+def test_a_published_version_with_hooks_makes_an_update_a_request(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    name = f"hooked-{uuid4().hex[:8]}"
+    plugin = SkillManager.upload_plugin(
+        owner, _plugin_bundle(name, "PreToolUse")
+    ).plugin
+    assert SkillManager.publish(plugin.id, admin_user).published_version_number == 1
+    headers = dict(owner.headers)
+    headers.pop("Content-Type", None)
+    upload = client.post(
+        f"{API_SERVER_URL}/plugins/upload",
+        files={
+            "bundle": ("plugin.zip", _plugin_bundle(name, None), "application/zip"),
+            "plugin_id": (None, str(plugin.id)),
+        },
+        headers=headers,
+    )
+    upload.raise_for_status()
+
+    without_hooks = SkillManager.get_for_user(plugin.id, owner)
+    assert without_hooks.current_version_number == 2
+    assert without_hooks.publish_action == "review"
+    assert SkillManager.publish(plugin.id, owner).pending_version_number == 2
+
+
+def test_a_denied_plugin_links_to_its_versions(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    plugin = SkillManager.upload_plugin(
+        owner, _plugin_bundle(f"hooked-{uuid4().hex[:8]}", "PreToolUse")
+    ).plugin
+    SkillManager.publish(plugin.id, owner)
+    SkillManager.review(plugin.id, _version_id(plugin.id, 1, owner), "deny", admin_user)
+
+    [notification] = _denial_notifications(owner)
+    assert notification.additional_data is not None
+    assert set(notification.additional_data) == {"review_request_id", "link"}
+    assert notification.additional_data["link"] == (
+        f"/app/customize/plugins/{plugin.id}?tab=versions"
     )

@@ -513,6 +513,32 @@ def test_cell_and_nested_tool_spans_carry_code_mode_attributes() -> None:
     ]
 
 
+def test_failed_cell_marks_its_span_and_the_tool_span_as_errors() -> None:
+    capture = CaptureProcessor()
+    set_trace_processors([capture])
+    try:
+        with trace("code_mode"):
+            tool = _make_tool()
+            result, _, _ = _run(tool, "raise ValueError('boom')\n")
+            until(
+                lambda: any(
+                    s.span_data.name == CELL_SPAN_NAME for s in capture.ended_spans
+                )
+            )
+    finally:
+        set_trace_processors([])
+    assert result.is_error
+    errors = {
+        s.span_data.name: s.error
+        for s in capture.ended_spans
+        if isinstance(s.span_data, FunctionSpanData)
+    }
+    cell_error = errors[CELL_SPAN_NAME]
+    assert cell_error is not None and "boom" in cell_error["message"]
+    tool_error = errors[tool.name]
+    assert tool_error is not None and "boom" in tool_error["message"]
+
+
 def test_description_lists_stubs() -> None:
     first = _make_tool().tool_definition()
     assert first.name == "execute_code"

@@ -12,7 +12,7 @@ import { connectAction } from "@/lib/integrations/connect";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import IntegrationConnectModal from "@/sections/plugins/IntegrationConnectModal";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { isIntegrationOnInChat } from "@/lib/integrations/chat";
 
 interface IntegrationConnectPromptProps {

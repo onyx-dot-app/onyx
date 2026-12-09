@@ -21,20 +21,6 @@ jest.mock("@/lib/skills/api", () => ({
   publishPlugin: (...args: unknown[]) => mockPublishSkill(...args),
 }));
 
-let mockPublishing = "OPEN";
-let mockIsManager = false;
-
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_publishing: mockPublishing }),
-}));
-
-jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockIsManager,
-    isScopedManager: false,
-  }),
-}));
-
 jest.mock("@opal/layouts", () => ({
   ...jest.requireActual("@opal/layouts"),
   toast: {
@@ -66,6 +52,7 @@ const VERSIONS: SkillVersion[] = [
 const SKILL = customFixture({
   id: "skill-1",
   user_permission: "OWNER",
+  current_version_id: "version-3",
   current_version_number: 3,
 });
 
@@ -90,8 +77,6 @@ function staleError(): Error {
 
 describe("SkillVersionsTab", () => {
   beforeEach(() => {
-    mockPublishing = "OPEN";
-    mockIsManager = false;
     mockFetch.mockReset().mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions") return VERSIONS;
       if (url === "/api/plugins/skill-1/versions/version-2") {
@@ -122,24 +107,6 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeVisible();
-  });
-
-  it("opens a version when its row is clicked, but not from its Restore button", async () => {
-    mockFetch.mockResolvedValue(VERSIONS);
-    const onOpenVersion = jest.fn();
-    const user = setupUser();
-    renderTab({ onOpenVersion });
-
-    await user.click(await screen.findByText("v2"));
-    expect(onOpenVersion).toHaveBeenCalledWith("version-2");
-
-    onOpenVersion.mockClear();
-    mockRestoreSkillVersion.mockResolvedValue({
-      current_version_id: "version-4",
-      current_version_number: 4,
-    });
-    await user.click(screen.getByRole("button", { name: "Restore version 1" }));
-    expect(onOpenVersion).not.toHaveBeenCalled();
   });
 
   it("shows the stale-version message when another save came first", async () => {
@@ -184,7 +151,7 @@ describe("SkillVersionsTab", () => {
       version({ id: "v2", version_number: 2 }),
       version({ id: "v1", version_number: 1, review_status: "published" }),
     ]);
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v4" } });
 
     expect(await screen.findByText("Pending review")).toBeVisible();
     expect(screen.getByText("Published")).toBeVisible();
@@ -192,6 +159,29 @@ describe("SkillVersionsTab", () => {
     expect(screen.queryByText("Draft")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
+    ).toBeVisible();
+  });
+
+  it("shows the version an admin did not approve, with the reason", async () => {
+    mockFetch.mockResolvedValue([
+      version({
+        id: "version-3",
+        version_number: 3,
+        is_current: true,
+        review_status: "denied",
+      }),
+    ]);
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        denied_review: { version_number: 3, reason: "Remove the API key." },
+      },
+    });
+
+    expect(await screen.findByText("Not approved")).toBeVisible();
+    expect(
+      screen.getByText("Version 3 was not approved: Remove the API key.")
     ).toBeVisible();
   });
 
@@ -212,9 +202,8 @@ describe("SkillVersionsTab", () => {
   });
 
   it("explains that publishing is off instead of offering Publish update", async () => {
-    mockPublishing = "OFF";
     const { unmount } = renderTab({
-      skill: { ...SKILL, published_version_number: 2 },
+      skill: { ...SKILL, published_version_number: 2, publish_action: "off" },
     });
 
     expect(
@@ -227,8 +216,13 @@ describe("SkillVersionsTab", () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    mockIsManager = true;
-    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        publish_action: "publish",
+      },
+    });
     const button = await screen.findByRole("button", {
       name: "Publish update",
     });

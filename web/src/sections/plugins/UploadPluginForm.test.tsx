@@ -2,10 +2,9 @@ import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import type { PluginUploadPreview } from "@/lib/plugins/types";
 import type { PreparedSkillBundle } from "@/lib/skills/bundleUpload";
-import { SvgPlug, SvgUploadCloud } from "@opal/icons";
 import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
 
-const page = { trail: [], icon: SvgUploadCloud };
+const page = { trail: [] };
 
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -56,6 +55,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
       keywords: [],
       unused_parts: ["commands"],
     },
+    hooks: [],
     skills: [
       {
         path: "skills/review",
@@ -324,6 +324,52 @@ test("a plugin saved off says the save turns on no integrations", async () => {
   ).toBeInTheDocument();
 });
 
+test("a plugin with hooks lists each hook and why Onyx skips one", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": () =>
+      preview({
+        hooks: [
+          {
+            event: "PreToolUse",
+            matcher: "Bash",
+            type: "command",
+            command: "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/check.py",
+            arguments: null,
+            timeout_seconds: null,
+            block_on_failure: false,
+            unsupported_reason: null,
+            supported: true,
+          },
+          {
+            event: "Notification",
+            matcher: null,
+            type: "command",
+            command: "notify.sh",
+            arguments: null,
+            timeout_seconds: null,
+            block_on_failure: false,
+            unsupported_reason: "Onyx does not run Notification hooks yet.",
+            supported: false,
+          },
+        ],
+      }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(await screen.findByText("Hooks · 2")).toBeInTheDocument();
+  expect(
+    screen.getByText("python3 ${CLAUDE_PLUGIN_ROOT}/hooks/check.py")
+  ).toBeInTheDocument();
+  expect(screen.getByText("All tools")).toBeInTheDocument();
+  expect(screen.getByText("Runs")).toBeInTheDocument();
+  expect(screen.getByText("Skipped")).toBeInTheDocument();
+  expect(
+    screen.getByText("Onyx does not run Notification hooks yet.")
+  ).toBeInTheDocument();
+});
+
 test("a zip with the files of the current version says it changes nothing", async () => {
   mockFetch({
     "/api/integrations": [],
@@ -368,4 +414,57 @@ test("a skill zip for a new version of a plugin says it needs a plugin zip", asy
   expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  [undefined, "Upload Plugin"],
+  ["11111111-1111-4111-8111-111111111111", "Upload New Version"],
+])("the upload page of plugin %s is titled %s", (pluginId, title) => {
+  render(
+    <UploadPluginForm
+      page={page}
+      pluginId={pluginId}
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+  expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
+});
+
+test("once read, the upload page is titled by the plugin the zip updates", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": (init?: RequestInit) =>
+      formValue(init, "save_as_new") === "true"
+        ? preview({
+            target: {
+              kind: "new_plugin",
+              plugin_id: null,
+              plugin_name: "review-kit",
+              version_number: 1,
+              name_taken: false,
+            },
+          })
+        : preview(),
+  });
+  renderModal();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Upload Plugin" })
+  ).toBeVisible();
+  const user = await choose(zip("review-kit.zip"));
+
+  expect(
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Upload New Version",
+    })
+  ).toBeVisible();
+
+  await user.click(
+    screen.getByRole("checkbox", { name: "Save as a New Plugin" })
+  );
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Upload Plugin" })
+  ).toBeVisible();
 });

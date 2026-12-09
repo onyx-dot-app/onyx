@@ -191,8 +191,8 @@ function Tooltip({
       <TooltipPrimitive.Trigger
         asChild
         // Radix skips its open handler for a prevented event. Otherwise a
-        // suppressed tooltip still opens in Radix's state, which closes any
-        // enclosing tooltip.
+        // suppressed tooltip still opens in Radix's state, on hover or on
+        // focus, which closes any other open tooltip.
         onPointerMove={
           suppressed
             ? (event) => event.preventDefault()
@@ -200,6 +200,7 @@ function Tooltip({
               ? trackPointer
               : undefined
         }
+        onFocus={suppressed ? (event) => event.preventDefault() : undefined}
         onPointerDown={keepOpenOnDisabledPress}
         onClick={keepOpenOnDisabledPress}
       >

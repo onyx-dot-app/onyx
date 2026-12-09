@@ -711,8 +711,8 @@ if __name__ == "__main__":
     connector.load_credentials(
         {
             "zendesk_subdomain": os.environ["ZENDESK_SUBDOMAIN"],
-            "zendesk_email": os.environ["ZENDESK_EMAIL"],
-            "zendesk_token": os.environ["ZENDESK_TOKEN"],
+            "zendesk_client_id": os.environ["ZENDESK_CLIENT_ID"],
+            "zendesk_client_secret": os.environ["ZENDESK_CLIENT_SECRET"],
         }
     )
 

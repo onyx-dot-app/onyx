@@ -3,7 +3,15 @@
 import type { Route } from "next";
 import { useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
-import { Divider, Button, Presence, Spacer } from "@opal/components";
+import {
+  Divider,
+  Button,
+  Presence,
+  Spacer,
+  Text,
+  TextButton,
+} from "@opal/components";
+import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {
   IconFunctionComponent,
@@ -14,6 +22,7 @@ import type {
 } from "@opal/types";
 import { spacingToRem } from "@opal/shared";
 import {
+  Fragment,
   HtmlHTMLAttributes,
   createContext,
   useContext,
@@ -125,19 +134,53 @@ function SettingsRoot({
   );
 }
 
-export interface SettingsHeaderProps {
+/** A page above the open one in a header's trail: a link with `href`, else a
+ * button. */
+export interface SettingsTrailItem {
+  label: string | RichStr;
+  /** Opens the page through the app's navigation, at the same scroll. */
+  href?: string;
+  /** Runs first; `event.preventDefault()` keeps a link from opening. */
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
+/** A title row with an icon, which can be edited in place. */
+interface SettingsHeaderTitle {
+  trail?: undefined;
   icon?: IconFunctionComponent;
   /** Extra icons after `icon` in the title's icon row; see `Content`. */
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
-  title: string | RichStr;
-  description?: string | RichStr;
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
   /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
   editButton?: "hover" | "rest";
   /** Called when the user commits a title edit. */
   onTitleChange?: (newTitle: string) => void;
+}
+
+/** A title row that continues a trail; it has no icon and no edit. */
+interface SettingsHeaderTrail {
+  /**
+   * The pages above this one, outermost first. The title row reads
+   * `Plugins › GitHub › title` in the title's headline font, each page a
+   * muted link back to it.
+   */
+  trail: SettingsTrailItem[];
+  icon?: never;
+  moreIcon1?: never;
+  moreIcon2?: never;
+  editable?: never;
+  editButton?: never;
+  onTitleChange?: never;
+}
+
+export type SettingsHeaderProps = (
+  | SettingsHeaderTitle
+  | SettingsHeaderTrail
+) & {
+  title: string | RichStr;
+  description?: string | RichStr;
   children?: React.ReactNode;
   /**
    * Controls on the right of the title block, left to right. The header lays
@@ -156,7 +199,7 @@ export interface SettingsHeaderProps {
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
-}
+};
 
 /**
  * Sticky header for settings pages. Shows a scroll shadow when the page
@@ -176,6 +219,7 @@ function SettingsHeader({
   actions,
   stackActionsOnMobile = false,
   back,
+  trail,
   cancel = false,
   divider,
 }: SettingsHeaderProps) {
@@ -276,19 +320,60 @@ function SettingsHeader({
           )}
         >
           <div aria-label="admin-page-title" className="min-w-0">
-            <Content
-              font="heading-headline"
-              orientation="stacked"
-              headingLevel={1}
-              icon={Icon}
-              moreIcon1={moreIcon1}
-              moreIcon2={moreIcon2}
-              title={title}
-              description={description}
-              editable={editable}
-              editButton={editButton}
-              onTitleChange={onTitleChange}
-            />
+            {trail ? (
+              <>
+                {/* The h1 is the open page; the pages above lead into it.
+                    Every part is the title as `Content` draws it: the same
+                    font, breaking a long name to fit. */}
+                <div className="flex flex-wrap items-center gap-x-1">
+                  {trail.map((item, index) => (
+                    <Fragment key={index}>
+                      <TextButton
+                        font="heading-headline"
+                        wordWrap="wrap-anywhere"
+                        href={item.href}
+                        scroll={false}
+                        onClick={item.onClick}
+                      >
+                        {item.label}
+                      </TextButton>
+                      {/* The headline's icon size: one line less 4px. */}
+                      <SvgChevronRight
+                        size={32}
+                        className="shrink-0 stroke-text-03 rtl:rotate-180"
+                      />
+                    </Fragment>
+                  ))}
+                  <Text
+                    as="h1"
+                    font="heading-headline"
+                    color="text-04"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {title}
+                  </Text>
+                </div>
+                {description && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {description}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Content
+                font="heading-headline"
+                orientation="stacked"
+                headingLevel={1}
+                icon={Icon}
+                moreIcon1={moreIcon1}
+                moreIcon2={moreIcon2}
+                title={title}
+                description={description}
+                editable={editable}
+                editButton={editButton}
+                onTitleChange={onTitleChange}
+              />
+            )}
           </div>
           {hasActions && (
             <div

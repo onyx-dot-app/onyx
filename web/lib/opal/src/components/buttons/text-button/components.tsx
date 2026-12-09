@@ -4,21 +4,25 @@ import type { Route } from "next";
 import { NavLink } from "@opal/navigation/components";
 import { Interactive, type InteractiveStatelessProps } from "@opal/core";
 import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
-import { Text, type TextFont } from "@opal/components";
+import { Text, type TextFont, type TextProps } from "@opal/components";
 
 type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
   WithoutStyles<Omit<HTMLAttributes<HTMLElement>, "color" | "children">> & {
     /** Font preset. Default: `"main-ui-body"`. */
     font?: TextFont;
 
-    /** Prevent text wrapping. Default: `true` (unlike `Text`, which defaults to `false`). */
-    nowrap?: boolean;
+    /** How the label wraps, as `Text`'s `wordWrap`. Default:
+     * `"whitespace-nowrap"` (unlike `Text`, which wraps). */
+    wordWrap?: TextProps["wordWrap"];
 
     /** Destination URL. When provided, the component renders as a link. */
     href?: string;
 
     /** Anchor `target` attribute (e.g. `"_blank"`). Only meaningful with `href`. */
     target?: string;
+
+    /** `false` keeps the scroll position when the link opens. Only meaningful with `href`. */
+    scroll?: boolean;
 
     /** Applies disabled styling and suppresses clicks/navigation. */
     disabled?: boolean;
@@ -32,7 +36,7 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
  * by `Interactive.Stateless`, always at `variant="default"` /
  * `prominence="tertiary"`), but with no `Interactive.Container` underneath:
  * no background, no border, no padding, no rounding. Props are intentionally
- * shaped like `Text` (`font`, `nowrap`, required `children`) rather than
+ * shaped like `Text` (`font`, `wordWrap`, required `children`) rather than
  * `Button` (no `icon`/`rightIcon`, `variant`, `prominence`, `tooltip`, or
  * `size`).
  *
@@ -44,20 +48,17 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
  */
 function TextButton({
   font = "main-ui-body",
-  nowrap = true,
+  wordWrap = "whitespace-nowrap",
   disabled,
   passive,
   href,
   target,
+  scroll,
   children,
   ...rest
 }: TextButtonProps) {
   const label = (
-    <Text
-      font={font}
-      color="inherit"
-      wordWrap={nowrap ? "whitespace-nowrap" : undefined}
-    >
+    <Text font={font} color="inherit" wordWrap={wordWrap}>
       {children}
     </Text>
   );
@@ -77,6 +78,7 @@ function TextButton({
         <NavLink
           href={href as Route}
           target={target}
+          scroll={scroll}
           rel={target === "_blank" ? "noopener noreferrer" : undefined}
           className="opal-text-label interactive-foreground"
         >
