@@ -122,7 +122,7 @@ CHAT_EXECUTION_TIMEOUT_S = 3600
 
 
 # Offer chat tools as Python functions inside code mode programs instead of directly.
-CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "false").lower() == "true"
+CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "true").lower() == "true"
 # "true" removes the postgres_query tool, which every turn with internal search
 # otherwise gets.
 DISABLE_POSTGRES_QUERY_TOOL = (
