@@ -201,6 +201,23 @@ class TestCheckTenantGated:
 
     @patch(f"{_LISTENER}.respond_in_thread_or_channel")
     @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_read_only_notice_answers_a_slash_command(
+        self, mock_fetch_ee: MagicMock, mock_respond: MagicMock
+    ) -> None:
+        from onyx.onyxbot.slack.listener import _check_tenant_gated
+
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+        client = MagicMock()
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            blocked = _check_tenant_gated(
+                client, _make_socket_request(req_type="slash_commands")
+            )
+
+        assert blocked is True
+        mock_respond.assert_called_once()
+
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
     def test_gated_access_status_blocks(
         self, mock_fetch_ee: MagicMock, mock_respond: MagicMock
     ) -> None:
