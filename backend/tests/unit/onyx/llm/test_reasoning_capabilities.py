@@ -210,6 +210,12 @@ def test_openai_chat_tools_require_reasoning_none(
             ReasoningParamStyle.OPENAI,
         ),
         (
+            LlmProviderNames.BEDROCK_CONVERSE,
+            "us.openai.gpt-5.6-terra",
+            None,
+            ReasoningParamStyle.OPENAI,
+        ),
+        (
             LlmProviderNames.BEDROCK,
             "openai.gpt-oss-120b-1:0",
             None,
