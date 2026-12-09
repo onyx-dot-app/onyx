@@ -114,3 +114,62 @@ def test_arguments_behind_a_root_ref_are_listed() -> None:
     assert list(top_level_argument_schemas(parameters)) == ["visitor"]
     assert top_level_argument_schemas({"type": "object"}) == {}
     assert top_level_argument_schemas(None) == {}
+
+
+def test_an_argument_that_two_branches_name_keeps_both_schemas() -> None:
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"count": {"minimum": 1}},
+        "allOf": [
+            {"properties": {"count": {"type": "integer"}}},
+            {"properties": {"count": {"description": "How many"}}},
+        ],
+    }
+    flat = flatten_root_schema(parameters)
+    schemas = top_level_argument_schemas(parameters)
+    assert schemas["count"] == {
+        "allOf": [
+            {"allOf": [{"type": "integer"}, {"description": "How many"}]},
+            {"minimum": 1},
+        ]
+    }
+    assert override_value("42", schemas["count"], flat) == 42
+
+
+def test_a_closed_branch_keeps_the_arguments_closed() -> None:
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "allOf": [
+            {
+                "properties": {"visitorId": {"type": "string"}, "q": {}},
+                "additionalProperties": False,
+            }
+        ],
+    }
+    stripped = strip_overridden_arguments(parameters, {"visitorId"})
+    assert stripped["properties"] == {"q": {}}
+    assert stripped["additionalProperties"] is False
+
+
+def test_shared_references_are_read_once() -> None:
+    # Each level names the next one 100 times: reading every path would
+    # take 100**4 steps.
+    defs: dict[str, JsonValue] = {
+        "L4": {"type": "object", "properties": {"leaf": {"type": "integer"}}}
+    }
+    for level in range(3, 0, -1):
+        defs[f"L{level}"] = {
+            "allOf": [{"$ref": f"#/$defs/L{level + 1}"}] * 100,
+            "anyOf": [{"$ref": f"#/$defs/L{level + 1}"}] * 100,
+        }
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "allOf": [{"$ref": "#/$defs/L1"}] * 100,
+        "properties": {"deep": {"anyOf": [{"$ref": "#/$defs/L1"}] * 100}},
+        "$defs": defs,
+    }
+    flat = flatten_root_schema(parameters)
+    properties = flat["properties"]
+    assert isinstance(properties, dict)
+    assert sorted(properties) == ["deep", "leaf"]
+    assert override_value('{"leaf": 1}', properties["deep"], flat) == {"leaf": 1}

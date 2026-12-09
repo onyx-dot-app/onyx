@@ -16422,7 +16422,7 @@
           "license": "라이선스",
           "notUsed": "Onyx에서 사용하지 않음",
           "localServers": "로컬 MCP 서버 ({count})",
-          "remoteServers": "사용 가능한 URL이 없는 MCP 서버 ({count})",
+          "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
           "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
         },
         "skills": {

@@ -18,6 +18,7 @@ from onyx.skills.bundle import (
     _ZIP_UNIX_CREATE_SYSTEM,
     compute_bundle_sha256,
     normalize_custom_bundle,
+    normalize_stored_bundle,
     read_custom_bundle_instructions,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
@@ -213,6 +214,10 @@ def test_validator_rejects_a_root_version_file(wrapper: str) -> None:
     )
     with pytest.raises(OnyxError, match="'.version' file at its root"):
         normalize_custom_bundle(zip_bytes)
+    # A bundle saved before the rule still loads.
+    stored = normalize_stored_bundle(zip_bytes)
+    with zipfile.ZipFile(io.BytesIO(stored.content)) as bundle:
+        assert ".version" in bundle.namelist()
 
 
 def test_validator_accepts_a_nested_version_file() -> None:

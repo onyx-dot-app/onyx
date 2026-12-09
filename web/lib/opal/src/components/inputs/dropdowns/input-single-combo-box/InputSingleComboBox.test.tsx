@@ -400,6 +400,24 @@ describe("InputSingleComboBox", () => {
       ).toBeInTheDocument();
     });
 
+    test("the internal error joins the caller's description", () => {
+      render(
+        <>
+          <p id="help">Pick a fruit</p>
+          <InputSingleComboBox
+            placeholder="Select"
+            value="invalid"
+            options={mockOptions}
+            mode="closed"
+            aria-describedby="help"
+          />
+        </>
+      );
+      expect(screen.getByPlaceholderText("Select")).toHaveAccessibleDescription(
+        "Pick a fruit Please select a valid option from the list"
+      );
+    });
+
     test("strict=false allows custom values", () => {
       render(
         <InputSingleComboBox

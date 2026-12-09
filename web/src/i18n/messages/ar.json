@@ -16422,7 +16422,7 @@
           "license": "الترخيص",
           "notUsed": "غير مستخدم في Onyx",
           "localServers": "خوادم MCP المحلية ({count})",
-          "remoteServers": "خوادم MCP بدون عنوان URL صالح ({count})",
+          "remoteServers": "خوادم MCP البعيدة التي لا يمكن لـ Onyx استخدامها ({count})",
           "skippedHooks": "خطافات يتخطاها Onyx ({count})"
         },
         "skills": {

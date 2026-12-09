@@ -16422,7 +16422,7 @@
           "license": "License",
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
-          "remoteServers": "MCP servers without a usable URL ({count})",
+          "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
           "skippedHooks": "Hooks Onyx skips ({count})"
         },
         "skills": {

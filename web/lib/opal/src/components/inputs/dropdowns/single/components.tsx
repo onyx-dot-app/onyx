@@ -86,6 +86,7 @@ function SingleSelectFieldInner({
   loading = false,
   placeholder,
   "aria-label": ariaLabel,
+  "aria-describedby": callerDescribedBy,
   isError: externalIsError,
   onValidationError,
   name,
@@ -202,6 +203,8 @@ function SingleSelectFieldInner({
   const internalErrorShown =
     !isValid && !!errorMessage && externalIsError === undefined;
   const internalErrorId = internalErrorShown ? `${fieldId}-error` : undefined;
+  const describedBy =
+    [callerDescribedBy, internalErrorId].filter(Boolean).join(" ") || undefined;
 
   const [invalidCommit, setInvalidCommit] = useState(false);
 
@@ -332,7 +335,7 @@ function SingleSelectFieldInner({
             placeholder={placeholder}
             aria-label={ariaLabel ?? placeholder}
             aria-invalid={!isValid}
-            aria-describedby={internalErrorId}
+            aria-describedby={describedBy}
             readOnly={!typeIn}
             // The spinner sits before the chevron; the field stays usable.
             loading={loading}

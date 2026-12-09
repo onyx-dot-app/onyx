@@ -1630,6 +1630,8 @@ def _mock_settings() -> Generator[None, None, None]:
 
     with (
         patch("onyx.chat.execution.load_settings"),
+        # The real call reads the Plugin hooks setting, which needs a database.
+        patch("onyx.chat.execution.active_plugin_hooks", return_value=[]),
         patch(
             "onyx.chat.execution.load_chat_branch",
             return_value=MagicMock(chat_session_id=ANY, message_ids=[]),
@@ -1790,7 +1792,6 @@ def test_a_stop_after_turn_start_hooks_ends_the_sandbox_turn() -> None:
     with (
         patch("onyx.chat.execution.create_chat_agent", return_value=(agent, feature)),
         patch("onyx.chat.execution.get_session_with_current_tenant"),
-        patch("onyx.chat.execution.active_plugin_hooks", return_value=[]),
         patch("onyx.chat.execution.run_turn_start_hooks", side_effect=hooks_then_stop),
         patch("onyx.chat.history_store.save_chat_response_to_db") as save,
     ):

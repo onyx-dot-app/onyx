@@ -433,10 +433,11 @@ others, then the older plugin, then the skill path); each other one gets `-`
 and the first 6 hex characters of SHA-256 of `<plugin id>/<skill path>` on its
 last segment (more characters if that name is taken too). Every runnable
 skill loads, so the suffix depends only on the skill and usually stays the
-same when other plugins come and go. It changes when another skill's plain
-name takes or frees the 6-character candidate. When the holder leaves and
-only one plugin keeps that plugin name, the remaining skill also loses its
-source prefix. Only the word `onyx` is reserved, for
+same when other plugins come and go. It changes when the first in that order
+leaves, because the next one then gets the plain name, and when another
+skill's name, plain or suffixed, takes or frees the 6-character candidate.
+When the holder leaves and only one plugin keeps that plugin name, the
+remaining skill also loses its source prefix. Only the word `onyx` is reserved, for
 plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
 that and of the name grammar for uploads, the editor, plugin.json and
 marketplace entries. The chat VM folder is the name with `:` replaced by

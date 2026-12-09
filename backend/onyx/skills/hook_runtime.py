@@ -272,7 +272,8 @@ def run_plugin_hooks(
     same time, with ``payload`` and the spec's common fields on stdin. The
     runs are in the order of ``hooks``. A Stop of the turn kills them and
     raises AgentCancelled. The admin Plugin hooks setting is read again, so
-    turning hooks off stops the hooks of a response that already has them."""
+    turning hooks off stops the hooks of a response that already has them; a
+    setting that cannot be read fails each hook, as its onFailure says."""
     matching = [
         hook
         for hook in hooks
@@ -283,7 +284,16 @@ def run_plugin_hooks(
     if not matching:
         return []
     policy = _hooks_policy()
-    if policy is None or policy == PluginHooksPolicy.OFF:
+    if policy is None:
+        return [
+            HookRun(
+                hook=hook,
+                exit_code=None,
+                error="Onyx could not read the Plugin hooks setting.",
+            )
+            for hook in matching
+        ]
+    if policy == PluginHooksPolicy.OFF:
         return []
     # Keyed by the version's folder: each version installs once.
     installed: set[str] = set()

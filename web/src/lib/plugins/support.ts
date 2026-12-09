@@ -1,8 +1,8 @@
 import type { PluginDetail, PluginUnusedPart } from "@/lib/plugins/types";
 
 /** The parts of a plugin that Onyx does not run: the plugin.json parts it
- * skips, its local (stdio) MCP servers, its other MCP servers without a usable
- * URL and the hook entries it skips. */
+ * skips, its local (stdio) MCP servers, its remote MCP servers without a usable
+ * URL or transport and the hook entries it skips. */
 export interface PluginUnsupported {
   parts: PluginUnusedPart[];
   localServers: number;

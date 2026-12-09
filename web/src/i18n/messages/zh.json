@@ -16422,7 +16422,7 @@
           "license": "许可证",
           "notUsed": "Onyx 不使用的部分",
           "localServers": "本地 MCP 服务器（{count}）",
-          "remoteServers": "没有可用 URL 的 MCP 服务器（{count}）",
+          "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）"
         },
         "skills": {

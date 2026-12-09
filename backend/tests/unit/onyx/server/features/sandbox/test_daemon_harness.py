@@ -353,12 +353,13 @@ def test_a_stop_that_breaks_the_hook_stream_cancels_the_turn(
     backend.daemon.cancel.assert_called_with("e1")
 
 
-def test_a_hook_whose_stdin_write_fails_still_gets_end_of_input(
+def test_a_hook_whose_stdin_write_fails_is_canceled(
     cache: FakeCache,  # noqa: ARG001
     ref: HarnessSandboxRef,
 ) -> None:
-    """A failed write must not leave stdin open: a hook that reads to the
-    end would wait until its deadline."""
+    """The hook may have read part of its input and could act on it, so the
+    run fails, which honors the hook's onFailure, and the command is
+    canceled rather than left to wait for its deadline."""
     backend = _Backend(None)
 
     def run(_: object) -> Generator[ExecEvent]:
@@ -378,6 +379,7 @@ def test_a_hook_whose_stdin_write_fails_still_gets_end_of_input(
     )
     backend.daemon.interact.side_effect = [timeout, 0]
 
-    _run_hook(backend, ref)
+    with pytest.raises(SandboxDaemonError):
+        _run_hook(backend, ref)
 
-    assert backend.daemon.interact.call_args.kwargs == {"close_stdin": True}
+    backend.daemon.cancel.assert_called_once_with("e1")

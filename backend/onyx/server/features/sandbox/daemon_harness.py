@@ -1454,9 +1454,8 @@ def _write_hook_stdin(
 ) -> None:
     """Write the hook's input and close its stdin. A command that already
     ended, or closed its stdin, reads no more input. Any other failed write
-    still closes stdin, so a hook that reads to the end does not wait for its
-    deadline: the guest reports a broken pipe and a write timeout alike, so
-    the two cannot be told apart here."""
+    raises: the hook may have read part of its input and acted on it, so the
+    run fails and the caller cancels the command."""
     try:
         while data:
             written = daemon.interact(execution_id, data=data)
@@ -1465,14 +1464,9 @@ def _write_hook_stdin(
                 break
         daemon.interact(execution_id, close_stdin=True)
     except SandboxDaemonError as e:
-        if e.reason in _HOOK_STDIN_GONE_REASONS:
-            logger.info("sandbox_hook_stdin_closed execution=%s: %s", execution_id, e)
-            return
-        logger.warning("sandbox_hook_stdin_failed execution=%s: %s", execution_id, e)
-        try:
-            daemon.interact(execution_id, close_stdin=True)
-        except SandboxDaemonError:
-            logger.info("sandbox_hook_stdin_close_failed execution=%s", execution_id)
+        if e.reason not in _HOOK_STDIN_GONE_REASONS:
+            raise
+        logger.info("sandbox_hook_stdin_closed execution=%s: %s", execution_id, e)
 
 
 def _run_render_step(

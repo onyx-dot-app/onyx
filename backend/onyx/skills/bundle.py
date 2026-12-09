@@ -637,6 +637,7 @@ def normalize_custom_bundle(
     total_max_bytes: int = DEFAULT_TOTAL_MAX_BYTES,
     layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
     skill_md_to_lf: bool = True,
+    allow_reserved_root_file: bool = False,
 ) -> NormalizedSkillBundle:
     """Validate a custom bundle and remove one optional wrapper directory.
 
@@ -726,7 +727,10 @@ def normalize_custom_bundle(
 
                 output_path = normalized.removeprefix(wrapper_path_prefix)
 
-                if output_path == RESERVED_BUNDLE_ROOT_FILE:
+                if (
+                    output_path == RESERVED_BUNDLE_ROOT_FILE
+                    and not allow_reserved_root_file
+                ):
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,
                         f"A bundle cannot have a '{RESERVED_BUNDLE_ROOT_FILE}' file "
@@ -782,9 +786,9 @@ def normalize_stored_bundle(
 ) -> NormalizedSkillBundle:
     """Normalize a saved bundle, or an edit that cannot add files to one.
 
-    Saved bundles can predate the ZIP-size limit, so it does not apply. The
-    per-file and expanded-total limits still do, and the ZIP must fit the
-    stored-read limit so it can be loaded again.
+    Saved bundles can predate the ZIP-size limit and the reserved root
+    file, so they do not apply. The per-file and expanded-total limits still
+    do, and the ZIP must fit the stored-read limit so it can be loaded again.
     """
     return normalize_custom_bundle(
         zip_bytes,
@@ -792,6 +796,7 @@ def normalize_stored_bundle(
         max_directory_bytes=STORED_ZIP_DIRECTORY_MAX_BYTES,
         layout=layout,
         skill_md_to_lf=skill_md_to_lf,
+        allow_reserved_root_file=True,
     )
 
 

@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Mapping
 
-from pydantic import JsonValue
+from pydantic import BaseModel, Field, JsonValue
 
 # An HTTP header name is a token (RFC 9110).
 _HEADER_PLACEHOLDER_RE = re.compile(
@@ -69,15 +69,16 @@ def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue
         parameters.get("allOf"), list
     ):
         return parameters
-    properties: dict[str, JsonValue] = {}
-    required: list[JsonValue] = []
-    kept = _move_arguments(parameters, parameters, properties, required, 0)
+    flat_arguments = _FlatArguments()
+    kept = _move_arguments(parameters, parameters, flat_arguments, 0)
     flat = {
         key: value for key, value in parameters.items() if key not in ("$ref", "allOf")
     }
-    flat["properties"] = properties
-    if required:
-        flat["required"] = required
+    flat["properties"] = flat_arguments.properties
+    if flat_arguments.required:
+        flat["required"] = flat_arguments.required
+    if flat_arguments.closed and "additionalProperties" not in flat:
+        flat["additionalProperties"] = False
     if kept:
         flat["allOf"] = kept
     return flat
@@ -89,20 +90,32 @@ _ARGUMENT_KEYWORDS = frozenset(
 )
 
 
+class _FlatArguments(BaseModel):
+    """The arguments that flattening collects from the root schema."""
+
+    properties: dict[str, JsonValue] = Field(default_factory=dict)
+    required: list[JsonValue] = Field(default_factory=list)
+    # Each reference is expanded once, so shared references cost no more
+    # than the schema's size.
+    expanded_refs: set[str] = Field(default_factory=set)
+    # A branch with `additionalProperties: false` allows no other argument.
+    closed: bool = False
+
+
 def _move_arguments(
     schema: dict[str, JsonValue],
     root: dict[str, JsonValue],
-    properties: dict[str, JsonValue],
-    required: list[JsonValue],
+    flat: _FlatArguments,
     depth: int,
 ) -> list[JsonValue]:
     """Add the arguments of ``schema``, its ``$ref`` and its ``allOf``
-    branches to ``properties`` and ``required``. Returns the ``allOf``
-    branches that keep the other keywords and unresolved references."""
+    branches to ``flat``. Returns the ``allOf`` branches that keep the other
+    keywords and unresolved references."""
     kept: list[JsonValue] = []
     branches: list[JsonValue] = []
     ref = schema.get("$ref")
-    if isinstance(ref, str):
+    if isinstance(ref, str) and ref not in flat.expanded_refs:
+        flat.expanded_refs.add(ref)
         target = _resolve_ref(ref, root)
         branches.append(target if isinstance(target, dict) else {"$ref": ref})
     all_of = schema.get("allOf")
@@ -118,7 +131,9 @@ def _move_arguments(
         ):
             kept.append(branch)
             continue
-        kept += _move_arguments(branch, root, properties, required, depth + 1)
+        if branch.get("additionalProperties") is False:
+            flat.closed = True
+        kept += _move_arguments(branch, root, flat, depth + 1)
         other = {
             key: value for key, value in branch.items() if key not in _ARGUMENT_KEYWORDS
         }
@@ -126,10 +141,16 @@ def _move_arguments(
             kept.append(other)
     own = schema.get("properties")
     if isinstance(own, dict):
-        properties.update(own)
+        for name, argument in own.items():
+            existing = flat.properties.get(name)
+            if name not in flat.properties or existing == argument:
+                flat.properties[name] = argument
+            else:
+                # A value must match every schema that names the argument.
+                flat.properties[name] = {"allOf": [existing, argument]}
     names = schema.get("required")
     if isinstance(names, list):
-        required += [name for name in names if name not in required]
+        flat.required += [name for name in names if name not in flat.required]
     return kept
 
 
@@ -174,11 +195,19 @@ def _resolve_ref(ref: str, root: JsonValue) -> JsonValue:
     return node
 
 
-def _schema_types(schema: JsonValue, root: JsonValue, depth: int = 0) -> set[str]:
+def _schema_types(
+    schema: JsonValue,
+    root: JsonValue,
+    depth: int = 0,
+    ref_types: dict[str, set[str]] | None = None,
+) -> set[str]:
     """The JSON types that a schema allows, through local references and
-    ``anyOf``, ``oneOf`` and ``allOf``."""
+    ``anyOf``, ``oneOf`` and ``allOf``. Each reference is read once, so
+    shared references cost no more than the schema's size."""
     if not isinstance(schema, dict) or depth > _MAX_SCHEMA_DEPTH:
         return set()
+    if ref_types is None:
+        ref_types = {}
     types: set[str] = set()
     declared = schema.get("type")
     if isinstance(declared, str):
@@ -187,18 +216,24 @@ def _schema_types(schema: JsonValue, root: JsonValue, depth: int = 0) -> set[str
         types.update(item for item in declared if isinstance(item, str))
     ref = schema.get("$ref")
     if isinstance(ref, str):
-        types |= _schema_types(_resolve_ref(ref, root), root, depth + 1)
+        if ref not in ref_types:
+            # A reference back to itself allows any type.
+            ref_types[ref] = set()
+            ref_types[ref] = _schema_types(
+                _resolve_ref(ref, root), root, depth + 1, ref_types
+            )
+        types |= ref_types[ref]
     for keyword in ("anyOf", "oneOf"):
         options = schema.get(keyword)
         if isinstance(options, list):
             for option in options:
-                types |= _schema_types(option, root, depth + 1)
+                types |= _schema_types(option, root, depth + 1, ref_types)
     # A value must match every allOf branch; a branch with no type allows any.
     branches = schema.get("allOf")
     if isinstance(branches, list):
         allowed: set[str] | None = None
         for branch in branches:
-            branch_types = _schema_types(branch, root, depth + 1)
+            branch_types = _schema_types(branch, root, depth + 1, ref_types)
             if branch_types:
                 allowed = (
                     branch_types

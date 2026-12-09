@@ -255,15 +255,28 @@ def test_a_tiny_timeout_does_not_become_the_sandbox_default(
     assert sandbox.calls[0]["timeout_seconds"] >= 1e-9
 
 
-@pytest.mark.parametrize("policy", [PluginHooksPolicy.OFF, None])
 def test_turning_hooks_off_stops_hooks_already_selected(
-    monkeypatch: pytest.MonkeyPatch, policy: PluginHooksPolicy | None
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A response selects its hooks once; the setting applies to each event,
-    and a setting that cannot be read runs no hook."""
-    _hooks_setting(monkeypatch, policy)
+    """A response selects its hooks once; the setting applies to each event."""
+    _hooks_setting(monkeypatch, PluginHooksPolicy.OFF)
     sandbox = MagicMock()
     assert run_plugin_hooks(sandbox, _REF, [_active()], "PreToolUse", {}) == []
+    sandbox.install_skill.assert_not_called()
+    sandbox.run_hook_command.assert_not_called()
+
+
+def test_a_setting_that_cannot_be_read_fails_each_hook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed hook, not no hook: a hook with onFailure block still blocks."""
+    _hooks_setting(monkeypatch, None)
+    sandbox = MagicMock()
+    hook = _active(block_on_failure=True)
+    runs = run_plugin_hooks(sandbox, _REF, [hook], "PreToolUse", {})
+    assert [(run.hook, run.exit_code, bool(run.error)) for run in runs] == [
+        (hook, None, True)
+    ]
     sandbox.install_skill.assert_not_called()
     sandbox.run_hook_command.assert_not_called()
 

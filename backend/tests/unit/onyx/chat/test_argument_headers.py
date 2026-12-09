@@ -13,9 +13,10 @@ from onyx.skills.models import ActivePluginHook, PluginHook
 def chat_session(monkeypatch: pytest.MonkeyPatch) -> ChatSession:
     monkeypatch.setattr(
         argument_headers,
-        "_override_header_names",
+        "_agent_header_names",
         lambda *_args: {"x-visitor", "x-tenant"},
     )
+    monkeypatch.setattr(argument_headers, "_preset_header_names", lambda *_args: set())
     return ChatSession(tool_argument_headers={"x-visitor": "old", "x-tenant": "t1"})
 
 
@@ -79,3 +80,26 @@ def test_a_chat_without_an_owner_reads_the_senders_presets(
         save=False,
     )
     assert values == {"x-visitor": "v-1"}
+
+
+@pytest.mark.parametrize("request_headers", [{}, None])
+def test_a_chat_without_an_owner_keeps_no_preset_values(
+    monkeypatch: pytest.MonkeyPatch, request_headers: dict[str, str] | None
+) -> None:
+    monkeypatch.setattr(argument_headers, "_agent_header_names", lambda *_args: set())
+    monkeypatch.setattr(
+        argument_headers, "_preset_header_names", lambda *_args: {"x-visitor"}
+    )
+    chat_session = ChatSession(user_id=None, tool_argument_headers=None)
+    # The first sender's value is not saved for the next sender.
+    first = turn_argument_headers__no_commit(
+        MagicMock(), chat_session, {"X-Visitor": "a"}, user_id=uuid4(), save=True
+    )
+    assert first == {"x-visitor": "a"}
+    assert chat_session.tool_argument_headers is None
+    # A value saved before is not read either.
+    chat_session.tool_argument_headers = {"x-visitor": "a"}
+    second = turn_argument_headers__no_commit(
+        MagicMock(), chat_session, request_headers, user_id=uuid4(), save=True
+    )
+    assert second == {}
