@@ -70,6 +70,19 @@ def set_integration_enabled__no_commit(
     )
 
 
+def turn_on_after_connect__no_commit(
+    user: User, integration_id: int, db_session: Session
+) -> None:
+    """Save "on" for an integration that the user connected from a chat and
+    had not turned on, so the chat then uses it. An integration that is on
+    keeps its saved choice."""
+    states = load_user_integration_states([user.id], db_session, [integration_id])
+    if states and not states[0].turned_on:
+        set_integration_preferences__no_commit(
+            user.id, [integration_id], True, db_session
+        )
+
+
 def set_company_policy__no_commit(
     integration: Integration, policy: PluginInstallationPolicy, db_session: Session
 ) -> None:

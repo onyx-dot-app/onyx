@@ -32,6 +32,7 @@ from onyx.db.models import (
     User,
     UserIntegrationPreference,
 )
+from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.chat_tools import (
     _integration_tools,
     build_integration_chat_tools,
@@ -64,6 +65,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.external_dependency_unit.integrations.test_list_query_counts import (
@@ -401,6 +403,63 @@ def test_an_integration_with_no_usable_credential_offers_no_action(
     orders = tools[f"custom__{shared.id}__listOrders"]
     assert isinstance(orders, RestTool)
     assert orders.headers == {"X-Key": "org"}
+
+
+def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choose(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    def individual() -> Integration:
+        return _mcp(
+            db_session,
+            integration_ids,
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"X-Key": "{api_key}"},
+        )
+
+    unchosen, signed_in, turned_off = individual(), individual(), individual()
+    # Only an admin connects a shared account.
+    shared = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    add_connection(
+        db_session, signed_in, user.id, ConnectionSecret(fields={"api_key": "mine"})
+    )
+    _access(
+        db_session,
+        [unchosen, signed_in, turned_off, shared],
+        PluginInstallationPolicy.AVAILABLE,
+    )
+    turn_off_integrations(db_session, user.id, [turned_off])
+    db_session.flush()
+    default_agent = _configuration({}, persona_id=DEFAULT_PERSONA_ID)
+
+    def integration_tools(
+        configuration: PersonaToolConfiguration,
+        tool_options: ToolOptions | None = None,
+    ) -> set[str]:
+        tools = _build(db_session, user, configuration, tool_options=tool_options)
+        return {name for name, tool in tools.items() if tool.id is None}
+
+    assert integration_tools(default_agent) == {f"app__{unchosen.id}__connect"}
+    # Another agent uses only its links.
+    assert integration_tools(_configuration({})) == set()
+    # An allow-list of the chat leaves out what it does not name.
+    assert integration_tools(default_agent, ToolOptions(allowed=[])) == set()
+
+    # The sign-in from the chat turns the integration on for the user.
+    add_connection(
+        db_session, unchosen, user.id, ConnectionSecret(fields={"api_key": "mine"})
+    )
+    turn_on_after_connect__no_commit(user, unchosen.id, db_session)
+    db_session.flush()
+    connected_tools = integration_tools(default_agent)
+    assert connected_tools
+    assert all(name.startswith(f"mcp__{unchosen.id}__") for name in connected_tools)
 
 
 def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(

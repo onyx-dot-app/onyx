@@ -439,6 +439,36 @@ def chat_integrations(
     )
 
 
+def unchosen_chat_integrations(
+    db_session: Session,
+    user_id: UUID,
+    persona_id: int,
+    chat_session_id: UUID | None,
+) -> dict[int, AgentIntegration]:
+    """The integrations that a chat of the default agent can ask the user to
+    connect, though ``chat_integrations`` leaves them out: the user has access
+    and saved no on/off choice, and no admin turned them off. A choice of
+    "off" is kept. The chat of a scheduled run and another agent have none."""
+    if persona_id != DEFAULT_PERSONA_ID or (
+        chat_session_id is not None
+        and list_chat_task_links(db_session, chat_session_id) is not None
+    ):
+        return {}
+    states = {
+        state.integration_id: state
+        for state in load_user_integration_states([user_id], db_session)
+        if not state.turned_on and state.choice is None and state.integration_enabled
+    }
+    return {
+        integration.id: AgentIntegration(
+            integration=integration,
+            installation_policy=states[integration.id].installation_policy,
+            settings=ActionSettings(),
+        )
+        for integration in list_integrations_by_ids(list(states), db_session)
+    }
+
+
 def persona_link_settings(
     db_session: Session, persona_id: int
 ) -> dict[int, ActionSettings]:

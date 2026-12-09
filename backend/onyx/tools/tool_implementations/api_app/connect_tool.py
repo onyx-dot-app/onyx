@@ -68,6 +68,11 @@ class AppConnectTool(Tool):
         return None
 
     @property
+    def user_can_connect(self) -> bool:
+        """Whether the user can make the sign-in from the connect card."""
+        return self._user_can_connect
+
+    @property
     def code_mode_exposure(self) -> CodeModeExposure:
         # A program's call cannot wait on a card, so the call that asks the
         # user to connect is the model's own.

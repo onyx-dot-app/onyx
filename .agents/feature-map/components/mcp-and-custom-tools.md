@@ -355,6 +355,13 @@ answer, and its card offers no approval for the whole chat. `ApiTool` (REST and 
 `PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
 which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
 credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
+The default agent also gets that tool for an integration that it does not use
+because the user saved no on/off choice (Available, never turned on), when the
+user can connect from the card (`integrations/policy.py:unchosen_chat_integrations`).
+The accepted "Connect" answer saves "on" for the user
+(`integrations/access.py:turn_on_after_connect__no_commit`), so the resumed
+run uses the integration. A saved "off", another agent, a scheduled run's chat
+and a chat allow-list that does not name the integration get no such tool.
 Its call waits for the user to connect (`ask_to_connect_or`), and so does an
 `MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
 question row that the server writes (`chat/tool_questions.py:open_connect_request`,
