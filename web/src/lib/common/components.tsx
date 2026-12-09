@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { InputTypeIn } from "@opal/components";
+import { InputTypeIn, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr } from "@opal/types";
 import { escapeMarkdown, markdown } from "@opal/utils";
@@ -32,6 +32,18 @@ function titleWithSubject(
   );
 }
 
+/** The quiet empty state: one muted, centered line with no graphic, for a
+ *  list inside a form or card. */
+function QuietState({ text }: { text: string | RichStr }) {
+  return (
+    <div className="py-6 text-center">
+      <Text as="p" font="secondary-body" color="text-03">
+        {text}
+      </Text>
+    </div>
+  );
+}
+
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
   item?: string | RichStr;
@@ -40,6 +52,8 @@ export interface NoResultsProps {
    * inside a card. @default true
    */
   fillPage?: boolean;
+  /** One muted line instead of the illustration. @default false */
+  quiet?: boolean;
 }
 
 /**
@@ -47,8 +61,13 @@ export interface NoResultsProps {
  * text, show it even when the list has no items at all; otherwise use
  * `NoItems` for an empty list.
  */
-export function NoResults({ item, fillPage = true }: NoResultsProps) {
+export function NoResults({
+  item,
+  fillPage = true,
+  quiet = false,
+}: NoResultsProps) {
   const t = useTranslations("common.states.noResults");
+  if (quiet) return <QuietState text={t("description")} />;
   const content = (
     <IllustrationContent
       illustration={SvgNoResult}
@@ -75,11 +94,19 @@ export interface NoItemsProps {
    * inside a card. @default true
    */
   fillPage?: boolean;
+  /** Only the description, as one muted line. @default false */
+  quiet?: boolean;
 }
 
 /** A list with no items at all, and no search typed. */
-export function NoItems({ item, description, fillPage = true }: NoItemsProps) {
+export function NoItems({
+  item,
+  description,
+  fillPage = true,
+  quiet = false,
+}: NoItemsProps) {
   const t = useTranslations("common.states.noItems");
+  if (quiet) return <QuietState text={description} />;
   const content = (
     <IllustrationContent
       illustration={SvgEmpty}
@@ -155,6 +182,8 @@ export interface SearchableListBodyProps {
   emptyDescription: string | RichStr;
   /** As on `NoItems` / `NoResults`. @default true */
   fillPage?: boolean;
+  /** As on `NoItems` / `NoResults`. @default false */
+  quiet?: boolean;
   /** The items, shown while some item matches. */
   children: React.ReactNode;
 }
@@ -170,11 +199,18 @@ export function SearchableListBody({
   item,
   emptyDescription,
   fillPage,
+  quiet,
   children,
 }: SearchableListBodyProps) {
   if (hasMatches) return <>{children}</>;
-  if (query.trim() !== "") return <NoResults item={item} fillPage={fillPage} />;
+  if (query.trim() !== "")
+    return <NoResults item={item} fillPage={fillPage} quiet={quiet} />;
   return (
-    <NoItems item={item} description={emptyDescription} fillPage={fillPage} />
+    <NoItems
+      item={item}
+      description={emptyDescription}
+      fillPage={fillPage}
+      quiet={quiet}
+    />
   );
 }

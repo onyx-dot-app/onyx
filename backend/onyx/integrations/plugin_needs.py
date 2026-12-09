@@ -37,8 +37,7 @@ _STATE_RANK: dict[MemberIntegrationState, int] = {
     MemberIntegrationState.ON: 0,
     MemberIntegrationState.TURN_ON: 1,
     MemberIntegrationState.SIGN_IN: 2,
-    MemberIntegrationState.TURNED_OFF: 3,
-    MemberIntegrationState.NO_ACCESS: 4,
+    MemberIntegrationState.NO_ACCESS: 3,
 }
 
 

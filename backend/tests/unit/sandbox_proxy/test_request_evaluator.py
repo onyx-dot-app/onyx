@@ -210,11 +210,11 @@ def test_a_malformed_url_gives_a_load_error_and_keeps_the_valid_targets() -> Non
     module = "onyx.sandbox_proxy.usable_integrations"
     with (
         patch(
-            f"{module}.list_enabled_mcp_server_urls",
+            f"{module}.list_mcp_server_urls",
             return_value=[(1, "https://x:invalid/mcp"), (2, "https://ok.example/mcp")],
         ),
         patch(
-            f"{module}.list_enabled_api_apps",
+            f"{module}.list_api_apps",
             return_value=[
                 (
                     integration_id,
@@ -230,7 +230,7 @@ def test_a_malformed_url_gives_a_load_error_and_keeps_the_valid_targets() -> Non
                 )
             ],
         ),
-        patch(f"{module}.list_enabled_external_apps", return_value=[]),
+        patch(f"{module}.list_external_apps", return_value=[]),
     ):
         targets = {t.integration_id: t for t in load_match_targets(MagicMock())}
 

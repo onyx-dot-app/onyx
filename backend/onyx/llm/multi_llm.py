@@ -834,6 +834,7 @@ class LitellmLLM(LLM):
         api_base: str | None = None,
         api_version: str | None = None,
         deployment_name: str | None = None,
+        base_model: str | None = None,
         custom_llm_provider: str | None = None,
         temperature: float | None = None,
         custom_config: dict[str, str] | None = None,
@@ -858,6 +859,7 @@ class LitellmLLM(LLM):
         self._model_configuration_id = model_configuration_id
         self._api_key = api_key
         self._deployment_name = deployment_name
+        self._base_model = base_model
         self._api_base = api_base
         self._api_version = api_version
         self._custom_llm_provider = custom_llm_provider
@@ -956,7 +958,7 @@ class LitellmLLM(LLM):
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()
             identities: list[str] = resolve_model_identity_names(
-                model_name, deployment_name
+                model_name, deployment_name, base_model
             )
             known: list[dict[str, Any] | None] = [
                 find_model_obj(model_map, model_provider, name) for name in identities
@@ -1002,7 +1004,7 @@ class LitellmLLM(LLM):
             custom_config=self._custom_config,
             cost_provider=self._custom_llm_provider or self._model_provider,
             model=self._model_version,
-            served_model=routed_model,
+            served_model=routed_model or self.config.catalog_model,
             model_configuration_id=self._model_configuration_id,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
@@ -1040,7 +1042,9 @@ class LitellmLLM(LLM):
             env_injection_enabled = _env_injection_enabled()
 
         model_identity_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         is_claude = is_claude_model(model_identity_names)
         uses_adaptive_thinking = any(
@@ -1376,6 +1380,7 @@ class LitellmLLM(LLM):
         if structured_response_format:
             optional_kwargs["response_format"] = structured_response_format
 
+        allowed_openai_params: list[JsonValue] = []
         if not (is_claude or is_ollama or is_mistral) or is_openai_compatible_proxy:
             # Litellm bug: tool_choice is dropped silently if not specified here for OpenAI
             # However, this param breaks Anthropic and Mistral models,
@@ -1383,9 +1388,24 @@ class LitellmLLM(LLM):
             # routed through Bifrost's OpenAI-compatible endpoint.
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
-            optional_kwargs["allowed_openai_params"] = ["tool_choice"]
+            allowed_openai_params.append("tool_choice")
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
-                optional_kwargs["allowed_openai_params"].append("reasoning_effort")
+                allowed_openai_params.append("reasoning_effort")
+        if "thinking" in optional_kwargs:
+            # Thinking support follows the model's identity. LiteLLM checks the
+            # routed name, and drops thinking for an aliased deployment.
+            allowed_openai_params.append("thinking")
+        if allowed_openai_params:
+            optional_kwargs["allowed_openai_params"] = allowed_openai_params
+
+        # LiteLLM's Anthropic transforms judge the model behind an aliased
+        # deployment by base_model, as they judge the model's own name.
+        if (
+            self.config.model_provider == LlmProviderNames.ANTHROPIC
+            and self.config.base_model
+            and model_identity_names == [self.config.base_model]
+        ):
+            optional_kwargs["base_model"] = self.config.base_model
 
         passthrough_kwargs = build_litellm_passthrough_kwargs(
             model_kwargs=dict(self._model_kwargs),
@@ -1768,6 +1788,7 @@ class LitellmLLM(LLM):
             api_base=self._api_base,
             api_version=self._api_version,
             deployment_name=self._deployment_name,
+            base_model=self._base_model,
             custom_config=self._custom_config,
             supports_images=self._supports_images,
             max_input_tokens=self._max_input_tokens,
@@ -1785,7 +1806,9 @@ class LitellmLLM(LLM):
             any(
                 is_true_openai_model(self.config.model_provider, name)
                 for name in resolve_model_identity_names(
-                    self.config.model_name, self.config.deployment_name
+                    self.config.model_name,
+                    self.config.deployment_name,
+                    self.config.base_model,
                 )
             )
             or self._anthropic_messages_route
@@ -2118,7 +2141,9 @@ class LitellmLLM(LLM):
         choice = request.options.tool_choice
         allowed = request.allowed_tool_names
         model_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         if allowed is not None:
             if unknown := allowed - {tool.name for tool in tools}:

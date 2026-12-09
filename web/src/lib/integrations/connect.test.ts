@@ -1,4 +1,4 @@
-import { connectAction, needsAdmin } from "@/lib/integrations/connect";
+import { connectAction } from "@/lib/integrations/connect";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -19,12 +19,4 @@ test("a member reconnects an own connection but not the organization one", () =>
       makeMemberIntegration({ auth_mode: "shared", status: needsReconnect })
     )
   ).toBeNull();
-});
-
-test("an integration that an admin turned off asks for nothing", () => {
-  const turnedOff = makeMemberIntegration({
-    access: makeAccess({ state: "turned_off" }),
-  });
-  expect(connectAction(turnedOff)).toBeNull();
-  expect(needsAdmin(turnedOff)).toBe(false);
 });

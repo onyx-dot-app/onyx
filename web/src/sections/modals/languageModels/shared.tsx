@@ -52,6 +52,7 @@ import {
   withFetchedModels,
   withMissingModels,
   modelSection,
+  type ImageModelCandidate,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
 import type { RichStr } from "@opal/types";
@@ -266,6 +267,8 @@ export function APIBaseField({
 export interface TargetUriFieldProps {
   /** Formik field name. @default "target_uri" */
   name?: string;
+  /** @default "Target URI" */
+  title?: string | RichStr;
   subDescription: string | RichStr;
   placeholder: string;
 }
@@ -273,6 +276,7 @@ export interface TargetUriFieldProps {
 /** An Azure endpoint URL (Azure OpenAI, Azure Speech). */
 export function TargetUriField({
   name = "target_uri",
+  title,
   subDescription,
   placeholder,
 }: TargetUriFieldProps) {
@@ -281,7 +285,7 @@ export function TargetUriField({
     <InputPadder>
       <InputVertical
         withLabel={name}
-        title={t("setup.targetUriField.title")}
+        title={title ?? t("setup.targetUriField.title")}
         subDescription={subDescription}
       >
         <InputTypeInField name={name} placeholder={placeholder} aria-required />
@@ -552,8 +556,9 @@ export function ModelAccessField() {
  */
 interface RefetchButtonProps {
   onRefetch: (signal: AbortSignal) => Promise<void> | void;
+  label: string | RichStr;
 }
-export function RefetchButton({ onRefetch }: RefetchButtonProps) {
+export function RefetchButton({ onRefetch, label }: RefetchButtonProps) {
   const t = useTranslations("admin.languageModels.modals");
   const abortRef = useRef<AbortController | null>(null);
   const [isFetching, setIsFetching] = useState(false);
@@ -567,8 +572,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
       prominence="tertiary"
       size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
-      aria-label={t("models.refetch.label")}
-      tooltip={t("models.refetch.label")}
       onClick={async () => {
         abortRef.current?.abort();
         const controller = new AbortController();
@@ -589,7 +592,9 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
         }
       }}
       disabled={isFetching}
-    />
+    >
+      {label}
+    </Button>
   );
 }
 
@@ -605,7 +610,20 @@ function formatContextSize(tokens: number | null | undefined): string {
 
 /** Models that ship extra picker metadata (e.g. Nebius TokenFactory). Most
  *  providers do not, and the row description then has no metadata. */
-function hasModelMetadata(model: ModelConfiguration): boolean {
+/** What a row's description reads: a chat model, or an image model, which
+ *  has no metadata. */
+type DescribedModel = Pick<ModelConfiguration, "name" | "base_model"> &
+  Partial<
+    Pick<
+      ModelConfiguration,
+      | "max_input_tokens"
+      | "quantization"
+      | "country_code"
+      | "supported_features"
+    >
+  >;
+
+function hasModelMetadata(model: DescribedModel): boolean {
   return (
     model.quantization != null ||
     model.country_code != null ||
@@ -659,12 +677,21 @@ function sortedLayout(models: ModelConfiguration[]): ModelListLayout {
  *  "128K · 🇫🇮 · fp8 · tools, reasoning" follows when the model has any. */
 
 function buildModelDescription(
-  model: ModelConfiguration,
+  model: DescribedModel,
   displayName: string
 ): string | undefined {
   const id = displayName === model.name ? undefined : model.name;
-  if (!hasModelMetadata(model)) return id;
-  const parts: string[] = id ? [id] : [];
+  // An aliased deployment shows the model behind it.
+  const baseModel =
+    model.base_model && model.base_model !== model.name
+      ? model.base_model
+      : undefined;
+  const parts: string[] = [id, baseModel].filter(
+    (part): part is string => !!part
+  );
+  if (!hasModelMetadata(model)) {
+    return parts.length > 0 ? parts.join("  ·  ") : undefined;
+  }
   const context = formatContextSize(model.max_input_tokens);
   if (context) parts.push(context);
   const flag = countryCodeToFlag(model.country_code);
@@ -819,7 +846,7 @@ function ImageModelRow({
       checked={checked}
       onCheckedChange={onToggle}
       title={title}
-      description={title === model.name ? undefined : model.name}
+      description={buildModelDescription(model, title)}
       badge={roleBadges}
       tags={[imageBadge]}
       hoverGroup="image-model-row"
@@ -836,14 +863,40 @@ function ImageModelRow({
  * catalog's.
  */
 function useListedImageModels(
-  providerId: number | undefined
+  providerId: number | undefined,
+  candidates: ImageModelCandidate[] | undefined
 ): ImageGenerationProviderModel[] {
   const providerName = useContext(ProviderNameContext);
   const enabled = useContext(PurposeContext) === "chat";
   const models = useModalImageModels(providerId, providerName, enabled) ?? [];
-  return models.filter(
+  const listed = models.filter(
     (model) => model.is_recommended || model.supports_image_generation
   );
+  const listedNames = new Set(listed.map((model) => model.name));
+  const candidateByName = new Map(
+    (enabled ? (candidates ?? []) : []).map((c) => [c.name, c])
+  );
+  // A fetch names the model behind each deployment it lists, saved or not.
+  // Image deployments a fetch or a typed name found (Azure), with no row yet.
+  return [
+    ...listed.map((model) => {
+      const candidate = candidateByName.get(model.name);
+      return candidate ? { ...model, base_model: candidate.base_model } : model;
+    }),
+    ...(enabled ? (candidates ?? []) : [])
+      .filter((candidate) => !listedNames.has(candidate.name))
+      .map(
+        (candidate): ImageGenerationProviderModel => ({
+          name: candidate.name,
+          display_name: null,
+          base_model: candidate.base_model,
+          is_recommended: true,
+          model_configuration_id: null,
+          is_enabled: false,
+          supports_image_generation: false,
+        })
+      ),
+  ];
 }
 
 /**
@@ -1026,8 +1079,11 @@ export interface ModelSelectionFieldProps {
   onRefetch?: (signal: AbortSignal) => Promise<ModelConfiguration[]>;
   /** Called when the user adds a custom model by name. Enables the "Add Model" input. */
   onAddModel?: (modelName: string) => void;
-  /** Overrides the empty-state copy shown when no models are loaded. */
+  /** The empty list's line while the models cannot be fetched yet: what to
+   *  enter. Once they can, the header offers Fetch models. */
   emptyMessage?: string;
+  /** Overrides the card's description, e.g. to say why a fetch is off. */
+  description?: string | RichStr;
 }
 export function ModelSelectionField(props: ModelSelectionFieldProps) {
   // Formik re-renders every reader of the form on any change, such as a
@@ -1041,6 +1097,7 @@ export function ModelSelectionField(props: ModelSelectionFieldProps) {
       models={values.model_configurations}
       providerId={values.id}
       imageModelChanges={values.image_model_changes}
+      imageModelCandidates={values.image_model_candidates}
       testModelName={values.test_model_name}
       isAutoMode={values.is_auto_mode}
       setFieldValue={setFieldValue}
@@ -1053,6 +1110,7 @@ interface ModelSelectionListProps extends ModelSelectionFieldProps {
   models: ModelConfiguration[];
   providerId: number | undefined;
   imageModelChanges: Record<string, ImageModelChange> | undefined;
+  imageModelCandidates: ImageModelCandidate[] | undefined;
   testModelName: string | undefined;
   isAutoMode: boolean;
   setFieldValue: FormikHelpers<BaseLLMFormValues>["setFieldValue"];
@@ -1066,9 +1124,11 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
   onRefetch,
   onAddModel,
   emptyMessage,
+  description,
   models,
   providerId,
   imageModelChanges,
+  imageModelCandidates,
   testModelName,
   isAutoMode,
   setFieldValue,
@@ -1110,7 +1170,11 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
       if (signal.aborted) return;
       // A functional update, so edits made while the fetch ran survive.
       void setValues(
-        withFetchedModels(fetched, modelSection(providerName, purpose))
+        withFetchedModels(
+          fetched,
+          modelSection(providerName, purpose),
+          imageModels
+        )
       );
     });
 
@@ -1158,7 +1222,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
     [updateModel]
   );
 
-  const imageModels = useListedImageModels(providerId);
+  const imageModels = useListedImageModels(providerId, imageModelCandidates);
   const rolesOf = useModelRoles(providerId);
   const imageStaging = imageModelStaging(imageModelChanges, setValues);
   const hasAnyModel = models.length > 0 || imageModels.length > 0;
@@ -1208,7 +1272,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
     <>
       <ModelsCard
         title={t("models.field.title")}
-        description={t("models.field.description")}
+        description={description ?? t("models.field.description")}
         actions={
           <Section flexDirection="row" gap={0}>
             <Button
@@ -1221,7 +1285,14 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
                 ? t("models.deselectAllButton.label")
                 : t("models.selectAllButton.label")}
             </Button>
-            {refetch && <RefetchButton onRefetch={refetch} />}
+            {refetch && (
+              <RefetchButton
+                onRefetch={refetch}
+                label={t(
+                  hasAnyModel ? "models.refetch.label" : "models.fetch.label"
+                )}
+              />
+            )}
             {capabilityFilter.button}
           </Section>
         }
@@ -1230,7 +1301,15 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
         hasModels={hasAnyModel}
         hasMatches={shownModels.length > 0 || shownImageModels.length > 0}
         loading={knownModelsLoading}
-        emptyDescription={emptyMessage}
+        emptyDescription={
+          refetch
+            ? t(
+                addModel
+                  ? "models.empty.fetchOrAddDescription"
+                  : "models.empty.fetchDescription"
+              )
+            : emptyMessage
+        }
         footer={
           <>
             {addModel && (
@@ -1571,10 +1650,15 @@ function ModalWrapperInner({
   // A save needs at least one model checked, counting the staged image
   // changes.
   const hasChatModel = values.model_configurations.some((m) => m.is_enabled);
-  const hasImageModel = (imageModels ?? []).some(
-    (m) =>
-      values.image_model_changes?.[m.name]?.isEnabled ?? isSelectedImageModel(m)
-  );
+  const hasImageModel =
+    (imageModels ?? []).some(
+      (m) =>
+        values.image_model_changes?.[m.name]?.isEnabled ??
+        isSelectedImageModel(m)
+    ) ||
+    (values.image_model_candidates ?? []).some(
+      (candidate) => values.image_model_changes?.[candidate.name]?.isEnabled
+    );
   const hasModel = hasChatModel || hasImageModel;
   // Without a chat model there is nothing to test with, so the derived test
   // model does not block an image-only provider.

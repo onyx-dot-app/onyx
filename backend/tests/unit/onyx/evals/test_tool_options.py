@@ -26,7 +26,6 @@ def test_eval_tool_options_keep_each_integration_the_user_turned_on() -> None:
             for_everyone=True,
             choice=turned_on,
             turned_on=turned_on,
-            integration_enabled=True,
         )
 
     def integrations(

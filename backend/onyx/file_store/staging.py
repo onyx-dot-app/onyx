@@ -4,6 +4,7 @@ from typing import IO, Any
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import FileOrigin
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.file_record import (
     get_staged_file_ids_by_index_attempt_id,
     get_staged_file_ids_for_cc_pair_excluding_attempt,
@@ -155,7 +156,6 @@ def reap_prior_attempt_staged_files(
     current_attempt_id: int,
     cc_pair_id: int,
     tenant_id: str,
-    db_session: Session,
 ) -> int:
     """Reap STAGING files left by earlier attempts on this cc_pair.
 
@@ -164,13 +164,17 @@ def reap_prior_attempt_staged_files(
     this same cc_pair is by definition an orphan — the owning attempt
     either crashed hard (its `finally` couldn't run) or finished without
     promoting the file. Scoped to the cc_pair + tenant to stay bounded.
+
+    The deletes take one file-store call per file, so the read session
+    closes before they start.
     """
-    file_ids = get_staged_file_ids_for_cc_pair_excluding_attempt(
-        cc_pair_id=cc_pair_id,
-        tenant_id=tenant_id,
-        excluding_attempt_id=current_attempt_id,
-        db_session=db_session,
-    )
+    with get_session_with_current_tenant() as db_session:
+        file_ids = get_staged_file_ids_for_cc_pair_excluding_attempt(
+            cc_pair_id=cc_pair_id,
+            tenant_id=tenant_id,
+            excluding_attempt_id=current_attempt_id,
+            db_session=db_session,
+        )
     return delete_files_best_effort(
         file_ids,
         context=f"attempt-start-sweep cc_pair={cc_pair_id} "

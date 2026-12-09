@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, SidebarTab, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
@@ -21,30 +22,36 @@ interface TaskRowProps {
 function TaskRow({ task, selected }: TaskRowProps) {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
-  const menu = <ScheduledTaskMenu task={task} />;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const hasUnreadRuns = task.unviewed_run_count > 0;
   return (
-    <Hoverable.Root group="ScheduledTaskRow" data-testid="ScheduledTaskRow">
+    <Hoverable.Root
+      group="ScheduledTaskRow"
+      data-testid="ScheduledTaskRow"
+      interaction={menuOpen ? "hover" : "rest"}
+    >
       <SidebarTab
         {...navigation.linkTo(scheduledTaskHref(task.id), { scroll: false })}
         selected={selected}
-        rightChildrenAtRest={task.unviewed_run_count > 0}
+        rightChildrenAtRest={menuOpen || hasUnreadRuns}
         rightChildren={
-          task.unviewed_run_count > 0 ? (
-            <Hoverable.Item
-              group="ScheduledTaskRow"
-              variant="replace-on-hover"
-              resting={
+          <>
+            <Hoverable.Item group="ScheduledTaskRow">
+              <ScheduledTaskMenu
+                task={task}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+              />
+            </Hoverable.Item>
+            {hasUnreadRuns && (
+              <Hoverable.Item group="ScheduledTaskRow" variant="appear-on-rest">
                 <UnseenMarker
                   label={t("unviewedResults")}
-                  className="mx-2 block"
+                  className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 no-hover:hidden"
                 />
-              }
-            >
-              {menu}
-            </Hoverable.Item>
-          ) : (
-            <Hoverable.Item group="ScheduledTaskRow">{menu}</Hoverable.Item>
-          )
+              </Hoverable.Item>
+            )}
+          </>
         }
       >
         {task.name}

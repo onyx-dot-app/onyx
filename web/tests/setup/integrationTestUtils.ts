@@ -15,7 +15,6 @@ export function makeIntegration(
     name: "Linear",
     description: "Manage issues",
     preset_id: null,
-    enabled: true,
     auth_mode: "individual",
     auth_method: "oauth2",
     installation_policy: "AVAILABLE",

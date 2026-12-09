@@ -42,6 +42,10 @@ def llm_generation_span(
         content_mode=content_mode,
         model_configuration_id=llm.config.model_configuration_id,
     ) as span:
+        # An aliased deployment is priced by the model behind it; a router
+        # records the model it served over this.
+        if llm.config.catalog_model != llm.config.model_name:
+            span.span_data.routed_model = llm.config.catalog_model
         if input_messages is not None and span.content_mode == TraceContentMode.FULL:
             if isinstance(input_messages, Sequence) and not isinstance(
                 input_messages, (str, bytes)

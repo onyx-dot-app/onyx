@@ -169,9 +169,9 @@ def incognito_llm_extra_headers(
     nothing: the workspace chose to record content, and the gateway log is the
     workspace's own infrastructure.
 
-    Pass the result as ``get_llm``'s ``policy_headers`` so it outranks request,
-    deployment-env, and provider header sources. Merged anywhere earlier, a
-    deployment-wide header could silently re-enable gateway content logging.
+    ``get_llm`` merges the result last so it outranks request, deployment-env,
+    and provider header sources. Merged anywhere earlier, a deployment-wide
+    header could silently re-enable gateway content logging.
     """
     if record_mode_persists_content(mode):
         return {}

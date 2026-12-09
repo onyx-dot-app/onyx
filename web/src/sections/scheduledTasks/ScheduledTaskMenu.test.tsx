@@ -1,6 +1,8 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
+import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
+import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import { updateScheduledTask } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
@@ -13,6 +15,13 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   updateScheduledTask: jest.fn(),
+}));
+
+jest.mock("@/lib/sidebar/hooks", () => ({
+  useScheduledRunTaskId: () => undefined,
+}));
+jest.mock("@/lib/scheduledTasks/hooks", () => ({
+  useScheduledTasks: jest.fn(),
 }));
 
 function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
@@ -74,4 +83,39 @@ it("says that a resumed task whose rule has ended is completed", async () => {
     )
   );
   expect(success).not.toHaveBeenCalledWith("Task resumed.");
+});
+
+it("keeps the unread task's menu trigger revealed until the menu closes", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const taskList = {
+    data: { items: [{ ...task("PAUSED"), unviewed_run_count: 1 }] },
+    error: undefined,
+    isLoading: false,
+    isValidating: false,
+    mutate: jest.fn(),
+  };
+  jest.mocked(useScheduledTasks).mockReturnValue(taskList);
+  const { rerender } = render(<ScheduledTasksSidebarContent />);
+
+  const row = screen.getByTestId("ScheduledTaskRow");
+  const trigger = screen.getByRole("button", { name: "Actions for Digest" });
+  await user.click(trigger);
+  const runOnce = await screen.findByRole("menuitem", { name: "Run once" });
+  await user.hover(runOnce);
+
+  expect(row).toHaveAttribute("data-interaction", "hover");
+
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    ...taskList,
+    data: { items: [{ ...task("PAUSED"), unviewed_run_count: 0 }] },
+  });
+  rerender(<ScheduledTasksSidebarContent />);
+  expect(screen.getByRole("menuitem", { name: "Run once" })).toBe(runOnce);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+  expect(row).not.toHaveAttribute("data-interaction");
+  expect(
+    await screen.findByTestId("confirm-delete-scheduled-task")
+  ).toBeInTheDocument();
 });

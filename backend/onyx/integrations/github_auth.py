@@ -21,7 +21,7 @@ def github_authorization_for(user_id: UUID, db_session: Session) -> str | None:
         Integration.external_app_id, github_app.id, db_session
     )
     user = fetch_user_by_id(db_session, user_id)
-    if integration is None or not integration.enabled or user is None:
+    if integration is None or user is None:
         return None
     credentials = resolve_call_credentials(integration, user, db_session)
     if isinstance(credentials, ConnectionProblem):
