@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
@@ -26,7 +25,6 @@ export default function AlwaysAllowList({
   const t = useTranslations("plugins.member.alwaysAllow");
   const { data, error, isLoading, mutate } =
     useMemberActionPolicies(integrationId);
-  const [saving, setSaving] = useState(false);
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -39,6 +37,7 @@ export default function AlwaysAllowList({
       </Section>
     );
   if (data.actions.length === 0) return null;
+  const loaded = data;
   const canSave = data.users_can_save_always_allow;
 
   // Allow and Auto in place of a stricter admin value need the admin's
@@ -60,18 +59,29 @@ export default function AlwaysAllowList({
     );
   }
 
+  // A choice shows at once, over the choices still saving, and goes back if
+  // its save fails; the other rows stay usable while it saves.
   async function save(choices: Record<string, PolicyValue>) {
-    setSaving(true);
     try {
       await mutate(saveMemberActionPolicies(integrationId, choices), {
+        optimisticData: (_committed, shown = loaded) => ({
+          ...shown,
+          actions: shown.actions.map((action) =>
+            action.key in choices
+              ? { ...action, user_policy: choices[action.key] ?? null }
+              : action
+          ),
+        }),
+        rollbackOnError: true,
         revalidate: false,
       });
     } catch (saveError) {
+      // The rollback drops the earlier saves still waiting for a reply, so
+      // reload what the server saved.
+      void mutate();
       toast.error(
         saveError instanceof Error ? saveError.message : t("saveFailed")
       );
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -124,7 +134,6 @@ export default function AlwaysAllowList({
               <PolicyToggle
                 label={t("setAll.label")}
                 value={overall}
-                disabled={saving}
                 disabledValues={lockedValues(runnable)}
                 onChange={setAll}
               />
@@ -159,7 +168,6 @@ export default function AlwaysAllowList({
                       key={action.key}
                       action={action}
                       disabledValues={lockedValues([action])}
-                      disabled={saving}
                       onChange={(value) => {
                         if (value !== action.user_policy)
                           void save({ [action.key]: value });
@@ -183,16 +191,10 @@ export default function AlwaysAllowList({
 interface ActionRowProps {
   action: MemberAction;
   disabledValues: PolicyValue[];
-  disabled: boolean;
   onChange: (value: PolicyValue) => void;
 }
 
-function ActionRow({
-  action,
-  disabledValues,
-  disabled,
-  onChange,
-}: ActionRowProps) {
+function ActionRow({ action, disabledValues, onChange }: ActionRowProps) {
   const t = useTranslations("plugins.member.alwaysAllow");
   const tooltip = action.always_asks
     ? t("alwaysAsks")
@@ -222,7 +224,6 @@ function ActionRow({
       <PolicyToggle
         label={t("choice", { name: action.display_name })}
         value={currentPolicy(action)}
-        disabled={disabled}
         disabledValues={disabledValues}
         onChange={onChange}
       />

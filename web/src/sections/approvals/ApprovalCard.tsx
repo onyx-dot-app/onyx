@@ -66,7 +66,7 @@ export default function ApprovalCard({
   actions: rawActions,
   appName: rawAppName,
   body,
-  subtitle,
+  subtitle: rawSubtitle,
   approveLabel,
   collapsible = true,
   footerStart,
@@ -116,6 +116,11 @@ export default function ApprovalCard({
   }));
   const appName =
     rawAppName === undefined ? undefined : stripBidiControls(rawAppName);
+  // A plugin hook's reason can be the subtitle.
+  const subtitle =
+    typeof rawSubtitle === "string"
+      ? stripBidiControls(rawSubtitle)
+      : rawSubtitle;
   const action = actions[0];
   const headline =
     actions.length === 1 && action

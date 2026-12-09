@@ -1,0 +1,32 @@
+@import "../../../../web/lib/opal/dist/root.css";
+@config "./tailwind.config.cjs";
+@source "../../../../web/lib/opal/src";
+@source "./";
+
+/* Hanken Grotesk, latin subset, from @fontsource-variable/hanken-grotesk
+   (SIL Open Font License 1.1, fonts/OFL.txt). The web app loads it with
+   next/font; extension pages bundle it. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("./fonts/HankenGrotesk-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-hanken-grotesk: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+}
+
+body {
+  background: var(--background-neutral-00);
+  color: var(--text-04);
+  -webkit-font-smoothing: antialiased;
+}

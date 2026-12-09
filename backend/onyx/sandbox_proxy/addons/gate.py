@@ -40,6 +40,7 @@ from onyx.db.enums import (
     record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
+from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -51,7 +52,10 @@ from onyx.external_apps.matching.engine import (
 from onyx.external_apps.presentation.decode import decode_payload
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
-from onyx.integrations.policy import resolve_chat_action_policies
+from onyx.integrations.policy import (
+    chat_session_integrations,
+    resolve_chat_action_policies,
+)
 from onyx.llm.factory import get_auto_approval_client
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -96,6 +100,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     SignedIdentityVerifier,
     parse_signed_identity_header,
 )
+from onyx.skills.hook_runtime import preset_action_keys
 from onyx.tools.tool_name import connect_tool_name
 from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
@@ -136,20 +141,33 @@ def resolve_gate_policies(
 ) -> dict[str, EffectivePolicy]:
     """The stored policy of each recognized action: the policies of the
     agent of the chat, with no chat grant and no run mode, so an Ask stays
-    Ask and an Auto stays Auto."""
+    Ask and an Auto stays Auto. An action that the agent or a preset hook of
+    the user's plugins sets arguments for is blocked: the proxy cannot
+    replace the arguments of a request."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration no longer exists")
     action_keys = {action.action_type for action in recognized_actions.actions}
-    return resolve_chat_action_policies(
+    resolved = resolve_chat_action_policies(
         db_session,
         integration=integration,
         action_keys=action_keys,
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
+    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
+        integration.id
+    )
+    overridden = set(held.settings.argument_overrides if held is not None else {})
+    user = fetch_user_by_id(db_session, user_id)
+    if user is not None:
+        overridden |= preset_action_keys(user, integration.id, action_keys, db_session)
+    return {
+        key: EffectivePolicy.BLOCKED if key in overridden else policy
+        for key, policy in resolved.items()
+    }
 
 
 class ParkedApprovals:

@@ -250,7 +250,8 @@ test.describe("MCP OAuth flows", () => {
     });
     createdIntegrationIds.push(createdId);
 
-    await plugins.goto("Integrations");
+    // The owner's own integration is under Created by you.
+    await plugins.goto("Integrations", "mine");
     await plugins.expectIntegrationVisible(personalName);
 
     const otherContext = await browser.newContext();

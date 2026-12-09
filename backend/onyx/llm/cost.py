@@ -256,14 +256,16 @@ def compute_cost_cents(
     prompt_tokens is the cache-inclusive provider total; the cache counts are
     subsets of it, not additions to it.
 
-    served_model is the model a router (openrouter/auto) actually served; the
-    catalog is priced by it. model_configuration_id is the configured model
-    (the router itself, for a router); an admin override on it wins.
+    served_model is the model that served the call when it differs from the
+    configured name: a router's choice (openrouter/auto) or an aliased
+    deployment's base model (LLMConfig.catalog_model); the catalog prices it.
+    model_configuration_id is the configured model (the router itself, for a
+    router); an admin override on it wins.
 
     Resolution order: image pricing → admin override → model catalog → default
     fallback rates (0 unless set). Never raises (usage hot path)."""
     if flow in IMAGE_FLOWS:
-        return 0.0, _image_cost_cents(model, provider, image_count)
+        return 0.0, _image_cost_cents(served_model or model, provider, image_count)
 
     if cache_read_tokens + cache_creation_tokens > prompt_tokens:
         logger.warning(

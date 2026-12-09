@@ -1235,7 +1235,12 @@ def integration_statuses(
         statuses[integration.id] = (
             IntegrationStatus(state=result.code, reason=result.reason)
             if isinstance(result, ConnectionProblem)
-            else IntegrationStatus(state=ConnectionState.CONNECTED, reason=None)
+            else IntegrationStatus(
+                state=ConnectionState.CONNECTED,
+                reason=None,
+                uses_organization_connection=organization is not None
+                and result.connection_id == organization.id,
+            )
         )
     return statuses
 

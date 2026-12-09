@@ -27,13 +27,12 @@ test("the sign-in tab opens before the work that runs before sign-in", async () 
     <IntegrationConnectButton
       integration={makeMemberIntegration()}
       returnPath="/app/customize/integrations/1"
-      label={{ text: "Install", ariaLabel: "Install Linear" }}
       onBeforeConnect={onBeforeConnect}
     />
   );
 
   await setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never }).click(
-    screen.getByRole("button", { name: "Install Linear" })
+    screen.getByRole("button", { name: "Connect Linear" })
   );
 
   // A popup blocker allows only a tab opened inside the click.
@@ -57,20 +56,19 @@ test("a retry waits for the rollback of a cancelled sign-in", async () => {
         credential_fields: [{ key: "token", label: "API Token", secret: true }],
       })}
       returnPath="/app/customize/integrations/1"
-      label={{ text: "Install", ariaLabel: "Install Linear" }}
       onConnectFailed={onConnectFailed}
     />
   );
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  const install = screen.getByRole("button", { name: "Install Linear" });
+  const connect = screen.getByRole("button", { name: "Connect Linear" });
 
-  await user.click(install);
+  await user.click(connect);
   await screen.findByRole("dialog");
   await user.keyboard("{Escape}");
 
   await waitFor(() => expect(onConnectFailed).toHaveBeenCalled());
-  expect(install).toBeDisabled();
+  expect(connect).toBeDisabled();
   finish();
-  await waitFor(() => expect(install).toBeEnabled());
-  await waitFor(() => expect(install).toHaveFocus());
+  await waitFor(() => expect(connect).toBeEnabled());
+  await waitFor(() => expect(connect).toHaveFocus());
 });

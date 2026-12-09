@@ -40,6 +40,10 @@ interface SkillBaseVersionRequest {
   base_version_id: string;
 }
 
+interface SkillReviewDenyRequest {
+  reason: string | null;
+}
+
 interface OrganizationLibraryDefaultAccessRequest {
   installation_policy: OrganizationLibraryDefaultPolicy;
 }
@@ -52,6 +56,7 @@ type SkillRequestBody =
   | PluginShareUpdatePayload
   | SkillOwnershipTransfer
   | SkillBaseVersionRequest
+  | SkillReviewDenyRequest
   | OrganizationLibraryDefaultAccessRequest;
 
 function send<T>(
@@ -328,14 +333,17 @@ export async function publishPlugin(
   });
 }
 
+/** A denial can carry a reason for the user who made the request. */
 export async function reviewPluginVersion(
   pluginId: string,
   versionId: string,
-  decision: "approve" | "deny"
+  decision: "approve" | "deny",
+  reason?: string
 ): Promise<CustomSkill> {
   return send(
     `${SWR_KEYS.pluginVersion(pluginId, versionId)}/${decision}`,
-    "POST"
+    "POST",
+    decision === "deny" ? { reason: reason ?? null } : undefined
   );
 }
 

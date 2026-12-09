@@ -1,6 +1,8 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import { skillOrigin } from "@/lib/customize/sources";
+import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
 import type { Skill } from "@/lib/skills/types";
 
 /** The audience of a skill or plugin, as the admin table and the detail
@@ -9,10 +11,15 @@ export function useSkillAudience() {
   const t = useTranslations("skills");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
+  const sourceCopy = useTranslations("customize.detail.source");
+  const sectionCopy = useTranslations("customize.catalog.sections");
+  const stateCopy = useTranslations("customize.catalog.state");
+  const marketplaceTitle = useMarketplaceTitle();
 
-  /** Who gets the skill or plugin: its owner, its sharing or its policy. */
+  /** Who gets the skill or plugin: its owner, its sharing or its policy.
+   * A built-in has no sharing; its policy applies. */
   function label(skill: Skill): string {
-    if (skill.public_permission === null)
+    if (skill.public_permission === null && skill.source === "custom")
       return skill.is_personal
         ? (skill.owner?.email ?? t("adminTable.private"))
         : t("adminTable.shared");
@@ -22,9 +29,42 @@ export function useSkillAudience() {
     });
   }
 
-  /** The Audience fact, and a Groups fact when a group has access. The
-   * page names the owner, so a private item says so in words. */
+  /** Where the skill or plugin comes from, by the catalog's names. A
+   * published item names the organization or its marketplace, even for its
+   * owner; one another user shared is the organization's, and the page
+   * names its owner. */
+  function source(skill: Skill): string {
+    const origin = skillOrigin(skill);
+    switch (origin.kind) {
+      case "builtin":
+        return sectionCopy("builtin");
+      case "marketplace":
+        return marketplaceTitle(origin.marketplace);
+      case "library":
+        return sectionCopy("organization");
+      case "upload":
+        return sectionCopy(
+          skill.user_permission === "OWNER" ? "mine" : "organization"
+        );
+    }
+  }
+
+  /** The Source and Audience facts, and a Groups fact when a group has
+   * access. The page names the owner, so a private item says so in words. */
   function facts(skill: Skill): DetailFact[] {
+    const sourceFact = { label: sourceCopy("label"), value: source(skill) };
+    if (skill.source === "builtin")
+      return [
+        sourceFact,
+        {
+          label: sourceCopy("status"),
+          // An unavailable built-in shows the server's reason.
+          value:
+            skill.is_available === false && skill.unavailable_reason
+              ? skill.unavailable_reason
+              : stateCopy("alwaysOn"),
+        },
+      ];
     const audience = {
       label: t("adminTable.columns.audience"),
       value:
@@ -32,8 +72,9 @@ export function useSkillAudience() {
           ? t("adminTable.private")
           : label(skill),
     };
-    if (skill.group_summaries.length === 0) return [audience];
+    if (skill.group_summaries.length === 0) return [sourceFact, audience];
     return [
+      sourceFact,
       audience,
       {
         label: t("groups.title"),

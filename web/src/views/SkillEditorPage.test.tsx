@@ -16,9 +16,12 @@ const mockCreateCustomSkillFromEditor = jest.fn();
 const mockUploadUserSkillFiles = jest.fn();
 const merged = new File(["zip"], "skill-files.zip");
 const mockMerge = jest.fn();
+const mockReadUploadedFileText = jest.fn();
 jest.mock("@/lib/skills/bundleUpload", () => ({
   ...jest.requireActual("@/lib/skills/bundleUpload"),
   mergeSkillFilesUploads: (...args: unknown[]) => mockMerge(...args),
+  readUploadedFileText: (...args: unknown[]) =>
+    mockReadUploadedFileText(...args),
 }));
 const mockRouterReplace = jest.fn();
 const mockGetSkillCreationDraft = jest.fn();
@@ -114,6 +117,7 @@ describe("SkillEditorPage", () => {
     mockMerge.mockImplementation(async (uploads: unknown[]) =>
       uploads.length > 0 ? merged : undefined
     );
+    mockReadUploadedFileText.mockReset().mockResolvedValue(null);
     mockPickedUploads.length = 0;
     mockRouterReplace.mockReset();
     window.history.replaceState(null, "", "/");
@@ -318,6 +322,39 @@ describe("SkillEditorPage", () => {
       merged
     );
     expect(mockUploadUserSkillFiles).not.toHaveBeenCalled();
+  });
+
+  it("shows the text of an added text file, and a note for another file", async () => {
+    const user = setupUser();
+    mockReadUploadedFileText.mockImplementation(
+      async (_upload: unknown, path: string) =>
+        path === "notes.txt" ? "Line one\nLine two" : null
+    );
+    mockPickedUploads.push(
+      {
+        file: new File(["Line one\nLine two"], "notes.txt"),
+        displayName: "notes.txt",
+        entries: [{ path: "notes.txt", size: 17 }],
+        containsSkillMd: false,
+      },
+      {
+        file: new File(["PNG\u0000"], "image.png"),
+        displayName: "image.png",
+        entries: [{ path: "image.png", size: 4 }],
+        containsSkillMd: false,
+      }
+    );
+
+    render(<SkillEditorPage />);
+    await user.click(screen.getByRole("button", { name: "Pick a file" }));
+    await user.click(screen.getByRole("button", { name: "Pick a file" }));
+    await user.click(screen.getByRole("button", { name: "notes.txt" }));
+    expect(await screen.findByText("Line two")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "image.png" }));
+    expect(
+      await screen.findByText("Create adds this file to the skill.")
+    ).toBeInTheDocument();
   });
 
   it("says in the user's language when the files pass the skill limit", async () => {

@@ -114,8 +114,7 @@ Agent (history, checkpoint, tools, feature, on_drained)
 - `backend/onyx/agents/runtime.py` holds `Agent`, `Run` and the step loop
   (`_advance_step`). `Agent.start(max_steps=...)` sets the step budget; chat
   passes `ChatFeature.max_steps`, and the run store's follow-up runs use the
-  same limit: `chat/agent.py:chat_max_steps` gives `MAX_LLM_CYCLES`, or
-  `CODE_MODE_MAX_LLM_CYCLES` when code mode applies.
+  same `MAX_LLM_CYCLES` limit in both modes.
 - `RunHooks.on_finish`, when a feature supplies it, runs once at the end of
   the run, without the execution lock, with the run's recorded tool results.
   `backend/onyx/agents/runtime.py:Run._release_amendments` collects its

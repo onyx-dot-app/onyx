@@ -1,7 +1,5 @@
-import {
-  isStillOnLocation,
-  locationKey,
-} from "@/app/app/services/submitLocation";
+import { isStillOnLocation } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 
 const startKeys = [
   locationKey("/app", new URLSearchParams("projectId=7")),

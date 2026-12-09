@@ -26,12 +26,18 @@ from sqlalchemy.schema import (
     Table,
 )
 import os
+import time
 from itertools import chain
 import asyncio
 import logging
 from logging.config import fileConfig
+from collections.abc import Collection
+from collections.abc import Mapping
+from typing import Any
 
 from alembic import context
+from alembic.runtime.migration import MigrationContext
+from alembic.runtime.migration import MigrationInfo
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import create_async_engine
 from onyx.configs.constants import SSL_CERT_FILE
@@ -141,6 +147,44 @@ def include_object(
 
 
 logger = logging.getLogger(__name__)
+
+# The number of slowest revisions that the per-schema summary names.
+_SLOWEST_REVISIONS_LOGGED = 10
+
+
+class _RevisionTimer:
+    """Times each revision of one schema's run, and logs one summary line."""
+
+    def __init__(self) -> None:
+        self._start = time.perf_counter()
+        self._last = self._start
+        self._durations: list[tuple[str, float]] = []
+
+    def on_version_apply(
+        self,
+        ctx: MigrationContext,  # noqa: ARG002
+        step: MigrationInfo,
+        heads: Collection[Any],  # noqa: ARG002
+        run_args: Mapping[str, Any],  # noqa: ARG002
+    ) -> None:
+        now = time.perf_counter()
+        self._durations.append((str(step.up_revision_id), now - self._last))
+        self._last = now
+
+    def log_summary(self, schema_name: str) -> None:
+        if not self._durations:
+            return
+        slowest = sorted(self._durations, key=lambda item: item[1], reverse=True)
+        logger.info(
+            "Migration timing: schema=%s revisions=%d seconds=%.2f slowest_ms=%s",
+            schema_name,
+            len(self._durations),
+            time.perf_counter() - self._start,
+            ",".join(
+                f"{revision}:{seconds * 1000:.0f}"
+                for revision, seconds in slowest[:_SLOWEST_REVISIONS_LOGGED]
+            ),
+        )
 
 
 def connection_url(shard_name: str | None = None) -> str:
@@ -337,6 +381,7 @@ def do_run_migrations(
     # on another server connection behind PgBouncer transaction pooling.
     pin_search_path_per_transaction(connection, schema_name)
 
+    timer = _RevisionTimer()
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
@@ -346,6 +391,7 @@ def do_run_migrations(
         compare_type=True,
         compare_server_default=True,
         script_location=config.get_main_option("script_location"),
+        on_version_apply=timer.on_version_apply,
     )
 
     # Migrations may call into code that reads CURRENT_TENANT_ID_CONTEXTVAR
@@ -357,6 +403,7 @@ def do_run_migrations(
             context.run_migrations()
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+        timer.log_summary(schema_name)
 
 
 def create_migration_engine(target_url: str) -> AsyncEngine:
@@ -615,6 +662,7 @@ def run_migrations_online() -> None:
         with connectable.connect() as connection:
             pin_search_path_per_transaction(connection, schema_name)
 
+            timer = _RevisionTimer()
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
@@ -626,10 +674,14 @@ def run_migrations_online() -> None:
                 compare_type=True,
                 compare_server_default=True,
                 script_location=config.get_main_option("script_location"),
+                on_version_apply=timer.on_version_apply,
             )
 
-            with context.begin_transaction():
-                context.run_migrations()
+            try:
+                with context.begin_transaction():
+                    context.run_migrations()
+            finally:
+                timer.log_summary(schema_name)
 
             # Commit the transaction to ensure changes are visible to next migration
             connection.commit()

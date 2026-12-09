@@ -204,10 +204,17 @@ def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
         event.remove(engine, "before_cursor_execute", capture_statement)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def direct_tools_for_scripted_chats() -> Generator[None, None, None]:
+    """Most scripted chats emit direct tool calls. Mode-specific tests override this."""
+    with patch("onyx.chat.agent.CODE_MODE_ENABLED", False):
+        yield
+
+
 @pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
 def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
     """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
-    behavior depends on it. CI runs the rest of this suite with it off."""
+    behavior depends on it."""
     with patch("onyx.chat.agent.CODE_MODE_ENABLED", request.param):
         yield request.param
 

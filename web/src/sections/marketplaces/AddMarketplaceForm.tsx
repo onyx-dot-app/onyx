@@ -10,6 +10,7 @@ import {
   InputTypeIn,
   MessageCard,
   Text,
+  TextButton,
 } from "@opal/components";
 import { InputVertical, Section } from "@opal/layouts";
 import { SvgArrowLeft } from "@opal/icons";
@@ -33,6 +34,9 @@ import {
   CreatePage,
   type CreatePageChrome,
 } from "@/sections/customize/CustomizePanel";
+
+// Anthropic's official Claude Code plugin marketplace.
+const OFFICIAL_MARKETPLACE = "anthropics/claude-plugins-official";
 
 interface AddMarketplaceFormProps {
   onClose: () => void;
@@ -159,6 +163,22 @@ export function AddMarketplaceForm({
               <Card padding={2}>
                 <Section gap={3} alignItems="stretch" height="auto">
                   {sourceField("repository")}
+                  <Section width="fit" height="auto">
+                    <TextButton
+                      disabled={disabled}
+                      // A folder or ref of another repository would not
+                      // match the official one.
+                      onClick={() =>
+                        setFields({
+                          repository: OFFICIAL_MARKETPLACE,
+                          folder: "",
+                          ref: "",
+                        })
+                      }
+                    >
+                      {t("official")}
+                    </TextButton>
+                  </Section>
                   <Collapsible title={t("advanced")} defaultOpen={false}>
                     <Section gap={3} alignItems="stretch" height="auto">
                       {sourceField("folder")}

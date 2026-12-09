@@ -121,7 +121,6 @@ def test_sweep_skips_files_owned_by_non_terminal_attempt(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     # Only the terminal attempt's file should have been reaped.
@@ -183,7 +182,6 @@ def test_sweep_skips_files_owned_by_not_started_attempt(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     assert deleted_count == 0
@@ -233,7 +231,6 @@ def test_sweep_reaps_orphan_with_no_owning_attempt(
         current_attempt_id=current.id,
         cc_pair_id=cc_pair.id,
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-        db_session=db_session,
     )
 
     assert deleted_count == 1

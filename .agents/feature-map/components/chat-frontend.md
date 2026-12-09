@@ -63,8 +63,8 @@
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
   (`sections/chat/ChatFind.tsx`) in the `overlay` slot of the chat's
   `ChatScrollContainer`; with no chat open, the browser's find stays. It
-  searches the loaded messages' data, not the DOM: user text and answer
-  text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
+  searches the loaded messages' data, not the DOM: user text (a mention
+  chip by the bare name it shows) and answer text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
   answers with `AnswerMarkdown`'s remark plugins
   (`lib/answerText/remarkPlugins.ts`), so the counts match the page. So it also
   finds rows that the windowed list has unmounted. A step scrolls the row
@@ -143,15 +143,18 @@
   record is a closed timeline step (`RunStep`) titled with the outcome; it
   opens onto the request details. The record shows in the region
   until the resolution packet arrives; from then on the reply's timeline
-  shows it right after the step of its call
-  (`AgentMessage:buildSectionSegments`, keyed by the request packet's
-  placement), also when the turn made parallel calls. A record splits its
-  run, so later steps of the turn start a new run card, as with images. A
+  shows it right before the step of its call, since the user decided before
+  the call ran (`AgentMessage:buildSectionSegments`, keyed by the request
+  packet's placement), also when the turn made parallel calls. A record
+  splits its run, so its step and the later steps of the turn start a new
+  run card; a step's images still follow it. A
   step that moves this way stays open: `AgentMessage` holds one set of open
   steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
   record whose call shows no step follows the steps and text of its turn: a
-  question, and a code mode program's call, whose request arrives at the
-  program's placement. A reload replays it there. While the turn waits, its
+  question, and a code mode program's call whose request arrives at the
+  program's placement, as one saved before the call kept its request's ID
+  does. A program's call that kept it shows its request at its own
+  sub-turn, live and on reload. While the turn waits, its
   stream ends with
   `stop(awaiting_user)` and the chat goes idle. That stop pauses the
   answer: `processPackets` does not count it. No stop changes a card: the
@@ -566,6 +569,10 @@ new-tab and side-panel pages and framed sign-in.
 ---
 
 ## Architecture
+
+In the actions menu, Internal Search sources and Integrations open in side panels
+on hover. `web/lib/opal/src/hooks/useHoverPopover.ts` handles hover, keyboard navigation,
+and dismissal for both panels.
 
 Component, styling, i18n and data fetching rules for this code are in
 `web/AGENTS.md`. This document does not repeat them.

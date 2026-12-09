@@ -583,14 +583,11 @@ def cleanup_tenant(
         try:
             drop_data_plane_schema(data_plane_pod, tenant_id, data_plane_context)
         except Exception as e:
+            # A control plane delete after a failed drop leaves a live schema
+            # with no billing or gating. Stop so a re-run can retry the drop.
             print(f"✗ Failed at schema cleanup step: {e}", file=sys.stderr)
-            if not force:
-                response = input("Continue with control plane cleanup? (y/n): ")
-                if response.lower() != "y":
-                    print("Cleanup aborted by user")
-                    return False
-            else:
-                print("[FORCE MODE] Continuing despite schema cleanup failure")
+            print(f"Skipping control plane cleanup for tenant {tenant_id}")
+            return False
     else:
         print("Step 2 skipped by user")
 
