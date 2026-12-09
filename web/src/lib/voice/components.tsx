@@ -2,10 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
-import { DropdownLoader } from "@opal/loaders";
 import { useSWRConfig } from "swr";
-import { InputHorizontal, toast } from "@opal/layouts";
-import { SimpleModelSelector } from "@/lib/languageModels/components";
+import { toast } from "@opal/layouts";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { DefaultModelRow } from "@/lib/languageModels/components";
 import {
   useAdminLanguageModels,
   useAdminLanguageModelsWithImageModels,
@@ -32,6 +33,7 @@ export function DefaultVoiceModelSetting({
   direction: role,
 }: DefaultVoiceModelSettingProps) {
   const t = useTranslations("admin.voice.defaultModels");
+  const tModels = useTranslations("admin.languageModels");
   const { mutate } = useSWRConfig();
   const {
     defaultStt,
@@ -72,34 +74,31 @@ export function DefaultVoiceModelSetting({
   }
 
   return (
-    <InputHorizontal
+    <DefaultModelRow
+      nullable
       title={t(`${role}.title`)}
       description={t(`${role}.description`)}
-      center
-      withLabel
-      fillInput
-    >
-      {defaultsLoading || (llmProviders === undefined && !error) ? (
-        <DropdownLoader />
-      ) : (
-        <SimpleModelSelector
-          nullable
-          aria-label={t(`${role}.title`)}
-          capabilities={capabilities}
-          providers={providers}
-          value={value}
-          onChange={(modelConfigurationId) =>
-            handleChange(modelConfigurationId)
-          }
-          globalDefault={{
-            icon: SvgSlash,
-            label: t(`${role}.noDefault.label`),
-          }}
-          // A failed defaults read would otherwise show as "No Default".
-          isError={error || defaultsError ? true : undefined}
-          disabled={noModels}
-        />
-      )}
-    </InputHorizontal>
+      aria-label={t(`${role}.title`)}
+      loading={defaultsLoading || (llmProviders === undefined && !error)}
+      unavailable={
+        noModels
+          ? markdown(
+              tModels("sections.voice.empty", {
+                url: ADMIN_ROUTES.AI_PROVIDERS.path,
+              })
+            )
+          : undefined
+      }
+      capabilities={capabilities}
+      providers={providers}
+      value={value}
+      onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
+      globalDefault={{
+        icon: SvgSlash,
+        label: t(`${role}.noDefault.label`),
+      }}
+      // A failed defaults read would otherwise show as "No Default".
+      isError={error || defaultsError ? true : undefined}
+    />
   );
 }

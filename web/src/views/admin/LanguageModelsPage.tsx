@@ -10,7 +10,6 @@ import {
   useAdminLanguageModels,
   useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
-import { DropdownLoader } from "@opal/loaders";
 import {
   Content,
   InputHorizontal,
@@ -40,7 +39,7 @@ import {
 import { useSettings } from "@/lib/settings/hooks";
 import { updateAdminSettings } from "@/lib/settings/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { SimpleModelSelector } from "@/lib/languageModels/components";
+import { DefaultModelRow } from "@/lib/languageModels/components";
 import { LLMProviderView } from "@/lib/languageModels/types";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
 import { DefaultVoiceModelSetting } from "@/lib/voice/components";
@@ -82,6 +81,7 @@ export default function LanguageModelsPage() {
     llmProviders: existingLlmProviders,
     defaultText,
     modelPaging,
+    error: providersError,
   } = useAdminLanguageModels();
   // Voice models can sit past the paged listing's page, so the voice
   // section reads the full listing. While loading, it stays enabled rather
@@ -272,87 +272,89 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <Section alignItems="stretch">
-                  <InputHorizontal
+                  <DefaultModelRow
                     title={t("defaultModel.title")}
                     description={t("defaultModel.description")}
-                    center
-                    withLabel
-                    fillInput
-                  >
-                    <SimpleModelSelector
-                      providers={filterModelConfigurations(
-                        existingLlmProviders ?? [],
-                        { keep: defaultModelConfigId }
-                      )}
-                      value={defaultModelConfigId}
-                      grouped={
-                        !(
-                          pendingHideGrouping ?? settings.hide_provider_grouping
-                        )
-                      }
-                      modelPaging={modelPaging}
-                      disabled={!hasProviders}
-                      // Only once the router list confirms the target: a
-                      // pick needs the router's provider to save.
-                      autoOption={
-                        routingEnabled &&
-                        routingTargetId !== null &&
-                        routerProviders !== undefined &&
-                        !routingTargetMissing
-                          ? {
-                              modelConfigurationId: routingTargetId,
-                              label: tModelSelector("autoItem.label"),
-                              description: tModelSelector(
-                                "autoItem.description"
-                              ),
-                            }
-                          : undefined
-                      }
-                      onChange={(modelConfigurationId) => {
-                        // Auto Model: the router becomes the chat default.
-                        const router =
-                          modelConfigurationId === routingTargetId
-                            ? routerProviders?.find((p) =>
-                                p.model_configurations.some(
-                                  (mc) => mc.id === modelConfigurationId
-                                )
+                    loading={
+                      existingLlmProviders === undefined && !providersError
+                    }
+                    isError={providersError ? true : undefined}
+                    unavailable={
+                      hasProviders || existingLlmProviders === undefined
+                        ? undefined
+                        : markdown(
+                            t("sections.chat.empty", {
+                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                            })
+                          )
+                    }
+                    providers={filterModelConfigurations(
+                      existingLlmProviders ?? [],
+                      { keep: defaultModelConfigId }
+                    )}
+                    value={defaultModelConfigId}
+                    grouped={
+                      !(pendingHideGrouping ?? settings.hide_provider_grouping)
+                    }
+                    modelPaging={modelPaging}
+                    // Only once the router list confirms the target: a
+                    // pick needs the router's provider to save.
+                    autoOption={
+                      routingEnabled &&
+                      routingTargetId !== null &&
+                      routerProviders !== undefined &&
+                      !routingTargetMissing
+                        ? {
+                            modelConfigurationId: routingTargetId,
+                            label: tModelSelector("autoItem.label"),
+                            description: tModelSelector("autoItem.description"),
+                          }
+                        : undefined
+                    }
+                    onChange={(modelConfigurationId) => {
+                      // Auto Model: the router becomes the chat default.
+                      const router =
+                        modelConfigurationId === routingTargetId
+                          ? routerProviders?.find((p) =>
+                              p.model_configurations.some(
+                                (mc) => mc.id === modelConfigurationId
                               )
-                            : undefined;
-                        const routerModel = router?.model_configurations.find(
-                          (mc) => mc.id === modelConfigurationId
+                            )
+                          : undefined;
+                      const routerModel = router?.model_configurations.find(
+                        (mc) => mc.id === modelConfigurationId
+                      );
+                      if (router && routerModel) {
+                        return handleDefaultModelChange(
+                          `${router.id}:${routerModel.name}`
                         );
-                        if (router && routerModel) {
-                          return handleDefaultModelChange(
-                            `${router.id}:${routerModel.name}`
-                          );
-                        }
-                        const opt = findLlmOptionById(
-                          existingLlmProviders,
-                          modelConfigurationId
+                      }
+                      const opt = findLlmOptionById(
+                        existingLlmProviders,
+                        modelConfigurationId
+                      );
+                      // Keyed on the model configuration id. Matching on provider
+                      // type plus display name picks the first of several
+                      // same-named providers — and nameless providers are the
+                      // common case, so `!p.name && !opt.name` matched any of
+                      // them. The backend accepts the wrong provider whenever it
+                      // also hosts a model of that name, so this failed silently.
+                      const provider = findProviderOwningModelConfig(
+                        existingLlmProviders,
+                        modelConfigurationId
+                      );
+                      if (provider && opt) {
+                        return handleDefaultModelChange(
+                          `${provider.id}:${opt.modelName}`
                         );
-                        // Keyed on the model configuration id. Matching on provider
-                        // type plus display name picks the first of several
-                        // same-named providers — and nameless providers are the
-                        // common case, so `!p.name && !opt.name` matched any of
-                        // them. The backend accepts the wrong provider whenever it
-                        // also hosts a model of that name, so this failed silently.
-                        const provider = findProviderOwningModelConfig(
-                          existingLlmProviders,
-                          modelConfigurationId
-                        );
-                        if (provider && opt) {
-                          return handleDefaultModelChange(
-                            `${provider.id}:${opt.modelName}`
-                          );
-                        }
-                      }}
-                    />
-                  </InputHorizontal>
+                      }
+                    }}
+                  />
                   <ChatNamingModelSetting disabled={!hasProviders} />
                   <MemoryDreamingModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
-                  <InputHorizontal
+                  <DefaultModelRow
                     title={t("modelRouting.target.title")}
                     description={t("modelRouting.target.description")}
                     error={
@@ -362,12 +364,13 @@ export default function LanguageModelsPage() {
                           ? t("modelRouting.target.missing")
                           : undefined
                     }
-                    withLabel
-                    disabled={autoModeLocked}
+                    // While Auto Mode is on, the select stays so that
+                    // "Disable Auto Mode" is always there.
+                    loading={routerProvidersLoading && !routingEnabled}
                     // Only once the list is known to be empty; while it loads
                     // the row is locked without a reason to give.
-                    disabledTooltip={
-                      noRouterModels
+                    unavailable={
+                      noRouterModels && !routingEnabled
                         ? markdown(
                             t("modelRouting.autoMode.noRoutersTooltip", {
                               url: ADMIN_ROUTES.AI_PROVIDERS.path,
@@ -375,44 +378,31 @@ export default function LanguageModelsPage() {
                           )
                         : undefined
                     }
-                    fillInput
-                  >
-                    {/* While Auto Mode is on, the select stays so that
-                        "Disable Auto Mode" is always there. */}
-                    {routerProvidersLoading && !routingEnabled ? (
-                      <DropdownLoader />
-                    ) : (
-                      <SimpleModelSelector
-                        nullable
-                        globalDefault={{
-                          icon: SvgSlash,
-                          label: t("modelRouting.autoMode.disable.label"),
-                        }}
-                        providers={routerProviders ?? []}
-                        isError={
-                          routerProvidersError || routingTargetMissing
-                            ? true
-                            : undefined
-                        }
-                        value={routingEnabled ? routingTargetId : null}
-                        // On without a router, "Disable Auto Mode" still
-                        // turns it off.
-                        emitNullWhenEmpty={routingEnabled}
-                        // A router list error still leaves "Disable Auto Mode";
-                        // without the list there is nothing else to pick.
-                        disabled={autoModeLocked}
-                        grouped={
-                          !(
-                            pendingHideGrouping ??
-                            settings.hide_provider_grouping
-                          )
-                        }
-                        onChange={(modelConfigurationId) =>
-                          handleRoutingChange(modelConfigurationId)
-                        }
-                      />
-                    )}
-                  </InputHorizontal>
+                    // A router list error still leaves "Disable Auto Mode";
+                    // without the list there is nothing else to pick.
+                    disabled={autoModeLocked}
+                    nullable
+                    globalDefault={{
+                      icon: SvgSlash,
+                      label: t("modelRouting.autoMode.disable.label"),
+                    }}
+                    providers={routerProviders ?? []}
+                    isError={
+                      routerProvidersError || routingTargetMissing
+                        ? true
+                        : undefined
+                    }
+                    value={routingEnabled ? routingTargetId : null}
+                    // On without a router, "Disable Auto Mode" still
+                    // turns it off.
+                    emitNullWhenEmpty={routingEnabled}
+                    grouped={
+                      !(pendingHideGrouping ?? settings.hide_provider_grouping)
+                    }
+                    onChange={(modelConfigurationId) =>
+                      handleRoutingChange(modelConfigurationId)
+                    }
+                  />
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <InputHorizontal
                     title={t("reasoning.title")}
