@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 import pytest
 
 import onyx.db.plugin as plugin_db
-from onyx.db.enums import MarketplaceKind, PluginPublishingPolicy
+from onyx.db.enums import MarketplaceKind, PluginPublishingPolicy, PluginReviewStatus
+from onyx.db.models import PluginReviewRequest
 from onyx.server.settings.models import Settings
 from onyx.skills.models import PluginHook
 
@@ -55,12 +56,18 @@ def _publish(
     plugin = MagicMock(
         marketplace=MagicMock(kind=MarketplaceKind.USER_UPLOADS),
         published_version_id=published_version_id,
-        pending_version_id=None,
     )
+    db_session = MagicMock()
     plugin_db.publish_or_request_review__no_commit(
-        plugin, version_id, MagicMock(), MagicMock()
+        plugin, version_id, MagicMock(), db_session
     )
     plugin.published_now = bool(published)
+    plugin.requested = [
+        call.args[0].version_id
+        for call in db_session.add.call_args_list
+        if isinstance(call.args[0], PluginReviewRequest)
+        and call.args[0].status == PluginReviewStatus.PENDING
+    ]
     return plugin
 
 
@@ -69,7 +76,7 @@ def test_a_version_with_hooks_waits_for_review(
 ) -> None:
     version = uuid4()
     plugin = _publish(monkeypatch, {version: [_HOOK]}, version, None)
-    assert plugin.pending_version_id == version
+    assert plugin.requested == [version]
     assert not plugin.published_now
 
 
@@ -78,7 +85,7 @@ def test_a_version_that_drops_the_published_hooks_waits_for_review(
 ) -> None:
     published, version = uuid4(), uuid4()
     plugin = _publish(monkeypatch, {published: [_HOOK]}, version, published)
-    assert plugin.pending_version_id == version
+    assert plugin.requested == [version]
 
 
 @pytest.mark.parametrize("hooks", [[], [_SKIPPED]])
@@ -89,4 +96,4 @@ def test_a_version_without_hooks_that_run_publishes(
     plugin = _publish(monkeypatch, {version: hooks}, version, None)
     assert plugin.published_now
     assert plugin.published_version_id == version
-    assert plugin.pending_version_id is None
+    assert plugin.requested == []

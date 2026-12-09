@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "검토 대기",
-          "published": "게시됨"
+          "published": "게시됨",
+          "denied": "승인되지 않음"
         },
         "publishUpdate": {
           "label": "업데이트 게시",
@@ -16148,7 +16149,11 @@
             "title": "이 버전을 불러올 수 없습니다"
           }
         },
-        "tableLabel": "버전"
+        "tableLabel": "버전",
+        "denied": {
+          "notice": "버전 {number}이(가) 승인되지 않았습니다.",
+          "noticeWithReason": "버전 {number}이(가) 승인되지 않았습니다: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "승인"
       },
       "deny": {
-        "label": "거부"
+        "label": "거부",
+        "title": "{name}의 v{number}을(를) 거부할까요?",
+        "description": "작성자에게 이 버전이 승인되지 않았다는 사실과 사유가 표시됩니다.",
+        "reason": {
+          "title": "사유",
+          "placeholder": "작성자에게 변경할 내용을 알려 주세요"
+        },
+        "back": "뒤로"
       },
       "approvedToast": "{name}의 버전 {number}을(를) 게시했습니다.",
       "deniedToast": "{name}의 버전 {number}을(를) 거부했습니다.",

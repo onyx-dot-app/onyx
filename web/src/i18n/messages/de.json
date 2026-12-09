@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "Prüfung ausstehend",
-          "published": "Veröffentlicht"
+          "published": "Veröffentlicht",
+          "denied": "Nicht genehmigt"
         },
         "publishUpdate": {
           "label": "Update veröffentlichen",
@@ -16148,7 +16149,11 @@
             "title": "Diese Version konnte nicht geladen werden"
           }
         },
-        "tableLabel": "Versionen"
+        "tableLabel": "Versionen",
+        "denied": {
+          "notice": "Version {number} wurde nicht genehmigt.",
+          "noticeWithReason": "Version {number} wurde nicht genehmigt: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "Genehmigen"
       },
       "deny": {
-        "label": "Ablehnen"
+        "label": "Ablehnen",
+        "title": "v{number} von {name} ablehnen?",
+        "description": "Der Autor sieht, dass diese Version nicht genehmigt wurde, mit Ihrer Begründung.",
+        "reason": {
+          "title": "Begründung",
+          "placeholder": "Teilen Sie dem Autor mit, was er ändern soll"
+        },
+        "back": "Zurück"
       },
       "approvedToast": "Version {number} von {name} veröffentlicht.",
       "deniedToast": "Version {number} von {name} abgelehnt.",

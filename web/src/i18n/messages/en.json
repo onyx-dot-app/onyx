@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "Pending review",
-          "published": "Published"
+          "published": "Published",
+          "denied": "Not approved"
         },
         "publishUpdate": {
           "label": "Publish update",
@@ -16148,7 +16149,11 @@
             "title": "Couldn't load this version"
           }
         },
-        "tableLabel": "Versions"
+        "tableLabel": "Versions",
+        "denied": {
+          "notice": "Version {number} was not approved.",
+          "noticeWithReason": "Version {number} was not approved: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "Approve"
       },
       "deny": {
-        "label": "Deny"
+        "label": "Deny",
+        "title": "Deny v{number} of {name}?",
+        "description": "The author sees that this version was not approved, with your reason.",
+        "reason": {
+          "title": "Reason",
+          "placeholder": "Tell the author what to change"
+        },
+        "back": "Back"
       },
       "approvedToast": "Published version {number} of {name}.",
       "deniedToast": "Denied version {number} of {name}.",

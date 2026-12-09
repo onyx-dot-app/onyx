@@ -22,7 +22,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Select, and_, case, delete, func, select, tuple_
+from sqlalchemy import Select, and_, case, delete, func, select, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -35,6 +35,7 @@ from onyx.db.enums import (
     PermissionAuthority,
     PluginInstallationPolicy,
     PluginPublishingPolicy,
+    PluginReviewStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -42,6 +43,7 @@ from onyx.db.models import (
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
+    PluginReviewRequest,
     PluginSkill,
     PluginVersion,
     User,
@@ -50,6 +52,7 @@ from onyx.db.models import (
 )
 from onyx.db.plugin_access import (
     holds_one_root_skill,
+    review_state,
     seen_by_organization,
     visible_plugin_ids,
 )
@@ -81,6 +84,7 @@ ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
 
 NameClashAction = Literal["raise", "rename"]
+VersionReviewStatus = Literal["draft", "pending", "denied", "published"]
 SkillKey = tuple[UUID, str]
 _RENAME_ATTEMPTS = 3
 
@@ -477,23 +481,35 @@ def version_description(content: PluginVersionContent) -> str | None:
 
 def list_plugin_versions(
     plugin_id: UUID, db_session: Session
-) -> list[tuple[PluginVersion, bool, bool, bool]]:
+) -> list[tuple[PluginVersion, bool, VersionReviewStatus]]:
     """Every version of a plugin, newest first, with whether it is the
-    current, the published and the pending version."""
-    return [
-        (version, bool(is_current), bool(is_published), bool(is_pending))
-        for version, is_current, is_published, is_pending in db_session.execute(
-            select(
-                PluginVersion,
-                PluginVersion.id == Plugin.current_version_id,
-                PluginVersion.id == Plugin.published_version_id,
-                PluginVersion.id == Plugin.pending_version_id,
-            )
-            .join(Plugin, Plugin.id == PluginVersion.plugin_id)
-            .where(PluginVersion.plugin_id == plugin_id)
-            .order_by(PluginVersion.version_number.desc())
-        ).tuples()
-    ]
+    current version, and its review status."""
+    review = review_state()
+    versions: list[tuple[PluginVersion, bool, VersionReviewStatus]] = []
+    for version, is_current, is_published, is_pending, is_denied in db_session.execute(
+        select(
+            PluginVersion,
+            PluginVersion.id == Plugin.current_version_id,
+            PluginVersion.id == Plugin.published_version_id,
+            PluginVersion.version_number == review.c.pending_version_number,
+            PluginVersion.version_number == review.c.denied_version_number,
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .outerjoin(review, true())
+        .where(PluginVersion.plugin_id == plugin_id)
+        .order_by(PluginVersion.version_number.desc())
+    ).tuples():
+        status: VersionReviewStatus = (
+            "published"
+            if is_published
+            else "pending"
+            if is_pending
+            else "denied"
+            if is_denied
+            else "draft"
+        )
+        versions.append((version, bool(is_current), status))
+    return versions
 
 
 def get_plugin_version(
@@ -894,7 +910,7 @@ def publish_plugin__no_commit(
     db_session: Session,
 ) -> None:
     """Publish a plugin to the organization: move it to the Organization library,
-    set published_version_id to current_version_id and clear the pending
+    set published_version_id to current_version_id and supersede the pending
     request. Publishing is one-way. A plugin that is already in the
     Organization library does not change.
 
@@ -918,8 +934,36 @@ def publish_plugin__no_commit(
         db_session=db_session,
     )
     plugin.published_version_id = plugin.current_version_id
-    plugin.pending_version_id = None
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
     db_session.flush()
+
+
+def end_pending_review__no_commit(
+    plugin_id: UUID,
+    status: PluginReviewStatus,
+    decided_by_user_id: UUID | None,
+    db_session: Session,
+    reason: str | None = None,
+) -> PluginReviewRequest | None:
+    """End the plugin's pending review request, if it has one, with
+    ``status``. Returns the ended request."""
+    return db_session.scalars(
+        update(PluginReviewRequest)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status == PluginReviewStatus.PENDING,
+        )
+        .values(
+            status=status,
+            decided_by_user_id=decided_by_user_id,
+            decided_at=func.now(),
+            reason=reason,
+        )
+        .returning(PluginReviewRequest)
+        .execution_options(synchronize_session=False)
+    ).one_or_none()
 
 
 def _has_hooks(version_ids: Iterable[UUID | None], db_session: Session) -> bool:
@@ -937,12 +981,12 @@ def publish_or_request_review__no_commit(
     actor: User | None,
     db_session: Session,
 ) -> None:
-    """Publish a version of a locked plugin, or make it the pending request
-    (replacing any older one) when the Publishing setting requires review for
-    ``actor``, or when the version or the published one has hooks; OFF
-    raises. The one place the setting applies. ``actor`` None
-    is a system or approved publish and always publishes. An organization-wide
-    plugin manager always publishes. A publish clears the pending request."""
+    """Publish a version of a locked plugin, or request a review of it when
+    the Publishing setting requires review for ``actor``, or when the version
+    or the published one has hooks; OFF raises. The one place the setting
+    applies. ``actor`` None is a system or approved publish and always
+    publishes. An organization-wide plugin manager always publishes. A new
+    request or a publish supersedes the pending request."""
     refuse_if_synced(plugin)
     if actor is not None and not has_global_permission(
         actor, Permission.MANAGE_PLUGINS
@@ -960,12 +1004,24 @@ def publish_or_request_review__no_commit(
         if policy == PluginPublishingPolicy.REQUIRES_REVIEW or _has_hooks(
             [version_id, plugin.published_version_id], db_session
         ):
-            plugin.pending_version_id = version_id
+            end_pending_review__no_commit(
+                plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+            )
+            db_session.add(
+                PluginReviewRequest(
+                    plugin_id=plugin.id,
+                    version_id=version_id,
+                    status=PluginReviewStatus.PENDING,
+                    requested_by_user_id=actor.id,
+                )
+            )
             db_session.flush()
             return
     publish_plugin__no_commit(plugin.id, "raise", db_session)
     plugin.published_version_id = version_id
-    plugin.pending_version_id = None
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
     db_session.flush()
 
 

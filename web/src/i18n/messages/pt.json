@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "Revisão pendente",
-          "published": "Publicada"
+          "published": "Publicada",
+          "denied": "Não aprovada"
         },
         "publishUpdate": {
           "label": "Publicar atualização",
@@ -16148,7 +16149,11 @@
             "title": "Não foi possível carregar esta versão"
           }
         },
-        "tableLabel": "Versões"
+        "tableLabel": "Versões",
+        "denied": {
+          "notice": "A versão {number} não foi aprovada.",
+          "noticeWithReason": "A versão {number} não foi aprovada: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "Aprovar"
       },
       "deny": {
-        "label": "Recusar"
+        "label": "Recusar",
+        "title": "Recusar a v{number} de {name}?",
+        "description": "O autor verá que esta versão não foi aprovada, com o seu motivo.",
+        "reason": {
+          "title": "Motivo",
+          "placeholder": "Diga ao autor o que alterar"
+        },
+        "back": "Voltar"
       },
       "approvedToast": "Versão {number} de {name} publicada.",
       "deniedToast": "Versão {number} de {name} recusada.",

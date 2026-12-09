@@ -208,6 +208,57 @@ test("the version picker shows each version's author, date and status", async ()
   ).toBeVisible();
 });
 
+test("a version an admin did not approve shows Not approved and the reason", async () => {
+  const denied = detail({
+    user_permission: "OWNER",
+    current_version_id: "version-2",
+    current_version_number: 2,
+    published_version_number: 1,
+    denied_review: { version_number: 2, reason: "Remove the API key." },
+  });
+  ownerRoutes({
+    "/api/plugins/custom-1/edit": denied,
+    "/api/plugins": { builtins: [], customs: [denied] },
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "denied",
+        manifest_version: null,
+      },
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: false,
+        review_status: "published",
+        manifest_version: null,
+      },
+    ],
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = setupUser();
+
+  expect(
+    await screen.findByText("Version 2 was not approved: Remove the API key.")
+  ).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.versionPicker })
+  );
+  const versionsCopy = messages.skills.modals.versions;
+  const current = screen.getByRole("option", { name: /^v2/ });
+  expect(within(current).getByText(versionsCopy.status.denied)).toBeVisible();
+});
+
 test("the picker opens an older version, read-only, under a Viewing bar", async () => {
   open(
     detail({

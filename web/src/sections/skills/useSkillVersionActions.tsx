@@ -12,7 +12,20 @@ import {
 } from "@/lib/skills/api";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import { usePublishAction, useSkillLimitCopy } from "@/lib/skills/hooks";
-import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
+import type {
+  CustomSkill,
+  SkillVersion,
+  SkillVersionReviewStatus,
+} from "@/lib/skills/types";
+
+const REVIEW_BADGE_COLORS = {
+  pending: "pending",
+  denied: "error",
+  published: "success",
+} as const satisfies Record<
+  Exclude<SkillVersionReviewStatus, "draft">,
+  BadgeProps["color"]
+>;
 
 interface SkillVersionActionsOptions {
   /** Unset while it loads, or for a user who cannot edit it: no actions. */
@@ -45,12 +58,13 @@ export interface SkillVersionActions {
   isCurrent: (version: SkillVersion) => boolean;
   /** The author, date and plugin.json version of a version. */
   details: (version: SkillVersion) => string;
-  /** Current, then Published or Pending review. */
+  /** Current, then Published, Pending review or Not approved. */
   badges: (version: SkillVersion) => BadgeProps[];
   /** Publish update, or why this user cannot publish the current version;
    * null when it has nothing to publish. */
   publishControl: ReactNode;
-  /** Which version waits for admin review, as the Share dialog says it. */
+  /** Which version waits for admin review, as the Share dialog says it, or
+   * which version an admin did not approve, with the reason. */
   reviewNotice: ReactNode;
   /** Offers Reload after a newer version refused a change. */
   staleNotice: ReactNode;
@@ -170,6 +184,7 @@ export default function useSkillVersionActions({
     !skill.content_locked;
   const pending = skill?.pending_version_number ?? null;
   const published = skill?.published_version_number ?? null;
+  const denied = skill?.denied_review ?? null;
   const muted = (text: string) => (
     <Text font="secondary-body" color="text-03">
       {text}
@@ -199,9 +214,10 @@ export default function useSkillVersionActions({
       ...(version.review_status === "draft"
         ? []
         : [
-            version.review_status === "published"
-              ? { title: t("status.published"), color: "success" as const }
-              : { title: t("status.pending"), color: "pending" as const },
+            {
+              title: t(`status.${version.review_status}`),
+              color: REVIEW_BADGE_COLORS[version.review_status],
+            },
           ]),
     ],
     publishControl: !hasPublishableChange ? null : publishAction === "off" ? (
@@ -218,12 +234,21 @@ export default function useSkillVersionActions({
       </Button>
     ),
     reviewNotice:
-      pending !== null &&
-      muted(
-        published === null
-          ? shareCopy("firstPublish", { number: pending })
-          : shareCopy("update", { number: pending, published })
-      ),
+      pending !== null
+        ? muted(
+            published === null
+              ? shareCopy("firstPublish", { number: pending })
+              : shareCopy("update", { number: pending, published })
+          )
+        : denied !== null &&
+          muted(
+            denied.reason === null
+              ? t("denied.notice", { number: denied.version_number })
+              : t("denied.noticeWithReason", {
+                  number: denied.version_number,
+                  reason: denied.reason,
+                })
+          ),
     staleNotice: isStale && (
       <MessageCard
         variant="warning"

@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "بانتظار المراجعة",
-          "published": "منشور"
+          "published": "منشور",
+          "denied": "لم تتم الموافقة"
         },
         "publishUpdate": {
           "label": "نشر التحديث",
@@ -16148,7 +16149,11 @@
             "title": "تعذّر تحميل هذا الإصدار"
           }
         },
-        "tableLabel": "الإصدارات"
+        "tableLabel": "الإصدارات",
+        "denied": {
+          "notice": "لم تتم الموافقة على الإصدار {number}.",
+          "noticeWithReason": "لم تتم الموافقة على الإصدار {number}: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "موافقة"
       },
       "deny": {
-        "label": "رفض"
+        "label": "رفض",
+        "title": "هل تريد رفض v{number} من {name}؟",
+        "description": "سيرى المؤلف أنه لم تتم الموافقة على هذا الإصدار، مع السبب الذي تذكره.",
+        "reason": {
+          "title": "السبب",
+          "placeholder": "أخبر المؤلف بما يجب تغييره"
+        },
+        "back": "رجوع"
       },
       "approvedToast": "تم نشر الإصدار {number} من {name}.",
       "deniedToast": "تم رفض الإصدار {number} من {name}.",

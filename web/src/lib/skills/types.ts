@@ -100,6 +100,9 @@ export interface Skill {
   published_version_number: number | null;
   /** The version that waits for an admin's review. */
   pending_version_number: number | null;
+  /** An admin's denial of the latest publish request, until a new request
+   * or a publish. Null for a user who cannot edit the skill. */
+  denied_review: SkillDeniedReview | null;
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
@@ -157,7 +160,16 @@ export type SkillEditableDetail = CustomSkill & {
   files: SkillBundleFile[];
 };
 
-export type SkillVersionReviewStatus = "draft" | "pending" | "published";
+export interface SkillDeniedReview {
+  version_number: number;
+  reason: string | null;
+}
+
+export type SkillVersionReviewStatus =
+  | "draft"
+  | "pending"
+  | "denied"
+  | "published";
 
 export interface SkillVersion {
   id: string;

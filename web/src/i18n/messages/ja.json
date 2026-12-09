@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "レビュー待ち",
-          "published": "公開済み"
+          "published": "公開済み",
+          "denied": "未承認"
         },
         "publishUpdate": {
           "label": "更新を公開",
@@ -16148,7 +16149,11 @@
             "title": "このバージョンを読み込めませんでした"
           }
         },
-        "tableLabel": "バージョン"
+        "tableLabel": "バージョン",
+        "denied": {
+          "notice": "バージョン {number} は承認されませんでした。",
+          "noticeWithReason": "バージョン {number} は承認されませんでした: {reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "承認"
       },
       "deny": {
-        "label": "却下"
+        "label": "却下",
+        "title": "{name} の v{number} を却下しますか?",
+        "description": "このバージョンが承認されなかったことと、その理由が作成者に表示されます。",
+        "reason": {
+          "title": "理由",
+          "placeholder": "変更してほしい点を作成者に伝えてください"
+        },
+        "back": "戻る"
       },
       "approvedToast": "{name} のバージョン {number} を公開しました。",
       "deniedToast": "{name} のバージョン {number} を却下しました。",

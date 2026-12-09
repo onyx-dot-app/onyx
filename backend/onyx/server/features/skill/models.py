@@ -4,7 +4,7 @@ import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
@@ -14,6 +14,7 @@ from onyx.db.enums import (
     SkillSharePermission,
 )
 from onyx.db.models import Plugin, Skill
+from onyx.db.plugin import VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
@@ -74,6 +75,11 @@ class SkillMarketplace(BaseModel):
     personal: bool
 
 
+class SkillDeniedReview(BaseModel):
+    version_number: int
+    reason: str | None
+
+
 class SkillResponse(BaseModel):
     source: Literal["builtin", "custom"]
     id: UUID
@@ -126,6 +132,9 @@ class SkillResponse(BaseModel):
     published_version_number: int | None = None
     # The version that waits for an admin's review, if any.
     pending_version_number: int | None = None
+    # The admin's denial of the latest request, until a new request or a
+    # publish. Only for a user who can edit the skill.
+    denied_review: SkillDeniedReview | None = None
     marketplace: SkillMarketplace | None = None
     content_locked: bool = False
 
@@ -221,6 +230,15 @@ class SkillResponse(BaseModel):
             current_version_number=access.current_version_number,
             published_version_number=access.published_version_number,
             pending_version_number=access.pending_version_number,
+            denied_review=(
+                SkillDeniedReview(
+                    version_number=access.denied_version_number,
+                    reason=access.denied_reason,
+                )
+                if access.denied_version_number is not None
+                and user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
+                else None
+            ),
             marketplace=SkillMarketplace(
                 id=access.marketplace_id,
                 name=access.marketplace_name,
@@ -294,7 +312,7 @@ class SkillVersionResponse(BaseModel):
     created_at: datetime.datetime
     created_by_email: str | None
     is_current: bool
-    review_status: Literal["draft", "pending", "published"]
+    review_status: VersionReviewStatus
     # The version in plugin.json, for a plugin version that has one.
     manifest_version: str | None = None
 
@@ -331,6 +349,20 @@ class SkillPublishRequest(BaseModel):
 
     # The current version the user saw. 409 when it is not current.
     base_version_id: UUID | None = None
+
+
+class SkillReviewDenyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Shown to the user who made the request. Blank means no reason.
+    reason: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def _blank_is_none(cls, reason: str | None) -> str | None:
+        if reason is None:
+            return None
+        return reason.strip() or None
 
 
 class SkillReviewRequestResponse(BaseModel):

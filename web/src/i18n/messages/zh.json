@@ -16131,7 +16131,8 @@
         },
         "status": {
           "pending": "待审核",
-          "published": "已发布"
+          "published": "已发布",
+          "denied": "未批准"
         },
         "publishUpdate": {
           "label": "发布更新",
@@ -16148,7 +16149,11 @@
             "title": "无法加载此版本"
           }
         },
-        "tableLabel": "版本"
+        "tableLabel": "版本",
+        "denied": {
+          "notice": "版本 {number} 未获批准。",
+          "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        }
       }
     },
     "page": {
@@ -16293,7 +16298,14 @@
         "label": "批准"
       },
       "deny": {
-        "label": "拒绝"
+        "label": "拒绝",
+        "title": "拒绝 {name} 的 v{number}？",
+        "description": "作者会看到此版本未获批准，以及您的理由。",
+        "reason": {
+          "title": "理由",
+          "placeholder": "告诉作者需要更改什么"
+        },
+        "back": "返回"
       },
       "approvedToast": "已发布 {name} 的版本 {number}。",
       "deniedToast": "已拒绝 {name} 的版本 {number}。",
