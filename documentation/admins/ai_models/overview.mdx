@@ -4,21 +4,22 @@ description: "Configure language model providers and models in Onyx"
 icon: "sliders"
 ---
 
-Two Admin Panel pages manage models:
+Two Admin Panel pages manage every model that Onyx uses:
 
 - **AI Providers**: connect providers, choose which models users can see, and manage keys and access.
-- **Default Models**: set the default models and the model settings for the workspace.
+- **Default Models**: set the default model for each task, the model settings, and the cost overrides.
 
-For voice providers, see [Voice](/admins/actions/voice_mode).
+One provider holds all of its models: chat, vision, decision, image generation, speech to text, and text to speech.
+You connect it one time, and each task picks its model from the same list.
 
 ## AI Providers
 
-Open the **Admin Panel** and go to **AI Providers**. The page has these sections:
+Go to **Admin Panel → AI Providers**. The page has these sections:
 
 - **Available Providers**: every provider you have connected. A card shows a badge for each default
   its models hold, such as **Default Chat** or **Default Image**.
-- **Add Provider**: the providers you can connect directly, for chat, decision and voice models.
-  For voice, see [Voice](/admins/actions/voice_mode).
+- **Add Provider**: the providers you can connect directly, for chat, decision, image and voice models.
+  See [Voice](/admins/actions/voice_mode) and [Image Generation](/admins/actions/image_generation).
 - **Gateways & Routers** and **Self-hosted & Custom**: more chat providers you can connect.
 - **Voice**: the providers that serve only speech to text and text to speech (ElevenLabs and Azure Speech).
 
@@ -28,7 +29,7 @@ Select the models to use in its **Models** list. Providers that you connected be
 
 ## Default Models
 
-Open the **Admin Panel** and go to **Default Models**.
+Go to **Admin Panel → Default Models**.
 
 <img className="rounded-image" src="/assets/admins/ai_models/ai_config_overview.webp" alt="Default Models page"/>
 
@@ -48,8 +49,10 @@ The page has these sections:
 - **Decisions**: **Search Decision Model**, the chat or decision model that picks the retrieved documents for an answer.
   See [Search Settings](/admins/managing_features/chat#search-settings).
 - **Voice**: the **Speech to Text Model** and the **Text to Speech Model**. See [Voice](/admins/actions/voice_mode).
-- **Cost Overrides**: the rates Onyx uses for usage costs.
+- **Cost Overrides**: the rates Onyx uses for usage costs. See [Cost Overrides](#cost-overrides).
 
+Each model picker lists only the models with the capability that its task needs. For example,
+**Image Model** lists only models with the **Image** capability.
 A section stays disabled until you connect a provider with a model it can use.
 
 If you clear or disconnect the model that holds a default, or delete its provider,
@@ -155,10 +158,22 @@ Every provider dialog has a **Models** section. Use it to control what users see
 - Changes in the dialog save together when you click **Update**. **Cancel** discards them.
 - Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**.
   Set the defaults on the **Default Models** page.
-- Tags under each model show what it can do: **Chat**, **Vision** (accepts images), **Decision** (runs
-  decision tasks) and **Image** (generates images).
+- Tags under each model show what it can do. See [Model capabilities](#model-capabilities).
 - **Model Settings** on a model row lets you rename it, set the default and maximum reasoning level,
   and set the default temperature. Reasoning models always run at temperature 1.
+
+## Model capabilities
+
+Each model has one or more capability tags. Onyx uses them to fill each model picker.
+
+| Tag | What the model can do | Where you can select it |
+| --- | --- | --- |
+| **Chat** | Answers chat messages. | **Chat Model**, **Chat Naming Model**, **Memory Model**, the chat model picker |
+| **Vision** | Reads images that users attach. | The same places as a chat model |
+| **Decision** | Runs short decision tasks. | **Search Decision Model** |
+| **Image** | Generates and edits images. | **Image Model** |
+| **Speech to Text** | Turns speech into text. | **Speech to Text Model** |
+| **Text to Speech** | Reads text aloud. | **Text to Speech Model** |
 
 ## Workspace Model Settings
 
@@ -172,6 +187,31 @@ The **Chat** section of the **Default Models** page has settings that apply to e
   Select **Disable Auto Mode** to remove the **Auto Model** option. While Auto Mode is on,
   you can also select **Auto Model** as the **Chat Model**, so new chat sessions start on the router.
   See [OpenRouter](/admins/ai_models/openrouter#auto-mode-with-the-openrouter-router).
+
+## Cost Overrides
+
+Onyx calculates usage costs from a built-in price list. If you pay a negotiated rate for a model, add a cost override.
+The override replaces the built-in price in usage cost calculations.
+You can add an override for a chat model or a decision model.
+
+<Steps>
+  <Step title="Open Cost Overrides">
+    Go to **Admin Panel → Default Models** and find **Cost Overrides**. Click **Add override**.
+    The button stays disabled until you connect a provider on **AI Providers**.
+  </Step>
+
+  <Step title="Enter the rates">
+    Select the **Model**. Enter the **Input rate** and the **Output rate** in USD per 1M tokens.
+    The **Cache-read rate** is optional. If you leave it empty, Onyx uses the input rate.
+  </Step>
+
+  <Step title="Save">
+    Click **Add**. The row shows the input, output, and cache rates of the model.
+  </Step>
+</Steps>
+
+To change an override, click its edit button. To remove it, click its delete button and confirm.
+Onyx then uses the built-in rate again. See [Usage](/admins/analytics/overview) for the cost reports.
 
 ## Models Access
 
@@ -198,13 +238,14 @@ Some tasks use their own model setting instead of the default chat model:
 
 - **Index Settings**:
   choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval).
-- **Voice** has its own provider page.
+- **Voice**: set the **Speech to Text Model** and the **Text to Speech Model** on **Default Models**.
+  See [Voice](/admins/actions/voice_mode).
 
 ## LLM Gateway
 
 Onyx can also serve the models you configure here to other tools through an OpenAI- and Anthropic-compatible API.
 Users authenticate with a personal access token, and Onyx applies the same model access rules.
-Turn it on or off under **LLM Gateway** in the Admin Panel. See the [LLM Gateway guide](/developers/guides/llm_gateway).
+Turn it on or off in **Admin Panel → LLM Gateway**. See the [LLM Gateway guide](/developers/guides/llm_gateway).
 
 <Note>
   The LLM Gateway requires the Business tier or higher.

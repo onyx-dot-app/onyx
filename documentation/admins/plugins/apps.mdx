@@ -248,18 +248,40 @@ To connect an API that no built-in App covers, add a custom REST API with one ac
 See [OpenAPI](/admins/plugins/openapi). The new API does not get the connections,
 shares or approval settings of the old App. To replace the App:
 
-1. Add a custom REST API for each host that the App's URL patterns reach. A custom REST API has one base URL.
-2. Set up its sign-in. See [Sign-in](/admins/plugins/openapi#sign-in).
-   If the sign-in mode is **Each user signs in**, tell each user to connect again.
-3. Share it with the same users and groups, and set the same install setting.
-   See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
-4. Add it to the same agents and scheduled tasks.
-5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
-6. Uninstall the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,
-   so a test before the uninstall can pass on the old App. Uninstalling it also deletes its saved credentials.
-   You cannot restore them. Its tool approval records stay, without a link to the App.
-7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
-   If it fails, fix the new API.
+<Steps>
+  <Step title="Add a custom REST API">
+    Add one for each host that the App's URL patterns reach. A custom REST API has one base URL.
+  </Step>
+
+  <Step title="Set up its sign-in">
+    See [Sign-in](/admins/plugins/openapi#sign-in). If the sign-in mode is **Each user signs in**,
+    tell each user to connect again.
+  </Step>
+
+  <Step title="Share it">
+    Share it with the same users and groups, and set the same install setting.
+    See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
+  </Step>
+
+  <Step title="Add it to agents and tasks">
+    Add it to the same agents and scheduled tasks.
+  </Step>
+
+  <Step title="Review its action policies">
+    See [Approvals](/admins/plugins/overview#approvals).
+  </Step>
+
+  <Step title="Uninstall the URL-pattern App">
+    While both exist, the App with the lower ID handles a request that both match,
+    so a test before the uninstall can pass on the old App. Uninstalling it also deletes its saved credentials.
+    You cannot restore them. Its tool approval records stay, without a link to the App.
+  </Step>
+
+  <Step title="Test the new API">
+    As an affected user, send a request in Chat that uses the new API, and make sure that it works. If it fails,
+    fix the new API.
+  </Step>
+</Steps>
 
 ## Manage Apps
 

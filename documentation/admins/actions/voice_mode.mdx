@@ -35,12 +35,14 @@ and admins see it disabled with a prompt to set up voice.
       <Tab title="Azure Speech">
         Azure Speech Services (Microsoft Foundry Tools), for speech to text and text to speech.
 
-        1. In the [Azure Portal](https://portal.azure.com), create a Speech resource.
-        2. Copy the key and the endpoint from **Keys and Endpoint**.
-        3. In Onyx, paste the key in **API Key** and the endpoint in **Target URI**. Onyx reads the region from the
-        endpoint URL.
-        4. In **Spoken Languages**, enter the locales your users speak, for example `en-US, fr-FR`. With more than
-        one locale, live transcription detects the spoken language.
+        In the [Azure Portal](https://portal.azure.com), create a Speech resource.
+        Copy the key and the endpoint from **Keys and Endpoint**.
+
+        In Onyx, paste the key in **API Key** and the endpoint in **Target URI**.
+        Onyx reads the region from the endpoint URL.
+
+        In **Spoken Languages**, enter the locales your users speak, for example `en-US, fr-FR`.
+        With more than one locale, live transcription detects the spoken language.
       </Tab>
 
       <Tab title="ElevenLabs">
@@ -51,9 +53,8 @@ and admins see it disabled with a prompt to set up voice.
       <Tab title="Zoom">
         Zoom Scribe real-time speech to text from Zoom AI Services. Zoom supports speech to text only.
 
-        1. Create credentials in [Zoom AI Services](https://developers.zoom.us/docs/ai-services/).
-        2. In Onyx, enter the **API Key** and **API Secret**.
-        3. Select the **Spoken Language** that Zoom Scribe should transcribe.
+        Create credentials in [Zoom AI Services](https://developers.zoom.us/docs/ai-services/). In Onyx,
+        enter the **API Key** and **API Secret**. Then select the **Spoken Language** that Zoom Scribe transcribes.
 
         The same Zoom provider also lists the Zoom Decisions models.
       </Tab>
@@ -89,8 +90,8 @@ and admins see it disabled with a prompt to set up voice.
 
 ## Using Voice in chat
 
-Each user can turn on **Auto-Send on Pause** and **Auto-Playback** and set the **Playback Speed** under **Settings >
-Chat Preferences > Voice**.
+Each user can turn on **Auto-Send on Pause** and **Auto-Playback** and set the **Playback Speed** under **Settings →
+Chat Preferences → Voice**.
 
 <Note>
   Onyx does not store audio. Recorded speech goes to the STT provider and only the transcript is kept,

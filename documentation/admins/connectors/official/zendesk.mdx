@@ -15,10 +15,9 @@ To index both articles and tickets, create two connectors with the same Zendesk 
 The connector keeps author information, labels, tags, and other metadata. After the first run,
 it fetches only new and changed content. It also removes documents from Onyx when Zendesk deletes them.
 
-**Document Access** can be **Everyone in Your Organization**, **Specific Groups**, or **Sync with Zendesk**.
-**Specific Groups** and **Sync with Zendesk** are paid features: the Business and Enterprise tiers on Onyx Cloud,
-and the Enterprise Edition when self-hosted. With **Sync with Zendesk**,
-an Onyx user finds an article or ticket only if their Zendesk account can read it.
+**Document Access** can be **Everyone in Your Organization**, **Specific Groups**, **Only Me**,
+or **Sync with Zendesk**. **Specific Groups**, **Only Me**, and **Sync with Zendesk** need the Business plan or higher.
+With **Sync with Zendesk**, an Onyx user finds an article or ticket only if their Zendesk account can read it.
 See [Sync with Zendesk](#sync-with-zendesk).
 
 The connector is available in all editions.
@@ -104,7 +103,7 @@ Use this method only for credentials that you created before you moved to an OAu
 
 <Steps>
   <Step title="Add the credential">
-    In the Admin Panel, go to **Connectors** and select **Zendesk**. Under **Authentication Account**,
+    Go to **Admin Panel → Connectors** and select **Zendesk**. Under **Authentication Account**,
     select **New Zendesk Account**. Select **OAuth Client** and enter the subdomain, client ID,
     and client secret from the section above.
   </Step>

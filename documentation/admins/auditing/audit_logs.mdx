@@ -11,16 +11,17 @@ icon: "shield-check"
 
 ## Overview
 
-Onyx emits a normalized, structured **audit-event stream** for security-relevant actions — authentication,
+Onyx emits a normalized, structured **audit-event stream** for security-relevant actions: authentication,
 user and access-control changes, admin configuration changes, and credential access.
-Every event is a single JSON object, so you can forward the stream to any SIEM — **Splunk, Microsoft Sentinel, Elastic,
-Google Chronicle, AWS Security Lake** — with no Onyx-side integration to build.
+Every event is a single JSON object, so you can forward the stream to any SIEM, such as **Splunk, Microsoft Sentinel,
+Elastic, Google Chronicle, or AWS Security Lake**, with no Onyx-side integration to build.
 
 Field names and the action taxonomy are shaped toward [**OCSF**](https://schema.ocsf.io)
 (the Open Cybersecurity Schema Framework), so events map cleanly onto the event classes most SIEMs already understand.
 
-This maps directly onto common compliance controls — **SOC 2 CC7** and the **NIST 800-53 / FedRAMP AU** family (AU-2
-auditable events, AU-3 record content, AU-6 review, AU-12 generation).
+This maps directly onto common compliance controls:
+**SOC 2 CC7** and the **NIST 800-53 / FedRAMP AU** family (AU-2 auditable events, AU-3 record content, AU-6 review,
+AU-12 generation).
 
 ## What gets captured
 
@@ -64,7 +65,7 @@ auditable events, AU-3 record content, AU-6 review, AU-12 generation).
 ## How it works
 
 Audit events are emitted as `INFO` log records on a dedicated **`onyx.audit`** logger.
-The message body of each record is a single JSON object — Onyx serializes the event itself,
+The message body of each record is a single JSON object. Onyx serializes the event itself,
 so the audit line is identical regardless of your log format.
 
 Emission is **fail-safe**: it never interrupts a user request or a connector run.
@@ -76,13 +77,13 @@ the audit JSON body itself is identical either way.
 
 ## Choose what Onyx records
 
-An admin chooses the event categories in **Admin Panel > Security & Hardening > Audit Logs and SIEM**,
+An admin chooses the event categories in **Admin Panel → Security & Hardening → Audit Logs and SIEM**,
 or with the `audit_event_categories` field of `PUT /api/admin/security`. This setting needs an Enterprise license.
 
-<img
+The switches show as **Audit Events** and **User Activity**. The table maps each switch to its category.
+See [Audit Logs and SIEM](/admins/advanced_configs/security_hardening#audit-logs-and-siem) for the switch names.
 
-className="rounded-image" src="/assets/admins/auditing/audit_logs_section.webp" alt="The Audit Logs and SIEM section:
-the audit stream status, the audit event switches, and the user activity switches" />
+<img className="rounded-image" src="/assets/admins/auditing/audit_logs_section.webp" alt="The Audit Logs and SIEM section: the audit stream status, the audit event switches, and the user activity switches"/>
 
 | Category | Actions | Default |
 |---|---|---|
@@ -109,7 +110,7 @@ Onyx adds the text only when the query history setting is **normal**.
 When query history is **anonymized** or **disabled**, events never include query text. Answer text is never recorded.
 
 <Tip>
-  Run Onyx with `LOG_FORMAT=json` so that *all* log records — not just audit events — are machine-parseable,
+  Run Onyx with `LOG_FORMAT=json` so that *all* log records, not only audit events, are machine-parseable,
   and request/tenant context is promoted to top-level fields.
   This makes filtering and parsing in your shipper much simpler.
 </Tip>
@@ -132,7 +133,7 @@ When query history is **anonymized** or **disabled**, events never include query
 | `source_ip` | string \| null | Client IP (from `X-Forwarded-For`). |
 | `extra` | object \| null | Additional non-secret context. |
 
-The `action` values are a stable, append-only contract — safe to filter and build dashboards against.
+The `action` values are a stable, append-only contract. It is safe to filter and build dashboards against.
 New actions may be added over time; existing ones do not change meaning. A minor schema version adds fields.
 Configure your parser to accept fields it does not know.
 
@@ -228,16 +229,16 @@ source = '. = parse_json!(.message)'
 </CodeGroup>
 
 <Info>
-  Filter on the `onyx.audit` **prefix** to capture everything.
-  The stream is also split into per-class child loggers — `onyx.audit.authentication`, `onyx.audit.account_change`,
-  `onyx.audit.user_access_management`, `onyx.audit.group_management`, `onyx.audit.api_activity`,
-  and `onyx.audit.credential_access` — if you want to route classes to different destinations.
+  Filter on the `onyx.audit` **prefix** to capture everything. The stream is also split into per-class child loggers:
+  `onyx.audit.authentication`, `onyx.audit.account_change`, `onyx.audit.user_access_management`,
+  `onyx.audit.group_management`, `onyx.audit.api_activity`, and `onyx.audit.credential_access`.
+  Use them if you want to route classes to different destinations.
 </Info>
 
 ## Check that Onyx writes events
 
-**Admin Panel > Security & Hardening > Audit Logs and SIEM** shows what Onyx wrote for your workspace.
-`GET /api/admin/security/audit-status` returns the same data:
+**Audit Stream Status** in **Admin Panel → Security & Hardening → Audit Logs and SIEM** shows what Onyx wrote for your
+workspace. `GET /api/admin/security/audit-status` returns the same data:
 
 - `enabled`: the license includes the audit stream.
 - `log_format`: the `LOG_FORMAT` of the API server. Use `json`.
@@ -271,11 +272,11 @@ and `outcome` are present on every event (see [Event schema](#event-schema)) and
 
 ### User & access management
 
-`ocsf_class: account_change` or `user_access_management` — `resource_type` is `user`.
+`ocsf_class: account_change` or `user_access_management`. `resource_type` is `user`.
 
 | `action` | Triggered when | `resource_id` | Key `extra` fields |
 |---|---|---|---|
-| `user.create` | An admin invites new users | — | `invited_emails` |
+| `user.create` | An admin invites new users | - | `invited_emails` |
 | `user.delete` | A user is deleted | user id | `target_email` |
 | `user.deactivate` | A user is deactivated | user id | `target_email` |
 | `user.reactivate` | A user is reactivated | user id | `target_email` |
@@ -286,7 +287,7 @@ and `outcome` are present on every event (see [Event schema](#event-schema)) and
 
 ### Group management
 
-`ocsf_class: group_management` — `resource_type` is `user_group`.
+`ocsf_class: group_management`. `resource_type` is `user_group`.
 
 | `action` | Triggered when | `resource_id` | Key `extra` fields |
 |---|---|---|---|
@@ -309,15 +310,15 @@ and the actor is the provisioning token (`auth_type: "scim"`). SCIM emits an eve
 | `cc_pair.create` / `.update` / `.delete` | A connector is linked to a credential, its status changes, or it is unlinked | `cc_pair` | connector-credential-pair id | `connector_id`, `credential_id`; `status` (on update) |
 | `api_key.create` / `.regenerate` / `.update` / `.delete` | An API key is created, regenerated, updated, or revoked | `api_key` | API-key id | |
 | `credential.create` / `.update` / `.delete` | A stored credential is created, updated, or deleted | `credential` | credential id | `source` (on create) |
-| `settings.craft_default_change` | Retired. Older records only: the workspace default for Craft access changed | — | — | |
-| `search_settings.contextual_rag_model_update` | The contextual retrieval model changes | — | — | |
+| `settings.craft_default_change` | Retired. Older records only: the workspace default for Craft access changed | - | - | |
+| `search_settings.contextual_rag_model_update` | The contextual retrieval model changes | - | - | |
 | `search_settings.cc_pair_access_mode_change` | A connector's access type changes | `cc_pair` | connector-credential-pair id | |
 | `pat.create` / `pat.revoke` | A personal access token is created or revoked | `pat` | token id | `name`, `expiration_days`, `scopes` (on create) |
 | `persona.create` / `.update` / `.delete` | An agent is created, changed, or deleted | `persona` | agent id | `change` (on update): `config`, `share`, `public_status`, `transfer_ownership`, or `undelete`; create and update events carry the saved sharing state (`is_public`, `public_permission`, `owner_user_id`, `owner_group_id`, `user_shares`, `group_shares`), and delete events carry no `extra` |
 | `document_set.create` / `.update` / `.delete` | A document set is created, changed, or deleted | `document_set` | document-set id | `name`, `is_public`, `cc_pair_ids`, `users`, `groups` |
 | `oauth_client.register` | An MCP client registers itself (OAuth dynamic client registration) | `oauth_client` | OAuth `client_id` | `client_name`, `redirect_uris`; the event has no actor |
-| `permission.denied` | A scoped permission gate refuses a write | — | — | `gate` (`within_scope`, `manages_group`, or `global_only`); `outcome` is `denied` |
-| `credential.access` | A stored credential is decrypted for use | — | — | Emitted on a **different schema** — see [Credential access](#credential-access) below |
+| `permission.denied` | A scoped permission gate refuses a write | - | - | `gate` (`within_scope`, `manages_group`, or `global_only`); `outcome` is `denied` |
+| `credential.access` | A stored credential is decrypted for use | - | - | Emitted on a **different schema**. See [Credential access](#credential-access) below |
 
 ### Data exports
 
@@ -337,8 +338,8 @@ Document id lists hold at most 100 ids. When Onyx drops ids, the matching `_trun
 | `action` | Triggered when | `resource_type` | `resource_id` | Key `extra` fields |
 |---|---|---|---|---|
 | `chat.message_send` | A chat answer finishes. A turn that asks several models writes one event for each model | `chat_session` | chat session id | `user_message_id`, `assistant_message_id`, `persona_id`, `model_provider`, `model_name`, `origin`, `tool_names`, `retrieved_document_ids`, `cited_document_ids`, `cancelled`, `error` |
-| `search.query` | A search runs from the search page, the search API, or an MCP client | — | — | `api`, `persona_id`, `retrieved_document_ids`, `selected_document_ids` |
-| `gateway.llm_request` | A client calls a model through the LLM gateway | — | — | `model_provider`, `model`, `routed_model`, `input_tokens`, `output_tokens` |
+| `search.query` | A search runs from the search page, the search API, or an MCP client | - | - | `api`, `persona_id`, `retrieved_document_ids`, `selected_document_ids` |
+| `gateway.llm_request` | A client calls a model through the LLM gateway | - | - | `model_provider`, `model`, `routed_model`, `input_tokens`, `output_tokens` |
 | `file.download` | A user downloads a chat file, or a file the chat browser downloaded | `file` or `chat_browser_download` | file id or name | `file_name`, `file_type`, `form` |
 
 In an incognito chat that keeps no content, `chat.message_send` has `incognito: true` and no document ids or query text.
@@ -366,7 +367,7 @@ take `extra.client_id`, then filter `search.query` events on `actor.oauth_client
 Credential-decrypt events predate the generalized schema and are emitted on a **flat,
 legacy field set** for backward compatibility.
 They share the `onyx.audit` logger tree and the same fail-safe / fail-open behavior,
-but do **not** carry the generalized fields — there is no `action`, `ocsf_class`, `outcome`,
+but do **not** carry the generalized fields. There is no `action`, `ocsf_class`, `outcome`,
 `resource_type`/`resource_id`, `extra`, or nested `actor` object, and the client IP is `client_ip` (not `source_ip`).
 Parse this stream separately; detection rules written against the generalized schema will not match it.
 
@@ -386,7 +387,7 @@ Parse this stream separately; detection rules written against the generalized sc
 ## Export logs for support
 
 Enterprise self-hosted admins can download the raw server log files, including the audit stream,
-from **Admin Panel > Export Logs**.
+from **Admin Panel → Export Logs**.
 Click **Export Logs** to collect logs from the API server and background workers into one ZIP file.
 Attach the file to an Onyx support thread.
 
@@ -401,5 +402,5 @@ set `logExport.kubernetes.enabled=true` to give the API server this permission.
 - **Secrets are never logged.** Actor objects and `extra` context are scrubbed
   of credential values by design.
 - For **Onyx Cloud** (multi-tenant) deployments, audit-log forwarding is handled
-  differently since you don't control the log pipeline — [contact us](/security/contact_us)
+  differently since you do not control the log pipeline. [Contact us](/security/contact_us)
   to discuss SIEM delivery options.
