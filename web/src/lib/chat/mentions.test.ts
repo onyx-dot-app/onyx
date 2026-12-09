@@ -50,12 +50,33 @@ describe("placeMentions", () => {
     ]);
   });
 
-  it("places a mention without an index on its first free `/name`", () => {
+  it("places a mention without an index on its first free `/name` at a word start", () => {
     const triage = skill("triage");
     const report = skill("pdf-report");
     expect(
       placeMentions("a/triagez, /pdf-report and /triage", [report, triage])
-    ).toEqual([at("triage", 1), at("pdf-report", 11)]);
+    ).toEqual([at("pdf-report", 11), at("triage", 27)]);
+  });
+
+  it("keeps a URL path or an email address as text when the name also starts a word", () => {
+    expect(
+      placeMentions(
+        "see https://x.dev/review and x@gmail.com, /review /gmail",
+        [skill("review"), skill("gmail")]
+      )
+    ).toEqual([at("review", 42), at("gmail", 50)]);
+  });
+
+  it("places by UTF-16 index after an emoji", () => {
+    expect(placeMentions("🚀 /triage", [skill("triage")])).toEqual([
+      at("triage", 3),
+    ]);
+  });
+
+  it("places a mention inside a word when no `/name` starts a word", () => {
+    expect(placeMentions("a/triagez", [skill("triage")])).toEqual([
+      at("triage", 1),
+    ]);
   });
 
   it("places a mention whose index no longer holds its `/name` like one without", () => {

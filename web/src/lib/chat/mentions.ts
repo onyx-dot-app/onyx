@@ -67,8 +67,10 @@ function hasToken(text: string, name: string, index: number): boolean {
 
 /** Where each mention's tile goes in `text`, in text order. A mention with
  * an `index` stays there when `text` has its `/name` there. Any other mention
- * takes the first `/name` that no other tile holds, wherever it is in a word,
- * so a recorded mention keeps its tile beside `(` or a word typed against it.
+ * takes the first `/name` that no other tile holds and that starts a word, so
+ * a URL path or an email address keeps its text. With none, it takes the
+ * first free one inside a word, so a recorded mention keeps its tile beside
+ * a word typed against it.
  * Longer names go first, so `/code` never takes the start of `/code-review`.
  * Each mention gets at most one tile, and one whose `/name` is gone gets
  * none. Text never mentions anything; this only places picked mentions. */
@@ -97,13 +99,15 @@ export function placeMentions(
   unplaced.sort((a, b) => b.name.length - a.name.length);
   for (const mention of unplaced) {
     const length = MENTION_TRIGGER.length + mention.name.length;
-    let index = 0;
-    while (
-      index < text.length &&
-      !(hasToken(text, mention.name, index) && isFree(index, length))
-    )
-      index++;
-    if (index < text.length) placed.push({ ...bareMention(mention), index });
+    const free = Array.from(
+      { length: text.length },
+      (_, index) => index
+    ).filter(
+      (index) => hasToken(text, mention.name, index) && isFree(index, length)
+    );
+    const index =
+      free.find((at) => at === 0 || !/\w/.test(text.charAt(at - 1))) ?? free[0];
+    if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);
 }

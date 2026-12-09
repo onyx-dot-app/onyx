@@ -5,9 +5,9 @@ keyword is the skill name, and its text is the SKILL.md body. An inactive
 prompt becomes a skill that is off for the user. Public prompts, which only
 the removed startup seeding made, are dropped.
 
-The skill bundles are saved through the file store, which commits each file
-record on its own. If the migration fails after a save, the saved files stay
-without a skill version that points to them.
+Each file record is written on the migration's connection, in a savepoint, so
+it commits with the deploy and never waits on a lock that an earlier revision
+of the same deploy holds.
 
 Revision ID: e0516b0901fc
 Revises: a3c5e7f9b1d2
@@ -23,6 +23,7 @@ import uuid
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
 
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -89,7 +90,9 @@ def _user_uploads_id(bind: sa.Connection, user_id: uuid.UUID) -> uuid.UUID:
     ).scalar_one()
 
 
-def _ingest(keyword: str, name: str, content: str) -> IngestedBundle | None:
+def _ingest(
+    db_session: Session, keyword: str, name: str, content: str
+) -> IngestedBundle | None:
     try:
         skill_md = build_skill_md(
             name=name,
@@ -97,7 +100,10 @@ def _ingest(keyword: str, name: str, content: str) -> IngestedBundle | None:
             instructions_markdown=content,
         )
         return ingest_skill_bundle(
-            skill_md.encode("utf-8"), SKILL_MD_NAME, get_default_file_store()
+            skill_md.encode("utf-8"),
+            SKILL_MD_NAME,
+            get_default_file_store(),
+            db_session=db_session,
         )
     except OnyxError as exc:
         print(f"Skipping prompt shortcut '{keyword}': {exc.detail}")
@@ -203,6 +209,9 @@ def _move_prompts_to_skills(bind: sa.Connection) -> None:
             """
         )
     ).all()
+    # save_file commits its session: with a savepoint, that keeps the record
+    # in the deploy's transaction.
+    db_session = Session(bind=bind, join_transaction_mode="create_savepoint")
     taken_by_user: dict[uuid.UUID, set[str]] = {}
     marketplace_by_user: dict[uuid.UUID, uuid.UUID] = {}
     for keyword, content, active, user_id, email in prompts:
@@ -216,7 +225,7 @@ def _move_prompts_to_skills(bind: sa.Connection) -> None:
                 ).scalars()
             )
         name = _free_name(keyword, taken_by_user[user_id])
-        ingested = _ingest(keyword, name, content)
+        ingested = _ingest(db_session, keyword, name, content)
         if ingested is None:
             continue
         _insert_skill(

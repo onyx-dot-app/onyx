@@ -3,6 +3,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import NamedTuple
 
+from sqlalchemy.orm import Session
+
 from onyx.configs.constants import FileOrigin
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -46,12 +48,14 @@ def save_skill_bundle_bytes(
     *,
     display_name: str,
     file_store: FileStore,
+    db_session: Session | None = None,
 ) -> str:
     return file_store.save_file(
         content=io.BytesIO(bundle_bytes),
         display_name=display_name,
         file_origin=FileOrigin.SKILL_BUNDLE,
         file_type="application/zip",
+        db_session=db_session,
     )
 
 
@@ -63,6 +67,7 @@ def ingest_skill_bundle(
     expected_name: str | None = None,
     public_name: str | None = None,
     upload_limits: bool = True,
+    db_session: Session | None = None,
 ) -> IngestedBundle:
     """Validate, parse, hash, and store a custom skill bundle.
 
@@ -124,6 +129,7 @@ def ingest_skill_bundle(
             )
         ],
         file_store=file_store,
+        db_session=db_session,
     )
     return IngestedBundle(
         canonical_name=name,
@@ -143,9 +149,15 @@ def store_version_content(
     manifest: PluginManifest | None = None,
     needs: list[PluginNeed] | None = None,
     hooks: list[PluginHook] | None = None,
+    db_session: Session | None = None,
 ) -> PluginVersionContent:
+    """``db_session`` writes the file record, in the caller's transaction;
+    without it the file store commits the record on its own."""
     bundle_file_id = save_skill_bundle_bytes(
-        normalized_bundle, display_name=display_name, file_store=file_store
+        normalized_bundle,
+        display_name=display_name,
+        file_store=file_store,
+        db_session=db_session,
     )
     try:
         file_manifest = compute_bundle_manifest(normalized_bundle)
