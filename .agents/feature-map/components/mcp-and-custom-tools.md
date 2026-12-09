@@ -275,8 +275,12 @@ it.
   `shared_with_everyone` and `state`. `state` is one of `on`, `turn_on`,
   `sign_in`, `no_access` and `turned_off`
   (`integrations/service.py:member_state`); a client does not derive it.
-- `integrations/policy.py:linked_integrations` leaves out an integration that
-  an admin turned off, so no client offers it or asks for a sign-in to it.
+- A sign-in saves On as the user's choice
+  (`db/integration_access.py:keep_on_after_sign_in__no_commit`, from the member
+  key save and the OAuth callback), so a later Available keeps the integration
+  on for that user. `integrations/policy.py:linked_integrations` leaves out an
+  integration that an admin turned off, so no client offers it or asks for a
+  sign-in to it.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
   `scheduled_task__integration` and `disabled_integration_ids` from the
   released tables. For a private MCP server selected in default Chat, it keeps

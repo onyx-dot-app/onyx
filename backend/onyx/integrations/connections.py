@@ -32,6 +32,7 @@ from onyx.db.integration import (
     get_mcp_server_for_integration,
     lock_integration__no_commit,
 )
+from onyx.db.integration_access import keep_on_after_sign_in__no_commit
 from onyx.db.integration_connection import (
     get_connection_by_id,
     get_connection_with_organization,
@@ -1365,6 +1366,8 @@ def connect_with_fields__no_commit(
         expires_at=None,
         granted_scopes=None,
     )
+    if user is not None:
+        keep_on_after_sign_in__no_commit(user.id, integration.id, db_session)
 
 
 def sign_in_settings_for(
