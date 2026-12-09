@@ -4,6 +4,7 @@ import koreanMessages from "@/i18n/messages/ko.json";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
+  ChangedSkill,
   FileToolName,
   ObjTypes,
   Packet,
@@ -15,6 +16,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { refreshChangedSkills } from "@/lib/skills/cache";
 
 /** A failed step's row carries a red icon and the word "Failed" beside its
  *  title. */
@@ -26,6 +28,11 @@ function expectFailedWord(title: HTMLElement) {
     color: "var(--status-error-05)",
   });
 }
+
+jest.mock("@/lib/skills/cache", () => ({
+  ...jest.requireActual("@/lib/skills/cache"),
+  refreshChangedSkills: jest.fn(() => Promise.resolve()),
+}));
 
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -602,6 +609,213 @@ test("an edit names its file", async () => {
     expect(
       (await screen.findAllByText(wholeText("Editing src/app.py…"))).length
     ).toBeGreaterThan(0);
+  } finally {
+    view.unmount();
+  }
+});
+
+const SKILL_MD_PATCH = [
+  "*** Begin Patch",
+  "*** Add File: standup/SKILL.md",
+  "+---",
+  "+name: standup",
+  "+description: Write a standup update.",
+  "+---",
+  "*** End Patch",
+].join("\n");
+
+test("a skill write names the skill it created, links to it, and refreshes the skill lists", async () => {
+  const call = at({ turn_index: 0, tab_index: 0 });
+  const streaming = [call(fileProgress("skill_write", ["standup/SKILL.md"]))];
+  const view = render(renderMessage(streaming));
+  try {
+    expect(
+      (await screen.findAllByText(wholeText("Writing standup/SKILL.md…")))
+        .length
+    ).toBeGreaterThan(0);
+    view.rerender(
+      renderMessage([
+        ...streaming,
+        call({
+          type: PacketType.APPLY_PATCH_START,
+          patch: SKILL_MD_PATCH,
+          tool_name: "skill_write",
+        }),
+        call({
+          type: PacketType.APPLY_PATCH_END,
+          files: [{ path: "standup/SKILL.md", change: "add", move_path: null }],
+          error: null,
+          skills: [
+            { id: "skill-1", name: "standup", created: true, changed: true },
+          ],
+        }),
+        call(sectionEnd),
+        ...answer(1),
+      ])
+    );
+    await expandTimeline();
+    expect(
+      (await screen.findAllByText(wholeText("Created skill standup"))).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("New skill, private to you and on in your chats")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      "/app/customize/skills/skill-1"
+    );
+    await waitFor(() =>
+      expect(refreshChangedSkills).toHaveBeenCalledWith(expect.anything(), [
+        "skill-1",
+      ])
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+function skillPatchCall(turn_index: number, skills: ChangedSkill[]): Packet[] {
+  const call = at({ turn_index, tab_index: 0 });
+  return [
+    call({
+      type: PacketType.APPLY_PATCH_START,
+      patch: SKILL_MD_PATCH,
+      tool_name: "skill_apply_patch",
+    }),
+    call({
+      type: PacketType.APPLY_PATCH_END,
+      files: [{ path: "standup/SKILL.md", change: "update", move_path: null }],
+      error: null,
+      skills,
+    }),
+    call(sectionEnd),
+  ];
+}
+
+function skillPatchEnd(skills: ChangedSkill[]): Packet[] {
+  return [...skillPatchCall(0, skills), ...answer(1)];
+}
+
+test("a skill patch that saved two skills counts them", async () => {
+  const view = render(
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: true },
+        { id: "skill-2", name: "retro", created: true, changed: true },
+      ])
+    )
+  );
+  try {
+    await expandTimeline();
+    expect(screen.getAllByText("Changed 2 skills").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(2);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a skill patch names the one skill it saved, and an unchanged one refreshes nothing", async () => {
+  jest.mocked(refreshChangedSkills).mockClear();
+  const view = render(
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: true },
+        { id: "skill-2", name: "retro", created: false, changed: false },
+      ])
+    )
+  );
+  try {
+    await expandTimeline();
+    expect(
+      screen.getAllByText(wholeText("Updated skill standup")).length
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("Saved a new version")).toBeInTheDocument();
+    expect(screen.getByText("Nothing new to save")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(2);
+    await waitFor(() =>
+      expect(refreshChangedSkills).toHaveBeenCalledWith(expect.anything(), [
+        "skill-1",
+      ])
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a skill patch that saved nothing says so", async () => {
+  const view = render(
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: false },
+        { id: "skill-2", name: "retro", created: false, changed: false },
+      ])
+    )
+  );
+  try {
+    await expandTimeline();
+    expect(screen.getAllByText("No skills changed").length).toBeGreaterThan(0);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("skill saves refresh the skill lists while the run card folds their steps away", async () => {
+  jest.mocked(refreshChangedSkills).mockClear();
+  const ids = Array.from({ length: 6 }, (_, index) => `skill-${index}`);
+  const view = render(
+    renderMessage([
+      ...ids.flatMap((id, index) =>
+        skillPatchCall(index, [
+          { id, name: "standup", created: false, changed: true },
+        ])
+      ),
+      ...answer(ids.length),
+    ])
+  );
+  try {
+    await screen.findByText("Done.");
+    expect(screen.getByText("6 steps")).toBeInTheDocument();
+    expect(screen.queryByText("Saved a new version")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(refreshChangedSkills).toHaveBeenCalledWith(expect.anything(), ids)
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a failed skill edit says why and links to no skill", async () => {
+  jest.mocked(refreshChangedSkills).mockClear();
+  const call = at({ turn_index: 0, tab_index: 0 });
+  const view = render(
+    renderMessage([
+      call({
+        type: PacketType.APPLY_PATCH_START,
+        patch:
+          "*** Begin Patch\n*** Update File: standup/SKILL.md\n@@\n-three\n+five\n*** End Patch",
+        tool_name: "skill_edit",
+      }),
+      call({
+        type: PacketType.APPLY_PATCH_END,
+        files: [],
+        error: "You cannot edit a skill in folder 'standup/'",
+      }),
+      call(sectionEnd),
+      ...answer(1),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expect(
+      screen.getAllByText(wholeText("Could not edit standup/SKILL.md")).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("You cannot edit a skill in folder 'standup/'")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open" })
+    ).not.toBeInTheDocument();
+    expect(refreshChangedSkills).not.toHaveBeenCalled();
   } finally {
     view.unmount();
   }

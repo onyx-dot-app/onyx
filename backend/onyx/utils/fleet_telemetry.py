@@ -304,6 +304,7 @@ _FIELDS: dict[str, frozenset[str]] = {
             "cpu_cores",
             "cpu_limit_cores",
             "cpu_throttled_seconds",
+            "cpu_pressure",
             "shared",
         }
     ),

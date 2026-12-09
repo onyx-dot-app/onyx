@@ -5,14 +5,16 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { PluginNeed } from "@/lib/plugins/types";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import messages from "@/i18n/messages/en.json";
 
 const PLUGIN_ID = "11111111-1111-4111-8111-111111111111";
-const NOT_FOUND = "This plugin is not available to you.";
+const NOT_FOUND = "This plugin is not available to you, or it was removed.";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -115,6 +117,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
         { path: "skills/plan", name: "plan", description: "Plan." },
       ],
       needs,
+      hooks: [],
     },
   });
   mockFetch({
@@ -165,6 +168,7 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [searchNeed("turn_on")],
+      hooks: [],
     },
   });
   let enabled = false;
@@ -242,6 +246,7 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [need("search", "on"), need("docs", "not_added")],
+      hooks: [],
     },
   });
   mockFetch({
@@ -279,6 +284,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
         { path: "skills/review", name: "review", description: "Review." },
       ],
       needs: [],
+      hooks: [],
     },
   });
   const fetchMock = mockFetch({
@@ -314,7 +320,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
   ).toBe(true);
 });
 
-test("the Skills tab opens the instructions of one skill", async () => {
+test("a skill from the Skills tab opens with the skill page's Overview and Contents", async () => {
   window.history.replaceState(
     null,
     "",
@@ -331,6 +337,7 @@ test("the Skills tab opens the instructions of one skill", async () => {
         { path: "skills/plan", name: "plan", description: "Plan." },
       ],
       needs: [],
+      hooks: [],
     },
   });
   mockFetch({
@@ -347,7 +354,204 @@ test("the Skills tab opens the instructions of one skill", async () => {
     await screen.findByRole("button", { name: "Read the plan skill" })
   );
 
-  expect(await screen.findByText("Write the plan first.")).toBeInTheDocument();
+  // As on a skill page: the description on Overview, SKILL.md on Contents.
+  expect(
+    await screen.findByText(messages.customize.detail.description)
+  ).toBeVisible();
+  expect(screen.getByText("Plan.")).toBeVisible();
+  expect(screen.getByText("Audience")).toBeVisible();
+  expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Contents" }));
+  expect(window.location.search).toBe("?skill=skills%2Fplan&tab=contents");
+  expect(await screen.findByText("Write the plan first.")).toBeVisible();
+  // Only SKILL.md is known: no file list claims it is the whole skill.
+  expect(screen.getByText("/SKILL.md")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "SKILL.md" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Part of review-kit. To change it, upload a new version of review-kit."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Edit" })
+  ).not.toBeInTheDocument();
+});
+
+test("the plugin's Overview shows its description beside its facts", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    description: "Reviews pull requests.",
+    kind: "plugin",
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  const panel = await screen.findByRole("tabpanel");
+  expect(
+    within(panel).getByText(messages.customize.detail.description)
+  ).toBeVisible();
+  expect(within(panel).getByText("Reviews pull requests.")).toBeVisible();
+  expect(screen.getAllByText("Reviews pull requests.")).toHaveLength(1);
+});
+
+describe("the page of a plugin's skill", () => {
+  const notice =
+    "This skill installs and uninstalls with the whole review-kit plugin.";
+  const install = "Install plugin";
+  const uninstall = "Uninstall plugin";
+
+  function openSkill(overrides: Parameters<typeof customFixture>[0] = {}) {
+    window.history.replaceState(
+      null,
+      "",
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan`
+    );
+    let plugin = customFixture({
+      id: PLUGIN_ID,
+      name: "review-kit",
+      kind: "plugin",
+      enabled: false,
+      plugin: {
+        manifest: null,
+        skills: [{ path: "skills/plan", name: "plan", description: "Plan." }],
+        needs: [],
+        hooks: [],
+      },
+      ...overrides,
+    });
+    const fetchMock = mockFetch({
+      "/api/plugins": () => ({
+        builtins: [],
+        customs: [{ ...plugin, plugin: null }],
+      }),
+      [`/api/plugins/${PLUGIN_ID}`]: () => plugin,
+      [`/api/plugins/${PLUGIN_ID}/skill?path=skills%2Fplan`]: {
+        instructions_markdown: "Write the plan first.",
+      },
+      "/api/integrations": [],
+      [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: (init?: RequestInit) => {
+        const { enabled } = JSON.parse(String(init?.body)) as {
+          enabled: boolean;
+        };
+        plugin = { ...plugin, enabled };
+        return plugin;
+      },
+    });
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+    return fetchMock;
+  }
+
+  test("says Install acts on the whole plugin, installs it and names it in a toast", async () => {
+    const toastSuccess = jest.spyOn(toast, "success");
+    const fetchMock = openSkill();
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: install })).toHaveTextContent(
+      install
+    );
+
+    await setupUser().click(screen.getByRole("button", { name: install }));
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Installed the review-kit plugin"
+      )
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/plugins/${PLUGIN_ID}/enabled`,
+      expect.objectContaining({ method: "PUT" })
+    );
+    expect(
+      await screen.findByRole("button", { name: uninstall })
+    ).toBeVisible();
+    expect(screen.getByText(notice)).toBeVisible();
+  });
+
+  test("a failed install shows no install toast and keeps the notice", async () => {
+    const toastSuccess = jest.spyOn(toast, "success");
+    const toastError = jest.spyOn(toast, "error");
+    openSkill();
+    await screen.findByText(notice);
+    // The PUT that installs the plugin fails.
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [] },
+      [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: () =>
+        new Response(JSON.stringify({ detail: "" }), { status: 500 }),
+    });
+
+    await setupUser().click(screen.getByRole("button", { name: install }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: install })).toBeVisible();
+  });
+
+  test("the trail links back to the plugin's Skills tab", async () => {
+    openSkill();
+    expect(
+      await screen.findByRole("link", { name: "review-kit" })
+    ).toHaveAttribute("href", `/app/customize/plugins/${PLUGIN_ID}?tab=skills`);
+  });
+
+  test("an installed plugin says Uninstall removes the whole plugin, and Uninstall shows no install toast", async () => {
+    const toastSuccess = jest.spyOn(toast, "success");
+    const fetchMock = openSkill({ enabled: true });
+    await screen.findByText("Plan.");
+    expect(screen.getByText(notice)).toBeVisible();
+
+    await setupUser().click(screen.getByRole("button", { name: uninstall }));
+
+    expect(await screen.findByRole("button", { name: install })).toBeVisible();
+    expect(
+      requestBody(fetchMock, "PUT", `/api/plugins/${PLUGIN_ID}/enabled`)
+    ).toEqual({ enabled: false });
+    expect(toastSuccess).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^Installed/)
+    );
+  });
+
+  test("a plugin the user cannot install shows why, and no Install or notice", async () => {
+    openSkill({ can_toggle: false, required_for_user: false });
+    expect(
+      await screen.findByText("You cannot turn this plugin on or off.")
+    ).toBeVisible();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: install })
+    ).not.toBeInTheDocument();
+  });
+
+  test("an installed plugin whose current version has errors says why it has no Uninstall", async () => {
+    openSkill({ enabled: true, can_toggle: false, is_valid: false });
+    expect(
+      await screen.findByText(
+        "This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: uninstall })
+    ).not.toBeInTheDocument();
+  });
+
+  test("shows Required for a required plugin as its badge only, and no Install or notice", async () => {
+    openSkill({ can_toggle: false, required_for_user: true });
+    expect(await screen.findByText("Required")).toBeVisible();
+    expect(
+      screen.queryByText(messages.customize.detail.problem.title)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: install })
+    ).not.toBeInTheDocument();
+  });
 });
 
 test("a synced plugin says it changes in GitHub and hides restore and publish", async () => {
@@ -372,7 +576,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -412,7 +616,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
   ).not.toBeInTheDocument();
 });
 
-test("a synced plugin names its marketplace, which opens in the drawer", async () => {
+test("a synced plugin names its marketplace as its Source, not in the trail", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -428,7 +632,7 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -436,16 +640,16 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  // The breadcrumb names the marketplace, so no Location fact repeats it.
-  const back = await screen.findByRole("button", {
-    name: "Back to acme-tools",
-  });
+  // The marketplace is a fact, with whose it is; the trail is only Plugins.
+  expect(
+    await screen.findByText(messages.customize.detail.source.label)
+  ).toBeVisible();
+  expect(screen.getByText("acme-tools (personal)")).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: "acme-tools (personal)" })
+  ).not.toBeInTheDocument();
   expect(screen.queryByText("Location")).toBeNull();
   expect(screen.queryByText("My uploads")).not.toBeInTheDocument();
-  await setupUser().click(back);
-  expect(window.location.pathname + window.location.search).toBe(
-    "/app/customize/plugins?marketplaces=22222222-2222-4222-8222-222222222222"
-  );
 });
 
 test("a personal synced plugin offers neither Share nor Upload New Version", async () => {
@@ -464,7 +668,7 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
@@ -472,14 +676,12 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  expect(
-    await screen.findByRole("button", { name: "Back to acme-tools" })
-  ).toBeInTheDocument();
+  expect(await screen.findByText("acme-tools (personal)")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
-test("in the admin panel a skill of the plugin opens in the admin drawer", async () => {
+test("in the admin panel a skill of the plugin opens on an admin page", async () => {
   window.history.replaceState(
     null,
     "",
@@ -494,6 +696,7 @@ test("in the admin panel a skill of the plugin opens in the admin drawer", async
       manifest: null,
       skills: [{ path: "skills/review", name: "review", description: "" }],
       needs: [],
+      hooks: [],
     },
   });
   mockFetch({
@@ -510,7 +713,7 @@ test("in the admin panel a skill of the plugin opens in the admin drawer", async
   );
 });
 
-test("a required plugin shows Required and no Uninstall", async () => {
+test("a required plugin shows the Required badge only, and no Uninstall", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -519,7 +722,7 @@ test("a required plugin shows Required and no Uninstall", async () => {
     enabled: true,
     can_toggle: false,
     required_for_user: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -527,42 +730,13 @@ test("a required plugin shows Required and no Uninstall", async () => {
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
+  expect(await screen.findByText("Required")).toBeVisible();
   expect(
-    await screen.findByText(
-      "Your admin made this plugin required. You cannot turn it off."
-    )
-  ).toBeVisible();
-  expect(screen.getByText("Required")).toBeVisible();
+    screen.queryByText(messages.customize.detail.problem.title)
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
   ).not.toBeInTheDocument();
-});
-
-test("the overview says which plugin keeps the name of a skill that does not load", async () => {
-  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
-  const plugin = customFixture({
-    id: PLUGIN_ID,
-    name: "review-kit",
-    kind: "plugin",
-    enabled: true,
-    name_in_use: {
-      name: "review-kit",
-      used_by_plugin: "review-kit",
-      used_by_source: "alice@acme.com",
-    },
-    plugin: { manifest: null, skills: [], needs: [] },
-  });
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [plugin] },
-    [`/api/plugins/${PLUGIN_ID}`]: plugin,
-  });
-  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
-
-  expect(
-    await screen.findByText(
-      "Not loaded: review-kit is already used by review-kit (alice@acme.com)"
-    )
-  ).toBeVisible();
 });
 
 describe("a plugin deleted in another tab", () => {
@@ -572,7 +746,7 @@ describe("a plugin deleted in another tab", () => {
     kind: "plugin",
     user_permission: "OWNER",
     enabled: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
 
   function mockDeletedAfterLoad(route: string) {
@@ -605,9 +779,7 @@ describe("a plugin deleted in another tab", () => {
       await screen.findByRole("button", { name: /^(Install|Uninstall)$/ })
     );
 
-    expect(
-      await screen.findByText("This plugin is not available to you.")
-    ).toBeInTheDocument();
+    expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
   });
 
   test("Share that gets a 404 shows the not-found state", async () => {
@@ -617,8 +789,6 @@ describe("a plugin deleted in another tab", () => {
 
     await user.click(await screen.findByRole("button", { name: "Share" }));
 
-    expect(
-      await screen.findByText("This plugin is not available to you.")
-    ).toBeInTheDocument();
+    expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
   });
 });

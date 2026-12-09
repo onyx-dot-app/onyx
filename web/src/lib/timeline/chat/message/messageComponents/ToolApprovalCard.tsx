@@ -61,6 +61,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ScheduledTaskApprovalCard
             task={request.arguments}
             toolName={request.tool_name}
+            reason={request.reason}
             expiresAt={request.expires_at}
             status={approval.status}
             onDecide={decide}
@@ -75,7 +76,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
                 ? t("autoApprovedReason", {
                     reason: stripBidiControls(approval.reason),
                   })
-                : undefined
+                : (request.reason ?? undefined)
             }
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}

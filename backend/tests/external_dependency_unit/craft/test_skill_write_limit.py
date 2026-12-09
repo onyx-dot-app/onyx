@@ -25,7 +25,7 @@ from onyx.db.skill import (
     replace_skill_bundle,
     set_skill_enabled_for_user,
 )
-from onyx.db.skill_limit import check_skill_limit, skill_usage_by_user
+from onyx.db.skill_limit import skill_usage_by_user
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -82,7 +82,7 @@ def test_backfilled_version_counts_as_zero(db_session: Session) -> None:
 def _same_name_pair(db_session: Session, user: User) -> tuple[Plugin, Plugin]:
     """Two skills with one name that two other users share with the user.
     The sharers' emails have one local part, so both skills get one source
-    prefix: the older one keeps the name and the other does not load."""
+    prefix: the older one keeps the name and the other gets a suffix."""
     plugins: list[Plugin] = []
     handle = f"sharer-{uuid4().hex[:8]}"
     for created_at in (
@@ -98,38 +98,20 @@ def _same_name_pair(db_session: Session, user: User) -> tuple[Plugin, Plugin]:
         set_plugin_created_at(db_session, plugin.id, created_at)
         plugins.append(plugin)
     db_session.flush()
-    winner, loser = plugins
-    return winner, loser
+    older, newer = plugins
+    return older, newer
 
 
-def test_a_plugin_that_loses_its_name_does_not_count(db_session: Session) -> None:
+def test_both_plugins_of_one_skill_name_count(db_session: Session) -> None:
     user = make_user(db_session, standard_account=True)
-    winner, loser = _same_name_pair(db_session, user)
-    set_plugin_preferences__no_commit(user.id, [winner.id, loser.id], True, db_session)
-    _set_size(db_session, winner.id, 3 * _MB, 7)
-    _set_size(db_session, loser.id, 5 * _MB, 11)
+    older, newer = _same_name_pair(db_session, user)
+    set_plugin_preferences__no_commit(user.id, [older.id, newer.id], True, db_session)
+    _set_size(db_session, older.id, 3 * _MB, 7)
+    _set_size(db_session, newer.id, 5 * _MB, 11)
 
     usage = skill_usage_by_user(load_user_plugin_states([user.id], db_session))
 
-    assert usage[user.id] == SkillUsage(bytes=3 * _MB, files=7)
-
-
-def test_a_write_that_lets_a_same_name_loser_run_is_checked(
-    db_session: Session,
-) -> None:
-    """Turning off the winner adds the loser's usage, though the write does
-    not touch the loser."""
-    user = make_user(db_session, standard_account=True)
-    winner, loser = _same_name_pair(db_session, user)
-    set_plugin_preferences__no_commit(user.id, [winner.id, loser.id], True, db_session)
-    _set_size(db_session, winner.id, _MB, 1)
-    _set_size(db_session, loser.id, SKILL_WRITE_MAX_BYTES + _MB, 1)
-
-    with pytest.raises(OnyxError) as error:
-        with check_skill_limit(db_session, user.id):
-            set_plugin_preferences__no_commit(user.id, [winner.id], False, db_session)
-
-    assert error.value.error_code == OnyxErrorCode.SKILL_LIMIT_EXCEEDED
+    assert usage[user.id] == SkillUsage(bytes=8 * _MB, files=18)
 
 
 def _wait_for_lock_waiter(blocker_pid: int, timeout: float = 10.0) -> bool:

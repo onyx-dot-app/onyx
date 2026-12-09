@@ -20,8 +20,8 @@ export type SelectOption = {
   info?: string | RichStr | RichNodes;
   icon?: IconFunctionComponent;
   disabled?: boolean;
-  /** Badge beside the title, like a plan badge. */
-  tag?: BadgeProps;
+  /** Badges beside the title, like a plan badge, in order. */
+  tag?: BadgeProps | BadgeProps[];
   /** Hover text on the row, for the reason it is disabled. Accepts markdown. */
   tooltip?: string | RichStr;
   /** Makes the row a link: picking it follows `href` instead of selecting it. */
@@ -59,7 +59,7 @@ export type FieldTrigger = "type-in" | "button";
 
 type InputSingleBaseProps = Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
-  "onChange" | "value" | "placeholder" | "readOnly"
+  "onChange" | "value" | "placeholder" | "readOnly" | "size"
 > & {
   /** The set: loose options and titled dividers, in order. */
   options: SelectOptions;

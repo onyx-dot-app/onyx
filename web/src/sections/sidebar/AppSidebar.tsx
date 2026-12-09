@@ -38,7 +38,7 @@ import type { Project } from "@/lib/projects/types";
 import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
-import { Button as OpalButton, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import { cn } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
@@ -450,15 +450,11 @@ export default function AppSidebar() {
                 >
                   <SidebarLayouts.Section
                     title={t("appSidebar.projects.title")}
-                    action={
-                      <OpalButton
-                        icon={SvgFolderPlus}
-                        prominence="tertiary"
-                        size="md"
-                        tooltip={t("appSidebar.newProject.tooltip")}
-                        onClick={() => createProjectModal.toggle(true)}
-                      />
-                    }
+                    action={{
+                      icon: SvgFolderPlus,
+                      "aria-label": t("appSidebar.newProject.tooltip"),
+                      onClick: () => createProjectModal.toggle(true),
+                    }}
                   >
                     {isLoadingProjects ? (
                       <SidebarLoader count={2} />

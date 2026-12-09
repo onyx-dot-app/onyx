@@ -15,7 +15,10 @@ import { DropdownLoader } from "@opal/loaders";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
+import {
+  PluginHooksPolicy,
+  PluginPublishingPolicy,
+} from "@/lib/settings/types";
 import { updateAdminSettings } from "@/lib/settings/svc";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
 import { usePolicyOptions } from "@/lib/skills/hooks";
@@ -34,6 +37,10 @@ function isPublishingPolicy(value: string): value is PluginPublishingPolicy {
   return Object.values<string>(PluginPublishingPolicy).includes(value);
 }
 
+function isHooksPolicy(value: string): value is PluginHooksPolicy {
+  return Object.values<string>(PluginHooksPolicy).includes(value);
+}
+
 function isDefaultAccessPolicy(
   value: string
 ): value is OrganizationLibraryDefaultPolicy {
@@ -47,6 +54,7 @@ export default function SkillPublishingCard() {
   const settings = useSettings();
   const policy = settings.plugin_publishing ?? PluginPublishingPolicy.OPEN;
   const sharing = settings.plugin_sharing ?? true;
+  const hooks = settings.plugin_hooks ?? PluginHooksPolicy.ALL;
   const {
     data: defaultAccess,
     error: defaultAccessError,
@@ -95,6 +103,14 @@ export default function SkillPublishingCard() {
     await saveSetting(async () => {
       await setOrganizationLibraryDefaultAccess(next);
     }, SWR_KEYS.organizationLibraryDefaultAccess);
+  }
+
+  async function saveHooks(next: PluginHooksPolicy) {
+    if (next === hooks) return;
+    await saveSetting(
+      () => updateAdminSettings({ plugin_hooks: next }),
+      SWR_KEYS.settings
+    );
   }
 
   async function saveSharing(next: boolean) {
@@ -179,6 +195,30 @@ export default function SkillPublishingCard() {
             checked={sharing}
             disabled={isSaving}
             onCheckedChange={(checked: boolean) => void saveSharing(checked)}
+          />
+        </InputHorizontal>
+        <InputHorizontal
+          title={t("hooks.title")}
+          description={t(`hooks.${hooks}.description`)}
+          withLabel
+          responsive
+        >
+          <InputSingleSelect
+            value={hooks}
+            defaultOption={PluginHooksPolicy.ALL}
+            placeholder={t("hooks.title")}
+            disabled={isSaving}
+            onValueChange={(value: string) => {
+              if (isHooksPolicy(value)) void saveHooks(value);
+            }}
+            options={[
+              { value: PluginHooksPolicy.ALL, title: t("hooks.ALL.label") },
+              {
+                value: PluginHooksPolicy.ORG_INSTALLED,
+                title: t("hooks.ORG_INSTALLED.label"),
+              },
+              { value: PluginHooksPolicy.OFF, title: t("hooks.OFF.label") },
+            ]}
           />
         </InputHorizontal>
       </Section>

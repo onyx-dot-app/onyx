@@ -1,7 +1,9 @@
 """Zendesk source-operations gateway: every Zendesk REST call lives here.
 
-The credential carries the account's subdomain, an agent's email and an API
-token. Requests authenticate as `<email>/token`.
+The credential carries the account's subdomain and one of two sign-ins: an
+OAuth client (ID and secret) that gets short-lived bearer tokens through the
+client credentials grant, or an agent's email and API token, sent as
+`<email>/token`. Zendesk stops accepting API tokens on April 30, 2027.
 """
 
 import threading
@@ -10,6 +12,7 @@ from collections.abc import Callable, Iterator
 from typing import Any, ClassVar
 
 import requests
+from requests.auth import AuthBase
 
 from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
@@ -53,6 +56,16 @@ _MAX_RETRY_AFTER_SLEEP_SECONDS = 60
 ZENDESK_SUBDOMAIN: str = "zendesk_subdomain"
 ZENDESK_EMAIL: str = "zendesk_email"
 ZENDESK_TOKEN: str = "zendesk_token"
+ZENDESK_CLIENT_ID: str = "zendesk_client_id"
+ZENDESK_CLIENT_SECRET: str = "zendesk_client_secret"
+ZENDESK_AUTH_METHOD: str = "authentication_method"
+ZENDESK_AUTH_METHOD_OAUTH_CLIENT: str = "oauth_client"
+
+# Every operation only reads.
+_OAUTH_SCOPE = "read"
+# Renew this long before Zendesk's stated expiry, so a request in flight
+# does not carry a token that lapses on the way.
+_TOKEN_RENEWAL_MARGIN_SECONDS = 60
 
 
 class ZendeskSupportInactiveError(ConnectorValidationError):
@@ -111,8 +124,85 @@ def _error_code(response: requests.Response) -> str | None:
     return body.get("error") if isinstance(body, dict) else None
 
 
+class ZendeskOAuthClientAuth(AuthBase):
+    """Bearer auth from the client credentials grant. Zendesk issues no
+    refresh token for this grant, so an expired token is replaced by asking
+    again with the client ID and secret. Safe to share between threads."""
+
+    def __init__(self, subdomain: str, client_id: str, client_secret: str) -> None:
+        self._token_url = f"https://{subdomain}.zendesk.com/oauth/tokens"
+        self._client_id = client_id
+        self._client_secret = client_secret
+        self._lock = threading.Lock()
+        self._access_token: str | None = None
+        self._renew_at: float = 0.0
+
+    def __call__(self, r: requests.PreparedRequest) -> requests.PreparedRequest:
+        r.headers["Authorization"] = f"Bearer {self._current_token()}"
+        return r
+
+    def discard(self, authorization_header: str | None) -> None:
+        """Drop the token a request was refused with. A token another thread
+        got since then is kept."""
+        with self._lock:
+            if authorization_header == f"Bearer {self._access_token}":
+                self._access_token = None
+
+    def _current_token(self) -> str:
+        with self._lock:
+            if self._access_token is None or time.monotonic() >= self._renew_at:
+                self._access_token, expires_in = self._request_token()
+                self._renew_at = time.monotonic() + max(
+                    expires_in - _TOKEN_RENEWAL_MARGIN_SECONDS, 0
+                )
+            return self._access_token
+
+    def _request_token(self) -> tuple[str, int]:
+        with connector_http_session() as session:
+            response = session.post(
+                self._token_url,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": self._client_id,
+                    "client_secret": self._client_secret,
+                    "scope": _OAUTH_SCOPE,
+                },
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+        if response.status_code == 429:
+            retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
+            if retry_after is not None:
+                time.sleep(min(retry_after, _MAX_RETRY_AFTER_SLEEP_SECONDS))
+        if response.status_code == 429 or response.status_code >= 500:
+            # Raised as an HTTP error so the request's retry policy applies.
+            response.raise_for_status()
+        body: Any = None
+        try:
+            body = response.json()
+        except ValueError:
+            pass
+        if not response.ok:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("error_description") or body.get("error") or "")
+            raise CredentialExpiredError(
+                "Zendesk did not accept the OAuth client ID and secret "
+                f"(HTTP {response.status_code}). {detail}".strip()
+            )
+        if not isinstance(body, dict) or not isinstance(body.get("access_token"), str):
+            raise ZendeskRequestError(
+                response.status_code, "the token response has no access token"
+            )
+        expires_in = body.get("expires_in")
+        return body["access_token"], (
+            int(expires_in) if isinstance(expires_in, int) else 0
+        )
+
+
 def _make_request_function(
-    base_url: str, auth: tuple[str, str], max_calls_per_minute: int | None
+    base_url: str,
+    auth: tuple[str, str] | ZendeskOAuthClientAuth,
+    max_calls_per_minute: int | None,
 ) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
     session = connector_http_session()
 
@@ -123,12 +213,19 @@ def _make_request_function(
         else lambda x: x
     )
     def make_request(endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
-        response = session.get(
-            f"{base_url}/{endpoint}",
-            auth=auth,
-            params=params,
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
+        def get() -> requests.Response:
+            return session.get(
+                f"{base_url}/{endpoint}",
+                auth=auth,
+                params=params,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+
+        response = get()
+        if response.status_code == 401 and isinstance(auth, ZendeskOAuthClientAuth):
+            # Zendesk can revoke a token before its stated expiry.
+            auth.discard(response.request.headers.get("Authorization"))
+            response = get()
 
         if response.status_code == 429:
             retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
@@ -199,7 +296,7 @@ class ZendeskSourceOperations(SourceOperations):
                 ) from e
             if status_code == 403:
                 raise InsufficientPermissionsError(
-                    "Your Zendesk token does not have sufficient permissions (HTTP 403)."
+                    "Your Zendesk credential does not have sufficient permissions (HTTP 403)."
                 ) from e
             raise ZendeskRequestError(status_code, str(e)) from e
         except requests.exceptions.RequestException as e:
@@ -216,17 +313,30 @@ class ZendeskSourceOperations(SourceOperations):
     def _build_request_function(
         self,
     ) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
+        calls_per_minute: int | None = (self.connector_specific_config or {}).get(
+            "calls_per_minute"
+        )
+        return _make_request_function(self._base_url(), self._auth(), calls_per_minute)
+
+    def _auth(self) -> tuple[str, str] | ZendeskOAuthClientAuth:
+        """A credential saved without a method (before OAuth clients, or
+        through the API) uses whichever sign-in its fields hold."""
         credentials: dict[str, Any] = self.credentials_provider.get_credentials()
+        method: str | None = credentials.get(ZENDESK_AUTH_METHOD)
+        client_id: str | None = credentials.get(ZENDESK_CLIENT_ID)
+        client_secret: str | None = credentials.get(ZENDESK_CLIENT_SECRET)
+        if method == ZENDESK_AUTH_METHOD_OAUTH_CLIENT or (method is None and client_id):
+            if not client_id or not client_secret:
+                raise ConnectorMissingCredentialError("Zendesk")
+            subdomain: str = subdomain_from_credential(
+                credentials.get(ZENDESK_SUBDOMAIN) or ""
+            )
+            return ZendeskOAuthClientAuth(subdomain, client_id, client_secret)
         email: str | None = credentials.get(ZENDESK_EMAIL)
         token: str | None = credentials.get(ZENDESK_TOKEN)
         if not email or not token:
             raise ConnectorMissingCredentialError("Zendesk")
-        calls_per_minute: int | None = (self.connector_specific_config or {}).get(
-            "calls_per_minute"
-        )
-        return _make_request_function(
-            self._base_url(), (f"{email}/token", token), calls_per_minute
-        )
+        return (f"{email}/token", token)
 
     @source_operation(
         capabilities=(
@@ -237,13 +347,11 @@ class ZendeskSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     def get_me(self) -> ZendeskUser:
-        """The user the token authenticates as. Zendesk answers a request it
-        could not authenticate with an anonymous user that has no id."""
+        """The user the credential authenticates as. Zendesk answers a request
+        it could not authenticate with an anonymous user that has no id."""
         user: dict[str, Any] = self._request("users/me", {})["user"]
         if user.get("id") is None:
-            raise CredentialExpiredError(
-                "Zendesk did not accept the email and API token."
-            )
+            raise CredentialExpiredError("Zendesk did not accept the credential.")
         return ZendeskUser.model_validate(user)
 
     @source_operation(

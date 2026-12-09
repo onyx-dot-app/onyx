@@ -13,6 +13,7 @@ import time
 import weakref
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
+from copy import deepcopy
 from functools import partial
 from typing import Literal, cast
 
@@ -20,7 +21,11 @@ import pydantic_monty
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.agents.models import ReleaseFailed, ToolResultAmendment
-from onyx.agents.tool_execution import DENIED_CALL_MESSAGE, UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tool_execution import (
+    CHANGED_CALL_MESSAGE,
+    DENIED_CALL_MESSAGE,
+    UNAVAILABLE_CALL_MESSAGE,
+)
 from onyx.agents.tools import (
     BeforeToolCallFailed,
     InputDecision,
@@ -87,6 +92,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     code_mode_results,
     entry_bytes,
     json_text,
+    nested_call_id,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
     closed_cell_text,
@@ -162,6 +168,8 @@ MAX_BUFFERED_PROGRESS_EVENTS = 1_000
 STOP_GRACE_SECONDS = 5.0
 # The tracing span of a cell, from its start to its program's end.
 CELL_SPAN_NAME = "code_mode_cell"
+# The statuses that a cell's result and its span report as an error.
+_ERROR_STATUSES = ("failed", "timed_out", "cancelled")
 
 LIVE_OUTPUT_CHARS = DEFAULT_MAX_OUTPUT_CHARS
 # Printed text for an attached observer goes out in batches: at this size, after
@@ -1338,7 +1346,7 @@ class CodeCell:
             formatted = ToolResult(
                 content=content.text,
                 details=cut.saved,
-                is_error=status in ("failed", "timed_out", "cancelled"),
+                is_error=status in _ERROR_STATUSES,
                 full_value=content.full_value,
             )
             return formatted
@@ -1442,6 +1450,8 @@ class CodeCell:
             with self._lock:
                 status = self._final_status()
                 span.span_data.output = status
+                if status in _ERROR_STATUSES:
+                    span.set_error({"message": end.error or status, "data": None})
                 span.span_data.metadata = {
                     "code_mode.cell_id": self.id,
                     "code_mode.status": status,
@@ -1523,6 +1533,8 @@ class CodeCell:
                             content=parked.snapshot,
                         ),
                         monty_version=pydantic_monty.__version__,
+                        # The full schema: a saved call can carry overridden
+                        # arguments that the model-facing schema omits.
                         parameters={
                             record.call.tool_name: functions[record.call.function_name]
                             .tool.tool_definition()
@@ -1668,7 +1680,7 @@ class CodeCell:
                 record = CellCallRecord(
                     call=CodeModeCall(
                         index=external.index,
-                        id=f"{self._call_id}:{external.index}",
+                        id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
                         display_name=function.tool.display_name,
@@ -1693,20 +1705,77 @@ class CodeCell:
                 }
             )
             source = self._source
-        call = ToolCall(id=started.id, name=function.tool.name, arguments=arguments)
         gate = self._gate
+        # The arguments that the tool runs with, and whether they are the
+        # result of the tool's `prepare_arguments`. The record of the call
+        # keeps the program's arguments.
+        run_arguments = arguments
+        prepared = False
         try:
+            if (
+                isinstance(answered, NestedInputAnswer)
+                and answer is None
+                and answered.request.request.arguments_prepared
+                and answered.request.nested_call is not None
+            ):
+                # An approved call runs with the arguments that the user saw.
+                run_arguments = deepcopy(answered.request.nested_call.arguments)
+                prepared = True
+            elif (
+                answered is not None
+                and answer is None
+                and function.tool.prepares_arguments
+            ):
+                # The tool got its step while the call waited: its arguments
+                # would not be the arguments that the user approved.
+                answer = ToolResult(content=CHANGED_CALL_MESSAGE, is_error=True)
+            elif answer is None and function.tool.prepares_arguments:
+                # As for a direct call: before the run's hook and the
+                # user's approval, which get the prepared arguments.
+                try:
+                    run_arguments = function.tool.prepare_arguments(
+                        started.id,
+                        arguments,
+                        self._stopping,
+                        run_id=gate.run_id if gate is not None else None,
+                    )
+                    prepared = True
+                except ToolCallException as error:
+                    logger.warning(
+                        "Tool call rejected by %s: %s", function.tool.name, error
+                    )
+                    answer = ToolResult(content=error.llm_facing_message, is_error=True)
             # An answered call runs, or gets its answer's result; others ask
             # the run's hook, then the user's approval, as a direct call does.
             decided = (
-                answer if answered is not None or gate is None else gate.decide(call)
+                answer
+                if answered is not None or answer is not None or gate is None
+                else gate.decide(
+                    ToolCall(
+                        id=started.id, name=function.tool.name, arguments=run_arguments
+                    ),
+                    arguments_prepared=prepared,
+                )
             )
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
+                    if decided.request.approval:
+                        # The call keeps its request's ID through its end, so
+                        # replay shows the request on the call.
+                        waiting = self._calls[external.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={"approval_id": decided.request.request_id}
+                        )
                 return AWAITS_INPUT
             return self._run_call(
-                function, started, arguments, context, source, decided
+                function,
+                started,
+                run_arguments,
+                context,
+                source,
+                decided,
+                arguments_prepared=prepared,
             )
         except AgentCancelled as error:
             # The program sees an error; the cell's end records the call as
@@ -1741,6 +1810,8 @@ class CodeCell:
         context: ToolContext,
         source: ToolInvocation,
         decided: ToolResult | None,
+        *,
+        arguments_prepared: bool = False,
     ) -> object:
         cites = function.result.cites and decided is None
         start = (
@@ -1754,7 +1825,13 @@ class CodeCell:
                 result = decided
             else:
                 result = self._tool_result(
-                    function, started, arguments, context, source, start
+                    function,
+                    started,
+                    arguments,
+                    context,
+                    source,
+                    start,
+                    arguments_prepared=arguments_prepared,
                 )
             details = durable_details(result.details)
             if isinstance(details, SearchDocsResponse):
@@ -1790,6 +1867,8 @@ class CodeCell:
         context: ToolContext,
         source: ToolInvocation,
         citation_start: int,
+        *,
+        arguments_prepared: bool = False,
     ) -> ToolResult:
         inner_tool = function.tool
         inner_context = context.model_copy(
@@ -1806,6 +1885,8 @@ class CodeCell:
             call_id=started.id,
             call_index=0,
             arguments=arguments,
+            arguments_prepared=arguments_prepared,
+            in_program=True,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(

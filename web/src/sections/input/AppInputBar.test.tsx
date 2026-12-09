@@ -218,6 +218,7 @@ function Composer({
   disabled = false,
   onSubmit = jest.fn(),
   queueOverride,
+  initialContent,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -226,6 +227,7 @@ function Composer({
   disabled?: boolean;
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
+  initialContent?: ComposedMessage;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -256,6 +258,7 @@ function Composer({
         chatState={chatState}
         disabled={disabled}
         queue={queue}
+        initialContent={initialContent}
       />
     </>
   );
@@ -844,7 +847,7 @@ describe("restore after a failed send", () => {
       })
     );
     const input = screen.getByRole("textbox");
-    expect(input).toHaveTextContent("failed @code-review message");
+    expect(input).toHaveTextContent("failed code-review message");
     expect(mockProjectsContext.setCurrentMessageFiles).toHaveBeenCalledWith(
       failedFiles
     );
@@ -910,6 +913,14 @@ test.each([
   }
 );
 
+/** What a Try in chat link (`skillChatHref`) puts in the composer. */
+function skillLink(name: string): ComposedMessage {
+  return {
+    message: `@${name} `,
+    mentions: [{ type: "skill", name, index: 0 }],
+  };
+}
+
 describe("`@` skill mentions", () => {
   // jsdom has no layout, so ranges cannot measure the caret.
   const rangeRect = Range.prototype.getBoundingClientRect;
@@ -929,6 +940,7 @@ describe("`@` skill mentions", () => {
           kind: "skill",
           name: "code-review",
           description: "Review code",
+          path: "",
         },
       ],
     };
@@ -944,6 +956,101 @@ describe("`@` skill mentions", () => {
       .getByRole("textbox")
       .querySelectorAll('[data-mention-type="skill"]');
   }
+
+  test("a new chat from a skill link starts with that skill picked", () => {
+    render(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(skillTiles()[0]).toHaveTextContent("code-review");
+  });
+
+  test("a skill link waits for the composer, then puts the caret after the skill", async () => {
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} disabled />
+    );
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+    const input = screen.getByRole("textbox");
+    await waitFor(() => {
+      const selection = window.getSelection();
+      expect(selection?.anchorNode).toBe(input);
+      expect(selection?.anchorOffset).toBe(input.childNodes.length);
+    });
+
+    await setupUser().keyboard("now");
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(input).toHaveTextContent(/code-review now$/);
+  });
+
+  test("text typed while a skill link waits for the skills stays", async () => {
+    const skills = mockChatSkills;
+    mockChatSkills = NO_SKILLS;
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} />
+    );
+    await setupUser().type(screen.getByRole("textbox"), "my question");
+
+    mockChatSkills = skills;
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(screen.getByRole("textbox")).toHaveTextContent(/^my question$/);
+    expect(skillTiles()).toHaveLength(0);
+  });
+
+  test("a skill link opened from another chat fills the composer that stays mounted", async () => {
+    mockChatId = "chat-a";
+    const { rerender } = render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "chat A text");
+
+    mockChatId = null;
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+    expect(screen.getByRole("textbox")).not.toHaveTextContent("chat A text");
+  });
+
+  test("the same skill link fills the composer again after a visit without it", () => {
+    const { rerender } = render(
+      <Composer initialContent={skillLink("code-review")} />
+    );
+    expect(skillTiles()).toHaveLength(1);
+
+    rerender(<Composer />);
+    expect(skillTiles()).toHaveLength(0);
+    rerender(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()).toHaveLength(1);
+  });
+
+  test("a skill link leaves the saved new-chat draft as it was", async () => {
+    const first = render(<Composer />);
+    await setupUser().type(screen.getByRole("textbox"), "my draft");
+    first.unmount();
+    const saved = localStorage.getItem(draftKey("chat", ":test-user:new"));
+    expect(saved).toContain("my draft");
+
+    render(<Composer initialContent={skillLink("code-review")} />);
+    expect(skillTiles()).toHaveLength(1);
+    expect(screen.getByRole("textbox")).not.toHaveTextContent("my draft");
+    await setupUser().keyboard("now");
+
+    expect(localStorage.getItem(draftKey("chat", ":test-user:new"))).toBe(
+      saved
+    );
+  });
+
+  test("a picked skill's tile shows its name without the `@`", () => {
+    render(<Composer initialContent={skillLink("code-review")} />);
+
+    expect(skillTiles()[0]).toHaveTextContent(/^code-review$/);
+  });
+
+  test("a skill link the `@` menu does not offer leaves the composer empty", () => {
+    render(<Composer initialContent={skillLink("unknown-skill")} />);
+
+    expect(skillTiles()).toHaveLength(0);
+    expect(screen.getByRole("textbox")).toHaveTextContent("");
+  });
 
   test("opens on `@` with the chat skills that start with the query", async () => {
     render(<Composer />);
@@ -982,6 +1089,7 @@ describe("`@` skill mentions", () => {
           description: "Review code",
           short_description: null,
           version_id: "v1",
+          path: "",
           built_in_skill_id: null,
           plugin_id: null,
         },
@@ -1090,6 +1198,7 @@ describe("`@` skill mentions", () => {
         description: "Review code for bugs, style and missing tests",
         short_description: "Review code",
         version_id: "v1",
+        path: "",
         built_in_skill_id: null,
         plugin_id: null,
       },
@@ -1099,6 +1208,7 @@ describe("`@` skill mentions", () => {
         description: "Write a commit message",
         short_description: null,
         version_id: "v2",
+        path: "",
         built_in_skill_id: null,
         plugin_id: null,
       },
@@ -1133,6 +1243,7 @@ describe("`@` skill mentions", () => {
         description: "Review code",
         short_description: null,
         version_id: "v1",
+        path: "",
         built_in_skill_id: null,
         plugin_id: "p1",
       },
@@ -1142,6 +1253,7 @@ describe("`@` skill mentions", () => {
         description: "Plan work",
         short_description: null,
         version_id: "v2",
+        path: "",
         built_in_skill_id: null,
         plugin_id: "p2",
       },
@@ -1180,6 +1292,7 @@ describe("`@` skill mentions", () => {
           description: "Make decks",
           short_description: null,
           version_id: "b1",
+          path: "",
           built_in_skill_id: "pptx",
           plugin_id: null,
         },
@@ -1189,6 +1302,7 @@ describe("`@` skill mentions", () => {
           description: "Plan work",
           short_description: null,
           version_id: "v1",
+          path: "",
           built_in_skill_id: null,
           plugin_id: null,
         },
@@ -1226,6 +1340,7 @@ describe("`@` skill mentions", () => {
         kind: "skill",
         name,
         description: name,
+        path: "",
       })),
     };
     const picked = names.slice(0, MAX_MENTIONS_PER_MESSAGE);
@@ -1365,7 +1480,7 @@ describe("`@` skill mentions", () => {
 
     await user.keyboard("{Enter}");
     expect(skillTiles()).toHaveLength(1);
-    expect(screen.getByRole("textbox")).toHaveTextContent(/^use @code-review$/);
+    expect(screen.getByRole("textbox")).toHaveTextContent(/^use code-review$/);
     await user.keyboard("now{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
       message: "use @code-review now",
@@ -1497,7 +1612,7 @@ describe("`@` skill mentions", () => {
 
       const onSubmit = jest.fn();
       render(<Composer onSubmit={onSubmit} />);
-      expect(screen.getByRole("textbox")).toHaveTextContent("use @code-review");
+      expect(screen.getByRole("textbox")).toHaveTextContent("use code-review");
       expect(skillTiles()).toHaveLength(1);
       await user.type(screen.getByRole("textbox"), "now{Enter}");
 
@@ -1592,7 +1707,7 @@ describe("`@` skill mentions", () => {
     if (!microphone) throw new Error("The microphone button did not render");
     act(() => microphone.onTranscription("use @code-review  please"));
     expect(screen.getByRole("textbox")).toHaveTextContent(
-      "use @code-review please"
+      "use code-review please"
     );
     expect(skillTiles()).toHaveLength(1);
 

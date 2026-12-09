@@ -174,7 +174,11 @@ test("a delete drops the deleted plugin from the cached list", async () => {
     succeeded: [target.id],
     failed: [],
   });
-  const list: SkillsList = { builtins: [], customs: [toggling, target] };
+  const list: SkillsList = {
+    builtins: [],
+    customs: [toggling, target],
+    publish_action: "publish",
+  };
   const user = setupUser();
   render(
     <SWRConfig

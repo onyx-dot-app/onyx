@@ -135,6 +135,7 @@ from onyx.db.enums import (
     PermissionSyncStatus,
     PersonaSharePermission,
     PluginInstallationPolicy,
+    PluginReviewStatus,
     PopupDismissal,
     PortAttemptStatus,
     ProcessingMode,
@@ -3709,6 +3710,11 @@ class ChatSession(Base):
     tool_options: Mapped[ToolOptions | None] = mapped_column(
         PydanticType(ToolOptions), nullable=True
     )
+    # The last request header values that the agent's tool argument
+    # overrides read, by lowercase name. Turns the server starts use them.
+    tool_argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     # When the user stopped the chat; queued turns wait until the next turn starts.
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -3818,6 +3824,9 @@ class ApprovalRequest(Base):
     # What the card shows of the call that waits: its arguments, or what its
     # tool's approval_details gives.
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # Why a plugin hook asked for the request, for its card. None when no
+    # hook asked.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -4228,6 +4237,11 @@ class ChatInput(Base):
     mentions: Mapped[list[Mention]] = mapped_column(
         PydanticListType(Mention), default=list, server_default=text("'[]'::jsonb")
     )
+    # The request header values that the agent's tool argument overrides
+    # read, from the request that queued the message; its turn uses them.
+    argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     invoking_tool_call: Mapped["ToolCall | None"] = relationship(
@@ -4346,6 +4360,12 @@ class ToolCall(Base):
     # the argument and final report are stored as the argument and response.
     tool_call_arguments: Mapped[dict[str, JsonValue]] = mapped_column(
         postgresql.JSONB()
+    )
+    # The arguments that the tool ran with, when a plugin hook changed the
+    # model's; None otherwise. Only the user sees them: the model's history
+    # keeps `tool_call_arguments`.
+    executed_arguments: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
     )
     legacy_response: Mapped[str] = mapped_column("tool_call_response", Text, default="")
 
@@ -4605,6 +4625,10 @@ class ModelConfiguration(Base):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
+    # The model behind an aliased deployment (e.g. "gpt-5" for the Azure
+    # deployment "gpt-5-api-version-test"). When set, it is the model's
+    # identity for capability, routing and cost decisions.
+    base_model: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # The admin enabled this model on this provider, so model pickers show it
     # (each picker also filters by capability). Column renamed from is_visible
@@ -6049,10 +6073,6 @@ class Plugin(Base):
     published_version_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
-    # The version waiting for an admin's review, if any.
-    pending_version_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), nullable=True
-    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -6101,6 +6121,9 @@ class PluginVersion(Base):
     file_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     manifest: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB(), nullable=True)
     needs: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
+    # The entries of the plugin's hook config (onyx.skills.plugin_hooks), Onyx
+    # runs them or not. NULL for a version stored before hooks were read.
+    hooks: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="SET NULL"),
@@ -6118,6 +6141,69 @@ class PluginVersion(Base):
         ),
         # Target of the plugin's composite version pointers.
         UniqueConstraint("id", "plugin_id", name="uq_plugin_version_id_plugin"),
+    )
+
+
+class PluginReviewRequest(Base):
+    """One request to publish a plugin version to the organization, and the
+    admin's decision. A plugin has at most one pending request. The newest
+    request of a plugin is its review state."""
+
+    __tablename__ = "plugin_review_request"
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    plugin_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    status: Mapped[PluginReviewStatus] = mapped_column(
+        Enum(PluginReviewStatus, native_enum=False), nullable=False
+    )
+    requested_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # The time of the insert, not of the transaction start, so the newest
+    # request of a plugin is the last one written.
+    requested_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False
+    )
+    # Set when the request stops being pending. decided_by_user_id is the
+    # admin who approved or denied it.
+    decided_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The admin's optional reason for a denial.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["version_id", "plugin_id"],
+            ["plugin_version.id", "plugin_version.plugin_id"],
+            ondelete="CASCADE",
+            name="fk_plugin_review_request_version",
+        ),
+        Index(
+            "uq_plugin_review_request_pending",
+            "plugin_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        Index(
+            "ix_plugin_review_request_plugin_requested_at",
+            "plugin_id",
+            "requested_at",
+        ),
     )
 
 
@@ -7816,6 +7902,11 @@ class MCPServer(Base):
     # Transport type for connecting to the MCP server
     transport: Mapped[MCPTransport | None] = mapped_column(
         Enum(MCPTransport, native_enum=False), nullable=True
+    )
+    # Send the chat session ID and the chat's file IDs in the MCP _meta of
+    # each tool call.
+    sends_chat_file_ids: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     # The sign-in columns below are old: integration and integration_oauth_client
     # hold sign-in now. They stay mapped for a rollback, and a read raises.

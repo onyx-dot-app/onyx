@@ -17,7 +17,7 @@
   assistant writes Python, the user sees the code, then the output as it
   streams. Files that the code writes, such as a chart or a CSV, appear as
   downloads. Files that the user attached to the chat are available to the code.
-- **With code mode on** (`CODE_MODE_ENABLED=true`), the chat model gets a
+- **With code mode on (the default)** (`CODE_MODE_ENABLED=true`), the chat model gets a
   run tool and a wait tool instead of the tools it can nest, when it has
   any. Every model gets the run tool `execute_code`; each tool family gets its
   own wait tool and argument shape

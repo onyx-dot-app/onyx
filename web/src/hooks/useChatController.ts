@@ -59,10 +59,8 @@ import {
 } from "@/app/app/services/currentMessageFIFO";
 import { useChatSearchFiltersRequest } from "@/lib/searchFilters/hooks";
 import { toast } from "@opal/layouts";
-import {
-  isStillOnLocation,
-  locationKey,
-} from "@/app/app/services/submitLocation";
+import { isStillOnLocation } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { getExtensionContext } from "@/lib/extension/utils";

@@ -302,6 +302,19 @@ beat_task_templates: list[dict] = [
             "queue": OnyxCeleryQueues.PRIMARY,
         },
     },
+    # Keeps GitHub plugin marketplaces current; each sync is the same one a
+    # user's "Sync now" sends.
+    {
+        "name": "sync-due-marketplaces",
+        "task": OnyxCeleryTask.SYNC_DUE_MARKETPLACES,
+        "schedule": timedelta(hours=1),
+        "options": {
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+            # The worker that runs the marketplace syncs registers it.
+            "queue": OnyxCeleryQueues.SANDBOX,
+        },
+    },
     {
         "name": "cleanup-stuck-scheduled-runs",
         "task": OnyxCeleryTask.SCHEDULED_TASKS_CLEANUP_STUCK,

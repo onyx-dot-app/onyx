@@ -156,7 +156,11 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
         implicit caching gives no lifetime. The model and the endpoint decide,
         as they do when a request is sent (`multi_llm.py`)."""
         if uses_explicit_cache_breakpoints(
-            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            model_identity_names(
+                llm_config.model_name,
+                llm_config.deployment_name,
+                llm_config.base_model,
+            ),
             llm_config.endpoint,
             azure=llm_config.model_provider == LlmProviderNames.AZURE,
         ):

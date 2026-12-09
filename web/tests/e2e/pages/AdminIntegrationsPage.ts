@@ -137,10 +137,12 @@ export class AdminIntegrationsPage {
    * catalog, where a manager adds one. */
   async openPreset(app: string): Promise<void> {
     await this.page.goto("/app/customize/integrations");
-    await this.page.getByRole("searchbox", { name: "Search" }).fill(app);
     await this.page
-      .getByRole("region", { name: "Onyx", exact: true })
-      .getByRole("button", { name: `Add ${app}`, exact: true })
+      .getByRole("searchbox", { name: "Search integrations" })
+      .fill(app);
+    await this.page
+      .getByRole("region", { name: "From Onyx", exact: true })
+      .getByRole("button", { name: `Set up ${app}`, exact: true })
       .first()
       .click();
     await expect(this.page).toHaveURL(/\/integrations\/new\?preset=/);

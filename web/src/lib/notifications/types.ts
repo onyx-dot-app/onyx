@@ -5,6 +5,7 @@ export enum NotificationType {
   CONNECTOR_REPEATED_ERRORS = "connector_repeated_errors",
   CONNECTOR_INVALID = "connector_invalid",
   SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action",
+  SKILL_REVIEW_DENIED = "skill_review_denied",
 
   TRIAL_ENDS_TWO_DAYS = "two_day_trial_ending",
   LICENSE_EXPIRY_WARNING = "license_expiry_warning",

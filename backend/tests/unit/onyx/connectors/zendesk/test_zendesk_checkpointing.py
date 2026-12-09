@@ -390,7 +390,7 @@ def test_load_from_checkpoint_with_skipped_ticket(
         (
             403,
             InsufficientPermissionsError,
-            "Your Zendesk token does not have sufficient permissions",
+            "Your Zendesk credential does not have sufficient permissions",
         ),
         (
             404,

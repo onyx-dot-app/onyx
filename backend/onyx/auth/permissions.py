@@ -250,6 +250,17 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
         group=3,
     ),
     PermissionRegistryEntry(
+        id="read_mcp_chat_files",
+        display_name="Read Chat Files for Actions",
+        description=(
+            "Download the files of any chat by its chat session ID and file ID. "
+            "Give it to the service account of an agent behind an MCP server. "
+            "Admins also need this grant."
+        ),
+        permissions=[Permission.READ_MCP_CHAT_FILES],
+        group=3,
+    ),
+    PermissionRegistryEntry(
         id="create_user_access_token",
         display_name="Create User Access Token",
         description="Add and update the user's personal access tokens.",
@@ -331,6 +342,13 @@ def has_global_permission(user: User, permission: Permission) -> bool:
     GLOBAL-only convenience over has_permission, for checks that must exclude
     scoped managers."""
     return has_permission(user, permission) is PermissionAuthority.GLOBAL
+
+
+def has_explicit_permission(user: User, permission: Permission) -> bool:
+    """True iff a group of *user* grants *permission* itself. Admin rights do
+    not count: a permission that reads other users' private data needs a grant
+    on purpose."""
+    return permission in parse_permission_values(user.effective_permissions or [])
 
 
 def token_allows(request: Request, permission: Permission) -> bool:

@@ -7,6 +7,7 @@ up only the rows it needs. Each test rolls its transaction back."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
 from collections.abc import Iterator
@@ -43,13 +44,11 @@ from onyx.db.skill import (
     list_chat_skills,
     list_runtime_skills_for_user,
     set_skill_public_permission,
-    skill_user_states,
 )
 from onyx.file_store.file_store import FileStore
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 from onyx.skills import skill_files
 from onyx.skills.metadata import parse_skill_md_frontmatter
-from onyx.skills.models import SkillNameInUse
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
@@ -377,14 +376,14 @@ def test_version_each_kind_of_user_runs(
     assert state.version_id == draft_id
 
 
-def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
+def test_a_name_clash_after_the_source_prefix_suffixes_the_personal_copy(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A company and a personal marketplace with one name give their
-    same-name skills one prefixed name: the company copy loads and the
-    personal copy shows Not loaded. After the user turns off the company copy,
-    the personal copy loads."""
+    same-name skills one prefixed name: the company copy keeps it and the
+    personal copy loads with a suffix. After the user turns off the company
+    copy, the personal copy has the plain name."""
     user = make_user(db_session, standard_account=True)
     name = f"clash-{uuid4().hex[:8]}"
     marketplace_name = f"acme-{uuid4().hex[:8]}"
@@ -431,26 +430,18 @@ def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
             if runtime.name == name
         }
 
+    suffix = hashlib.sha256(f"{personal.id}/".encode()).hexdigest()[:6]
     assert names() == {
         company.id: [f"{marketplace_name}:{name}"],
+        personal.id: [f"{marketplace_name}:{name}-{suffix}"],
         own.id: [f"uploads:{name}"],
     }
-    states = skill_user_states(user, [company.id, personal.id, own.id], db_session)
-    assert states[personal.id].enabled
-    assert states[personal.id].name_in_use == SkillNameInUse(
-        name=f"{marketplace_name}:{name}",
-        used_by_plugin=name,
-        used_by_source=marketplace_name,
-    )
-    assert states[company.id].name_in_use is None
 
     set_plugin_preferences__no_commit(user.id, [company.id], False, db_session)
     assert names() == {
         personal.id: [f"{marketplace_name}:{name}"],
         own.id: [f"uploads:{name}"],
     }
-    states = skill_user_states(user, [personal.id], db_session)
-    assert states[personal.id].name_in_use is None
 
 
 def _bundle(name: str) -> bytes:
