@@ -61,6 +61,34 @@ function progress(connected: number, total: number) {
     .replace("{total}", String(total));
 }
 
+test("the key form centers on the screen, not on the content area under the gate", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  // A desktop window with the content area beside a sidebar, as in the app.
+  jest.replaceProperty(window, "innerWidth", 1600);
+  const content = document.createElement("div");
+  content.setAttribute("data-main-container", "");
+  content.getBoundingClientRect = () => new DOMRect(300, 0, 1300, 900);
+  document.body.append(content);
+  mockFetch({ "/api/integrations": [required] });
+
+  try {
+    render(<RequiredIntegrationGate />);
+    const gate = await screen.findByRole("dialog", { name: copy.title });
+    await user.click(
+      within(gate).getByRole("button", { name: "Connect Reports API" })
+    );
+    const modal = await screen.findByRole("dialog", {
+      name: /^Connect Reports API/,
+    });
+
+    const positioner = modal.closest<HTMLElement>("[data-width]");
+    expect(positioner).toHaveAttribute("data-viewport-centered");
+    expect(positioner?.style.left).toBe("");
+  } finally {
+    content.remove();
+  }
+});
+
 test("a member continues only after each required integration connects", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let list = [required];

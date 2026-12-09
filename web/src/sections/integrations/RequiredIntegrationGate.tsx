@@ -11,6 +11,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
+import { ViewportCenterContext } from "@opal/hooks";
 import { SvgCheckCircle, SvgLogOut, SvgPlug } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { loginPath } from "@/lib/auth/paths";
@@ -129,23 +130,27 @@ function GateForUser({ userId }: { userId: string }) {
   }
 
   return (
-    <RequiredIntegrationGateView
-      integrations={rows}
-      canContinue={isAdmin || blockingIds.length === 0}
-      isAdmin={isAdmin}
-      onContinue={() => {
-        if (isAdmin) dismiss();
-        else setTrackedIds([]);
-      }}
-      failedName={
-        failedId !== null && blockingIds.includes(failedId)
-          ? (rows.find((row) => row.id === failedId)?.name ?? null)
-          : null
-      }
-      onConnectFailed={setFailedId}
-      onRedirect={(id) => storeAttempt(userId, id)}
-      onSkip={dismiss}
-    />
+    // The gate covers the sidebar, so a dialog that it opens centers on the
+    // screen and not on the content area under the gate.
+    <ViewportCenterContext value>
+      <RequiredIntegrationGateView
+        integrations={rows}
+        canContinue={isAdmin || blockingIds.length === 0}
+        isAdmin={isAdmin}
+        onContinue={() => {
+          if (isAdmin) dismiss();
+          else setTrackedIds([]);
+        }}
+        failedName={
+          failedId !== null && blockingIds.includes(failedId)
+            ? (rows.find((row) => row.id === failedId)?.name ?? null)
+            : null
+        }
+        onConnectFailed={setFailedId}
+        onRedirect={(id) => storeAttempt(userId, id)}
+        onSkip={dismiss}
+      />
+    </ViewportCenterContext>
   );
 }
 

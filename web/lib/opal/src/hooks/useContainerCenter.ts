@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "@opal/navigation/next";
 import useScreenSize from "@opal/hooks/useScreenSize";
 
@@ -13,6 +13,13 @@ interface ContainerCenter {
 }
 
 const NULL_CENTER = { x: null, y: null } as const;
+
+/**
+ * True for a surface that covers the main container, such as a full-screen
+ * page over the app. Overlays inside it center on the viewport, because the
+ * main container is not what the user sees.
+ */
+export const ViewportCenterContext = createContext(false);
 
 function measure(el: HTMLElement): { x: number; y: number } | null {
   if (!el.isConnected) return null;
@@ -29,7 +36,8 @@ function measure(el: HTMLElement): { x: number; y: number } | null {
  * Returns `{ centerX, centerY, hasContainerCenter }`.
  * When the container is not present (e.g. pages without `AppLayouts.Root`),
  * both center values are `null` and `hasContainerCenter` is `false`, allowing
- * callers to fall back to standard viewport centering.
+ * callers to fall back to standard viewport centering. The same holds inside
+ * a `ViewportCenterContext` with the value `true`.
  *
  * Uses a lazy `useState` initializer so the first render already has the
  * correct values (no flash), and a `ResizeObserver` to stay reactive when
@@ -39,6 +47,7 @@ function measure(el: HTMLElement): { x: number; y: number } | null {
 export default function useContainerCenter(): ContainerCenter {
   const pathname = usePathname();
   const { isMediumScreen } = useScreenSize();
+  const centerOnViewport = useContext(ViewportCenterContext) || isMediumScreen;
   const [center, setCenter] = useState<{ x: number | null; y: number | null }>(
     () => {
       if (typeof document === "undefined") return NULL_CENTER;
@@ -68,10 +77,9 @@ export default function useContainerCenter(): ContainerCenter {
   }, [pathname]);
 
   return {
-    centerX: isMediumScreen ? null : center.x,
-    centerY: isMediumScreen ? null : center.y,
-    hasContainerCenter: isMediumScreen
-      ? false
-      : center.x !== null && center.y !== null,
+    centerX: centerOnViewport ? null : center.x,
+    centerY: centerOnViewport ? null : center.y,
+    hasContainerCenter:
+      !centerOnViewport && center.x !== null && center.y !== null,
   };
 }

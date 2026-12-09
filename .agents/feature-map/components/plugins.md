@@ -370,7 +370,9 @@ extension new tab and side panel), covers the page while any integration's `inte
 `requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
-Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
+Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. The gate
+sets `ViewportCenterContext` (`web/lib/opal/src/hooks/useContainerCenter.ts`), so the key form of a row centers on the
+screen and not on the content area under the gate. A row
 stays after it connects (`status.state` is `connected`), and a count shows how many
 rows are connected. A row that stops being required with no connection leaves the
 gate. Continue opens when no row needs a sign-in. An admin can continue at once; the
