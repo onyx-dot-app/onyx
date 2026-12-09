@@ -72,7 +72,7 @@ from onyx.integrations.models import (
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
-from onyx.integrations.service import load_unloaded_mcp_actions
+from onyx.integrations.service import check_chat_can_use, load_unloaded_mcp_actions
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     ActionGrantsUpdate,
@@ -1155,6 +1155,58 @@ def test_a_sign_in_to_a_server_that_does_not_answer_leaves_no_actions(
     ):
         load_unloaded_mcp_actions(integration.id, admin, db_session)
     assert list_integration_actions(integration.id, db_session) == []
+
+
+def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = _unloaded_server(db_session, created)
+    with (
+        patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            side_effect=OnyxError(OnyxErrorCode.BAD_GATEWAY, "The server is down."),
+        ),
+        pytest.raises(OnyxError) as refused,
+    ):
+        check_chat_can_use(integration.id, integration.name, admin, db_session)
+    assert refused.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    assert "could not load its actions" in refused.value.detail
+
+    # The next answer loads the actions that the sign-in did not.
+    spec = IntegrationActionSpec(
+        key="new",
+        source=IntegrationActionSource.MCP,
+        display_name="New",
+        description=None,
+        read_only=None,
+        default_policy=IntegrationActionPolicyValue.ALLOW,
+    )
+    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=[spec]):
+        check_chat_can_use(integration.id, integration.name, admin, db_session)
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["new"]
+
+
+def test_a_chat_does_not_continue_without_a_sign_in(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        tools=(),
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {api_key}"},
+    )
+    created.add(integration.id)
+    with (
+        patch("onyx.integrations.service.fetch_mcp_actions") as fetch,
+        pytest.raises(OnyxError) as refused,
+    ):
+        check_chat_can_use(integration.id, integration.name, admin, db_session)
+    assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert refused.value.detail == f"{integration.name} is not connected"
+    fetch.assert_not_called()
 
 
 def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(

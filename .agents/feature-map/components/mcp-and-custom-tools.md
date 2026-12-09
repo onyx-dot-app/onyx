@@ -373,7 +373,10 @@ works when the card shows gets a Continue button. When the answers route
 refuses "Connect", the card reads the status again, so a sign-in that stopped
 working shows Reconnect. An `MCPTool` call waits only
 when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
-sign-in resolves, and the resumed run builds the integration's tools. The
+sign-in resolves and an MCP server has actions
+(`integrations/service.py:check_chat_can_use`). A server that has none loads
+them there, so a load that failed at the sign-in gets another try. The resumed
+run builds the integration's tools. The
 mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),
 `app__<id>__<action>`), and each tool has `id = None`.

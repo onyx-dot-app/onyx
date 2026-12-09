@@ -89,8 +89,10 @@ from onyx.integrations.actions import (
     integration_actions,
     integration_actions_by_id,
 )
+from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
     SIGN_IN_SETTINGS_CHANGED_REASON,
+    ConnectionProblem,
     ConnectionState,
     SignInSettings,
     read_connection_secret,
@@ -2026,6 +2028,29 @@ def load_unloaded_mcp_actions(
             keep_policies=True,
         )
     db_session.commit()
+
+
+def check_chat_can_use(
+    integration_id: int, name: str, user: User, db_session: Session
+) -> None:
+    """Refuse unless a chat of ``user`` gets tools from the integration: its
+    sign-in resolves, and an MCP server has actions. A server that has none
+    loads them first, as after a sign-in, so a load that failed then gets
+    another try. Commits ``db_session`` when it loads actions."""
+    integration = get_integration_by_id(integration_id, db_session)
+    if integration is None or isinstance(
+        resolve_call_credentials(integration, user, db_session), ConnectionProblem
+    ):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
+    if integration.kind is not IntegrationKind.MCP:
+        return
+    load_unloaded_mcp_actions(integration_id, user, db_session)
+    if not list_integration_actions(integration_id, db_session):
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            f"{name} is connected, but Onyx could not load its actions. Try "
+            "again, or ask an admin to refresh its actions.",
+        )
 
 
 def _integration_states(

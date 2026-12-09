@@ -167,7 +167,6 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
-from onyx.db.integration import get_integration_by_id
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -195,10 +194,9 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connection_models import ConnectionProblem
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -2573,17 +2571,9 @@ def answer_questions(
         ]
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
-            # The card says that the user connected. The run continues with
-            # the integration's tools only if its sign-in now resolves.
-            integration = get_integration_by_id(target.integration_id, db_session)
-            if integration is None or isinstance(
-                resolve_call_credentials(integration, user, db_session),
-                ConnectionProblem,
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"{target.name} is not connected",
-                )
+            # The card says that the user connected. The run continues only
+            # when it then gets the integration's tools.
+            check_chat_can_use(target.integration_id, target.name, user, db_session)
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,
