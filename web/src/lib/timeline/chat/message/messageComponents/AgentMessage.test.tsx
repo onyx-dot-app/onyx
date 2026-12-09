@@ -1295,9 +1295,14 @@ test("a step's approval record shows before it, and its image after it", async (
   const view = render(renderLive(packets));
   try {
     const records = await screen.findAllByText("Approved: Generate image");
+    const imageStep = screen.getAllByText(
+      /^(Generating image\.\.\.|Generated \d+ images?)$/
+    )[0]!;
     const image = screen.getByRole("img", { name: "Chat attachment" });
     const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(follows(records.at(-1)!, image)).toBe(true);
+    // The decision, the call, its image, then the parallel call.
+    expect(follows(records.at(-1)!, imageStep)).toBe(true);
+    expect(follows(imageStep, image)).toBe(true);
     expect(follows(image, secondStep)).toBe(true);
   } finally {
     view.unmount();
