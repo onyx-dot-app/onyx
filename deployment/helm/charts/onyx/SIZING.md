@@ -29,11 +29,11 @@ Rough tiers, matching the `size` input of the terraform module in
   memory. Steady-state usage is a fraction of the defaults' requests.
 - **`numThreads` sets how many cores one model server request can use.**
   The CPU request sets the guaranteed share. `inferenceCapability.numThreads`
-  and `indexCapability.numThreads` are upper bounds (defaults 4 and 6). The
-  thread count is the smaller of `numThreads` and the physical cores of the
-  node. The chart applies `numThreads` only to a model server without
-  `resources.limits.cpu`. With a CPU limit, the thread count is the smaller
-  of the floored CPU limit and the physical cores.
+  and `indexCapability.numThreads` set the torch thread count (defaults 4
+  and 6). The chart sets `numThreads` as `OMP_NUM_THREADS` only on a model
+  server without `resources.limits.cpu`. Keep `numThreads` at or below the
+  physical cores of the node. With a CPU limit, the thread count is the
+  smaller of the floored CPU limit and the physical cores.
 - **Scale the api-server out, not up.** Use the HPA with a CPU target only —
   idle api-server RSS (~1.1Gi) sits near the memory request, so a memory
   target pins the HPA at max.
@@ -149,12 +149,12 @@ api:
     targetCPUUtilizationPercentage: 70
     targetMemoryUtilizationPercentage: null
 
-# Two embedders with 4 guaranteed cores each. Each batch uses the smaller of
-# numThreads and the physical cores of the node (8 on m7i.4xlarge) — see
-# Principles on starved embedders.
+# Two embedders with 4 guaranteed cores each. Each batch uses numThreads
+# cores: the physical cores of the node (8 on m7i.4xlarge) — see Principles on
+# starved embedders.
 indexCapability:
   replicaCount: 2
-  numThreads: 12
+  numThreads: 8
   resources:
     requests: {cpu: 4000m, memory: 3Gi}
     limits: {memory: 6Gi}

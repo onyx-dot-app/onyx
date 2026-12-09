@@ -375,7 +375,8 @@ services:
     restart: unless-stopped
     #!for prod,no-letsencrypt
     environment:
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      # Passed only when set: an empty OMP_NUM_THREADS makes OpenMP log warnings.
+      - OMP_NUM_THREADS
       # Set to debug to get more fine-grained logs
       - LOG_LEVEL=${LOG_LEVEL:-info}
     #!endfor
@@ -426,7 +427,7 @@ services:
     restart: unless-stopped
     environment:
       #!only prod,no-letsencrypt
-      - MODEL_SERVER_NUM_THREADS=${MODEL_SERVER_NUM_THREADS:-}
+      - OMP_NUM_THREADS
       - INDEXING_ONLY=True
       #!for prod,no-letsencrypt
       # Set to debug to get more fine-grained logs

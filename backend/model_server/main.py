@@ -30,7 +30,6 @@ from onyx.utils.middleware import (
 )
 from shared_configs.configs import (
     INDEXING_ONLY,
-    MODEL_SERVER_NUM_THREADS,
     MODEL_SERVER_PORT,
     SENTRY_DSN,
     SENTRY_TRACES_SAMPLE_RATE,
@@ -106,14 +105,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     torch_default_threads = torch.get_num_threads()
     cpu_limit = get_cgroup_cpu_limit()
     num_threads, num_threads_source = resolve_torch_num_threads(
-        MODEL_SERVER_NUM_THREADS, torch_default_threads, cpu_limit
+        torch_default_threads, cpu_limit
     )
     torch.set_num_threads(num_threads)
     logger.notice(
-        "Torch Threads: %s (source: %s, torch default: %s, cgroup cpu limit: %s)",
+        "Torch Threads: %s (source: %s, torch default: %s, OMP_NUM_THREADS: %s, cgroup cpu limit: %s)",
         torch.get_num_threads(),
         num_threads_source,
         torch_default_threads,
+        os.environ.get("OMP_NUM_THREADS"),
         cpu_limit,
     )
 
