@@ -38,9 +38,10 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
 )
 from onyx.server.features.tool.api import (
+    update_custom_tool,
     update_tool_user_preferences,
 )
-from onyx.server.features.tool.models import ToolUserPreferences
+from onyx.server.features.tool.models import CustomToolUpdate, ToolUserPreferences
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
@@ -438,6 +439,116 @@ def test_a_sign_in_keeps_a_saved_off_choice(
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
+def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, sign_in=True
+    )
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
+    )
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    admin_api.delete_organization_connection(integration_id, admin, db_session)
+    assert admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
+
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
+    )
+
+
+def test_an_integration_that_needs_setup_takes_only_a_lower_setting(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin,
+        db_session,
+        created,
+        for_organization=True,
+        sign_in=True,
+        installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    assert admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
+
+    def refused(policy: PluginInstallationPolicy) -> bool:
+        status = _status(lambda: _set_policy(admin, integration_id, policy, db_session))
+        db_session.rollback()
+        return status == 400
+
+    assert refused(PluginInstallationPolicy.REQUIRED)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
+    )
+    assert refused(PluginInstallationPolicy.DEFAULT)
+    _set_policy(
+        admin, integration_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session
+    )
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.NOT_AVAILABLE
+    )
+
+
+def test_the_old_tool_route_does_not_install_one_that_needs_setup(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, sign_in=True
+    )
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    def install() -> None:
+        update_custom_tool(
+            tool.id, CustomToolUpdate(default_chat_enabled=True), db_session, admin
+        )
+
+    assert _status(install) == 400
+    db_session.rollback()
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
+    )
+
+
+def test_a_required_integration_that_needs_setup_is_not_created(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    def create() -> int:
+        return _create(
+            admin,
+            db_session,
+            created,
+            for_organization=True,
+            sign_in=True,
+            installation_policy=PluginInstallationPolicy.REQUIRED,
+        )
+
+    before = len(admin_api.list_integrations_admin(admin, db_session))
+    assert _status(create) == 400
+    db_session.rollback()
+    assert len(admin_api.list_integrations_admin(admin, db_session)) == before
+    # One with no sign-in needs no setup, so Required is accepted.
+    integration_id = _create(
+        admin,
+        db_session,
+        created,
+        for_organization=True,
+        installation_policy=PluginInstallationPolicy.REQUIRED,
+    )
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.REQUIRED
+    )
+
+
 def test_member_cannot_switch_an_integration_with_no_access(
     db_session: Session,
     admin: User,
@@ -780,3 +891,97 @@ def test_only_an_organization_wide_manager_sets_a_group_setting(
         )
         == 403
     )
+
+
+def test_a_group_setting_of_one_that_needs_setup_only_goes_down(
+    db_session: Session, admin: User, group: UserGroup, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin,
+        db_session,
+        created,
+        for_organization=True,
+        sign_in=True,
+        installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+
+    def refused(policy: PluginInstallationPolicy | None) -> bool:
+        status = _status(
+            lambda: _set_group_setting(
+                admin, integration_id, group.id, policy, db_session
+            )
+        )
+        db_session.rollback()
+        return status == 400
+
+    assert refused(PluginInstallationPolicy.REQUIRED)
+    _set_group_setting(
+        admin, integration_id, group.id, PluginInstallationPolicy.AVAILABLE, db_session
+    )
+    # No own setting gives the group the company setting, which is higher.
+    assert refused(None)
+    detail = admin_api.get_integration_admin(integration_id, admin, db_session)
+    assert [setting.installation_policy for setting in detail.group_settings] == [
+        PluginInstallationPolicy.AVAILABLE
+    ]
+
+
+def test_a_private_one_that_needs_setup_takes_no_group_setting(
+    db_session: Session, admin: User, group: UserGroup, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, for_organization=False, sign_in=True
+    )
+
+    status = _status(
+        lambda: _set_group_setting(
+            admin,
+            integration_id,
+            group.id,
+            PluginInstallationPolicy.AVAILABLE,
+            db_session,
+        )
+    )
+    db_session.rollback()
+
+    assert status == 400
+    # A removal of a setting that the group does not have raises nothing.
+    _set_group_setting(admin, integration_id, group.id, None, db_session)
+
+
+def test_lower_company_and_group_settings_save_in_one_request(
+    db_session: Session, admin: User, group: UserGroup, created: list[int]
+) -> None:
+    """Installed by default for the group is lower than the stored Required,
+    and higher than the new Available of the company."""
+    integration_id = _create(
+        admin, db_session, created, for_organization=True, sign_in=True
+    )
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
+    )
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    admin_api.delete_organization_connection(integration_id, admin, db_session)
+
+    detail = admin_api.set_integration_group_settings(
+        integration_id,
+        IntegrationGroupSettingsUpdate(
+            installation_policy=PluginInstallationPolicy.AVAILABLE,
+            group_settings=[
+                IntegrationGroupSettingChange(
+                    group_id=group.id,
+                    installation_policy=PluginInstallationPolicy.DEFAULT,
+                )
+            ],
+        ),
+        admin,
+        db_session,
+    )
+
+    assert detail.installation_policy is PluginInstallationPolicy.AVAILABLE
+    assert [setting.installation_policy for setting in detail.group_settings] == [
+        PluginInstallationPolicy.DEFAULT
+    ]
