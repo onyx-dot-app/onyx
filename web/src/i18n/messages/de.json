@@ -16267,7 +16267,11 @@
       "moreActions": "Weitere Aktionen",
       "publishWarning": {
         "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
+        "reviewDescription": "Jeder ausgewählte Skill, der noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
+      },
+      "publishOff": {
+        "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Skills zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
       },
       "editSharing": "Freigabe bearbeiten"
     },
@@ -16813,7 +16817,11 @@
       "addAccessDescription": "Diese Personen und Gruppen zu jedem ausgewählten Plugin hinzufügen. Aufgeführte Personen und Gruppen erhalten die gewählte Berechtigung. Alle anderen behalten ihren bisherigen Zugriff.",
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
-        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+        "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen.",
+        "reviewDescription": "Jedes ausgewählte Plugin, das noch privat ist, bleibt privat, bis ein Admin seine Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
+      },
+      "publishOff": {
+        "description": "Ein Admin hat die Veröffentlichung in der Organisation deaktiviert. Bitten Sie einen Admin, die ausgewählten Plugins zu veröffentlichen. Um Ihre anderen Änderungen anzuwenden, setzen Sie „Wer hat Zugriff“ auf „Unverändert lassen“."
       }
     },
     "hooks": {

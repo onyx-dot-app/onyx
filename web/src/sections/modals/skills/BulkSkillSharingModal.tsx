@@ -26,7 +26,11 @@ import {
   isPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
-import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
+import {
+  usePolicyOptions,
+  usePublishAction,
+  useSharingAllowed,
+} from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
 import {
   AddPeoplePicker,
@@ -72,6 +76,12 @@ export default function BulkSkillSharingModal({
     canChangeOrganizationAccess(item, isOrganizationManager)
   );
   const sharingAllowed = useSharingAllowed();
+  const publishAction = usePublishAction();
+  // Only a private skill publishes; a selection with none publishes nothing.
+  const publishes = items.some(
+    (item) => item.published_version_number === null
+  );
+  const publishOff = publishes && publishAction === "off";
   const companyOptions = usePolicyOptions({
     inherit: { scope: "skill", policy: null },
   });
@@ -166,13 +176,26 @@ export default function BulkSkillSharingModal({
                   },
                 ]}
               />
-              {scope === "PUBLIC" && (
+              {scope === "PUBLIC" && publishOff && (
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={shareCopy("publishOff.title")}
+                  description={nounCopy("publishOff.description")}
+                />
+              )}
+              {scope === "PUBLIC" && publishes && !publishOff && (
                 <MessageCard
                   variant="warning"
                   outerPadding={1}
                   innerPadding={1}
                   title={bulkCopy("publishWarning.title")}
-                  description={nounCopy("publishWarning.description")}
+                  description={
+                    publishAction === "review"
+                      ? nounCopy("publishWarning.reviewDescription")
+                      : nounCopy("publishWarning.description")
+                  }
                 />
               )}
             </Section>
@@ -230,7 +253,10 @@ export default function BulkSkillSharingModal({
           >
             {shareCopy("cancelButton.label")}
           </Button>
-          <Button disabled={!changed || saving} onClick={() => void save()}>
+          <Button
+            disabled={!changed || saving || (scope === "PUBLIC" && publishOff)}
+            onClick={() => void save()}
+          >
             {nounCopy("apply", { count })}
           </Button>
         </Modal.Footer>

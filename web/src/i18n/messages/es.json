@@ -16267,7 +16267,11 @@
       "moreActions": "Más acciones",
       "publishWarning": {
         "title": "La publicación no se puede deshacer",
-        "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas."
+        "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas.",
+        "reviewDescription": "Cada habilidad seleccionada que aún es privada sigue privada hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerla privada."
+      },
+      "publishOff": {
+        "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique las habilidades seleccionadas. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."
       },
       "editSharing": "Editar uso compartido"
     },
@@ -16813,7 +16817,11 @@
       "addAccessDescription": "Añade estas personas y grupos a cada plugin seleccionado. Las personas y grupos que indiques reciben el permiso elegido. El resto conserva su acceso actual.",
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
-        "description": "Después de aplicar, todos en la organización pueden usar los plugins seleccionados. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos."
+        "description": "Después de aplicar, todos en la organización pueden usar los plugins seleccionados. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos.",
+        "reviewDescription": "Cada plugin seleccionado que aún es privado sigue privado hasta que un administrador apruebe su solicitud. Después de la aprobación, no podrás volver a hacerlo privado."
+      },
+      "publishOff": {
+        "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique los plugins seleccionados. Para aplicar tus otros cambios, cambia «Quién puede acceder» a «Mantener sin cambios»."
       }
     },
     "hooks": {
