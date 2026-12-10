@@ -283,3 +283,34 @@ test("an integration whose organization sign-in expired stays in the sidebar", a
     "/app/customize/integrations/1"
   );
 });
+
+test("Search installed on integrations matches the description that the card shows", async () => {
+  window.history.replaceState(null, "", "/app/customize/integrations");
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 7,
+        name: "Docs Server",
+        description: null,
+        server_url: "https://mcp.example.com/mcp",
+        status: { state: "connected", reason: null },
+        access: makeAccess({ state: "on" }),
+      }),
+      makeMemberIntegration({
+        id: 8,
+        name: "Team Linear",
+        status: { state: "connected", reason: null },
+        access: makeAccess({ state: "on" }),
+      }),
+    ],
+  });
+  render(<CustomizeSidebarContent />);
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: copy.search }));
+  await user.keyboard("mcp.example.com");
+  expect(screen.getByRole("link", { name: "Docs Server" })).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: "Team Linear" })
+  ).not.toBeInTheDocument();
+});

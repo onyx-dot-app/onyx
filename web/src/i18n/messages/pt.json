@@ -10511,11 +10511,11 @@
       },
       "requiresReview": {
         "label": "Requer revisão",
-        "description": "Um administrador aprova cada publicação e cada atualização."
+        "description": "Os administradores e os gerenciadores de skills de toda a organização publicam na hora. Um administrador aprova cada publicação e cada atualização de outros membros."
       },
       "off": {
         "label": "Desativada",
-        "description": "Somente administradores publicam habilidades na organização."
+        "description": "Somente administradores e gerenciadores de skills de toda a organização publicam habilidades na organização."
       },
       "saveSuccess": {
         "message": "Configuração salva."
@@ -10606,7 +10606,7 @@
       },
       "argumentOverrides": {
         "title": "Substituições de argumentos de ferramentas",
-        "description": "Defina um argumento para o agente. O modelo não o vê. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
+        "description": "Defina um argumento para o agente. O modelo não vê nem escolhe o valor, mas uma ferramenta pode retorná-lo na saída. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
         "add": {
           "label": "Adicionar substituição",
           "disabledTooltip": "Primeiro adicione ao agente uma integração com ações que aceitem argumentos."
@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "Movido de {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Habilidade {name} criada} unchanged {A habilidade {name} não mudou} other {Habilidade {name} atualizada}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {Nenhuma habilidade alterada} one {# habilidade alterada} other {# habilidades alteradas}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {Nova habilidade, privada e ativa nos seus chats} unchanged {Nada novo para salvar} other {Nova versão salva}}",
+              "open": "Abrir"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "Listando as habilidades",
             "done": "Habilidades listadas",
             "failed": "Não foi possível listar as habilidades"
+          },
+          "files": {
+            "running": "Lendo {name}",
+            "done": "{name} lido",
+            "failed": "Não foi possível ler {name}",
+            "runningUnnamed": "Listando as habilidades editáveis",
+            "doneUnnamed": "Habilidades editáveis listadas",
+            "failedUnnamed": "Não foi possível listar as habilidades editáveis"
           }
         },
         "agentTool": {
@@ -16051,11 +16069,18 @@
         "published": {
           "title": "Organização",
           "description": "Publicada. Todos na organização podem usar esta habilidade.",
-          "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar."
+          "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar.",
+          "draftDescription": "Todos na organização podem usar esta habilidade depois que você a publicar."
+        },
+        "hidden": {
+          "description": "Oculta para a organização: Instalação está como Não disponível. Somente pessoas e grupos com acesso, e grupos com uma configuração de instalação mais aberta, podem usar esta habilidade."
+        },
+        "defaultAccessError": {
+          "description": "Uma publicação segue o acesso padrão, e o Onyx não consegue carregá-lo. Escolha uma configuração de Instalação ou tente novamente."
         },
         "publishWarning": {
           "title": "A publicação não pode ser desfeita",
-          "description": "Depois de salvar, todos na organização podem usar esta habilidade. Não é possível torná-la privada novamente. Somente um gerenciador de skills de toda a organização pode excluí-la.",
+          "description": "Não é possível tornar esta habilidade privada novamente. Somente um gerenciador de skills de toda a organização pode excluí-la.",
           "reviewDescription": "A habilidade fica privada até um administrador aprovar a solicitação. Depois da aprovação, não é possível torná-la privada novamente."
         },
         "reviewRequestedToast": {
@@ -16086,10 +16111,14 @@
           },
           "published": {
             "description": "Publicado. Todos na organização podem usar este plugin.",
-            "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar."
+            "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar.",
+            "draftDescription": "Todos na organização podem usar este plugin depois que você o publicar."
+          },
+          "hidden": {
+            "description": "Oculto para a organização: Instalação está como Não disponível. Somente pessoas e grupos com acesso, e grupos com uma configuração de instalação mais aberta, podem usar este plugin."
           },
           "publishWarning": {
-            "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
+            "description": "Não é possível tornar este plugin privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
             "reviewDescription": "O plugin permanece privado até que um administrador aprove a solicitação. Após a aprovação, não é possível torná-lo privado novamente."
           },
           "publishOff": {
@@ -16097,7 +16126,8 @@
           }
         },
         "groupsLoadFailed": "O Onyx não conseguiu carregar seus grupos, então os compartilhamentos de grupo não podem mudar.",
-        "groupsRetry": "Tentar novamente",
+        "retry": "Tentar novamente",
+        "publishActionLoadFailed": "O Onyx não conseguiu verificar o que uma publicação faz, então esta habilidade ainda não pode ser publicada.",
         "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
         "generalAccessTitle": "Acesso geral",
         "privateDescription": "Somente as pessoas com acesso podem usá-lo.",
@@ -16129,7 +16159,8 @@
         },
         "status": {
           "pending": "Revisão pendente",
-          "published": "Publicada"
+          "published": "Publicada",
+          "denied": "Não aprovada"
         },
         "publishUpdate": {
           "label": "Publicar atualização",
@@ -16146,7 +16177,11 @@
             "title": "Não foi possível carregar esta versão"
           }
         },
-        "tableLabel": "Versões"
+        "tableLabel": "Versões",
+        "denied": {
+          "notice": "A versão {number} não foi aprovada.",
+          "noticeWithReason": "A versão {number} não foi aprovada: {reason}"
+        }
       }
     },
     "page": {
@@ -16265,7 +16300,13 @@
       "moreActions": "Mais ações",
       "publishWarning": {
         "title": "A publicação não pode ser desfeita",
-        "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las."
+        "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las.",
+        "reviewDescription": "Cada habilidade selecionada que ainda é privada fica privada até um administrador aprovar a solicitação dela. Depois da aprovação, não é possível torná-la privada novamente.",
+        "mixedDescription": "As habilidades que precisam de revisão ficam privadas até um administrador aprová-las. As outras são publicadas agora. Habilidades publicadas não podem voltar a ser privadas.",
+        "hiddenDescription": "Depois de aplicar, as habilidades selecionadas são publicadas, mas {count, plural, one {# delas fica oculta} other {# delas ficam ocultas}} porque Instalação está como Não disponível. Somente pessoas e grupos com acesso, e grupos com uma configuração de instalação mais aberta, podem usar as habilidades ocultas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las."
+      },
+      "publishOff": {
+        "description": "Um administrador desativou a publicação na organização. Peça a um administrador para publicar as habilidades selecionadas. Para aplicar suas outras alterações, defina “Quem pode acessar” como “Manter sem alterações”."
       },
       "editSharing": "Editar compartilhamento"
     },
@@ -16287,7 +16328,14 @@
         "label": "Aprovar"
       },
       "deny": {
-        "label": "Recusar"
+        "label": "Recusar",
+        "title": "Recusar a v{number} de {name}?",
+        "description": "O autor verá que esta versão não foi aprovada, com o seu motivo, se você adicionar um.",
+        "reason": {
+          "title": "Motivo",
+          "placeholder": "Diga ao autor o que alterar"
+        },
+        "back": "Voltar"
       },
       "approvedToast": "Versão {number} de {name} publicada.",
       "deniedToast": "Versão {number} de {name} recusada.",
@@ -16363,7 +16411,6 @@
         "version": "Versão",
         "audience": "Público"
       },
-      "organizationLibrary": "Biblioteca da organização",
       "version": "v{current}{published, select, none {} other { · v{published} ativa}}",
       "private": "Somente o proprietário",
       "shared": "Compartilhada com pessoas ou grupos",
@@ -16403,6 +16450,7 @@
           "license": "Licença",
           "notUsed": "Não usado no Onyx",
           "localServers": "Servidores MCP locais ({count})",
+          "remoteServers": "Servidores MCP remotos que o Onyx não pode usar ({count})",
           "skippedHooks": "Hooks que o Onyx ignora ({count})"
         },
         "skills": {
@@ -16811,7 +16859,13 @@
       "addAccessDescription": "Adicione estas pessoas e grupos a cada plugin selecionado. As pessoas e grupos indicados recebem a permissão escolhida. Os demais mantêm o acesso atual.",
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
-        "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
+        "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los.",
+        "reviewDescription": "Cada plugin selecionado que ainda é privado fica privado até um administrador aprovar a solicitação dele. Depois da aprovação, não é possível torná-lo privado novamente.",
+        "mixedDescription": "Os plugins que precisam de revisão ficam privados até um administrador aprová-los. Os outros são publicados agora. Plugins publicados não podem voltar a ser privados.",
+        "hiddenDescription": "Depois de aplicar, os plugins selecionados são publicados, mas {count, plural, one {# deles fica oculto} other {# deles ficam ocultos}} porque Instalação está como Não disponível. Somente pessoas e grupos com acesso, e grupos com uma configuração de instalação mais aberta, podem usar os plugins ocultos. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
+      },
+      "publishOff": {
+        "description": "Um administrador desativou a publicação na organização. Peça a um administrador para publicar os plugins selecionados. Para aplicar suas outras alterações, defina “Quem pode acessar” como “Manter sem alterações”."
       }
     },
     "hooks": {
@@ -16907,12 +16961,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Acesso compartilhado",
-        "tooltip": "Todos os membros compartilham uma única conexão"
+        "label": "Conta compartilhada",
+        "tooltip": "Usa uma conta compartilhada e tem as permissões dessa conta"
       },
       "individual": {
-        "label": "Acesso pessoal",
-        "tooltip": "Cada membro conecta a própria conta"
+        "label": "Sua própria conta",
+        "tooltip": "Cada membro faz login com a própria conta e tem apenas as próprias permissões"
       },
       "none": "Não precisa de login"
     }
@@ -16981,7 +17035,7 @@
           "notSetUp": "Aguardando um administrador",
           "off": "Não instalada",
           "forYou": "Instalada para você",
-          "forOrganization": "Instalada para sua organização",
+          "forOrganization": "Instalada pelo seu administrador",
           "signIn": "<warning>{problem, select, expired {Login expirado} other {Sem login}}</warning> · {fix, select, install {Instale para entrar} signIn {Entre para usar} onyxAgain {Entre no Onyx novamente} onyxSso {Entre no Onyx com login único} other {Aguardando um administrador}}",
           "why": "{problem, select, expired {Por que o login expirou} other {Por que você não entrou}}"
         }
@@ -17049,6 +17103,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} está ativa na sua organização}} · atualizada em {updated}",
       "ownerYou": "por você",
       "ownerEmail": "por {email}",
+      "ownerOrganization": "pela sua organização",
       "share": "Compartilhar",
       "menu": "Mais",
       "edit": "Editar",
@@ -17068,6 +17123,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "O Onyx mostra apenas o texto do SKILL.md. Este arquivo faz parte da habilidade.",
         "addedFile": "Salvar versão adiciona este arquivo à habilidade.",
+        "notText": "O Onyx mostra apenas arquivos de texto de até 1 MB. Este arquivo faz parte da habilidade.",
+        "fileLoadFailed": "Não foi possível carregar este arquivo.",
+        "truncated": "Mostrando as primeiras {count, number} linhas.",
         "errors": {
           "frontmatter": "O SKILL.md deve começar com um bloco --- que contenha o nome e a descrição.",
           "description": "Adicione uma descrição ao bloco --- do SKILL.md.",

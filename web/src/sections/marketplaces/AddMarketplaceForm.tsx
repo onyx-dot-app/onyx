@@ -166,10 +166,13 @@ export function AddMarketplaceForm({
                   <Section width="fit" height="auto">
                     <TextButton
                       disabled={disabled}
+                      // A folder or ref of another repository would not
+                      // match the official one.
                       onClick={() =>
                         setFields({
-                          ...fields,
                           repository: OFFICIAL_MARKETPLACE,
+                          folder: "",
+                          ref: "",
                         })
                       }
                     >

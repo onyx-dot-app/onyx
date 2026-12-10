@@ -45,6 +45,8 @@ export interface UsePacketProcessorResult {
   acceptedPacketCount: number;
   generatedImages: PlacedImage[];
   publishedFiles: PlacedPublishedFile[];
+  /** The skills that each skill file tool call saved, in arrival order. */
+  savedSkillIds: string[];
   finalAnswerComing: boolean;
   toolProcessingDuration: number | undefined;
 
@@ -185,6 +187,7 @@ export function usePacketProcessor(
     acceptedPacketCount: state.acceptedPacketCount,
     generatedImages: state.generatedImages,
     publishedFiles: state.publishedFiles,
+    savedSkillIds: state.savedSkillIds,
     finalAnswerComing: state.finalAnswerComing,
     toolProcessingDuration: state.toolProcessingDuration,
 

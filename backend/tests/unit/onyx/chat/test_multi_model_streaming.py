@@ -1630,6 +1630,8 @@ def _mock_settings() -> Generator[None, None, None]:
 
     with (
         patch("onyx.chat.execution.load_settings"),
+        # The real call reads the Plugin hooks setting, which needs a database.
+        patch("onyx.chat.execution.active_plugin_hooks", return_value=[]),
         patch(
             "onyx.chat.execution.load_chat_branch",
             return_value=MagicMock(chat_session_id=ANY, message_ids=[]),
@@ -1764,6 +1766,38 @@ def test_startup_failure_finishes_every_response(failure_stage: str) -> None:
             prepare.assert_not_called()
         assert replay_finished.wait(2)
     buffer.mark_done.assert_called_once()
+
+
+def test_a_stop_after_turn_start_hooks_ends_the_sandbox_turn() -> None:
+    """A Stop between the turn's hooks and the agent's start leaves no drain
+    to end the sandbox turn that the hooks started, so startup ends it."""
+    setup = _make_setup(1)
+    agent, feature = _chat_agent(
+        Agent(
+            FakeModelClient(lambda *_: pytest.fail("Model must not start")),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        )
+    )
+    sandbox_turn = MagicMock()
+    feature.sandbox_turn = sandbox_turn
+
+    def hooks_then_stop(
+        _setup: ChatTurnSetup,
+        _hooks: object,
+        _feature: ChatFeature,
+        cancellation: CancellationSignal,
+    ) -> None:
+        cancellation.cancel("requested")
+
+    with (
+        patch("onyx.chat.execution.create_chat_agent", return_value=(agent, feature)),
+        patch("onyx.chat.execution.get_session_with_current_tenant"),
+        patch("onyx.chat.execution.run_turn_start_hooks", side_effect=hooks_then_stop),
+        patch("onyx.chat.history_store.save_chat_response_to_db") as save,
+    ):
+        list(_start_chat_turn(setup, MagicMock()))
+        assert save.call_count == 1
+    sandbox_turn.end.assert_called_once_with()
 
 
 @pytest.mark.parametrize("new_session", [False, True])

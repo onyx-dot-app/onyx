@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import * as Dialog from "@radix-ui/react-dialog";
 import { Button, Card, Divider, Text } from "@opal/components";
 import {
   AuthLayouts,
@@ -26,18 +25,40 @@ import { useUser } from "@/providers/UserProvider";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
 const LOGO_SIZE_PX = 44;
-
-export default function RequiredIntegrationGate() {
-  const { user } = useUser();
-  const pathname = usePathname();
-  if (!user || user.is_anonymous_user || checkUserIsNoAuthUser(user.id))
-    return null;
-  // The OAuth callback must finish while the gate waits for it.
-  if (isOAuthCallbackPath(pathname)) return null;
-  return <GateForUser />;
+interface RequiredIntegrationGateProps {
+  /** The app. It is not rendered while the gate shows. */
+  children: React.ReactNode;
 }
 
-function GateForUser() {
+/** Shows the Required integrations page in place of the app until the user
+ * connects each one. */
+export default function RequiredIntegrationGate({
+  children,
+}: RequiredIntegrationGateProps) {
+  const { user } = useUser();
+  const pathname = usePathname();
+  const [showing, setShowing] = useState(false);
+  const userId =
+    !user || user.is_anonymous_user || checkUserIsNoAuthUser(user.id)
+      ? null
+      : user.id;
+  // The OAuth callback must finish while the gate waits for it.
+  const active = userId !== null && !isOAuthCallbackPath(pathname);
+  // The app stays the second child, so the user that loads after the first
+  // render does not mount it again.
+  return (
+    <>
+      {active && <GateForUser key={userId} onShowing={setShowing} />}
+      {!(active && showing) && children}
+    </>
+  );
+}
+
+interface GateForUserProps {
+  onShowing: (showing: boolean) => void;
+}
+
+function GateForUser({ onShowing }: GateForUserProps) {
   const { isAdmin } = useUser();
   // A failed read shows no gate until data arrives; a failed refresh keeps
   // the last data.
@@ -79,7 +100,14 @@ function GateForUser() {
     });
   }, [trackedIds, blockingIds, data]);
 
-  if (rows.length === 0) return null;
+  const showing = rows.length > 0;
+  // Before paint, so the app and the gate never show together.
+  useLayoutEffect(() => {
+    onShowing(showing);
+    return () => onShowing(false);
+  }, [showing, onShowing]);
+
+  if (!showing) return null;
 
   return (
     <RequiredIntegrationGateView
@@ -109,15 +137,19 @@ function RequiredIntegrationGateView({
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const returnPath = query ? `${pathname}?${query}` : pathname;
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
   const connectedCount = integrations.filter(
     (integration) => integration.status.state === "connected"
   ).length;
 
-  // A connected row loses its Connect button, so move focus to the next one.
+  const tookFocus = useRef(false);
+  // The gate takes focus when it shows, because the app that held the focus
+  // goes away. After that, a connected row loses its Connect button, so
+  // focus moves to the next one, but never off an element the user is on.
   useEffect(() => {
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (tookFocus.current && active && active !== document.body) return;
+    tookFocus.current = true;
     containerRef.current
       ?.querySelector<HTMLButtonElement>("button:not([disabled])")
       ?.focus();
@@ -137,99 +169,77 @@ function RequiredIntegrationGateView({
   }
 
   return (
-    <Dialog.Root open modal>
-      <Dialog.Portal>
-        <Dialog.Content
-          aria-describedby={undefined}
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}
-          onInteractOutside={(event) => event.preventDefault()}
-          ref={containerRef}
-          className="fixed inset-0 z-(--z-modal-overlay) overflow-y-auto bg-background focus:outline-hidden"
-        >
-          <AuthLayouts.Root>
-            <Section height="fit" gap={6} padding={4} className="max-w-[34rem]">
-              <Section height="fit" gap={3}>
-                <Logo size={LOGO_SIZE_PX} />
-                <Dialog.Title asChild>
-                  <div>
-                    <Text
-                      as="h1"
-                      font="heading-headline"
-                      color="text-05"
-                      textPosition="text-center"
-                    >
-                      {t("title")}
-                    </Text>
-                  </div>
-                </Dialog.Title>
-                <Text
-                  as="p"
-                  font="main-ui-body"
-                  color="text-03"
-                  textPosition="text-center"
-                >
-                  {isAdmin ? t("adminDescription") : t("description")}
-                </Text>
-              </Section>
-              <Card padding={2} border="solid">
-                <Section height="fit" gap={0} alignItems="stretch">
-                  {integrations.map((integration, index) => (
-                    <Section key={integration.id} height="fit" gap={0}>
-                      {index > 0 && <Divider paddingParallel={2} />}
-                      <GateRow
-                        integration={integration}
-                        returnPath={returnPath}
-                      />
-                    </Section>
-                  ))}
+    <main ref={containerRef} aria-label={t("title")}>
+      <AuthLayouts.Root>
+        <Section height="fit" gap={6} padding={4} className="max-w-[34rem]">
+          <Section height="fit" gap={3}>
+            <Logo size={LOGO_SIZE_PX} />
+            <Text
+              as="h1"
+              font="heading-headline"
+              color="text-05"
+              textPosition="text-center"
+            >
+              {t("title")}
+            </Text>
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-03"
+              textPosition="text-center"
+            >
+              {isAdmin ? t("adminDescription") : t("description")}
+            </Text>
+          </Section>
+          <Card padding={2} border="solid">
+            <Section height="fit" gap={0} alignItems="stretch">
+              {integrations.map((integration, index) => (
+                <Section key={integration.id} height="fit" gap={0}>
+                  {index > 0 && <Divider paddingParallel={2} />}
+                  <GateRow integration={integration} returnPath={returnPath} />
                 </Section>
-              </Card>
-              <Section height="fit" gap={2} alignItems="stretch">
-                <Text
-                  as="p"
-                  font="secondary-body"
-                  color="text-03"
-                  textPosition="text-center"
-                >
-                  {t("progress", {
-                    connected: connectedCount,
-                    total: integrations.length,
-                  })}
-                </Text>
-                <Button
-                  width="full"
-                  disabled={!canContinue}
-                  onClick={onContinue}
-                >
-                  {t("continue")}
-                </Button>
-                {isAdmin && (
-                  <Button
-                    width="full"
-                    prominence="secondary"
-                    icon={SvgSettings}
-                    href={ADMIN_ROUTES.INTEGRATIONS.path}
-                  >
-                    {t("adminPanel")}
-                  </Button>
-                )}
-                {!LOGOUT_DISABLED && (
-                  <Button
-                    width="full"
-                    prominence="tertiary"
-                    icon={SvgLogOut}
-                    onClick={() => void signOut()}
-                  >
-                    {t("signOut")}
-                  </Button>
-                )}
-              </Section>
+              ))}
             </Section>
-          </AuthLayouts.Root>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </Card>
+          <Section height="fit" gap={2} alignItems="stretch">
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              textPosition="text-center"
+            >
+              {t("progress", {
+                connected: connectedCount,
+                total: integrations.length,
+              })}
+            </Text>
+            <Button width="full" disabled={!canContinue} onClick={onContinue}>
+              {t("continue")}
+            </Button>
+            {isAdmin && (
+              <Button
+                width="full"
+                prominence="secondary"
+                icon={SvgSettings}
+                href={ADMIN_ROUTES.INTEGRATIONS.path}
+              >
+                {t("adminPanel")}
+              </Button>
+            )}
+            {!LOGOUT_DISABLED && (
+              <Button
+                width="full"
+                prominence="tertiary"
+                icon={SvgLogOut}
+                onClick={() => void signOut()}
+              >
+                {t("signOut")}
+              </Button>
+            )}
+          </Section>
+        </Section>
+      </AuthLayouts.Root>
+    </main>
   );
 }
 

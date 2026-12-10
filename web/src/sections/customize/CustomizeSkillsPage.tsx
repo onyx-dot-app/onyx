@@ -73,8 +73,8 @@ export default function CustomizeSkillsPage() {
   const { entries: pluginEntries } = usePluginEntries("customize");
   // Try in chat links to the `@` menu's name for a skill it offers: a
   // built-in by its id, a skill by its plugin id, and a plugin's skill by
-  // the plugin id and the skill's name. The menu's names can carry a source
-  // prefix, so the links read them and never build them.
+  // the plugin id and the skill's path. The menu's names can carry a source
+  // prefix or a suffix, so the links read them and never build them.
   const chatSkills = useChatSkills({ builtIns: true });
   const chatHrefs = useMemo(() => {
     const hrefs = new Map<string, `/app?${string}`>();
@@ -86,10 +86,7 @@ export default function CustomizeSkillsPage() {
         add(`builtin:${skill.builtInSkillId}`, skill.name);
       if (skill.pluginId) {
         add(`plugin:${skill.pluginId}`, skill.name);
-        add(
-          `plugin:${skill.pluginId}:${skill.name.slice(skill.name.lastIndexOf(":") + 1)}`,
-          skill.name
-        );
+        add(`plugin:${skill.pluginId}:${skill.path}`, skill.name);
       }
     }
     return hrefs;
@@ -158,7 +155,7 @@ export default function CustomizeSkillsPage() {
             state={state}
             name={name}
             chatHref={chatHrefs.get(
-              `plugin:${item.plugin.id}:${item.entry.name}`
+              `plugin:${item.plugin.id}:${item.entry.path}`
             )}
           />
         ),

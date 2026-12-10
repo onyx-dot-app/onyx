@@ -46,7 +46,9 @@ def load_stored_custom_skill_bundle(
     layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
 ) -> NormalizedSkillBundle:
     bundle_bytes = read_stored_bundle_bytes(bundle_file_id, file_store)
-    return normalize_stored_bundle(bundle_bytes, layout)
+    # A read keeps the saved bytes: rewriting an older CRLF bundle on each
+    # load costs a ZIP rebuild and changes nothing that runs.
+    return normalize_stored_bundle(bundle_bytes, layout, skill_md_to_lf=False)
 
 
 def _is_missing_file_error(exc: Exception) -> bool:

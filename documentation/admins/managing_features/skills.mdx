@@ -150,7 +150,7 @@ To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
 
 - the Skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
-- the commands in `commands/`, each as a Skill with the name of its file,
+- the commands in `commands/`, each as a Skill with the name `command-<file name>`,
 - the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs.
   See [Plugin hooks](/overview/core_features/plugins#plugin-hooks),
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
@@ -202,9 +202,9 @@ Another manager can click **Replace login** to become the login.
 Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins,
 their versions and their shares stay.
 
-A sync runs when a user adds the marketplace or clicks **Sync now**.
+A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**.
 Onyx also syncs each marketplace whose last sync is more than a day old, once a day. Onyx Lite has no background worker,
-so it syncs only on **Sync now**. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs.
+so it has no scheduled syncs. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs.
 A sync adds a plugin for each new entry, adds a version when the files of an entry change,
 and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`.
 Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
@@ -287,11 +287,12 @@ Open **Admin Panel → Skills** and choose a value under **Skill Publishing**:
 The setting applies to every way to publish: the sharing dialog, **Publish update**, bulk sharing, uploads,
 and the editor. Users with the organization-wide `manage:plugins` permission always publish at once.
 
-A plugin with hooks always needs review, also with **Open**: a publish of a version that has a hook that Onyx runs,
+A plugin with hooks needs review, also with **Open**: a publish of a version that has a hook that Onyx runs,
 or that replaces a published version with one, makes a request.
 A hook runs any file of its plugin in the sandbox of each member who has the plugin on,
 so review every change to such a plugin, not only its hook config.
-Plugins from a company marketplace still publish at once, because an Admin added the marketplace.
+Users with the organization-wide `manage:plugins` permission still publish a plugin with hooks at once.
+Plugins from a company marketplace also publish at once, because an Admin added the marketplace.
 
 ### Control plugin hooks
 
@@ -306,7 +307,9 @@ Open **Admin Panel → Skills** and choose a value under **Plugin Hooks**:
 
 The setting also applies to `preset` hooks, which set tool arguments on the server.
 When a preset hook sets a value that you rely on, such as a widget visitor's ID, choose **Only organization plugins**.
-Then only reviewed plugins set tool arguments.
+Then only the published version of a plugin that the organization installs sets tool arguments.
+A published version is a version that an Admin approved, a version from a company marketplace,
+or a version that a user with `manage:plugins` published. See [Control who publishes](#control-who-publishes).
 
 If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks)
 for what hooks do.
@@ -345,8 +348,9 @@ and make sure that no group setting of that group gives a more open level.
 
 ### Review publish requests
 
-Under **Requires review**, a publish from an author makes a request, and the version shows **Pending review**.
-To review requests, open **Admin Panel → Skills**. When requests are waiting,
+Under **Requires review**,
+a publish by a user without the organization-wide `manage:plugins` permission makes a request,
+and the version shows **Pending review**. To review requests, open **Admin Panel → Skills**. When requests are waiting,
 a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many.
 Click **Review** in the banner to open **Publish Requests**, which lists each request with the Skill name, the version,
 the author, and when the version was saved.
@@ -358,8 +362,12 @@ and `SKILL.md` opens first, frontmatter included. For an update, each file that 
 or modifies shows its change, and a modified file shows the lines that it adds or removes. A file that is not text,
 or that is larger than 1 MB, does not show. To get all the files, click **Download ZIP**.
 
-Then click **Approve** to publish it, or **Deny** to remove the request. If another published Skill has the same name,
-Onyx refuses the approval and shows why. After a deny, the author can publish again later.
+Then click **Approve** to publish it, or **Deny** to refuse it. If another published Skill has the same name,
+Onyx refuses the approval and shows why. When you deny a request, you can type a reason for the author.
+
+After a deny, the author gets a notification with your reason. On the Skill page, the version shows **Not approved**,
+and the reason shows next to the version picker on the **Contents** tab.
+The author can change the Skill and publish again. A new request or a publish removes the **Not approved** state.
 
 A Skill has at most one pending request. A newer request replaces the older one.
 
@@ -405,6 +413,19 @@ and choose a value under **Installation**:
 | **Installed** | Installed for every member. Members can turn it off. |
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on, unless a share or a more open group setting gives them access. |
+
+**Not available** shows for a published Skill, for a Skill that you publish in the same save,
+and for a private Skill that already has it. A private Skill reaches only the people and groups that it is shared with,
+and they always get at least **Available**, so **Not available** has no effect on it.
+When a published Skill is **Not available**, from its own policy or from **Default Access**,
+**General access** shows **Hidden from the organization**. Only the people and groups with access,
+and groups with a more open group setting, can use it.
+**General access** also shows this before you publish such a Skill.
+When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
+
+A publish moves a private Skill to the **Organization library**,
+so a Skill with no policy of its own then uses the **Default Access** of that library. If Onyx cannot load it,
+choose a policy under **Installation**, or try again.
 
 A policy of the Skill's own replaces **Default Access**. For example, with **Default Access** set to **Not available**,
 choose **Available** to show one Skill to every member. The policy follows the current audience;
@@ -462,8 +483,16 @@ If two skills still have the same name, both load and one of them gets a suffix 
 a user adds a repository as a personal marketplace, and the organization adds it as a company marketplace.
 The skill of a plugin that your organization publishes or of a company marketplace keeps the name,
 else the skill of the older plugin. The other skill gets the suffix, for example `acme-tools:review-kit:review-3f9a1c`.
-The suffix comes from the plugin and the skill, so it does not change when other plugins come and go.
-If the skill that kept the name is turned off or removed, the other skill gets the name without the suffix.
+The suffix comes from the plugin and the skill, so it usually stays the same when other plugins come and go.
+If another skill already has the name with the 6-character suffix, Onyx uses 8 or more characters.
+Thus a suffix can change when a plugin with that name is added or removed.
+
+If the skill that kept the name is turned off or removed, the names of the other skills change:
+
+- If only one plugin with that plugin name remains, its skill loses the suffix and the source in front,
+  for example `review-kit:review`.
+- If two or more plugins with that plugin name remain, each skill keeps the source in front.
+  The skill that now keeps the name loses only the suffix, for example `acme-tools:review-kit:review`.
 
 ### Skill limit for each user
 
@@ -537,6 +566,9 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   <Step title="Configure access and installation">
     Open the **…** menu next to the search and click **Edit sharing**.
     Choose **Everyone in the organization** to publish all selected Skills to your staff. Publishing cannot be undone.
+    Without the organization-wide `manage:plugins` permission, the [Skill Publishing](#control-who-publishes)
+    setting decides whether private Skills publish at once or make requests. When it is **Off**,
+    **Apply** stays unavailable until you set **Who can access** to **Keep unchanged**.
     You can also add specific people or groups. People and groups you list get the chosen permission.
     Other existing grants remain in place. Settings left at **Keep unchanged** retain their current values.
   </Step>
@@ -591,7 +623,9 @@ Onyx reports invalid bundles separately.
 
 <Accordion title="A skill name ends in six extra characters">
   Another skill has the same name, even with the source in front. See [Skill names](#skill-names).
-  Turn off or remove the copy that you do not want, and the other copy gets the name without the suffix.
+  Turn off or remove the copy that you do not want. The other copy then loses the suffix.
+  If it is the last plugin with that plugin name, it also loses the source in front,
+  for example `review-kit:review` in place of `acme-tools:review-kit:review`.
 </Accordion>
 
 <Accordion title="The agent does not choose the Skill automatically">
