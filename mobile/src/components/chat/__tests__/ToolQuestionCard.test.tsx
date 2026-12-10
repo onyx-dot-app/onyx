@@ -606,7 +606,8 @@ const form: ToolQuestionRequest = {
     {
       id: "note",
       header: "Note",
-      question: "A note for the owner",
+      question: "Note",
+      description: "A note for the owner",
       options: [],
       multi_select: false,
       input: { type: "string" },
@@ -641,11 +642,15 @@ describe("ToolQuestionCard with an MCP server's form", () => {
     expect(
       view.getByText("Google Workspace · Gmail asks for your input"),
     ).toBeTruthy();
+    // A field with no description shows its title once, not its short header.
+    expect(view.queryByText("Approval ch…")).toBeNull();
     expect(view.getByTestId("tool-question-form-message")).toBeTruthy();
     expect(view.queryByText("Other")).toBeNull();
     fireEvent.press(view.getByText("Allow once"));
     fireEvent.press(view.getByLabelText("Next question"));
-    fireEvent.changeText(view.getByLabelText("A note for the owner"), "Thanks");
+    // A field shows its description under its title.
+    expect(view.getByText("A note for the owner")).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Note"), "Thanks");
     fireEvent.press(view.getByLabelText("Submit your answers"));
 
     await waitFor(() => expect(postMock).toHaveBeenCalled());

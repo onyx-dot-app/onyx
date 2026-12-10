@@ -603,7 +603,8 @@ const form: ToolQuestionRequest = {
     {
       id: "note",
       header: "Note",
-      question: "A note for the owner",
+      question: "Note",
+      description: "A note for the owner",
       options: [],
       multi_select: false,
       input: { type: "string", max_length: 20 },
@@ -623,6 +624,9 @@ test("an MCP server's form names the server, shows its message and has no Other 
   expect(
     screen.getByText("Google Workspace · Gmail asks for your input")
   ).toBeVisible();
+  // A field with no description shows its title once, not its short header.
+  expect(screen.getByText("Approval choice")).toBeVisible();
+  expect(screen.queryByText("Approval ch…")).toBeNull();
   expect(screen.getByText("Send a message").tagName).toBe("STRONG");
   // A URL in a form is not a link, and an image does not load.
   expect(screen.queryByRole("link")).toBeNull();
@@ -636,7 +640,9 @@ test("an MCP server's form names the server, shows its message and has no Other 
 
   await user.click(screen.getByRole("radio", { name: /^Allow once/ }));
   await user.click(screen.getByRole("button", { name: "Next" }));
-  const field = screen.getByRole("textbox", { name: "A note for the owner" });
+  // A field shows its description under its title.
+  expect(screen.getByText("A note for the owner")).toBeVisible();
+  const field = screen.getByRole("textbox", { name: "Note" });
   expect(field).toHaveAttribute("maxlength", "20");
   // The field is optional; its text goes as the value, not as a note.
   await user.type(field, "Thanks");

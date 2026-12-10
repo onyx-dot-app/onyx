@@ -266,6 +266,9 @@ type ToolQuestion struct {
 	// the answer's Value.
 	Input    *ToolQuestionInput `json:"input,omitempty"`
 	Optional bool               `json:"optional,omitempty"`
+	// Description is a form field's description, when it says more than its
+	// title (Question).
+	Description *string `json:"description,omitempty"`
 }
 
 // ToolQuestionInput is the type of a form field: string, number or integer.

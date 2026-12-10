@@ -240,7 +240,10 @@
   server, shows its Markdown message with links as text, has up to 6
   options, no Other field, typed fields for text and numbers, defaults and
   optional questions, and a Decline button; a declined form shows as
-  "Declined".
+  "Declined". A field shows its full title, and its description only when
+  it says more (`description`, set by
+  `tools/tool_implementations/mcp/elicitation.py`); the mobile card and the
+  CLI do the same.
   Waiting cards show in their own region after the approval
   region (`sections/chat/ToolQuestionsRegion.tsx`); a question has no model
   label, since only a single-model reply's root agent asks. The packets,

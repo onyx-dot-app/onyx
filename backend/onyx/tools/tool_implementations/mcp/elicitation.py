@@ -122,13 +122,18 @@ def elicitation_questions(form: dict[str, JsonValue]) -> list[ToolQuestion]:
             defaults = [] if default is None else [str(default)]
         else:
             raise ValueError(f"The form field {key!r} has a type the card cannot show")
+        description_text = str(description).strip() if description else ""
         questions.append(
             ToolQuestion(
                 id=key,
                 header=title
                 if len(title) <= MAX_QUESTION_HEADER_CHARS
                 else title[: MAX_QUESTION_HEADER_CHARS - 1] + "…",
-                question=str(description or title),
+                question=title,
+                description=description_text
+                if description_text
+                and description_text.casefold() != title.strip().casefold()
+                else None,
                 options=[
                     ToolQuestionOption(label=label, description="")
                     for label, _ in choices or []

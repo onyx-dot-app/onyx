@@ -408,12 +408,20 @@ function ToolQuestionCardComponent({
           accessibilityLabel={item.question}
           className="gap-6"
         >
-          <Text font="secondary-action" color="text-03">
-            {item.header}
-          </Text>
+          {/* A form field shows its title, and its description only when it says more. */}
+          {form ? null : (
+            <Text font="secondary-action" color="text-03">
+              {item.header}
+            </Text>
+          )}
           <Text font="main-ui-body" color="text-05">
             {item.question}
           </Text>
+          {form && item.description ? (
+            <Text font="secondary-body" color="text-03">
+              {item.description}
+            </Text>
+          ) : null}
           {item.multi_select ? (
             <Text font="secondary-body" color="text-03">
               Choose all that apply.

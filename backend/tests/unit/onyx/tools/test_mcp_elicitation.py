@@ -121,7 +121,8 @@ def test_each_form_field_gives_one_question() -> None:
     assert questions["labels"].multi_select and questions["labels"].defaults == ["blue"]
     notify = questions["notify"]
     assert [o.label for o in notify.options] == ["Yes", "No"]
-    assert notify.question == "Tell the owner?" and notify.optional
+    assert notify.question == "notify" and notify.optional
+    assert notify.description == "Tell the owner?"
     assert questions["email"].input == ToolQuestionInput(
         type="string", format="email", max_length=40
     )
@@ -384,3 +385,26 @@ def test_reading_a_saved_answer_does_not_check_its_values() -> None:
     details = answer.result.details
     assert isinstance(details, QuestionToolDetails) and details.elicitation
     assert details.elicitation.answers == saved.answers
+
+
+@pytest.mark.parametrize(
+    ("field", "description"),
+    [
+        ({"title": "Message", "description": "The text to send"}, "The text to send"),
+        ({"title": "Message", "description": " message "}, None),
+        ({"title": "Message"}, None),
+    ],
+    ids=["says more", "repeats the title", "none"],
+)
+def test_a_field_description_shows_only_when_it_says_more_than_its_title(
+    field: dict[str, JsonValue], description: str | None
+) -> None:
+    form: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"message": {"type": "string", **field}},
+    }
+
+    [question] = elicitation_questions(form)
+
+    assert question.question == "Message"
+    assert question.description == description

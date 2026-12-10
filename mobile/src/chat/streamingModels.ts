@@ -410,6 +410,8 @@ export interface ToolQuestionItem {
   optional?: boolean;
   // The option labels, or the one text of `input`, that the card fills first.
   defaults?: string[];
+  // The description of a form field, when it says more than its title (`question`).
+  description?: string | null;
 }
 
 export interface ToolQuestionInput {

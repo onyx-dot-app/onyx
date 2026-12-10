@@ -235,10 +235,14 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                   className="outline-none"
                 >
                   <Section gap={3} alignItems="stretch" height="auto">
+                    {/* A form field shows its title, and its description
+                        only when it says more. */}
                     <Content
                       font="main-ui-action"
                       title={item.question}
-                      description={item.header}
+                      description={
+                        form ? (item.description ?? undefined) : item.header
+                      }
                     />
                     {item.input ? (
                       <InputTypeIn

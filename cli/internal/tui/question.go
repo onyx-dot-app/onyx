@@ -58,12 +58,21 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	}
 	step := min(card.step, len(questions)-1)
 	current := questions[step]
-	title := "● Question: " + sanitize.Line(current.Header)
+	form := card.request.Elicitation != nil
+	// A form field shows its title, and its description only when it says
+	// more.
+	heading, body := current.Header, current.Question
+	if form {
+		heading, body = current.Question, ""
+		if current.Description != nil {
+			body = *current.Description
+		}
+	}
+	title := "● Question: " + sanitize.Line(heading)
 	if len(questions) > 1 {
-		title = "● Question " + strconv.Itoa(step+1) + " of " + strconv.Itoa(len(questions)) + ": " + sanitize.Line(current.Header)
+		title = "● Question " + strconv.Itoa(step+1) + " of " + strconv.Itoa(len(questions)) + ": " + sanitize.Line(heading)
 	}
 	lines := []string{warnStyle.Render(title)}
-	form := card.request.Elicitation != nil
 	if form {
 		lines = append([]string{warnStyle.Render("● " + question.Asker(card.request))}, "    "+sanitize.Line(card.request.Elicitation.Message))
 		lines = append(lines, warnStyle.Render(title))
@@ -72,8 +81,10 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		lines = append(lines, dimInfoStyle.Render("    "+answered))
 	}
 	wrapAt := max(width-5, 16)
-	for _, row := range strings.Split(ansi.Wrap(sanitize.Line(current.Question), wrapAt, ""), "\n") {
-		lines = append(lines, "    "+row)
+	if body != "" {
+		for _, row := range strings.Split(ansi.Wrap(sanitize.Line(body), wrapAt, ""), "\n") {
+			lines = append(lines, "    "+row)
+		}
 	}
 	rows := make([]string, 0, len(current.Options)+1)
 	for i, option := range current.Options {

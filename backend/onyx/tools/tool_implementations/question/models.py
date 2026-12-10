@@ -71,6 +71,9 @@ class ToolQuestion(BaseModel):
     # The option labels, or the one text of `input`, that the card fills
     # first.
     defaults: list[str] = Field(default_factory=list)
+    # The description of a form field, when it says more than its title
+    # (`question`).
+    description: str | None = None
     connect: ConnectTarget | None = None
 
     @model_validator(mode="after")

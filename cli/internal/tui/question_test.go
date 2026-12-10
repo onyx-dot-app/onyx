@@ -497,14 +497,16 @@ func TestAnswerAfterOtherDoesNotDecideABackgroundRequest(t *testing.T) {
 	}
 }
 
+var noteDescription = "A note for the owner"
+
 func formRequest(id string) models.ToolQuestionRequestEvent {
 	return models.ToolQuestionRequestEvent{
 		QuestionRequestID: id,
 		ToolCallID:        "call-" + id,
 		Elicitation:       &models.ElicitationPrompt{ServerName: "Google Workspace · Gmail", Message: "Send a message to Ann"},
 		Questions: []models.ToolQuestion{
-			{ID: "approval_choice", Header: "Approval", Question: "Approval choice", Options: []models.ToolQuestionOption{{Label: "Allow once"}, {Label: "Deny"}}},
-			{ID: "note", Header: "Note", Question: "A note for the owner", Input: &models.ToolQuestionInput{Type: "string"}},
+			{ID: "approval_choice", Header: "Approval ch…", Question: "Approval choice", Options: []models.ToolQuestionOption{{Label: "Allow once"}, {Label: "Deny"}}},
+			{ID: "note", Header: "Note", Question: "Note", Description: &noteDescription, Input: &models.ToolQuestionInput{Type: "string"}},
 		},
 	}
 }
@@ -514,10 +516,14 @@ func TestAFormCardSendsAFieldAsItsValue(t *testing.T) {
 	m, ch := streamingModel(client)
 	m = receive(t, m, ch, formRequest("f1"))
 	card := cardEntry(t, m, "f1")
-	for _, want := range []string{"Google Workspace · Gmail asks for your input", "Send a message to Ann", "Decline"} {
+	for _, want := range []string{"Google Workspace · Gmail asks for your input", "Send a message to Ann", "Question 1 of 2: Approval choice", "Decline"} {
 		if !strings.Contains(card, want) {
 			t.Fatalf("card lacks %q:\n%s", want, card)
 		}
+	}
+	// A field with no description shows its title once, not its short header.
+	if strings.Contains(card, "Approval ch…") || strings.Count(card, "Approval choice") != 1 {
+		t.Fatalf("the field's title shows once:\n%s", card)
 	}
 	if strings.Contains(card, "Other") {
 		t.Fatalf("a form offers no Other answer:\n%s", card)
@@ -549,7 +555,19 @@ func TestAFormCardDeclines(t *testing.T) {
 	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
 		t.Fatalf("answers = %+v, want %+v", client.answers, want)
 	}
-	if got := cardEntry(t, m, "f1"); got != "● Declined: Approval, Note" {
+	if got := cardEntry(t, m, "f1"); got != "● Declined: Approval ch…, Note" {
 		t.Fatalf("record = %q", got)
+	}
+}
+
+func TestAFormFieldShowsItsDescriptionUnderItsTitle(t *testing.T) {
+	m, ch := streamingModel(&decidingClient{})
+	m = receive(t, m, ch, formRequest("f1"))
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	card := cardEntry(t, m, "f1")
+	for _, want := range []string{"Question 2 of 2: Note", "A note for the owner"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("card lacks %q:\n%s", want, card)
+		}
 	}
 }
