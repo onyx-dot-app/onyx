@@ -153,6 +153,11 @@ export const SWR_KEYS = {
     `/api/admin/llm/provider/${providerId}`,
   llmRouterModels: "/api/admin/llm/router-models",
   customProviderNames: "/api/admin/llm/custom-provider-names",
+  catalogCapabilities: (providerType: string, modelNames: string[]) =>
+    `/api/admin/llm/catalog-capabilities?${new URLSearchParams([
+      ["provider_type", providerType],
+      ...modelNames.map((name): [string, string] => ["model_names", name]),
+    ]).toString()}`,
   wellKnownLlmProviders: "/api/admin/llm/built-in/options",
   wellKnownLlmProvider: (providerEndpoint: string) =>
     `/api/admin/llm/built-in/options/${providerEndpoint}`,

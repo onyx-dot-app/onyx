@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "Anzeigename",
             "inputTypePlaceholder": "Eingabetyp",
+            "inputTypeCatalog": {
+              "tooltip": "Die Modellliste von Onyx legt den Eingabetyp für bekannte Modelle fest."
+            },
             "maxTokensPlaceholder": "Standard",
             "namePlaceholder": "Modellname",
             "textImage": {

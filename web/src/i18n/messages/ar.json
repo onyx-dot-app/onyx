@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "اسم العرض",
             "inputTypePlaceholder": "نوع الإدخال",
+            "inputTypeCatalog": {
+              "tooltip": "تحدد قائمة نماذج Onyx نوع الإدخال للنماذج المعروفة."
+            },
             "maxTokensPlaceholder": "الافتراضي",
             "namePlaceholder": "اسم النموذج",
             "textImage": {

@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "表示名",
             "inputTypePlaceholder": "入力タイプ",
+            "inputTypeCatalog": {
+              "tooltip": "既知のモデルの入力タイプは Onyx のモデル一覧で設定されます。"
+            },
             "maxTokensPlaceholder": "デフォルト",
             "namePlaceholder": "モデル名",
             "textImage": {

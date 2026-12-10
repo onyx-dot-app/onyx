@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "Nom d'affichage",
             "inputTypePlaceholder": "Type d'entrée",
+            "inputTypeCatalog": {
+              "tooltip": "La liste des modèles d'Onyx définit le type d'entrée des modèles connus."
+            },
             "maxTokensPlaceholder": "Par défaut",
             "namePlaceholder": "Nom du modèle",
             "textImage": {

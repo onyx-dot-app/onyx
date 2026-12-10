@@ -18,6 +18,20 @@ const MOCK_CUSTOM_PROVIDER_OPTIONS = [
   { value: "openai", label: "OpenAI" },
   { value: "typesafe", label: "TypeSafe" },
 ];
+// The catalog knows claude-sonnet-4-5 under anthropic, with image input.
+function mockCatalogCapabilities(key: string) {
+  const params = new URL(key, "http://localhost").searchParams;
+  return params.getAll("model_names").map((name) => {
+    const known =
+      params.get("provider_type") === "anthropic" &&
+      name === "claude-sonnet-4-5";
+    return {
+      model_name: name,
+      capabilities_from_catalog: known,
+      supports_image_input: known ? true : null,
+    };
+  });
+}
 jest.mock("swr", () => {
   const actual = jest.requireActual("swr");
   return {
@@ -28,7 +42,9 @@ jest.mock("swr", () => {
       data:
         key === SWR_KEYS.customProviderNames
           ? MOCK_CUSTOM_PROVIDER_OPTIONS
-          : undefined,
+          : key?.startsWith("/api/admin/llm/catalog-capabilities?")
+            ? mockCatalogCapabilities(key)
+            : undefined,
       error: undefined,
       isLoading: false,
     }),
@@ -388,6 +404,50 @@ describe("Custom LLM Provider Configuration Workflow", () => {
         expect.objectContaining({ name: "nemotron" }),
       ])
     );
+  });
+
+  test("shows the catalog's input type for a known model and locks it", async () => {
+    const model = {
+      display_name: "",
+      is_enabled: true,
+      max_input_tokens: null,
+      // Saved values the catalog overrules for the known model.
+      supports_image_input: false,
+      supports_reasoning: false,
+    };
+    render(
+      <CustomModal
+        existingLlmProvider={{
+          id: 3,
+          name: "Claude",
+          provider: "anthropic",
+          api_key: "key",
+          api_base: "",
+          api_version: "",
+          model_configurations: [
+            { ...model, name: "claude-sonnet-4-5" },
+            { ...model, name: "my-private-finetune" },
+          ],
+          custom_config: {},
+          is_public: true,
+          is_auto_mode: false,
+          groups: [],
+          personas: [],
+          deployment_name: null,
+        }}
+        onOpenChange={() => {}}
+      />
+    );
+
+    await waitFor(() => {
+      const [known, unknown] = screen.getAllByRole("combobox", {
+        name: "Input type",
+      });
+      expect(known).toBeDisabled();
+      expect(known).toHaveValue("Text & Image");
+      expect(unknown).toBeEnabled();
+      expect(unknown).toHaveValue("Text Only");
+    });
   });
 
   test("sets provider as default when shouldMarkAsDefault is true", async () => {
