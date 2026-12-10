@@ -364,14 +364,15 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
 ) -> None:
     blocked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
     asked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    if not_available:
-        blocked.installation_policy = asked.installation_policy = (
-            PluginInstallationPolicy.NOT_AVAILABLE
-        )
     each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
     task_id = _create(
         db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
     )
+    if not_available:
+        blocked.installation_policy = asked.installation_policy = (
+            PluginInstallationPolicy.NOT_AVAILABLE
+        )
+        db_session.commit()
     chat_id = _run_chat(db_session, task_id, owner)
     assert _connect_tool_ids(db_session, owner, chat_id) & {
         connect_tool_name(blocked.id),
