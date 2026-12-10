@@ -331,7 +331,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center -mt-12", msgWidth)}
+          className={cn("w-full self-center", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -365,7 +365,9 @@ const ChatUI = React.memo(function ChatUI({
           key={messageReactComponentKey}
           className={cn(
             "w-full self-center",
-            previousMessage?.type === "agent_results" && "-mt-8",
+            previousMessage?.type === "agent_results"
+              ? "mt-4"
+              : previousMessage && "mt-12",
             msgWidth
           )}
           pinned={pinned}
@@ -419,18 +421,27 @@ const ChatUI = React.memo(function ChatUI({
 
   // Error banners belong to the latest turn, inside its height, so they
   // sit under its reply and not a viewport below it.
-  const errorBanner = error ? (
-    <div className={cn("p-4 w-full self-center", msgWidth)}>
-      <ErrorBanner {...error} />
-    </div>
+  const errorContent = error ? (
+    <ErrorBanner {...error} />
   ) : loadError ? (
-    <div className={cn("p-4 w-full self-center", msgWidth)}>
-      <ErrorBanner
-        resubmit={chatState === "input" ? onResubmit : undefined}
-        error={loadError}
-      />
-    </div>
+    <ErrorBanner
+      resubmit={chatState === "input" ? onResubmit : undefined}
+      error={loadError}
+    />
   ) : null;
+  // Inside a turn the banner sets its own space below the reply; with no
+  // messages it renders outside any turn.
+  const errorBanner = errorContent && (
+    <div
+      className={cn(
+        "p-4 w-full self-center",
+        messages.length > 0 && "mt-12",
+        msgWidth
+      )}
+    >
+      {errorContent}
+    </div>
+  );
 
   // Each turn (a user message and its replies) is one group, so a row never
   // changes parent when a turn arrives. The latest turn fills the viewport
@@ -465,7 +476,7 @@ const ChatUI = React.memo(function ChatUI({
               data-chat-turn
               justifyContent="start"
               height="fit"
-              gap={12}
+              gap={0}
               className={cn(
                 latest &&
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"
@@ -480,18 +491,10 @@ const ChatUI = React.memo(function ChatUI({
                 <>
                   <ToolApprovalsRegion
                     modelProviderLookup={modelProviderLookup}
-                    className={cn(
-                      "w-full self-center",
-                      msgWidth,
-                      !wideChat && "px-3"
-                    )}
+                    className={cn("w-full self-center mt-3", msgWidth)}
                   />
                   <ToolQuestionsRegion
-                    className={cn(
-                      "w-full self-center",
-                      msgWidth,
-                      !wideChat && "px-3"
-                    )}
+                    className={cn("w-full self-center mt-3", msgWidth)}
                   />
                   {errorBanner}
                 </>
