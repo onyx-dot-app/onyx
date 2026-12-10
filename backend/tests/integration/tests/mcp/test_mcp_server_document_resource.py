@@ -88,8 +88,8 @@ def test_search_result_uri_reads_the_whole_document(
 
     (template,) = [
         entry
-        for entry in templates.resourceTemplates
-        if entry.uriTemplate == DOCUMENT_TEMPLATE
+        for entry in templates.resource_templates
+        if entry.uri_template == DOCUMENT_TEMPLATE
     ]
     assert template.mime_type == "application/json"
     # The metadata resources stay as they were.
