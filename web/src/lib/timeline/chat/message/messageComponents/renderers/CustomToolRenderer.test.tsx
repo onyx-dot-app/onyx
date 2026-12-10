@@ -203,7 +203,7 @@ describe("CustomToolRenderer", () => {
     expect(
       screen.queryByRole("img", { name: "logo.svg" })
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText("Open")).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(3);
   });
 
   test("puts the controls of a result's only file in the Response row", () => {
@@ -236,9 +236,14 @@ describe("CustomToolRenderer", () => {
       .getByText("Response")
       .closest(".opal-code-panel-header");
     expect(header).toHaveTextContent("chart.png");
-    expect(header).toHaveTextContent("Open");
-    expect(header).toHaveTextContent("Download");
-    expect(screen.getAllByText("Open")).toHaveLength(1);
+    const [open] = screen.getAllByRole("button", { name: "Open" });
+    expect(header).toContainElement(open!);
+    expect(header).toContainElement(
+      screen.getByRole("button", { name: "Download" })
+    );
+    // Icon buttons: the labels are tooltips, not text in the row.
+    expect(header).not.toHaveTextContent("Open");
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(1);
     expect(screen.getByRole("img", { name: "chart.png" })).toBeInTheDocument();
     expect(screen.getByText("Here is the chart.")).toBeInTheDocument();
   });
@@ -272,7 +277,7 @@ describe("CustomToolRenderer", () => {
     expect(label).toHaveClass("truncate");
     expect(label.parentElement).toHaveStyle({ width: "0rem" });
     expect(
-      screen.getByText("Open").closest("button")?.parentElement
+      screen.getByRole("button", { name: "Open" }).parentElement
     ).toHaveClass("shrink-0");
     expect(
       screen.getByText("Response").closest(".opal-code-panel-title")
