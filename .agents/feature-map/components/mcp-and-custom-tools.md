@@ -119,7 +119,7 @@ Its neighbours own:
 - [[tools-framework]]: the `Tool` interface and per-turn construction.
 - [[plugins]]: the plugin UI, Default Chat selection and personal preferences.
 - [[auth-and-identity]]: the OAuth attempt store.
-- [[craft-external-apps]]: action policy storage and precedence, and the
+- [[sandbox-egress-proxy]]: action policy storage and precedence, and the
   sandbox proxy gate.
 - [[chat-frontend]]: the approval card.
 - [[mcp-server]]: the opposite direction, Onyx as an MCP server. Check who
@@ -817,7 +817,7 @@ server that sends a few bytes at a time gives a timeout failure.
 rows through `backend/onyx/db/integration.py:set_policy_rows__no_commit` under
 `MANAGE_ACTIONS` with `allow_scope=True`, so a scoped manager of the
 integration can write them. `backend/onyx/integrations/policy.py` resolves
-them. Policy precedence is in [[craft-external-apps]]. The sandbox proxy and the chat
+them. Policy precedence is in [[sandbox-egress-proxy]]. The sandbox proxy and the chat
 gate below read the same policies.
 
 **Chat approvals.**
@@ -957,7 +957,7 @@ payload (`arguments`) from `Tool.approval_details`. The payload is the tool's
 call's arguments when the tool gives none (`chat/renderer.py`). The live card reads the
 same two values from `PendingToolInput`, so a live card and a replayed card are
 the same, and a built-in tool's card needs no client change. The sandbox proxy keeps its own `action_approval` table
-([[craft-external-apps]]). The table, the decision route and the card are
+([[sandbox-egress-proxy]]). The table, the decision route and the card are
 general, so future sandbox-proxy network approvals can reuse them. An
 "approve_session" decision is a session grant: it also approves the action's
 other pending rows of that integration and action in the chat session, and
@@ -1646,7 +1646,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - [[editions-and-gating]]: the EE `make_mcp_server_private`, and the
   encryption used for setup attempts.
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
-- [[craft-external-apps]]: action policies (`GatedApp`) on MCP servers and
+- [[sandbox-egress-proxy]]: action policies (`GatedApp`) on MCP servers and
   their resolution, which the chat gate calls.
 - [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked

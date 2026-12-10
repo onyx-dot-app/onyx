@@ -55,7 +55,7 @@ covers new files that match it.
 | `backend/onyx/server/query_and_chat/streaming_models.py`, `backend/onyx/server/query_and_chat/placement.py`, `backend/onyx/server/query_and_chat/acp_stream.py` | streaming-protocol |
 | `backend/onyx/server/query_and_chat/token_limit.py` | rate-and-usage-limits |
 | `backend/onyx/server/query_and_chat/chat_browser.py` | craft-sandboxes, code-execution |
-| `backend/onyx/server/query_and_chat/command_approvals.py` | craft-external-apps |
+| `backend/onyx/server/query_and_chat/command_approvals.py` | sandbox-egress-proxy |
 | `backend/onyx/server/query_and_chat/chrome_browser.py`, `backend/onyx/browser_extension/` | code-execution, desktop-widget-extensions |
 | `backend/onyx/secondary_llm_flows/chat_session_naming.py` | chat-persistence |
 | `backend/onyx/chat/session_naming.py` | chat-persistence, core-chat-loop |
@@ -149,10 +149,10 @@ covers new files that match it.
 | `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
 | `backend/onyx/db/projects.py`, `backend/onyx/server/features/projects/` | projects |
 | `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/skill_models.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
-| `backend/onyx/server/features/action_policies/` | craft-external-apps, plugins |
+| `backend/onyx/server/features/action_policies/` | sandbox-egress-proxy, plugins |
 | `backend/onyx/db/mcp.py`, `backend/onyx/server/features/mcp/`, `backend/onyx/server/features/tool/`, `backend/onyx/db/tools.py` | mcp-and-custom-tools |
 | `backend/onyx/server/features/tool/tool_visibility.py` | mcp-and-custom-tools, plugins |
-| `backend/onyx/integrations/`, `backend/onyx/db/integration.py`, `backend/onyx/db/integration_access.py`, `backend/onyx/db/integration_connection.py`, `backend/onyx/db/integration_policy.py`, `backend/onyx/server/features/integrations/` | mcp-and-custom-tools, craft-external-apps |
+| `backend/onyx/integrations/`, `backend/onyx/db/integration.py`, `backend/onyx/db/integration_access.py`, `backend/onyx/db/integration_connection.py`, `backend/onyx/db/integration_policy.py`, `backend/onyx/server/features/integrations/` | mcp-and-custom-tools, sandbox-egress-proxy |
 | `terraform-provider-onyx/internal/client/custom_tool.go`, `terraform-provider-onyx/internal/client/custom_tool_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_availability_test.go`, `terraform-provider-onyx/docs/resources/custom_tool.md` | mcp-and-custom-tools |
 | `backend/onyx/db/user_preferences.py` | chat-preferences |
 | `backend/onyx/server/settings/api.py`, `backend/onyx/server/settings/models.py`, `backend/onyx/server/settings/store.py`, `backend/onyx/server/settings/build_info.py` | chat-preferences |
@@ -244,8 +244,8 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/db/action_approval.py` | craft-external-apps |
-| `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
+| `backend/onyx/db/action_approval.py` | sandbox-egress-proxy |
+| `web/src/sections/actions/PolicyEditor.tsx` | sandbox-egress-proxy |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
@@ -258,8 +258,8 @@ covers new files that match it.
 | `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
 | `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/sandbox/tasks.py` | craft-sandboxes |
 | `backend/onyx/server/features/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/sandbox/image/templates/outputs/web/` | craft-sandboxes |
-| `backend/onyx/sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | craft-external-apps |
-| `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | craft-external-apps |
+| `backend/onyx/sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | sandbox-egress-proxy |
+| `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | sandbox-egress-proxy |
 | `backend/onyx/microvm/`, `backend/onyx/server/features/microvm/admin_api.py` | craft-sandboxes |
 | `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-preflight.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-node-demand.yaml`, `deployment/helm/charts/onyx/scripts/craft-fc-preflight.sh` | craft-sandboxes |
 | `deployment/helm/dev/`, `.zed/run-all-k8s.sh`, `.zed/process-compose.k8s.yaml` | craft-sandboxes |

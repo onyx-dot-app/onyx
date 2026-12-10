@@ -130,7 +130,7 @@ Neighbours:
 - [[mcp-and-custom-tools]]: durable approvals, which park and resume a run.
 - [[chat-persistence]]: `ChatMessage.response_status`, the run's source of
   truth.
-- [[craft-external-apps]]: the policy function that task settings feed.
+- [[sandbox-egress-proxy]]: the policy function that task settings feed.
 - [[background-jobs]]: the shared Beat and queue machinery.
 
 ---
@@ -391,7 +391,7 @@ desktop launcher's Ask send none (UTC).
 
 - [[core-chat-loop]]: `run_chat_turn`.
 - [[mcp-and-custom-tools]]: durable approvals and `stop_response`.
-- [[craft-external-apps]]: policy precedence.
+- [[sandbox-egress-proxy]]: policy precedence.
 - [[background-jobs]]: Beat entries, queues and the worker set.
 - [[notifications]]: `SCHEDULED_TASK_FAILED`, `SCHEDULED_TASK_AWAITING_APPROVAL`.
 - [[multi-tenancy]]: per-tenant Beat fan-out and the `tenant_id` kwarg.

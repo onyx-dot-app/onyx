@@ -371,7 +371,7 @@ that a chat VM loads for a skill; and the skills library UI.
 
 Neighbours own the rest:
 - [[craft-sandboxes]]: the chat VM and the daemon call that installs a skill.
-- [[craft-external-apps]]: app connection, action policy, and credential
+- [[sandbox-egress-proxy]]: app connection, action policy, and credential
   injection at call time. The sandbox proxy enforces policy, not the skill
   text.
 - [[file-store-and-user-files]]: stores custom bundles as blobs.
@@ -1430,14 +1430,14 @@ publishes.
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],
-  [[craft-external-apps]]).
+  [[sandbox-egress-proxy]]).
 
 ---
 
 ## Dependencies
 
 - [[craft-sandboxes]]: the chat VM that `load_skill` installs skill files into.
-- [[craft-external-apps]]: the connectable-apps list and action policy
+- [[sandbox-egress-proxy]]: the connectable-apps list and action policy
   views.
 - [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
   connection to the GitHub MCP app of the catalog (`mcp_app` `github`), and

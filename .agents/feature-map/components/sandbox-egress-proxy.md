@@ -1,4 +1,4 @@
-# Craft External Apps and Egress Proxy
+# Sandbox Egress Proxy
 
 > The egress proxy that every outbound request from a sandbox goes through, and
 > the integrations it gates. A request to a connected API app or MCP server gets

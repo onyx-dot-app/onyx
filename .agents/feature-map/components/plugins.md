@@ -353,7 +353,7 @@ Its neighbours own:
 - [[agents-personas]]: the default assistant and its `Persona__Tool` rows.
 - [[chat-preferences]]: Admin > Chat Preferences, the other editor of the
   Default Chat tool list.
-- [[craft-external-apps]]: what an action policy means at request time in the
+- [[sandbox-egress-proxy]]: what an action policy means at request time in the
   sandbox proxy, and approvals.
 - [[chat-frontend]]: the composer that hosts the plugin menu.
 
@@ -612,7 +612,7 @@ only the configuration of a chat that does not exist yet.
 11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
     and OpenAPI tools in Chat.** The Allow, Auto, Ask and Blocked
     settings in the plugin editors go to the sandbox proxy
-    ([[craft-external-apps]]) and to the chat approval gate
+    ([[sandbox-egress-proxy]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
     `integrations/chat_tools.py:build_integration_chat_tools` gives each
     integration tool, REST and GraphQL too, the approval scope of an Ask action and
@@ -640,7 +640,7 @@ only the configuration of a chat that does not exist yet.
   Both use `web/src/lib/agents/hooks.ts:useDefaultAssistantConfiguration` and
   write through `PATCH /admin/default-assistant/tools`.
 - [[chat-frontend]]: hosts the Actions menu and the credentials prompt.
-- [[craft-external-apps]]: the meaning of the approval settings in the same UI.
+- [[sandbox-egress-proxy]]: the meaning of the approval settings in the same UI.
 - [[auth-and-identity]]: OpenAPI per-tool OAuth status for member connections.
 
 ---

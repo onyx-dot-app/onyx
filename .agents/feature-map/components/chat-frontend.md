@@ -132,7 +132,7 @@
   deadline. The user approves once, approves for the chat (except on a
   scheduled-task card), or rejects. A card
   with `can_approve_for_command` (an app request of a VM command,
-  [[craft-external-apps#chat-command-approvals]]) offers "Approve for this
+  [[sandbox-egress-proxy#chat-command-approvals]]) offers "Approve for this
   command" (`ApprovalCard` `sessionScope="command"`, which sends
   `approve_command`) in place of the chat choice. Any card of a VM command's
   app request, also one that offers only approve once and reject, shows its

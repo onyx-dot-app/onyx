@@ -117,7 +117,7 @@ The sandbox runtimes, the egress proxy and the integrations it gates, scheduled 
 | Component | Summary |
 |---|---|
 | [craft-sandboxes](components/craft-sandboxes.md) | The sandbox runtimes of chat's agent harness: Firecracker microVMs and container sandboxes (Kubernetes pods or Docker containers), the guest daemon, session saves, and the network lockdown that sends all traffic to the egress proxy. |
-| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the integrations it gates. A request to a connected API app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
+| [sandbox-egress-proxy](components/sandbox-egress-proxy.md) | The egress proxy that every outbound request from a sandbox goes through, and the integrations it gates. A request to a connected API app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
 | [craft-scheduled-tasks](components/craft-scheduled-tasks.md) | A user schedules a prompt to run on a timer. Each fire creates a new hidden chat owned by the user, runs one chat turn of the default agent with nobody watching, and records a run row that the user opens later as a chat. |
 | [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
 
@@ -178,6 +178,6 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | Investigate a limit that did not apply, or usage that is missing | [[rate-and-usage-limits#investigate-limit-not-applied]] → [[observability#investigate-missing-usage]] |
 | Investigate a locked (access-restricted) deployment | [[billing#investigate-access-restricted]] → [[billing#load-license-locally]] → [[editions-and-gating#find-loaded-edition]] |
 | Investigate a chat bot that does not answer | [[slack-bot#investigate-no-answer]] or [[discord-bot#investigate-no-reply]] → [[standard-answers#investigate-not-fired]] |
-| Investigate a blocked or failed app call from a sandbox | [[craft-external-apps#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
+| Investigate a blocked or failed app call from a sandbox | [[sandbox-egress-proxy#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
 | Investigate a scheduled task that did not run | [[craft-scheduled-tasks#investigate-task-did-not-run]] |
 | Test paid features locally | [[billing#load-license-locally]] → [[editions-and-gating#test-ce-or-ee]] |
