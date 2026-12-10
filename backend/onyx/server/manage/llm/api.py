@@ -887,6 +887,7 @@ def list_llm_providers(
     default_search_selection_model = fetch_role_model(
         db_session, ModelRole.SEARCH_SELECTION
     )
+    default_auto_approval_model = fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
     default_stt_model = fetch_role_model(db_session, ModelRole.STT)
     default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
     default_memory_dreaming_model = fetch_role_model(
@@ -906,6 +907,7 @@ def list_llm_providers(
                 default_vision_model,
                 default_chat_naming_model,
                 default_search_selection_model,
+                default_auto_approval_model,
                 default_stt_model,
                 default_tts_model,
                 default_memory_dreaming_model,
@@ -957,6 +959,9 @@ def list_llm_providers(
         default_chat_naming=DefaultModel.from_model_config(default_chat_naming_model),
         default_search_selection=DefaultModel.from_model_config(
             default_search_selection_model
+        ),
+        default_auto_approval=DefaultModel.from_model_config(
+            default_auto_approval_model
         ),
         default_stt=DefaultModel.from_model_config(default_stt_model),
         default_tts=DefaultModel.from_model_config(default_tts_model),
@@ -1707,6 +1712,34 @@ def clear_default_memory_dreaming(
 ) -> None:
     """Clear the override; dreaming uses the default chat model."""
     clear_role(db_session, ModelRole.MEMORY_DREAMING)
+    invalidate_provider_listing_cache()
+
+
+@admin_router.post("/default-auto-approval")
+def set_provider_as_default_auto_approval(
+    default_model: DefaultModel,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    try:
+        set_role_model(
+            db_session,
+            ModelRole.AUTO_APPROVAL,
+            default_model.provider_id,
+            default_model.model_name,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    invalidate_provider_listing_cache()
+
+
+@admin_router.delete("/default-auto-approval")
+def clear_default_auto_approval(
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Clear the model; Auto actions then ask the user."""
+    clear_role(db_session, ModelRole.AUTO_APPROVAL)
     invalidate_provider_listing_cache()
 
 

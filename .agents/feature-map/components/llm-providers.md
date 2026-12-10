@@ -168,6 +168,11 @@ the search settings ([[document-index]]).
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
 | `get_contextual_rag_llm_for_search_settings` | not a role; returns `None` when neither these nor the PRESENT search settings name a model |
 
+AUTO_APPROVAL (the Auto Approve Model) takes only a decision model. The admin
+sets and
+clears it with `POST`/`DELETE /admin/llm/default-auto-approval`, and the
+provider listing returns it as `default_auto_approval`. No code reads it yet.
+
 `get_default_utility_llm` runs the managed-key cost check itself and skips the
 user access check. An admin designation applies
 to every user.
