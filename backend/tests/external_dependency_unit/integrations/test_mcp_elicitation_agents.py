@@ -1,0 +1,296 @@
+"""MCP forms of runs that the chat turn does not stream: a foreground and a
+background agent park on a form as they park on an approval, and a fresh
+store continues them after the answer. A Stop ends a form that waits, with
+no answer sent to the server, for a direct call and for a program's call."""
+
+from collections.abc import Callable
+from typing import Any
+from unittest.mock import patch
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import Request
+from sqlalchemy import select
+
+from onyx.agents.agent_coordination import AgentCoordinator
+from onyx.agents.models import ExecutionCheckpoint, RunStatus
+from onyx.agents.runtime import Agent
+from onyx.agents.tools import (
+    AgentLifetime,
+    AgentTool,
+    ChildRunWait,
+    ToolInvocation,
+    ToolOutcome,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import QuestionOutcome
+from onyx.db.models import QuestionRequest
+from onyx.integrations.call_credentials import CallCredentials
+from onyx.llm.interfaces import GenerationContext
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import (
+    AssistantMessage,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    UserMessage,
+)
+from onyx.server.query_and_chat.chat_backend import answer_questions
+from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
+from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
+from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
+from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
+from onyx.tools.tool_implementations.subagents.subagent_tools import SpawnAgentTool
+from onyx.tracing.flows import LLMFlow
+from tests.external_dependency_unit.chat.test_chat_tool_approvals import (
+    ApprovalChat,
+    OwnedRun,
+    _inbox,
+    _parked,
+    _poll,
+    _replies,
+    _start,
+    _status,
+    _store,
+    chat,
+    owned_runs,
+)
+from tests.external_dependency_unit.chat.test_run_store import chat_agent
+from tests.external_dependency_unit.integrations.test_integration_catalog import (  # noqa: F401
+    _loopback_allowed,
+)
+from tests.unit.onyx.agents.fakes import FakeModelClient
+from tests.unit.onyx.tools.code_mode.fakes import until
+
+__all__ = ["chat", "owned_runs"]
+
+ARGUMENTS: dict[str, Any] = {"to": "ann@example.com", "body": "Hi", "forms": 1}
+_NO_HEADERS = Request({"type": "http", "headers": []})
+
+
+def _tool(chat: ApprovalChat, vendor: str) -> MCPTool:
+    return MCPTool(
+        integration_id=chat.integration_id,
+        integration_name="confirmer",
+        namespace_description=None,
+        server_url=f"{vendor}/confirm/mcp",
+        transport=None,
+        action_key="send_message",
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={
+            "type": "object",
+            "properties": {"to": {"type": "string"}, "body": {"type": "string"}},
+        },
+        acting_user_id=chat.user.id,
+        credentials=CallCredentials(
+            integration_id=chat.integration_id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+    )
+
+
+def _sends(tool: MCPTool) -> Callable[..., AssistantMessage]:
+    return _replies(
+        AssistantMessage(
+            content=[ToolCall(id="send", name=tool.name, arguments=ARGUMENTS)]
+        )
+    )
+
+
+def _rows(chat: ApprovalChat) -> list[QuestionRequest]:
+    with get_session_with_current_tenant() as session:
+        return list(
+            session.scalars(
+                select(QuestionRequest)
+                .where(QuestionRequest.chat_session_id == chat.chat_session_id)
+                .order_by(QuestionRequest.created_at)
+            )
+        )
+
+
+def _rounds(vendor: str) -> list[dict[str, Any]]:
+    return httpx.get(f"{vendor}/test/status").json()["confirm_rounds"]
+
+
+def _allow(chat: ApprovalChat, row_id: UUID) -> None:
+    with (
+        get_session_with_current_tenant() as session,
+        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
+    ):
+        answer_questions(
+            question_request_id=row_id,
+            body=ChatQuestionAnswersRequest(
+                answers=[
+                    ToolQuestionAnswer(
+                        question_id="approval_choice", option_labels=["Allow once"]
+                    )
+                ]
+            ),
+            request=_NO_HEADERS,
+            user=chat.user,
+            db_session=session,
+        )
+
+
+@pytest.mark.parametrize(
+    "lifetime", [AgentLifetime.FOREGROUND, AgentLifetime.BACKGROUND]
+)
+def test_an_agent_parks_on_a_form_and_a_fresh_store_continues_it(
+    chat: ApprovalChat,
+    owned_runs: list[OwnedRun],
+    vendor: str,
+    lifetime: AgentLifetime,
+) -> None:
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+
+    def delegate(invocation: ToolInvocation) -> ToolOutcome:
+        run_id = invocation.agents.spawn_agent(
+            Agent(
+                FakeModelClient(_sends(tool)),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                tools=[tool.bind(ToolContext)],
+            ),
+            name="mailer",
+            description="Email",
+            messages=[UserMessage(content="Email Ann")],
+            max_steps=3,
+        ).run_id
+        return ChildRunWait(run_ids=[run_id])
+
+    background = lifetime is AgentLifetime.BACKGROUND
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="spawn",
+                        name=SPAWN_AGENT_TOOL_NAME,
+                        arguments={"task_name": "mailer", "message": "Email Ann"},
+                    )
+                    if background
+                    else ToolCall(id="delegate", name="delegate", arguments={})
+                ]
+            )
+        ),
+        tools=[
+            SpawnAgentTool(
+                lambda: Agent(
+                    FakeModelClient(_sends(tool)),
+                    generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                    tools=[tool.bind(ToolContext)],
+                ),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=3,
+            ).bind(ToolContext)
+            if background
+            else AgentTool(
+                definition=ToolDefinition(
+                    name="delegate", description="", parameters={}
+                ),
+                execute=delegate,
+                result_from_children=lambda _invocation, states: ToolResult(
+                    content=states[0].messages[-1].text
+                ),
+            )
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 1)
+    [row] = _rows(chat)
+    child_id = row.chat_message_id
+    assert child_id != chat.response_id and row.elicitation is not None
+    until(lambda: _poll(owned) and _parked(child_id))
+    if lifetime is AgentLifetime.FOREGROUND:
+        until(lambda: _poll(owned) and _parked(chat.response_id))
+    else:
+        # The root ended; its store lets go of the chat.
+        owned.run.result(timeout=10)
+        owned.run.cancel()
+        assert owned.coordinator.close(timeout=10)
+        owned_runs.remove(owned)
+
+    _allow(chat, row.id)
+    if lifetime is AgentLifetime.FOREGROUND:
+        assert [run.response_id for run in _inbox(chat).resumable_runs] == [child_id]
+    fresh = _store(chat, [])
+    coordinator = AgentCoordinator()
+
+    def rebuild(checkpoint: ExecutionCheckpoint, _depth: int) -> Agent:
+        return Agent(
+            FakeModelClient(_sends(tool)),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id=checkpoint.run_state.agent_id,
+            state=checkpoint.agent_state,
+            tools=[tool.bind(ToolContext)],
+        )
+
+    fresh.bind(coordinator, build_agent=rebuild)
+    try:
+        until(
+            lambda: (
+                fresh.poll_control() is None
+                and _status(child_id) == RunStatus.COMPLETE
+                and not fresh.has_owned_work
+            ),
+            timeout=60,
+        )
+    finally:
+        assert coordinator.close(timeout=10)
+    first, retry = _rounds(vendor)
+    assert retry["arguments"] == first["arguments"] and retry["ran"]
+
+
+@pytest.mark.parametrize("program", [False, True], ids=["direct", "program"])
+def test_a_stop_ends_a_waiting_form_and_sends_nothing(
+    chat: ApprovalChat,
+    owned_runs: list[OwnedRun],
+    vendor: str,
+    program: bool,
+) -> None:
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    call = (
+        ToolCall(
+            id="send",
+            name="execute_code",
+            arguments={
+                "code": f"print(await tools.mcp__{chat.integration_id}__confirmer"
+                "__send_message(to='ann@example.com', body='Hi'))"
+            },
+        )
+        if program
+        else ToolCall(id="send", name=tool.name, arguments=ARGUMENTS)
+    )
+    owner = _store(chat, [])
+    coordinator = AgentCoordinator()
+    agent = chat_agent(
+        FakeModelClient(_replies(AssistantMessage(content=[call]))),
+        agent_id=str(chat.chat_session_id),
+        tools=[tool],
+        code_mode=program,
+    )
+    view = owner.bind(coordinator, build_agent=lambda _checkpoint, _depth: agent)
+    owned = OwnedRun(
+        owner=owner,
+        coordinator=coordinator,
+        run=agent.start(messages=[chat.question], max_steps=3, coordinator=view),
+    )
+    owned_runs.append(owned)
+    until(lambda: len(_rows(chat)) == 1)
+
+    owner.reject_waiting_inputs()
+
+    [row] = _rows(chat)
+    assert row.outcome == QuestionOutcome.CANCELLED
+    until(lambda: owned.run.status.is_terminal)
+    assert len(_rounds(vendor)) == 1

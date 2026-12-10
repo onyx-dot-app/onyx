@@ -1,6 +1,11 @@
+import socket
+import subprocess
+import sys
 import threading
+import time
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
@@ -25,8 +30,40 @@ from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.connections import ConnectionProblem, ResolvedConnection
 from tests.external_dependency_unit.integration_helpers import delete_integrations
 
+MOCK_VENDOR_SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "integration"
+    / "mock_services"
+    / "mcp_test_server"
+    / "run_mock_mcp_vendor.py"
+)
 TOKEN_URL = "https://auth.example.test/token"
 AUTHORIZE_URL = "https://auth.example.test/authorize"
+
+
+@pytest.fixture(scope="module")
+def vendor() -> Generator[str, None, None]:
+    """The base URL of a running mock vendor."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen([sys.executable, str(MOCK_VENDOR_SCRIPT), str(port)])
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                if httpx.get(f"{base_url}/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                pass
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("The mock MCP vendor did not start")
+            time.sleep(0.1)  # test-flakes: allow the mock sends no start event
+        yield base_url
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
 
 
 @pytest.fixture(autouse=True)

@@ -100,6 +100,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -1265,6 +1266,7 @@ class SavedToolQuestion(BaseModel):
     questions: list[ToolQuestion]
     answers: list[ToolQuestionAnswer] | None
     message: str | None
+    elicitation: SavedElicitation | None = None
     outcome: QuestionOutcome | None
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
@@ -1305,4 +1307,8 @@ class ResponseReplayData(BaseModel):
     agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
         default_factory=dict
     )
-    questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)
+    # The questions of an ended or suspended response, in the order they were
+    # asked, by response run ID and tool call ID.
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
+        default_factory=dict
+    )

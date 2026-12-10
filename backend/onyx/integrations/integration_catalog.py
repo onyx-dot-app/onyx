@@ -75,6 +75,10 @@ class CatalogProduct(BaseModel):
     onyx_client: bool = False
     # By tool name.
     file_fields: dict[str, McpToolFileFields] = {}
+    # The server asks the user to confirm its sensitive actions with a form
+    # (MCP elicitation), so each of its tools runs without Onyx's approval
+    # card by default.
+    confirms_actions: bool = False
 
     @field_validator("key")
     @classmethod
@@ -193,8 +197,11 @@ def catalog_entry_of(integration: Integration) -> CatalogIntegration | None:
     return CATALOG.get(integration.catalog_key)
 
 
-def mcp_server_config(servers: Sequence[MCPServer]) -> McpServerConfig:
-    """The servers of an MCP integration, oldest first. The action keys of a
+def mcp_server_config(
+    servers: Sequence[MCPServer], entry: CatalogIntegration | None
+) -> McpServerConfig:
+    """The servers of an MCP integration, oldest first, with what the
+    catalog entry says of each product. The action keys of a
     catalog product start with the product."""
     return McpServerConfig(
         endpoints=tuple(
@@ -205,8 +212,13 @@ def mcp_server_config(servers: Sequence[MCPServer]) -> McpServerConfig:
                 sends_chat_file_ids=server.sends_chat_file_ids,
                 enabled=server.enabled,
                 product=server.product_key,
+                product_name=product.name if product is not None else None,
+                confirms_actions=product is not None and product.confirms_actions,
             )
             for server in servers
+            for product in [
+                entry.product(server.product_key) if entry is not None else None
+            ]
         )
     )
 
@@ -214,4 +226,6 @@ def mcp_server_config(servers: Sequence[MCPServer]) -> McpServerConfig:
 def load_mcp_server_config(
     integration: Integration, db_session: Session
 ) -> McpServerConfig:
-    return mcp_server_config(list_mcp_servers(integration.id, db_session))
+    return mcp_server_config(
+        list_mcp_servers(integration.id, db_session), catalog_entry_of(integration)
+    )

@@ -14,6 +14,10 @@ the store cancels the questions of a run that ends when it releases the run.
 A connect request is a question that the server writes (`open_connect_request`)
 for a call that needs an integration the user has not connected. Its answer
 continues the run with that integration's tools.
+
+An MCP server's form (`open_elicitation_request`) is a question that shows
+the form of a tool call. Its answer goes back to the tool, which sends it to
+the server (`MCPTool`).
 """
 
 import json
@@ -23,6 +27,7 @@ from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     HumanToolAnswer,
     InputDecision,
+    InputKind,
     InputMode,
     PendingToolInput,
 )
@@ -36,7 +41,10 @@ from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     ConnectTarget,
+    ElicitationPrompt,
+    ElicitationReply,
     QuestionToolDetails,
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
     ToolQuestionOption,
@@ -57,10 +65,12 @@ def open_tool_question(
     display_name: str,
     questions: list[ToolQuestion],
     shown: bool = False,
+    elicitation: SavedElicitation | None = None,
 ) -> PendingToolInput:
     """Save the call's questions; the call waits for their answers. `shown`
     carries the questions on the request, for a call whose arguments do not
-    hold them."""
+    hold them. The answer to an MCP server's form (`elicitation`) goes back
+    to the tool."""
     question_request_id = uuid4()
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         create_question_request__no_commit(
@@ -70,6 +80,9 @@ def open_tool_question(
             chat_message_id=response_id,
             tool_call_id=tool_call_id,
             questions=[question.model_dump(mode="json") for question in questions],
+            elicitation=elicitation.model_dump(mode="json")
+            if elicitation is not None
+            else None,
         )
         db_session.commit()
     return PendingToolInput(
@@ -78,10 +91,25 @@ def open_tool_question(
         mode=InputMode.RESULT,
         display_name=display_name,
         display_arguments={
-            "questions": [question.model_dump(mode="json") for question in questions]
+            "questions": [question.model_dump(mode="json") for question in questions],
+            **(
+                {
+                    "elicitation": ElicitationPrompt(
+                        server_name=elicitation.server_name,
+                        message=elicitation.message,
+                    ).model_dump(mode="json")
+                }
+                if elicitation is not None
+                else {}
+            ),
         }
         if shown
         else None,
+        input_kind=InputKind.FORM
+        if elicitation is not None
+        else InputKind.CONNECT
+        if any(question.connect is not None for question in questions)
+        else InputKind.QUESTION,
     )
 
 
@@ -129,6 +157,29 @@ def open_connect_request(
     )
 
 
+def open_elicitation_request(
+    tool_call_id: str,
+    questions: list[ToolQuestion],
+    form: SavedElicitation,
+    *,
+    tenant_id: str,
+    chat_session_id: UUID,
+    response_id: int,
+) -> PendingToolInput:
+    """Show an MCP server's form for the call. The call waits for the answer,
+    and its tool sends the answer to the server."""
+    return open_tool_question(
+        tenant_id=tenant_id,
+        chat_session_id=chat_session_id,
+        response_id=response_id,
+        tool_call_id=tool_call_id,
+        display_name=form.server_name,
+        questions=questions,
+        shown=True,
+        elicitation=form,
+    )
+
+
 def connect_target(questions: list[ToolQuestion]) -> ConnectTarget | None:
     """The integration of a connect request, or None for the model's questions."""
     return questions[0].connect if len(questions) == 1 else None
@@ -173,7 +224,13 @@ def card_answers(
         labels = list(dict.fromkeys(option.label for option in question.options))
         chosen = set(answer.option_labels)
         if (
-            not (chosen or sanitize_string(answer.user_note or "").strip())
+            not (
+                chosen
+                or sanitize_string(answer.user_note or "").strip()
+                or (answer.value or "").strip()
+                or question.optional
+            )
+            or (answer.value is not None and question.input is None)
             or len(chosen) != len(answer.option_labels)
             or not chosen <= set(labels)
             or (len(chosen) > 1 and not question.multi_select)
@@ -210,10 +267,25 @@ def question_answer(
         )
     if question.outcome is None:
         raise ValueError("A question that still waits gives no answer")
+    reply: ElicitationReply | None = None
+    if (
+        question.elicitation is not None
+        and question.outcome == QuestionOutcome.DECLINED
+    ):
+        reply = ElicitationReply(form=question.elicitation, action="decline")
+    elif (
+        question.elicitation is not None
+        and question.answered_via == QuestionAnsweredVia.CARD
+    ):
+        reply = ElicitationReply(
+            form=question.elicitation, action="accept", answers=question.answers or []
+        )
     if question.outcome == QuestionOutcome.CANCELLED:
         content = CANCELLED_QUESTION_MESSAGE
     elif question.answered_via == QuestionAnsweredVia.MESSAGE:
         content = question.message or ""
+    elif question.outcome == QuestionOutcome.DECLINED:
+        content = "The user declined."
     elif (target := connect_target(question.questions)) is not None:
         content = _connect_result(target, question.answers or [])
     else:
@@ -245,6 +317,7 @@ def question_answer(
                 answered_via=question.answered_via,
                 answers=question.answers,
                 message=question.message,
+                elicitation=reply,
             ),
         ),
     )

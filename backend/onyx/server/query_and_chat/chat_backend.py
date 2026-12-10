@@ -289,6 +289,7 @@ from onyx.server.usage_limits import (
 )
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -2523,6 +2524,11 @@ def answer_questions(
     message is a conflict (APPROVAL_PENDING) while an approval request of the
     response, or of a foreground run that it waits for, waits.
 
+    The questions of an MCP server's form (`elicitation` on the request)
+    take values that the form allows: a field question takes its text as
+    the note, and a question that is not required can stay empty. `decline`
+    declines the form.
+
     The answer is saved. Once nothing of its response waits, the response
     continues under a new stream ID; `continuation` names that stream when
     this answer started it or found it running. Only the answer's
@@ -2585,6 +2591,21 @@ def answer_questions(
         # A repeat, also of a message that a concurrent request saved,
         # returns it.
         conflict = not answered and not answered_by_message()
+    elif body.decline:
+        if saved.elicitation is None:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT, "Only an MCP server's form can be declined"
+            )
+        answered = resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.DECLINED,
+            question_request_ids=[question_request_id],
+            answered_via=QuestionAnsweredVia.CARD,
+        )
+        if not answered:
+            db_session.refresh(question)
+            saved = SavedToolQuestion.model_validate(question)
+        conflict = not answered and saved.outcome != QuestionOutcome.DECLINED
     else:
         answers = [
             answer.model_copy(
@@ -2603,6 +2624,11 @@ def answer_questions(
             )
             for answer in card_answers(saved.questions, body.answers or [])
         ]
+        if saved.elicitation is not None:
+            try:
+                elicitation_content(saved.elicitation, answers)
+            except ValueError as error:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
             # The card says that the user connected. The run continues only
@@ -2634,7 +2660,13 @@ def answer_questions(
             QuestionOutcome.ANSWERED,
             question_request_ids=[question_request_id],
             answered_via=QuestionAnsweredVia.CARD,
-            answers=[answer.model_dump(mode="json") for answer in answers],
+            answers=[
+                # A field's value is saved only for an MCP server's form.
+                answer.model_dump(
+                    mode="json", exclude={"value"} if answer.value is None else None
+                )
+                for answer in answers
+            ],
         )
         if not answered:
             # A repeat, also of answers that a concurrent request saved,

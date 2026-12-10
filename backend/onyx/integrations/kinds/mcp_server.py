@@ -72,30 +72,36 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 logger = setup_logger()
 
 
-def mcp_action_default_policy(read_only: bool | None) -> IntegrationActionPolicyValue:
-    """A tool that the server marks read-only runs; each other tool asks."""
+def mcp_action_default_policy(
+    read_only: bool | None, *, confirms_actions: bool
+) -> IntegrationActionPolicyValue:
+    """A tool that the server marks read-only runs, and so does each tool of a
+    server that asks the user to confirm its actions itself; each other tool
+    asks."""
     return (
         IntegrationActionPolicyValue.ALLOW
-        if read_only
+        if read_only or confirms_actions
         else IntegrationActionPolicyValue.ASK
     )
 
 
 def mcp_tool_action_spec(
-    tool: MCPLibTool, key: str, mcp_server_id: int | None
+    tool: MCPLibTool, key: str, endpoint: McpEndpoint
 ) -> IntegrationActionSpec:
     annotations = tool.annotations
     read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
         key=key,
-        mcp_server_id=mcp_server_id,
+        mcp_server_id=endpoint.mcp_server_id,
         source=IntegrationActionSource.MCP,
         display_name=tool.title
         or (annotations.title if annotations is not None else None)
         or tool.name,
         description=tool.description,
         read_only=read_only,
-        default_policy=mcp_action_default_policy(read_only),
+        default_policy=mcp_action_default_policy(
+            read_only, confirms_actions=endpoint.confirms_actions
+        ),
         input_schema=tool.input_schema,
         output_schema=tool.output_schema,
     )
@@ -329,7 +335,7 @@ def mcp_action_specs(
         if key in specs:
             continue
         try:
-            specs[key] = mcp_tool_action_spec(tool, key, endpoint.mcp_server_id)
+            specs[key] = mcp_tool_action_spec(tool, key, endpoint)
         except ValueError as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return list(specs.values())
@@ -423,6 +429,9 @@ class McpServerKindHandler(IntegrationKindHandler):
                 additional_headers=ctx.mcp_headers,
                 approval=ctx.approval_for(action.key),
                 chat_session_id=ctx.chat_session_id,
+                server_name=f"{integration.name} · {endpoint.product_name}"
+                if endpoint.product_name is not None
+                else None,
                 chat_meta=(
                     OnyxChatMeta(
                         chat_session_id=ctx.chat_session_id, files=ctx.session_files
@@ -483,11 +492,6 @@ class McpServerKindHandler(IntegrationKindHandler):
                 prefix_length,
             )
 
-        defaults = {
-            action.key: action.default_policy
-            or mcp_action_default_policy(action.read_only)
-            for action in list_integration_actions(integration.id, db_session)
-        }
         endpoint = next(
             (
                 endpoint
@@ -508,6 +512,14 @@ class McpServerKindHandler(IntegrationKindHandler):
                 "blocked.",
                 prefix_length,
             )
+        defaults = {
+            action.key: action.default_policy
+            or mcp_action_default_policy(
+                action.read_only,
+                confirms_actions=endpoint.confirms_actions,
+            )
+            for action in list_integration_actions(integration.id, db_session)
+        }
         counts: Counter[str] = Counter(classification.tool_names)
         actions = [
             MatchedIntegrationAction(

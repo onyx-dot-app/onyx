@@ -59,12 +59,14 @@
         {
           "key": "gmail",
           "name": "Gmail",
-          "url": "https://gmailmcp.googleapis.com/mcp/v1self"
+          "url": "https://gmailmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true
         },
         {
           "key": "drive",
           "name": "Drive",
-          "url": "https://drivemcp.googleapis.com/mcp/v1self",
+          "url": "https://drivemcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "file_fields": {
             "create_file": {"arguments": ["base64Content", "content"]},
             "upload_file_revision": {"arguments": ["base64Content"]},
@@ -74,37 +76,43 @@
         {
           "key": "docs",
           "name": "Docs",
-          "url": "https://docsmcp.googleapis.com/mcp/v1self",
+          "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "onyx_client": true
         },
         {
           "key": "sheets",
           "name": "Sheets",
-          "url": "https://sheetsmcp.googleapis.com/mcp/v1self",
+          "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "onyx_client": true
         },
         {
           "key": "slides",
           "name": "Slides",
-          "url": "https://slidesmcp.googleapis.com/mcp/v1self",
+          "url": "https://slidesmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "onyx_client": true
         },
         {
           "key": "calendar",
           "name": "Calendar",
-          "url": "https://calendarmcp.googleapis.com/mcp/v1self",
+          "url": "https://calendarmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "onyx_client": true
         },
         {
           "key": "tasks",
           "name": "Tasks",
-          "url": "https://tasksmcp.googleapis.com/mcp/v1self",
+          "url": "https://tasksmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true,
           "onyx_client": true
         },
         {
           "key": "chat",
           "name": "Chat",
-          "url": "https://chatmcp.googleapis.com/mcp/v1self"
+          "url": "https://chatmcp.googleapis.com/mcp/v1",
+          "confirms_actions": true
         }
       ],
       "authorization_server": "https://accounts.google.com",

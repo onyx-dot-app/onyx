@@ -1,0 +1,386 @@
+"""MCP form elicitation: the questions of a form, the values that answers
+give back, the default policy of a server that confirms its actions, and a
+call that ends without sending an answer."""
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+import pytest
+from mcp.types import Tool as MCPLibTool
+from mcp.types import ToolAnnotations
+from pydantic import JsonValue
+
+from onyx.agents.tools import (
+    InputKind,
+    InputMode,
+    NestedInputAnswer,
+    NestedInputRequest,
+    PendingToolInput,
+    ToolInvocation,
+)
+from onyx.chat.models import SavedToolQuestion
+from onyx.chat.tool_questions import question_answer
+from onyx.db.enums import (
+    IntegrationActionPolicyValue,
+    QuestionAnsweredVia,
+    QuestionOutcome,
+)
+from onyx.integrations.call_credentials import CallCredentials
+from onyx.integrations.integration_catalog import CATALOG
+from onyx.integrations.kinds.mcp_server import mcp_action_specs
+from onyx.integrations.models import McpEndpoint
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolCall, ToolResult
+from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.mcp.elicitation import (
+    elicitation_content,
+    elicitation_questions,
+)
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    SavedElicitation,
+    ToolQuestionAnswer,
+    ToolQuestionInput,
+)
+
+FORM: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {
+        "approval_choice": {
+            "type": "string",
+            "title": "Approval choice",
+            "enum": ["ALLOW_ONCE", "DENY_ONCE"],
+            "enumNames": ["Allow once", "Deny"],
+            "default": "DENY_ONCE",
+        },
+        "size": {
+            "type": "string",
+            "oneOf": [
+                {"const": "s", "title": "Small"},
+                {"const": "l", "title": "Large"},
+            ],
+        },
+        "labels": {
+            "type": "array",
+            "items": {"enum": ["red", "blue", "green"]},
+            "maxItems": 2,
+            "default": ["blue"],
+        },
+        "notify": {"type": "boolean", "description": "Tell the owner?"},
+        "email": {"type": "string", "format": "email", "maxLength": 40},
+        "count": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2},
+        "ratio": {"type": "number"},
+    },
+    "required": ["approval_choice", "count"],
+}
+
+
+def _form() -> SavedElicitation:
+    return SavedElicitation(
+        server_name="Google Workspace · Gmail",
+        message="**Send**",
+        request_key="approval",
+        request_state="sealed",
+        requested_schema=FORM,
+        round=1,
+    )
+
+
+def _answer(
+    question_id: str,
+    *labels: str,
+    note: str | None = None,
+    value: str | None = None,
+) -> ToolQuestionAnswer:
+    return ToolQuestionAnswer(
+        question_id=question_id,
+        option_labels=list(labels),
+        user_note=note,
+        value=value,
+    )
+
+
+def test_each_form_field_gives_one_question() -> None:
+    questions = {question.id: question for question in elicitation_questions(FORM)}
+
+    assert list(questions) == [
+        "approval_choice",
+        "size",
+        "labels",
+        "notify",
+        "email",
+        "count",
+        "ratio",
+    ]
+    choice = questions["approval_choice"]
+    assert [option.label for option in choice.options] == ["Allow once", "Deny"]
+    assert choice.header == "Approval ch…" and not choice.optional
+    assert choice.defaults == ["Deny"]
+    assert [o.label for o in questions["size"].options] == ["Small", "Large"]
+    assert questions["labels"].multi_select and questions["labels"].defaults == ["blue"]
+    notify = questions["notify"]
+    assert [o.label for o in notify.options] == ["Yes", "No"]
+    assert notify.question == "Tell the owner?" and notify.optional
+    assert questions["email"].input == ToolQuestionInput(
+        type="string", format="email", max_length=40
+    )
+    count = questions["count"]
+    assert count.input == ToolQuestionInput(type="integer", minimum=1, maximum=5)
+    assert count.defaults == ["2"] and not count.optional
+    assert questions["ratio"].input == ToolQuestionInput(type="number")
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"type": "object"},
+        {"type": "string", "enum": [str(index) for index in range(7)]},
+    ],
+)
+def test_a_field_that_the_card_cannot_show_is_refused(
+    field: dict[str, JsonValue],
+) -> None:
+    with pytest.raises(ValueError):
+        elicitation_questions({"type": "object", "properties": {"field": field}})
+
+
+def test_answers_give_the_values_of_the_form() -> None:
+    content = elicitation_content(
+        _form(),
+        [
+            _answer("approval_choice", "Allow once"),
+            _answer("size", "Large"),
+            _answer("labels", "red", "green"),
+            _answer("notify", "No"),
+            _answer("email", value=" ann@example.com "),
+            _answer("count", value="3"),
+            _answer("ratio"),
+        ],
+    )
+
+    assert content == {
+        "approval_choice": "ALLOW_ONCE",
+        "size": "l",
+        "labels": ["red", "green"],
+        "notify": False,
+        "email": "ann@example.com",
+        "count": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [_answer("count", value="2")],
+        [_answer("approval_choice", "Allow forever"), _answer("count", value="2")],
+        [_answer("approval_choice", "Deny", note="why"), _answer("count", value="2")],
+        [_answer("approval_choice", "Deny"), _answer("count", value="9")],
+        [_answer("approval_choice", "Deny"), _answer("count", value="two")],
+        [
+            _answer("approval_choice", "Deny"),
+            _answer("count", value="2"),
+            _answer("email", value="not an address"),
+        ],
+        [
+            _answer("approval_choice", "Deny"),
+            _answer("count", value="2"),
+            _answer("labels", "red", "blue", "green"),
+        ],
+    ],
+    ids=[
+        "required_missing",
+        "unknown_option",
+        "note_on_options",
+        "above_maximum",
+        "not_an_integer",
+        "bad_format",
+        "too_many_items",
+    ],
+)
+def test_values_that_the_form_does_not_allow_are_refused(
+    answers: list[ToolQuestionAnswer],
+) -> None:
+    with pytest.raises(ValueError):
+        elicitation_content(_form(), answers)
+
+
+def _tool(annotations: ToolAnnotations | None) -> MCPLibTool:
+    return MCPLibTool(
+        name="send_message", input_schema={"type": "object"}, annotations=annotations
+    )
+
+
+@pytest.mark.parametrize("confirms", [True, False])
+def test_a_server_that_confirms_its_actions_gives_its_tools_allow(
+    confirms: bool,
+) -> None:
+    [spec] = mcp_action_specs(
+        [_tool(ToolAnnotations(read_only_hint=False))],
+        McpEndpoint(
+            mcp_server_id=1,
+            url="https://gmailmcp.googleapis.com/mcp/v1",
+            transport=None,
+            confirms_actions=confirms,
+        ),
+    )
+
+    assert spec.default_policy == (
+        IntegrationActionPolicyValue.ALLOW
+        if confirms
+        else IntegrationActionPolicyValue.ASK
+    )
+
+
+def test_the_google_products_confirm_their_actions_on_mcp_v1() -> None:
+    for product in CATALOG["google_workspace"].products:
+        assert product.confirms_actions
+        assert product.url.endswith("/mcp/v1")
+    assert not any(
+        product.confirms_actions
+        for key, entry in CATALOG.items()
+        if key != "google_workspace"
+        for product in entry.products
+    )
+
+
+def _saved(
+    outcome: QuestionOutcome, via: QuestionAnsweredVia | None
+) -> SavedToolQuestion:
+    form = _form()
+    return SavedToolQuestion(
+        id=uuid4(),
+        chat_message_id=1,
+        tool_call_id="call",
+        questions=elicitation_questions(form.requested_schema),
+        answers=None,
+        message="Not now" if via == QuestionAnsweredVia.MESSAGE else None,
+        elicitation=form,
+        outcome=outcome,
+        answered_via=via,
+        created_at=datetime.now(timezone.utc),
+        resolved_at=datetime.now(timezone.utc),
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "via", "text"),
+    [
+        (QuestionOutcome.CANCELLED, None, "stopped the response"),
+        (QuestionOutcome.ANSWERED, QuestionAnsweredVia.MESSAGE, "Not now"),
+    ],
+    ids=["stop", "message"],
+)
+def test_a_stop_or_a_message_sends_nothing_to_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: QuestionOutcome,
+    via: QuestionAnsweredVia | None,
+    text: str,
+) -> None:
+    def no_call(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("The call sends nothing")
+
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool", no_call
+    )
+    tool = MCPTool(
+        integration_id=1,
+        integration_name="Google Workspace",
+        namespace_description=None,
+        server_url="https://gmailmcp.googleapis.com/mcp/v1",
+        transport=None,
+        action_key="gmail__send_message",
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={"type": "object"},
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=1,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        server_name="Google Workspace · Gmail",
+    )
+    saved = _saved(outcome, via)
+    call = ToolCall(id="call", name=tool.name, arguments={})
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+
+    result = tool.resume(
+        invocation,
+        ToolContext(),
+        [
+            NestedInputAnswer(
+                request=NestedInputRequest(
+                    message_id="m",
+                    step_index=0,
+                    tool_call=call,
+                    nested_call=None,
+                    request=PendingToolInput(
+                        request_id=str(saved.id),
+                        prompt="",
+                        mode=InputMode.RESULT,
+                        input_kind=InputKind.FORM,
+                    ),
+                ),
+                answer=question_answer(saved.id, saved),
+            )
+        ],
+    )
+
+    assert isinstance(result, ToolResult)
+    assert result.is_error
+    assert text in result.text and "did not run" in result.text
+
+
+def test_an_empty_optional_choice_is_left_out() -> None:
+    content = elicitation_content(
+        _form(),
+        [
+            _answer("approval_choice", "Deny"),
+            _answer("count", value="2"),
+            _answer("labels"),
+            _answer("size"),
+        ],
+    )
+
+    assert content == {"approval_choice": "DENY_ONCE", "count": 2}
+
+
+def test_a_form_that_is_not_a_valid_schema_is_refused() -> None:
+    with pytest.raises(ValueError, match="not a valid schema"):
+        elicitation_questions(
+            {"type": "object", "properties": {"size": {"type": "size"}}}
+        )
+
+
+def test_a_field_takes_its_value_and_not_a_note() -> None:
+    with pytest.raises(ValueError):
+        elicitation_content(
+            _form(),
+            [
+                _answer("approval_choice", "Deny"),
+                _answer("count", note="2"),
+            ],
+        )
+
+
+def test_reading_a_saved_answer_does_not_check_its_values() -> None:
+    """Replay and answer polls read a saved answer as it is; the call checks
+    the values once, when it continues."""
+    saved = _saved(QuestionOutcome.ANSWERED, QuestionAnsweredVia.CARD).model_copy(
+        update={"answers": [_answer("approval_choice", "Allow forever")]}
+    )
+
+    answer = question_answer(saved.id, saved)
+
+    assert answer.result is not None
+    details = answer.result.details
+    assert isinstance(details, QuestionToolDetails) and details.elicitation
+    assert details.elicitation.answers == saved.answers

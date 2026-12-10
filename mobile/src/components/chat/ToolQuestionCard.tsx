@@ -2,6 +2,9 @@
 // its options and an "Other" choice that answers with typed text; a single-select question takes one
 // of them, a multi-select question any of them. An answered one leaves a record of the answers, or
 // of the message that the user typed in the chat instead.
+// The form of an MCP server names the server and shows its message, as plain text, above the
+// questions. Its questions have no "Other" choice: a field question takes typed text, a question
+// that is not required can stay empty, and Decline declines the form.
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -55,30 +58,39 @@ function announce(message: string): void {
 }
 
 function answerText(answer: ToolQuestionAnswer): string {
-  return [answer.option_labels.join(", "), answer.user_note]
+  return [answer.option_labels.join(", "), answer.user_note, answer.value]
     .filter((part): part is string => !!part)
     .join(" · ");
 }
 
 function recordText(resolution: QuestionResolution): string {
   if (resolution.outcome === "cancelled") return "No longer waiting";
+  if (resolution.outcome === "declined") return "Declined";
   return resolution.answered_via === "message"
     ? "Answered in chat"
     : "Answered";
 }
 
-// A note answers only when it has text.
+// A note answers only when it has text. A field's text is its value, and a question that is not
+// required answers empty.
 function questionAnswer(
   question: ToolQuestionItem,
   choice: Choice,
   note: string | undefined,
 ): ToolQuestionAnswer | null {
+  if (question.input) {
+    const value = note?.trim();
+    if (!value && !question.optional) return null;
+    return value
+      ? { question_id: question.id, option_labels: [], value }
+      : { question_id: question.id, option_labels: [] };
+  }
   // A saved question can repeat a label; each label counts once.
   const labels = [
     ...new Set(question.options.map((option) => option.label)),
   ].filter((label) => choice.labels.includes(label));
   const text = choice.other ? note?.trim() : undefined;
-  if (labels.length === 0 && !text) return null;
+  if (labels.length === 0 && !text && !question.optional) return null;
   return text
     ? { question_id: question.id, option_labels: labels, user_note: text }
     : { question_id: question.id, option_labels: labels };
@@ -179,7 +191,7 @@ function QuestionRecord({
       >
         <Icon
           as={
-            resolution.outcome === "cancelled"
+            resolution.outcome !== "answered"
               ? SvgClock
               : resolution.answered_via === "message"
                 ? SvgBubbleText
@@ -221,18 +233,34 @@ function ToolQuestionCardComponent({
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   // Maps, not objects: a question ID such as "constructor" must not read an inherited value.
+  const form = request.elicitation ?? null;
+  // A question's defaults fill it first.
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
-    () => new Map(),
+    () =>
+      new Map(
+        request.questions.map((item) => [
+          item.id,
+          { labels: item.input ? [] : (item.defaults ?? []), other: false },
+        ]),
+      ),
   );
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
+    () =>
+      new Map(
+        request.questions.flatMap((item) =>
+          item.input && item.defaults?.[0] ? [[item.id, item.defaults[0]]] : [],
+        ),
+      ),
   );
   const [page, setPage] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const header =
-    request.questions.length === 1 ? "Question for you" : "Questions for you";
+  const header = form
+    ? `${form.server_name} asks for your input`
+    : request.questions.length === 1
+      ? "Question for you"
+      : "Questions for you";
   const message = resolution ? recordText(resolution) : header;
   const announced = useRef<string | null>(null);
   useEffect(() => {
@@ -294,7 +322,7 @@ function ToolQuestionCardComponent({
       : null;
 
   // The answers show at once; the resolution packet then confirms them.
-  async function submit(given: ToolQuestionAnswer[]) {
+  async function submit(given: ToolQuestionAnswer[] | "decline") {
     const { recordStatuses } = useToolQuestionUi.getState();
     // The card's chat; the user can open another one while the answer is in flight.
     const sessionId = useChatSessionStore.getState().currentSessionId;
@@ -302,14 +330,16 @@ function ToolQuestionCardComponent({
     setError(null);
     let continuation: ChatStream | null = null;
     try {
-      const response = await postQuestionAnswers(request.question_request_id, {
-        answers: given,
-      });
-      recordStatuses([request.question_request_id], {
-        outcome: "answered",
-        answered_via: "card",
-        answers: given,
-      });
+      const response = await postQuestionAnswers(
+        request.question_request_id,
+        given === "decline" ? { decline: true } : { answers: given },
+      );
+      recordStatuses(
+        [request.question_request_id],
+        given === "decline"
+          ? { outcome: "declined" }
+          : { outcome: "answered", answered_via: "card", answers: given },
+      );
       continuation = response.continuation;
     } catch (cause) {
       if (isApiError(cause) && (cause.status === 409 || cause.status === 404)) {
@@ -353,6 +383,15 @@ function ToolQuestionCardComponent({
         </Text>
       </View>
       <View className="gap-16 px-12 pb-8">
+        {form ? (
+          <Text
+            testID="tool-question-form-message"
+            font="main-ui-body"
+            color="text-05"
+          >
+            {form.message}
+          </Text>
+        ) : null}
         {pageCount > 1 ? (
           <Text
             font="secondary-body"
@@ -380,6 +419,24 @@ function ToolQuestionCardComponent({
               Choose all that apply.
             </Text>
           ) : null}
+          {item.input ? (
+            <TextInput
+              value={notes.get(item.id) ?? ""}
+              onChangeText={(text) =>
+                setNotes((current) => new Map(current).set(item.id, text))
+              }
+              keyboardType={
+                item.input.type === "string"
+                  ? item.input.format === "email"
+                    ? "email-address"
+                    : "default"
+                  : "numeric"
+              }
+              maxLength={item.input.max_length ?? undefined}
+              placeholder={item.optional ? "Optional" : "Your answer"}
+              accessibilityLabel={item.question}
+            />
+          ) : null}
           {item.options.map((option, index) => (
             <OptionRow
               key={index}
@@ -390,20 +447,22 @@ function ToolQuestionCardComponent({
               onPress={() => chooseOption(option.label)}
             />
           ))}
-          <OptionRow
-            option={OTHER}
-            multiSelect={item.multi_select}
-            selected={choice.other}
-            disabled={submitting}
-            onPress={() =>
-              choose(
-                item.multi_select
-                  ? { ...choice, other: !choice.other }
-                  : { labels: [], other: true },
-              )
-            }
-          />
-          {choice.other ? (
+          {form ? null : (
+            <OptionRow
+              option={OTHER}
+              multiSelect={item.multi_select}
+              selected={choice.other}
+              disabled={submitting}
+              onPress={() =>
+                choose(
+                  item.multi_select
+                    ? { ...choice, other: !choice.other }
+                    : { labels: [], other: true },
+                )
+              }
+            />
+          )}
+          {choice.other && !form ? (
             <TextInput
               value={notes.get(item.id) ?? ""}
               onChangeText={(text) =>
@@ -431,6 +490,18 @@ function ToolQuestionCardComponent({
         ) : null}
       </View>
       <View className="flex-row items-center justify-end px-12 pb-12 pt-4">
+        {form ? (
+          <Button
+            prominence="tertiary"
+            size="md"
+            disabled={submitting}
+            onPress={() => void submit("decline")}
+            accessibilityLabel={`Decline the form of ${form.server_name}`}
+            className="mr-8"
+          >
+            Decline
+          </Button>
+        ) : null}
         {pageCount > 1 ? (
           <Button
             prominence="tertiary"

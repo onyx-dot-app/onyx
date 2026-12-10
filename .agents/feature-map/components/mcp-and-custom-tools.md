@@ -168,7 +168,8 @@ for a new sign-in.
 **Integration catalog.** `integrations/integration_catalog.json`, read by
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
 and their default URLs, the setup steps of the vendor console, which products
-can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
+can use Onyx's own client (`onyx_client`, false by default), which products
+confirm their actions with MCP forms (`confirms_actions`), and for Onyx's own
 client the approved scopes (`onyx_client_scopes`) and the issuer of the
 vendor's authorization server. Each entry is a suggestion: an organization can
 set up an entry many times, and each setup is a separate integration.
@@ -564,6 +565,24 @@ person and a shared sign-in get the auth error and the sign-in card
 links to the integration's page where only that page can fix the sign-in. In
 code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
 its call is the model's own and waits.
+**MCP forms (elicitation).** The client declares form elicitation only on
+2026-07-28 connections (`server/features/mcp/client.py:_FormElicitationSession`,
+which `_FormElicitationClient` gives each SDK `Client`).
+A server that needs the user's input answers a tool call with an
+`InputRequiredResult`. `MCPTool` turns its one form into questions
+(`tools/tool_implementations/mcp/elicitation.py`, which checks the schema) and
+asks through `ToolInvocation.input_requests`; the run's `ToolApprovals`
+(`ChatRunStore.request_input`) opens a `question_request` row with
+`elicitation` on any run that can wait for an approval (root, subagents,
+background agents), and a run with no approver gets a tool error. The call
+returns the open request in a `NestedInputWait`; the answer continues it
+(`MCPTool.resume_with_input`), which checks the values and sends the same call
+again with accept or decline. A Stop or a typed message sends nothing and
+gives an error result. In a program, the cell keeps the request
+(`InputKind.FORM`) and continues the nested call (`Tool.resume`). Field values
+travel as `ToolQuestionAnswer.value` and skip the query hook. A catalog
+product with `confirms_actions` (the Google products on `/mcp/v1`) gives each
+of its tools the default policy Allow, so the user does not approve twice.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
 connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
@@ -787,7 +806,10 @@ keeps each server that negotiated `initialize` in the process-local
 `_LEGACY_SERVERS` set (by transport and URL) and opens later connections with
 `mode="legacy"`. When that handshake fails with a protocol error (not 401,
 403, 429 or a timeout), it forgets the server and connects once more with
-`mode="auto"`. Client functions get the
+`mode="auto"`. A 2026-07-28 server's public `server/discover` answer is kept
+in `_DISCOVERED_SERVERS` for its `ttlMs`, and later connections adopt it
+(`Client(mode=<version>, prior_discover=...)`) with no probe; a private
+answer is not kept. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery reads every
@@ -889,7 +911,9 @@ POST /chat/question-requests/{id}/answers (public)
   a typed message: every open question of the response, whatever the named
   row's state, 409 while an approval of its parked tree waits; the query
   hook processes typed text and card notes first; a repeat of the saved
-  answer is 200, and a request that ends no question is otherwise 409)
+  answer is 200, and a request that ends no question is otherwise 409;
+  an MCP form's values must pass its schema, else 400; `decline` declines
+  an MCP form: outcome DECLINED)
   -> chat/process_message.py:dispatch_pending_chat_messages(mcp_headers,
      decided_response_id)   the decided response's resume starts first, inline
   -> response continuation {stream_id, response_ids} when a resume turn

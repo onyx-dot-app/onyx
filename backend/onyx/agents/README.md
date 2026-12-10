@@ -283,6 +283,7 @@ An approved request runs its call; a denied one gives the call the answer's resu
 The continuation returns a result, or another `NestedInputWait`.
 A tool that stops waiting, for example because its program ended, ends the request with `NestedCallGate.withdraw`.
 `NestedCallGate.run_id` names the run whose calls the gate decides, so a tool can key per-call state to that run.
+A call can also open a request while it runs, such as an MCP server's form: `ToolInvocation.input_requests` asks the run's `ToolApprovals.request_input` and opens the request (`InputKind.FORM`) at the place of the call, also for a call that a tool makes for the model. The call returns it in a `NestedInputWait`, and its answer continues the call with its tool's `resume_with_input`, with the arguments that the call ran with.
 A request that no `NestedInputWait` holds stays open: the run saves it in `RunProgress.open_inputs`, also while it suspends.
 Its answer goes to `AgentTool.continue_open_input` of the tool that made the call, such as for a program that waits in the background.
 The tool returns the requests that it took; the run ends those, and offers the others again at its next wake.

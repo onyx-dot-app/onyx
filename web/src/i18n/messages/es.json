@@ -12998,10 +12998,15 @@
           "unanswered": "{count, plural, one {Responde la pregunta {numbers} para enviar.} other {Responde las preguntas {numbers} para enviar.}}"
         },
         "submitError": "No se pudieron enviar tus respuestas. Inténtalo de nuevo.",
+        "elicitation": {
+          "header": "{server} solicita su respuesta",
+          "decline": "Rechazar"
+        },
         "record": {
           "answeredCount": "{count, plural, one {# pregunta respondida} other {# preguntas respondidas}}",
           "answeredInChat": "Respondida en el chat",
           "cancelled": "Sin respuesta",
+          "declined": "Rechazado",
           "closed": "Ya no está en espera",
           "optionAndNote": "{option} ({note})"
         }

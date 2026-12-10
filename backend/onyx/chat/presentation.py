@@ -87,6 +87,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
+from onyx.tools.tool_implementations.question.models import ElicitationPrompt
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
@@ -101,7 +102,7 @@ _NO_APPROVALS: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = MappingPr
 _NO_AGENT_APPROVALS: Mapping[tuple[str, str], Sequence[AgentToolApproval]] = (
     MappingProxyType({})
 )
-_NO_QUESTIONS: Mapping[tuple[str, str], SavedToolQuestion] = MappingProxyType({})
+_NO_QUESTIONS: Mapping[tuple[str, str], list[SavedToolQuestion]] = MappingProxyType({})
 
 
 def _message_identity(message: AssistantMessage) -> str:
@@ -599,7 +600,7 @@ def replay_response(
     agent_approvals: Mapping[
         tuple[str, str], Sequence[AgentToolApproval]
     ] = _NO_AGENT_APPROVALS,
-    questions: Mapping[tuple[str, str], SavedToolQuestion] = _NO_QUESTIONS,
+    questions: Mapping[tuple[str, str], list[SavedToolQuestion]] = _NO_QUESTIONS,
     open_calls: dict[tuple[str, str, str], ToolRenderer] | None = None,
     run_documents: dict[str, RunDocuments] | None = None,
 ) -> list[Packet]:
@@ -731,8 +732,7 @@ def replay_response(
                         ),
                     )
                 )
-            question = questions.get((response.run_id, call.id))
-            if question is not None:
+            for question in questions.get((response.run_id, call.id), []):
                 packets.append(
                     Packet(
                         placement=tool_placement,
@@ -740,6 +740,12 @@ def replay_response(
                             question_request_id=str(question.id),
                             tool_call_id=call.id,
                             questions=question.questions,
+                            elicitation=ElicitationPrompt(
+                                server_name=question.elicitation.server_name,
+                                message=question.elicitation.message,
+                            )
+                            if question.elicitation is not None
+                            else None,
                         ),
                     )
                 )

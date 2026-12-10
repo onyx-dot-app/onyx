@@ -1542,14 +1542,12 @@ def read_response_replay_data(
             for request in chat_approvals.requests.get(int(run_id), []):
                 approvals.setdefault((run_id, request.tool_call_id), []).append(request)
     # Only the root run asks questions.
-    questions = (
-        {
-            (execution.response.run_id, question.tool_call_id): question
-            for question in chat_approvals.questions.get(root.id, [])
-        }
-        if accepted and (status.is_terminal or status == RunStatus.SUSPENDED)
-        else {}
-    )
+    questions: dict[tuple[str, str], list[SavedToolQuestion]] = {}
+    if accepted and (status.is_terminal or status == RunStatus.SUSPENDED):
+        for question in chat_approvals.questions.get(root.id, []):
+            questions.setdefault(
+                (execution.response.run_id, question.tool_call_id), []
+            ).append(question)
     # Background agents wait independently of this response's status; the
     # runs whose records the response shows are left out.
     agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = {}

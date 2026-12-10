@@ -564,6 +564,8 @@ class QuestionOutcome(str, PyEnum):
 
     ANSWERED = "ANSWERED"
     CANCELLED = "CANCELLED"
+    # The user declined an MCP server's form on its card.
+    DECLINED = "DECLINED"
 
 
 class QuestionAnsweredVia(str, PyEnum):

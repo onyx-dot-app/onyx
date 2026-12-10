@@ -12998,10 +12998,15 @@
           "unanswered": "{count, plural, one {送信するには質問 {numbers} に回答してください。} other {送信するには質問 {numbers} に回答してください。}}"
         },
         "submitError": "回答を送信できませんでした。もう一度お試しください。",
+        "elicitation": {
+          "header": "{server} が入力を求めています",
+          "decline": "拒否"
+        },
         "record": {
           "answeredCount": "{count, plural, other {# 件の質問に回答済み}}",
           "answeredInChat": "チャットで回答済み",
           "cancelled": "未回答",
+          "declined": "拒否しました",
           "closed": "待機は終了しました",
           "optionAndNote": "{option}（{note}）"
         }

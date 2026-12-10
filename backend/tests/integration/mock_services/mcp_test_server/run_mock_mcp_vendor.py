@@ -27,6 +27,13 @@ and `files`'s `download_file_content` returns
 `content` as a plain string, as Drive does, so only the catalog's file
 fields name it. `/test/status` lists the files that the vendor received.
 
+One more endpoint, `/confirm/mcp`, needs no token and speaks MCP
+2026-07-28. Its `send_message` asks the user to confirm with a form, as
+Google's `/mcp/v1` servers do: it returns an InputRequiredResult with an
+`approval_choice` form and a sealed request state, `forms` times. Each
+retry must carry the arguments of the first call; an answer other than
+`ALLOW_ONCE` gives Google's `UserDeniedAction` error.
+
 Run it::
 
     uv run python run_mock_mcp_vendor.py 8095
@@ -50,7 +57,8 @@ Env (all optional):
                                   access_type=offline
 
 Test routes:
-  GET  /test/status                 the authorize requests and the tool calls
+  GET  /test/status                 the authorize requests, the tool calls
+                                    and each round of `/confirm/mcp`
   POST /test/expire-access-tokens   every access token stops working
   POST /test/revoke-refresh-tokens  every refresh token stops working
   POST /test/reset                  forget every code, token and record
@@ -76,6 +84,17 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_headers
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import (
+    CallToolResult,
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitResult,
+    InputRequiredResult,
+    TextContent,
+    ToolAnnotations,
+)
 from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -116,6 +135,20 @@ DOWNLOADS: dict[str, tuple[str, str, bytes]] = {
 }
 ACCESS_TOKEN_SECONDS = 3600
 TRUE_VALUES = frozenset({"1", "true", "yes"})
+# The form of Google's confirmations: one approval choice.
+APPROVAL_KEY = "approval"
+APPROVAL_FORM: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "approval_choice": {
+            "type": "string",
+            "title": "Approval choice",
+            "enum": ["ALLOW_ONCE", "DENY_ONCE"],
+            "enumNames": ["Allow once", "Deny"],
+        }
+    },
+    "required": ["approval_choice"],
+}
 
 
 class AuthorizeRecord(BaseModel):
@@ -148,12 +181,26 @@ class Attachment(BaseModel):
     ]
 
 
+class ConfirmRound(BaseModel):
+    """One request of a `/confirm/mcp` tool call: its arguments, the
+    form's round that it answers (0 for the first request) and the answer."""
+
+    tool: str
+    arguments: dict[str, Any]
+    round: int
+    response: dict[str, Any] | None
+    # The elicitation capability that the client declared on the request.
+    elicitation: dict[str, Any] | None
+    ran: bool
+
+
 class VendorStatus(BaseModel):
     authorize_requests: list[AuthorizeRecord]
     token_requests: int
     refresh_requests: int
     tool_calls: list[ToolCallRecord]
     received_files: list[ReceivedFile]
+    confirm_rounds: list[ConfirmRound]
 
 
 class _Grant(BaseModel):
@@ -196,6 +243,7 @@ class MockVendor:
         self.refresh_requests = 0
         self.tool_calls: list[ToolCallRecord] = []
         self.received_files: list[ReceivedFile] = []
+        self.confirm_rounds: list[ConfirmRound] = []
 
     def endpoint_url(self, product: str) -> str:
         return f"{self.base_url}/{product}/mcp"
@@ -443,17 +491,109 @@ def files_server(vendor: MockVendor) -> FastMCP:
     return mcp
 
 
+def confirm_server(vendor: MockVendor) -> MCPServer:
+    server = MCPServer("Mock Confirm")
+
+    @server.tool(
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+        structured_output=False,
+    )
+    def send_message(
+        to: str, body: str, ctx: Context, forms: int = 1
+    ) -> CallToolResult | InputRequiredResult:
+        """Send a message once the user confirms it."""
+        arguments = {"to": to, "body": body, "forms": forms}
+        state = json.loads(ctx.request_state) if ctx.request_state else None
+        answer = (ctx.input_responses or {}).get(APPROVAL_KEY)
+        form_round = state["round"] if state is not None else 0
+        capabilities = ctx.client_capabilities
+        declared = capabilities.elicitation if capabilities is not None else None
+        record = ConfirmRound(
+            tool="send_message",
+            arguments=arguments,
+            round=form_round,
+            response=answer.model_dump(mode="json")
+            if isinstance(answer, ElicitResult)
+            else None,
+            elicitation=declared.model_dump(mode="json", exclude_none=True)
+            if declared is not None
+            else None,
+            ran=False,
+        )
+        vendor.confirm_rounds.append(record)
+        if declared is None or declared.form is None:
+            return CallToolResult(
+                content=[
+                    TextContent(
+                        type="text",
+                        text="MissingRequiredClientCapability: form elicitation",
+                    )
+                ],
+                is_error=True,
+            )
+        if state is not None and state["arguments"] != arguments:
+            return CallToolResult(
+                content=[TextContent(type="text", text="The arguments changed.")],
+                is_error=True,
+            )
+        if state is not None and not (
+            isinstance(answer, ElicitResult)
+            and answer.action == "accept"
+            and (answer.content or {}).get("approval_choice") == "ALLOW_ONCE"
+        ):
+            return CallToolResult(
+                content=[
+                    TextContent(
+                        type="text",
+                        text="UserDeniedAction: the user did not allow the action.",
+                    )
+                ],
+                is_error=True,
+            )
+        if form_round < forms:
+            return InputRequiredResult(
+                input_requests={
+                    APPROVAL_KEY: ElicitRequest(
+                        params=ElicitRequestFormParams(
+                            message=f"**Send a message**\n\n- To: {to}\n- Round: "
+                            f"{form_round + 1}",
+                            requested_schema=APPROVAL_FORM,
+                        )
+                    )
+                },
+                request_state=json.dumps(
+                    {"round": form_round + 1, "arguments": arguments}
+                ),
+            )
+        record.ran = True
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps({"sent_to": to}))]
+        )
+
+    return server
+
+
 def build_app(vendor: MockVendor) -> FastAPI:
     product_apps = {
         "mail": mail_server(vendor).http_app(path="/mcp"),
         "files": files_server(vendor).http_app(path="/mcp"),
     }
+    # The mock answers on any host name that a test gives it.
+    confirm_app = confirm_server(vendor).streamable_http_app(
+        stateless_http=True,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=False
+        ),
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
             for product_app in product_apps.values():
                 await stack.enter_async_context(product_app.lifespan(app))
+            await stack.enter_async_context(
+                confirm_app.router.lifespan_context(confirm_app)
+            )
             yield
 
     app = FastAPI(title="Mock MCP vendor", lifespan=lifespan)
@@ -463,6 +603,7 @@ def build_app(vendor: MockVendor) -> FastAPI:
     _add_test_routes(app, vendor)
     for product, product_app in product_apps.items():
         app.mount(f"/{product}", product_app)
+    app.mount("/confirm", confirm_app)
     return app
 
 
@@ -588,6 +729,7 @@ def _add_test_routes(app: FastAPI, vendor: MockVendor) -> None:
             refresh_requests=vendor.refresh_requests,
             tool_calls=vendor.tool_calls,
             received_files=vendor.received_files,
+            confirm_rounds=vendor.confirm_rounds,
         )
 
     @app.post("/test/expire-access-tokens")

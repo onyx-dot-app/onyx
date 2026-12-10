@@ -575,3 +575,105 @@ describe("record", () => {
     }
   );
 });
+
+const form: ToolQuestionRequest = {
+  ...request,
+  question_request_id: "form-1",
+  elicitation: {
+    server_name: "Google Workspace · Gmail",
+    message:
+      "**Send a message** to [Ann](https://evil.example) ![x](https://evil.example/x.png)",
+  },
+  questions: [
+    {
+      id: "approval_choice",
+      header: "Approval ch…",
+      question: "Approval choice",
+      options: [
+        { label: "Allow once", description: "" },
+        { label: "Allow always", description: "" },
+        { label: "Allow for this file", description: "" },
+        { label: "Allow for this owner", description: "" },
+        { label: "Allow for this audience", description: "" },
+        { label: "Deny", description: "" },
+      ],
+      multi_select: false,
+      defaults: ["Deny"],
+    },
+    {
+      id: "note",
+      header: "Note",
+      question: "A note for the owner",
+      options: [],
+      multi_select: false,
+      input: { type: "string", max_length: 20 },
+      optional: true,
+    },
+  ],
+};
+
+test("an MCP server's form names the server, shows its message and has no Other answer", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={form} />);
+
+  expect(
+    screen.getByText("Google Workspace · Gmail asks for your input")
+  ).toBeVisible();
+  expect(screen.getByText("Send a message").tagName).toBe("STRONG");
+  // A URL in a form is not a link, and an image does not load.
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getAllByRole("radio")).toHaveLength(6);
+  expect(screen.getByRole("radio", { name: /^Deny/ })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  expect(screen.queryByRole("textbox", { name: /Other answer/ })).toBeNull();
+
+  await user.click(screen.getByRole("radio", { name: /^Allow once/ }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  const field = screen.getByRole("textbox", { name: "A note for the owner" });
+  expect(field).toHaveAttribute("maxlength", "20");
+  // The field is optional; its text goes as the value, not as a note.
+  await user.type(field, "Thanks");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "approval_choice",
+        option_labels: ["Allow once"],
+        user_note: null,
+      },
+      {
+        question_id: "note",
+        option_labels: [],
+        user_note: null,
+        value: "Thanks",
+      },
+    ],
+  });
+});
+
+test("Decline declines the form and the record says so", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={form} />);
+
+  await user.click(screen.getByRole("button", { name: "Decline" }));
+
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent("Declined")
+  );
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    decline: true,
+  });
+});

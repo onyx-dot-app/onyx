@@ -583,3 +583,97 @@ describe("MessageRow questions", () => {
     expect(view.getAllByText("Keep it small")).toHaveLength(1);
   });
 });
+
+const form: ToolQuestionRequest = {
+  type: "tool_question_request",
+  question_request_id: "f1",
+  tool_call_id: "c2",
+  elicitation: {
+    server_name: "Google Workspace · Gmail",
+    message: "**Send a message** to Ann",
+  },
+  questions: [
+    {
+      id: "approval_choice",
+      header: "Approval ch…",
+      question: "Approval choice",
+      options: [
+        { label: "Allow once", description: "" },
+        { label: "Deny", description: "" },
+      ],
+      multi_select: false,
+    },
+    {
+      id: "note",
+      header: "Note",
+      question: "A note for the owner",
+      options: [],
+      multi_select: false,
+      input: { type: "string" },
+      optional: true,
+    },
+  ],
+};
+
+describe("ToolQuestionCard with an MCP server's form", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useToolQuestionUi.setState({ localStatuses: new Map() });
+    openPausedResponse();
+  });
+
+  function formCard(resolution: QuestionResolution | null = null) {
+    return (
+      <ToolQuestionCard
+        question={{ turnIndex: 0, request: form, resolution }}
+        showsTypedAnswer
+      />
+    );
+  }
+
+  it("names the server, shows the message and sends a field as its value", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      continuation: null,
+    });
+    const view = render(formCard());
+
+    expect(
+      view.getByText("Google Workspace · Gmail asks for your input"),
+    ).toBeTruthy();
+    expect(view.getByTestId("tool-question-form-message")).toBeTruthy();
+    expect(view.queryByText("Other")).toBeNull();
+    fireEvent.press(view.getByText("Allow once"));
+    fireEvent.press(view.getByLabelText("Next question"));
+    fireEvent.changeText(view.getByLabelText("A note for the owner"), "Thanks");
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        { question_id: "approval_choice", option_labels: ["Allow once"] },
+        { question_id: "note", option_labels: [], value: "Thanks" },
+      ],
+    });
+  });
+
+  it("declines the form", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      continuation: null,
+    });
+    const view = render(formCard());
+
+    fireEvent.press(view.getByText("Decline"));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith("f1", { decline: true }),
+    );
+  });
+
+  it("records a declined form as declined", () => {
+    const view = render(formCard({ outcome: "declined" }));
+
+    expect(view.getByText("Declined")).toBeTruthy();
+  });
+});

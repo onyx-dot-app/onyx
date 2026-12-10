@@ -427,20 +427,22 @@ class ApprovalDecisionResponse(BaseModel):
 class ChatQuestionAnswersRequest(BaseModel):
     """The user's answers to a question request's questions, from its card, or
     a message that the user typed in the chat instead, which answers every
-    question of the response that waits."""
+    question of the response that waits. `decline` declines the form of an
+    MCP server from its card."""
 
     model_config = ConfigDict(extra="forbid")
 
     answers: list[ToolQuestionAnswer] | None = None
     message: str | None = None
+    decline: Literal[True] | None = None
     # Headers for the MCP servers that the response's continuation calls;
     # they are not saved.
     mcp_headers: dict[str, str] | None = None
 
     @model_validator(mode="after")
     def require_one_answer(self) -> "ChatQuestionAnswersRequest":
-        if (self.answers is None) == (self.message is None):
-            raise ValueError("Give either answers or a message")
+        if [self.answers, self.message, self.decline].count(None) != 2:
+            raise ValueError("Give either answers, a message or a decline")
         if self.message is not None and not sanitize_string(self.message).strip():
             raise ValueError("A message must contain text")
         return self

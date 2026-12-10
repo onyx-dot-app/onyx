@@ -31,7 +31,7 @@ const QUESTION_PACKETS: ReadonlySet<string> = new Set([
 ]);
 const QUESTION_OUTCOMES: ReadonlySet<string> = new Set<
   ToolQuestionResolved["outcome"]
->(["answered", "cancelled"]);
+>(["answered", "declined", "cancelled"]);
 
 /**
  * The question calls in one response's packets and how they ended. As with
@@ -97,6 +97,7 @@ export type ToolQuestionStatus =
   | { kind: "pending" }
   | { kind: "closed" }
   | { kind: "cancelled" }
+  | { kind: "declined" }
   | {
       kind: "answered";
       /** The card's answers, in the order of the questions. */
@@ -107,6 +108,7 @@ export type ToolQuestionStatus =
 
 export const PENDING_QUESTION: ToolQuestionStatus = { kind: "pending" };
 const CANCELLED_QUESTION: ToolQuestionStatus = { kind: "cancelled" };
+export const DECLINED_QUESTION: ToolQuestionStatus = { kind: "declined" };
 
 /** A question call, as the card or its record shows it. */
 export interface ToolQuestionCall {
@@ -126,6 +128,7 @@ export function toolQuestionStatus(
   const { resolution } = entry;
   if (resolution === null) return localStatus ?? PENDING_QUESTION;
   if (resolution.outcome === "cancelled") return CANCELLED_QUESTION;
+  if (resolution.outcome === "declined") return DECLINED_QUESTION;
   return {
     kind: "answered",
     answers: resolution.answers ?? null,

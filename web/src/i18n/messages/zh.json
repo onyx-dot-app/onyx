@@ -12998,10 +12998,15 @@
           "unanswered": "{count, plural, one {请回答问题 {numbers} 后提交。} other {请回答问题 {numbers} 后提交。}}"
         },
         "submitError": "无法发送你的答案。请重试。",
+        "elicitation": {
+          "header": "{server} 请求您输入",
+          "decline": "拒绝"
+        },
         "record": {
           "answeredCount": "{count, plural, other {已回答 # 个问题}}",
           "answeredInChat": "已在聊天中回答",
           "cancelled": "未回答",
+          "declined": "已拒绝",
           "closed": "不再等待",
           "optionAndNote": "{option}（{note}）"
         }

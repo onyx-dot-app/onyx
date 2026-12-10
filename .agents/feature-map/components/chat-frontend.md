@@ -236,6 +236,11 @@
   card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
+  The form of an MCP server (`elicitation` on the request) names the
+  server, shows its Markdown message with links as text, has up to 6
+  options, no Other field, typed fields for text and numbers, defaults and
+  optional questions, and a Decline button; a declined form shows as
+  "Declined".
   Waiting cards show in their own region after the approval
   region (`sections/chat/ToolQuestionsRegion.tsx`); a question has no model
   label, since only a single-model reply's root agent asks. The packets,

@@ -3,7 +3,7 @@ import type { ChatStream } from "@/chat/interfaces";
 import type { ToolQuestionAnswer } from "@/chat/streamingModels";
 
 export type QuestionAnswersBody =
-  { answers: ToolQuestionAnswer[] } | { message: string };
+  { answers: ToolQuestionAnswer[] } | { message: string } | { decline: true };
 
 export interface QuestionAnswersResponse {
   question_request_id: string;

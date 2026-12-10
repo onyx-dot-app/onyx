@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
+
 # no-direct-redis: allow names the Redis error in the retry tuple
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
@@ -50,6 +52,7 @@ from onyx.agents.runtime import (
 from onyx.agents.tool_execution import cannot_ask_result
 from onyx.agents.tools import (
     HumanToolAnswer,
+    InputKind,
     InputMode,
     PendingToolInput,
     ToolProgress,
@@ -91,7 +94,7 @@ from onyx.chat.tool_approvals import (
     record_auto_approval,
     tool_answer,
 )
-from onyx.chat.tool_questions import question_answer
+from onyx.chat.tool_questions import open_elicitation_request, question_answer
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.approval_request import (
@@ -159,6 +162,7 @@ from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -396,9 +400,10 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 def _is_connect_request(request: PendingToolInput) -> bool:
     """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Only such a
-    question carries what it shows."""
-    return _is_question(request) and request.display_arguments is not None
+    integration (tool_questions.py:open_connect_request). Such a question,
+    and an MCP server's form, which its tool continues, carry what they
+    show."""
+    return _is_question(request) and request.input_kind is InputKind.CONNECT
 
 
 def _saved_answers(
@@ -554,6 +559,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
         self._approval_opened = False
+        self._form_opened = False
         # Result follow-ups use the step limit of this store's chat agent.
         self._follow_up_steps = follow_up_steps
         # Every run counts against the chat owner's token rate limits.
@@ -1445,8 +1451,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         with owned.lease.lock:
             owned.lease.released = True
         # Only the root asks, and only a run that called the question tool,
-        # or a tool that can ask the user to connect, can leave a question open.
-        asked = (
+        # or a tool that can ask the user to connect, can leave a question open;
+        # any run can leave a form open (request_input).
+        asked = self._form_opened or (
             owned.run.status.is_terminal
             and not is_child
             and any(
@@ -1716,6 +1723,34 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             self._approval_opened = True
         return pending
 
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """The form's row is the call's of the run's step, so a replay shows
+        it on that call, also for a program's call."""
+        if not isinstance(request, FormRequest):
+            raise TypeError(f"Unknown input request: {type(request).__name__}")
+        if self._approval_mode is not ApprovalMode.INTERACTIVE:
+            return ToolResult(
+                content=f"{request.form.server_name} asks the user for input, "
+                "and no one can answer in this run. The action did not run.",
+                is_error=True,
+            )
+        pending = open_elicitation_request(
+            tool_call.id,
+            request.questions,
+            request.form,
+            tenant_id=self.tenant_id,
+            chat_session_id=self.chat_session_id,
+            response_id=int(run.id),
+        )
+        self._form_opened = True
+        return pending
+
     def withdraw_approval(self, request_id: str) -> None:
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
@@ -1935,6 +1970,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             return None
         saved = self._load(response_id)
         self._approval_opened = True
+        self._form_opened = True
         if saved.agent.parent_id is not None:
             context = self._child_context(saved.agent.id, response_id)
         if context is None:

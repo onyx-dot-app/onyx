@@ -95,6 +95,7 @@ import {
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
 import {
+  DECLINED_QUESTION,
   readToolQuestions,
   toolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -421,23 +422,25 @@ export function useToolApprovalDecision(
  * that they continue. A request that no longer waits shows as closed. */
 export function useToolQuestionAnswers(
   questionRequestId: string
-): (answers: ToolQuestionAnswer[]) => Promise<void> {
+): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
   const follow = useFollowUserInput();
   return useCallback(
-    async (answers: ToolQuestionAnswer[]) => {
+    async (answers: ToolQuestionAnswer[] | "decline") => {
       const { recordAnswer } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
       let continuation: ChatStream | null;
       try {
-        const response = await postQuestionAnswers(questionRequestId, {
-          answers,
-        });
+        const response = await postQuestionAnswers(
+          questionRequestId,
+          answers === "decline" ? { decline: true } : { answers }
+        );
         continuation = response.continuation;
-        recordAnswer(questionRequestId, {
-          kind: "answered",
-          answers,
-          message: null,
-        });
+        recordAnswer(
+          questionRequestId,
+          answers === "decline"
+            ? DECLINED_QUESTION
+            : { kind: "answered", answers, message: null }
+        );
       } catch (cause) {
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });

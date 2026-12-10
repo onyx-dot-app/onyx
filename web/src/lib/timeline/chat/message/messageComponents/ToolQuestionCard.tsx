@@ -8,6 +8,7 @@ import { Content, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { SvgCheckSquare, SvgLoader, SvgSquare } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
+import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 import { RunStep } from "@/lib/timeline/components/RunStep";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import type {
@@ -34,6 +35,33 @@ interface Choice {
 
 const NO_CHOICE: Choice = { optionLabels: [], note: "" };
 
+// The message of an MCP server's form shows its links as text and no
+// images.
+const FORM_MESSAGE = {
+  a: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  img: () => null,
+};
+
+/** The choice that the card fills first: a question's default options, or
+ * the default text of its field. */
+function defaultChoice(question: ToolQuestion): Choice {
+  const defaults = question.defaults ?? [];
+  return question.input
+    ? { optionLabels: [], note: defaults[0] ?? "" }
+    : { optionLabels: defaults, note: "" };
+}
+
+/** The native input type of a form field. */
+function inputType(question: ToolQuestion): string {
+  const input = question.input;
+  if (!input || input.type !== "string") return "number";
+  if (input.format === "email") return "email";
+  if (input.format === "uri") return "url";
+  if (input.format === "date") return "date";
+  if (input.format === "date-time") return "datetime-local";
+  return "text";
+}
+
 /** The card's answer to one question: its chosen options, a note, or both. */
 function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
   const note = choice.note.trim();
@@ -43,7 +71,10 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
     option_labels: [
       ...new Set(question.options.map((option) => option.label)),
     ].filter((label) => choice.optionLabels.includes(label)),
-    user_note: note || null,
+    // A field's text goes to the server as typed; a note goes to the agent.
+    ...(question.input
+      ? { user_note: null, value: note || null }
+      : { user_note: note || null }),
   };
 }
 
@@ -57,6 +88,10 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * record shows the answers.
  * A message that the user types in the chat also answers them; it shows as
  * the user's message after the record.
+ * The form of an MCP server names the server and shows its Markdown message
+ * above the questions. Its questions have no "Other" answer: a field
+ * question takes typed text, a question that is not required can stay
+ * empty, and Decline declines the form.
  */
 function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const { request, status } = question;
@@ -70,8 +105,10 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
-    () => new Map()
+    () =>
+      new Map(request.questions.map((item) => [item.id, defaultChoice(item)]))
   );
+  const form = request.elicitation ?? null;
   const [page, setPage] = useState(0);
   // Takes the focus after Back or Next, so screen readers read the new page.
   const pageRef = useRef<HTMLDivElement>(null);
@@ -87,16 +124,20 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const isLastPage = page === total - 1;
   const unanswered = request.questions.flatMap((item, index) => {
     const { optionLabels, note } = choiceOf(item);
-    return optionLabels.length > 0 || note.trim() !== "" ? [] : [index + 1];
+    return item.optional || optionLabels.length > 0 || note.trim() !== ""
+      ? []
+      : [index + 1];
   });
   const complete = unanswered.length === 0;
 
-  async function submit() {
+  async function submit(decline = false) {
     setSubmitting(true);
     setError(null);
     try {
       await sendAnswers(
-        request.questions.map((item) => answerOf(item, choiceOf(item)))
+        decline
+          ? "decline"
+          : request.questions.map((item) => answerOf(item, choiceOf(item)))
       );
     } catch (cause) {
       console.error("Failed to submit answers:", cause);
@@ -106,7 +147,9 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
     }
   }
 
-  const headline = t("header", { count: total });
+  const headline = form
+    ? t("elicitation.header", { server: form.server_name })
+    : t("header", { count: total });
   const item = request.questions[page];
   const choice = item ? choiceOf(item) : NO_CHOICE;
   const footerHint =
@@ -175,6 +218,14 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                   </Text>
                 )}
               </Section>
+              {form && (
+                <div data-testid="tool-question-form-message">
+                  <MinimalMarkdown
+                    content={form.message}
+                    components={FORM_MESSAGE}
+                  />
+                </div>
+              )}
               {item && (
                 <div
                   ref={pageRef}
@@ -189,44 +240,64 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                       title={item.question}
                       description={item.header}
                     />
-                    <QuestionOptions
-                      key={item.id}
-                      question={item}
-                      selected={choice.optionLabels}
-                      onSelect={(optionLabel) =>
-                        setChoice(
-                          item,
-                          !item.multi_select
-                            ? { optionLabels: [optionLabel], note: "" }
-                            : {
-                                ...choice,
-                                optionLabels: choice.optionLabels.includes(
-                                  optionLabel
-                                )
-                                  ? choice.optionLabels.filter(
-                                      (label) => label !== optionLabel
-                                    )
-                                  : [...choice.optionLabels, optionLabel],
-                              }
-                        )
-                      }
-                    />
-                    <InputTypeIn
-                      key={`${item.id}-note`}
-                      value={choice.note}
-                      placeholder={t("other.placeholder")}
-                      aria-label={t("other.ariaLabel", {
-                        header: item.header,
-                      })}
-                      onChange={(event) =>
-                        setChoice(item, {
-                          optionLabels: item.multi_select
-                            ? choice.optionLabels
-                            : [],
-                          note: event.target.value,
-                        })
-                      }
-                    />
+                    {item.input ? (
+                      <InputTypeIn
+                        key={`${item.id}-input`}
+                        type={inputType(item)}
+                        value={choice.note}
+                        aria-label={item.question}
+                        maxLength={item.input.max_length ?? undefined}
+                        min={item.input.minimum ?? undefined}
+                        max={item.input.maximum ?? undefined}
+                        onChange={(event) =>
+                          setChoice(item, {
+                            optionLabels: [],
+                            note: event.target.value,
+                          })
+                        }
+                      />
+                    ) : (
+                      <QuestionOptions
+                        key={item.id}
+                        question={item}
+                        selected={choice.optionLabels}
+                        onSelect={(optionLabel) =>
+                          setChoice(
+                            item,
+                            !item.multi_select
+                              ? { optionLabels: [optionLabel], note: "" }
+                              : {
+                                  ...choice,
+                                  optionLabels: choice.optionLabels.includes(
+                                    optionLabel
+                                  )
+                                    ? choice.optionLabels.filter(
+                                        (label) => label !== optionLabel
+                                      )
+                                    : [...choice.optionLabels, optionLabel],
+                                }
+                          )
+                        }
+                      />
+                    )}
+                    {!form && (
+                      <InputTypeIn
+                        key={`${item.id}-note`}
+                        value={choice.note}
+                        placeholder={t("other.placeholder")}
+                        aria-label={t("other.ariaLabel", {
+                          header: item.header,
+                        })}
+                        onChange={(event) =>
+                          setChoice(item, {
+                            optionLabels: item.multi_select
+                              ? choice.optionLabels
+                              : [],
+                            note: event.target.value,
+                          })
+                        }
+                      />
+                    )}
                   </Section>
                 </div>
               )}
@@ -257,6 +328,16 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                   width="fit"
                   height="auto"
                 >
+                  {form && (
+                    <Button
+                      prominence="secondary"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => void submit(true)}
+                    >
+                      {t("elicitation.decline")}
+                    </Button>
+                  )}
                   {total > 1 && (
                     <Button
                       prominence="secondary"

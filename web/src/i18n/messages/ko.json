@@ -12998,10 +12998,15 @@
           "unanswered": "{count, plural, one {보내려면 질문 {numbers}에 답하세요.} other {보내려면 질문 {numbers}에 답하세요.}}"
         },
         "submitError": "답변을 보내지 못했습니다. 다시 시도하세요.",
+        "elicitation": {
+          "header": "{server}에서 입력을 요청합니다",
+          "decline": "거부"
+        },
         "record": {
           "answeredCount": "{count, plural, other {질문 #개에 답변함}}",
           "answeredInChat": "채팅에서 답변함",
           "cancelled": "답변하지 않음",
+          "declined": "거부됨",
           "closed": "더 이상 대기하지 않음",
           "optionAndNote": "{option} ({note})"
         }

@@ -4,9 +4,22 @@ from functools import partial
 from typing import Any
 from uuid import UUID
 
+from mcp.types import (
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitResult,
+    InputRequiredResult,
+    InputResponses,
+)
 from pydantic import JsonValue
 
-from onyx.agents.tools import PendingToolInput, ToolInvocation
+from onyx.agents.tools import (
+    NestedInputAnswer,
+    NestedInputWait,
+    PendingToolInput,
+    ToolInvocation,
+    ToolOutcome,
+)
 from onyx.db.enums import IntegrationAuthMethod, MCPTransport
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
@@ -21,7 +34,7 @@ from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.integration_catalog import McpToolFileFields
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import AgentCancelled
-from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.llm.models import ToolCall, ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
     call_mcp_tool,
     has_auth_rejection_response,
@@ -62,6 +75,11 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     card_can_connect,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result
+from onyx.tools.tool_implementations.mcp.elicitation import (
+    MAX_ELICITATION_ROUNDS,
+    elicitation_content,
+    elicitation_questions,
+)
 from onyx.tools.tool_implementations.mcp.file_references import (
     FILE_REFERENCE_SCHEMA,
     FILE_RESULT_SCHEMA,
@@ -74,6 +92,11 @@ from onyx.tools.tool_implementations.mcp.file_references import (
     replace_file_fields,
 )
 from onyx.tools.tool_implementations.mcp.results import result_view
+from onyx.tools.tool_implementations.question.models import (
+    FormRequest,
+    QuestionToolDetails,
+    SavedElicitation,
+)
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
 from onyx.utils.logger import setup_logger
@@ -117,7 +140,12 @@ class MCPTool(Tool):
     """One tool of an MCP server integration. A call sends the credential
     that construction resolved, and resolves it again when its token is near
     expiry or ``oauth_server`` is set. ``oauth_server`` lets the MCP SDK
-    refresh an OAuth2 token during the call."""
+    refresh an OAuth2 token during the call.
+
+    A server can answer a call with a form for the user (MCP elicitation).
+    The call asks the user (`ToolInvocation.input_requests`) and waits; the answer
+    continues the call (`resume_with_input`), which sends the same call
+    again with the answer and the server's request state."""
 
     counts_as_action_call = True
 
@@ -146,6 +174,7 @@ class MCPTool(Tool):
         chat_session_id: UUID | None = None,
         chat_meta: OnyxChatMeta | None = None,
         file_fields: McpToolFileFields | None = None,
+        server_name: str | None = None,
     ) -> None:
         """`action_key`: the key of the integration action. `tool_name`: the
         name the server knows, which a product's action key prefixes.
@@ -155,8 +184,11 @@ class MCPTool(Tool):
         `server_url`.
         `chat_session_id`: the chat whose files the file fields read and get.
         `file_fields`: the catalog's file fields of the tool
-        (file_references.py)."""
+        (file_references.py). `server_name`: the name of the server on the
+        user's form cards; the integration's name when None."""
         self.approval = approval
+        self.resume_with_input = self._resume_with_input
+        self._server_name = server_name or integration_name
         # Media in a result become files that the readers of this chat can
         # open, and the file fields read and get the chat's files.
         self._chat_session_id = chat_session_id
@@ -353,10 +385,122 @@ class MCPTool(Tool):
         self._awaits_reconnect = outcome is not failure
         return outcome
 
-    def _run(
-        self, invocation: ToolInvocation, context: ToolContext
-    ) -> ToolResult | PendingToolInput:
-        """Check credentials, call the server, and report tool or authentication errors."""
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
+        return self._call(invocation, context)
+
+    def _resume_with_input(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        """Continue a call whose server asked for a form: send the user's
+        reply. A Stop, or a message that the user typed in place of the form,
+        sends nothing, and the action does not run."""
+        answer = answers[0].answer.result
+        details = answer.details if answer is not None else None
+        reply = (
+            details.elicitation if isinstance(details, QuestionToolDetails) else None
+        )
+        if reply is None:
+            said = (
+                f"The user answered in the chat in place of the form of "
+                f"{self._server_name}. The user wrote: {details.message}"
+                if isinstance(details, QuestionToolDetails)
+                and details.message is not None
+                else answer.content
+                if answer is not None
+                else ""
+            )
+            return self._error_result(
+                f"{said} The action of {self._server_name} did not run.".strip()
+            )
+        content: dict[str, JsonValue] | None = None
+        if reply.action == "accept":
+            try:
+                content = elicitation_content(reply.form, reply.answers)
+            except ValueError as error:
+                return self._error_result(
+                    f"The answer does not fit the form of {self._server_name}: "
+                    f"{error}. The action did not run."
+                )
+        return self._call(
+            invocation,
+            context,
+            reply.form,
+            ElicitResult(action=reply.action, content=content),
+        )
+
+    def _ask_form(
+        self, invocation: ToolInvocation, required: InputRequiredResult, form_round: int
+    ) -> ToolOutcome:
+        """Show the form that the server returned, or fail the call where no
+        one can answer it."""
+        requests = list((required.input_requests or {}).items())
+        if len(requests) > 1:
+            return self._error_result(
+                f"{self._server_name} asked for {len(requests)} inputs at once, "
+                "and Onyx shows one form for each call. The action did not run."
+            )
+        key, request = requests[0] if requests else ("", None)
+        params = request.params if isinstance(request, ElicitRequest) else None
+        if not isinstance(params, ElicitRequestFormParams):
+            return self._error_result(
+                f"{self._server_name} asked for input that Onyx cannot show. "
+                "The action did not run."
+            )
+        if form_round > MAX_ELICITATION_ROUNDS:
+            return self._error_result(
+                f"{self._server_name} asked for input more than "
+                f"{MAX_ELICITATION_ROUNDS} times. The action did not run."
+            )
+        asks = invocation.input_requests
+        if asks is None:
+            return self._error_result(
+                f"{self._server_name} asks the user for input, and no one can "
+                "answer in this run. The action did not run."
+            )
+        schema = params.requested_schema
+        try:
+            questions = elicitation_questions(schema)
+        except ValueError as error:
+            return self._error_result(
+                f"{self._server_name} asked for input that Onyx cannot show: "
+                f"{error}. The action did not run."
+            )
+        opened = asks.ask(
+            FormRequest(
+                questions=questions,
+                form=SavedElicitation(
+                    server_name=self._server_name,
+                    message=params.message,
+                    request_key=key,
+                    request_state=required.request_state,
+                    requested_schema=schema,
+                    round=form_round,
+                ),
+            ),
+            nested_call=ToolCall(
+                id=invocation.call_id, name=self._name, arguments=invocation.arguments
+            )
+            if invocation.in_program
+            else None,
+            arguments_prepared=invocation.arguments_prepared,
+        )
+        if isinstance(opened, ToolResult):
+            return opened
+        return NestedInputWait(requests=[opened])
+
+    def _call(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        form: SavedElicitation | None = None,
+        reply: ElicitResult | None = None,
+    ) -> ToolOutcome:
+        """Check credentials, call the server, and report tool or authentication
+        errors. `reply` answers `form`, which the server returned for the
+        call."""
         _start = time.monotonic()
         _server = self._integration_name
         outcome = MCPToolCallStatus.ERROR
@@ -426,6 +570,11 @@ class MCPTool(Tool):
             except FileReferenceError as e:
                 return self._error_result(str(e))
 
+            input_responses: InputResponses | None = (
+                {form.request_key: reply}
+                if form is not None and reply is not None
+                else None
+            )
             tool_result = call_mcp_tool(
                 self._server_url,
                 self._mcp_tool_name,
@@ -435,7 +584,16 @@ class MCPTool(Tool):
                 auth=auth,
                 cancellation=invocation.cancellation,
                 meta=self._meta,
+                input_responses=input_responses,
+                request_state=form.request_state if form is not None else None,
             )
+            if isinstance(tool_result, InputRequiredResult):
+                outcome = MCPToolCallStatus.INPUT_REQUIRED
+                return self._ask_form(
+                    invocation,
+                    tool_result,
+                    form.round + 1 if form is not None else 1,
+                )
 
             view = result_view(
                 tool_result,

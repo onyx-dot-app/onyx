@@ -175,10 +175,11 @@ export interface ChatSessionQueue {
 
 /** The card's answers to a question request's questions, or text that the
  * user typed in the chat instead, which answers every question of the
- * response that waits. */
+ * response that waits, or the decline of an MCP server's form. */
 export type QuestionAnswersBody =
   | { answers: ToolQuestionAnswer[] }
-  | { message: string };
+  | { message: string }
+  | { decline: true };
 
 export interface QuestionAnswersResponse {
   question_request_id: string;

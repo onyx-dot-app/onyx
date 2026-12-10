@@ -35,6 +35,7 @@ export const CLOSED_QUESTION: QuestionResolution = { outcome: "cancelled" };
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolQuestionResolved["outcome"]>([
   "answered",
+  "declined",
   "cancelled",
 ]);
 
