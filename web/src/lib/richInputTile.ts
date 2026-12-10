@@ -38,7 +38,7 @@ export function getPasteTileMeta(text: string): string {
 
 // Path data mirrored from @opal/icons — keep in sync with:
 //   clipboard.tsx (SvgClipboard, viewBox 0 0 16 16)
-//   plug.tsx (SvgPlug, viewBox 0 0 16 16)
+//   link.tsx (SvgLink, viewBox 0 0 16 16)
 //   x.tsx (SvgX, viewBox 0 0 28 28)
 // We can't import the React icon components here because paste tiles are
 // created as raw DOM nodes inside a contentEditable div (React doesn't
@@ -49,8 +49,8 @@ const CLIPBOARD_PATH =
 const SPARKLE_PATH =
   "M1.5 8C5.11111 6.91667 6.91667 5.11111 8 1.5C9.08333 5.11111 10.8889 6.91667 14.5 8C10.8889 9.08333 9.08333 10.8889 8 14.5C6.91667 10.8889 5.11111 9.08333 1.5 8Z";
 
-const PLUG_PATH =
-  "M12 10.5H15M12 10.5V12.5M12 10.5V5.5M12 3.5H8.5C6.01472 3.5 4 5.51472 4 8M12 3.5V5.5M12 3.5V2M12 12.5H8.5C6.01472 12.5 4 10.4853 4 8M12 12.5V14M4 8H1M12 5.5H15";
+const LINK_PATH =
+  "M7 4.40971L8.45903 2.95068C9.06184 2.34787 9.90168 2 10.7542 2C11.6067 2 12.4465 2.34787 13.0493 2.95068C13.6521 3.55349 14 4.39333 14 5.24583C14 6.09832 13.6521 6.93816 13.0493 7.54097L11.5903 9M9 11.5903L7.54097 13.0493C6.93817 13.6521 6.09832 14 5.24583 14C4.38498 14 3.55939 13.658 2.95068 13.0493C2.34197 12.4406 2 11.615 2 10.7542C2 9.89333 2.34197 9.06774 2.95068 8.45903L4.40971 7M6 10L10 6";
 
 const X_PATH = "M21 7L7 21M7 7L21 21";
 
@@ -95,7 +95,7 @@ const MENTION_TILE_SPECS: Record<Mention["type"], TileSpec> = {
   integration: {
     tagColor: "info",
     icon: {
-      paths: [PLUG_PATH],
+      paths: [LINK_PATH],
       viewBox: "0 0 16 16",
       size: 14,
       strokeWidth: 1.5,

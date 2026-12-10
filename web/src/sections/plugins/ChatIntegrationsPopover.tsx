@@ -9,7 +9,7 @@ import {
   Popover,
   Text,
 } from "@opal/components";
-import { SvgChevronRight, SvgPlug } from "@opal/icons";
+import { SvgChevronRight, SvgLink } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useFocusOnMount, useHoverPopover } from "@opal/hooks";
@@ -74,7 +74,7 @@ export default function ChatIntegrationsPopover({
         key={integration.id}
         title={integration.name}
         titleMaxLines={1}
-        icon={SvgPlug}
+        icon={SvgLink}
         padding={0}
         rounding={2}
         disabled={disabled}
@@ -93,7 +93,7 @@ export default function ChatIntegrationsPopover({
           font="main-ui-action"
           {...triggerProps}
           disabled={disabled}
-          icon={SvgPlug}
+          icon={SvgLink}
           title={t("trigger.label")}
           rounding={2}
           interaction={open ? "hover" : "rest"}
@@ -125,7 +125,7 @@ export default function ChatIntegrationsPopover({
             <LineItemButton
               font="main-ui-action"
               title={t("browse.label")}
-              icon={SvgPlug}
+              icon={SvgLink}
               href={browseLink.href}
               onClick={handleBrowse}
               padding={0}
