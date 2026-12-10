@@ -186,7 +186,11 @@ from onyx.server.features.integrations.models import (
     PresetConfigView,
     PresetView,
 )
-from onyx.server.features.mcp.client import discover_mcp_tools, http_status
+from onyx.server.features.mcp.client import (
+    MCPToolListIncomplete,
+    discover_mcp_tools,
+    http_status,
+)
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
@@ -972,6 +976,9 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
         yield
     except OnyxError:
         raise
+    except MCPToolListIncomplete as error:
+        logger.warning("Could not read the tool list of %s: %s", name, error)
+        raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
     except Exception as error:
         if http_status(error) == 429:
             raise OnyxError(
