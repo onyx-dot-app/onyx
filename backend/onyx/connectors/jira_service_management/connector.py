@@ -44,22 +44,36 @@ from onyx.connectors.jira_service_management.utils import (
 from onyx.connectors.models import (
     ConnectorMissingCredentialError,
     Document,
+    HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import validate_connector_url
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
-from onyx.utils.url import SSRFException, validate_connector_url
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
 _JSM_PAGE_SIZE = 50
 
 
+def _is_transient(error: BaseException) -> bool:
+    """Retry rate limits, server errors and network failures. Other client
+    errors (bad token, missing resource) fail at once."""
+    if isinstance(error, requests.exceptions.HTTPError):
+        status_code: int | None = (
+            error.response.status_code if error.response is not None else None
+        )
+        return status_code is None or status_code == 429 or status_code >= 500
+    return isinstance(error, requests.exceptions.RequestException)
+
+
 def _person_name(person: Any) -> str:
     """The display name of a raw Jira user, or an empty string."""
     if isinstance(person, dict):
         return str(person.get("displayName") or person.get("name") or "")
-    return str(getattr(person, "displayName", "") or "")
+    name = getattr(person, "displayName", "")  # ods: ignore[getattr] SDK object
+    return str(name or "")
 
 
 class JiraServiceManagementConnector(LoadConnector):
@@ -105,7 +119,7 @@ class JiraServiceManagementConnector(LoadConnector):
             return {"Authorization": f"Bearer {self.api_token}"}
         return {}
 
-    @retry_builder()
+    @retry_builder(retry_if=_is_transient)
     @rate_limit_builder(max_calls=500, period=60)
     def _make_request(
         self,
@@ -120,7 +134,9 @@ class JiraServiceManagementConnector(LoadConnector):
             url,
             params=params,
             headers=self._auth_headers(),
-            auth=(self.user_email, self.api_token) if self.user_email else None,
+            auth=(self.user_email, self.api_token)
+            if self.user_email is not None
+            else None,
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         self._handle_api_error(response)
@@ -134,8 +150,7 @@ class JiraServiceManagementConnector(LoadConnector):
             )
         if response.status_code == 401:
             raise CredentialExpiredError(
-                "Jira Service Management credentials are expired or "
-                "invalid (HTTP 401)."
+                "Jira Service Management credentials are expired or invalid (HTTP 401)."
             )
         if response.status_code == 403:
             raise InsufficientPermissionsError(
@@ -168,17 +183,14 @@ class JiraServiceManagementConnector(LoadConnector):
             issues = data.get("issues", [])
             for issue in issues:
                 key = issue.get("key")
-                if key:
+                if isinstance(key, str):
                     yield key
             start_at += len(issues)
             if not issues or start_at >= int(data.get("total", 0)):
                 return
 
     def _get_request_detail(self, key: str) -> Optional[dict[str, Any]]:
-        url = (
-            f"{self.jira_base_url}/rest/jira/"
-            f"{self._jira_api_version}/issue/{key}"
-        )
+        url = f"{self.jira_base_url}/rest/jira/{self._jira_api_version}/issue/{key}"
         try:
             response = self._make_request("GET", url)
         except requests.HTTPError as e:
@@ -207,9 +219,7 @@ class JiraServiceManagementConnector(LoadConnector):
         text_parts: list[str] = []
         if description:
             text_parts.append(description)
-        for comment in comments:
-            if comment:
-                text_parts.append(f"Comment: {comment}")
+        text_parts.extend(f"Comment: {comment}" for comment in comments if comment)
 
         reporter = get_issue_field(issue, "reporter")
         assignee = get_issue_field(issue, "assignee")
@@ -265,7 +275,7 @@ class JiraServiceManagementConnector(LoadConnector):
             raise ConnectorMissingCredentialError("Jira Service Management")
         self._check_site_url()
 
-        batch: list[Document] = []
+        batch: list[Document | HierarchyNode] = []
         for key in self._list_request_keys():
             issue = self._get_request_detail(key)
             if issue is None:

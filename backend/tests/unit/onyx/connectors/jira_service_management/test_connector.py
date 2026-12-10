@@ -9,7 +9,6 @@ import requests
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import (
-    ConnectorMissingCredentialError,
     ConnectorValidationError,
     CredentialExpiredError,
     InsufficientPermissionsError,
@@ -17,7 +16,7 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.jira_service_management.connector import (
     JiraServiceManagementConnector,
 )
-from onyx.connectors.models import Document
+from onyx.connectors.models import ConnectorMissingCredentialError, Document
 
 BASE_URL = "https://danswerai.atlassian.net"
 PROJECT_KEY = "SMA"
@@ -33,7 +32,7 @@ SERVER_CREDENTIALS = {"jira_api_token": "token123"}
 def _patch_validate_site_url(monkeypatch):
     monkeypatch.setattr(
         "onyx.connectors.jira_service_management.connector.validate_connector_url",
-        lambda url: None,
+        lambda _url: None,
     )
 
 
@@ -131,18 +130,14 @@ def test_load_success_cloud_uses_basic_auth_and_v3_endpoints():
     connector = _make_connector()
     issues = [_issue("SMA-1", "Printer on fire"), _issue("SMA-2", "Slow wifi")]
 
-    def fake_request(method, url, **kwargs):
-        if url.startswith(
-            f"{BASE_URL}/rest/servicemanager/3.0/project/SMA/request"
-        ):
+    def fake_request(_method, url, **_kwargs):
+        if url.startswith(f"{BASE_URL}/rest/servicemanager/3.0/project/SMA/request"):
             return _json_response(
                 200, {"issues": [{"key": i["key"]} for i in issues], "total": 2}
             )
         if url.startswith(f"{BASE_URL}/rest/jira/3/issue/"):
             key = url.rsplit("/", 1)[1]
-            return _json_response(
-                200, next(i for i in issues if i["key"] == key)
-            )
+            return _json_response(200, next(i for i in issues if i["key"] == key))
         raise AssertionError(f"unexpected url: {url}")
 
     with patch("requests.request", side_effect=fake_request) as mocked:
@@ -156,6 +151,7 @@ def test_load_success_cloud_uses_basic_auth_and_v3_endpoints():
     assert doc.semantic_identifier == "SMA-1: Printer on fire"
     assert doc.title == "SMA-1 Printer on fire"
     text = doc.sections[0].text
+    assert text is not None
     assert "Fix the printer" in text
     assert "Comment: anyone have a spare toner?" in text
     assert doc.metadata["status"] == "In Progress"
@@ -179,7 +175,7 @@ def test_comment_blacklist_drops_comment():
     connector = _make_connector(comment_email_blacklist=["SPAM@example.com"])
     issue = _issue("SMA-1", "Printer")
 
-    def fake_request(method, url, **kwargs):
+    def fake_request(_method, url, **_kwargs):
         if url.endswith("/request"):
             return _json_response(200, {"issues": [{"key": "SMA-1"}], "total": 1})
         return _json_response(200, issue)
@@ -188,6 +184,7 @@ def test_comment_blacklist_drops_comment():
         docs = _load_all(connector)
 
     text = docs[0].sections[0].text
+    assert text is not None
     assert "anyone have a spare toner?" in text
     assert "spam comment" not in text
 
@@ -247,10 +244,8 @@ def test_server_token_uses_bearer_auth_and_v2_endpoints():
     connector = _make_connector(credentials=SERVER_CREDENTIALS)
     issue = _issue("SMA-1", "Printer", adf=False)
 
-    def fake_request(method, url, **kwargs):
-        if url.startswith(
-            f"{BASE_URL}/rest/servicemanager/1.0/project/SMA/request"
-        ):
+    def fake_request(_method, url, **_kwargs):
+        if url.startswith(f"{BASE_URL}/rest/servicemanager/1.0/project/SMA/request"):
             return _json_response(200, {"issues": [{"key": "SMA-1"}], "total": 1})
         if url.startswith(f"{BASE_URL}/rest/jira/2/issue/"):
             return _json_response(200, issue)
@@ -260,7 +255,9 @@ def test_server_token_uses_bearer_auth_and_v2_endpoints():
         docs = _load_all(connector)
 
     assert len(docs) == 1
-    assert "Fix the printer" in docs[0].sections[0].text
+    text = docs[0].sections[0].text
+    assert text is not None
+    assert "Fix the printer" in text
     assert mocked.call_args_list[0].kwargs["headers"] == {
         "Authorization": "Bearer token123"
     }
@@ -271,7 +268,7 @@ def test_request_deleted_mid_run_is_skipped():
     connector = _make_connector()
     live = _issue("SMA-1", "Printer")
 
-    def fake_request(method, url, **kwargs):
+    def fake_request(_method, url, **_kwargs):
         if url.endswith("/request"):
             return _json_response(
                 200,
@@ -295,10 +292,10 @@ def test_pagination_walks_all_pages():
     all_issues = [_issue(k, k) for k in page1_keys + page2_keys]
     list_calls = {"n": 0}
 
-    def fake_request(method, url, **kwargs):
+    def fake_request(_method, url, **_kwargs):
         if url.endswith("/request"):
             list_calls["n"] += 1
-            params = kwargs.get("params") or {}
+            params = _kwargs.get("params") or {}
             if params.get("startAt", 0) == 0:
                 return _json_response(
                     200,
@@ -319,9 +316,7 @@ def test_pagination_walks_all_pages():
                 },
             )
         key = url.rsplit("/", 1)[1]
-        return _json_response(
-            200, next(i for i in all_issues if i["key"] == key)
-        )
+        return _json_response(200, next(i for i in all_issues if i["key"] == key))
 
     with patch("requests.request", side_effect=fake_request):
         docs = _load_all(connector)

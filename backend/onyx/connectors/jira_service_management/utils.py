@@ -108,9 +108,7 @@ def get_comment_strs(
     for comment in comment_field.get("comments", []):
         try:
             author: dict[str, Any] = comment.get("author") or {}
-            author_email = str(
-                author.get("emailAddress") or author.get("email") or ""
-            )
+            author_email = str(author.get("emailAddress") or author.get("email") or "")
             if author_email.lower() in {e.lower() for e in comment_email_blacklist}:
                 continue  # Skip adding comment if author's email is in blacklist
 
