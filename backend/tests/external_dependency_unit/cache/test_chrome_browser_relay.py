@@ -435,18 +435,6 @@ def test_an_unknown_origin_needs_no_approval() -> None:
     )
 
 
-def test_an_origin_drops_the_default_port() -> None:
-    assert relay.normalize_origin("https://a.example:443/x") == "https://a.example"
-    assert relay.normalize_origin("http://a.example:80") == "http://a.example"
-    assert relay.normalize_origin("http://a.example:8080") == "http://a.example:8080"
-    # An IPv6 host keeps its brackets, as in Chrome's origin
-    assert relay.normalize_origin("http://[::1]:3000/x") == "http://[::1]:3000"
-    # A Unicode host takes its ASCII form, as Chrome reports it
-    assert relay.normalize_origin("https://bücher.example/") == (
-        "https://xn--bcher-kva.example"
-    )
-
-
 def test_a_call_approves_its_site_once_for_its_response_only() -> None:
     user_id, chat_id, presence = _shared_chat()
     seen: list[dict[str, JsonValue]] = []

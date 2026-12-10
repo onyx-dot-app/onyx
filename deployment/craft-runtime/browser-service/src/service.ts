@@ -301,6 +301,17 @@ const dialogPending = () =>
     "A browser dialog is pending. Read browser_status and use browser_dialog first.",
   );
 
+const tabMoved = (host: string) =>
+  `The tab moved to ${host} while the user's approval waited. Call again, so Onyx asks the user about that site.`;
+
+/** A call with `origins` acts only on a tab on one of those sites, or on an opaque page. */
+const checkSite = (url: string, origins: ReadonlyArray<string> | undefined, message = tabMoved) => {
+  if (origins === undefined) return;
+  const origin = originOf(url);
+  if (origin === null || origins.includes(origin)) return;
+  throw new OperationError("site_not_allowed", message(new URL(origin).host));
+};
+
 class DownloadStarted extends OperationError {}
 
 export class BrowserService {
@@ -743,6 +754,7 @@ export class BrowserService {
     timeoutMs: number,
   ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
+    const origins = optStrings(params, "origins");
     switch (method) {
       case "status": {
         const current = chat.current;
@@ -761,17 +773,22 @@ export class BrowserService {
           throw invalid("history must be back, forward or reload.");
         const target =
           url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
-        await this.agentWrite(tab, deadlineMs, () => this.navigate(tab, target, "load", remainingMs(deadlineMs)));
+        await this.agentWrite(tab, deadlineMs, async () => {
+          if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
+          await this.navigate(tab, target, "load", remainingMs(deadlineMs));
+        });
         return { tab: await this.freshTabJson(tab) };
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+          checkSite(tab.page.url(), origins);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
+          checkSite(tab.page.url(), origins);
           return {
             text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
               0,
@@ -784,9 +801,10 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, () =>
-          this.act(tab, params, deadlineMs),
-        );
+        const message = await this.agentWrite(tab, deadlineMs, () => {
+          checkSite(tab.page.url(), origins);
+          return this.act(tab, params, deadlineMs);
+        });
         return {
           tab: await this.freshTabJson(tab),
           ...(message === undefined ? {} : { message }),
@@ -796,9 +814,10 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () =>
-          BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs)),
-        );
+        const value = await this.agentWrite(tab, deadlineMs, () => {
+          checkSite(tab.page.url(), origins);
+          return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+        });
         return { value };
       }
       case "waitFor": {
@@ -810,9 +829,10 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
-        await this.agentRead(tab, deadlineMs, () =>
-          BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) }),
-        );
+        await this.agentRead(tab, deadlineMs, () => {
+          checkSite(tab.page.url(), origins);
+          return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
+        });
         return { tab: await this.freshTabJson(tab) };
       }
       case "dialog": {
@@ -822,6 +842,7 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
+        checkSite(tab.page.url(), origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab) };
@@ -858,6 +879,22 @@ export class BrowserService {
       }
     }
     return { tab: await this.freshTabJson(tab) };
+  }
+
+  /** Back and forward leave the current page, so the check is on the page that they reach. */
+  private async checkHistoryStep(tab: Tab, step: HistoryStep, origins: ReadonlyArray<string> | undefined) {
+    if (origins === undefined) return;
+    if (step === "reload") return checkSite(tab.page.url(), origins);
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (step === "back" ? -1 : 1)];
+    if (entry)
+      checkSite(
+        entry.url,
+        origins,
+        (host) =>
+          `That page is on ${host}, a site that this chat may not use yet. ` +
+          "Open its URL with browser_open, so Onyx asks the user about that site.",
+      );
   }
 
   /** Agent writes need the tab free of human control and dialogs. */

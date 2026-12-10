@@ -357,12 +357,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         call onto the installation's cache list and waits on
                                         its result list (bounded polls; a lost extension or a
                                         deadline is an "outcome unknown" error). Each call
-                                        on a site without approval waits first: the Chrome
-                                        tools carry CHROME_SITE_APPROVAL and
-                                        ChromeBrowser.site_approval gives the per-site
-                                        action `onyx:chrome.site:<origin>` (once: the
-                                        grant's once_origins for the response; chat: a
-                                        session grant). Chrome offers
+                                        on a site without approval waits first: each
+                                        backend's site_scope (CHROME_SITE_APPROVAL,
+                                        SANDBOX_SITE_APPROVAL) is the tools' approval, and
+                                        its site_approval gives the per-site action
+                                        `onyx:chrome.site:<origin>` or
+                                        `onyx:browser.site:<origin>` (separate sign-ins,
+                                        separate grants; once: the grant's once_origins,
+                                        or for the sandbox a cache set per chat and
+                                        response; chat: a session grant). Origin rules and
+                                        the grant lookup are shared
+                                        (sandbox/browser_sites.py). The sandbox reads a
+                                        tab's site with one status call and sends the
+                                        allowed sites as `origins` on each call; the
+                                        browser service refuses (site_not_allowed) a tab
+                                        that is on another site when the call acts, or a
+                                        back/forward entry on one. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the

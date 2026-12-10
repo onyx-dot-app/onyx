@@ -11,6 +11,7 @@ export type ErrorCode =
   | "invalid_argument"
   | "not_editable"
   | "tab_limit"
+  | "site_not_allowed"
   | "failed";
 
 export const HUMAN_CONTROL_MESSAGE =
