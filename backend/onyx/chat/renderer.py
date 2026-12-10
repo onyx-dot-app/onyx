@@ -22,6 +22,7 @@ from onyx.chat.models import (
     PresentationMode,
     RunDocuments,
     ToolApprovalDenial,
+    ToolAutoApproval,
 )
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
@@ -829,12 +830,24 @@ class ToolRenderer:
         return [packets.Packet(placement=self.placement, obj=obj)]
 
     def approval_resolved(
-        self, approval_id: str, outcome: packets.ToolApprovalOutcome
+        self,
+        approval_id: str,
+        outcome: packets.ToolApprovalOutcome,
+        *,
+        auto_reason: str | None = None,
+        auto_approved: bool = False,
     ) -> packets.ToolApprovalResolved:
-        """The end of one of the call's approval requests, live or saved."""
+        """The end of one of the call's approval requests, live or saved.
+        `auto_approved` with `auto_reason`: the Auto Approve Model approved
+        it."""
         if outcome not in ("approved", "approved_for_chat"):
             self._not_approved = True
-        return packets.ToolApprovalResolved(approval_id=approval_id, outcome=outcome)
+        return packets.ToolApprovalResolved(
+            approval_id=approval_id,
+            outcome=outcome,
+            auto_approved=auto_approved,
+            reason=auto_reason,
+        )
 
     def start(self) -> list[packets.Packet]:
         if self._started:
@@ -1044,6 +1057,27 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
+        if isinstance(details, ToolAutoApproval):
+            return [
+                packets.Packet(placement=self.placement, obj=obj)
+                for obj in (
+                    packets.ToolApprovalRequest(
+                        approval_id=details.approval_id,
+                        tool_call_id=details.tool_call_id,
+                        tool_name=details.tool_name,
+                        display_name=details.display_name,
+                        arguments=details.arguments,
+                        can_approve_for_chat=False,
+                        app_name=details.app_name,
+                    ),
+                    self.approval_resolved(
+                        details.approval_id,
+                        "approved",
+                        auto_approved=True,
+                        auto_reason=details.reason,
+                    ),
+                )
+            ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
             return [
@@ -1461,6 +1495,10 @@ class CodeModeRenderer(ToolRenderer):
             return child.update(details.details, details.content) if child else []
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
+        if isinstance(details, ToolAutoApproval):
+            # A program's call that the Auto Approve Model approved shows on
+            # the program's card, as its approval requests do.
+            return super()._detail_packets(details, content)
         return []
 
     @override

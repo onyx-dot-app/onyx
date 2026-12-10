@@ -571,6 +571,19 @@ For example:
 "Use /DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication." Without a mention,
 the agent decides when to call an integration action.
 
+### Set how actions run in one chat
+
+Click the approvals menu in the message box, next to the voice button. Select a mode for this chat:
+
+- **Default**: each action follows its policy. A new chat starts in this mode.
+- **Auto**: the Auto Approval Model decides each action that asks. An action that the model finds safe runs.
+  Each other action waits for you. Actions that are allowed or blocked do not change.
+  **Auto** is available only when your admin set an Auto Approval Model.
+
+The mode applies to this chat only. Other chats and new chats do not change.
+
+Some actions always ask, in each mode. An action that your admin locks at **Ask** also asks in **Auto**.
+
 If Chat shows **integrations need sign-in**, click it and connect the listed integrations.
 Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.
 

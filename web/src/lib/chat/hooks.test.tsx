@@ -548,6 +548,8 @@ describe("useSendChatMessageFromURL", () => {
     disabledToolIds: [],
     isIntegrationEnabled: () => true,
     allowed: null,
+    approvalMode: "default",
+    setApprovalMode: jest.fn(),
     ready: true,
     optionsLoaded: true,
     filters: {

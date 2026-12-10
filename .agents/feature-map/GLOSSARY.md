@@ -116,6 +116,12 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
 
+**"Auto"** means four things.
+- Auto mode: a router model picks the chat model ([[llm-providers]]).
+- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command ([[craft-external-apps]]).
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides Auto actions ([[llm-providers]]).
+- `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
+
 **"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
   programs, with no files or network. See [[code-execution]].

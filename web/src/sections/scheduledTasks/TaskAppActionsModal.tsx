@@ -10,6 +10,7 @@ import type {
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
 import type { LinkValue } from "@/lib/integrations/types";
+import { stricterPolicy } from "@/lib/integrations/utils";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesModalContent } from "@/sections/modals/UnsavedChangesModal";
@@ -18,6 +19,7 @@ function isLinkValue(value: string): value is LinkValue {
   return (
     value === "inherit" ||
     value === "allow" ||
+    value === "auto" ||
     value === "ask" ||
     value === "blocked"
   );
@@ -82,73 +84,88 @@ export default function TaskAppActionsModal({
                   {t("emptyActions")}
                 </Text>
               )}
-              {integration.actions.map((action) => (
-                <Section
-                  key={action.key}
-                  height="auto"
-                  flexDirection="row"
-                  justifyContent="between"
-                  gap={3}
-                >
+              {integration.actions.map((action) => {
+                // Auto applies only when it is not less strict than the
+                // integration policy.
+                const autoLocked =
+                  action.locked &&
+                  stricterPolicy(action.integration_policy, "auto") !== "auto";
+                return (
                   <Section
+                    key={action.key}
                     height="auto"
-                    alignItems="start"
-                    gap={0}
-                    className="min-w-0 flex-1"
+                    flexDirection="row"
+                    justifyContent="between"
+                    gap={3}
                   >
-                    <Text font="main-ui-action" wordWrap="wrap-anywhere">
-                      {action.display_name}
-                    </Text>
-                    {action.description && (
-                      <Text
-                        font="secondary-body"
-                        color="text-03"
-                        wordWrap="wrap-anywhere"
-                      >
-                        {action.description}
+                    <Section
+                      height="auto"
+                      alignItems="start"
+                      gap={0}
+                      className="min-w-0 flex-1"
+                    >
+                      <Text font="main-ui-action" wordWrap="wrap-anywhere">
+                        {action.display_name}
                       </Text>
-                    )}
-                  </Section>
-                  <div className="w-56 shrink-0">
-                    <InputSingleSelect
-                      aria-label={t("actionSetting", {
-                        action: action.display_name,
-                      })}
-                      placeholder={t("actionSetting", {
-                        action: action.display_name,
-                      })}
-                      value={settings.actions[action.key] ?? settings.default}
-                      options={[
-                        {
-                          value: "inherit",
-                          title: t("value.inherit", {
-                            policy: t(`value.${action.integration_policy}`),
-                          }),
-                        },
-                        {
-                          value: "allow",
-                          title: t("value.allow"),
-                          // The run keeps the integration policy.
-                          disabled: action.locked,
-                          tooltip: action.locked ? t("lockedAllow") : undefined,
-                        },
-                        { value: "ask", title: t("value.ask") },
-                        { value: "blocked", title: t("value.blocked") },
-                      ]}
-                      onValueChange={(value) => {
-                        if (!isLinkValue(value)) return;
-                        setSettings((current) => ({
-                          ...current,
-                          actions: {
-                            ...current.actions,
-                            [action.key]: value,
+                      {action.description && (
+                        <Text
+                          font="secondary-body"
+                          color="text-03"
+                          wordWrap="wrap-anywhere"
+                        >
+                          {action.description}
+                        </Text>
+                      )}
+                    </Section>
+                    <div className="w-56 shrink-0">
+                      <InputSingleSelect
+                        aria-label={t("actionSetting", {
+                          action: action.display_name,
+                        })}
+                        placeholder={t("actionSetting", {
+                          action: action.display_name,
+                        })}
+                        value={settings.actions[action.key] ?? settings.default}
+                        options={[
+                          {
+                            value: "inherit",
+                            title: t("value.inherit", {
+                              policy: t(`value.${action.integration_policy}`),
+                            }),
                           },
-                        }));
-                      }}
-                    />
-                  </div>
-                </Section>
-              ))}
+                          {
+                            value: "allow",
+                            title: t("value.allow"),
+                            // The run keeps the integration policy.
+                            disabled: action.locked,
+                            tooltip: action.locked
+                              ? t("lockedAllow")
+                              : undefined,
+                          },
+                          {
+                            value: "auto",
+                            title: t("value.auto"),
+                            disabled: autoLocked,
+                            tooltip: autoLocked ? t("lockedAuto") : undefined,
+                          },
+                          { value: "ask", title: t("value.ask") },
+                          { value: "blocked", title: t("value.blocked") },
+                        ]}
+                        onValueChange={(value) => {
+                          if (!isLinkValue(value)) return;
+                          setSettings((current) => ({
+                            ...current,
+                            actions: {
+                              ...current.actions,
+                              [action.key]: value,
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                  </Section>
+                );
+              })}
             </Section>
           </Modal.Body>
           <Modal.Footer>

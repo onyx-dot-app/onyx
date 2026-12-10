@@ -181,6 +181,9 @@
       "always": {
         "label": "Allow"
       },
+      "auto": {
+        "label": "Auto"
+      },
       "ask": {
         "label": "Ask"
       },
@@ -1285,6 +1288,10 @@
         "description": "Selects the retrieved documents that an answer uses, and how much context to add. A decision model is cost-effective and recommended here.",
         "title": "Search Decision Model"
       },
+      "autoApprovalModel": {
+        "description": "Decides whether a call of an action with the Auto policy can run without asking the user.",
+        "title": "Auto Approval Model"
+      },
       "taskModels": {
         "loadFailed": "Could not load task models",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Chat Default"
+        },
+        "disableAutoApproval": {
+          "label": "Disable Auto Approval"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "Team Name"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Failed to update auto approval model",
         "chatNamingUpdateFailed": "Failed to update chat naming model",
         "providerResolveFailed": "Could not resolve provider",
         "searchDecisionUpdateFailed": "Failed to update search selection model",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "This provider holds defaults. Choose a model to take over each one.",
         "confirm": "Continue",
         "flows": {
+          "autoApproval": {
+            "lost": "No other decision model is selected. Each Auto call asks the user."
+          },
           "chat": {
             "lost": "No other chat model is selected. Chat turns off."
           },
@@ -6773,7 +6787,8 @@
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisions"
+          "title": "Decisions",
+          "empty": "No decision models found. Set one up in the [AI Providers]({url}) page first before continuing."
         },
         "imageGeneration": {
           "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",
@@ -10794,7 +10809,7 @@
           "title": "Default for Other Actions"
         },
         "description": "Give the agent integrations. Each action uses the integration setting unless you pick another one.",
-        "effective": "{policy, select, allow {Allows} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
+        "effective": "{policy, select, allow {Allows} auto {Auto approves safe calls} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
         "empty": "No integrations are available to you.",
         "loadFailed": "Could not load the integrations.",
         "lock": {
@@ -11942,6 +11957,21 @@
           "label": "Cancel",
           "ariaLabel": "Cancel editing message"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Approvals: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "A model approves safe actions. You approve the others.",
+            "noModel": "An admin must set an Auto Approval Model first.",
+            "noModelLink": "No Auto Approval Model found. Set one up in the [Default Models]({url}) page first before continuing."
+          },
+          "default": {
+            "title": "Default",
+            "description": "Each action follows its policy."
+          }
+        }
       }
     },
     "messages": {
@@ -12804,7 +12834,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} wants to run {tool}"
+        "agentRequest": "{agent} wants to run {tool}",
+        "autoApprovedReason": "Auto Approve Model: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14431,6 +14462,7 @@
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Decision",
+        "autoApproval": "Default Auto Approval",
         "stt": "Default STT",
         "memoryDreaming": "Default Memory",
         "tts": "Default TTS"
@@ -14493,7 +14525,8 @@
         "rejected": "Not approved: {headline}",
         "approvedForChat": "Approved for this chat: {headline}",
         "approvedForCommand": "Approved for this command: {headline}",
-        "approvedForSession": "Approved for this session: {headline}"
+        "approvedForSession": "Approved for this session: {headline}",
+        "autoApproved": "Auto-approved: {headline}"
       },
       "submitError": "Could not submit your decision. Try again.",
       "actionWithDescription": "{action}: {description}"
@@ -17507,12 +17540,14 @@
     "resetDefaults": "Reset all to defaults",
     "resetAll": "Reset all to workspace defaults",
     "needsSignIn": "{name} needs sign-in.",
-    "taskPolicyCounts": "{allow} allow · {ask} ask · {blocked} blocked",
+    "taskPolicyCounts": "{allow} allow · {auto} auto · {ask} ask · {blocked} blocked",
     "actionSetting": "Setting for {action}",
     "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
+    "lockedAuto": "Workspace settings apply to this action, so Auto has no effect.",
     "value": {
       "inherit": "Use integration setting ({policy})",
       "allow": "Allow",
+      "auto": "Auto",
       "ask": "Ask",
       "blocked": "Blocked"
     },

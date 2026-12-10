@@ -73,7 +73,7 @@ Group or user restriction needs EE.
   setting, switch),
   Configuration (sign-in settings, the preset account settings and the
   organization connection) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Ask or Blocked). The tabs stay
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   sign-in fields only when they changed, because the backend replaces each
   one it gets.
@@ -249,10 +249,11 @@ Group or user restriction needs EE.
   control (`IntegrationActions`: Install, Sign in for a Required one, or
   Uninstall) with the "..." menu. Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
-  read then write actions in cards, each with the admin's Allow, Ask or
-  Blocked, as an Allow/Ask/Blocked icon toggle
+  read then write actions in cards, each with the admin's Allow, Auto, Ask or
+  Blocked, as an Allow/Auto/Ask/Blocked icon toggle
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
-  the admin's; Allow is disabled where the user cannot save it; the Set all
+  the admin's; Allow and Auto are disabled where they would loosen a value
+  that the user cannot loosen; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
   admin-blocked actions are only a count; a choice shows at once, saves in
   the order made, and goes back if its save fails) are on an Actions tab
@@ -268,7 +269,9 @@ Group or user restriction needs EE.
   (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
   own. The default agent uses each integration that is on for the user (Customize). A custom
   agent uses each linked integration the user can access, whatever the Customize choice
-  (`integrations/policy.py`). An "integrations need sign-in" prompt lists
+  (`integrations/policy.py`). The approvals menu of the composer
+  (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
+  mode in `tool_options.approval_mode`: Default or Auto. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 
@@ -320,7 +323,8 @@ URL is the base URL, prefilled for the admin to check. A catalog card fills a pr
 client, header template, transport and owner are under Advanced. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
-`allow|ask|blocked`.
+`allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
+their order).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
@@ -371,9 +375,10 @@ status of each integration and its action; the API key form
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
-**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
+**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
-extension new tab and side panel), covers the page while any integration's `integrationInstallState` is
+extension new tab and side panel). It shows a page in place of the app, which is not rendered then, so
+a dialog of the gate centers on the screen. It shows while any integration's `integrationInstallState` is
 `requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
@@ -525,7 +530,7 @@ only the configuration of a chat that does not exist yet.
     A server, tool or app id is not an integration id, so they go to the list,
     not a detail. New links go to `/admin/integrations`.
 11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
-    and OpenAPI tools in Chat.** The Allow, Ask and Blocked
+    and OpenAPI tools in Chat.** The Allow, Auto, Ask and Blocked
     settings in the plugin editors go to the sandbox proxy
     ([[craft-external-apps]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
@@ -538,7 +543,7 @@ only the configuration of a chat that does not exist yet.
     (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
     action to members, who can set Ask or Blocked on any action the admin
     does not block. `users_can_save_always_allow` only controls whether an
-    Ask action can be set to Allow. It reads and writes
+    Ask action can be set to Allow or Auto. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
     which checks plugin visibility. Task choices cover the integrations that
     the user has on (`integrations/craft.py:list_task_integration_views`). The

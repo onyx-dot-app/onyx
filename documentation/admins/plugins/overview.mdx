@@ -184,7 +184,7 @@ Click an integration to open its detail page.
 | --- | --- |
 | **Overview** | Name, description, type, sign-in, owner, install setting, and group settings. The page header holds **Share**, where you change the **Install Setting**, **Group Access**, and the people of a private integration, and **Uninstall** |
 | **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
-| **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Ask**, or **Blocked** |
+| **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Auto**, **Ask**, or **Blocked** |
 
 If you change the sign-in method, the OAuth client, the URLs, or the scopes, each user must connect again.
 
@@ -213,19 +213,29 @@ action in the run's chat.
 | Policy | Effect |
 | --- | --- |
 | **Allow** | The action runs without a prompt. |
+| **Auto** | The Auto Approval Model reads each call and decides if it is safe. A safe call runs without a prompt, and the record shows **Auto-approved**. Each other call, or a call that the model cannot decide in time, asks as **Ask** does. If no Auto Approval Model is set, **Auto** acts as **Ask**. An action that always asks ignores **Auto**. |
 | **Ask** | Onyx shows an approval card. The user can approve once, select **Approve for this chat** (for a command, **Approve for this command**), or reject. An action that always asks, such as **Any other request**, offers only approve once or reject. |
 | **Blocked** | The action never runs. Users and scheduled tasks cannot override it. |
 
 The first row, **Default for New Actions**, applies to each action with no setting of its own,
 and to actions that the integration adds later. Each action shows **Uses default** or **Set by admin**.
 
-Turn on **Users Can Save Always Allow** on the **Configuration** tab to let each user save **Always allow** for an
-action with the **Ask** policy. Users can always change an action to **Ask** or **Blocked** for themselves.
+The Auto Approval Model is a decision model that an admin picks for this decision,
+in the **Decisions** section of [Default Models](/admins/ai_models/overview).
+The picker lists each model that can make decisions: the models of a decision provider,
+and chat models that can also make decisions. The model reads the tool name, the description,
+and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason,
+and a call runs only when the model is very sure that it is safe. Each other call asks.
+
+Turn on **Users Can Save Always Allow** on the **Configuration** tab to let each user save **Always allow** or **Auto**
+for an action with the **Ask** policy. Users can always change an action to a stricter policy for themselves.
+The policies go from the least strict to the most strict: **Allow**, **Auto**, **Ask**, **Blocked**.
 Users cannot run an action with the **Blocked** policy.
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
 
 The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them.
+A tool with the **Auto** policy is available: a call that the model finds safe runs, and each other call does not run.
 Each tool that the agent of a bot had before integrations were added keeps running without approval.
 In some other chats, a tool call cannot wait for approval, and a tool with the **Ask** policy does not run.
 See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).

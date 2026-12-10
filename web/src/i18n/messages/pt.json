@@ -181,6 +181,9 @@
       "always": {
         "label": "Permitir"
       },
+      "auto": {
+        "label": "Automático"
+      },
       "ask": {
         "label": "Perguntar"
       },
@@ -1285,6 +1288,10 @@
         "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar. Um modelo de decisão é econômico e é recomendado aqui.",
         "title": "Modelo de decisão de pesquisa"
       },
+      "autoApprovalModel": {
+        "description": "Decide se uma chamada de uma ação com a política Auto pode ser executada sem perguntar ao usuário.",
+        "title": "Modelo de aprovação automática"
+      },
       "taskModels": {
         "loadFailed": "Não foi possível carregar os modelos de tarefas",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Padrão do chat"
+        },
+        "disableAutoApproval": {
+          "label": "Desativar aprovação automática"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "Nome da equipe"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Falha ao atualizar o modelo de aprovação automática",
         "chatNamingUpdateFailed": "Falha ao atualizar o modelo para nomear chats",
         "providerResolveFailed": "Não foi possível resolver o provedor",
         "searchDecisionUpdateFailed": "Falha ao atualizar o modelo de seleção de pesquisa",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "Este provedor tem modelos padrão. Escolha um modelo para substituir cada um.",
         "confirm": "Continuar",
         "flows": {
+          "autoApproval": {
+            "lost": "Nenhum outro modelo de decisão está selecionado. Cada chamada Auto pergunta ao usuário."
+          },
           "chat": {
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
           },
@@ -6773,7 +6787,8 @@
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisões"
+          "title": "Decisões",
+          "empty": "Nenhum modelo de decisão encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar."
         },
         "imageGeneration": {
           "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
@@ -10794,7 +10809,7 @@
           "title": "Padrão para Outras Ações"
         },
         "description": "Dê integrações ao agente. Cada ação usa a configuração da integração, a menos que você escolha outra.",
-        "effective": "{policy, select, allow {Permite} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
+        "effective": "{policy, select, allow {Permite} auto {Aprova automaticamente as chamadas seguras} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
         "empty": "Nenhuma integração está disponível para você.",
         "loadFailed": "Não foi possível carregar as integrações.",
         "lock": {
@@ -11942,6 +11957,21 @@
           "label": "Cancelar",
           "ariaLabel": "Cancelar a edição da mensagem"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Aprovações: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "Um modelo aprova as ações seguras. Você aprova as outras.",
+            "noModel": "Um administrador deve definir primeiro um modelo de aprovação automática.",
+            "noModelLink": "Nenhum modelo de aprovação automática encontrado. Configure um na página [Modelos padrão]({url}) antes de continuar."
+          },
+          "default": {
+            "title": "Padrão",
+            "description": "Cada ação segue a sua política."
+          }
+        }
       }
     },
     "messages": {
@@ -12804,7 +12834,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} quer executar {tool}"
+        "agentRequest": "{agent} quer executar {tool}",
+        "autoApprovedReason": "Modelo de aprovação automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14431,6 +14462,7 @@
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
         "searchSelection": "Decisão de pesquisa padrão",
+        "autoApproval": "Aprovação automática padrão",
         "stt": "STT padrão",
         "memoryDreaming": "Memória padrão",
         "tts": "TTS padrão"
@@ -14493,7 +14525,8 @@
         "rejected": "Não aprovado: {headline}",
         "approvedForChat": "Aprovado para este chat: {headline}",
         "approvedForCommand": "Aprovado para este comando: {headline}",
-        "approvedForSession": "Aprovado para esta sessão: {headline}"
+        "approvedForSession": "Aprovado para esta sessão: {headline}",
+        "autoApproved": "Aprovado automaticamente: {headline}"
       },
       "submitError": "Não foi possível enviar sua decisão. Tente novamente.",
       "actionWithDescription": "{action}: {description}"
@@ -17507,12 +17540,14 @@
     "resetDefaults": "Redefinir tudo para os padrões",
     "resetAll": "Redefinir tudo para os padrões do espaço de trabalho",
     "needsSignIn": "{name} exige login.",
-    "taskPolicyCounts": "{allow} permitir · {ask} perguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} perguntar · {blocked} bloqueadas",
     "actionSetting": "Configuração de {action}",
     "lockedAllow": "As configurações do espaço de trabalho se aplicam a esta ação, então Permitir não tem efeito.",
+    "lockedAuto": "As configurações do espaço de trabalho se aplicam a esta ação, então Automático não tem efeito.",
     "value": {
       "inherit": "Usar a configuração da integração ({policy})",
       "allow": "Permitir",
+      "auto": "Automático",
       "ask": "Perguntar",
       "blocked": "Bloqueada"
     },

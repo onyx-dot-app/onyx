@@ -3,7 +3,12 @@
 import { useTranslations } from "next-intl";
 import { Button, Card } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
+import {
+  SvgCheckCircle,
+  SvgHelpCircle,
+  SvgSlash,
+  SvgSparkle,
+} from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import type { PolicyValue } from "@/lib/integrations/types";
 import { cn } from "@opal/utils";
@@ -28,6 +33,7 @@ export function usePolicyOptions(): PolicyOption[] {
   const t = useTranslations("actions.policyToggle");
   return [
     { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
+    { value: "auto", label: t("auto.label"), icon: SvgSparkle },
     { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
     { value: "blocked", label: t("deny.label"), icon: SvgSlash },
   ];

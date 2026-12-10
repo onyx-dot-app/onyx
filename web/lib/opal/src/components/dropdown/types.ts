@@ -5,6 +5,7 @@ import type {
   RichStr,
 } from "@opal/types";
 import type { BadgeProps } from "@opal/components/badge/components";
+import type { TooltipAlign } from "@opal/components/tooltip/components";
 import type { InputTypeInProps } from "@opal/components/inputs/texts/input-type-in/components";
 
 interface DropdownRowBase {
@@ -38,6 +39,8 @@ export interface DropdownOption extends DropdownRowBase {
   tag?: BadgeProps | BadgeProps[];
   /** Hover text on the row, for the reason it is disabled. Accepts markdown. */
   tooltip?: string | RichStr;
+  /** `"follow"` makes the tooltip track the pointer, for one that holds a link. */
+  tooltipAlign?: TooltipAlign;
   /** Makes the row a link: activating it follows `href` instead of selecting it. */
   href?: string;
 }

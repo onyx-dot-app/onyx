@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import type {
+  ChatApprovalMode,
   ChatSearchFilters,
   ChatToolOptions,
   ActionPreference,
@@ -81,6 +82,7 @@ type IntegrationActions = Readonly<Record<number, readonly string[]>>;
 interface ChatConfiguration {
   tools: ToolConfiguration;
   integrationActions: IntegrationActions;
+  approvalMode: ChatApprovalMode;
   /** Applies only while no built-in tool is preferred. */
   preferredAction: ActionPreference | null;
   filters: ChatSearchFilters;
@@ -96,6 +98,7 @@ const NEUTRAL_FILTERS: ChatSearchFilters = {
 const NEUTRAL: ChatConfiguration = {
   tools: {},
   integrationActions: {},
+  approvalMode: "default",
   preferredAction: null,
   filters: NEUTRAL_FILTERS,
 };
@@ -113,6 +116,7 @@ function isNeutralConfiguration(configuration: ChatConfiguration): boolean {
   return (
     Object.keys(configuration.tools).length === 0 &&
     Object.keys(configuration.integrationActions).length === 0 &&
+    configuration.approvalMode === "default" &&
     configuration.preferredAction === null &&
     isNeutralFilters(configuration.filters)
   );
@@ -124,6 +128,7 @@ const EMPTY_OPTIONS: ChatToolOptions = {
   allowed: null,
   preferred: null,
   internal_search_filters: null,
+  approval_mode: null,
 };
 // The halves of the options that change together: the tool and integration
 // controls own the first, the search filters the second. A save sends only the
@@ -131,6 +136,7 @@ const EMPTY_OPTIONS: ChatToolOptions = {
 const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
   ["allowed", "preferred"],
   ["internal_search_filters"],
+  ["approval_mode"],
 ];
 
 // One save loop per chat, shared by every composer: it sends the chat's
@@ -295,6 +301,7 @@ function parseConfiguration(raw: string): ChatConfiguration {
     return {
       tools: parseTools(value.tools),
       integrationActions: {},
+      approvalMode: value.approvalMode === "auto" ? "auto" : "default",
       preferredAction: parsePreferredAction(value),
       filters: isRecord(value.filters)
         ? parseFilters(value.filters)
@@ -304,6 +311,7 @@ function parseConfiguration(raw: string): ChatConfiguration {
   return {
     tools: parseTools(value),
     integrationActions: {},
+    approvalMode: "default",
     preferredAction: null,
     filters: NEUTRAL_FILTERS,
   };
@@ -405,6 +413,7 @@ function configurationFrom(
   return {
     tools,
     integrationActions: limited,
+    approvalMode: options.approval_mode ?? "default",
     preferredAction:
       options.preferred?.type === "action" ? options.preferred : null,
     filters: {
@@ -692,6 +701,9 @@ export interface ToolConfigurationHandle {
   setFilters: (
     change: (current: ChatSearchFilters) => ChatSearchFilters
   ) => void;
+  /** How this chat decides the actions that need approval. */
+  approvalMode: ChatApprovalMode;
+  setApprovalMode: (mode: ChatApprovalMode) => void;
 
   /**
    * Called by the send path once the message it is sending has created the
@@ -836,6 +848,9 @@ export function useToolConfiguration(
       toolOptionsEdits: {
         ...toolFields(handedOff, activeAgent, integrationIds),
         ...filterFields(handedOff.filters),
+        ...(handedOff.approvalMode !== "default" && {
+          approval_mode: handedOff.approvalMode,
+        }),
       },
     });
   }, [key, chatSessionId, activeAgent, integrationIds]);
@@ -958,6 +973,27 @@ export function useToolConfiguration(
     [key, editChat]
   );
 
+  const setApprovalMode = useCallback(
+    (approvalMode: ChatApprovalMode) => {
+      if (key === null) return;
+      if (isChatKey(key)) {
+        editChat((current) =>
+          current.approvalMode === approvalMode
+            ? null
+            : { approval_mode: approvalMode }
+        );
+        return;
+      }
+      setEntry((previous) => {
+        if (previous.key !== key) return previous;
+        const current = previous.configuration;
+        if (current.approvalMode === approvalMode) return previous;
+        return { key, configuration: { ...current, approvalMode } };
+      });
+    },
+    [key, editChat]
+  );
+
   // Lands before the position that follows reaches this hook, so the key
   // change picks the configuration up.
   const handOffTo = useCallback(
@@ -1020,6 +1056,8 @@ export function useToolConfiguration(
         (activeAgent === undefined || integrationIds !== null),
       filters: configuration.filters,
       setFilters,
+      approvalMode: configuration.approvalMode,
+      setApprovalMode,
       handOffTo,
       handOffToNewChatWith,
     };
@@ -1033,6 +1071,7 @@ export function useToolConfiguration(
     integrationIds,
     setToolState,
     setFilters,
+    setApprovalMode,
     handOffTo,
     handOffToNewChatWith,
   ]);
