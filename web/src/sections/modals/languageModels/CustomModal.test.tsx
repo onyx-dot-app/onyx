@@ -21,16 +21,19 @@ const MOCK_CUSTOM_PROVIDER_OPTIONS = [
 // The catalog knows claude-sonnet-4-5 under anthropic, with image input.
 function mockCatalogCapabilities(key: string) {
   const params = new URL(key, "http://localhost").searchParams;
-  return params.getAll("model_names").map((name) => {
-    const known =
-      params.get("provider_type") === "anthropic" &&
-      name === "claude-sonnet-4-5";
-    return {
-      model_name: name,
-      capabilities_from_catalog: known,
-      supports_image_input: known ? true : null,
-    };
-  });
+  const providerType = params.get("provider_type");
+  return {
+    providerType,
+    entries: params.getAll("model_names").map((name) => {
+      const known =
+        providerType === "anthropic" && name === "claude-sonnet-4-5";
+      return {
+        model_name: name,
+        capabilities_from_catalog: known,
+        supports_image_input: known ? true : null,
+      };
+    }),
+  };
 }
 jest.mock("swr", () => {
   const actual = jest.requireActual("swr");

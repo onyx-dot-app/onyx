@@ -512,16 +512,25 @@ export function useCatalogModelCapabilities(
   modelNames: string[]
 ): Map<string, CatalogModelCapabilities> {
   const names = [...new Set(modelNames.filter((name) => name.trim() !== ""))];
-  const { data } = useSWR<CatalogModelCapabilities[]>(
+  const { data } = useSWR<{
+    providerType: string;
+    entries: CatalogModelCapabilities[];
+  }>(
     providerType.trim() !== "" && names.length > 0
       ? SWR_KEYS.catalogCapabilities(providerType, names)
       : null,
-    errorHandlingFetcher,
+    async (url: string) => ({
+      providerType,
+      entries: await errorHandlingFetcher<CatalogModelCapabilities[]>(url),
+    }),
+    // The previous answer keeps known rows locked while new names load.
     { revalidateOnFocus: false, keepPreviousData: true }
   );
+  // A previous answer for another provider does not apply to this one.
+  const entries = data?.providerType === providerType ? data.entries : null;
   return useMemo(
-    () => new Map((data ?? []).map((entry) => [entry.model_name, entry])),
-    [data]
+    () => new Map((entries ?? []).map((entry) => [entry.model_name, entry])),
+    [entries]
   );
 }
 
