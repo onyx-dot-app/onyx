@@ -3224,7 +3224,7 @@
           }
         },
         "jira_service_management": {
-          "description": "تكوين متغيّر Jira Service Management",
+          "description": "تهيئة موصل Jira Service Management",
           "subtext": "يفهرس طلبات مكتب الخدمة (التذاكر) لمشروع Jira Service Management.",
           "fields": {
             "jira_base_url": {

@@ -17,7 +17,7 @@ JSM_SERVER_JIRA_API_VERSION = "2"
 
 def _attr_or_get(obj: Any, name: str) -> Any:
     if hasattr(obj, name):
-        return getattr(obj, name)
+        return getattr(obj, name)  # ods: ignore[getattr] dynamic SDK-object attribute
     return obj.get(name) if isinstance(obj, dict) else None
 
 
@@ -96,20 +96,21 @@ def build_jira_url(jira_base_url: str, issue_key: str) -> str:
     return f"{jira_base_url}/browse/{issue_key}"
 
 
-def get_comment_strs(
-    issue: dict[str, Any], comment_email_blacklist: tuple[str, ...] = ()
+def get_comment_strs_from_list(
+    comments: list[dict[str, Any]],
+    comment_email_blacklist: tuple[str, ...] = (),
 ) -> list[str]:
-    """Comment bodies of a raw issue, minus the blacklisted authors.
+    """Comment bodies, minus the blacklisted authors.
 
     comment_email_blacklist is matched case-insensitively.
     """
-    comment_field: dict[str, Any] = get_issue_field(issue, "comment") or {}
+    blacklisted = {e.lower() for e in comment_email_blacklist}
     comment_strs: list[str] = []
-    for comment in comment_field.get("comments", []):
+    for comment in comments:
         try:
             author: dict[str, Any] = comment.get("author") or {}
             author_email = str(author.get("emailAddress") or author.get("email") or "")
-            if author_email.lower() in {e.lower() for e in comment_email_blacklist}:
+            if author_email.lower() in blacklisted:
                 continue  # Skip adding comment if author's email is in blacklist
 
             comment_strs.append(rich_text(comment.get("body")))
@@ -118,3 +119,13 @@ def get_comment_strs(
             continue
 
     return comment_strs
+
+
+def get_comment_strs(
+    issue: dict[str, Any], comment_email_blacklist: tuple[str, ...] = ()
+) -> list[str]:
+    """Comment bodies of a raw issue, minus the blacklisted authors."""
+    comment_field: dict[str, Any] = get_issue_field(issue, "comment") or {}
+    return get_comment_strs_from_list(
+        comment_field.get("comments", []), comment_email_blacklist
+    )

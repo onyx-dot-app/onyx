@@ -46,7 +46,7 @@ instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-to
 
 If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
 
-For indexing, grant the token the `read:jira-work` scope.
+For indexing, grant the token the `read:jira-work` and `read:servicedesk-request` scopes.
 
 ## Jira Data Center setup
 
@@ -76,9 +76,10 @@ Jira Data Center personal access tokens do not use Jira Cloud API scopes.
 
 <Steps>
   <Step title="Provide credentials">
-    Go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account**.
-    For Jira Cloud, enter the connector account's email address and API token.
-    For Jira Data Center, leave the email field empty and enter the personal access token.
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**.
+    Select **New Jira Service Management Account**. For Jira Cloud,
+    enter the connector account's email address and API token. For Jira Data Center,
+    leave the email field empty and enter the personal access token.
 
     Select **Create**.
   </Step>
@@ -95,8 +96,7 @@ Jira Data Center personal access tokens do not use Jira Cloud API scopes.
   <Step title="Choose document access">
     Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**.
 
-    **Specific Groups** needs the Business or Enterprise tier on Onyx Cloud,
-    or the Enterprise Edition when self-hosted.
+    **Specific Groups** needs the Business or Enterprise tier on Onyx Cloud, or the Enterprise Edition when self-hosted.
   </Step>
 
   <Step title="Create the connector">

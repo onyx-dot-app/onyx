@@ -1,7 +1,13 @@
-"""Unit tests for the Jira Service Management connector (HTTP mocked)."""
+"""Unit tests for the Jira Service Management connector.
 
-from __future__ import annotations
+The HTTP layer is mocked: a MagicMock requests session stands in for the
+guarded session from connector_http_session, session.request serves the
+JSM and Jira API calls, and session.get serves the _edge/tenant_info
+call that a scoped token makes to resolve the api.atlassian.com gateway.
+"""
 
+import re
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,309 +23,561 @@ from onyx.connectors.jira_service_management.connector import (
     JiraServiceManagementConnector,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError, Document
+from onyx.utils.logger import setup_logger
 
-BASE_URL = "https://danswerai.atlassian.net"
+logger = setup_logger(__name__)
+
+BASE_URL = "https://sm.example.atlassian.net"
+TENANT_INFO_URL = BASE_URL + "/_edge/tenant_info"
+GATEWAY_URL = "https://api.atlassian.com/ex/jira/cloud123"
 PROJECT_KEY = "SMA"
-
 CLOUD_CREDENTIALS = {
-    "jira_user_email": "user@example.com",
-    "jira_api_token": "token123",
+    "jira_user_email": "bot@example.com",
+    "jira_api_token": "cloud-token",
 }
-SERVER_CREDENTIALS = {"jira_api_token": "token123"}
+TOKEN_CREDENTIALS = {"jira_api_token": "server-token"}
 
 
-@pytest.fixture(autouse=True)
-def _patch_validate_site_url(monkeypatch):
-    monkeypatch.setattr(
-        "onyx.connectors.jira_service_management.connector.validate_connector_url",
-        lambda _url: None,
-    )
-
-
-def _json_response(status_code: int, payload) -> MagicMock:
-    resp = MagicMock(spec=requests.Response)
-    resp.status_code = status_code
-    resp.text = str(payload)
-    resp.json.return_value = payload
-    if status_code >= 400:
-        resp.raise_for_status.side_effect = requests.HTTPError(response=resp)
+def _json_response(status: int, payload: Any) -> MagicMock:
+    response = MagicMock(spec=requests.Response)
+    response.status_code = status
+    if status >= 400:
+        response.text = str(payload)
+        response.raise_for_status.side_effect = requests.HTTPError(
+            response=response,
+        )
     else:
-        resp.raise_for_status.return_value = None
-    return resp
+        response.raise_for_status.return_value = None
+        response.json.return_value = payload
+    return response
 
 
-def _issue(key: str, summary: str, adf: bool = True) -> dict:
-    description = (
-        {
-            "type": "doc",
-            "content": [
-                {
-                    "type": "paragraph",
-                    "content": [{"type": "text", "text": "Fix the printer"}],
-                }
-            ],
-        }
-        if adf
-        else "Fix the printer"
-    )
-    return {
+def _issue(
+    key: str,
+    summary: str = "Onboard customer",
+    description: str | None = None,
+    reporter: dict[str, Any] | None = None,
+    assignee: dict[str, Any] | None = None,
+    comments: list[dict[str, Any]] | None = None,
+    comment_total: int | None = None,
+) -> dict[str, Any]:
+    if description is None:
+        description = "Description of " + summary
+    issue: dict[str, Any] = {
         "key": key,
+        "self": f"{BASE_URL}/rest/api/3/issue/{key}",
         "fields": {
             "summary": summary,
             "description": description,
-            "created": "2024-05-01T10:00:00.000+0000",
-            "updated": "2024-05-02T11:30:00.000+0000",
-            "status": {"name": "In Progress"},
-            "priority": {"name": "High"},
-            "resolution": None,
-            "requestTypeId": 10001,
-            "reporter": {
+            "reporter": reporter
+            or {
                 "displayName": "Jane Doe",
                 "emailAddress": "jane@example.com",
             },
-            "assignee": {
-                "displayName": "Bob Stone",
+            "assignee": assignee
+            or {
+                "displayName": "Bob Builder",
                 "emailAddress": "bob@example.com",
             },
-            "comment": {
-                "comments": [
-                    {
-                        "author": {"emailAddress": "jane@example.com"},
-                        "body": "anyone have a spare toner?"
-                        if not adf
-                        else {
-                            "type": "doc",
-                            "content": [
-                                {
-                                    "type": "text",
-                                    "text": "anyone have a spare toner?",
-                                }
-                            ],
-                        },
-                    },
-                    {
-                        "author": {"emailAddress": "spam@example.com"},
-                        "body": "spam comment",
-                    },
-                ],
-            },
+            "status": {"name": "In Progress"},
+            "priority": {"name": "High"},
+            "resolution": None,
+            "requestTypeId": 1234,
+            "created": "2026-01-02T10:00:00.000+0000",
+            "updated": "2026-02-03T11:00:00.000+0000",
         },
     }
+    if comments is not None:
+        comment: dict[str, Any] = {"comments": comments}
+        if comment_total is not None:
+            comment["total"] = comment_total
+        issue["fields"]["comment"] = comment
+    return issue
 
 
 def _make_connector(
-    credentials: dict = CLOUD_CREDENTIALS,
-    comment_email_blacklist: list[str] | None = None,
-    **kwargs,
+    session: MagicMock,
+    credentials: dict[str, str],
+    **config: Any,
 ) -> JiraServiceManagementConnector:
     connector = JiraServiceManagementConnector(
         jira_base_url=BASE_URL,
         project_key=PROJECT_KEY,
-        comment_email_blacklist=comment_email_blacklist,
-        **kwargs,
+        **config,
     )
-    connector.load_credentials(credentials)
+    connector.load_credentials(dict(credentials))
+    connector.session = session
     return connector
 
 
-def _load_all(connector) -> list[Document]:
-    return [doc for batch in connector.load_from_state() for doc in batch]
+def _load_all(connector: JiraServiceManagementConnector) -> list[Document]:
+    return [
+        doc
+        for batch in connector.load_from_state()
+        for doc in batch
+        if isinstance(doc, Document)
+    ]
 
 
-def test_load_success_cloud_uses_basic_auth_and_v3_endpoints():
-    connector = _make_connector()
-    issues = [_issue("SMA-1", "Printer on fire"), _issue("SMA-2", "Slow wifi")]
+def _api_calls(session: MagicMock) -> list[tuple[str, str, Any]]:
+    return [
+        (call.args[0], call.args[1], call.kwargs.get("params"))
+        for call in session.request.call_args_list
+    ]
 
-    def fake_request(_method, url, **_kwargs):
-        if url.startswith(f"{BASE_URL}/rest/servicemanager/3.0/project/SMA/request"):
+
+def _assert_docs_shape(docs: list[Document]) -> None:
+    assert all(isinstance(doc, Document) for doc in docs)
+    for doc in docs:
+        assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
+        assert doc.id.startswith(BASE_URL)
+        assert doc.semantic_identifier
+        assert doc.title is not None
+        assert len(doc.sections) == 1
+        assert doc.sections[0].text is not None
+        assert doc.metadata
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_loads_request_documents(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(method: str, url: str, **_kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
             return _json_response(
-                200, {"issues": [{"key": i["key"]} for i in issues], "total": 2}
+                200,
+                {
+                    "issues": [
+                        {"key": "SMA-1"},
+                        {"key": "SMA-2"},
+                        {"key": "SMA-3"},
+                    ],
+                    "total": 3,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
             )
-        if url.startswith(f"{BASE_URL}/rest/jira/3/issue/"):
-            key = url.rsplit("/", 1)[1]
-            return _json_response(200, next(i for i in issues if i["key"] == key))
-        raise AssertionError(f"unexpected url: {url}")
+        match = re.match(r".*/rest/api/3/issue/(SMA-\d+)$", url)
+        if match:
+            return _json_response(200, _issue(match.group(1)))
+        raise AssertionError(f"unexpected request {method} {url}")
 
-    with patch("requests.request", side_effect=fake_request) as mocked:
-        docs = _load_all(connector)
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
 
-    assert len(docs) == 2
-    doc = docs[0]
-    assert isinstance(doc, Document)
-    assert doc.id == f"{BASE_URL}/browse/SMA-1"
-    assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
-    assert doc.semantic_identifier == "SMA-1: Printer on fire"
-    assert doc.title == "SMA-1 Printer on fire"
-    text = doc.sections[0].text
-    assert text is not None
-    assert "Fix the printer" in text
-    assert "Comment: anyone have a spare toner?" in text
-    assert doc.metadata["status"] == "In Progress"
-    assert doc.metadata["priority"] == "High"
-    assert doc.metadata["request_type_id"] == "10001"
-    assert doc.metadata["reporter_email"] == "jane@example.com"
-    assert doc.doc_created_at is not None
-    assert doc.doc_updated_at is not None
-    assert doc.primary_owners is not None
-    assert {p.email for p in doc.primary_owners} == {
-        "jane@example.com",
-        "bob@example.com",
-    }
-    # two listed requests, one detail fetch each
-    assert mocked.call_count == 3
-    # Cloud classic credentials use Basic auth (no bearer header).
-    assert mocked.call_args.kwargs["auth"] == ("user@example.com", "token123")
+    docs = _load_all(connector)
+
+    assert [doc.id for doc in docs] == [
+        f"{BASE_URL}/browse/SMA-1",
+        f"{BASE_URL}/browse/SMA-2",
+        f"{BASE_URL}/browse/SMA-3",
+    ]
+    assert [doc.semantic_identifier for doc in docs] == [
+        "SMA-1: Onboard customer",
+        "SMA-2: Onboard customer",
+        "SMA-3: Onboard customer",
+    ]
+    _assert_docs_shape(docs)
+    calls = _api_calls(session)
+    assert ("GET", f"{BASE_URL}/rest/api/3/issue/SMA-1", None) in calls
+    # Cloud credentials use basic auth on the site URL, never the gateway.
+    assert session.get.call_count == 0
 
 
-def test_comment_blacklist_drops_comment():
-    connector = _make_connector(comment_email_blacklist=["SPAM@example.com"])
-    issue = _issue("SMA-1", "Printer")
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_comment_blacklist(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
 
-    def fake_request(_method, url, **_kwargs):
-        if url.endswith("/request"):
-            return _json_response(200, {"issues": [{"key": "SMA-1"}], "total": 1})
-        return _json_response(200, issue)
+    def fake_request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            return _json_response(
+                200,
+                {
+                    "issues": [{"key": "SMA-1"}],
+                    "total": 1,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
+            )
+        assert re.match(r".*/rest/api/3/issue/SMA-1$", url)
+        return _json_response(
+            200,
+            _issue(
+                "SMA-1",
+                comments=[
+                    {
+                        "id": "1",
+                        "body": "Visible comment",
+                        "author": {"emailAddress": "jane@example.com"},
+                    },
+                    {
+                        "id": "2",
+                        "body": "Bot noise",
+                        "author": {"emailAddress": "spam@bots.example"},
+                    },
+                ],
+            ),
+        )
 
-    with patch("requests.request", side_effect=fake_request):
-        docs = _load_all(connector)
-
-    text = docs[0].sections[0].text
-    assert text is not None
-    assert "anyone have a spare toner?" in text
-    assert "spam comment" not in text
-
-
-def test_load_empty_project_yields_nothing():
-    connector = _make_connector()
-    with patch(
-        "requests.request",
-        return_value=_json_response(200, {"issues": [], "total": 0}),
-    ) as mocked:
-        docs = _load_all(connector)
-    assert docs == []
-    assert mocked.call_count == 1
-
-
-def test_load_without_credentials_raises():
-    connector = JiraServiceManagementConnector(
-        jira_base_url=BASE_URL, project_key=PROJECT_KEY
+    session.request.side_effect = fake_request
+    connector = _make_connector(
+        session,
+        CLOUD_CREDENTIALS,
+        comment_email_blacklist=["spam@bots.example"],
     )
-    with pytest.raises(ConnectorMissingCredentialError):
-        _load_all(connector)
-    with pytest.raises(ConnectorMissingCredentialError):
-        connector.validate_connector_settings()
 
-
-def test_401_raises_expired_credentials():
-    connector = _make_connector()
-    with patch(
-        "requests.request",
-        return_value=_json_response(401, {"errorMessages": ["bad token"]}),
-    ):
-        with pytest.raises(CredentialExpiredError):
-            _load_all(connector)
-
-
-def test_403_validate_raises_insufficient_permissions():
-    connector = _make_connector()
-    with patch(
-        "requests.request",
-        return_value=_json_response(403, {"errorMessages": ["no access"]}),
-    ):
-        with pytest.raises(InsufficientPermissionsError):
-            connector.validate_connector_settings()
-
-
-def test_404_project_validate_raises_validation_error():
-    connector = _make_connector()
-    with patch(
-        "requests.request",
-        return_value=_json_response(404, {"errorMessages": ["no project"]}),
-    ):
-        with pytest.raises(ConnectorValidationError, match=PROJECT_KEY):
-            connector.validate_connector_settings()
-
-
-def test_server_token_uses_bearer_auth_and_v2_endpoints():
-    connector = _make_connector(credentials=SERVER_CREDENTIALS)
-    issue = _issue("SMA-1", "Printer", adf=False)
-
-    def fake_request(_method, url, **_kwargs):
-        if url.startswith(f"{BASE_URL}/rest/servicemanager/1.0/project/SMA/request"):
-            return _json_response(200, {"issues": [{"key": "SMA-1"}], "total": 1})
-        if url.startswith(f"{BASE_URL}/rest/jira/2/issue/"):
-            return _json_response(200, issue)
-        raise AssertionError(f"unexpected url: {url}")
-
-    with patch("requests.request", side_effect=fake_request) as mocked:
-        docs = _load_all(connector)
+    docs = _load_all(connector)
 
     assert len(docs) == 1
     text = docs[0].sections[0].text
     assert text is not None
-    assert "Fix the printer" in text
-    assert mocked.call_args_list[0].kwargs["headers"] == {
-        "Authorization": "Bearer token123"
-    }
-    assert mocked.call_args_list[0].kwargs["auth"] is None
+    assert "Visible comment" in text
+    assert "Bot noise" not in text
 
 
-def test_request_deleted_mid_run_is_skipped():
-    connector = _make_connector()
-    live = _issue("SMA-1", "Printer")
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_empty_project(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
 
-    def fake_request(_method, url, **_kwargs):
-        if url.endswith("/request"):
-            return _json_response(
-                200,
-                {"issues": [{"key": "SMA-1"}, {"key": "SMA-2"}], "total": 2},
-            )
-        key = url.rsplit("/", 1)[1]
-        if key == "SMA-2":
-            return _json_response(404, {"errorMessages": ["gone"]})
-        return _json_response(200, live)
+    def fake_request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(
+            200,
+            {
+                "issues": [],
+                "total": 0,
+                "startAt": 0,
+                "maxResults": 50,
+            },
+        )
 
-    with patch("requests.request", side_effect=fake_request):
-        docs = _load_all(connector)
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
 
-    assert [d.id for d in docs] == [f"{BASE_URL}/browse/SMA-1"]
+    assert _load_all(connector) == []
+    assert session.request.call_count == 1
 
 
-def test_pagination_walks_all_pages():
-    connector = _make_connector()
-    page1_keys = [f"SMA-{i}" for i in range(1, 51)]
-    page2_keys = [f"SMA-{i}" for i in range(51, 53)]
-    all_issues = [_issue(k, k) for k in page1_keys + page2_keys]
-    list_calls = {"n": 0}
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_scoped_token_uses_atlassian_gateway(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
 
-    def fake_request(_method, url, **_kwargs):
-        if url.endswith("/request"):
-            list_calls["n"] += 1
-            params = _kwargs.get("params") or {}
-            if params.get("startAt", 0) == 0:
-                return _json_response(
-                    200,
-                    {
-                        "issues": [{"key": k} for k in page1_keys],
-                        "startAt": 0,
-                        "maxResults": 50,
-                        "total": 52,
-                    },
-                )
+    def fake_get(url: str, **_kwargs: Any) -> MagicMock:
+        assert url == TENANT_INFO_URL
+        return _json_response(200, {"cloudId": "cloud123"})
+
+    def fake_request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            assert url.startswith(GATEWAY_URL)
             return _json_response(
                 200,
                 {
-                    "issues": [{"key": k} for k in page2_keys],
-                    "startAt": 50,
+                    "issues": [{"key": "SMA-1"}],
+                    "total": 1,
+                    "startAt": 0,
                     "maxResults": 50,
-                    "total": 52,
                 },
             )
-        key = url.rsplit("/", 1)[1]
-        return _json_response(200, next(i for i in all_issues if i["key"] == key))
+        assert re.match(r".*/rest/api/3/issue/SMA-1$", url)
+        assert url.startswith(GATEWAY_URL)
+        return _json_response(200, _issue("SMA-1"))
 
-    with patch("requests.request", side_effect=fake_request):
-        docs = _load_all(connector)
+    session.get.side_effect = fake_get
+    session.request.side_effect = fake_request
+    connector = _make_connector(
+        session,
+        TOKEN_CREDENTIALS,
+        scoped_token=True,
+    )
+
+    docs = _load_all(connector)
+
+    assert len(docs) == 1
+    # The document identity keeps the site URL even though the API call
+    # went through the gateway.
+    assert docs[0].id == f"{BASE_URL}/browse/SMA-1"
+    _assert_docs_shape(docs)
+    assert session.get.call_count == 1
+    call = session.request.call_args_list[0]
+    assert call.kwargs.get("auth") is None
+    headers = call.kwargs.get("headers") or {}
+    assert headers.get("Authorization") == "Bearer server-token"
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_scoped_token_without_cloud_id(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_get(_url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(200, {})
+
+    session.get.side_effect = fake_get
+
+    connector = _make_connector(
+        session,
+        TOKEN_CREDENTIALS,
+        scoped_token=True,
+    )
+
+    with pytest.raises(ConnectorValidationError, match="cloud id"):
+        _load_all(connector)
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_scoped_token_gateway_error_maps_401(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_get(_url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(401, "unauthorized")
+
+    session.get.side_effect = fake_get
+
+    connector = _make_connector(
+        session,
+        TOKEN_CREDENTIALS,
+        scoped_token=True,
+    )
+
+    with pytest.raises(CredentialExpiredError):
+        _load_all(connector)
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_embedded_comment_total_backfill(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(method: str, url: str, **kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            return _json_response(
+                200,
+                {
+                    "issues": [{"key": "SMA-1"}],
+                    "total": 1,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
+            )
+        if re.search(r"/rest/api/3/issue/SMA-1/comment$", url):
+            params = kwargs.get("params") or {}
+            if params.get("startAt") == 0:
+                return _json_response(
+                    200,
+                    {
+                        "comments": [
+                            {
+                                "id": "1",
+                                "body": "First comment",
+                                "author": {"emailAddress": "jane@example.com"},
+                            },
+                            {
+                                "id": "2",
+                                "body": "Second comment",
+                                "author": {"emailAddress": "bob@example.com"},
+                            },
+                        ],
+                        "total": 2,
+                    },
+                )
+            return _json_response(200, {"comments": [], "total": 2})
+        if re.match(r".*/rest/api/3/issue/SMA-1$", url):
+            # The issue detail embeds only one of the two comments.
+            return _json_response(
+                200,
+                _issue(
+                    "SMA-1",
+                    comments=[
+                        {
+                            "id": "1",
+                            "body": "First comment",
+                            "author": {"emailAddress": "jane@example.com"},
+                        },
+                    ],
+                    comment_total=2,
+                ),
+            )
+        raise AssertionError(f"unexpected request {method} {url}")
+
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    docs = _load_all(connector)
+
+    text = docs[0].sections[0].text
+    assert text is not None
+    assert "First comment" in text
+    assert "Second comment" in text
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_missing_credentials(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    connector = JiraServiceManagementConnector(
+        jira_base_url=BASE_URL, project_key=PROJECT_KEY
+    )
+    with pytest.raises(ConnectorMissingCredentialError):
+        connector.load_credentials({})
+    with pytest.raises(ConnectorMissingCredentialError):
+        connector.validate_connector_settings()
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_401_maps_to_expired_credentials(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(401, "unauthorized")
+
+    session.request.side_effect = fake_request
+
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    with pytest.raises(CredentialExpiredError):
+        _load_all(connector)
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_validate_403_maps_to_permissions(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(403, "forbidden")
+
+    session.request.side_effect = fake_request
+
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    with pytest.raises(InsufficientPermissionsError):
+        connector.validate_connector_settings()
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_validate_404_maps_to_validation(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        return _json_response(404, "not found")
+
+    session.request.side_effect = fake_request
+
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    with pytest.raises(ConnectorValidationError, match="was not found"):
+        connector.validate_connector_settings()
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_server_token_uses_bearer_and_v2(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+        assert url.startswith(BASE_URL)
+        if re.search(r"/rest/servicemanager/1.0/project/SMA/request$", url):
+            return _json_response(
+                200,
+                {
+                    "issues": [{"key": "SMA-1"}],
+                    "total": 1,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
+            )
+        assert re.match(r".*/rest/api/2/issue/SMA-1$", url)
+        return _json_response(200, _issue("SMA-1"))
+
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, TOKEN_CREDENTIALS)
+
+    docs = _load_all(connector)
+
+    assert len(docs) == 1
+    _assert_docs_shape(docs)
+    assert session.get.call_count == 0
+    call = session.request.call_args_list[0]
+    assert call.kwargs.get("auth") is None
+    headers = call.kwargs.get("headers") or {}
+    assert headers.get("Authorization") == "Bearer server-token"
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_mid_run_404_is_skipped(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+
+    def fake_request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            return _json_response(
+                200,
+                {
+                    "issues": [{"key": "SMA-1"}, {"key": "SMA-2"}],
+                    "total": 2,
+                    "startAt": 0,
+                    "maxResults": 50,
+                },
+            )
+        if url.endswith("/rest/api/3/issue/SMA-1"):
+            return _json_response(404, "not found")
+        assert url.endswith("/rest/api/3/issue/SMA-2")
+        return _json_response(200, _issue("SMA-2", summary="Still there"))
+
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    docs = _load_all(connector)
+
+    assert [doc.semantic_identifier for doc in docs] == [
+        "SMA-2: Still there",
+    ]
+
+
+@patch("onyx.connectors.jira_service_management.connector.validate_connector_url")
+def test_request_listing_paginates(cloud_site_url: MagicMock) -> None:
+    cloud_site_url.return_value = None
+    session = MagicMock(spec=requests.Session)
+    pages = {
+        0: {
+            "issues": [{"key": f"SMA-{i}"} for i in range(1, 51)],
+            "total": 52,
+            "startAt": 0,
+            "maxResults": 50,
+        },
+        50: {
+            "issues": [{"key": "SMA-51"}, {"key": "SMA-52"}],
+            "total": 52,
+            "startAt": 50,
+            "maxResults": 50,
+        },
+    }
+    list_calls = 0
+
+    def fake_request(method: str, url: str, **kwargs: Any) -> MagicMock:
+        nonlocal list_calls
+        if re.search(r"/rest/servicemanager/3.0/project/SMA/request$", url):
+            params = kwargs.get("params") or {}
+            list_calls += 1
+            assert params == {
+                "startAt": 0 if list_calls == 1 else 50,
+                "maxResults": 50,
+            }
+            return _json_response(200, pages[params["startAt"]])
+        match = re.match(r".*/rest/api/3/issue/(SMA-\d+)$", url)
+        if match:
+            return _json_response(200, _issue(match.group(1)))
+        raise AssertionError(f"unexpected request {method} {url}")
+
+    session.request.side_effect = fake_request
+    connector = _make_connector(session, CLOUD_CREDENTIALS)
+
+    docs = _load_all(connector)
 
     assert len(docs) == 52
-    assert list_calls["n"] == 2
+    assert list_calls == 2

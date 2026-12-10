@@ -10,8 +10,8 @@ Authentication mirrors the Jira connector:
   Jira REST v3, Service Management REST 3.0);
 - a token-only credential is Jira Server / Data Center (token auth,
   Jira REST v2, Service Management REST 1.0);
-- a scoped API token (scoped_token on) is Jira Cloud (token auth,
-  Jira REST v3, Service Management REST 3.0).
+- a scoped API token (scoped_token on) is Jira Cloud, called through
+  the Atlassian gateway (Bearer auth, Jira REST v3, Service Management 3.0).
 """
 
 from collections.abc import Generator
@@ -22,6 +22,7 @@ import requests
 from onyx.configs.app_configs import INDEX_BATCH_SIZE, REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
+    scoped_url,
     time_str_to_utc,
 )
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
@@ -34,9 +35,13 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.interfaces import GenerateDocumentsOutput, LoadConnector
 from onyx.connectors.jira_service_management.utils import (
+    JSM_CLOUD_JIRA_API_VERSION,
+    JSM_CLOUD_SERVICE_MANAGER_API_VERSION,
+    JSM_SERVER_JIRA_API_VERSION,
+    JSM_SERVER_SERVICE_MANAGER_API_VERSION,
     best_effort_basic_expert_info,
     build_jira_url,
-    get_comment_strs,
+    get_comment_strs_from_list,
     get_issue_field,
     get_named_field,
     rich_text,
@@ -47,7 +52,10 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
-from onyx.connectors.outbound_http import validate_connector_url
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    validate_connector_url,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 from onyx.utils.url import SSRFException
@@ -93,12 +101,16 @@ class JiraServiceManagementConnector(LoadConnector):
 
         self.user_email: Optional[str] = None
         self.api_token: Optional[str] = None
+        self.session: Optional[requests.Session] = None
+        self._resolved_api_base: Optional[str] = None
 
     def load_credentials(self, credentials: dict) -> None:
         self.user_email = credentials.get("jira_user_email")
         self.api_token = credentials.get("jira_api_token")
         if self.api_token is None:
             raise ConnectorMissingCredentialError("Jira Service Management")
+        # Every request, redirects included, goes through the SSRF guard.
+        self.session = connector_http_session()
 
     # --- API access ---
 
@@ -108,35 +120,81 @@ class JiraServiceManagementConnector(LoadConnector):
 
     @property
     def _jira_api_version(self) -> str:
-        return "3" if self._is_cloud else "2"
+        return (
+            JSM_CLOUD_JIRA_API_VERSION
+            if self._is_cloud
+            else JSM_SERVER_JIRA_API_VERSION
+        )
 
     @property
     def _service_manager_api_version(self) -> str:
-        return "3.0" if self._is_cloud else "1.0"
+        return (
+            JSM_CLOUD_SERVICE_MANAGER_API_VERSION
+            if self._is_cloud
+            else JSM_SERVER_SERVICE_MANAGER_API_VERSION
+        )
 
-    def _auth_headers(self) -> dict[str, str]:
-        if self.user_email is None and self.api_token is not None:
-            return {"Authorization": f"Bearer {self.api_token}"}
-        return {}
+    def _session(self) -> requests.Session:
+        session = self.session
+        if session is None:
+            raise ConnectorMissingCredentialError("Jira Service Management")
+        return session
+
+    def _resolve_gateway_base(self) -> str:
+        """The api.atlassian.com gateway URL of the site.
+
+        Resolving the cloud id at _edge/tenant_info raises
+        requests.HTTPError on an error response and KeyError on an answer
+        that has no cloud id.
+        """
+        try:
+            return scoped_url(self.jira_base_url, "jira", self._session())
+        except requests.HTTPError as e:
+            if e.response is not None:
+                self._handle_api_error(e.response)
+            raise
+        except KeyError:
+            raise ConnectorValidationError(
+                f"{self.jira_base_url}/_edge/tenant_info returned no Atlassian "
+                "cloud id for the scoped token."
+            ) from None
+
+    def _api_base(self) -> str:
+        """The URL the Jira API is called at.
+
+        A scoped token goes through the gateway, resolved once per run.
+        The site URL stays the origin of the browse links.
+        """
+        if self._resolved_api_base is not None:
+            return self._resolved_api_base
+        if self.scoped_token:
+            self._resolved_api_base = self._resolve_gateway_base()
+        else:
+            self._resolved_api_base = self.jira_base_url
+        return self._resolved_api_base
 
     @retry_builder(retry_if=_is_transient)
     @rate_limit_builder(max_calls=500, period=60)
-    def _make_request(
+    def _request(
         self,
         method: str,
-        url: str,
+        path: str,
         params: Optional[dict[str, Any]] = None,
     ) -> requests.Response:
         if self.api_token is None:
             raise ConnectorMissingCredentialError("Jira Service Management")
-        response = requests.request(
+        if self.user_email is not None:
+            auth: Optional[tuple[str, str]] = (self.user_email, self.api_token)
+            headers: dict[str, str] = {}
+        else:
+            auth = None
+            headers = {"Authorization": f"Bearer {self.api_token}"}
+        response = self._session().request(
             method,
-            url,
+            f"{self._api_base()}/{path.lstrip('/')}",
             params=params,
-            headers=self._auth_headers(),
-            auth=(self.user_email, self.api_token)
-            if self.user_email is not None
-            else None,
+            headers=headers,
+            auth=auth,
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         self._handle_api_error(response)
@@ -170,14 +228,13 @@ class JiraServiceManagementConnector(LoadConnector):
     def _list_request_keys(self) -> Generator[str, None, None]:
         start_at = 0
         while True:
-            url = (
-                f"{self.jira_base_url}/rest/servicemanager/"
-                f"{self._service_manager_api_version}/project/"
-                f"{self.project_key}/request"
+            path = (
+                f"rest/servicemanager/{self._service_manager_api_version}/"
+                f"project/{self.project_key}/request"
             )
-            data = self._make_request(
+            data = self._request(
                 "GET",
-                url,
+                path,
                 params={"startAt": start_at, "maxResults": _JSM_PAGE_SIZE},
             ).json()
             issues = data.get("issues", [])
@@ -190,9 +247,9 @@ class JiraServiceManagementConnector(LoadConnector):
                 return
 
     def _get_request_detail(self, key: str) -> Optional[dict[str, Any]]:
-        url = f"{self.jira_base_url}/rest/jira/{self._jira_api_version}/issue/{key}"
+        path = f"rest/api/{self._jira_api_version}/issue/{key}"
         try:
-            response = self._make_request("GET", url)
+            response = self._request("GET", path)
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code == 404:
                 # The request was deleted between the listing and the fetch;
@@ -201,6 +258,35 @@ class JiraServiceManagementConnector(LoadConnector):
                 return None
             raise
         return response.json()
+
+    def _comment_strs(self, issue: dict[str, Any]) -> list[str]:
+        comment_field = get_issue_field(issue, "comment")
+        if not isinstance(comment_field, dict):
+            comment_field = {}
+        comments = comment_field.get("comments")
+        if not isinstance(comments, list):
+            comments = []
+        total = comment_field.get("total")
+        if isinstance(total, int) and total > len(comments):
+            # Cloud responses embed a capped comment list; page the full
+            # set from the comment endpoint so no comment is dropped.
+            comments = self._fetch_all_comments(str(issue.get("key", "")))
+        return get_comment_strs_from_list(comments, tuple(self.comment_email_blacklist))
+
+    def _fetch_all_comments(self, key: str) -> list[dict[str, Any]]:
+        comments: list[dict[str, Any]] = []
+        start_at = 0
+        while True:
+            data = self._request(
+                "GET",
+                f"rest/api/{self._jira_api_version}/issue/{key}/comment",
+                params={"startAt": start_at, "maxResults": 50},
+            ).json()
+            page = data.get("comments", [])
+            comments.extend(page)
+            if not page or start_at >= int(data.get("total", 0)):
+                return comments
+            start_at += len(page)
 
     # --- Documents ---
 
@@ -214,7 +300,7 @@ class JiraServiceManagementConnector(LoadConnector):
         url = build_jira_url(self.jira_base_url, key)
 
         description = rich_text(get_issue_field(issue, "description"))
-        comments = get_comment_strs(issue, tuple(self.comment_email_blacklist))
+        comments = self._comment_strs(issue)
 
         text_parts: list[str] = []
         if description:
@@ -295,12 +381,9 @@ class JiraServiceManagementConnector(LoadConnector):
             raise ConnectorMissingCredentialError("Jira Service Management")
         self._check_site_url()
 
-        url = (
-            f"{self.jira_base_url}/rest/jira/"
-            f"{self._jira_api_version}/project/{self.project_key}"
-        )
+        path = f"rest/api/{self._jira_api_version}/project/{self.project_key}"
         try:
-            self._make_request("GET", url)
+            self._request("GET", path)
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code == 404:
                 raise ConnectorValidationError(
