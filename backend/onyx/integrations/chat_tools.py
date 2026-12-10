@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, IntegrationKind
+from onyx.db.enums import IntegrationAuthMode, IntegrationKind, ModelRole
 from onyx.db.integration import (
     list_api_apps_by_integration,
     list_external_apps_by_integration,
@@ -20,6 +20,7 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_connection import list_connections
 from onyx.db.integration_policy import list_policy_rows, list_session_granted_actions
+from onyx.db.llm import fetch_role_model
 from onyx.db.models import Integration, IntegrationAction, IntegrationConnection, User
 from onyx.integrations.actions import integration_actions_by_id
 from onyx.integrations.call_credentials import resolve_call_credentials
@@ -30,6 +31,7 @@ from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     ActionSettings,
     ApiConfig,
+    ApprovalMode,
     EffectivePolicy,
     IntegrationConfig,
     PolicyRows,
@@ -66,9 +68,11 @@ def _integration_tools(
     policy_rows: PolicyRows | None = None,
     granted_actions: set[str] | None = None,
     config: IntegrationConfig | None = None,
+    has_auto_approval_model: bool,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
-    narrowed by the tool options."""
+    narrowed by the tool options. With no Auto Approve Model, Auto acts as
+    Ask."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -84,6 +88,11 @@ def _integration_tools(
         policy_rows=policy_rows,
         granted_actions=granted_actions,
     )
+    if not has_auto_approval_model:
+        policies = {
+            key: _without_auto(policy, request.approval_mode)
+            for key, policy in policies.items()
+        }
     offered = [
         action
         for action in actions
@@ -120,13 +129,20 @@ def _integration_tools(
             )
         ]
 
+    read_only = {action.key: action.read_only for action in actions}
+
     def approval_for(action_key: str) -> ToolApprovalScope | None:
-        # Ask is left only in an interactive run.
-        if policies.get(action_key) is EffectivePolicy.ASK:
-            return ToolApprovalScope(
-                integration_id=integration.id, action_id=action_key
-            )
-        return None
+        # Ask is left only in an interactive run. Auto is also left in a run
+        # with no approver, which refuses each call that is not safe.
+        policy = policies.get(action_key)
+        if policy is None or not policy.needs_approval:
+            return None
+        return ToolApprovalScope(
+            integration_id=integration.id,
+            action_id=action_key,
+            auto=policy is EffectivePolicy.AUTO,
+            read_only=read_only.get(action_key),
+        )
 
     ctx = ChatToolContext(
         user_id=acting_user.id if acting_user else None,
@@ -158,14 +174,25 @@ def _integration_tools(
     return tools
 
 
+def _without_auto(policy: EffectivePolicy, mode: ApprovalMode) -> EffectivePolicy:
+    """The policy when no model can decide Auto: Auto acts as Ask."""
+    if policy is not EffectivePolicy.AUTO:
+        return policy
+    return (
+        EffectivePolicy.BLOCKED
+        if mode is ApprovalMode.NO_APPROVER
+        else EffectivePolicy.ASK
+    )
+
+
 def build_integration_chat_tools(
     db_session: Session, user: User, request: IntegrationChatRequest
 ) -> list[Tool]:
     """The tools of each enabled integration that the turn can use. An
     integration whose credential does not resolve gives one tool that asks
     the user to connect, except a URL-pattern app, which has no chat tools. An API integration with neither an ``api_app`` nor a preset
-    gives none. A Blocked action gives no tool; an Ask action carries its
-    approval scope."""
+    gives none. A Blocked action gives no tool; an Ask or Auto action
+    carries its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
     held = apply_tool_options(
@@ -203,6 +230,9 @@ def build_integration_chat_tools(
     api_apps = list_api_apps_by_integration(list(selected), db_session)
     apps = list_external_apps_by_integration(list(selected), db_session)
     servers = list_mcp_servers_by_integration(list(selected), db_session)
+    has_auto_approval_model = (
+        fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+    )
     tools: list[Tool] = []
     for integration_id, agent_integration in selected.items():
         integration = agent_integration.integration
@@ -231,6 +261,7 @@ def build_integration_chat_tools(
                 ),
                 granted_actions=grants[integration_id],
                 config=config,
+                has_auto_approval_model=has_auto_approval_model,
             )
         except Exception:
             logger.exception(

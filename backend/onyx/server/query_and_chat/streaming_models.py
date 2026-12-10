@@ -586,6 +586,11 @@ class ToolApprovalResolved(BaseObj):
 
     approval_id: str
     outcome: ToolApprovalOutcome
+    # The Auto Approve Model approved the call ("approved"), so a client that
+    # does not know the flag shows a usual approval.
+    auto_approved: bool = False
+    # The model's reason for an auto approval.
+    reason: str | None = None
 
 
 # A question call waits for the user's answers; placed at the call.

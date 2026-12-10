@@ -96,7 +96,7 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "tool": ("id", []),
     "mcp_server": ("id", ["sends_chat_file_ids"]),
     "external_app": ("id", []),
-    "approval_request": ("id", ["reason"]),
+    "approval_request": ("id", ["reason", "decision_reason"]),
     "action_approval": ("approval_id", ["chat_session_id", "command_id"]),
     "chat_session": ("id", ["use_chrome", "tool_argument_headers"]),
     "oauth_account": ("id", []),

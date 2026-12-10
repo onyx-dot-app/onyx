@@ -3841,6 +3841,8 @@ class ApprovalRequest(Base):
         Enum(ApprovalDecidedVia, native_enum=False, name="approvaldecidedvia"),
         nullable=True,
     )
+    # The Auto Approve Model's reason for an AUTO_MODEL decision.
+    decision_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class QuestionRequest(Base):

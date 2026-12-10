@@ -29,6 +29,7 @@ from onyx.chat.agent import (
     build_chat_agent,
     chat_subagent_factory,
 )
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
 from onyx.chat.cache_expiry import schedule_compaction_before_expiry
 from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
@@ -60,6 +61,7 @@ from onyx.chat.run_store import (
 from onyx.chat.session_naming import name_new_chat_session
 from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
+from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
     MAX_LLM_CYCLES,
@@ -80,7 +82,11 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
-from onyx.llm.factory import get_llm_token_counter, get_search_selection_llm
+from onyx.llm.factory import (
+    get_auto_approval_client,
+    get_llm_token_counter,
+    get_search_selection_llm,
+)
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import (
     ModelResponseSlot,
@@ -812,7 +818,22 @@ class ChatTurnExecution:
                 with self._lock:
                     self._stores.append(store)
             else:
-                coordinator = persistence.coordinator.view(store=persistence)
+                # Incognito chats have no child agents to find, restore, or
+                # own, and nothing waits: only the Auto Approve Model decides.
+                coordinator = persistence.coordinator.view(
+                    store=persistence,
+                    approvals=StorelessAutoApprovals(
+                        tenant_id=get_current_tenant_id(),
+                        user_id=self.user.id,
+                        chat_session_id=self.setup.chat_session_id,
+                        tools=tools,
+                        auto_approval_llm=partial(
+                            get_auto_approval_client,
+                            additional_headers=self.setup.litellm_additional_headers,
+                            timeout=AUTO_APPROVAL_TIMEOUT_S,
+                        ),
+                    ),
+                )
             if new_root is not None:
                 chat_agent, feature = new_root
                 adopt_root(feature)
@@ -1044,6 +1065,12 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
         browser_target=setup.browser_target,
+        approval_mode=setup.approval_mode,
+        auto_approval_llm=partial(
+            get_auto_approval_client,
+            additional_headers=setup.litellm_additional_headers,
+            timeout=AUTO_APPROVAL_TIMEOUT_S,
+        ),
     )
 
     view = store.bind(

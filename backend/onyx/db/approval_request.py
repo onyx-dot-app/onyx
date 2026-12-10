@@ -40,10 +40,29 @@ def create_approval_request__no_commit(
     display_name: str,
     arguments: dict[str, JsonValue],
     reason: str | None = None,
+    auto_approval_reason: str | None = None,
+    auto_approved: bool = False,
 ) -> UUID:
+    """A pending request, or with `auto_approved` a request that the Auto
+    Approve Model approved, with its reason."""
+    decided = (
+        {
+            "decision": ApprovalDecision.APPROVED,
+            "decided_via": ApprovalDecidedVia.AUTO_MODEL,
+            "decided_at": func.now(),
+            "decision_reason": (
+                sanitize_string(auto_approval_reason)
+                if auto_approval_reason is not None
+                else None
+            ),
+        }
+        if auto_approved
+        else {}
+    )
     return db_session.execute(
         insert(ApprovalRequest)
         .values(
+            **decided,
             chat_session_id=chat_session_id,
             chat_message_id=chat_message_id,
             integration_id=integration_id,

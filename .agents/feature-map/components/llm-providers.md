@@ -171,7 +171,14 @@ the search settings ([[document-index]]).
 AUTO_APPROVAL (the Auto Approve Model) takes only a decision model. The admin
 sets and
 clears it with `POST`/`DELETE /admin/llm/default-auto-approval`, and the
-provider listing returns it as `default_auto_approval`. No code reads it yet.
+provider listing returns it as `default_auto_approval`. The chat run store
+builds its `DecisionClient` with `llm/factory.py:get_auto_approval_client`
+(`get_role_decision_client` with `decision_only=False`: any model with the
+DECISION capability, also one that can chat) for each call of an Auto action
+([[mcp-and-custom-tools]] Chat approvals). It answers one predicate and gives
+no reason; a call is safe only at `AUTO_APPROVAL_MIN_SAFE_PROBABILITY` (0.9) or
+more. It has no fallback: with no model, Auto acts as Ask, because the model
+that made a call must not judge it.
 
 `get_default_utility_llm` runs the managed-key cost check itself and skips the
 user access check. An admin designation applies

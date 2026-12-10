@@ -1,23 +1,31 @@
 """The one policy function for integration actions. Chat tool construction,
 the chat approval check and the sandbox proxy call it.
 
+The values go from the least strict to the most strict: Allow, Auto, Ask,
+Blocked. Auto lets the Auto Approve Model decide each call
+(chat/auto_approval.py): a safe call runs, and each other call asks.
+
 The order, for each action:
 
 1. The admin value: the admin row of the action, else the admin default row,
    else the default of the action, else Allow for a read-only action and Ask
-   for each other one. Auto counts as Ask.
+   for each other one.
 2. The admin value is locked when it is Blocked, or when users cannot save
    Always allow on the integration.
 3. The setting of the agent or the task: Blocked blocks; Ask asks unless the
-   admin blocks; Allow allows unless locked; Inherit keeps the admin value.
-4. The user's own setting: Blocked blocks, and Ask turns Allow into Ask.
-   Allow turns Ask into Allow, unless locked.
-5. "Approve for this chat" turns Ask into Allow. It never changes Blocked.
-6. With no approver, Ask is Blocked. In a run without questions, Ask runs.
+   admin blocks; Auto and Allow replace the admin value unless locked, and
+   when locked they can only make it stricter; Inherit keeps the admin value.
+4. The user's own setting: Blocked blocks, and Ask or Auto makes a less strict
+   value stricter. Allow or Auto replaces Ask or Auto, unless locked.
+5. "Approve for this chat" turns Ask or Auto into Allow. It never changes
+   Blocked.
+6. With no approver, Ask is Blocked and Auto stays Auto: a call that the
+   model does not find safe is refused when it is made. In a run without
+   questions, Ask and Auto run.
 
-An action that always asks (``always_asks``) skips the user's Allow and steps
-5 and 6: it asks when a person can answer, and it is Blocked in each other
-run. The user's Blocked still blocks it.
+An action that always asks (``always_asks``) skips the user's Allow and Auto
+and steps 5 and 6: it asks when a person can answer, and it is Blocked in
+each other run. The user's Blocked still blocks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -63,7 +71,7 @@ DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    IntegrationActionPolicyValue.AUTO: EffectivePolicy.ASK,
+    IntegrationActionPolicyValue.AUTO: EffectivePolicy.AUTO,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
 }
@@ -160,6 +168,8 @@ def _with_link(
             if admin is EffectivePolicy.BLOCKED
             else EffectivePolicy.ASK
         )
+    if link is LinkValue.AUTO:
+        return admin.stricter(EffectivePolicy.AUTO) if locked else EffectivePolicy.AUTO
     if link is LinkValue.ALLOW:
         return admin if locked else EffectivePolicy.ALLOW
     return admin
@@ -187,13 +197,11 @@ def decide_action_policy(
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
     user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
-    if user_value is IntegrationActionPolicyValue.BLOCKED:
+    user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
+    if user is EffectivePolicy.BLOCKED:
         return EffectivePolicy.BLOCKED
-    if (
-        user_value is IntegrationActionPolicyValue.ASK
-        and policy is EffectivePolicy.ALLOW
-    ):
-        policy = EffectivePolicy.ASK
+    if user is not None and user.needs_approval:
+        policy = policy.stricter(user)
     if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
         return (
             EffectivePolicy.ASK
@@ -202,19 +210,19 @@ def decide_action_policy(
         )
 
     if (
-        policy is EffectivePolicy.ASK
+        policy.needs_approval
         and not locked
-        and user_value is IntegrationActionPolicyValue.ALLOW
+        and user in (EffectivePolicy.ALLOW, EffectivePolicy.AUTO)
     ):
-        policy = EffectivePolicy.ALLOW
-    if policy is EffectivePolicy.ASK and granted:
+        policy = user
+    if policy.needs_approval and granted:
         policy = EffectivePolicy.ALLOW
 
-    if policy is EffectivePolicy.ASK:
-        if approval_mode is ApprovalMode.NO_APPROVER:
-            return EffectivePolicy.BLOCKED
-        if approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
-            return EffectivePolicy.ALLOW
+    if policy.needs_approval and approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
+        # Both answers of the model run, so the run does not ask it.
+        return EffectivePolicy.ALLOW
+    if policy is EffectivePolicy.ASK and approval_mode is ApprovalMode.NO_APPROVER:
+        return EffectivePolicy.BLOCKED
     return policy
 
 
@@ -572,7 +580,9 @@ def recheck_approval(
     ):
         return ApprovalRecheck.BLOCKED
     if any(
-        policies.get(key) is EffectivePolicy.ASK and key not in asked
+        (policy := policies.get(key)) is not None
+        and policy.needs_approval
+        and key not in asked
         for key in action_keys
     ):
         return ApprovalRecheck.ASKS_MORE

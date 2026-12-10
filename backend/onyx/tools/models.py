@@ -502,6 +502,12 @@ class ToolApprovalScope(BaseModel):
     # action key starts with BUILTIN_ACTION_PREFIX.
     integration_id: int | None
     action_id: str
+    # The policy is Auto: the Auto Approve Model decides each call first
+    # (chat/auto_approval.py).
+    auto: bool = False
+    # The integration's read-only hint of the action, which the model gets as
+    # untrusted data. None when unknown.
+    read_only: bool | None = None
 
     @model_validator(mode="after")
     def builtin_action_has_builtin_key(self) -> Self:

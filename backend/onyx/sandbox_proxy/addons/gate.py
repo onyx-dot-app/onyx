@@ -106,6 +106,8 @@ CacheFactory = Callable[[str], CacheBackend]
 
 _GATE_POLICY: dict[EffectivePolicy, ActionPolicy] = {
     EffectivePolicy.ALLOW: ActionPolicy.ALWAYS,
+    # No Auto Approve Model decides proxied requests yet.
+    EffectivePolicy.AUTO: ActionPolicy.ASK,
     EffectivePolicy.ASK: ActionPolicy.ASK,
     EffectivePolicy.BLOCKED: ActionPolicy.DENY,
 }
