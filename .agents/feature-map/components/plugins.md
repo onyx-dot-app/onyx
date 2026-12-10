@@ -266,7 +266,9 @@ Group or user restriction needs EE.
   ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's connected integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
-  own: it uses each integration that is on for the user (Customize). An "integrations need sign-in" prompt lists
+  own. The default agent uses each integration that is on for the user (Customize). A custom
+  agent uses each linked integration the user can access, whatever the Customize choice
+  (`integrations/policy.py`). An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 

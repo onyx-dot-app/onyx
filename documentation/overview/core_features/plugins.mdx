@@ -560,12 +560,14 @@ Open a private integration that you own or manage, then click **...** on its pag
 Click the actions button in the message bar, then click **Integrations**.
 The menu lists the connected integrations of the current agent. Every chat with the agent uses them.
 To turn an integration on or off, go to **Customize → Integrations**. A **Required** integration is always on.
+This setting applies to the default agent. A custom agent uses every integration linked to it that you can access.
 
 <img className="rounded-image" src="/assets/overview/core_features/plugins/chat_actions_plugins_flyout.webp" alt="The actions menu in Chat with the Integrations menu open"/>
 
-To make the agent use an integration for a message, mention it. Click the integration in the **Integrations** menu,
+To ask the agent to use an integration for a message, mention it. Click the integration in the **Integrations** menu,
 or type `/` and the start of its name in the message bar, then pick it from the list.
-The integration shows as a chip in your message, and the agent uses its actions for that message. For example:
+The integration shows as a chip in your message, and the agent is told to prefer its actions for that message.
+For example:
 "Use /DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication." Without a mention,
 the agent decides when to call an integration action.
 

@@ -55,7 +55,7 @@ class IntegrationMention(BaseModel):
 
     type: Literal["integration"] = "integration"
     integration_id: int
-    name: str | None = Field(default=None, max_length=256)
+    name: str | None = None
 
 
 class RecordedIntegrationMention(BaseModel):

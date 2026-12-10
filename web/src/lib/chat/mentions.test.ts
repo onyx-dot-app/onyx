@@ -83,6 +83,15 @@ describe("placeMentions", () => {
     ).toEqual([at("review", 42), at("gmail", 50)]);
   });
 
+  it("prefers an old message's standalone `@name` over a URL path", () => {
+    expect(
+      placeMentions("See https://x.dev/review and @review", [skill("review")])
+    ).toEqual([at("review", 29)]);
+    expect(
+      placeMentions("https://review.example @review", [skill("review")])
+    ).toEqual([at("review", 23)]);
+  });
+
   it("places by UTF-16 index after an emoji", () => {
     expect(placeMentions("🚀 /triage", [skill("triage")])).toEqual([
       at("triage", 3),

@@ -70,10 +70,10 @@ function hasToken(text: string, name: string, index: number): boolean {
 
 /** Where each mention's tile goes in `text`, in text order. A mention with
  * an `index` stays there when `text` has its `/name` there. Any other mention
- * takes the first `/name` that no other tile holds and that starts a word, so
- * a URL path or an email address keeps its text. With none, it takes the
- * first free one inside a word, so a recorded mention keeps its tile beside
- * a word typed against it.
+ * takes the first `/name` that no other tile holds and that starts a word
+ * (after whitespace or an opening bracket or quote), so a URL path or an email
+ * address keeps its text. With none, it takes the first free one inside a
+ * word, so a recorded mention keeps its tile beside a word typed against it.
  * Longer names go first, so `/code` never takes the start of `/code-review`.
  * Each mention gets at most one tile, and one whose `/name` is gone gets
  * none. Text never mentions anything; this only places picked mentions. */
@@ -111,15 +111,15 @@ export function placeMentions(
     ).filter(
       (index) => hasToken(text, mention.name, index) && isFree(index, length)
     );
-    // `/name` before an old message's `@name`, and a word start before the
-    // inside of a word.
+    // A word start before the inside of a word, such as a URL path, and
+    // `/name` before an old message's `@name`.
     const startsWord = (at: number) =>
-      at === 0 || !/\w/.test(text.charAt(at - 1));
+      at === 0 || /[\s([{"'“‘]/.test(text.charAt(at - 1));
     const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
     const index =
       free.find((at) => slash(at) && startsWord(at)) ??
-      free.find(slash) ??
       free.find(startsWord) ??
+      free.find(slash) ??
       free[0];
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }

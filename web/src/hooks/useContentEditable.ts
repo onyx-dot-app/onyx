@@ -7,6 +7,7 @@ import {
   insertTextAtCursor as insertTextAtCursorUtil,
   insertNodeAtCursor as insertNodeAtCursorUtil,
   readContent,
+  getTextContent,
   selectedTileText,
   deleteTokenAtCursor,
   stripLeadingBr,
@@ -83,6 +84,8 @@ export interface UseContentEditableReturn {
   /** Insert a mention tile and a space, replacing `token` (the `/<query>`
    * word around the caret). */
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
+  /** Add a mention tile and a space after all the text. */
+  appendMentionTile: (mention: Mention) => void;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -637,6 +640,23 @@ export function useContentEditable({
     [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
   );
 
+  const appendMentionTile = useCallback(
+    (mention: Mention) => {
+      const el = ref.current;
+      if (!el) return;
+      pushUndoSnapshot();
+      el.focus();
+      setCursorToEndUtil(el);
+      const text = getTextContent(el);
+      if (text !== "" && !/\s$/.test(text)) insertTextAtCursorUtil(el, " ");
+      insertNodeAtCursorUtil(el, createMentionTile(mention));
+      insertTextAtCursorUtil(el, " ");
+      syncFromDOM();
+      resize();
+    },
+    [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
+  );
+
   const findMatchingPasteTile = useCallback(
     (text: string): HTMLElement | null => {
       const el = ref.current;
@@ -965,6 +985,7 @@ export function useContentEditable({
     insertTileAtCursor,
     expandTile,
     insertMentionTile,
+    appendMentionTile,
     pasteText,
     pasteExpandHintVisible,
     handleCopy,

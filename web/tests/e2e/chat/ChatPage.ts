@@ -640,12 +640,17 @@ export class ChatPage {
   }
 
   /** The picker reads the skills only on input, so `/` is typed again until
-   * it opens. The input is left empty. */
+   * it shows a skill. Integrations alone can open it first. The input is left
+   * empty. */
   private async waitForChatSkills(): Promise<void> {
     await expect(async () => {
       await this.inputBar.clear();
       await this.inputBar.typeText("/");
-      await expect(this.inputBar.skillPicker).toBeVisible({ timeout: 1000 });
+      await expect(
+        this.inputBar.skillPicker
+          .locator('[data-testid^="skill-picker-row-"]')
+          .first()
+      ).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15000 });
     await this.inputBar.clear();
     await expect(this.inputBar.skillPicker).toBeHidden();

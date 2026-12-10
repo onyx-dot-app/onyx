@@ -290,6 +290,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     clearMessage,
     insertMentionTile,
+    appendMentionTile,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,
@@ -360,19 +361,20 @@ const AppInputBar = React.memo(function AppInputBar({
   // A pick from the Integrations menu goes after the text, as `/name `.
   const appendIntegrationMention = useCallback(
     (integration: MemberIntegration) => {
-      const base =
-        message === "" || /\s$/.test(message) ? message : `${message} `;
       const mention: Mention = {
         type: "integration",
         integration_id: integration.id,
         name: integration.name,
       };
-      setMessage(`${base}${MENTION_TRIGGER}${integration.name} `, [
-        ...mentions,
-        { ...mention, index: base.length },
-      ]);
+      const picked = new Set(mentions.map(mentionKey));
+      if (
+        !picked.has(mentionKey(mention)) &&
+        picked.size >= MAX_MENTIONS_PER_MESSAGE
+      )
+        return;
+      appendMentionTile(mention);
     },
-    [message, mentions, setMessage]
+    [mentions, appendMentionTile]
   );
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,

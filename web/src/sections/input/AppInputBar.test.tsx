@@ -180,7 +180,18 @@ jest.mock("@/refresh-components/popovers/FilePickerPopover", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/lib/tools/components", () => ({ ToolsPopover: () => null }));
+let mockOnPickIntegration: ((integration: MemberIntegration) => void) | null =
+  null;
+jest.mock("@/lib/tools/components", () => ({
+  ToolsPopover: ({
+    onPickIntegration,
+  }: {
+    onPickIntegration: (integration: MemberIntegration) => void;
+  }) => {
+    mockOnPickIntegration = onPickIntegration;
+    return null;
+  },
+}));
 
 const agent: MinimalAgent = {
   id: 0,
@@ -1558,6 +1569,63 @@ describe("`/` skill mentions", () => {
         },
       ],
     });
+  });
+
+  test("an Integrations menu pick keeps a paste tile and respects the limit", async () => {
+    const calendar = makeMemberIntegration({
+      id: 7,
+      name: "Google Calendar",
+      status: { state: "connected", reason: null },
+    });
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
+    const user = setupUser();
+    const textbox = screen.getByRole("textbox");
+    await user.click(textbox);
+    const large = "line 1\nline 2\nline 3\nline 4";
+    await user.paste(large);
+
+    act(() => mockOnPickIntegration!(calendar));
+
+    expect(textbox.querySelectorAll("[data-rich-tile]")).toHaveLength(2);
+    expect(
+      textbox.querySelector('[data-mention-type="integration"]')
+    ).not.toBeNull();
+    await user.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: `${large} /Google Calendar `,
+      mentions: [
+        {
+          type: "integration",
+          integration_id: 7,
+          name: "Google Calendar",
+          index: large.length + 1,
+        },
+      ],
+    });
+  });
+
+  test("an Integrations menu pick adds no new mention past the limit", () => {
+    render(<Composer />);
+    const integration = (id: number) =>
+      makeMemberIntegration({
+        id,
+        name: `App ${id}`,
+        status: { state: "connected", reason: null },
+      });
+    const mentionTiles = () =>
+      screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
+    for (let id = 1; id <= MAX_MENTIONS_PER_MESSAGE; id++)
+      act(() => mockOnPickIntegration!(integration(id)));
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE);
+
+    act(() =>
+      mockOnPickIntegration!(integration(MAX_MENTIONS_PER_MESSAGE + 1))
+    );
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE);
+    // One already picked can still be added again.
+    act(() => mockOnPickIntegration!(integration(1)));
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE + 1);
   });
 
   test("a pick becomes a tile that sends its skill with the message", async () => {
