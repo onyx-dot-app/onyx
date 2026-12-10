@@ -60,7 +60,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
         "search_indexed_documents",
         {"query": "anything", "time_cutoff": "last tuesday"},
     )
-    assert bad_date.isError
+    assert bad_date.is_error
     assert "time_cutoff" in _text_payload(bad_date)["error"]
 
     empty = _call(
@@ -72,7 +72,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
             "time_cutoff": "2999-01-01",
         },
     )
-    assert not empty.isError, empty
+    assert not empty.is_error, empty
     assert _text_payload(empty)["results"] == []
 
 

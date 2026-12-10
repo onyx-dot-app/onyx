@@ -164,7 +164,7 @@ def result_view(
     """The text blocks in their order as one text, and each media block as a
     saved file."""
     structured = (
-        _unwrapped(result.structuredContent, output_schema)
+        _unwrapped(result.structured_content, output_schema)
         if result.has_structured_content
         else None
     )
@@ -181,8 +181,8 @@ def result_view(
             file, note, used = _save_media(
                 block.data,
                 kind=block.type,
-                name=_file_name(tool_name, index, None, block.mimeType),
-                mime_type=block.mimeType,
+                name=_file_name(tool_name, index, None, block.mime_type),
+                mime_type=block.mime_type,
                 chat_session_id=chat_session_id,
                 budget=budget,
                 saved=len(files),
@@ -197,7 +197,7 @@ def result_view(
             if isinstance(resource, TextResourceContents):
                 parts.append(f"[resource {uri}]\n{resource.text}")
             elif isinstance(resource, BlobResourceContents):
-                mime_type = resource.mimeType or "application/octet-stream"
+                mime_type = resource.mime_type or "application/octet-stream"
                 file, note, used = _save_media(
                     resource.blob,
                     kind="resource",
@@ -262,10 +262,11 @@ def program_call_result(
             mode="json",
             by_alias=True,
             exclude_none=True,
-            exclude={"content", "structuredContent", "meta"},
+            # resultType only tells a 2026-07-28 client that the call completed.
+            exclude={"content", "structured_content", "result_type", "meta"},
         ),
         "content": content,
     }
     if result.has_structured_content:
-        program["structuredContent"] = result.structuredContent
+        program["structuredContent"] = result.structured_content
     return program

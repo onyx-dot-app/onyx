@@ -196,7 +196,8 @@ class ApprovalChat(BaseModel):
             transport=None,
             tool_name=ACTION,
             tool_description="",
-            tool_definition={"displayName": "Send email"},
+            tool_definition={},
+            display_name="Send email",
             acting_user_id=self.user.id,
             credentials=CallCredentials(
                 integration_id=self.integration_id,

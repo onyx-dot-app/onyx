@@ -39,7 +39,7 @@ def echo_meta() -> str:
     """Return the MCP _meta of the call, for tests of what Onyx sends in it."""
     request_context = get_context().request_context
     meta = None if request_context is None else request_context.meta
-    return json.dumps({} if meta is None else meta.model_dump(exclude_none=True))
+    return json.dumps({} if meta is None else dict(meta))
 
 
 # A held call fails after this time if the test never releases it.

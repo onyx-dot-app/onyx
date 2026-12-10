@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import uvicorn
+from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.applications import Starlette
@@ -56,9 +57,9 @@ def lowlevel_http_app(server: Server) -> Starlette:
     return Starlette(routes=[Mount("/mcp", app=handle)], lifespan=lifespan)
 
 
-def request_header(server: Server, name: str) -> str | None:
-    """A header of the HTTP request that the current MCP request came in."""
-    request = server.request_context.request
+def request_header(ctx: ServerRequestContext[Any], name: str) -> str | None:
+    """A header of the HTTP request that an MCP request came in."""
+    request = ctx.request
     return request.headers.get(name) if isinstance(request, Request) else None
 
 

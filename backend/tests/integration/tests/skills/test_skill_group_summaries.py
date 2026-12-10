@@ -5,7 +5,7 @@ from collections.abc import Generator
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import (
@@ -33,7 +33,7 @@ def _reset_default(admin_user: DATestUser) -> Generator[None, None, None]:
     _set_default(admin_user, "AVAILABLE").raise_for_status()
 
 
-def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
+def _set_default(admin: DATestUser, policy: str) -> httpx2.Response:
     return client.put(
         _DEFAULT_ACCESS, json={"installation_policy": policy}, headers=admin.headers
     )

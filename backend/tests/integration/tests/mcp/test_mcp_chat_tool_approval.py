@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable, Generator, Iterator
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -95,7 +95,7 @@ from tests.integration.tests.mcp.conftest import ConnectedMCPServer, release_hol
 CALL_ID = "call_hello"
 # Called for each request that a stream left waiting; returns the decision
 # that continues the response, if it made one.
-OnRequest = Callable[[Packet, ToolApprovalRequest], httpx.Response | None]
+OnRequest = Callable[[Packet, ToolApprovalRequest], httpx2.Response | None]
 NewChat = Callable[..., UUID]
 
 
@@ -166,7 +166,7 @@ def _set_policies(
     )
 
 
-def _decide(user: DATestUser, approval_id: str, decision: str) -> httpx.Response:
+def _decide(user: DATestUser, approval_id: str, decision: str) -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/chat/approvals/{approval_id}/decision",
         json={"decision": decision},
@@ -216,7 +216,7 @@ def _saved_answer(
         time.sleep(0.5)
 
 
-def _packets(response: httpx.Response) -> Iterator[Packet]:
+def _packets(response: httpx2.Response) -> Iterator[Packet]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -259,7 +259,7 @@ def _converse(
     goes to `on_packet` as it arrives. Returns each stream's packets."""
     assert request.chat_session_id is not None
     streams: list[list[Packet]] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api,
         headers=user.headers,
         cookies=user.cookies,
@@ -300,7 +300,7 @@ def _converse(
 
 
 def _read(
-    response: httpx.Response, on_packet: Callable[[Packet], None]
+    response: httpx2.Response, on_packet: Callable[[Packet], None]
 ) -> list[Packet]:
     packets: list[Packet] = []
     for packet in _packets(response):
@@ -378,13 +378,13 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
         ),
     )
     chat_session_id = new_chat()
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     continued_stream: dict[str, object] = {}
     waiting: list[tuple[bool, RunStatus | None, bool, bool]] = []
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         response_id = _response_of(request.approval_id)
         with get_session_with_current_tenant() as db_session:
             response = db_session.get_one(ChatMessage, response_id)
@@ -529,7 +529,7 @@ def test_a_reload_while_the_turn_waits_shows_the_request_and_the_stop(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         reloaded.append(_saved_approval_packets(admin_user, chat_session_id))
         detail = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session_id}",
@@ -582,7 +582,7 @@ def test_approving_a_tool_that_an_admin_disabled_meanwhile_reports_it_disabled(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         names.append(request.display_name)
         _set_policies(
             connected_mcp_server,
@@ -640,7 +640,7 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         names.append(request.display_name)
         link_persona(
             persona.id,
@@ -724,7 +724,7 @@ def test_a_personal_always_policy_applies_only_where_users_can_manage(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         asked.append(request.approval_id)
         return _decide(
             admin_user, request.approval_id, "approve_once"
@@ -768,7 +768,7 @@ def test_approving_for_the_chat_continues_once_and_runs_later_calls(
     asked: list[str] = []
     processing_after_first: list[bool] = []
 
-    def grant(_packet: Packet, request: ToolApprovalRequest) -> httpx.Response | None:
+    def grant(_packet: Packet, request: ToolApprovalRequest) -> httpx2.Response | None:
         asked.append(request.approval_id)
         if len(asked) == 2:
             _decide(admin_user, asked[1], "approve_once").raise_for_status()
@@ -793,7 +793,7 @@ def test_approving_for_the_chat_continues_once_and_runs_later_calls(
 
     def unexpected(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         later_requests.append(request.approval_id)
         return _decide(admin_user, request.approval_id, "reject").raise_for_status()
 
@@ -828,13 +828,13 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
         Reply(text="Second answer."),
     )
     chat_session_id = new_chat()
-    blocked: list[httpx.Response] = []
-    foreign: list[httpx.Response] = []
+    blocked: list[httpx2.Response] = []
+    foreign: list[httpx2.Response] = []
     held_seconds = 3.0
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         # The stream ended with its stop, after the response parked; only a
         # parked selected response blocks sends.
         assert _parked(_response_of(request.approval_id))
@@ -925,7 +925,7 @@ def test_a_response_that_cannot_continue_fails_once_and_frees_the_chat(
 
     def break_then_approve(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         response_id = _response_of(request.approval_id)
         response_ids.append(response_id)
         with get_session_with_current_tenant() as db_session:
@@ -988,7 +988,7 @@ def test_a_stop_while_the_turn_waits_leaves_its_request_to_decide(
 
     def stop_then_approve(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         # Web sends no stream ID; the CLI sends the ID of the stream that
         # stopped, which is the response's.
         stopped.extend(
@@ -1063,7 +1063,7 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         dumps.append(
             len(
                 get_default_file_store().list_files_by_prefix(
@@ -1255,7 +1255,7 @@ def test_a_background_cell_keeps_its_own_approval_request(
     chat_session_id = new_chat()
     decided: list[str] = []
 
-    def approve(_packet: Packet, request: ToolApprovalRequest) -> httpx.Response:
+    def approve(_packet: Packet, request: ToolApprovalRequest) -> httpx2.Response:
         decided.append(request.approval_id)
         return _decide(admin_user, request.approval_id, "approve_once")
 
@@ -2015,7 +2015,7 @@ def test_a_root_stop_keeps_its_agents_request(
     )
 
     def read_stream() -> None:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,
@@ -2249,13 +2249,13 @@ def _decide_while_streaming(
     user: DATestUser,
     chat_session_id: UUID,
     on_packet: Callable[[Packet], None] = lambda _packet: None,
-) -> tuple[list[httpx.Response], list[Packet]]:
+) -> tuple[list[httpx2.Response], list[Packet]]:
     """Send a message and approve each request as soon as its packet arrives.
     Each packet goes to `on_packet` after that. Returns the decisions and the
     stream's packets."""
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     live: list[Packet] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api,
         headers=user.headers,
         cookies=user.cookies,
@@ -2292,7 +2292,7 @@ def _multi_model_turn(
         }
     )
     packets: list[Packet] = []
-    with httpx.Client(
+    with httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     ) as http:
         with http.stream(
@@ -2393,7 +2393,7 @@ def test_a_decision_while_a_sibling_model_runs_names_no_continuation(
         "chat", Reply(text="Model b done.", pause_after_first_chunk="sibling")
     )
     chat_session_id = new_chat()
-    decisions: list[httpx.Response] = []
+    decisions: list[httpx2.Response] = []
     while_sibling_runs: list[dict[str, object]] = []
 
     def on_packet(packet: Packet) -> None:

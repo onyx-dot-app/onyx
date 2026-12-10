@@ -48,7 +48,7 @@ backend = [
     "fastapi-users==15.0.4",
     "fastapi-users-db-sqlalchemy==7.0.0",
     "fastapi-limiter==0.1.6",
-    "fastmcp==3.4.10",
+    "fastmcp==4.2.6",
     "google-api-python-client==2.86.0",
     "google-auth-oauthlib==1.4.0",
     "google-cloud-storage>=3.0.0,<4.0.0",
@@ -63,6 +63,8 @@ backend = [
     # "gpt4all==2.0.2",
     "docker==7.1.0",
     "httpx[http2]==0.28.1",
+    # The MCP SDK (mcp 2.x) sends through httpx2; Onyx hands it guarded clients.
+    "httpx2==2.17.1",
     "httpx-oauth==0.15.1",
     "jira==3.10.5",
     "kubernetes==31.0.0",
@@ -74,7 +76,7 @@ backend = [
     # backend/onyx/file_processing/extract_file_text.py and what impacts
     # updating might have on this behavior.
     "markitdown[pdf, docx, pptx, xlsx, xls]==0.1.7",
-    "mcp[cli]==1.30.0",
+    "mcp[cli]==2.3.0",
     "msal==1.37.0",
     "msoffcrypto-tool==6.0.0",
     "Office365-REST-Python-Client==2.6.2",

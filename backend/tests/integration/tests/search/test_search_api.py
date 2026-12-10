@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import AccessType, Permission
@@ -37,7 +37,7 @@ def _search(
     query: str,
     user: DATestUser,
     **kwargs: object,
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.post(
         SEARCH_URL,
         json={"query": query, **kwargs},

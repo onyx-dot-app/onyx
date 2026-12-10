@@ -15,7 +15,7 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -69,7 +69,7 @@ SWAP_TIMEOUT_SECONDS = float(
 )
 # A cloud target is probed before the API accepts it, and the first query after
 # a swap can load the new model on the model server.
-HTTP_TIMEOUT = httpx.Timeout(900.0, connect=10.0)
+HTTP_TIMEOUT = httpx2.Timeout(900.0, connect=10.0)
 
 # (content, query). Each query is a paraphrase with little word overlap, so only
 # the vectors can match it. The search still mixes in keyword scores, so a query
@@ -117,7 +117,7 @@ def _live_api_server() -> Generator[None, None, None]:
             "stack on port 8080 is disposable, set "
             "ONYX_EMBEDDING_E2E_ALLOW_PORT_8080=true."
         )
-    with httpx.Client(
+    with httpx2.Client(
         transport=http_client.RetryingTransport(), timeout=HTTP_TIMEOUT
     ) as live_client:
         http_client.set_test_client(live_client)

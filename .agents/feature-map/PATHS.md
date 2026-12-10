@@ -169,7 +169,7 @@ covers new files that match it.
 | `backend/onyx/oauth/` | auth-and-identity |
 | `backend/onyx/oauth_provider/`, `backend/onyx/db/oauth_provider.py`, `backend/onyx/server/oauth_provider/` | auth-and-identity |
 | `backend/onyx/server/security/`, `backend/onyx/db/security_settings.py`, `backend/onyx/server/features/password/` | auth-and-identity |
-| `backend/onyx/utils/url.py`, `backend/onyx/utils/playwright_fetch.py` | auth-and-identity |
+| `backend/onyx/utils/url.py`, `backend/onyx/utils/url_httpx2.py`, `backend/onyx/utils/playwright_fetch.py` | auth-and-identity |
 | `backend/onyx/auth/permissions.py`, `backend/onyx/auth/scoped_permissions.py`, `backend/onyx/auth/permission_projection.py` | authorization |
 | `backend/onyx/db/permissions.py`, `backend/onyx/db/scoped_permissions.py` | authorization |
 | `backend/onyx/server/auth_check.py`, `backend/ee/onyx/server/auth_check.py` | authorization |
