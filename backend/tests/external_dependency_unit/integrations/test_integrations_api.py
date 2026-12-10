@@ -415,7 +415,7 @@ def test_the_chat_refresh_does_not_fill_the_description(
         "onyx.integrations.service.prepare_mcp_actions_fetch",
         return_value=lambda: listing,
     ):
-        service._refresh_mcp_actions(integration.id)
+        service._refresh_mcp_actions(integration.id, "token")
 
     db_session.refresh(integration)
     assert integration.description is None
@@ -464,7 +464,7 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
         "onyx.integrations.service.prepare_mcp_actions_fetch",
         return_value=lambda: listing,
     ):
-        service._refresh_mcp_actions(integration.id)
+        service._refresh_mcp_actions(integration.id, "token")
 
     db_session.expire_all()
     actions = {
@@ -545,7 +545,7 @@ def test_the_chat_refresh_holds_no_session_while_the_server_answers(
         ),
         patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
     ):
-        service._refresh_mcp_actions(integration.id)
+        service._refresh_mcp_actions(integration.id, "token")
 
     db_session.expire_all()
     assert sorted(
@@ -577,7 +577,7 @@ def test_the_chat_refresh_logs_a_failed_server_as_one_warning(
         ),
         caplog.at_level(logging.INFO),
     ):
-        service._refresh_mcp_actions(integration.id)
+        service._refresh_mcp_actions(integration.id, "token")
 
     records = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert [(r.levelno, r.exc_info) for r in records] == [(logging.WARNING, None)]
