@@ -1,5 +1,6 @@
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupUser,
@@ -226,8 +227,7 @@ test("a decision moves to the next request, and the dock leaves when none waits"
   expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
 });
 
-test("shows the newest request until the user picks one, then keeps the pick", async () => {
-  const user = setupUser();
+test("a newer request never replaces the card on screen; only the count changes", async () => {
   const packets = [request("first_tool")];
   showChat([question(1, null, [2]), answer(2, 1, packets)]);
   renderDock();
@@ -235,20 +235,115 @@ test("shows the newest request until the user picks one, then keeps the pick", a
 
   const withSecond = [...packets, request("second_tool")];
   act(() => showChat([question(1, null, [2]), answer(2, 1, withSecond)]));
-  expect(shownTool()).toBe("second_tool");
-  expect(screen.getByText("1 of 2")).toBeVisible();
-
-  await user.click(screen.getByRole("button", { name: "Next request" }));
   expect(shownTool()).toBe("first_tool");
+  expect(screen.getByText("2 of 2")).toBeVisible();
+
+  // Once the dock empties, the next pick is the newest again.
+  act(() => {
+    useToolRequestUi.getState().recordStatus("first_tool", "approved");
+    useToolRequestUi.getState().recordStatus("second_tool", "approved");
+  });
+  expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
   act(() =>
     showChat([
       question(1, null, [2]),
-      answer(2, 1, [...withSecond, request("third_tool")]),
+      answer(2, 1, [
+        ...withSecond,
+        request("third_tool"),
+        request("fourth_tool"),
+      ]),
     ])
   );
+  expect(shownTool()).toBe("fourth_tool");
+  expect(screen.getByText("1 of 2")).toBeVisible();
+});
 
+test("a new request is announced politely, and the position is not", () => {
+  const packets = [request("first_tool")];
+  showChat([question(1, null, [2]), answer(2, 1, packets)]);
+  renderDock();
+  const dock = screen.getByTestId("tool-requests-dock");
+  const live = dock.querySelector('[aria-live="polite"]');
+  expect(live).toHaveTextContent("");
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [...packets, request("second_tool")]),
+    ])
+  );
+  expect(live).toHaveTextContent("New request: second_tool");
+  expect(screen.getByText("2 of 2")).not.toHaveAttribute("aria-live");
+  expect(dock.querySelectorAll("[aria-live]")).toHaveLength(1);
+});
+
+test("left and right arrow keys move between requests", async () => {
+  const user = setupUser();
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [request("first_tool"), request("second_tool")]),
+  ]);
+  renderDock();
+  const approve = () =>
+    screen.getByRole("button", { name: "Approve this action once" });
+  approve().focus();
+
+  await user.keyboard("{ArrowRight}");
   expect(shownTool()).toBe("first_tool");
-  expect(screen.getByText("3 of 3")).toBeVisible();
+  // The focus stays on the card that shows.
+  expect(approve()).toHaveFocus();
+  await user.keyboard("{ArrowLeft}");
+  expect(shownTool()).toBe("second_tool");
+  expect(approve()).toHaveFocus();
+});
+
+test("after a decision the focus moves to the next card's first action, or to the input", async () => {
+  const onEmptied = jest.fn();
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [request("first_tool"), request("second_tool")]),
+  ]);
+  render(
+    <ToolRequestsDock modelProviderLookup={new Map()} onEmptied={onEmptied} />
+  );
+  screen.getByRole("button", { name: "Approve this action once" }).focus();
+
+  act(() =>
+    useToolRequestUi.getState().recordStatus("second_tool", "approved")
+  );
+  expect(shownTool()).toBe("first_tool");
+  expect(
+    screen.getByRole("button", { name: "Approve this action once" })
+  ).toHaveFocus();
+
+  act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
+  expect(onEmptied).toHaveBeenCalledTimes(1);
+});
+
+test("a click whose press started on the previous card does not reach the next one", () => {
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockReturnValue(new Promise<Response>(() => {}));
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [request("first_tool"), request("second_tool")]),
+  ]);
+  renderDock();
+  const approve = () =>
+    screen.getByRole("button", { name: "Approve this action once" });
+  fireEvent.pointerDown(approve());
+  act(() =>
+    useToolRequestUi.getState().recordStatus("second_tool", "approved")
+  );
+  expect(shownTool()).toBe("first_tool");
+
+  fireEvent.click(approve(), { detail: 1 });
+  expect(fetchSpy).not.toHaveBeenCalled();
+
+  fireEvent.pointerDown(approve());
+  fireEvent.click(approve(), { detail: 1 });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  fetchSpy.mockRestore();
 });
 
 test("shows a waiting question with its answers", () => {

@@ -125,32 +125,50 @@
   page. An empty list has no count, and a list that the server could not
   read (`null`) shows a load error. A decided card keeps this row under the
   prompt. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
-  for the user, approval or question, shows in the requests dock directly
-  above the input bar (`sections/chat/ToolRequestsDock.tsx`, rendered by
-  `views/AppPage.tsx` above `AppInputBar`): the requests of every reply of
-  the chat, of their background subagents and of multi-model answers, newest
-  first, less the ones that this client already decided or answered
-  (`lib/chat/toolApprovals.ts:readDockRequests`). The dock shows one request
-  at a time; with more than one, it shows "N of M" and previous and next
-  arrows. A decision or an answer moves to the next request
-  (`sections/chat/ToolRequestsDock.tsx:dockIndex`), and the dock leaves when nothing waits.
-  A multi-model card names its model; a subagent's card (`agent_name` set)
-  names the subagent. The subagent view and the shared view have no dock.
+  for the user, approval or question, shows in the requests dock above the
+  input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
+  rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
+  view): the requests of every reply of the chat, of their background
+  subagents and of multi-model answers, newest first. One selector decides
+  where each request is (`lib/chat/toolApprovals.ts:toolRequestState`, from
+  the packets and this client's local decisions): `waiting`, `decided`
+  (this client decided or answered, the resolution has not arrived) or
+  `ended` with the reason its call did not run. The dock, the steps, the
+  timeline header (`lib/chat/hooks.ts:useAwaitingUser`), the activity
+  panel, the sidebar run status (`lib/chat/runStatus.ts:liveRunStatus`) and
+  the blocked-send nudge all read it, through `readWaitingToolRequests` or
+  `useToolRequestStates`. A background agent's request waits in the dock and
+  the activity panel, never on a step, in the header or as a blocked send.
+  The dock shows one request at a time; with more than one, it shows "N of
+  M" and previous and next arrows, and the left and right keys move between
+  them. A request that arrives never replaces the card on screen: only the
+  count changes, and a polite live region names the new request. With
+  nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`).
+  A decision or an answer moves to the next request; the focus moves to the
+  next card's first action, or to the input when none waits. A click whose
+  press started on the previous card does not reach the next one. A long
+  card scrolls inside its edge. A multi-model card names its model; a
+  subagent's card (`agent_name` set) names the subagent. The shared view has
+  no dock.
   The transcript shows no approval or question cards and no records: the step
   of the call shows the request's state in place
   (`lib/chat/toolApprovals.ts:stepRequestState`, applied by `AgentTimeline`
-  through the `RunStep` `note`). While the request waits, the step has the
-  status `waiting` (its running title, no shimmer) and the note "Waiting for
-  your approval" or "Waiting for your answer"; after an approval it runs as
-  usual. A call whose own request ended `rejected`, `disabled` or
-  `cancelled` keeps its step with the note "Not run: rejected", "Not run:
-  blocked by policy" or "Not run: cancelled". A background agent's request
-  shows as waiting on the call that started the agent. A suspended
-  response replays a code mode program's waiting request at the program's
-  placement, before the program reports the call; it then goes on the
-  running call of its tool in that cell, or else on a step of its own, named
-  for the request's tool (`lib/timeline/chat/transformers.ts:attachProgramRequests`).
-  A wait that no step shows keeps the run's waiting card. The request has no
+  through the `RunStep` `note`). `RunStep` maps the status to the title in
+  one place: a running step shows the running title, a done or failed step
+  the done title, and a waiting or stopped step the call's name with no verb.
+  For a call with its own approval request, `AgentTimeline` takes that name
+  from the request, as the dock card names it ("{action} in {app}"), for every
+  tool alike; otherwise the renderer result's `neutralStatus` names it (a
+  question step, a stopped integration call), and a renderer without one keeps
+  its running title. While the request waits, the step
+  has the status `waiting` and the note "Waiting for your approval" or
+  "Waiting for your answer"; after an approval it runs as usual. A call whose
+  own request ended `rejected`, `disabled` or `cancelled` is a stopped
+  step with the note "Not run: rejected", "Not run: blocked by policy" or
+  "Not run: cancelled". A code mode program's call shows its request on the
+  call's own step, live and after a reload of a parked response
+  ([[mcp-and-custom-tools#chat-approval-records-replay]]). A wait that no
+  step shows keeps the run's waiting card. The request has no
   deadline. The user approves once, approves for the chat (except on a
   scheduled-task card), or rejects. A card
   with `can_approve_for_command` (an app request of a VM command,
@@ -160,9 +178,11 @@
   app request, also one that offers only approve once and reject, shows its
   `expires_at` deadline; it waits only while its call runs. A reconnect to the live stream
   buffer can send the request and its outcome again; a saved session does not
-  rebuild it. A decision, or a 409 or 404 from the server ("no longer
-  waiting"), takes the request out of the dock at once (its local status in
+  rebuild it. A decision takes the request out of the dock at once (its local status in
   `useToolRequestUi`); the step's state then follows the resolution packet.
+  A 409 or 404 means another client resolved the request: the card leaves
+  with a short message, and the chat follows the running stream or loads its
+  saved session once (`lib/chat/hooks.ts:useFollowUserInput`, `refused`).
   A code mode program's call that kept its request's ID shows its request at
   its own sub-turn, live and on reload. While the turn waits, its
   stream ends with
@@ -247,9 +267,9 @@
   Waiting questions show in the requests dock with the approvals; a
   question has no model label, since only a single-model reply's root agent
   asks. The question call is a step of the reply
-  (`lib/timeline/chat/renderers/question/QuestionToolRenderer.tsx`): "The
-  agent has N questions" with the note "Waiting for your answer" while it
-  waits, then "Answered N questions", "Answered in the chat" or "Not
+  (`lib/timeline/chat/renderers/question/QuestionToolRenderer.tsx`):
+  "Question" (or "N questions") with the note "Waiting for your answer" while
+  it waits, then "Answered N questions", "Answered in the chat" or "Not
   answered"; it opens onto each question and its answer. A tool's own
   question (a connect request) waits on that tool's step. The packets,
   the answers route and the replay are in [[streaming-protocol]] and
@@ -258,16 +278,15 @@
   (`lib/chat/toolQuestions.ts`) reads them
   with the same cache as `readToolApprovals`, `readWaitingToolRequests`
   lists both kinds on the selected branch, and `useToolRequestUi` holds
-  the local statuses of both and the nudge. An answer, or a 409 or 404,
-  takes the question out of the dock at once, and the card follows the
-  continuation exactly as an approval card does
+  the local statuses of both and the nudge. An answer takes the question out
+  of the dock at once, and the card follows the continuation, or a 409 or
+  404, exactly as an approval card does
   (`lib/chat/hooks.ts:useFollowUserInput`). While a question waits, the
   timeline header reads "Waiting for your answer" (`useAwaitingUser`). The options of a page are one radio
-  group: one tab stop, arrow keys, Home and End move the choice. One read,
-  `readWaitingQuestions`, gives the waiting questions with this client's
-  local status; the composer and `useShowPendingRequest` use
-  it, and only a question without a local status still waits for the
-  user. While such a question waits on the selected branch, text sent from
+  group: one tab stop, arrow keys, Home and End move the choice. The
+  composer and `useShowPendingRequest` read the waiting questions from
+  `readWaitingToolRequests`, so a question that this client answered no
+  longer waits for the user. While such a question waits on the selected branch, text sent from
   the composer answers every waiting question of that reply instead of
   starting a turn, also while a foreground part of the reply still runs
   (`useWaitingQuestionIds`, `useAnswerWithMessage`); the questions then

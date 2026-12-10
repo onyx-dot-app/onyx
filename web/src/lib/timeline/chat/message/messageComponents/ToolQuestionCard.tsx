@@ -130,7 +130,7 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
       onAnimationEnd={onAnimationEnd}
     >
       <CometEdge active tone="info" speedSeconds={3.6}>
-        <div className="rounded-08 overflow-hidden bg-background-neutral-00 p-4">
+        <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00 p-4">
           <Section gap={4} alignItems="stretch" height="auto">
             <Section
               flexDirection="row"

@@ -24,11 +24,13 @@ from onyx.agents.models import (
     InputMessageMetadata,
     InputSource,
     RunFailureKind,
+    RunProgress,
     RunStatus,
     StepRecord,
     ToolExecutionRecord,
     agent_result_message_id,
 )
+from onyx.agents.tools import NestedInputWait
 from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     AgentToolApproval,
@@ -1645,10 +1647,17 @@ def load_chat_approvals(
         )
         .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
+    waiting_calls = _waiting_program_calls(
+        db_session, {request.chat_message_id for request, *_ in rows}
+    )
     for request, session_id, agent_name, integration_kind, app_name in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
             SavedToolApproval.model_validate(request).model_copy(
-                update={"integration_kind": integration_kind, "app_name": app_name}
+                update={
+                    "integration_kind": integration_kind,
+                    "app_name": app_name,
+                    "waiting_call": waiting_calls.get(str(request.id)),
+                }
             )
         )
         if session_id != chat_session_id:
@@ -1659,6 +1668,36 @@ def load_chat_approvals(
                 (response_id, anchor_call_id)
             )
     return approvals
+
+
+def _waiting_program_calls(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[str, ModelToolCall]:
+    """The call that each request of a parked response waits on, by request
+    ID, for requests that a tool's own call made for the model, such as a
+    program's call. Responses without a checkpoint read nothing."""
+    calls: dict[str, ModelToolCall] = {}
+    if not response_ids:
+        return calls
+    for progress in db_session.scalars(
+        select(ChatResponseCheckpoint.state["progress"]).where(
+            ChatResponseCheckpoint.chat_message_id.in_(response_ids)
+        )
+    ):
+        inputs = RunProgress.model_validate(progress)
+        nested = [
+            *inputs.open_inputs.values(),
+            *(
+                request
+                for pending in inputs.pending_tool_calls.values()
+                if isinstance(pending, NestedInputWait)
+                for request in pending.requests
+            ),
+        ]
+        for request in nested:
+            if request.nested_call is not None:
+                calls[request.request.request_id] = request.nested_call
+    return calls
 
 
 def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> set[int]:

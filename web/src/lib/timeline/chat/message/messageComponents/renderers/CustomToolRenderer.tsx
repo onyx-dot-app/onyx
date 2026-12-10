@@ -33,7 +33,6 @@ import {
   toolOutput,
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
-import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import {
   connectTarget,
   readToolQuestions,
@@ -89,7 +88,6 @@ function constructCustomToolState(
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
-  const notRun = approvalStoppedCall(packets);
 
   return {
     toolName,
@@ -107,7 +105,6 @@ function constructCustomToolState(
     error,
     isRunning,
     isComplete,
-    notRun,
   };
 }
 
@@ -313,7 +310,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     error,
     isRunning,
     isComplete,
-    notRun,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
   const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
   const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
@@ -353,8 +349,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
           app: `**${escapeMarkdown(integrationName)}**`,
         });
   }, [toolName, integrationName, tApproval]);
-  // A stopped step keeps the running title. A done or failed one says how it
-  // ended, the tool's own errors included.
+  // A waiting or stopped step shows the call's name alone. A done or failed
+  // one says how it ended, the tool's own errors included.
+  const neutral = markdown(named);
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );
@@ -387,8 +384,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   }, [connectName, connectNeedsAdmin, connected, t]);
   const doneStatus = useMemo(() => {
     if (!isComplete) return null;
-    if (notRun)
-      return markdown(t("customTool.blockedStatus.text", { toolName: named }));
     if (error) {
       if (error.is_unreachable)
         return markdown(
@@ -421,7 +416,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     if (responseType === "csv")
       return markdown(t("customTool.fileStatus.text", { toolName: named }));
     return markdown(t("customTool.completedStatus.text", { toolName: named }));
-  }, [named, responseType, error, isComplete, notRun, t]);
+  }, [named, responseType, error, isComplete, t]);
 
   const toolArgsJson = useMemo(
     () => (toolArgs ? JSON.stringify(toolArgs, null, 2) : ""),
@@ -569,6 +564,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         icon,
         status,
         doneStatus,
+        neutralStatus: neutral,
         supportsCollapsible: false,
         surfaceBackground: "error" as const,
         content,
@@ -582,6 +578,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         icon,
         status,
         doneStatus,
+        neutralStatus: neutral,
         supportsCollapsible: true,
         content,
       },
@@ -593,6 +590,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       icon,
       status,
       doneStatus,
+      neutralStatus: neutral,
       supportsCollapsible: true,
       content: content && (
         <ShadowDiv

@@ -17,6 +17,7 @@ import { endedRunStatus, isWorking } from "@/lib/chat/runStatus";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { toast } from "@opal/layouts";
 import {
+  NO_LOCAL_DECISIONS,
   readWaitingToolRequests,
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
@@ -651,7 +652,7 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
   const tree = () =>
     useChatSessionStore.getState().sessions.get("session")!.messageTree;
   const waitingIds = () =>
-    readWaitingToolRequests(tree()).flatMap((item) =>
+    readWaitingToolRequests(tree(), NO_LOCAL_DECISIONS).flatMap((item) =>
       item.kind === "approval" ? [item.request.approval_id] : []
     );
 
@@ -720,7 +721,7 @@ test("a continuation that names the send's own stream keeps the send as its only
   const tree = () =>
     useChatSessionStore.getState().sessions.get("session")!.messageTree;
   const waitingIds = () =>
-    readWaitingToolRequests(tree()).flatMap((item) =>
+    readWaitingToolRequests(tree(), NO_LOCAL_DECISIONS).flatMap((item) =>
       item.kind === "approval" ? [item.request.approval_id] : []
     );
 

@@ -12979,6 +12979,9 @@
           "answeredInChat": "채팅에서 답변함",
           "cancelled": "답변하지 않음",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, other {질문 #개}}"
         }
       },
       "toolbar": {
@@ -13952,7 +13955,12 @@
       },
       "next": {
         "ariaLabel": "다음 요청"
-      }
+      },
+      "resolvedElsewhere": {
+        "toast": "이 요청은 이미 다른 곳에서 답변되었습니다."
+      },
+      "announce": "새 요청: {name}",
+      "questionName": "질문"
     }
   },
   "common": {

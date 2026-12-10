@@ -23,7 +23,6 @@ import {
   TimelineRendererComponent,
   TimelineRendererOutput,
 } from "@/lib/timeline/chat/TimelineRendererComponent";
-import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
 import { runStatus } from "@/lib/timeline/chat/transformers";
 import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
 import { Text } from "@opal/components";
@@ -34,17 +33,6 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 
 const CALLS_OF_A_NESTED_CALL: NestedCall[] = [];
-
-/** A nested step drawn as its content alone, without a step row. */
-function renderContentOnly(results: TimelineRendererOutput) {
-  return (
-    <>
-      {results.map((result, index) => (
-        <React.Fragment key={index}>{result.content}</React.Fragment>
-      ))}
-    </>
-  );
-}
 
 /**
  * ResearchAgentRenderer - Renders research agent steps in deep research
@@ -204,7 +192,15 @@ export const ResearchAgentRenderer: MessageRenderer<
                 isLastStep={true}
                 isHover={isHover}
               >
-                {renderContentOnly}
+                {(results: TimelineRendererOutput) => (
+                  <>
+                    {results.map((result, index) => (
+                      <React.Fragment key={index}>
+                        {result.content}
+                      </React.Fragment>
+                    ))}
+                  </>
+                )}
               </TimelineRendererComponent>
             ),
             supportsCollapsible: true,
@@ -281,18 +277,12 @@ export const ResearchAgentRenderer: MessageRenderer<
               defaultExpanded={true}
               isLastStep={isLastNestedStep}
               isHover={isHover}
-            >
-              {(results: TimelineRendererOutput) => (
-                <TimelineStepComposer
-                  results={results}
-                  status={runStatus(
-                    group.packets,
-                    stopPacketSeen || isComplete,
-                    userStopped
-                  )}
-                />
+              stepStatus={runStatus(
+                group.packets,
+                stopPacketSeen || isComplete,
+                userStopped
               )}
-            </TimelineRendererComponent>
+            />
           );
         })}
 

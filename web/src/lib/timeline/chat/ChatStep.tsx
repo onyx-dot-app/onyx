@@ -1,17 +1,13 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
 import { StopReason } from "@/app/app/services/streamingModels";
 import {
   FullChatState,
   RenderType,
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { TransformedStep } from "@/lib/timeline/chat/transformers";
-import {
-  TimelineRendererComponent,
-  TimelineRendererOutput,
-} from "@/lib/timeline/chat/TimelineRendererComponent";
-import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
+import { TimelineRendererComponent } from "@/lib/timeline/chat/TimelineRendererComponent";
 import type {
   TimelineEntryStatus,
   TimelineStepPosition,
@@ -26,6 +22,8 @@ export interface ChatStepProps {
   stopReason?: StopReason;
   /** A short status on the step's row, such as what it waits for. */
   note?: string;
+  /** The step's title while it waits or stopped, over the renderer's own. */
+  neutralTitle?: string;
 }
 
 /**
@@ -40,19 +38,8 @@ export const ChatStep = React.memo(function ChatStep({
   stopPacketSeen,
   stopReason,
   note,
+  neutralTitle,
 }: ChatStepProps) {
-  const renderStep = useCallback(
-    (results: TimelineRendererOutput) => (
-      <TimelineStepComposer
-        results={results}
-        status={status}
-        stepId={step.key}
-        note={note}
-      />
-    ),
-    [status, step.key, note]
-  );
-
   return (
     <TimelineRendererComponent
       packets={step.packets}
@@ -67,9 +54,11 @@ export const ChatStep = React.memo(function ChatStep({
       // draws its full view, never a compact or masked one.
       renderTypeOverride={RenderType.FULL}
       isLastStep={position.isLast}
-    >
-      {renderStep}
-    </TimelineRendererComponent>
+      stepStatus={status}
+      stepNote={note}
+      stepNeutralTitle={neutralTitle}
+      stepId={step.key}
+    />
   );
 });
 

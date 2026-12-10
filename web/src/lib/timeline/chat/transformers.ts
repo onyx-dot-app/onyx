@@ -1,4 +1,3 @@
-import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
@@ -14,7 +13,6 @@ import {
   isFailedCustomToolDelta,
   type Packet,
   PacketType,
-  type ToolApprovalRequest,
 } from "@/app/app/services/streamingModels";
 import type {
   TimelineEntry,
@@ -158,27 +156,13 @@ function sendsInterrupt(packets: Packet[]): boolean {
   );
 }
 
-/** The error that a call whose approval stopped it ends with. The call did
- *  not run, so it did not fail; its title says how its approval ended. */
-function isNotRunError(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.ERROR ||
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-  );
-}
-
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
-  const failed = calls.every((call) => {
-    const notRun = approvalStoppedCall(call);
-    return call.some(
-      (packet) =>
-        isFailurePacket(packet, interrupted) &&
-        !(notRun && isNotRunError(packet))
-    );
-  });
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
+  );
   // A page fetch that ended without opening any of its URLs failed too.
   if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))
@@ -319,103 +303,6 @@ function packetKey(packet: Packet): string {
     : packet.obj.type;
 }
 
-/** A call's start, so the step of a request that no reported call shows
- *  reads as a call of the request's tool. */
-function requestStart(request: ToolApprovalRequest): Packet["obj"] {
-  return {
-    type: PacketType.CUSTOM_TOOL_START,
-    tool_name: request.tool_name,
-    display_name: request.display_name,
-  };
-}
-
-/**
- * A program's own approval requests sit at the program's placement when no
- * reported call holds them: a suspended response replays a waiting call's
- * request there, since the program has not reported the call yet. Each such
- * request goes on a running call of its tool in the same cell, or else on a
- * step of its own, so the step of the call shows the request's state. A
- * background agent's request stays on the call that started the agent.
- */
-function attachProgramRequests(
-  steps: TransformedStep[],
-  out: TransformedStep[],
-  slotByKey: Map<
-    string,
-    { index: number; turnIndex: number; cellKey: string; call: NestedCall }
-  >,
-  cellKeys: Map<number, string>
-): void {
-  const shown = new Set(
-    out.flatMap((step) =>
-      step.packets.filter(isApprovalPacket).map((packet) => packetKey(packet))
-    )
-  );
-  for (const step of steps) {
-    const program = step.codeMode;
-    if (program === null) continue;
-    const cellKey =
-      (program.cellId === null ? undefined : cellKeys.get(program.cellId)) ??
-      step.key;
-    for (const packet of step.packets) {
-      const request = packet.obj;
-      if (
-        request.type !== PacketType.TOOL_APPROVAL_REQUEST ||
-        request.agent_name !== null ||
-        shown.has(packetKey(packet))
-      )
-        continue;
-      shown.add(packetKey(packet));
-      const own = step.packets.filter(
-        (other) =>
-          (other.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
-            other.obj.type === PacketType.TOOL_APPROVAL_RESOLVED) &&
-          other.obj.approval_id === request.approval_id
-      );
-      const slot = Array.from(slotByKey.values()).find(
-        (candidate) =>
-          candidate.cellKey === cellKey &&
-          !candidate.call.complete &&
-          !candidate.call.packets.some(isApprovalPacket) &&
-          candidate.call.packets.some(
-            (callPacket) =>
-              callPacket.obj.type === PacketType.CUSTOM_TOOL_START &&
-              callPacket.obj.tool_name === request.tool_name
-          )
-      );
-      if (slot !== undefined) {
-        const reported = withApprovalPackets(slot.call, {
-          ...slot.call,
-          packets: own,
-        });
-        slot.call = reported;
-        out[slot.index] = callStep(
-          reported,
-          out[slot.index]!.key,
-          out[slot.index]!.groupKey,
-          slot.turnIndex
-        );
-        continue;
-      }
-      const placement = { ...packet.placement, sub_turn_index: null };
-      const packets: Packet[] = [
-        { placement, obj: requestStart(request) },
-        ...own.map((other) => ({ ...other, placement })),
-      ];
-      out.push({
-        key: `${cellKey}-request-${request.approval_id}`,
-        groupKey: step.groupKey,
-        turnIndex: Math.max(-1, ...out.map((other) => other.turnIndex)) + 1,
-        tabIndex: 0,
-        packets,
-        nestedCalls: [],
-        streamPackets: packets,
-        codeMode: null,
-      });
-    }
-  }
-}
-
 export function expandCodeModeSteps(
   steps: TransformedStep[]
 ): CodeModeTimeline {
@@ -491,8 +378,6 @@ export function expandCodeModeSteps(
       }
     }
   }
-
-  attachProgramRequests(steps, out, slotByKey, cellKeys);
 
   const slots = Array.from(slotByKey.values());
   const codeModeWorking = Array.from(runningCells).some((cellKey) =>

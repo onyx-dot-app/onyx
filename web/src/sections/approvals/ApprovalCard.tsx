@@ -249,7 +249,8 @@ export default function ApprovalCard({
         </Text>
       </div>
       <CometEdge active tone="info" speedSeconds={3.6}>
-        <div className="rounded-08 overflow-hidden bg-background-neutral-00">
+        {/* A long request scrolls inside the card's edge. */}
+        <div className="rounded-08 max-h-[45dvh] overflow-y-auto bg-background-neutral-00">
           {collapsible ? (
             <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
               <Collapsible.Trigger

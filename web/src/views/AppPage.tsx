@@ -1271,6 +1271,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isSearch ? "h-[14px]" : "h-0"
                         )}
                       />
+                      {appPosition.isChat() && !onboardingPending && (
+                        <ToolRequestsDock
+                          modelProviderLookup={buildModelProviderLookup(
+                            llmManager.llmProviders
+                          )}
+                          onEmptied={() => chatInputBarRef.current?.focus()}
+                        />
+                      )}
                       {onboardingPending ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
@@ -1291,13 +1299,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                                 reasoningManager={llmManager}
                               />
                             </div>
-                          )}
-                          {appPosition.isChat() && (
-                            <ToolRequestsDock
-                              modelProviderLookup={buildModelProviderLookup(
-                                llmManager.llmProviders
-                              )}
-                            />
                           )}
                           <AppInputBar
                             queue={queue}

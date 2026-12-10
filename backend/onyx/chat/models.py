@@ -66,6 +66,7 @@ from onyx.llm.models import (
     GenerationRequestParams,
     Message,
     ReasoningEffort,
+    ToolCall,
     ToolResultMessage,
     UserMessage,
 )
@@ -1252,6 +1253,11 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
+    # The program's call that waits for the request, from the checkpoint of
+    # a parked response. A suspended program has saved no result that names
+    # the call, so the replay places the request on this call, as the live
+    # stream did. None for any other request.
+    waiting_call: ToolCall | None = None
 
 
 class SavedToolQuestion(BaseModel):

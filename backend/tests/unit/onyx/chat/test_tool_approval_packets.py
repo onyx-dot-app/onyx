@@ -397,6 +397,40 @@ def test_a_saved_request_of_a_program_call_shows_on_that_call(asked: bool) -> No
     ]
 
 
+def test_a_parked_program_call_shows_its_request_on_that_call() -> None:
+    """A parked program has saved no result that names its waiting call. The
+    checkpoint names the call, so the reload starts it and shows the request
+    on it, at the program's card and the call's index, as the live stream
+    did."""
+    program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
+    waiting = CALL.model_copy(update={"id": nested_call_id(program.id, 1)})
+    response = ResponseRecord(
+        run_id="1",
+        status=RunStatus.SUSPENDED,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="message", content=[program]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    saved = _saved(None, tool_call_id=program.id).model_copy(
+        update={"waiting_call": waiting}
+    )
+
+    packets = replay_response(
+        response, {}, {}, {}, approvals={("1", program.id): [saved]}
+    )
+
+    [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
+    on_call = start.placement.model_copy(update={"sub_turn_index": 1})
+    shown = [
+        packet for packet in packets if packet.placement.sub_turn_index is not None
+    ]
+    assert shown[:-1] == ToolRenderer(waiting, on_call, None, "Send email").start()
+    assert (shown[-1].placement, type(shown[-1].obj)) == (on_call, ToolApprovalRequest)
+
+
 def test_a_request_of_a_call_that_a_wait_call_reports_shows_on_that_call() -> None:
     """The program's call asks after a wait call continued the program: the
     request belongs to the call that started the program, and the wait

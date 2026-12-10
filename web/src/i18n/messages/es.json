@@ -12979,6 +12979,9 @@
           "answeredInChat": "Respondida en el chat",
           "cancelled": "Sin respuesta",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Pregunta} other {# preguntas}}"
         }
       },
       "toolbar": {
@@ -13952,7 +13955,12 @@
       },
       "next": {
         "ariaLabel": "Solicitud siguiente"
-      }
+      },
+      "resolvedElsewhere": {
+        "toast": "Esta solicitud ya se respondió en otro lugar."
+      },
+      "announce": "Nueva solicitud: {name}",
+      "questionName": "Una pregunta"
     }
   },
   "common": {

@@ -12979,6 +12979,9 @@
           "answeredInChat": "تمت الإجابة في الدردشة",
           "cancelled": "لم تتم الإجابة",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {سؤال} other {# أسئلة}}"
         }
       },
       "toolbar": {
@@ -13952,7 +13955,12 @@
       },
       "next": {
         "ariaLabel": "الطلب التالي"
-      }
+      },
+      "resolvedElsewhere": {
+        "toast": "تمت الإجابة عن هذا الطلب في مكان آخر."
+      },
+      "announce": "طلب جديد: {name}",
+      "questionName": "سؤال"
     }
   },
   "common": {

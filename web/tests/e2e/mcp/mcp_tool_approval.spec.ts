@@ -14,6 +14,7 @@ import {
 import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
+import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
 const API_KEY = process.env.MCP_API_KEY || "test-api-key-12345";
@@ -337,7 +338,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     ).toBe(true);
   });
 
-  test("Two waiting requests show one at a time, newest first, with arrows", async ({
+  test("Two waiting requests show one at a time, with arrows between them", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -346,8 +347,9 @@ test.describe("MCP tool approval in chat @code-mode", () => {
 
     const card = new ToolApprovalCard(page);
     await card.expectPending(cardHeadline);
-    await card.expectPosition(1, 2);
-    // The program opens both requests at once, so either can be the newer.
+    await card.expectCount(2);
+    // The calls ask at the same time, so either can arrive first, and the
+    // card on screen stays when the other arrives.
     const second = `second-${nonce}`;
     const shown =
       (await card.card.getByText(second, { exact: true }).count()) > 0
@@ -355,11 +357,9 @@ test.describe("MCP tool approval in chat @code-mode", () => {
         : nonce;
     const other = shown === nonce ? second : nonce;
     await card.expectArgument(shown);
-    await card.next();
-    await card.expectPosition(2, 2);
+    await card.showOther();
     await card.expectArgument(other);
-    await card.previous();
-    await card.expectPosition(1, 2);
+    await card.showOther();
     await card.expectArgument(shown);
 
     // A decision moves to the other request; the dock leaves after the last.
@@ -371,6 +371,90 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
+  });
+
+  test("A shared view shows that the call waits for the owner", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    await askForToolCall(page);
+    const card = new ToolApprovalCard(page);
+    await card.expectPending(cardHeadline);
+
+    await new ChatPage(page).openSharedView();
+
+    await card.expectOwnerWaits();
+  });
+
+  test("A question and an approval wait together in the dock", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    const { followUp } = await startBackgroundAgent(page);
+    const chat = new ChatPage(page);
+    const card = new ToolApprovalCard(page);
+    const questions = new ToolQuestionCard(page);
+    await card.expectPending(cardHeadline);
+    await chat.expectLatestReplyComplete();
+
+    const nonce = mockLlmNonce();
+    const askCall = `ask-${nonce}`;
+    await addMockLlmConversation({
+      name: `ask-${nonce}`,
+      conditions: { prompt_contains: [`Ask me ${nonce}`] },
+      replies: [
+        {
+          tool_calls: [
+            {
+              id: askCall,
+              name: "request_user_input",
+              arguments: {
+                questions: [
+                  {
+                    id: "scope",
+                    header: "Scope",
+                    question: `Which files, ${nonce}?`,
+                    options: [
+                      { label: "Docs", description: "Only the docs." },
+                      { label: "All", description: "Every file." },
+                    ],
+                    multi_select: false,
+                  },
+                ],
+              },
+            },
+          ],
+          conditions: { offers: ["request_user_input"] },
+        },
+        { text: `Asked ${nonce}`, conditions: { has_results_for: [askCall] } },
+      ],
+    });
+    await chat.inputBar.fill(`Ask me ${nonce}`);
+    await chat.inputBar.send();
+
+    // The question arrives while the approval shows: only the count changes.
+    await card.expectPosition(2, 2, 30_000);
+    await card.expectPending(cardHeadline);
+
+    // The newer question comes first in the dock.
+    await card.previous();
+    await card.expectPosition(1, 2);
+    await questions.expectPending(`Which files, ${nonce}?`);
+    await questions.choose("Docs");
+    await questions.submit();
+    await expect(chat.answerText(`Asked ${nonce}`, 1)).toBeVisible({
+      timeout: 30_000,
+    });
+
+    await card.expectPending(cardHeadline);
+    await card.expectNoStepWaits();
+    await card.approve();
+    await expect(chat.answerText(followUp, 2)).toBeVisible({
+      timeout: 60_000,
+    });
+    await card.expectApproved();
   });
 
   test("Approve for this chat runs later calls without asking", async ({
@@ -443,6 +527,8 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await card.expectPending(cardHeadline);
     await card.expectAgentRequest("mailer", toolDisplayName);
     await card.expectPendingInView();
+    // The agent's request waits in the dock, not on the step that started it.
+    await card.expectNoStepWaits();
     await chat.inputBar.expectAcceptsSend();
 
     await card.approve();

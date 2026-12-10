@@ -53,10 +53,13 @@ export interface RunStepProps {
   status: TimelineEntryStatus;
   /** The step kind's icon; a running or failed step shows its status. */
   icon?: IconFunctionComponent;
-  /** The title while the step runs, and after it fails or is stopped. */
+  /** The title while the step runs. */
   title?: string | RichStr;
   /** The title once the step is done. Defaults to `title`. */
   doneTitle?: string | RichStr;
+  /** The title while the step waits or after it stopped: the call's name,
+   *  with no verb. Defaults to `title`. */
+  neutralTitle?: string | RichStr;
   /** The title's identity: a new key swaps the title. Defaults to its text. */
   titleKey?: React.Key;
   /** Rendered at the end of the header, before the chevron. */
@@ -97,6 +100,7 @@ export function RunStep({
   icon,
   title,
   doneTitle,
+  neutralTitle,
   titleKey,
   headerAccessory,
   note,
@@ -119,7 +123,11 @@ export function RunStep({
   };
 
   const shownTitle =
-    status === "done" || status === "error" ? (doneTitle ?? title) : title;
+    status === "done" || status === "error"
+      ? (doneTitle ?? title)
+      : status === "waiting" || status === "stopped"
+        ? (neutralTitle ?? title)
+        : title;
   // A running step can always be opened (it still starts closed): before its
   // first content arrives, its body is a loading shimmer. A finished step
   // with nothing to show is a static row, so a click cannot open it.

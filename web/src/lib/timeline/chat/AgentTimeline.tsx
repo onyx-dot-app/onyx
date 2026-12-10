@@ -13,6 +13,7 @@ import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { StopReason } from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
@@ -40,10 +41,11 @@ import { ChatStep } from "@/lib/timeline/chat/ChatStep";
 import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import {
   type AwaitingUser,
+  readToolRequests,
   stepRequestState,
   ToolRequestDeciderContext,
-  useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
+import { useToolRequestStates } from "@/lib/chat/hooks";
 
 /**
  * A run with at most this many steps shows each step as a hoisted run card
@@ -117,6 +119,9 @@ interface ChatRunStep {
   step: TransformedStep;
   /** What the step's request waits for, or why its call did not run. */
   note?: string;
+  /** The call's name while it waits or after it did not run, from its
+   *  request. */
+  neutralTitle?: string;
 }
 
 /** One run of a chat response's steps, on the shared run card. */
@@ -142,24 +147,51 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const memoryChanges = useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
   const tRequest = useTranslations("chat.messages.timeline.request");
+  const tApproval = useTranslations("common.approvalCard");
   const viewerDecides = useContext(ToolRequestDeciderContext);
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
+
+  const runSteps = useMemo(
+    () => groupSpawnSteps(turnGroups.flatMap((group) => group.steps)),
+    [turnGroups]
+  );
+  const stepRequests = useMemo(
+    () => runSteps.map((step) => readToolRequests(step.packets)),
+    [runSteps]
+  );
+  const requests = useMemo(() => stepRequests.flat(), [stepRequests]);
+  const requestStates = useToolRequestStates(requests);
+  const stepStates = useMemo(
+    () =>
+      stepRequests.map((entries) => stepRequestState(entries, requestStates)),
+    [stepRequests, requestStates]
+  );
 
   // A step whose request waits shows that in place of its running state; a
-  // call whose approval did not pass says that it did not run.
-  const steps: ChatRunStep[] = groupSpawnSteps(
-    turnGroups.flatMap((group) => group.steps)
-  ).map((step) => {
+  // call whose approval did not pass stopped, and says so. Either way the
+  // step's title is the call's name, as its request names it.
+  const steps: ChatRunStep[] = runSteps.map((step, index) => {
     const status = runStatus(step.packets, stopPacketSeen, userStopped);
-    const request = stepRequestState(step.packets, localStatuses, localAnswers);
+    const request = stepStates[index] ?? null;
     if (request === null) return { id: step.key, status, step };
+    const asked = stepRequests[index]?.find(
+      (entry) => entry.kind === "approval" && entry.agentName === null
+    );
+    const neutralTitle =
+      asked?.kind !== "approval"
+        ? undefined
+        : asked.request.app_name
+          ? tApproval("headline.singleAction", {
+              action: stripBidiControls(asked.request.display_name),
+              app: stripBidiControls(asked.request.app_name),
+            })
+          : stripBidiControls(asked.request.display_name);
     if (request.kind === "notRun")
       return {
         id: step.key,
-        status,
+        status: "stopped",
         step,
         note: tRequest(`notRun.${request.reason}`),
+        neutralTitle,
       };
     return {
       id: step.key,
@@ -174,8 +206,10 @@ export const AgentTimeline = React.memo(function AgentTimeline({
             ? "waitingForAnswer"
             : "waitingForOwnerAnswer"
       ),
+      neutralTitle,
     };
   });
+
   // A request whose call shows no step keeps the run's waiting card.
   const waitShownByStep = steps.some((step) => step.status === "waiting");
   // The run works until the stream ends or text follows it. A wait for an
@@ -347,6 +381,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
                 note={runStep.note}
+                neutralTitle={runStep.neutralTitle}
               />
             </Presence>
           ))}
@@ -401,6 +436,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                   stopPacketSeen={stopPacketSeen}
                   stopReason={stopReason}
                   note={runStep.note}
+                  neutralTitle={runStep.neutralTitle}
                 />
               )}
             />

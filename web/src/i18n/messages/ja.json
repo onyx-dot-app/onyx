@@ -12979,6 +12979,9 @@
           "answeredInChat": "チャットで回答済み",
           "cancelled": "未回答",
           "optionAndNote": "{option}（{note}）"
+        },
+        "step": {
+          "name": "{count, plural, other {質問 #件}}"
         }
       },
       "toolbar": {
@@ -13952,7 +13955,12 @@
       },
       "next": {
         "ariaLabel": "次のリクエスト"
-      }
+      },
+      "resolvedElsewhere": {
+        "toast": "このリクエストは別の場所で既に回答されています。"
+      },
+      "announce": "新しいリクエスト: {name}",
+      "questionName": "質問"
     }
   },
   "common": {

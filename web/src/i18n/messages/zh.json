@@ -12979,6 +12979,9 @@
           "answeredInChat": "已在聊天中回答",
           "cancelled": "未回答",
           "optionAndNote": "{option}（{note}）"
+        },
+        "step": {
+          "name": "{count, plural, other {# 个问题}}"
         }
       },
       "toolbar": {
@@ -13952,7 +13955,12 @@
       },
       "next": {
         "ariaLabel": "下一个请求"
-      }
+      },
+      "resolvedElsewhere": {
+        "toast": "此请求已在其他地方得到回答。"
+      },
+      "announce": "新请求：{name}",
+      "questionName": "一个问题"
     }
   },
   "common": {

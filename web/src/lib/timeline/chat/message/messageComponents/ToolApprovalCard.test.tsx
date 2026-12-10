@@ -16,7 +16,11 @@ import {
 } from "@/app/app/services/streamingModels";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { followChatStream } from "@/lib/chat/settleChatSession";
+import {
+  followChatStream,
+  refreshChatSession,
+} from "@/lib/chat/settleChatSession";
+import { toast } from "@opal/layouts";
 import {
   fetchSettledChatSession,
   readChatSessionStatus,
@@ -39,6 +43,9 @@ jest.mock("@/lib/integrations/hooks", () => ({
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),
+  refreshChatSession: jest.fn(
+    jest.requireActual("@/lib/chat/settleChatSession").refreshChatSession
+  ),
 }));
 jest.mock("@/lib/chat/sessionReadiness", () => ({
   fetchSettledChatSession: jest.fn(),
@@ -119,7 +126,11 @@ async function clickApprove() {
   );
 }
 
+let toastInfo: jest.SpyInstance;
+
 beforeEach(() => {
+  toastInfo = jest.spyOn(toast, "info");
+  jest.mocked(refreshChatSession).mockClear();
   useToolRequestUi.setState({
     localStatuses: new Map(),
     localAnswers: new Map(),
@@ -408,6 +419,7 @@ describe("Decision outcomes", () => {
     "closes the request without the raw detail for a %s response",
     async (code) => {
       jest.mocked(readChatSessionStatus).mockResolvedValue(status(false));
+      jest.mocked(refreshChatSession).mockImplementationOnce(async () => {});
       respond(code, { detail: "raw backend detail" });
       render(<Harness />);
 
@@ -415,6 +427,17 @@ describe("Decision outcomes", () => {
 
       await waitFor(() => expectLocalStatus("closed"));
       expect(screen.queryByText("raw backend detail")).not.toBeInTheDocument();
+      // The chat loads its saved state once, and says why the card left.
+      await waitFor(() =>
+        expect(refreshChatSession).toHaveBeenCalledWith(
+          "session",
+          expect.any(String)
+        )
+      );
+      expect(refreshChatSession).toHaveBeenCalledTimes(1);
+      expect(toastInfo).toHaveBeenCalledWith(
+        messages.chat.requestsDock.resolvedElsewhere.toast
+      );
     }
   );
 
