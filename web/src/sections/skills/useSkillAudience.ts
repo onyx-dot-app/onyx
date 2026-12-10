@@ -56,14 +56,7 @@ export function useSkillAudience() {
     if (skill.source === "builtin")
       return [
         sourceFact,
-        {
-          label: sourceCopy("status"),
-          // An unavailable built-in shows the server's reason.
-          value:
-            skill.is_available === false && skill.unavailable_reason
-              ? skill.unavailable_reason
-              : stateCopy("alwaysOn"),
-        },
+        { label: sourceCopy("status"), value: stateCopy("alwaysOn") },
       ];
     const audience = {
       label: t("adminTable.columns.audience"),

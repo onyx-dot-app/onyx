@@ -130,9 +130,7 @@ import one, add it to `initial-requirements.in`.
   pptxgenjs for skill scripts (about 700 MB). CI builds use `false`. Put a new
   heavy system dependency for a skill inside the `ENABLE_SKILLS` block.
 - `ENABLE_BROWSER` (default `true`) installs Chrome for Testing, `certutil`, and
-  `agent-browser` (about 400 MB). The runtime `ENABLE_BROWSER` setting in
-  `configs.py` gates the built-in `browser` skill and must match the build
-  argument. Otherwise the skill is advertised without its runtime.
+  `agent-browser` (about 400 MB).
 
 ### Browser runtime
 
