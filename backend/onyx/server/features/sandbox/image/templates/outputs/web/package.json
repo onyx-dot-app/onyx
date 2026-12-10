@@ -23,7 +23,7 @@
     "radix-ui": "^1.4.3",
     "react": "19.2.7",
     "react-day-picker": "^10.0.2",
-    "react-dom": "19.2.7",
+    "react-dom": "19.3.1",
     "react-resizable-panels": "^4.24.3",
     "recharts": "^2.15.4",
     "shadcn": "^4.23.0",
@@ -36,7 +36,7 @@
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "26.1.0",
     "@types/react": "19.2.17",
-    "@types/react-dom": "19.2.3",
+    "@types/react-dom": "19.3.0",
     "oxlint": "^1.92.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7"
