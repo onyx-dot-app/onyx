@@ -58,6 +58,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.scheduled_task import (
+    connect_wait_chat_ids,
     create_scheduled_task,
     get_scheduled_task,
     has_in_flight_run_for_task,
@@ -1354,3 +1355,39 @@ def test_a_run_that_waits_7_days_for_an_integration_pauses_its_task(
         (NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN, str(recent.id)),
         (NotificationType.SCHEDULED_TASK_PAUSED, str(stale.id)),
     }
+
+
+def test_only_a_connect_request_counts_as_an_integration_wait(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    asked, asked_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    waits, waits_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    # The model's own question, whose id happens to be "connect".
+    db_session.add(
+        QuestionRequest(
+            id=uuid4(),
+            chat_session_id=asked_response.chat_session_id,
+            chat_message_id=asked_response.id,
+            tool_call_id=f"call-{uuid4().hex}",
+            questions=[
+                {
+                    "id": "connect",
+                    "header": "Connect",
+                    "question": "Should I connect the dots?",
+                    "options": [],
+                    "connect": None,
+                }
+            ],
+        )
+    )
+    _connect_request(db_session, waits_response)
+    db_session.commit()
+
+    assert asked.chat_session_id is not None
+    assert waits.chat_session_id is not None
+    assert connect_wait_chat_ids(
+        db_session, [asked.chat_session_id, waits.chat_session_id]
+    ) == {waits.chat_session_id}

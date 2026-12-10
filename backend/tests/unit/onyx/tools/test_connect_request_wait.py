@@ -173,19 +173,33 @@ def test_the_connect_tool_fails_for_a_sign_in_only_an_admin_can_fix() -> None:
 
 
 @pytest.mark.parametrize(
-    "code, shared, needs_admin",
+    "code, shared, auth_method, needs_admin",
     [
-        (ConnectionState.NOT_CONNECTED, False, False),
-        (ConnectionState.NOT_CONNECTED, True, True),
-        (ConnectionState.NOT_SET_UP, False, True),
+        (ConnectionState.NOT_CONNECTED, False, IntegrationAuthMethod.API_KEY, False),
+        (
+            ConnectionState.NEEDS_RECONNECT,
+            False,
+            IntegrationAuthMethod.ONYX_LOGIN,
+            False,
+        ),
+        (ConnectionState.NOT_CONNECTED, True, IntegrationAuthMethod.API_KEY, True),
+        (ConnectionState.NOT_SET_UP, False, IntegrationAuthMethod.API_KEY, True),
     ],
-    ids=["the owner can connect", "a shared sign-in", "not set up"],
+    ids=[
+        "the owner can connect",
+        "the owner's sign-in has no card",
+        "a shared sign-in",
+        "not set up",
+    ],
 )
 def test_a_scheduled_run_waits_also_for_a_fix_only_an_admin_can_make(
-    code: ConnectionState, shared: bool, needs_admin: bool
+    code: ConnectionState,
+    shared: bool,
+    auth_method: IntegrationAuthMethod,
+    needs_admin: bool,
 ) -> None:
     asked: list[tuple[str, int, str, bool]] = []
-    tool = _connect_tool(code, shared=shared, task_run=True)
+    tool = _connect_tool(code, shared=shared, auth_method=auth_method, task_run=True)
     assert tool.run(_invocation(), _asks(asked)) is REQUEST
     assert asked == [("call", 9, "GitHub", needs_admin)]
 

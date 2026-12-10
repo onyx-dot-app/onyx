@@ -25,6 +25,7 @@ def ask_to_connect_or(
     integration_name: str,
     user_can_connect: bool,
     task_run: bool = False,
+    needs_admin: bool = False,
 ) -> ToolResult | PendingToolInput:
     """Make the call wait for the user to connect the integration, or give
     `failure` where no user can answer: a run with no person, a subagent, or
@@ -38,7 +39,7 @@ def ask_to_connect_or(
     ):
         return failure
     return context.ask_to_connect(
-        call_id, integration_id, integration_name, not user_can_connect
+        call_id, integration_id, integration_name, needs_admin
     )
 
 
@@ -145,4 +146,5 @@ class AppConnectTool(Tool):
             integration_name=self._integration_name,
             user_can_connect=self._user_can_connect,
             task_run=self._task_run,
+            needs_admin=self._needs_admin,
         )

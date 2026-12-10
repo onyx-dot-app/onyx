@@ -231,7 +231,8 @@ export default function ScheduledRunHistory({
       return t("errorClass", { errorClass: run.error_class });
     if (run.skip_reason === "needs_sign_in" && run.error_detail)
       return run.error_detail;
-    return run.skip_reason ?? "";
+    if (run.skip_reason) return t("skipReason", { reason: run.skip_reason });
+    return "";
   }
 
   // Phone screens drop these, so the table fits the screen width.

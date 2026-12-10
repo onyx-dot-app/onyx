@@ -65,7 +65,6 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
-from onyx.tools.tool_implementations.question.models import CONNECT_QUESTION_ID
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -939,7 +938,9 @@ def connect_wait_chat_ids(
             select(QuestionRequest.chat_session_id).where(
                 QuestionRequest.chat_session_id.in_(chat_session_ids),
                 QuestionRequest.outcome.is_(None),
-                QuestionRequest.questions.contains([{"id": CONNECT_QUESTION_ID}]),
+                # Only a connect request has a connect target; the model's own
+                # questions can use any id.
+                QuestionRequest.questions.contains([{"connect": {}}]),
             )
         )
     )

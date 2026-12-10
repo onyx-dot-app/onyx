@@ -12849,7 +12849,7 @@
           "title": "Verbinden Sie {name}, um fortzufahren",
           "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
           "adminTitle": "{name} benötigt einen Administrator",
-          "adminDescription": "Ein Administrator muss die Verbindung erneuern oder die Integration für Sie verfügbar machen. Die Antwort wird fortgesetzt, sobald sie funktioniert, oder wählen Sie Nicht jetzt."
+          "adminDescription": "Ein Administrator muss die Verbindung erneuern oder die Integration für Sie verfügbar machen. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -17264,7 +17264,8 @@
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Einmal ausführen} other {Zeitplan}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste Ausführung begann, bevor jemand die Genehmigung beantwortet hat.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Aufgabe pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} other {Fehlgeschlagen: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste Ausführung begann, bevor jemand die Genehmigung beantwortet hat.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Aufgabe pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher ist die Aufgabe pausiert.} other {Fehlgeschlagen: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartet auf eine Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch.} other {Übersprungen.}}",
       "retiredDetail": "Nicht mehr verfügbar",
       "errorDetail": "Fehlgeschlagen: {detail}",
       "columns": {
@@ -17348,7 +17349,7 @@
     },
     "banner": {
       "title": "Geplante Ausführung von {task}",
-      "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Ihre Genehmigung.} other {Diese Ausführung läuft.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Aufgabe anzeigen"
     },
