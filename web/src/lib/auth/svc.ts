@@ -25,6 +25,7 @@ interface AuthTypeAPIResponse {
   password_auth_enabled?: boolean;
   magic_link_enabled?: boolean;
   is_playground?: boolean;
+  signup_code_required?: boolean;
   sso_providers?: {
     name: string;
     display_name: string;
@@ -58,6 +59,7 @@ export async function fetchAuthTypeMetadata(
     passwordAuthEnabled: data.password_auth_enabled ?? true,
     magicLinkEnabled: data.magic_link_enabled ?? false,
     isPlayground: data.is_playground ?? false,
+    signupCodeRequired: data.signup_code_required ?? false,
     ssoProviders: (data.sso_providers ?? []).map((provider) => ({
       name: provider.name,
       displayName: provider.display_name,

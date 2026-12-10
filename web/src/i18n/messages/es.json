@@ -11171,11 +11171,15 @@
       "accessRestrictionIssue": {
         "description": "Restricciones de acceso o permisos de la cuenta"
       },
+      "cloudSignupHeading": {
+        "title": "Los espacios de trabajo nuevos necesitan un enlace de registro"
+      },
       "cloudSupportPrompt": {
         "text": "Si el problema continúa, contacta al equipo de Onyx en <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Tu proveedor de identidad denegó el acceso.",
+        "cloudSignupCodeRequired": "Esta dirección de correo no pertenece a ningún espacio de trabajo de Onyx Cloud. Para crear un espacio de trabajo, abre el enlace de registro del equipo de Onyx. Para unirte al espacio de trabajo de tu equipo, pide a tu administrador que te invite.",
         "consentRequired": "Tu proveedor de identidad requiere tu consentimiento antes de continuar.",
         "interactionRequired": "Se requiere una interacción adicional con tu proveedor de identidad.",
         "invalidScope": "Los permisos solicitados no están disponibles.",
@@ -11579,6 +11583,10 @@
       },
       "referralQuestion": {
         "label": "¿Cómo nos conociste?"
+      },
+      "signupCodeNotice": {
+        "description": "Para crear un espacio de trabajo, abre el enlace de registro del equipo de Onyx o [habla con ventas]({salesUrl}). Para unirte al espacio de trabajo de tu equipo, regístrate con la dirección de correo que invitó tu administrador.",
+        "title": "Los espacios de trabajo nuevos necesitan un enlace de registro"
       },
       "subtitle": {
         "text": "Empieza a usar {appName}"

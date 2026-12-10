@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 
 import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { loginPath, signupPath } from "@/lib/auth/paths";
-import { MagicLinkRefusal } from "@/lib/auth/types";
+import { CLOUD_SIGNUP_CODE_REQUIRED, MagicLinkRefusal } from "@/lib/auth/types";
 import { isStaleSsoStateError } from "@/lib/auth/utils";
 import AuthNotice from "@/sections/auth/AuthNotice";
 import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoice";
@@ -16,7 +16,8 @@ import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoic
 // Raw IdP/OAuth error codes that map to a friendlier translated message.
 // Stale-state codes get their own message. Any other code is shown as-is.
 // PLAYGROUND_* codes are not errors: the playground refused a sign-up and
-// this page tells the person what to do next.
+// this page tells the person what to do next. CLOUD_SIGNUP_CODE_REQUIRED is
+// the same for Cloud: a new workspace needs a sign-up link.
 const KNOWN_ERROR_CODES = [
   "OAUTH_USER_ALREADY_EXISTS",
   "LOGIN_BAD_CREDENTIALS",
@@ -31,6 +32,7 @@ const KNOWN_ERROR_CODES = [
   "PLAYGROUND_FREE_MAIL",
   "PLAYGROUND_LIMIT_REACHED",
   "PLAYGROUND_CHECK_FAILED",
+  CLOUD_SIGNUP_CODE_REQUIRED,
   "MAGIC_LINK_INVALID",
   "MAGIC_LINK_WRONG_EMAIL",
   "MAGIC_LINK_USE_SSO",
@@ -75,6 +77,7 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     PLAYGROUND_FREE_MAIL: t("error.code.playgroundFreeMail"),
     PLAYGROUND_LIMIT_REACHED: t("error.code.playgroundLimitReached"),
     PLAYGROUND_CHECK_FAILED: t("error.code.playgroundCheckFailed"),
+    CLOUD_SIGNUP_CODE_REQUIRED: t("error.code.cloudSignupCodeRequired"),
     MAGIC_LINK_INVALID: t("error.code.magicLinkInvalid"),
     MAGIC_LINK_WRONG_EMAIL: t("error.code.magicLinkWrongEmail"),
     MAGIC_LINK_USE_SSO: t("magicLink.useSso.error"),
@@ -90,8 +93,10 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     );
   }
 
-  // Every other playground page points to sales.
+  // Every other playground page points to sales. So does Cloud's refusal.
   const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
+  const isCloudSignupRefusal = rawMessage === CLOUD_SIGNUP_CODE_REQUIRED;
+  const pointsToSales = isPlayground || isCloudSignupRefusal;
   const message = isStaleSsoStateError(rawMessage)
     ? t("error.code.staleSignIn")
     : resolveMessage(rawMessage, errorCodeMessages);
@@ -103,8 +108,12 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     rawMessage === MagicLinkRefusal.INVALID ||
     rawMessage === MagicLinkRefusal.WRONG_EMAIL;
 
+  let title = t("error.heading.title");
+  if (isPlayground) title = t("error.playgroundHeading.title");
+  if (isCloudSignupRefusal) title = t("error.cloudSignupHeading.title");
+
   let actions: React.ReactNode;
-  if (isPlayground) {
+  if (pointsToSales) {
     actions = (
       <>
         <Button
@@ -140,11 +149,7 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   return (
     <AuthFlowContainer>
       <AuthNotice
-        title={
-          isPlayground
-            ? t("error.playgroundHeading.title")
-            : t("error.heading.title")
-        }
+        title={title}
         description={message ?? t("error.heading.description")}
         details={
           !message && (
@@ -167,8 +172,8 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
           )
         }
         footer={
-          // The playground pages point to sales instead.
-          !isPlayground && (
+          // The refusal pages point to sales instead.
+          !pointsToSales && (
             <Text as="p" font="main-ui-muted" color="text-03">
               {NEXT_PUBLIC_CLOUD_ENABLED
                 ? richNodes(

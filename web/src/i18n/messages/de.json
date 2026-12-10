@@ -11171,11 +11171,15 @@
       "accessRestrictionIssue": {
         "description": "Zugriffsbeschränkungen oder Berechtigungen des Kontos"
       },
+      "cloudSignupHeading": {
+        "title": "Neue Workspaces benötigen einen Registrierungslink"
+      },
       "cloudSupportPrompt": {
         "text": "Wenn das Problem weiterhin besteht, wenden Sie sich an das Onyx-Team unter <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Ihr Identitätsanbieter hat den Zugriff verweigert.",
+        "cloudSignupCodeRequired": "Diese E-Mail-Adresse gehört zu keinem Onyx Cloud-Workspace. Um einen Workspace zu erstellen, öffnen Sie den Registrierungslink vom Onyx-Team. Um dem Workspace Ihres Teams beizutreten, bitten Sie Ihren Admin, Sie einzuladen.",
         "consentRequired": "Ihr Identitätsanbieter erfordert eine Zustimmung, bevor Sie fortfahren können.",
         "interactionRequired": "Eine zusätzliche Interaktion mit Ihrem Identitätsanbieter ist erforderlich.",
         "invalidScope": "Die angeforderten Berechtigungen sind nicht verfügbar.",
@@ -11579,6 +11583,10 @@
       },
       "referralQuestion": {
         "label": "Wie haben Sie von uns erfahren?"
+      },
+      "signupCodeNotice": {
+        "description": "Um einen Workspace zu erstellen, öffnen Sie den Registrierungslink vom Onyx-Team oder [sprechen Sie mit dem Vertrieb]({salesUrl}). Um dem Workspace Ihres Teams beizutreten, registrieren Sie sich mit der E-Mail-Adresse, die Ihr Admin eingeladen hat.",
+        "title": "Neue Workspaces benötigen einen Registrierungslink"
       },
       "subtitle": {
         "text": "Starten Sie mit {appName}"

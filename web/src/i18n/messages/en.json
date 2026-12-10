@@ -11171,11 +11171,15 @@
       "accessRestrictionIssue": {
         "description": "Account access restrictions or permissions"
       },
+      "cloudSignupHeading": {
+        "title": "New workspaces need a sign-up link"
+      },
       "cloudSupportPrompt": {
         "text": "If you continue to experience problems, please reach out to the Onyx team at <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Access was denied by your identity provider.",
+        "cloudSignupCodeRequired": "This email address is not in an Onyx Cloud workspace. To create a workspace, open the sign-up link from the Onyx team. To join your team's workspace, ask your admin to invite you.",
         "consentRequired": "Your identity provider requires consent before continuing.",
         "interactionRequired": "Additional interaction with your identity provider is required.",
         "invalidScope": "The requested permissions are not available.",
@@ -11579,6 +11583,10 @@
       },
       "referralQuestion": {
         "label": "How did you hear about us?"
+      },
+      "signupCodeNotice": {
+        "description": "To create a workspace, open the sign-up link from the Onyx team, or [talk to sales]({salesUrl}). To join your team's workspace, sign up with the email address that your admin invited.",
+        "title": "New workspaces need a sign-up link"
       },
       "subtitle": {
         "text": "Get started with {appName}"
