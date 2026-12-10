@@ -585,7 +585,13 @@ returns `utils/url_httpx2.py:SSRFGuardAsyncClient`, the httpx2 copy of the
 **Protocol version.** `server/features/mcp/client.py:_create_mcp_client_function_runner`
 opens an SDK `Client` with `mode="auto"`. It sends `server/discover`
 (2026-07-28) and falls back to the `initialize` handshake (2025-11-25 and
-older) when the server does not answer it. Client functions get the
+older) when the server does not answer it. A server that does not answer
+can hold the probe for the SDK's 10-second discover timeout, so the runner
+keeps each server that negotiated `initialize` in the process-local
+`_LEGACY_SERVERS` set (by transport and URL) and opens later connections with
+`mode="legacy"`. When that handshake fails with a protocol error (not 401,
+403, 429 or a timeout), it forgets the server and connects once more with
+`mode="auto"`. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery reads every

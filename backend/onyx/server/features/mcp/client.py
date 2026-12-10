@@ -7,7 +7,7 @@ and handles connection initialization, session management, and protocol communic
 
 import re
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from types import TracebackType
 from typing import Any, Dict, Self, TypeVar, cast
@@ -27,6 +27,7 @@ from httpx2 import (
 from mcp import Client, ClientSession
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.client import ConnectMode
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import McpHttpClientFactory, redirect_location
@@ -247,18 +248,40 @@ def _create_mcp_client_function_runner(
         ) as streams:
             yield streams
 
+    def new_client(mode: ConnectMode) -> Client:
+        # Onyx caches tool listings in its database, so the SDK response cache
+        # is off.
+        return Client(
+            open_transport(),
+            mode=mode,
+            read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
+            client_info=ONYX_MCP_CLIENT_INFO,
+            cache=None,
+        )
+
+    async def connect(stack: AsyncExitStack) -> Client:
+        server_key = (transport, server_url)
+        if server_key in _LEGACY_SERVERS:
+            try:
+                return await stack.enter_async_context(new_client("legacy"))
+            except Exception as error:
+                if not _handshake_rejected(error, last_rpc_response):
+                    raise
+                # The server changed its protocol version since the last
+                # connection.
+                _LEGACY_SERVERS.discard(server_key)
+                last_rpc_response.clear()
+        # mode="auto" sends server/discover (2026-07-28) and falls back to the
+        # initialize handshake on older servers.
+        mcp_client = await stack.enter_async_context(new_client("auto"))
+        if mcp_client.session.initialize_result is not None:
+            _LEGACY_SERVERS.add(server_key)
+        return mcp_client
+
     async def run_client_function() -> T:
         try:
-            # mode="auto" sends server/discover (2026-07-28) and falls back to
-            # the initialize handshake on older servers. Onyx caches tool
-            # listings in its database, so the SDK response cache is off.
-            async with Client(
-                open_transport(),
-                mode="auto",
-                read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
-                client_info=ONYX_MCP_CLIENT_INFO,
-                cache=None,
-            ) as mcp_client:
+            async with AsyncExitStack() as stack:
+                mcp_client = await connect(stack)
                 return await function(mcp_client.session, **kwargs)
         except Exception as error:
             transport_error = _transport_error(error, last_rpc_response)
@@ -267,6 +290,29 @@ def _create_mcp_client_function_runner(
             raise transport_error from error
 
     return run_client_function
+
+
+# A server that does not know server/discover can let the probe wait for the
+# SDK's discover timeout (10 seconds) before the client falls back to
+# initialize. Later connections to such a server go straight to initialize.
+# Only the legacy verdict is kept: a 2026-07-28 connection needs the discover
+# result for the server's capabilities and instructions.
+_LEGACY_SERVERS: set[tuple[MCPTransport, str]] = set()
+
+
+def _handshake_rejected(
+    error: BaseException, last_rpc_response: list[Response]
+) -> bool:
+    """Whether the server answered the handshake with a protocol error, not
+    with an auth rejection, a rate limit or a timeout."""
+    if not any(isinstance(item, MCPError) for item in _chained_errors(error)):
+        return False
+    transport_error = _transport_error(error, last_rpc_response)
+    if transport_error is None:
+        return True
+    return isinstance(transport_error, HTTPStatusError) and (
+        transport_error.response.status_code not in (401, 403, 429)
+    )
 
 
 # The SDK raises this for an HTTP error answer that has no JSON-RPC error body.
