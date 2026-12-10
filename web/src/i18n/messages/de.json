@@ -403,6 +403,10 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jira_service_management": {
+          "description": "Jira-Service-Management-Tickets"
+        },
+
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -2270,6 +2274,7 @@
         "jiraProjectUrl": "Jira-Projekt-URL",
         "multipleRepos": "mehrere Repositories",
         "pageId": "Seiten-ID",
+        "project": "Projekt",
         "realm": "Realm",
         "repo": "Repository",
         "wikiUrl": "Wiki-URL"
@@ -3211,6 +3216,24 @@
             "jql_query": {
               "label": "JQL-Abfrage",
               "description": "Eine benutzerdefinierte JQL-Abfrage zum Filtern von Jira-Issues.\n\nWICHTIG: Nehmen Sie keine zeitbasierten Filter in die JQL-Abfrage auf, da diese mit der Logik des Konnektors kollidieren. Verwenden Sie außerdem keine ORDER-BY-Klauseln.\n\nWeitere Details zur Syntax finden Sie in der [JQL-Dokumentation](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) von Atlassian."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira-Service-Management-Connector einrichten",
+          "subtext": "Indiziert die Service-Desk-Anfragen (Tickets) eines Jira-Service-Management-Projekts.",
+          "fields": {
+            "jira_base_url": {
+              "label": "Site-URL",
+              "placeholder": "https://ihre-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Projektschlüssel",
+              "description": "Der Schlüssel eines bestimmten Projekts, das indexiert werden soll (z. B. 'PROJ')."
             },
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",

@@ -403,6 +403,10 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jira_service_management": {
+          "description": "تذاكر Jira Service Management"
+        },
+
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -2270,6 +2274,7 @@
         "jiraProjectUrl": "عنوان URL لمشروع Jira",
         "multipleRepos": "مستودعات متعددة",
         "pageId": "معرّف الصفحة",
+        "project": "المشروع",
         "realm": "النطاق",
         "repo": "المستودع",
         "wikiUrl": "عنوان URL للويكي"
@@ -3211,6 +3216,24 @@
             "jql_query": {
               "label": "استعلام JQL",
               "description": "استعلام JQL مخصص لتصفية مسائل Jira.\n\nمهم: لا تضمّن أي مرشحات زمنية في استعلام JQL لأنها تتعارض مع منطق الموصل. كذلك لا تضمّن عبارات ORDER BY.\n\nراجع [توثيق JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) من Atlassian لمزيد من التفاصيل حول الصيغة."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة حظر البريد الإلكتروني للتعليقات",
+              "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "تكوين متغيّر Jira Service Management",
+          "subtext": "يفهرس طلبات مكتب الخدمة (التذاكر) لمشروع Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "عنوان URL للموقع",
+              "placeholder": "https://nitaquk.atlassian.net"
+            },
+            "project_key": {
+              "label": "مفتاح المشروع",
+              "description": "مفتاح مشروع محدد للفهرسة (مثل \"PROJ\")."
             },
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
