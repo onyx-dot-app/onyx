@@ -21,6 +21,7 @@ function metadata(overrides: Partial<AuthTypeMetadata>): AuthTypeMetadata {
     passwordAuthEnabled: true,
     magicLinkEnabled: false,
     isPlayground: false,
+    signupCodeRequired: false,
     ssoProviders: [],
     ...overrides,
   };

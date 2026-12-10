@@ -11171,11 +11171,15 @@
       "accessRestrictionIssue": {
         "description": "アカウントのアクセス制限または権限"
       },
+      "cloudSignupHeading": {
+        "title": "新しいワークスペースにはサインアップリンクが必要です"
+      },
       "cloudSupportPrompt": {
         "text": "問題が解決しない場合は、Onyx チーム（<link>support@onyx.app</link>）までご連絡ください"
       },
       "code": {
         "accessDenied": "ID プロバイダーによってアクセスが拒否されました。",
+        "cloudSignupCodeRequired": "このメールアドレスは Onyx Cloud のワークスペースに属していません。ワークスペースを作成するには、Onyx チームから届いたサインアップリンクを開いてください。チームのワークスペースに参加するには、管理者に招待を依頼してください。",
         "consentRequired": "続行する前に、ID プロバイダーでの同意が必要です。",
         "interactionRequired": "ID プロバイダーでの追加の操作が必要です。",
         "invalidScope": "要求された権限は利用できません。",
@@ -11579,6 +11583,10 @@
       },
       "referralQuestion": {
         "label": "Onyx をどこでお知りになりましたか？"
+      },
+      "signupCodeNotice": {
+        "description": "ワークスペースを作成するには、Onyx チームから届いたサインアップリンクを開くか、[営業に相談]({salesUrl})してください。チームのワークスペースに参加するには、管理者が招待したメールアドレスでサインアップしてください。",
+        "title": "新しいワークスペースにはサインアップリンクが必要です"
       },
       "subtitle": {
         "text": "{appName} を始めましょう"

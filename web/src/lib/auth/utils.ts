@@ -166,3 +166,24 @@ export function showsPlaygroundCard(
     authTypeMetadata.magicLinkEnabled
   );
 }
+
+interface SignupCodeNoticeInput {
+  /** The page was opened from a sign-up link, now or earlier. */
+  hasSignupCode: boolean;
+  /** The address an invitation link names. */
+  invitedEmail: string | null;
+}
+
+/** Cloud's sign-up page says that a new workspace needs a sign-up link. An
+ * invited user needs no code, so an invitation link keeps the usual page. */
+export function showsSignupCodeNotice(
+  authTypeMetadata: AuthTypeMetadata | null,
+  { hasSignupCode, invitedEmail }: SignupCodeNoticeInput
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.signupCodeRequired &&
+    !hasSignupCode &&
+    !invitedEmail
+  );
+}
