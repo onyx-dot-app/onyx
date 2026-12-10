@@ -376,6 +376,8 @@ class ChatTurnExecution:
         self._resume_deferred = False
         self._stopped_by_user = False
         self._stopped_models: set[int] = set()
+        # Models whose saved output this turn replays now.
+        self._replaying_models: set[int] = set()
         self._response_stops: dict[int, OverallStop] = {}
         self._last_refresh = self._last_stop_check = time.monotonic()
         self._deadline_at = datetime.now(timezone.utc) + timedelta(
@@ -411,15 +413,20 @@ class ChatTurnExecution:
             clear_status_then_finish()
 
     def _publish(self, packet: Packet) -> None:
-        # A resolution reports a saved outcome, such as the rejection or
-        # cancellation of a Stop, so the card shows it after the turn stops.
-        if not self.cancellation.cancelled or isinstance(
-            packet.obj, (ToolApprovalResolved, ToolQuestionResolved)
+        # After a Stop, only saved outcomes still go out: a resolution, such as
+        # the rejection or cancellation of a Stop, so the card shows it; and
+        # the replay of a resumed response with its end, which readers wait
+        # for.
+        if self.cancellation.cancelled and not isinstance(
+            packet.obj, (ToolApprovalResolved, ToolQuestionResolved, ReplayEnd)
         ):
-            self.delivery.publish(packet)
-            if isinstance(packet.obj, OverallStop):
-                with self._lock:
-                    self._stopped_models.add(packet.placement.model_index or 0)
+            with self._lock:
+                if (packet.placement.model_index or 0) not in self._replaying_models:
+                    return
+        self.delivery.publish(packet)
+        if isinstance(packet.obj, OverallStop):
+            with self._lock:
+                self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
         research = self.setup.is_deep_research
@@ -875,7 +882,13 @@ class ChatTurnExecution:
                     execution, replay = read_suspended_response_replay(
                         db_session, resumed_id
                     )
-                presenter.replay(execution.response, replay, execution.presentation)
+                with self._lock:
+                    self._replaying_models.add(index)
+                try:
+                    presenter.replay(execution.response, replay, execution.presentation)
+                finally:
+                    with self._lock:
+                        self._replaying_models.discard(index)
                 replayed = True
                 resumed = store.resume(
                     str(resumed_id),
