@@ -724,10 +724,14 @@ def _complete_mcp(
     )
     provider: OnyxOAuthClientProvider = make_integration_oauth_provider(server, storage)
     client_information = run_async_sync_no_cancel(storage.get_client_info())
-    # The client must still belong to the server of this sign-in, so the code
-    # and a client secret never go to another server's token endpoint.
-    if client_information is None or not client_issuer_unchanged(
-        storage.expected_issuer, client_information
+    # The client must still be the client of this sign-in, so the code and a
+    # client secret never go to another server's token endpoint. A
+    # replacement client can have no issuer stamp, so compare the client too.
+    if (
+        client_information is None
+        or mcp_oauth_client_information_fingerprint(client_information)
+        != mcp.client_information_fingerprint
+        or not client_issuer_unchanged(storage.expected_issuer, client_information)
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

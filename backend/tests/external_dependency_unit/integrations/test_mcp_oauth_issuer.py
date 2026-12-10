@@ -28,7 +28,11 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     Permission,
 )
-from onyx.db.integration_connection import get_connection, get_oauth_client
+from onyx.db.integration_connection import (
+    get_connection,
+    get_oauth_client,
+    set_oauth_client_credentials__no_commit,
+)
 from onyx.db.models import Integration, User
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import (
@@ -435,6 +439,47 @@ def test_a_sign_in_pending_at_an_old_server_is_rejected_before_the_exchange(
     oauth_client = get_oauth_client(db_session, integration.id)
     assert oauth_client is not None
     assert read_oauth_client(oauth_client).client_id == "as-b-client-1"
+
+
+def test_a_pending_sign_in_rejects_an_unstamped_replacement_client(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    """The SDK leaves a client unstamped when it registers at a resource
+    origin on another host. A pending sign-in at as-a must not send its code
+    and that client to as-a's token endpoint."""
+    integration = _integration(db_session, auth_server)
+    first = make_test_user("mcp_iss_unstamped_first")
+    pending = make_test_user("mcp_iss_unstamped_pending")
+    moved = make_test_user("mcp_iss_unstamped_moved")
+    _sign_in(integration, first, db_session)
+    pending_params = _authorize(
+        start_integration_oauth(integration, pending, db_session)
+    )
+    auth_server.active = "as-b"
+    start_integration_oauth(integration, moved, db_session)
+    db_session.expire_all()
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    stored = read_oauth_client(oauth_client)
+    assert OAUTH_METADATA_KEY not in stored.registration
+    client_info = dict(stored.registration[OAUTH_CLIENT_INFO_KEY])
+    client_info.pop("issuer")
+    set_oauth_client_credentials__no_commit(
+        db_session,
+        oauth_client,
+        client_id=stored.client_id,
+        client_secret=stored.client_secret,
+        registration={**stored.registration, OAUTH_CLIENT_INFO_KEY: client_info},
+    )
+    db_session.commit()
+
+    with pytest.raises(OnyxError):
+        _callback(pending, db_session, pending_params)
+
+    assert len(auth_server.token_forms["as-a"]) == 1
+    assert get_connection(db_session, integration.id, pending.id) is None
 
 
 def test_a_late_registration_does_not_replace_a_newer_client(
