@@ -645,6 +645,7 @@ export function useContentEditable({
       const el = ref.current;
       if (!el) return;
       pushUndoSnapshot();
+      clearTileSelection();
       el.focus();
       setCursorToEndUtil(el);
       const text = getTextContent(el);
@@ -654,7 +655,13 @@ export function useContentEditable({
       syncFromDOM();
       resize();
     },
-    [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
+    [
+      syncFromDOM,
+      resize,
+      pushUndoSnapshot,
+      createMentionTile,
+      clearTileSelection,
+    ]
   );
 
   const findMatchingPasteTile = useCallback(
