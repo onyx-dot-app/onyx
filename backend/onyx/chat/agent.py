@@ -678,7 +678,6 @@ class ChatFeature(AgentFeature):
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
             timezone=self.timezone,
-            tool_family=self.llm.config.tool_family,
         )
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
