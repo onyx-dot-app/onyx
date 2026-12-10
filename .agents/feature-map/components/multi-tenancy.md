@@ -219,6 +219,21 @@ question, a running trial from the domain: the redeem route answers
 `team_choice` with a fresh token that carries "start a new team", so the
 question costs no second email.
 
+**Playground onboarding.** The workspace creator's answers live in one KV record
+per tenant (`onyx/server/features/playground_onboarding/`, key
+`playground_onboarding`), not on the user, since the use case is the company's.
+`on_after_register` seeds it for the first user of a playground tenant, so a
+tenant made before the feature has no record and no onboarding; a failed seed
+is logged and does not fail the sign-up. Admin routes under
+`/playground/onboarding` read it (GET never writes); only the creator
+(`owner_user_id`) sets answers and the step (PATCH) and looks up the company
+once (`POST /company-lookup`). The EE hook `fetch_company_info` asks the control
+plane's `/company-info` with a 5 s timeout and returns None on any failure, so
+the web asks for the industry instead. Writers and GET hold a lock and read
+Postgres, so an unlocked cache refill cannot bring back an older record; the
+lookup has its own lock, so it runs once without blocking answers. `use_case_for` in
+`onyx/server/features/suggested_questions/store.py` reads the record.
+
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`
 migrates only the catalog tables (`PublicBase`) in `public`.
