@@ -363,32 +363,6 @@ export interface RateLimitDetails {
 // The plan whose refusals say so and link to sales.
 export const PLAYGROUND_LIMIT_POLICY = "playground";
 
-export interface InputPrompt {
-  id: number;
-  prompt: string;
-  content: string;
-  active: boolean;
-  is_public: boolean;
-}
-
-export interface EditPromptModalProps {
-  onClose: () => void;
-
-  promptId: number;
-  editInputPrompt: (
-    promptId: number,
-    values: CreateInputPromptRequest
-  ) => Promise<void>;
-}
-export interface CreateInputPromptRequest {
-  prompt: string;
-  content: string;
-}
-
-export interface AddPromptModalProps {
-  onClose: () => void;
-  onSubmit: (promptData: CreateInputPromptRequest) => void;
-}
 /**
  * // Start of Selection
  */

@@ -620,6 +620,8 @@ class ScheduledTaskErrorClass(str, PyEnum):
     AGENT_EXCEPTION = "agent_exception"
     SUPERSEDED_BY_NEXT_FIRE = "superseded_by_next_fire"
     APPROVAL_TIMEOUT = "approval_timeout"
+    # The run waited 7 days for an integration; the task is paused.
+    INTEGRATION_WAIT_TIMEOUT = "integration_wait_timeout"
     # The owner hard-deleted the run's chat; the run keeps no chat id.
     CHAT_DELETED = "chat_deleted"
     # The owner is inactive or lost chat access; the task is paused.
@@ -632,6 +634,7 @@ class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    NEEDS_SIGN_IN = "needs_sign_in"
 
 
 class SandboxStatus(str, PyEnum):

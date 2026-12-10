@@ -40,6 +40,8 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
     PluginInstallationPolicy,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -50,13 +52,16 @@ from onyx.db.enums import (
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
+    Integration,
     IntegrationActionPolicy,
     Notification,
+    QuestionRequest,
     ScheduledTask,
     ScheduledTaskRun,
     User,
 )
 from onyx.db.scheduled_task import (
+    connect_wait_chat_ids,
     create_scheduled_task,
     get_scheduled_task,
     has_in_flight_run_for_task,
@@ -214,6 +219,74 @@ def _approval_request(
             created_at=created_at,
         )
     )
+
+
+def _connect_request(
+    db_session: Session, response: ChatMessage, integration_id: int = 1
+) -> None:
+    """The response waits for the owner to connect an integration."""
+    db_session.add(
+        QuestionRequest(
+            id=uuid4(),
+            chat_session_id=response.chat_session_id,
+            chat_message_id=response.id,
+            tool_call_id=f"call-{uuid4().hex}",
+            questions=[
+                {
+                    "id": "connect",
+                    "header": "Connect",
+                    "question": "Connect Linear to continue.",
+                    "options": [],
+                    "connect": {"integration_id": integration_id, "name": "Linear"},
+                }
+            ],
+        )
+    )
+
+
+def _broken_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+    *,
+    due: bool = False,
+) -> tuple[ScheduledTask, Integration]:
+    """A task that links an integration with the owner's own key, which the
+    owner has not saved."""
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url=f"https://keyed-{uuid4().hex[:8]}.example.com/mcp",
+        name=f"keyed-{uuid4().hex[:8]}",
+        tools=("search",),
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Api-Key": "{api_key}"},
+    )
+    cleanup.append(integration.id)
+    give_access(db_session, [integration], published=True)
+    task = _task(
+        db_session,
+        owner,
+        due=due,
+        integrations=[
+            IntegrationLinkConfiguration(
+                integration_id=integration.id, action_settings=ActionSettings()
+            )
+        ],
+    )
+    return task, integration
+
+
+def _waiting_run(
+    db_session: Session, task: ScheduledTask, integration: Integration
+) -> tuple[ScheduledTaskRun, ChatMessage]:
+    """A run that waits for the owner to connect ``integration``."""
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    _connect_request(db_session, response, integration.id)
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    return run, response
 
 
 def _notification_links(
@@ -1245,3 +1318,246 @@ def test_the_latest_run_breaks_start_time_ties_like_the_run_history(
 
     latest = latest_runs_for_tasks(db_session, [task.id])[task.id]
     assert latest.id == max(run.id for run in runs)
+
+
+def test_a_fire_skips_while_a_run_waits_for_an_integration(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup, due=True)
+    waiting, _ = _waiting_run(db_session, task, integration)
+    assert _notifications(db_session, owner) == [
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    ]
+
+    sent = _dispatch_with_fake_broker()
+
+    db_session.expire_all()
+    assert sent == []
+    assert waiting.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    [skipped] = [run for run in _task_runs(db_session, task) if run.id != waiting.id]
+    assert (skipped.status, skipped.skip_reason) == (
+        ScheduledTaskRunStatus.SKIPPED,
+        ScheduledTaskSkipReason.NEEDS_SIGN_IN,
+    )
+    # The skipped fire does not notify again.
+    assert _notifications(db_session, owner) == [
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    ]
+
+
+def test_a_run_that_waits_7_days_for_an_integration_pauses_its_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    now = datetime.now(timezone.utc)
+    recent, _ = _waiting_run(db_session, task, integration)
+    stale, stale_response = _waiting_run(db_session, task, integration)
+    # Past the approval limit, which does not apply to an integration wait.
+    recent.started_at = now - timedelta(days=2)
+    stale.started_at = now - timedelta(days=8)
+    db_session.commit()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.expire_all()
+    assert recent.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    assert stale.status == ScheduledTaskRunStatus.CANCELLED
+    assert stale.error_class == ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT
+    assert stale_response.response_status == RunStatus.CANCELLED
+    assert task.status == ScheduledTaskStatus.PAUSED
+    assert task.next_run_at is None
+    paused = [
+        (notification.additional_data or {})["run_id"]
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.notif_type == NotificationType.SCHEDULED_TASK_PAUSED,
+            )
+        )
+    ]
+    assert paused == [str(stale.id)]
+    # The wait notification of the cancelled run closes; the other stays.
+    open_notifications = {
+        (notification.notif_type, (notification.additional_data or {})["run_id"])
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.dismissed.is_(False),
+            )
+        )
+    }
+    assert open_notifications == {
+        (NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN, str(recent.id)),
+        (NotificationType.SCHEDULED_TASK_PAUSED, str(stale.id)),
+    }
+
+
+def test_only_a_connect_request_counts_as_an_integration_wait(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    asked, asked_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    waits, waits_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    # The model's own question, whose id happens to be "connect".
+    db_session.add(
+        QuestionRequest(
+            id=uuid4(),
+            chat_session_id=asked_response.chat_session_id,
+            chat_message_id=asked_response.id,
+            tool_call_id=f"call-{uuid4().hex}",
+            questions=[
+                {
+                    "id": "connect",
+                    "header": "Connect",
+                    "question": "Should I connect the dots?",
+                    "options": [],
+                    "connect": None,
+                }
+            ],
+        )
+    )
+    _connect_request(db_session, waits_response)
+    db_session.commit()
+
+    assert asked.chat_session_id is not None
+    assert waits.chat_session_id is not None
+    assert connect_wait_chat_ids(
+        db_session, [asked.chat_session_id, waits.chat_session_id]
+    ) == {waits.chat_session_id}
+
+
+@pytest.mark.parametrize("change", ["works again", "deleted", "owner deactivated"])
+def test_a_fire_replaces_a_wait_that_no_integration_problem_explains(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+    change: str,
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup, due=True)
+    waiting, _ = _waiting_run(db_session, task, integration)
+    if change == "works again":
+        # As when the owner connects it from Customize: it needs no key now.
+        integration.auth_mode = IntegrationAuthMode.NONE
+        integration.auth_method = None
+        integration.header_template = None
+    elif change == "deleted":
+        delete_integrations(db_session, [integration.id])
+        cleanup.remove(integration.id)
+    else:
+        owner.is_active = False
+    db_session.commit()
+
+    sent = _dispatch_with_fake_broker()
+
+    db_session.expire_all()
+    assert waiting.status == ScheduledTaskRunStatus.CANCELLED
+    assert waiting.error_class == ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE
+    [new_run] = [run for run in _task_runs(db_session, task) if run.id != waiting.id]
+    assert new_run.status == ScheduledTaskRunStatus.QUEUED
+    assert [UUID(message["kwargs"]["run_id"]) for message in sent] == [new_run.id]
+
+
+@pytest.mark.parametrize("state", ["paused", "deleted"])
+def test_a_7_day_wait_of_a_task_that_does_not_fire_sends_no_pause_notice(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+    state: str,
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    stale, _ = _waiting_run(db_session, task, integration)
+    stale.started_at = datetime.now(timezone.utc) - timedelta(days=8)
+    if state == "paused":
+        task.status = ScheduledTaskStatus.PAUSED
+        db_session.commit()
+    else:
+        db_session.commit()
+        soft_delete_scheduled_task(
+            db_session=db_session, task_id=task.id, user_id=owner.id
+        )
+        db_session.commit()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.expire_all()
+    assert NotificationType.SCHEDULED_TASK_PAUSED not in _notifications(
+        db_session, owner
+    )
+    if state == "paused":
+        # A paused task still ends a 7-day wait.
+        assert stale.status == ScheduledTaskRunStatus.CANCELLED
+        assert task.status == ScheduledTaskStatus.PAUSED
+    else:
+        # A deleted task's wait follows the approval rules.
+        assert stale.status == ScheduledTaskRunStatus.CANCELLED
+        assert stale.error_class == ScheduledTaskErrorClass.APPROVAL_TIMEOUT
+        assert task.status == ScheduledTaskStatus.ACTIVE
+
+
+@pytest.mark.parametrize("dismissed", [False, True])
+def test_the_wait_notification_follows_a_run_from_an_approval_to_a_connect(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+    dismissed: bool,
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    _approval_request(db_session, response, datetime.now(timezone.utc))
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    if dismissed:
+        # The owner closed the approval notice while the run waited.
+        for notification in db_session.scalars(
+            select(Notification).where(Notification.user_id == owner.id)
+        ):
+            notification.dismissed = True
+        db_session.commit()
+    # The approval resumed the response, which parked on a connect card before
+    # any sync saw it running.
+    _connect_request(db_session, response, integration.id)
+    db_session.commit()
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    open_notifications = {
+        notification.notif_type
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.dismissed.is_(False),
+            )
+        )
+    }
+    assert open_notifications == {NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN}
+
+
+def test_a_dismissed_wait_notice_stays_dismissed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run, _ = _waiting_run(db_session, task, integration)
+    for notification in db_session.scalars(
+        select(Notification).where(Notification.user_id == owner.id)
+    ):
+        notification.dismissed = True
+    db_session.commit()
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    assert _open_notifications(db_session, owner) == []

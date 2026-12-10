@@ -7,7 +7,13 @@ import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
 import { Badge, Button, CopyButton, Text } from "@opal/components";
-import { SvgChevronDown, SvgChevronUp, SvgEdit, SvgSparkle } from "@opal/icons";
+import {
+  SvgChevronDown,
+  SvgChevronUp,
+  SvgEdit,
+  SvgLink,
+  SvgSparkle,
+} from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
 import FileDisplay from "./FileDisplay";
@@ -24,11 +30,12 @@ import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
+  integration: SvgLink,
 };
 
 interface HumanMessageBubbleProps {
   content: string;
-  // What the question mentioned; each `@name` shows as a chip.
+  // What the question mentioned; each `/name` shows as a chip.
   mentions?: ComposedMention[];
   /** Marks the text for find in chat (`chatFindTextKey`). */
   findKey?: string;
@@ -63,7 +70,10 @@ export function HumanMessageBubble({
           data-testid="mention-chip"
           data-mention-type={mention.type}
           data-rich-tile=""
-          data-text={`${MENTION_TRIGGER}${mention.name}`}
+          data-text={content.slice(
+            mention.index,
+            mention.index + MENTION_TRIGGER.length + mention.name.length
+          )}
           className="inline-block align-middle"
         >
           <Badge

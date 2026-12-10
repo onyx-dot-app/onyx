@@ -108,3 +108,26 @@ def get_response_question_requests(
             .execution_options(populate_existing=True)
         )
     )
+
+
+def answered_connect_integration_ids(
+    db_session: Session, chat_session_id: UUID
+) -> set[int]:
+    """The integrations that a connect request of the chat asked for and the
+    user answered, either way. A request that a cancel closed is not an
+    answer."""
+    ids: set[int] = set()
+    for questions in db_session.scalars(
+        select(QuestionRequest.questions).where(
+            QuestionRequest.chat_session_id == chat_session_id,
+            QuestionRequest.outcome == QuestionOutcome.ANSWERED,
+            QuestionRequest.questions.contains([{"connect": {}}]),
+        )
+    ):
+        for question in questions:
+            connect = question.get("connect")
+            if isinstance(connect, dict) and isinstance(
+                integration_id := connect.get("integration_id"), int
+            ):
+                ids.add(integration_id)
+    return ids

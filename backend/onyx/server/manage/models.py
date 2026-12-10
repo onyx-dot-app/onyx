@@ -93,6 +93,8 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # The playground deployment: the sign-in page shows the trial card.
+    is_playground: bool = False
     # Enabled DB-backed SSO providers, one login button each. Empty on cloud and
     # on instances with no provider rows, so the page falls back to the built-in
     # password (and Google when oauth_enabled) login.
@@ -140,7 +142,6 @@ class UserPreferences(BaseModel):
     # Always a list. A user with no pins has an empty one; there is no
     # meaningful null here, and the frontend used to branch on it.
     pinned_assistants: list[int] = []
-    shortcut_enabled: bool | None = None
 
     auto_scroll: bool | None = None
     temperature_override_enabled: bool | None = None
@@ -177,7 +178,6 @@ class UserPreferences(BaseModel):
         """The response for saved preferences, or for the column defaults that
         `fetch_user_preferences` returns when none are saved."""
         return cls(
-            shortcut_enabled=preferences.shortcut_enabled,
             chosen_assistants=preferences.chosen_assistants,
             default_model=preferences.default_model,
             hidden_assistants=preferences.hidden_assistants,

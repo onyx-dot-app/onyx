@@ -21,7 +21,7 @@ jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({ chat: () => "chat-1", project: () => null }),
 }));
 
-function handle(disabled: number[] = []): ToolConfigurationHandle {
+function handle(): ToolConfigurationHandle {
   return {
     stateOf: () => null,
     setToolState: jest.fn(),
@@ -30,8 +30,7 @@ function handle(disabled: number[] = []): ToolConfigurationHandle {
     preferredToolId: null,
     preferredAction: null,
     disabledToolIds: [],
-    isIntegrationEnabled: (id) => !disabled.includes(id),
-    setIntegrationEnabled: jest.fn(),
+    isIntegrationEnabled: () => true,
     allowed: null,
     approvalMode: "default",
     setApprovalMode: jest.fn(),
@@ -67,59 +66,39 @@ function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-test("only connected integrations have chat switches", async () => {
-  const configuration = handle([1]);
+test("lists the connected integrations, with no switch", async () => {
   const u = user();
   render(
     <ChatIntegrationsPopover
       agentId={8}
-      toolConfiguration={configuration}
+      toolConfiguration={handle()}
       catalog={catalog}
       onBrowse={jest.fn()}
+      onPick={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
-  const toggle = await screen.findByRole("switch", {
-    name: "Use Linear with this agent",
-  });
-  expect(toggle).not.toBeChecked();
-  expect(screen.getAllByRole("switch")).toHaveLength(1);
+  expect(await screen.findByText("Linear")).toBeVisible();
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
-  await u.click(toggle);
-  expect(configuration.setIntegrationEnabled).toHaveBeenCalledWith([1], true);
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("a Required integration shows on and its switch is locked", async () => {
-  const configuration = handle([1]);
+test("a click on a row picks the integration and closes the menu", async () => {
+  const onPick = jest.fn();
   const u = user();
   render(
     <ChatIntegrationsPopover
       agentId={8}
-      toolConfiguration={configuration}
-      catalog={{
-        ...catalog,
-        integrations: [
-          {
-            ...linear,
-            access: makeAccess({
-              state: "on",
-              installation_policy: "REQUIRED",
-            }),
-          },
-        ],
-      }}
+      toolConfiguration={handle()}
+      catalog={catalog}
       onBrowse={jest.fn()}
+      onPick={onPick}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
-  const toggle = await screen.findByRole("switch", {
-    name: "Use Linear with this agent",
-  });
-  expect(toggle).toBeChecked();
-  expect(toggle).toHaveAttribute("aria-disabled", "true");
-  expect(
-    screen.getByText(messages.integrations.memberState.switch.required)
-  ).toBeVisible();
+  await u.click(await screen.findByRole("button", { name: /Linear/ }));
+  expect(onPick).toHaveBeenCalledWith(linear);
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
 });
 
 test("says when the agent has no connected integrations", async () => {
@@ -130,6 +109,7 @@ test("says when the agent has no connected integrations", async () => {
       toolConfiguration={handle()}
       catalog={{ ...catalog, integrationIds: [2], integrations: [reports] }}
       onBrowse={jest.fn()}
+      onPick={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
@@ -151,6 +131,7 @@ test("hover preserves Actions search focus until explicit activation", async () 
           toolConfiguration={handle()}
           catalog={catalog}
           onBrowse={jest.fn()}
+          onPick={jest.fn()}
         />
       </>
     );

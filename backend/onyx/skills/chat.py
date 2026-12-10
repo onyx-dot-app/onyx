@@ -1,7 +1,7 @@
-"""The skills a chat agent can use: their catalog in its prompt, and the
-skills a message picks."""
+"""The skills a chat agent can use: their catalog in its prompt, and what a
+message picks."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from itertools import accumulate
 from typing import Final
 from uuid import UUID
@@ -10,9 +10,12 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import (
     AcceptedPicks,
+    IntegrationMention,
     Mention,
     PickedSkillMessage,
+    RecordedIntegrationMention,
     RecordedSkillMention,
+    SkillMention,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.skill import find_chat_skill
@@ -152,31 +155,34 @@ def render_skills_catalog(
     return catalog([*(line(index, 0) for index in kept), omitted_line])
 
 
-def accept_picked_skills(
+def accept_picks(
     picks: Sequence[Sequence[Mention]],
     skills: Sequence[ChatSkill],
+    integrations: Mapping[int, RecordedIntegrationMention],
     user_id: UUID,
     db_session: Session,
     *,
     with_sandbox: bool,
 ) -> list[AcceptedPicks]:
-    """Resolve the skills that each message picked, from one read with the
-    user's current access.
+    """Resolve what each message picked, from one read with the user's
+    current access, in the order the message picked them.
 
     `skills` is the list the message is accepted against: the turn's, or the
-    running response's. A pick is recorded at that version, with the
+    running response's. A skill pick is recorded at that version, with the
     `<skill>` message it gives the model: the whole SKILL.md, cut to
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
-    count. A skill that the user cannot use, or whose SKILL.md cannot be
-    read, is left out, so the message does not apply it; a repeated pick
-    counts once."""
+    count. `integrations` holds the records of the agent's integrations that
+    the user can use; an integration pick is recorded as its record says. A
+    pick that the user cannot use, or a skill whose SKILL.md cannot be read,
+    is left out, so the message does not apply it; a repeated pick counts
+    once."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
         {
             by_name[mention.name]
             for mentions in picks
             for mention in mentions
-            if mention.name in by_name
+            if isinstance(mention, SkillMention) and mention.name in by_name
         },
         user_id,
         db_session,
@@ -186,7 +192,22 @@ def accept_picked_skills(
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
         message = AcceptedPicks()
-        for mention in dict.fromkeys(mentions):
+        seen: set[str | int] = set()
+        for mention in mentions:
+            # An integration is the same pick whatever name the client sent.
+            key = (
+                mention.integration_id
+                if isinstance(mention, IntegrationMention)
+                else mention.name
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            if isinstance(mention, IntegrationMention):
+                record = integrations.get(mention.integration_id)
+                if record is not None:
+                    message.mentions.append(record)
+                continue
             skill = by_name.get(mention.name)
             text = (
                 readable.get((skill.version_id, skill.path))

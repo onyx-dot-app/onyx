@@ -49,9 +49,10 @@ Put the information that the run needs in the prompt, or point the prompt to com
 
 ## Create a Scheduled Task
 
-Select **Scheduled** in the rail at the left of the app, then select **New Task** in the sidebar.
+Select **Scheduled** in the rail at the left of the app. The **Scheduled** page lists your tasks and suggested tasks.
+To open it again, select **Explore Tasks** in the sidebar. Select **New Task** at the top of the page.
 
-To start from an example, select a suggestion on the **Scheduled** page,
+To start from an example, select a task under **Suggested** on the **Scheduled** page,
 such as **Industry news** or **Morning briefing**. The form opens with a name, a prompt, and a schedule filled in.
 Replace the text in square brackets, such as `[your industry]`, before you save.
 
@@ -62,17 +63,24 @@ Replace the text in square brackets, such as `[your industry]`, before you save.
   </Step>
 
   <Step title="Choose a schedule">
-    Use **Interval** to run every set number of minutes or hours. Use **Daily / Weekly** to choose a time and,
-    optionally, specific days of the week. Use **Advanced** to enter a five-field cron expression.
+    Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**,
+    or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week,
+    a number of minutes or hours, or a five-field cron expression.
+    A line under the fields shows the schedule and its time zone.
   </Step>
 
   <Step title="Choose integrations">
     Under **Integrations**, keep on only the integrations that the task must use without you present.
-    A new task starts with each available integration on.
-    The list shows the integrations that you turned on in **Customize → Integrations** and that a task can use.
-    When you edit a task, the list also shows each integration that the task already uses, so a save keeps its settings.
-    Open **Manage actions** on an integration to set a value for each of its actions.
-    Connect your account to each required integration before you create the task.
+    A new task starts with each listed integration on.
+    The list shows the integrations that you turned on in **Customize → Integrations**, that are connected,
+    and that a task can use. To add another one, select **Connect one**.
+    A window lists the integrations that you can turn on or sign in to. When you connect one there,
+    it is added to the task, turned on, and your other changes stay. When you edit a task,
+    the list also shows each integration that the task already uses, so a save keeps its settings.
+    If one of these integrations needs your sign-in, select **Connect** on its row. If the row says **Ask your admin**,
+    the integration uses a shared account that only an admin can reconnect.
+    To run the task without the integration until then, turn it off on its row.
+    Select the shield icon on an integration to set how each of its actions runs.
   </Step>
 
   <Step title="Save and test">
@@ -80,7 +88,7 @@ Replace the text in square brackets, such as `[your industry]`, before you save.
   </Step>
 </Steps>
 
-<img className="rounded-image" src="/assets/overview/core_features/scheduled_task_new.webp" alt="The New Scheduled Task form with a name, a prompt, a Daily / Weekly schedule at 9:00 AM on weekdays, and the Integrations section"/>
+<img className="rounded-image" src="/assets/overview/core_features/scheduled_task_new.webp" alt="The New Task form with a name, a prompt, the Frequency menu set to Every weekday at 9:00 AM, and the Integrations section with three integrations turned on"/>
 
 ### Create a task from a chat
 
@@ -90,7 +98,7 @@ The approval card in the chat shows the schedule and the prompt of the task,
 and the number of its integrations and skills. Select them to see each one.
 If Onyx cannot load the integrations or skills, the card says so. Select **Create** to create the task,
 or **Resume** to turn a paused task on again. Select **Reject** to stop the change.
-A task that you create from a chat uses your time zone and starts with each available integration on.
+A task that you create from a chat uses your time zone and starts with each connected integration on.
 The chat links to the page of the new task.
 
 ### Write a prompt that can run unattended
@@ -124,7 +132,7 @@ Each task runs in a time zone. When you create a task or change its schedule, On
 The task page shows the time zone. Daily, weekly,
 and cron schedules keep their local time when daylight saving time starts or ends.
 Minute and hour intervals count elapsed time, so their local clock times move by the change.
-**Interval** schedules repeat at a fixed interval from when you set the interval,
+**Every hour** and **Custom interval** schedules repeat at a fixed interval from when you set the interval,
 not at a fixed delay after the previous run ends. By default,
 Onyx queues each run up to five minutes after its scheduled time. The delay is the same for every run of a task,
 so tasks that share a schedule do not all start at the same time.
@@ -134,17 +142,23 @@ When many runs are due at the same time, a run can also wait in the queue for a 
 ## Set task action settings carefully
 
 Each task has its own **Integrations** section. A run can use only the integrations that you turn on there.
-Other integrations are blocked. Each action starts with **Use integration setting**. Changes apply only to that task.
+Other integrations are blocked. Changes apply only to that task.
 
-| Task value                  | During a Scheduled Task                                                         |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| **Use integration setting** | The action uses the setting of the integration, as the menu shows it.           |
-| **Allow**                   | The action runs without approval.                                               |
-| **Auto**                    | A call that the Auto Approval Model finds safe runs. Each other call acts as **Ask**. |
-| **Ask**                     | The run stops with the **Awaiting approval** status when it reaches the action. |
-| **Blocked**                 | The action is blocked.                                                          |
+Select the shield icon (**Approval settings**) on an integration to open its actions. Each action shows **Allow**,
+**Auto**, **Ask**, and **Blocked**. At first, each action uses the setting of the integration,
+and the selected value shows that setting. **Set all** gives the same value to each action.
+When you select **Allow** or **Auto**, an action where your admin does not permit that value keeps its value.
+**Reset to integration settings** makes each action use the setting of the integration again.
+When the integration marks which actions only read data, the actions show in **Read** and **Write** groups.
 
-If your admin set an action to **Blocked**, a task cannot turn it on.
+| Task value  | During a Scheduled Task                                                         |
+| ----------- | ------------------------------------------------------------------------------- |
+| **Allow**   | The action runs without approval.                                               |
+| **Auto**    | A call that the Auto Approval Model finds safe runs. Each other call acts as **Ask**. |
+| **Ask**     | The run stops with the **Awaiting approval** status when it reaches the action. |
+| **Blocked** | The action is blocked.                                                          |
+
+If your admin set an action to **Blocked**, a task cannot turn it on, and the action list does not show it.
 If your admin does not let users save **Always allow** on an integration,
 **Allow** and **Auto** in a task do not make the admin setting less strict.
 Saved **Always allow** choices do not apply to task runs: to run an action without approval,
@@ -155,6 +169,32 @@ set it to **Allow** in the task, where your admin permits it.
   Allow only the actions that the task must perform. Be especially careful with integrations that can send messages,
   change customer data, delete content, or publish externally.
 </Warning>
+
+### When an integration stops working
+
+The task page,
+the **Scheduled** page and the **Scheduled** sidebar show a warning when an integration of the task cannot be used.
+A run checks an integration only when it uses it, so an integration that the run does not use does not stop the run.
+
+When a run uses an integration that does not work, the run stops with the **Awaiting approval** status.
+A card in the run chat names the integration, and you get one Onyx notification.
+
+- If you must sign in again, sign in from the card. The run continues.
+- If an admin must reconnect a shared key, turn the integration back on, or make it available to you again,
+  the card has no sign-in. Ask your admin. When the integration works, select **Continue** on the card.
+- Select **Not now** to continue the run without the integration.
+
+If a shared key stops working while the run calls the integration, the run does not wait: the call fails,
+and the run goes on without the integration. The next run waits until an admin reconnects the key.
+
+While the run waits, each scheduled run is skipped. If you fix the integration somewhere else,
+for example in **Customize**, the next scheduled run replaces the waiting run. Seven days after the waiting run started,
+Onyx cancels it, pauses the task, and sends you a notification.
+Time that the run spent on an earlier approval counts toward the 7 days. Select **Resume** to start the task again.
+To run without the integration, turn it off in the task form.
+
+If the integration was deleted, runs go on without it. You get a notification.
+The task keeps the integration as a row until you select **Remove from task** in the task form.
 
 ### Approve a run that waits
 
@@ -186,11 +226,11 @@ not your normal integration settings.
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | **Queued**            | The run waits to start.                                                                                 |
 | **Running**           | The default agent works on the prompt in the run chat.                                                  |
-| **Awaiting approval** | The run reached an action set to **Ask** and waits for your approval in the run chat.                   |
+| **Awaiting approval** | The run reached an action set to **Ask**, or an integration that does not work, and waits for you in the run chat. |
 | **Succeeded**         | The run completed normally.                                                                             |
 | **Failed**            | The run had an error or reached the one-hour limit of a chat turn. Open its chat to investigate.        |
-| **Cancelled**         | You stopped the run, or nobody answered an approval in time.                                            |
-| **Skipped**           | The run did not start because the previous run of the task was still running.                           |
+| **Cancelled**         | You stopped the run, nobody answered an approval in time, or an integration did not work for 7 days.    |
+| **Skipped**           | The run did not start because the previous run of the task was still running or waited for an integration. |
 
 A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs.
 
@@ -199,7 +239,7 @@ Stop does not cancel a run that waits for approval. Reject the action, or wait f
 
 ## Manage a task
 
-Open the actions menu of a task in the **Scheduled** sidebar to use these actions:
+Open the actions menu of a task in the **Scheduled** sidebar or on the **Scheduled** page to use these actions:
 
 | Action       | What it does                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------- |
@@ -228,7 +268,8 @@ The **Run on schedule** switch pauses and resumes the task. **Delete** is in the
   </Accordion>
 
   <Accordion title="A run was skipped">
-    The previous run of the task was still running when the next run was due. Make the prompt smaller,
+    The previous run of the task was still running, or waited for an integration, when the next run was due.
+    Open the previous run chat to see if it waits for an integration. Otherwise, make the prompt smaller,
     or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip.
     The queued run starts one time and uses the current prompt.
   </Accordion>

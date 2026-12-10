@@ -8,7 +8,7 @@ const SKILL_LIST_KEYS = [
 ] as const;
 
 /** Fetches the skill lists that a skill change can make stale: the user's
- * skills, the chat skills that the `@` menu offers, and the users past the
+ * skills, the chat skills that the `/` menu offers, and the users past the
  * skill limit that the admin banner shows. */
 export async function refreshSkillLists(mutate: ScopedMutator): Promise<void> {
   await Promise.all(SKILL_LIST_KEYS.map((key) => mutate(key)));

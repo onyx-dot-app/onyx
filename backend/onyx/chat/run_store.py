@@ -151,11 +151,12 @@ from onyx.db.question_request import (
 from onyx.db.skill import list_chat_skills
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
-from onyx.skills.chat import accept_picked_skills
+from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
@@ -487,6 +488,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         cache: CacheBackend,
         follow_up_steps: int,
         user: User,
+        persona_id: int,
         restore_subagent: Callable[[SavedAgentContext, int], Agent] | None = None,
         root_response: RunStore | None = None,
         control_cache: CacheBackend | None = None,
@@ -556,6 +558,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._follow_up_steps = follow_up_steps
         # Every run counts against the chat owner's token rate limits.
         self._user = user
+        # A message sent into a run picks among this agent's integrations.
+        self._persona_id = persona_id
 
     def _follow_selected_branch(self, selected: ChatBranch) -> bool:
         """Follow the selected branch while it continues this store's response.
@@ -756,10 +760,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 for message in received
             ]
             accepted = (
-                accept_picked_skills(
+                accept_picks(
                     picks,
                     list_chat_skills(
                         session, self._user, with_sandbox=self._sandbox_tools
+                    ),
+                    mentionable_integrations(
+                        self._user, self._persona_id, picks, session
                     ),
                     self._user.id,
                     session,

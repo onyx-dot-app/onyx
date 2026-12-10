@@ -16,6 +16,7 @@ import {
   WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import type {
+  CatalogModelCapabilities,
   DefaultModel,
   CustomProviderOption,
   DefaultLlmReference,
@@ -500,6 +501,37 @@ export function useCustomProviderNames() {
     isLoading,
     error,
   };
+}
+
+/**
+ * For each model name, whether Onyx's model catalog sets its capabilities
+ * under the provider type, keyed by name. Empty until the lookup returns.
+ */
+export function useCatalogModelCapabilities(
+  providerType: string,
+  modelNames: string[]
+): Map<string, CatalogModelCapabilities> {
+  const names = [...new Set(modelNames.filter((name) => name.trim() !== ""))];
+  const { data } = useSWR<{
+    providerType: string;
+    entries: CatalogModelCapabilities[];
+  }>(
+    providerType.trim() !== "" && names.length > 0
+      ? SWR_KEYS.catalogCapabilities(providerType, names)
+      : null,
+    async (url: string) => ({
+      providerType,
+      entries: await errorHandlingFetcher<CatalogModelCapabilities[]>(url),
+    }),
+    // The previous answer keeps known rows locked while new names load.
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
+  // A previous answer for another provider does not apply to this one.
+  const entries = data?.providerType === providerType ? data.entries : null;
+  return useMemo(
+    () => new Map((entries ?? []).map((entry) => [entry.model_name, entry])),
+    [entries]
+  );
 }
 
 /**

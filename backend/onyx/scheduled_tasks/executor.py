@@ -1,8 +1,9 @@
 """Run one scheduled-task run as a chat turn of its owner, with nobody watching.
 
 The run's chat response decides the run status (`sync_chat_run__no_commit`).
-A response that waits for approval parks; the owner's approval resumes it on
-an API server, and the dispatcher brings the run status up to date.
+A response that waits for approval, or for the owner to connect an
+integration that a call needs, parks; the owner's answer resumes it on an API
+server, and the dispatcher brings the run status up to date.
 """
 
 from datetime import datetime, timezone

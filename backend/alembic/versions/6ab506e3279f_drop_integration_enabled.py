@@ -1,7 +1,7 @@
 """drop integration.enabled
 
 Revision ID: 6ab506e3279f
-Revises: 6472d205795d
+Revises: 7ed1733e53b3
 Create Date: 2026-12-09 21:00:00.000000
 
 An integration has no admin on/off switch. The install setting is the one
@@ -26,7 +26,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "6ab506e3279f"
-down_revision = "6472d205795d"
+down_revision = "7ed1733e53b3"
 branch_labels = None
 depends_on = None
 

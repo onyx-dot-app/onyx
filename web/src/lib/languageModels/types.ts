@@ -26,6 +26,9 @@ export interface ModelConfiguration {
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
+  /** Onyx's model catalog knows the model, so its capabilities come from
+   *  the catalog and saved values for them have no effect. */
+  capabilities_from_catalog?: boolean;
   supports_chat?: boolean;
   supports_decisions?: boolean;
   /** Connected for image generation. Only listings that ask for image
@@ -462,6 +465,14 @@ export interface FilterModelConfigurationsOptions {
 export interface CustomProviderOption {
   value: string;
   label: string;
+}
+
+/** Whether Onyx's model catalog sets a model's capabilities, and its image
+ *  input value (null when the catalog does not know the model). */
+export interface CatalogModelCapabilities {
+  model_name: string;
+  capabilities_from_catalog: boolean;
+  supports_image_input: boolean | null;
 }
 
 export interface DefaultLlmReference {

@@ -54,9 +54,7 @@ const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
 let mockUser: Pick<User, "id" | "email" | "is_anonymous_user"> | null =
   SIGNED_IN;
 let mockIntegrationIds: number[] | null = [];
-let mockDisabledIntegrationIds: number[] | null = [];
 let mockReadAgentIds: (number | undefined)[] = [];
-const mockSetIntegrationsDisabled = jest.fn(() => Promise.resolve());
 jest.mock("@/lib/integrations/hooks", () => ({
   useAgentIntegrationIds: (agentId: number | undefined) => {
     mockReadAgentIds.push(agentId);
@@ -66,14 +64,6 @@ jest.mock("@/lib/integrations/hooks", () => ({
       error: undefined,
     };
   },
-  useAgentIntegrationPreferences: () => ({
-    loaded: mockDisabledIntegrationIds !== null,
-    disabledIntegrationIds: (agentId: number) => {
-      mockReadAgentIds.push(agentId);
-      return mockDisabledIntegrationIds;
-    },
-    setIntegrationsDisabled: mockSetIntegrationsDisabled,
-  }),
 }));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: mockUser }),
@@ -86,9 +76,7 @@ beforeEach(() => {
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
   mockIntegrationIds = [];
-  mockDisabledIntegrationIds = [];
   mockReadAgentIds = [];
-  mockSetIntegrationsDisabled.mockClear();
   echoSaves();
 });
 
@@ -611,12 +599,14 @@ test("a tool change saves only the tools, so the saved filters stay as they are"
   expect(result.current.filters.documentSets).toEqual(["Handbook"]);
 });
 
-test("a chat with no saved allow-list follows the agent's integration choice", () => {
+test("a chat whose saved allow-list leaves an integration out uses it again", () => {
   mockIntegrationIds = [1, 2];
-  mockDisabledIntegrationIds = [1];
   openSavedChats({
     abc: {
-      allowed: null,
+      allowed: [
+        { type: "capability", tool_id: 1 },
+        { type: "integration", integration_id: 2 },
+      ],
       preferred: null,
       internal_search_filters: NO_FILTERS,
     },
@@ -624,27 +614,13 @@ test("a chat with no saved allow-list follows the agent's integration choice", (
   const { result } = renderHook(() => useToolConfiguration());
 
   expect(result.current.ready).toBe(true);
-  expect(result.current.isIntegrationEnabled(1)).toBe(false);
-  expect(result.current.isIntegrationEnabled(2)).toBe(true);
+  expect(result.current.isIntegrationEnabled(1)).toBe(true);
+  expect(result.current.disabledToolIds).toEqual([2]);
   expect(result.current.allowed).toEqual([
     { type: "capability", tool_id: 1 },
-    { type: "capability", tool_id: 2 },
+    { type: "integration", integration_id: 1 },
     { type: "integration", integration_id: 2 },
   ]);
-});
-
-test("a chat with no saved allow-list waits for the agent's integration choice", () => {
-  mockIntegrationIds = [1];
-  mockDisabledIntegrationIds = null;
-  openSavedChats({
-    abc: {
-      allowed: null,
-      preferred: null,
-      internal_search_filters: NO_FILTERS,
-    },
-  });
-  const { result } = renderHook(() => useToolConfiguration());
-  expect(result.current.ready).toBe(false);
 });
 
 test("a failed integration catalog leaves the saved integrations of a chat alone", async () => {
@@ -703,7 +679,7 @@ test("a tool change keeps a saved preferred tool that the composer cannot offer"
   });
 });
 
-test("a saved preferred action stays through a integration switch and a tool pin releases it", async () => {
+test("a saved preferred action stays through a tool switch and a tool pin releases it", async () => {
   mockIntegrationIds = [11, 12];
   const action = {
     type: "action",
@@ -720,7 +696,7 @@ test("a saved preferred action stays through a integration switch and a tool pin
   const { result } = renderHook(() => useToolConfiguration());
   expect(result.current.preferredAction).toEqual(action);
 
-  act(() => result.current.setIntegrationEnabled([12], false));
+  act(() => result.current.toggleToolState(2, "disabled"));
   await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
   expect(JSON.parse(String(patchesOf(fetchSpy)[0]![1].body)).preferred).toEqual(
     action
@@ -1008,20 +984,21 @@ test("an incognito chat sends its selection and keeps it when the server stores 
 });
 
 describe("useToolConfiguration: integrations of the agent", () => {
-  test("a new chat starts with the integrations the user turned off for the agent", () => {
+  test("a new chat uses every integration of the agent", () => {
     mockChatId = null;
     mockActiveAgent = AGENT;
     mockIntegrationIds = [11, 12];
-    mockDisabledIntegrationIds = [12];
     const { result } = renderHook(() => useToolConfiguration(7));
 
     expect(result.current.ready).toBe(true);
     expect(result.current.isIntegrationEnabled(11)).toBe(true);
-    expect(result.current.isIntegrationEnabled(12)).toBe(false);
+    expect(result.current.isIntegrationEnabled(12)).toBe(true);
+    expect(result.current.allowed).toBeNull();
+    act(() => result.current.setToolState(2, () => "disabled"));
     expect(result.current.allowed).toEqual([
       { type: "capability", tool_id: 1 },
-      { type: "capability", tool_id: 2 },
       { type: "integration", integration_id: 11 },
+      { type: "integration", integration_id: 12 },
     ]);
   });
 
@@ -1029,7 +1006,6 @@ describe("useToolConfiguration: integrations of the agent", () => {
     mockChatId = null;
     mockActiveAgent = AGENT;
     mockIntegrationIds = null;
-    mockDisabledIntegrationIds = [];
     const { result, rerender } = renderHook(() => useToolConfiguration(7));
     expect(result.current.optionsLoaded).toBe(false);
 
@@ -1053,33 +1029,13 @@ describe("useToolConfiguration: integrations of the agent", () => {
     });
   });
 
-  test("a new chat holds a send until the saved integration switches load", () => {
-    mockChatId = null;
-    mockActiveAgent = AGENT;
-    mockIntegrationIds = [11];
-    mockDisabledIntegrationIds = null;
-    const { result, rerender } = renderHook(() => useToolConfiguration(7));
-    expect(result.current.optionsLoaded).toBe(false);
-
-    mockDisabledIntegrationIds = [11];
-    rerender();
-    expect(result.current.optionsLoaded).toBe(true);
-    expect(result.current.isIntegrationEnabled(11)).toBe(false);
-  });
-
-  test("an agent preview reads and saves the integrations of the previewed agent", () => {
+  test("an agent preview reads the integrations of the previewed agent", () => {
     mockChatId = null;
     mockActiveAgent = AGENT;
     mockIntegrationIds = [11];
     const previewId = AGENT.id + 100;
-    const { result } = renderHook(() => useToolConfiguration(previewId));
+    renderHook(() => useToolConfiguration(previewId));
 
-    act(() => result.current.setIntegrationEnabled([11], false));
-    expect(mockSetIntegrationsDisabled).toHaveBeenCalledWith(
-      previewId,
-      [11],
-      true
-    );
     expect(new Set(mockReadAgentIds)).toEqual(new Set([previewId]));
   });
 
@@ -1106,28 +1062,6 @@ describe("useToolConfiguration: integrations of the agent", () => {
     expect(JSON.parse(String(init.body)).allowed).toEqual([
       { type: "capability", tool_id: 1 },
       { type: "integration", integration_id: 11, actions: ["listOrders"] },
-      { type: "integration", integration_id: 12 },
-    ]);
-  });
-
-  test("a switch in a chat saves the agent choice and the chat's tool options", async () => {
-    mockIntegrationIds = [11, 12];
-    const fetchSpy = echoSaves();
-    openSavedChats();
-    const { result } = renderHook(() => useToolConfiguration());
-
-    act(() => result.current.setIntegrationEnabled([11], false));
-    expect(mockSetIntegrationsDisabled).toHaveBeenCalledWith(
-      AGENT.id,
-      [11],
-      true
-    );
-    await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
-    const [url, init] = patchesOf(fetchSpy)[0]!;
-    expect(url).toBe("/api/chat/chat-session/abc/tool-options");
-    expect(JSON.parse(String(init.body)).allowed).toEqual([
-      { type: "capability", tool_id: 1 },
-      { type: "capability", tool_id: 2 },
       { type: "integration", integration_id: 12 },
     ]);
   });

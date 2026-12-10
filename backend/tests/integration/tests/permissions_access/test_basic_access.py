@@ -32,7 +32,6 @@ ENDPOINTS: list[Endpoint] = [
     ("GET", "/manage/credential", None),
     ("GET", "/users", None),
     ("GET", "/settings", None),
-    ("GET", "/input_prompt", None),
     ("GET", "/notifications", None),
     ("GET", "/search-settings/get-all-search-settings", None),
     ("GET", "/user/pats", None),

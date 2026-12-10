@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -92,7 +92,7 @@ def _pair(env: _RolesEnv, access_type: AccessType) -> DATestCCPair:
 
 def _call(
     user: DATestUser, method: str, path: str, body: dict[str, Any] | None = None
-) -> httpx.Response:
+) -> httpx2.Response:
     return call_endpoint(method, path, body, user.headers, user.cookies)
 
 
@@ -111,7 +111,7 @@ def _connector_body(cc_pair: DATestCCPair) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-_Action = Callable[[DATestUser, DATestCCPair], httpx.Response]
+_Action = Callable[[DATestUser, DATestCCPair], httpx2.Response]
 
 _OPERATOR_ACTIONS: dict[str, _Action] = {
     "pause": lambda user, pair: _call(
@@ -179,7 +179,7 @@ _EDITOR_ACTIONS: dict[str, _Action] = {
 }
 
 
-def _denied(resp: httpx.Response) -> bool:
+def _denied(resp: httpx2.Response) -> bool:
     """A manage gate answers 403, or 404 CONNECTOR_NOT_FOUND where the fetch that
     gates the route hides the pair."""
     if resp.status_code == 403:
@@ -372,7 +372,7 @@ def test_fixed_group_gets_no_stored_row(env: _RolesEnv) -> None:
         assert [row.is_fixed for row in rows if row.group_id == group.id] == [True]
 
         other = _pair(env, AccessType.PRIVATE)
-        with pytest.raises(httpx.HTTPStatusError) as error:
+        with pytest.raises(httpx2.HTTPStatusError) as error:
             CCPairManager.set_manage_access(
                 other.id,
                 {group.id: ConnectorManageRole.OPERATOR},
@@ -413,7 +413,7 @@ def test_editor_changes_only_groups_they_can_see(env: _RolesEnv) -> None:
     cc_pair = _pair(env, AccessType.PRIVATE)
     path = f"/manage/admin/cc-pair/{cc_pair.id}/manage-access"
 
-    def put(rows: dict[int, ConnectorManageRole]) -> httpx.Response:
+    def put(rows: dict[int, ConnectorManageRole]) -> httpx2.Response:
         return _call(
             env.editor,
             "PUT",

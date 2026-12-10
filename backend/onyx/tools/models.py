@@ -460,6 +460,15 @@ class CustomToolUserFileSnapshot(BaseModel):
     file_ids: list[str]  # References to saved images or CSVs
 
 
+class ToolResultFile(BaseModel):
+    """A file that a tool result saved in the chat file store, such as the
+    image of an MCP result."""
+
+    file_id: str
+    name: str
+    mime_type: str
+
+
 class CustomToolCallSummary(BaseModel):
     type: Literal["custom_tool_result"] = "custom_tool_result"
     tool_name: str
@@ -472,9 +481,12 @@ class CustomToolCallSummary(BaseModel):
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
-    # The server's structured content, which code mode programs receive in
-    # place of `tool_result`. Live only: not saved or streamed.
-    structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    # The MCP server's CallToolResult as the server sent it (`content`,
+    # `structuredContent`, `isError`), which code mode programs receive in
+    # place of `tool_result`. Live only: `tool_result` and `files` keep what
+    # the chat shows after a reload.
+    call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    files: Annotated[list[ToolResultFile] | None, OMITTED_WHEN_NONE] = None
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property
@@ -649,7 +661,7 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+    ask_to_connect: Callable[[str, int, str, bool], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
 
@@ -813,7 +825,8 @@ class CodeModeResultKind(str, Enum):
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # An MCP result envelope `{"tool_result": value}`; the program gets the value.
+    # An MCP tool: the program gets the server's CallToolResult
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.

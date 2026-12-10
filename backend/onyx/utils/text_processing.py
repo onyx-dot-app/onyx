@@ -106,6 +106,15 @@ def escape_newlines(s: str) -> str:
     return re.sub(r"(?<!\\)\n", "\\\\n", s)
 
 
+def escape_control_chars(s: str) -> str:
+    """Escape newlines and other non-printable characters, so text from a
+    request cannot start a new log line or change the terminal."""
+    return "".join(
+        ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii")
+        for ch in s
+    )
+
+
 def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
 
