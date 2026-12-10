@@ -11408,6 +11408,61 @@
         "label": "大文字を含む。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "会社のデータから出典付きで回答"
+          },
+          "models": {
+            "text": "モデル込み、設定は不要"
+          },
+          "people": {
+            "text": "社内の最大5人まで"
+          },
+          "trial": {
+            "text": "14日間のトライアル、カード不要"
+          }
+        },
+        "heading": {
+          "title": "Playgroundでできること"
+        },
+        "limits": {
+          "text": "Playgroundには制限があり、トライアル終了後は7日間読み取り専用になります。長期的なワークスペースにはできませんが、必要であれば数日延長できます。"
+        }
+      },
+      "factsLine": {
+        "text": "14日間のトライアル · カード不要 · 最大5人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "BusinessまたはEnterprise、お問い合わせください",
+          "title": "会社でOnyxを使う"
+        },
+        "compare": {
+          "text": "[エディションを比較]({url})"
+        },
+        "heading": {
+          "title": "Onyxを長期的に使いたい場合"
+        },
+        "note": {
+          "text": "Playgroundはトライアル後に終了し、長期的なワークスペースにはできません。"
+        },
+        "selfHost": {
+          "description": "Community Edition、無料のオープンソース",
+          "title": "セルフホストする"
+        }
+      },
+      "subtitle": {
+        "text": "職場のメールアドレスでサインインして、14日間のトライアルを始めましょう。"
+      },
+      "terms": {
+        "text": "Googleまたはメールで続行すると、[Playground利用規約]({url})に同意したことになります。ワークスペースとそのデータは登録から21日後に削除されます。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[ログインに戻る](/auth/login)"
@@ -14803,6 +14858,223 @@
         "settingsLoadError": "このプロバイダーの設定を読み込めませんでした。もう一度お試しください。"
       },
       "title": "LLM モデルを接続"
+    },
+    "playground": {
+      "back": {
+        "label": "戻る"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "別のソースを追加"
+        },
+        "description": "今すぐチャットできます。ドキュメントが増えるほど回答は良くなります。",
+        "done": "最初のソースのインデックスが完了しました。",
+        "goToChat": {
+          "label": "チャットへ"
+        },
+        "inProgress": "最初のソースをインデックス中…",
+        "title": "インデックス作成を開始しました"
+      },
+      "industry": {
+        "choices": {
+          "software": "ソフトウェア",
+          "financial_services": "金融サービス",
+          "healthcare": "ヘルスケア",
+          "manufacturing": "製造",
+          "retail": "小売",
+          "education": "教育",
+          "professional_services": "専門サービス",
+          "other": "その他"
+        },
+        "confirm": {
+          "description": "メールのドメインから見つけました。",
+          "detail": "{industry} · {size}人",
+          "no": "いいえ、自分で選びます",
+          "size": "{size}人",
+          "title": "これはあなたの会社ですか？",
+          "yes": "はい、合っています"
+        },
+        "lookingUp": "メールのドメインから会社を探しています…",
+        "notFoundDescription": "メールのドメインから見つかりませんでした。",
+        "pickDescription": "最も近いものを選んでください。",
+        "title": "会社の業種は？"
+      },
+      "progress": {
+        "text": "ステップ {step} / {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT・エンジニアリング・ナレッジの責任者",
+          "manager_or_team_lead": "マネージャーまたはチームリーダー",
+          "individual_contributor": "個人担当者",
+          "other": "その他"
+        },
+        "description": "あなたに関係のある部分をお見せするためです。",
+        "title": "あなたの役割は？"
+      },
+      "saveFailed": {
+        "error": "回答を保存できませんでした。もう一度お試しください。"
+      },
+      "source": {
+        "allConnectors": {
+          "label": "50 以上のコネクタをすべて見る"
+        },
+        "continue": {
+          "label": "続ける"
+        },
+        "description": {
+          "engineering": "Onyx は接続したものから回答します。エンジニアリング文書なら、保管場所から始めましょう。",
+          "hr": "Onyx は接続したものから回答します。ポリシーと人事なら、まず就業規則から始めましょう。",
+          "other": "Onyx は接続したものから回答します。まず 1 つのソースから始め、あとで追加しましょう。",
+          "sales": "Onyx は接続したものから回答します。営業なら、CRM から始めましょう。",
+          "support": "Onyx は接続したものから回答します。サポートなら、ヘルプデスクから始めましょう。"
+        },
+        "fastest": {
+          "label": "最速"
+        },
+        "skip": {
+          "label": "あとで行う"
+        },
+        "title": "最初のソースを接続",
+        "upload": {
+          "connectorName": "アップロードしたファイル",
+          "files": {
+            "label": "ファイル"
+          },
+          "start": {
+            "label": "インデックス作成を開始"
+          },
+          "title": "ファイルをアップロード"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "自分だけ",
+          "two_to_ten": "2〜10人",
+          "eleven_to_fifty": "11〜50人",
+          "fifty_one_to_two_hundred": "51〜200人",
+          "more_than_two_hundred": "200人超"
+        },
+        "description": "あなたと一緒に Onyx を使う人数です。",
+        "title": "チームの規模は？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "「育児休暇の規定は？」",
+            "title": "ポリシーと人事"
+          },
+          "engineering": {
+            "example": "「請求サービスはどう再試行する？」",
+            "title": "エンジニアリング文書"
+          },
+          "support": {
+            "example": "「Globex の返金はどう対応した？」",
+            "title": "カスタマーサポート"
+          },
+          "sales": {
+            "example": "「Initech に価格で何を約束した？」",
+            "title": "営業"
+          },
+          "other": {
+            "example": "任意のソースから始めます。",
+            "title": "その他"
+          }
+        },
+        "description": "これに合わせて最初のソースを設定します。あとから何でも追加できます。",
+        "title": "Onyx に何を答えてほしいですか？"
+      },
+      "checklist": {
+        "title": "はじめに",
+        "progressShort": "{done}/{total}",
+        "stepDone": "完了",
+        "collapse": {
+          "ariaLabel": "チェックリストを折りたたむ"
+        },
+        "expand": {
+          "ariaLabel": "チェックリストを展開する"
+        },
+        "steps": {
+          "source": {
+            "title": "ソースを接続",
+            "hint": "ファイルをアップロードするか、ツールを接続します"
+          },
+          "question": {
+            "title": "質問する",
+            "hint": {
+              "hr": "例：育児休業の規定は？",
+              "engineering": "例：テストをローカルで実行するには？",
+              "support": "例：お客様がパスワードをリセットするには？",
+              "sales": "例：最新のお客様に何を約束しましたか？",
+              "other": "例：これらのドキュメントは何についてのものですか？"
+            }
+          },
+          "file": {
+            "title": "ドキュメントからファイルを作成",
+            "hint": {
+              "hr": "休暇規定の1ページのPDF",
+              "engineering": "1ページのアーキテクチャ概要",
+              "support": "ヘルプ記事から作る1ページのFAQ",
+              "sales": "最大の取引先についての1ページの概要",
+              "other": "ドキュメントの1ページの要約"
+            },
+            "prompt": {
+              "hr": "ハンドブックをもとに、休暇規定の1ページのPDFを作成してください。",
+              "engineering": "技術ドキュメントをもとに、アーキテクチャ概要の1ページのPDFを作成してください。",
+              "support": "よく使われるヘルプ記事をもとに、1ページのFAQのPDFを作成してください。",
+              "sales": "メモをもとに、最大の取引先についての1ページのPDF概要を作成してください。",
+              "other": "私のドキュメントの主なトピックを要約した1ページのPDFを作成してください。"
+            }
+          },
+          "agent": {
+            "title": "エージェントを作成",
+            "hint": {
+              "hr": "ハンドブックから回答する人事アシスタント",
+              "engineering": "ドキュメントから回答するエンジニアリングアシスタント",
+              "support": "ヘルプ記事から回答するサポートアシスタント",
+              "sales": "アカウントメモから回答する商談アシスタント",
+              "other": "ドキュメントから回答するナレッジアシスタント"
+            }
+          },
+          "scheduledTask": {
+            "title": "毎週のタスクをスケジュール",
+            "hint": {
+              "hr": "チームの成果をまとめる金曜日のアップデート",
+              "engineering": "リリース内容をまとめる金曜日のアップデート",
+              "support": "顧客フィードバックをまとめる金曜日のダイジェスト",
+              "sales": "チームの成果をまとめる金曜日のアップデート",
+              "other": "チームの成果をまとめる金曜日のアップデート"
+            }
+          },
+          "invite": {
+            "title": "チームメンバーを招待",
+            "hint": "@{domain} のメールアドレスを持つ同僚"
+          }
+        },
+        "agentName": {
+          "hr": "人事アシスタント",
+          "engineering": "エンジニアリングアシスタント",
+          "support": "サポートアシスタント",
+          "sales": "商談アシスタント",
+          "other": "ナレッジアシスタント"
+        },
+        "indexing": {
+          "note": "まだインデックス作成中です。待つ間に{agent}を作成しましょう。",
+          "build": {
+            "label": "{agent}を作成"
+          }
+        },
+        "done": {
+          "title": "準備が整いました",
+          "description": "Onyx の主要な機能をひと通り体験しました。会社で使いたいときはご相談ください。",
+          "hide": {
+            "label": "非表示"
+          }
+        },
+        "rail": {
+          "label": "はじめに：{total} 件中 {done} 件"
+        }
+      }
     },
     "steps": {
       "llmSetup": {

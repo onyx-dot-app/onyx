@@ -11408,6 +11408,61 @@
         "label": "包含大写字母。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "基于公司数据、附带来源的回答"
+          },
+          "models": {
+            "text": "已包含模型，无需设置"
+          },
+          "people": {
+            "text": "最多 5 位公司同事"
+          },
+          "trial": {
+            "text": "14 天试用，无需银行卡"
+          }
+        },
+        "heading": {
+          "title": "Playground 包含什么"
+        },
+        "limits": {
+          "text": "Playground 有使用限制，试用结束后会保持只读 7 天。它无法成为你的长期工作区，但如有需要，我们可以延长几天。"
+        }
+      },
+      "factsLine": {
+        "text": "14 天试用 · 无需银行卡 · 最多 5 人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 或 Enterprise，联系我们",
+          "title": "为你的公司使用 Onyx"
+        },
+        "compare": {
+          "text": "[比较版本]({url})"
+        },
+        "heading": {
+          "title": "需要长期使用 Onyx？"
+        },
+        "note": {
+          "text": "Playground 在试用结束后关闭，无法成为你的长期工作区。"
+        },
+        "selfHost": {
+          "description": "Community Edition，免费开源",
+          "title": "自行托管"
+        }
+      },
+      "subtitle": {
+        "text": "使用工作邮箱登录，开始 14 天试用。"
+      },
+      "terms": {
+        "text": "使用 Google 或邮箱继续，即表示你同意 [Playground 条款]({url})。你的工作区及其数据会在注册 21 天后删除。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[返回登录](/auth/login)"
@@ -14803,6 +14858,223 @@
         "settingsLoadError": "无法加载此提供商的设置。请重试。"
       },
       "title": "连接您的 LLM 模型"
+    },
+    "playground": {
+      "back": {
+        "label": "返回"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "添加其他来源"
+        },
+        "description": "现在就可以聊天。随着更多文档进入，回答会越来越好。",
+        "done": "你的第一个来源已索引完成。",
+        "goToChat": {
+          "label": "前往聊天"
+        },
+        "inProgress": "正在索引你的第一个来源…",
+        "title": "已开始索引"
+      },
+      "industry": {
+        "choices": {
+          "software": "软件",
+          "financial_services": "金融服务",
+          "healthcare": "医疗健康",
+          "manufacturing": "制造业",
+          "retail": "零售",
+          "education": "教育",
+          "professional_services": "专业服务",
+          "other": "其他"
+        },
+        "confirm": {
+          "description": "我们根据你的邮箱域名找到了它。",
+          "detail": "{industry} · {size} 人",
+          "no": "不是，我来选",
+          "size": "{size} 人",
+          "title": "这是你的公司吗？",
+          "yes": "是的，没错"
+        },
+        "lookingUp": "正在根据你的邮箱域名查找公司…",
+        "notFoundDescription": "无法根据你的邮箱域名找到公司。",
+        "pickDescription": "选择最接近你公司的行业。",
+        "title": "你的公司属于哪个行业？"
+      },
+      "progress": {
+        "text": "第 {step} 步，共 {total} 步"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT、工程或知识管理负责人",
+          "manager_or_team_lead": "经理或团队负责人",
+          "individual_contributor": "个人贡献者",
+          "other": "其他"
+        },
+        "description": "以便为你展示相关的内容。",
+        "title": "你的角色是什么？"
+      },
+      "saveFailed": {
+        "error": "无法保存你的回答，请重试。"
+      },
+      "source": {
+        "allConnectors": {
+          "label": "查看全部 50+ 个连接器"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "description": {
+          "engineering": "Onyx 根据你连接的内容回答。工程文档类问题，从文档所在的地方开始。",
+          "hr": "Onyx 根据你连接的内容回答。政策与人事类问题，先从员工手册开始。",
+          "other": "Onyx 根据你连接的内容回答。先连接一个来源，之后再添加更多。",
+          "sales": "Onyx 根据你连接的内容回答。销售类问题，先从你的 CRM 开始。",
+          "support": "Onyx 根据你连接的内容回答。客户支持类问题，先从你的服务台开始。"
+        },
+        "fastest": {
+          "label": "最快"
+        },
+        "skip": {
+          "label": "稍后再说"
+        },
+        "title": "连接你的第一个来源",
+        "upload": {
+          "connectorName": "已上传的文件",
+          "files": {
+            "label": "文件"
+          },
+          "start": {
+            "label": "开始索引"
+          },
+          "title": "上传文件"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "只有我",
+          "two_to_ten": "2 到 10 人",
+          "eleven_to_fifty": "11 到 50 人",
+          "fifty_one_to_two_hundred": "51 到 200 人",
+          "more_than_two_hundred": "超过 200 人"
+        },
+        "description": "会和你一起使用 Onyx 的人数。",
+        "title": "你的团队有多大？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“我们的育儿假政策是什么？”",
+            "title": "政策与人事"
+          },
+          "engineering": {
+            "example": "“计费服务如何重试？”",
+            "title": "工程文档"
+          },
+          "support": {
+            "example": "“我们如何处理 Globex 的退款？”",
+            "title": "客户支持"
+          },
+          "sales": {
+            "example": "“我们在价格上向 Initech 承诺了什么？”",
+            "title": "销售"
+          },
+          "other": {
+            "example": "从任意来源开始。",
+            "title": "其他"
+          }
+        },
+        "description": "我们会据此设置你的第一个来源。之后可以添加任何内容。",
+        "title": "你希望 Onyx 回答什么？"
+      },
+      "checklist": {
+        "title": "快速入门",
+        "progressShort": "{done}/{total}",
+        "stepDone": "已完成",
+        "collapse": {
+          "ariaLabel": "收起清单"
+        },
+        "expand": {
+          "ariaLabel": "展开清单"
+        },
+        "steps": {
+          "source": {
+            "title": "连接来源",
+            "hint": "上传文件或连接工具"
+          },
+          "question": {
+            "title": "提一个问题",
+            "hint": {
+              "hr": "试试：我们的育儿假政策是什么？",
+              "engineering": "试试：如何在本地运行测试？",
+              "support": "试试：客户如何重置密码？",
+              "sales": "试试：我们对最新的客户做了哪些承诺？",
+              "other": "试试：这些文档讲的是什么？"
+            }
+          },
+          "file": {
+            "title": "用你的文档生成文件",
+            "hint": {
+              "hr": "一页关于休假政策的 PDF",
+              "engineering": "一页架构概览",
+              "support": "根据帮助文章整理的一页常见问题",
+              "sales": "一页关于最大客户的简报",
+              "other": "一页文档摘要"
+            },
+            "prompt": {
+              "hr": "根据员工手册，生成一页关于我们休假政策的 PDF。",
+              "engineering": "根据工程文档，生成一页概述我们架构的 PDF。",
+              "support": "根据最常用的帮助文章，生成一页常见问题 PDF。",
+              "sales": "根据笔记，生成一页关于我们最大客户的 PDF 简报。",
+              "other": "生成一页 PDF，总结我的文档中的主要主题。"
+            }
+          },
+          "agent": {
+            "title": "创建智能体",
+            "hint": {
+              "hr": "根据员工手册回答问题的 HR 助手",
+              "engineering": "根据工程文档回答问题的工程助手",
+              "support": "根据帮助文章回答问题的客服助手",
+              "sales": "根据客户笔记回答问题的商机助手",
+              "other": "根据你的文档回答问题的知识助手"
+            }
+          },
+          "scheduledTask": {
+            "title": "安排每周任务",
+            "hint": {
+              "hr": "每周五总结团队完成的工作",
+              "engineering": "每周五总结已发布的内容",
+              "support": "每周五汇总客户反馈",
+              "sales": "每周五总结团队完成的工作",
+              "other": "每周五总结团队完成的工作"
+            }
+          },
+          "invite": {
+            "title": "邀请同事",
+            "hint": "使用 @{domain} 邮箱的同事"
+          }
+        },
+        "agentName": {
+          "hr": "HR 助手",
+          "engineering": "工程助手",
+          "support": "客服助手",
+          "sales": "商机助手",
+          "other": "知识助手"
+        },
+        "indexing": {
+          "note": "仍在建立索引。等待时可以先创建你的{agent}。",
+          "build": {
+            "label": "创建{agent}"
+          }
+        },
+        "done": {
+          "title": "一切就绪",
+          "description": "你已体验了 Onyx 的核心功能。想在公司使用时，欢迎联系我们。",
+          "hide": {
+            "label": "隐藏"
+          }
+        },
+        "rail": {
+          "label": "快速入门：{done}/{total}"
+        }
+      }
     },
     "steps": {
       "llmSetup": {

@@ -11408,6 +11408,61 @@
         "label": "Contient une lettre majuscule."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Des réponses sourcées à partir des données de votre entreprise"
+          },
+          "models": {
+            "text": "Modèles inclus, rien à configurer"
+          },
+          "people": {
+            "text": "Jusqu'à 5 personnes de votre entreprise"
+          },
+          "trial": {
+            "text": "Essai de 14 jours, aucune carte requise"
+          }
+        },
+        "heading": {
+          "title": "Ce que propose le playground"
+        },
+        "limits": {
+          "text": "Le playground a des limites et se termine après l'essai, puis reste en lecture seule pendant 7 jours. Il ne peut pas devenir votre espace de travail à long terme, mais nous pouvons ajouter quelques jours si besoin."
+        }
+      },
+      "factsLine": {
+        "text": "Essai de 14 jours · Aucune carte requise · Jusqu'à 5 personnes"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business ou Enterprise, parlez-nous",
+          "title": "Onyx pour votre entreprise"
+        },
+        "compare": {
+          "text": "[Comparer les éditions]({url})"
+        },
+        "heading": {
+          "title": "Besoin d'Onyx à long terme ?"
+        },
+        "note": {
+          "text": "Le playground se termine après l'essai et ne peut pas devenir votre espace de travail à long terme."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratuite et open source",
+          "title": "L'héberger vous-même"
+        }
+      },
+      "subtitle": {
+        "text": "Connectez-vous avec votre e-mail professionnel pour démarrer votre essai de 14 jours."
+      },
+      "terms": {
+        "text": "En continuant avec Google ou par e-mail, vous acceptez les [conditions du playground]({url}). Votre espace de travail et ses données sont supprimés 21 jours après l'inscription."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Retour à la connexion](/auth/login)"
@@ -14803,6 +14858,223 @@
         "settingsLoadError": "Impossible de charger les paramètres de ce fournisseur. Réessayez."
       },
       "title": "Connectez vos modèles LLM"
+    },
+    "playground": {
+      "back": {
+        "label": "Retour"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Ajouter une autre source"
+        },
+        "description": "Vous pouvez discuter dès maintenant. Les réponses s'améliorent à mesure que les documents arrivent.",
+        "done": "Votre première source est indexée.",
+        "goToChat": {
+          "label": "Aller au chat"
+        },
+        "inProgress": "Indexation de votre première source…",
+        "title": "Indexation lancée"
+      },
+      "industry": {
+        "choices": {
+          "software": "Logiciel",
+          "financial_services": "Services financiers",
+          "healthcare": "Santé",
+          "manufacturing": "Industrie",
+          "retail": "Commerce de détail",
+          "education": "Éducation",
+          "professional_services": "Services professionnels",
+          "other": "Autre chose"
+        },
+        "confirm": {
+          "description": "Nous l'avons trouvée à partir de votre domaine e-mail.",
+          "detail": "{industry} · {size} personnes",
+          "no": "Non, je choisis",
+          "size": "{size} personnes",
+          "title": "Est-ce votre entreprise ?",
+          "yes": "Oui, c'est bien ça"
+        },
+        "lookingUp": "Nous recherchons votre entreprise à partir de votre domaine e-mail…",
+        "notFoundDescription": "Nous ne l'avons pas trouvée à partir de votre domaine e-mail.",
+        "pickDescription": "Choisissez le secteur le plus proche.",
+        "title": "Dans quel secteur est votre entreprise ?"
+      },
+      "progress": {
+        "text": "Étape {step} sur {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Responsable IT, ingénierie ou gestion des connaissances",
+          "manager_or_team_lead": "Manager ou chef d'équipe",
+          "individual_contributor": "Contributeur individuel",
+          "other": "Autre chose"
+        },
+        "description": "Pour vous montrer ce qui compte pour vous.",
+        "title": "Quel est votre rôle ?"
+      },
+      "saveFailed": {
+        "error": "Impossible d'enregistrer votre réponse. Réessayez."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "Voir les 50+ connecteurs"
+        },
+        "continue": {
+          "label": "Continuer"
+        },
+        "description": {
+          "engineering": "Onyx répond à partir de ce que vous connectez. Pour la documentation technique, commencez là où elle se trouve.",
+          "hr": "Onyx répond à partir de ce que vous connectez. Pour les politiques et les RH, commencez par votre manuel.",
+          "other": "Onyx répond à partir de ce que vous connectez. Commencez par une source ; ajoutez-en d'autres plus tard.",
+          "sales": "Onyx répond à partir de ce que vous connectez. Pour les ventes, commencez par votre CRM.",
+          "support": "Onyx répond à partir de ce que vous connectez. Pour le support, commencez par votre service d'assistance."
+        },
+        "fastest": {
+          "label": "Le plus rapide"
+        },
+        "skip": {
+          "label": "Je le ferai plus tard"
+        },
+        "title": "Connectez votre première source",
+        "upload": {
+          "connectorName": "Fichiers importés",
+          "files": {
+            "label": "Fichiers"
+          },
+          "start": {
+            "label": "Lancer l'indexation"
+          },
+          "title": "Importer des fichiers"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Juste moi",
+          "two_to_ten": "2 à 10",
+          "eleven_to_fifty": "11 à 50",
+          "fifty_one_to_two_hundred": "51 à 200",
+          "more_than_two_hundred": "Plus de 200"
+        },
+        "description": "Les personnes qui utiliseraient Onyx avec vous.",
+        "title": "Quelle est la taille de votre équipe ?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "« Quelle est notre politique de congé parental ? »",
+            "title": "Politiques et RH"
+          },
+          "engineering": {
+            "example": "« Comment le service de facturation réessaie-t-il ? »",
+            "title": "Documentation technique"
+          },
+          "support": {
+            "example": "« Comment avons-nous géré les remboursements pour Globex ? »",
+            "title": "Support client"
+          },
+          "sales": {
+            "example": "« Qu'avons-nous promis à Initech sur les prix ? »",
+            "title": "Ventes"
+          },
+          "other": {
+            "example": "Commencer avec n'importe quelle source.",
+            "title": "Autre chose"
+          }
+        },
+        "description": "Nous configurons votre première source pour cela. Vous pourrez tout ajouter plus tard.",
+        "title": "À quoi voulez-vous qu'Onyx réponde ?"
+      },
+      "checklist": {
+        "title": "Bien démarrer",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Terminé",
+        "collapse": {
+          "ariaLabel": "Replier la liste"
+        },
+        "expand": {
+          "ariaLabel": "Déplier la liste"
+        },
+        "steps": {
+          "source": {
+            "title": "Connecter une source",
+            "hint": "Importez un fichier ou connectez un outil"
+          },
+          "question": {
+            "title": "Poser une question",
+            "hint": {
+              "hr": "Essayez : Quelle est notre politique de congé parental ?",
+              "engineering": "Essayez : Comment lancer les tests en local ?",
+              "support": "Essayez : Comment un client réinitialise-t-il son mot de passe ?",
+              "sales": "Essayez : Qu'avons-nous promis à notre client le plus récent ?",
+              "other": "Essayez : De quoi parlent ces documents ?"
+            }
+          },
+          "file": {
+            "title": "Créer un fichier à partir de vos documents",
+            "hint": {
+              "hr": "Un PDF d'une page sur la politique de congés",
+              "engineering": "Une vue d'ensemble de l'architecture sur une page",
+              "support": "Une FAQ d'une page tirée des articles d'aide",
+              "sales": "Une fiche d'une page sur votre plus gros client",
+              "other": "Un résumé d'une page de vos documents"
+            },
+            "prompt": {
+              "hr": "Crée un PDF d'une page sur notre politique de congés à partir du manuel.",
+              "engineering": "Crée un PDF d'une page présentant notre architecture à partir de la documentation technique.",
+              "support": "Crée une FAQ d'une page en PDF à partir de nos articles d'aide les plus courants.",
+              "sales": "Crée une fiche PDF d'une page sur notre plus gros client à partir des notes.",
+              "other": "Crée un PDF d'une page qui résume les principaux sujets de mes documents."
+            }
+          },
+          "agent": {
+            "title": "Créer un agent",
+            "hint": {
+              "hr": "Un Assistant RH qui répond à partir de votre manuel",
+              "engineering": "Un Assistant ingénierie qui répond à partir de votre documentation",
+              "support": "Un Assistant support qui répond à partir de vos articles d'aide",
+              "sales": "Un Assistant affaires qui répond à partir de vos notes de compte",
+              "other": "Un Assistant de connaissances qui répond à partir de vos documents"
+            }
+          },
+          "scheduledTask": {
+            "title": "Planifier une tâche hebdomadaire",
+            "hint": {
+              "hr": "Un point du vendredi sur ce que l'équipe a fait",
+              "engineering": "Un point du vendredi sur ce qui a été livré",
+              "support": "Une synthèse du vendredi des retours clients",
+              "sales": "Un point du vendredi sur ce que l'équipe a fait",
+              "other": "Un point du vendredi sur ce que l'équipe a fait"
+            }
+          },
+          "invite": {
+            "title": "Inviter un collègue",
+            "hint": "Collègues avec une adresse @{domain}"
+          }
+        },
+        "agentName": {
+          "hr": "Assistant RH",
+          "engineering": "Assistant ingénierie",
+          "support": "Assistant support",
+          "sales": "Assistant affaires",
+          "other": "Assistant de connaissances"
+        },
+        "indexing": {
+          "note": "Indexation en cours. Créez votre {agent} en attendant.",
+          "build": {
+            "label": "Créer {agent}"
+          }
+        },
+        "done": {
+          "title": "Vous êtes prêt",
+          "description": "Vous avez vu l'essentiel d'Onyx. Contactez-nous quand vous le voudrez pour votre entreprise.",
+          "hide": {
+            "label": "Masquer"
+          }
+        },
+        "rail": {
+          "label": "Bien démarrer : {done} sur {total}"
+        }
+      }
     },
     "steps": {
       "llmSetup": {
