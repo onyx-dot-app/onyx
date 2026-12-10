@@ -133,6 +133,7 @@ KV_CC_PAIR_IDS_BACKFILL_PROGRESS_KEY = "opensearch_cc_pair_ids_backfill_progress
 KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
+KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -406,6 +407,9 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
+    SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in"
+    SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed"
+    SCHEDULED_TASK_PAUSED = "scheduled_task_paused"
     # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
     # An admin denied the user's request to publish a skill version.

@@ -1,9 +1,10 @@
-"""What a user tags in a chat message with `@`.
+"""What a user tags in a chat message with `/`.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
-apart from the record. Each kind is one member of the union on `type`;
-skills are the only kind.
+apart from the record. Each kind is one member of the union on `type`: a
+skill, or an integration, whose `<integration>` message is built from its
+record each time history loads.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -14,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from onyx.db.enums import IntegrationKind
 from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
@@ -43,6 +45,31 @@ class RecordedSkillMention(BaseModel):
     path: str = ""
 
 
+class IntegrationMention(BaseModel):
+    """An integration the user picked for a message, by its id. `name` is the
+    `/name` text of the message, kept so that a queued message shows its tile
+    again; acceptance records the integration's own name. Other extra fields
+    are ignored, so a resend can pass back a recorded mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["integration"] = "integration"
+    integration_id: int
+    name: str | None = None
+
+
+class RecordedIntegrationMention(BaseModel):
+    """An integration the user picked for a message, with its name and kind
+    when the message was accepted. Clients see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["integration"] = "integration"
+    integration_id: int
+    name: str
+    kind: IntegrationKind
+
+
 class PickedSkillMessage(BaseModel):
     """The `<skill>` message that a pick of a skill gave the model: the
     SKILL.md at the skill's version and path, cut to the prompt limit. A
@@ -57,9 +84,11 @@ class PickedSkillMessage(BaseModel):
     token_count: int
 
 
-Mention = Annotated[SkillMention, Field(discriminator="type")]
+Mention = Annotated[SkillMention | IntegrationMention, Field(discriminator="type")]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
-RecordedMention = Annotated[RecordedSkillMention, Field(discriminator="type")]
+RecordedMention = Annotated[
+    RecordedSkillMention | RecordedIntegrationMention, Field(discriminator="type")
+]
 
 
 class AcceptedPicks(BaseModel):

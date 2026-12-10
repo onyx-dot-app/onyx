@@ -34,6 +34,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.question.models import (
+    CONNECT_QUESTION_ID,
     ConnectTarget,
     QuestionToolDetails,
     ToolQuestion,
@@ -43,7 +44,6 @@ from onyx.tools.tool_implementations.question.models import (
 from onyx.utils.postgres_sanitization import sanitize_string
 
 CANCELLED_QUESTION_MESSAGE = "The user stopped the response before answering."
-CONNECT_QUESTION_ID = "connect"
 CONNECTED_LABEL = "Connect"
 NOT_CONNECTED_LABEL = "Not now"
 
@@ -89,6 +89,7 @@ def open_connect_request(
     tool_call_id: str,
     integration_id: int,
     integration_name: str,
+    needs_admin: bool,
     *,
     tenant_id: str,
     chat_session_id: UUID,
@@ -118,7 +119,9 @@ def open_connect_request(
                     ),
                 ],
                 connect=ConnectTarget(
-                    integration_id=integration_id, name=integration_name
+                    integration_id=integration_id,
+                    name=integration_name,
+                    needs_admin=needs_admin,
                 ),
             )
         ],

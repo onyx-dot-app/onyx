@@ -1047,6 +1047,7 @@ def bind_run_store(
         cache=get_cache_backend(),
         follow_up_steps=follow_up_steps,
         user=user,
+        persona_id=setup.persona_id,
         restore_subagent=partial(
             restore_subagent,
             setup=setup,

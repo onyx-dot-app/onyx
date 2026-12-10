@@ -12,10 +12,11 @@ import {
   Text,
 } from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
-import { SvgClock } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
-import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
+import TaskActionPolicies, {
+  type RestoredIntegrations,
+} from "@/sections/scheduledTasks/TaskActionPolicies";
 import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
@@ -27,11 +28,9 @@ import {
   revalidateScheduledRunViews,
   useBrowserTimeZone,
   useScheduledTaskFormat,
+  useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
-import {
-  SCHEDULED_TASKS_PATH,
-  scheduledTaskHref,
-} from "@/lib/scheduledTasks/paths";
+import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import {
   createScheduledTask,
   updateScheduledTask,
@@ -42,9 +41,10 @@ import {
   SCHEDULED_TASK_TEMPLATES,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
+import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
+import { useUser } from "@/providers/UserProvider";
 
 // The limits of the scheduled-task API.
 const NAME_MAX_CHARS = 200;
@@ -65,7 +65,16 @@ const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
   payload: { unit: "hours", every: 1 },
 };
 
-/** A new task's starting values, from a suggestion. */
+/** The form as a sign-in redirect left it, kept in session storage until
+ * the sign-in returns to the editor. */
+interface RedirectDraft {
+  name: string;
+  prompt: string;
+  mode: EditorMode;
+  payload: EditorPayload;
+  integrations: RestoredIntegrations;
+}
+
 interface TaskDraft {
   name: string;
   prompt: string;
@@ -78,6 +87,7 @@ export default function ScheduledTaskEditor({
 }: ScheduledTaskEditorProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tTemplates = useTranslations("scheduledTasks.templates");
+  const tasksCrumb = useTasksCrumb();
   const templateId = useSearchParams().get("template");
   const draft: TaskDraft | undefined =
     !taskId && isScheduledTaskTemplateId(templateId)
@@ -93,13 +103,25 @@ export default function ScheduledTaskEditor({
     errorHandlingFetcher,
     { revalidateOnFocus: false }
   );
-  if (taskId && !data)
+  // The form reads its sign-in draft once, under the user's key, so it waits
+  // for the user that a full-page sign-in return loads again.
+  const userResolution = useUser().userResolution;
+  if ((taskId && !data) || userResolution !== "resolved")
     return (
       <SettingsLayouts.Root
-        loading={isLoading}
-        error={error ? t("loadFailed") : false}
+        loading={isLoading || userResolution === "loading"}
+        error={
+          error
+            ? t("loadFailed")
+            : userResolution === "unavailable"
+              ? t("userLoadFailed")
+              : false
+        }
       >
-        <SettingsLayouts.Header icon={SvgClock} title={t("editTitle")} />
+        <SettingsLayouts.Header
+          trail={[tasksCrumb]}
+          title={taskId ? t("editTitle") : t("newTitle")}
+        />
         <SettingsLayouts.Body />
       </SettingsLayouts.Root>
     );
@@ -120,6 +142,8 @@ interface TaskFormProps {
 function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
+  const tActions = useTranslations("scheduledTasks.actions");
+  const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
   const format = useFormatter();
   const timeFormat = useScheduledTaskFormat();
@@ -137,14 +161,26 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
   const initial = decoded ?? DEFAULT_SCHEDULE;
+  const { user } = useUser();
+  // Keyed by user, so another account in this tab does not get the form.
+  const redirectDraftKey = draftKey(
+    "scheduledTask",
+    `${user?.tenant_id ?? ""}:${user?.id ?? ""}:${task?.id ?? "new"}`
+  );
+  const [restored] = useState(() => readDraft<RedirectDraft>(redirectDraftKey));
+  useEffect(() => clearDraft(redirectDraftKey), [redirectDraftKey]);
+  const start =
+    restored && !scheduleReadOnly
+      ? { mode: restored.mode, payload: restored.payload }
+      : initial;
   // The values a save would change, as the form mounted; a suggestion's
   // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
-  const [name, setName] = useState(baseName);
-  const [prompt, setPrompt] = useState(basePrompt);
-  const [mode, setMode] = useState<EditorMode>(initial.mode);
-  const [payload, setPayload] = useState<EditorPayload>(initial.payload);
+  const [name, setName] = useState(restored?.name ?? baseName);
+  const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  const [mode, setMode] = useState<EditorMode>(start.mode);
+  const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
@@ -152,13 +188,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [initialIntegrations, setInitialIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
-  // The last payload of each mode, so switching modes and back keeps it.
-  const payloadByMode = useRef<Partial<Record<EditorMode, EditorPayload>>>({
-    [initial.mode]: initial.payload,
-  });
-  // A mode switch restored a payload; the editor's default for the new mode
-  // that follows in the same event must not replace it.
-  const restoredPayload = useRef(false);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
   // State updates land on the next render; the ref stops a second click
@@ -185,29 +214,48 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !scheduleReadOnly &&
     (mode !== initial.mode ||
       JSON.stringify(payload) !== JSON.stringify(initial.payload));
+  // A draft restored after a sign-in holds edits that no save has kept,
+  // whatever they changed.
   const dirty =
+    restored !== null ||
     name !== baseName ||
     prompt !== basePrompt ||
     scheduleChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
 
+  // A blocked sign-in tab moves the sign-in to this page, so the form waits
+  // in session storage for the sign-in to return here. Without a saved draft
+  // the sign-in does not leave the page, so no edit is lost.
+  // The sign-in starts before the page leaves, so the draft takes the form
+  // as it is then, not as it was at the click.
+  const form = useRef({ name, prompt, mode, payload, integrations });
   useEffect(() => {
-    restoredPayload.current = false;
-  }, [mode]);
-
-  function changeMode(next: EditorMode) {
-    payloadByMode.current[mode] = payload;
-    setMode(next);
-    const remembered = payloadByMode.current[next];
-    if (remembered) {
-      setPayload(remembered);
-      restoredPayload.current = true;
-    }
+    form.current = { name, prompt, mode, payload, integrations };
+  });
+  // A slow sign-in start can end after a save or after the form closed;
+  // then the sign-in must not leave the page.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  function keepDraftForRedirect(connectingId: number): boolean {
+    if (!mounted.current || savingRef.current) return false;
+    const { integrations: links, ...fields } = form.current;
+    const kept = writeDraft<RedirectDraft>(
+      redirectDraftKey,
+      { ...fields, integrations: { links, connectingId } },
+      () => false
+    );
+    if (kept) unsaved.allowUnload();
+    return kept;
   }
 
-  function changePayload(next: EditorPayload) {
-    if (restoredPayload.current) return;
+  function changeSchedule(nextMode: EditorMode, next: EditorPayload) {
+    setMode(nextMode);
     setPayload(next);
   }
 
@@ -266,15 +314,16 @@ function TaskForm({ task, draft }: TaskFormProps) {
   return (
     <SettingsLayouts.Root>
       <SettingsLayouts.Header
-        icon={SvgClock}
-        title={task ? t("editTitle") : t("newTitle")}
-        description={t("description")}
-        back={
-          <BackLink
-            to={task ? scheduledTaskHref(task.id) : SCHEDULED_TASKS_PATH}
-            label={t("back")}
-          />
+        trail={
+          task
+            ? [
+                tasksCrumb,
+                { label: task.name, href: scheduledTaskHref(task.id) },
+              ]
+            : [tasksCrumb]
         }
+        title={task ? tActions("edit") : t("newTitle")}
+        description={t("description")}
         divider
         actions={[
           ...(task
@@ -375,9 +424,8 @@ function TaskForm({ task, draft }: TaskFormProps) {
           ) : (
             <ScheduleEditor
               mode={mode}
-              onModeChange={changeMode}
               payload={payload}
-              onPayloadChange={changePayload}
+              onChange={changeSchedule}
               error={
                 scheduleProblem
                   ? tScheduleEditor(`errors.${scheduleProblem}`)
@@ -416,6 +464,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
               ? SWR_KEYS.chatScheduledTaskActionPolicies(task.id)
               : SWR_KEYS.chatScheduledTaskCatalog
           }
+          problems={task?.integration_problems}
+          restored={restored?.integrations}
+          onRedirect={keepDraftForRedirect}
         />
       </SettingsLayouts.Body>
       <UnsavedChangesModal

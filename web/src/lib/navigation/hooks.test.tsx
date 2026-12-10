@@ -80,6 +80,16 @@ describe("going to a new session while a sent chat's URL is not rendered yet", (
     expect(useChatSessionStore.getState().currentSessionId).toBeNull();
   });
 
+  test("a new-session link with a prompt also clears the sent chat", () => {
+    const { result } = renderHook(() => useAppPosition());
+    const link = result.current.linkToNewSession("Make a one-page PDF.");
+    render(<a {...link}>Make a file</a>);
+
+    expect(link.href).toBe("/app?user-prompt=Make+a+one-page+PDF.");
+    fireEvent.click(screen.getByText("Make a file"));
+    expect(useChatSessionStore.getState().currentSessionId).toBeNull();
+  });
+
   test("leaves a rendered chat to the page", () => {
     mockParams = new URLSearchParams("chatId=sent-chat");
     const { result } = renderHook(() => useAppPosition());

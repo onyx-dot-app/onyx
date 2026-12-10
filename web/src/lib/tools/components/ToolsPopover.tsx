@@ -22,17 +22,21 @@ import { useUser } from "@/providers/UserProvider";
 import ChatIntegrationsPopover from "@/sections/plugins/ChatIntegrationsPopover";
 import ChromeSwitchLineItem from "@/sections/chat/browser/ChromeSwitchLineItem";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 
 export interface ToolsPopoverProps {
   agent: MinimalAgent;
   toolConfiguration: ToolConfigurationHandle;
   disabled?: boolean;
+  /** Mentions a connected integration in the message. */
+  onPickIntegration: (integration: MemberIntegration) => void;
 }
 
 export default function ToolsPopover({
   agent,
   toolConfiguration,
   disabled = false,
+  onPickIntegration,
 }: ToolsPopoverProps) {
   const t = useTranslations("actions");
   const builtInToolNames = useBuiltInToolNames();
@@ -142,6 +146,10 @@ export default function ToolsPopover({
                   catalog={catalog}
                   disabled={disabled}
                   onBrowse={close}
+                  onPick={(integration) => {
+                    close();
+                    onPickIntegration(integration);
+                  }}
                 />,
               ]}
             </PopoverMenu>

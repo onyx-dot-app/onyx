@@ -43,6 +43,7 @@ import type { Project } from "@/lib/projects/types";
 import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
+import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
 import { Text } from "@opal/components";
 import { cn } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
@@ -55,8 +56,7 @@ import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useCreateModal } from "@opal/components";
-import { SvgEditBig, SvgFolderPlus, SvgPlus, SvgSearchMenu } from "@opal/icons";
-import { NEW_SCHEDULED_TASK_PATH } from "@/lib/scheduledTasks/paths";
+import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ChatSearchCommandMenu, {
   ChatSearchTrigger,
@@ -197,7 +197,6 @@ export default function AppSidebar() {
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
   const navigation = useNavigation();
   const homes = useWindowHomes();
-  const tScheduledTasks = useTranslations("scheduledTasks");
   useTrackChatRuns();
 
   const {
@@ -401,19 +400,7 @@ export default function AppSidebar() {
           </>
         ) : shownWindow === "scheduled" ? (
           <>
-            <BrandedSidebarHeader railWindow="scheduled">
-              <div data-testid="new-scheduled-task">
-                <SidebarTab
-                  icon={SvgPlus}
-                  {...navigation.linkTo(NEW_SCHEDULED_TASK_PATH, {
-                    scroll: false,
-                  })}
-                  selected={pathname === NEW_SCHEDULED_TASK_PATH}
-                >
-                  {tScheduledTasks("list.new")}
-                </SidebarTab>
-              </div>
-            </BrandedSidebarHeader>
+            <BrandedSidebarHeader railWindow="scheduled" />
             <ScheduledTasksSidebarContent />
           </>
         ) : shownWindow === "customize" ? (
@@ -495,6 +482,7 @@ export default function AppSidebar() {
               </DndContext>
             </>
           </SidebarLayouts.Body>
+          <GettingStartedFooter />
         </KeptPage>
       </SidebarLayouts.Root>
     </ChatSearchCommandMenu>

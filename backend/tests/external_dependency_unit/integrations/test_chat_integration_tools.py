@@ -22,6 +22,10 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     PluginInstallationPolicy,
 )
+from onyx.db.integration_access import (
+    load_user_integration_states,
+    set_integration_preferences__no_commit,
+)
 from onyx.db.integration_connection import (
     get_connection_by_id,
     mark_connection_needs_reconnect__no_commit,
@@ -32,12 +36,14 @@ from onyx.db.models import (
     User,
     UserIntegrationPreference,
 )
+from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.chat_tools import (
     _integration_tools,
     build_integration_chat_tools,
 )
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ActionSettings, ApprovalMode, IntegrationConfig
+from onyx.integrations.policy import unchosen_chat_integrations
 from onyx.integrations.registry import get_kind_handler
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
@@ -64,6 +70,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.external_dependency_unit.integrations.test_list_query_counts import (
@@ -401,6 +408,108 @@ def test_an_integration_with_no_usable_credential_offers_no_action(
     orders = tools[f"custom__{shared.id}__listOrders"]
     assert isinstance(orders, RestTool)
     assert orders.headers == {"X-Key": "org"}
+
+
+def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choose(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    def individual() -> Integration:
+        return _mcp(
+            db_session,
+            integration_ids,
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"X-Key": "{api_key}"},
+        )
+
+    unchosen, signed_in, turned_off = individual(), individual(), individual()
+    # Only an admin connects a shared account.
+    shared = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    add_connection(
+        db_session, signed_in, user.id, ConnectionSecret(fields={"api_key": "mine"})
+    )
+    _access(
+        db_session,
+        [unchosen, signed_in, turned_off, shared],
+        PluginInstallationPolicy.AVAILABLE,
+    )
+    turn_off_integrations(db_session, user.id, [turned_off])
+    db_session.flush()
+    default_agent = _configuration({}, persona_id=DEFAULT_PERSONA_ID)
+    own = {unchosen.id, signed_in.id, turned_off.id, shared.id}
+
+    def integration_tools(
+        configuration: PersonaToolConfiguration,
+        tool_options: ToolOptions | None = None,
+    ) -> set[str]:
+        tools = _build(db_session, user, configuration, tool_options=tool_options)
+        # The database can hold integrations of other tests.
+        return {
+            name
+            for name in tools
+            if any(f"__{integration_id}__" in name for integration_id in own)
+        }
+
+    assert integration_tools(default_agent) == {f"app__{unchosen.id}__connect"}
+    # Another agent uses only its links.
+    assert integration_tools(_configuration({})) == set()
+    # An allow-list of the chat leaves out what it does not name.
+    assert integration_tools(default_agent, ToolOptions(allowed=[])) == set()
+    # So does one that keeps none of the integration's actions.
+    no_action = ToolOptions(
+        allowed=[IntegrationEntry(integration_id=unchosen.id, actions=[])]
+    )
+    assert integration_tools(default_agent, no_action) == set()
+    # So does a link of the agent that blocks each action.
+    blocked = _configuration(
+        {unchosen.id: {"default": "blocked"}}, persona_id=DEFAULT_PERSONA_ID
+    )
+    assert integration_tools(blocked) == set()
+    # The turn does not resolve a credential that the user cannot connect.
+    assert own & set(
+        unchosen_chat_integrations(db_session, user.id, DEFAULT_PERSONA_ID, None)
+    ) == {unchosen.id, signed_in.id}
+    # A write that keeps a saved choice does not turn the integration on.
+    set_integration_preferences__no_commit(
+        user.id, [turned_off.id], True, db_session, keep_saved=True
+    )
+    db_session.flush()
+
+    def turned_on(integration: Integration) -> bool:
+        [state] = load_user_integration_states([user.id], db_session, [integration.id])
+        return state.turned_on
+
+    add_connection(
+        db_session, unchosen, user.id, ConnectionSecret(fields={"api_key": "mine"})
+    )
+    chat_session_id = uuid4()
+    # A sign-in from another agent, or for an integration that the user
+    # turned off, changes no choice.
+    turn_on_after_connect__no_commit(
+        user, unchosen.id, AGENT_ID, chat_session_id, db_session
+    )
+    turn_on_after_connect__no_commit(
+        user, turned_off.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
+    )
+    db_session.flush()
+    assert not turned_on(unchosen)
+    assert not turned_on(turned_off)
+
+    # The sign-in from the chat that asked turns the integration on.
+    turn_on_after_connect__no_commit(
+        user, unchosen.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
+    )
+    db_session.flush()
+    assert turned_on(unchosen)
+    connected_tools = integration_tools(default_agent)
+    assert connected_tools
+    assert all(name.startswith(f"mcp__{unchosen.id}__") for name in connected_tools)
 
 
 def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(

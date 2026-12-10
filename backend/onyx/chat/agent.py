@@ -349,7 +349,9 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
-        self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
+        self._ask_to_connect: (
+            Callable[[str, int, str, bool], PendingToolInput] | None
+        ) = None
         if question_tool is not None and not is_subagent:
             asks = question_tool(QUESTION_SHAPES[tool_family])
             self.application_tools = [*self.application_tools, asks]

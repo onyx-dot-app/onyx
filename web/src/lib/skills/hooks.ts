@@ -83,7 +83,7 @@ export function useSkillReviewRequestCount(): number {
 const CHAT_SKILLS_FOCUS_THROTTLE_MS = 60_000;
 
 export interface ChatSkillEntries {
-  /** The skills as `@` picker sections, sorted by name. */
+  /** The skills as `/` picker sections, sorted by name. */
   entries: PickerSections;
   /** Call when the chat input gains focus. Fetches the skills again unless a
    * fetch started within `CHAT_SKILLS_FOCUS_THROTTLE_MS`. Its identity is
@@ -133,8 +133,7 @@ export function useChatSkills({
             builtInSkillId: skill.built_in_skill_id,
           })
         ),
-      apps: [],
-      mcpServers: [],
+      integrations: [],
     }),
     [data, builtIns]
   );

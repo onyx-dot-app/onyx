@@ -3,6 +3,7 @@ import {
   flattenSections,
   type PickerSections,
 } from "@/lib/skills/picker";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
 describe("detectPickerTrigger", () => {
   /** The text with the caret at its end. */
@@ -82,29 +83,14 @@ describe("detectPickerTrigger", () => {
 });
 
 describe("flattenSections", () => {
-  it("returns skills, then apps, then MCP servers in render order", () => {
+  it("returns skills, then integrations, in render order", () => {
     const sections: PickerSections = {
       skills: [
         { kind: "skill", name: "A", description: "", path: "" },
         { kind: "skill", name: "B", description: "", path: "" },
       ],
-      apps: [
-        {
-          kind: "app",
-          externalAppId: 3,
-          name: "C",
-          appType: "SLACK",
-          authenticated: true,
-        },
-      ],
-      mcpServers: [
-        {
-          kind: "mcp",
-          mcpServerId: 4,
-          name: "D",
-          serverUrl: "https://d.example.com/mcp",
-          authenticated: true,
-        },
+      integrations: [
+        { kind: "integration", integration: makeMemberIntegration({ id: 3 }) },
       ],
     };
     // Keyboard-nav indices are positional, so this order must match the
@@ -112,8 +98,7 @@ describe("flattenSections", () => {
     expect(flattenSections(sections)).toEqual([
       sections.skills[0],
       sections.skills[1],
-      sections.apps[0],
-      sections.mcpServers[0],
+      sections.integrations[0],
     ]);
   });
 });

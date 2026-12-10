@@ -105,7 +105,7 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
       // The composer fetched the user's skills before this one existed.
       await chat.goto(undefined, { skills: true });
       await chat.inputBar.typeText(
-        `Review ${nonce} with @${name.slice(0, -1)}`
+        `Review ${nonce} with /${name.slice(0, -1)}`
       );
       await chat.inputBar.pickSkill(name, "Enter");
       await chat.inputBar.send();

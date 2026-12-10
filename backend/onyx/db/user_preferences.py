@@ -104,7 +104,6 @@ class UserPreferenceValues(TypedDict, total=False):
     temperature_default: float | None
     reasoning_effort_default: ReasoningEffort | None
     auto_scroll: bool | None
-    shortcut_enabled: bool
     theme_preference: ThemePreference
     language: str | None
     chat_background: str | None
