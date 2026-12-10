@@ -16,8 +16,9 @@ import {
   NOT_CONNECTED_LABEL,
   type ToolQuestionCall,
 } from "@/lib/chat/toolQuestions";
-import { fetchErrorDetail } from "@/lib/fetcher";
+import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
@@ -58,7 +59,13 @@ export default function ToolConnectCard({
 
   const refresh = useCallback(async () => {
     setRefreshFailed(false);
-    const read = await mutate(SWR_KEYS.integrations).catch(() => undefined);
+    // SWR gives the cached list when its own read fails, so the card makes
+    // the read: a failure then shows as one.
+    const read = await mutate(
+      SWR_KEYS.integrations,
+      () => errorHandlingFetcher<MemberIntegration[]>(SWR_KEYS.integrations),
+      { revalidate: false }
+    ).catch(() => undefined);
     return Array.isArray(read);
   }, [mutate]);
   const recheck = useCallback(async () => {
@@ -99,10 +106,11 @@ export default function ToolConnectCard({
       setError(fetchErrorDetail(cause) ?? tQuestion("submitError"));
       // The server decides whether the sign-in works. After it refuses
       // Connect, a new status read shows Reconnect for a sign-in that
-      // stopped working, and the next sign-in continues the response.
+      // stopped working, and the next sign-in continues the response. The
+      // buttons do not wait for that read.
       if (label === CONNECTED_LABEL) {
         continued.current = false;
-        await recheck();
+        void recheck();
       }
     } finally {
       sending.current = false;
