@@ -49,6 +49,7 @@ from onyx.integrations.policy import (
     with_chat_auto,
 )
 from onyx.integrations.registry import get_kind_handler
+from onyx.integrations.service import refresh_mcp_actions_in_background
 from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -281,7 +282,7 @@ def build_integration_chat_tools(
                 config = McpServerKindHandler.config_from_server(
                     servers[integration_id]
                 )
-            tools += _integration_tools(
+            integration_tools = _integration_tools(
                 db_session,
                 integration,
                 agent_integration.settings,
@@ -300,6 +301,11 @@ def build_integration_chat_tools(
                 connect_only=integration_id in unchosen,
                 has_auto_approval_model=has_auto_approval_model,
             )
+            tools += integration_tools
+            if integration_id in servers and (
+                integration_tools or not actions[integration_id]
+            ):
+                refresh_mcp_actions_in_background(integration_id)
         except Exception:
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id

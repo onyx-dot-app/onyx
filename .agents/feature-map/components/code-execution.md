@@ -144,7 +144,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         shape's run tool is execute_code. OPENAI: run
                                         (code, yield_time_ms, max_output_tokens) / wait
                                         (cell_id, yield_time_ms, max_tokens, terminate),
-                                        tool_search(query, limit); token budgets convert to
+                                        tool_search(query, limit) -> {"tools": [...]} and
+                                        ALL_TOOLS, as Codex; token budgets convert to
                                         characters through tool_implementations/utils.py:
                                         output_chars_from_tokens. CLAUDE: run
                                         (code, timeout) / poll (cell_id, timeout,
@@ -1246,7 +1247,13 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     search and describe functions (`tool_search` in the OpenAI shape;
     `search_tools` and `describe_tool` in the Claude shape) stay globals; a
     function can take one of their names, and only the result types that the
-    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's). An explicit `import tools` or
+    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's).
+    The OpenAI shape copies Codex (`CodeModeShape.codex_discovery`):
+    `tool_search` returns `{"tools": [{name, description}]}`, each description
+    ending with the function's stub, and programs also get the global
+    `ALL_TOOLS`, every function's name and description
+    (`ToolStubs.global_values`, which the sandbox gives at the name lookup).
+    The Claude shape returns a list of `{name, description, stub}`. An explicit `import tools` or
     `from tools import f` stops the program before it runs
     (`TOOLS_IMPORT_MESSAGE`). The system prompt's tool sections name each
     tool as the model calls it (`CodeModeTool.called_name`). A
@@ -1298,7 +1305,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     observation waited) or `CodeCells.continue_open` (no observation) row of
     the Architecture flow says: it takes a running-cell slot, waiting for one,
     and loads the dump on a new worker.
-    A dump from another Monty version stops the program with
+    A dump from another program version (the Monty version plus the host
+    interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
     tool is gone, its function name now names another tool, or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a
@@ -1325,14 +1333,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     effects, also the unfinished ones. Each tool owns what a program receives:
     `Tool.code_mode_result` (`tools/models.py:CodeModeResultSpec`) gives the
     stub return type, the conversion (`CodeModeResultKind`: a JSON object, text,
-    JSON when it parses, or an MCP result unwrapped from `{"tool_result": ...}`)
-    and whether the call takes a citation block. A program gets an MCP result
-    as the server's `structuredContent` when it sends one, else its text
-    (parsed when it is valid JSON); the model reads the text in
-    direct tool calls (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
-    `CustomToolCallSummary.structured_result` carries the server's structured
-    content live, and is not saved or streamed. A server-reported tool failure
-    (`isError`) is an error result. `CodeModeResultSpec.output_schema` carries the tool's
+    JSON when it parses, or an MCP CallToolResult)
+    and whether the call takes a citation block. As in Codex, a program gets
+    an MCP tool's whole CallToolResult as the server sent it: `content`,
+    `structuredContent` and `isError`. A server-reported failure (`isError`)
+    returns that result and does not raise; auth and transport failures still
+    raise. The model reads the text in direct tool calls
+    (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
+    `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
+    not saved or streamed. It leaves out the bytes of image, audio and blob
+    content (`tools/tool_implementations/mcp/mcp_tool.py:_program_call_result`): a program cannot show media to
+    the model. A program parked before a change to these values stops on
+    resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
+    `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,
+    or as its own copy whose `structuredContent` takes the type of the
+    tool's output schema
+    (`tools/tool_implementations/code_mode/stubs.py:_mcp_result_type`). `CodeModeResultSpec.output_schema` carries the tool's
     stored `outputSchema` (`Tool.mcp_output_schema`, saved when the server's
     tools sync). The stub declares it as a TypedDict when its top level is an
     object whose property names are Python names that NFKC does not change;
@@ -1345,7 +1361,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     stub declares the `SearchResult` and `SearchResults` TypedDicts from their
     source, and the result formatter builds those types; `tools/tool_implementations/code_mode/stubs.py` imports no other tool
     implementation. An error result raises
-    `RuntimeError` with the error text. Each `CodeModeCall` keeps its tool call id
+    `RuntimeError` with the error text, except an MCP tool's own `isError`
+    result, which the program gets as its CallToolResult. Each `CodeModeCall` keeps its tool call id
     (`<run call id>:<index>`, the same in traces, saved history and the
     UI), the tool row id (for reconnect cards) and a bounded copy of the text
     (`MAX_SAVED_CALL_CHARS`, `MAX_SAVED_EXECUTION_CHARS`). `chat/tool_results.py`

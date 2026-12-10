@@ -472,9 +472,10 @@ class CustomToolCallSummary(BaseModel):
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
-    # The server's structured content, which code mode programs receive in
+    # The MCP server's CallToolResult as the server sent it (`content`,
+    # `structuredContent`, `isError`), which code mode programs receive in
     # place of `tool_result`. Live only: not saved or streamed.
-    structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property
@@ -813,7 +814,8 @@ class CodeModeResultKind(str, Enum):
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # An MCP result envelope `{"tool_result": value}`; the program gets the value.
+    # An MCP tool: the program gets the server's CallToolResult
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.

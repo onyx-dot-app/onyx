@@ -136,6 +136,20 @@ removes, or changes tools. Save or discard pending changes first. For a server w
 Onyx lists the tools with your own connection.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
+Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
+It applies only to a server with an organization account or no sign-in.
+This refresh updates the descriptions and arguments of the tools, and adds new tools.
+This refresh uses no user's values. A server where each user signs in does not get it,
+and neither does a server whose headers need a user's email or saved values: one user's account can show tools,
+descriptions, and choices that are about that user's account. Click **Refresh** to update the tools of such a server.
+The automatic refresh removes no tools and changes no policy:
+a tool that the server marks read-only later keeps its old default. If this refresh fails,
+a chat can start another one after the hour ends. To try again now, click **Refresh**.
+To remove the tools that the server no longer has, or to read new read-only marks, click **Refresh**.
+A new tool uses **Default for New Actions**, or its own default if that is not set.
+To examine new tools before anyone can run them, set **Default for New Actions** to **Blocked**. With **Ask**,
+calls need a user's approval unless a saved user choice or an approval for the chat allows them.
+
 The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat and in custom agents.
 
 <Warning>
@@ -273,6 +287,11 @@ the call does not run.
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
 each connection needs a reconnect. A new placeholder in the header template has the same effect.
 Users must connect again. With client credentials, Onyx requests a new token when you save, so nobody reconnects.
+
+If the integration has no description,
+Onyx fills it with the first line of the `instructions` that the server sends when Onyx connects to it.
+Onyx does this when it loads the tools on create, on **Refresh**, and after a change to the server,
+but not in the hourly refresh from chat.
 
 Click **Uninstall** in the page header to uninstall the server.
 

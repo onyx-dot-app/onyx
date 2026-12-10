@@ -1166,7 +1166,9 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
     )
     key = uuid4().hex
     cell1, cell2, wait1 = _cells(
-        f"print('held', await tools.{hold_function}(key='{key}'))\n",
+        # Programs get the full CallToolResult; print its structured value.
+        f"held = await tools.{hold_function}(key='{key}')\n"
+        "print('held', held['structuredContent'])\n",
         f"print(await tools.{hello_function}(name='team'))\n",
     )
     mock_llm.conversation("chat", *_one_call_per_reply([cell1, cell2, wait1]))

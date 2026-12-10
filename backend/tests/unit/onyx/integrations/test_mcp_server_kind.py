@@ -35,6 +35,7 @@ from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.tools.models import ToolApprovalScope, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 
@@ -129,9 +130,16 @@ def test_discovered_tools_map_to_actions_with_read_only_defaults(
         mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
     )
     monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
-    monkeypatch.setattr(mcp_kind, "discover_mcp_tools", lambda *_a, **_k: tools)
+    monkeypatch.setattr(
+        mcp_kind,
+        "discover_mcp_tools",
+        lambda *_a, **_k: MCPToolListing(tools=tools, instructions="Use search."),
+    )
 
-    specs = mcp_kind.fetch_mcp_actions(integration, None, DB)
+    listing = mcp_kind.fetch_mcp_actions(integration, None, DB)
+    specs = listing.actions
+
+    assert listing.instructions == "Use search."
 
     assert [(s.key, s.display_name, s.read_only, s.default_policy) for s in specs] == [
         ("search", "Search", True, IntegrationActionPolicyValue.ALLOW),
@@ -164,7 +172,11 @@ def test_mcp_tool_cannot_take_a_builtin_action_key(
         mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
     )
     monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
-    monkeypatch.setattr(mcp_kind, "discover_mcp_tools", lambda *_a, **_k: tools)
+    monkeypatch.setattr(
+        mcp_kind,
+        "discover_mcp_tools",
+        lambda *_a, **_k: MCPToolListing(tools=tools, instructions="Use search."),
+    )
 
     with pytest.raises(OnyxError, match="reserved") as error:
         mcp_kind.fetch_mcp_actions(integration, None, DB)
