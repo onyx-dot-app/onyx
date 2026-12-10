@@ -1,7 +1,7 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { CopyButton } from "@opal/components/buttons/copy-button/components";
 
-test("a rejected rich write copies the plain text from the same export", async () => {
+test("copy offers HTML first and uses the same export for a plain-text fallback", async () => {
   const user = setupUser();
   const richWrite = jest
     .spyOn(navigator.clipboard, "write")
@@ -10,9 +10,10 @@ test("a rejected rich write copies the plain text from the same export", async (
     .spyOn(navigator.clipboard, "writeText")
     .mockResolvedValue(undefined);
   const item = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
+  const clipboardItem = jest.fn((_formats: Record<string, Blob>) => ({}));
   Object.defineProperty(globalThis, "ClipboardItem", {
     configurable: true,
-    value: class {},
+    value: clipboardItem,
   });
   try {
     const getCopyContent = jest.fn(() => ({
@@ -21,6 +22,10 @@ test("a rejected rich write copies the plain text from the same export", async (
     }));
     render(<CopyButton getCopyContent={getCopyContent} />);
     await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(Object.keys(clipboardItem.mock.calls[0]?.[0] ?? {})).toEqual([
+      "text/html",
+      "text/plain",
+    ]);
     expect(richWrite).toHaveBeenCalledTimes(1);
     expect(plainWrite).toHaveBeenCalledWith("a\tb");
     expect(getCopyContent).toHaveBeenCalledTimes(1);

@@ -128,8 +128,9 @@ export async function copyText(text: string, html?: string): Promise<void> {
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
-          "text/plain": new Blob([text], { type: "text/plain" }),
+          // WebKit treats the first representation as the highest fidelity.
           "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
         }),
       ]);
       return;
