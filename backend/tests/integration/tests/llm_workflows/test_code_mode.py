@@ -332,7 +332,10 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
             "timeout",
             "terminate",
         }
-        assert "await search_tools(query)" in definitions["execute_code"]["description"]
+        # One OpenAPI function is a small set, so the description lists it
+        # and does not offer the search. The program below still calls it.
+        assert "__ping(" in definitions["execute_code"]["description"]
+        assert "search_tools" not in definitions["execute_code"]["description"]
         assert "await describe_tool(name)" in definitions["execute_code"]["description"]
         assert "ask_user_question" in definitions
         assert "request_user_input" not in definitions
