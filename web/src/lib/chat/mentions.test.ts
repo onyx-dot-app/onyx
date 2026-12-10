@@ -90,6 +90,12 @@ describe("placeMentions", () => {
     expect(
       placeMentions("https://review.example @review", [skill("review")])
     ).toEqual([at("review", 23)]);
+    expect(
+      placeMentions("https://example.com/(/review) @review", [skill("review")])
+    ).toEqual([at("review", 30)]);
+    expect(placeMentions('("/review")', [skill("review")])).toEqual([
+      at("review", 2),
+    ]);
   });
 
   it("places by UTF-16 index after an emoji", () => {

@@ -71,7 +71,7 @@ function hasToken(text: string, name: string, index: number): boolean {
 /** Where each mention's tile goes in `text`, in text order. A mention with
  * an `index` stays there when `text` has its `/name` there. Any other mention
  * takes the first `/name` that no other tile holds and that starts a word
- * (after whitespace or an opening bracket or quote), so a URL path or an email
+ * (only opening brackets or quotes before it in its word), so a URL path or an email
  * address keeps its text. With none, it takes the first free one inside a
  * word, so a recorded mention keeps its tile beside a word typed against it.
  * Longer names go first, so `/code` never takes the start of `/code-review`.
@@ -114,7 +114,7 @@ export function placeMentions(
     // A word start before the inside of a word, such as a URL path, and
     // `/name` before an old message's `@name`.
     const startsWord = (at: number) =>
-      at === 0 || /[\s([{"'“‘]/.test(text.charAt(at - 1));
+      /^[([{"'“‘]*$/.test(text.slice(0, at).split(/\s/).pop() ?? "");
     const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
     const index =
       free.find((at) => slash(at) && startsWord(at)) ??
