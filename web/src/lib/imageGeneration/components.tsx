@@ -3,8 +3,10 @@
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { SvgSlash } from "@opal/icons";
-import { InputHorizontal, toast } from "@opal/layouts";
-import { SimpleModelSelector } from "@/lib/languageModels/components";
+import { toast } from "@opal/layouts";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { DefaultModelRow } from "@/lib/languageModels/components";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { useAdminLanguageModelsWithImageModels } from "@/lib/languageModels/hooks";
@@ -20,6 +22,7 @@ const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
  */
 export function DefaultImageModelSetting() {
   const t = useTranslations("admin.languageModels.imageGeneration");
+  const tModels = useTranslations("admin.languageModels");
   const { mutate } = useSWRConfig();
   const { llmProviders, defaultImageGeneration, error } =
     useAdminLanguageModelsWithImageModels();
@@ -61,27 +64,29 @@ export function DefaultImageModelSetting() {
   }
 
   return (
-    <InputHorizontal
+    <DefaultModelRow
+      nullable
       title={t("defaultModel.title")}
       description={t("defaultModel.description")}
-      center
-      withLabel
-      fillInput
-    >
-      <SimpleModelSelector
-        nullable
-        capabilities={IMAGE_CAPABILITIES}
-        providers={providers}
-        value={value}
-        onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
-        globalDefault={{
-          icon: SvgSlash,
-          label: t("defaultModel.noDefault.label"),
-        }}
-        isError={error ? true : undefined}
-        // No image model selected: disabled, like its section.
-        disabled={providers.length === 0}
-      />
-    </InputHorizontal>
+      loading={llmProviders === undefined && !error}
+      unavailable={
+        llmProviders !== undefined && providers.length === 0
+          ? markdown(
+              tModels("sections.imageGeneration.empty", {
+                url: ADMIN_ROUTES.AI_PROVIDERS.path,
+              })
+            )
+          : undefined
+      }
+      capabilities={IMAGE_CAPABILITIES}
+      providers={providers}
+      value={value}
+      onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
+      globalDefault={{
+        icon: SvgSlash,
+        label: t("defaultModel.noDefault.label"),
+      }}
+      isError={error ? true : undefined}
+    />
   );
 }

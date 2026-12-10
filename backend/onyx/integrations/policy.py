@@ -1,23 +1,31 @@
 """The one policy function for integration actions. Chat tool construction,
 the chat approval check and the sandbox proxy call it.
 
+The values go from the least strict to the most strict: Allow, Auto, Ask,
+Blocked. Auto lets the Auto Approve Model decide each call
+(chat/auto_approval.py): a safe call runs, and each other call asks.
+
 The order, for each action:
 
 1. The admin value: the admin row of the action, else the admin default row,
    else the default of the action, else Allow for a read-only action and Ask
-   for each other one. Auto counts as Ask.
+   for each other one.
 2. The admin value is locked when it is Blocked, or when users cannot save
    Always allow on the integration.
 3. The setting of the agent or the task: Blocked blocks; Ask asks unless the
-   admin blocks; Allow allows unless locked; Inherit keeps the admin value.
-4. The user's own setting: Blocked blocks, and Ask turns Allow into Ask.
-   Allow turns Ask into Allow, unless locked.
-5. "Approve for this chat" turns Ask into Allow. It never changes Blocked.
-6. With no approver, Ask is Blocked. In a run without questions, Ask runs.
+   admin blocks; Auto and Allow replace the admin value unless locked, and
+   when locked they can only make it stricter; Inherit keeps the admin value.
+4. The user's own setting: Blocked blocks, and Ask or Auto makes a less strict
+   value stricter. Allow or Auto replaces Ask or Auto, unless locked.
+5. "Approve for this chat" turns Ask or Auto into Allow. It never changes
+   Blocked.
+6. With no approver, Ask is Blocked and Auto stays Auto: a call that the
+   model does not find safe is refused when it is made. In a run without
+   questions, Ask and Auto run.
 
-An action that always asks (``always_asks``) skips the user's Allow and steps
-5 and 6: it asks when a person can answer, and it is Blocked in each other
-run. The user's Blocked still blocks it.
+An action that always asks (``always_asks``) skips the user's Allow and Auto
+and steps 5 and 6: it asks when a person can answer, and it is Blocked in
+each other run. The user's Blocked still blocks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -54,6 +62,7 @@ from onyx.integrations.models import (
     LinkValue,
     PolicyRows,
 )
+from onyx.tools.models import ToolOptions
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -63,7 +72,7 @@ DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    IntegrationActionPolicyValue.AUTO: EffectivePolicy.ASK,
+    IntegrationActionPolicyValue.AUTO: EffectivePolicy.AUTO,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
 }
@@ -81,6 +90,8 @@ class AgentIntegration(BaseModel):
     # A task link of a scheduled run: the owner's saved Always allow choices
     # do not turn its Ask into Allow.
     task_link: bool = False
+    # The chat's approval mode is Auto: each action that would ask is Auto.
+    chat_auto: bool = False
 
 
 def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
@@ -160,6 +171,8 @@ def _with_link(
             if admin is EffectivePolicy.BLOCKED
             else EffectivePolicy.ASK
         )
+    if link is LinkValue.AUTO:
+        return admin.stricter(EffectivePolicy.AUTO) if locked else EffectivePolicy.AUTO
     if link is LinkValue.ALLOW:
         return admin if locked else EffectivePolicy.ALLOW
     return admin
@@ -175,25 +188,43 @@ def decide_action_policy(
     link: ActionSettings | None,
     granted: bool,
     approval_mode: ApprovalMode,
+    chat_auto: bool = False,
 ) -> EffectivePolicy:
     """The policy of one action from the loaded values. ``action`` is None
     for a key with no stored action. ``link`` is the settings of the agent or
-    task link of the integration; None (no link) blocks. For an action that
-    ``always_asks``, no setting, grant or mode makes it Allow, so a run with
-    no person to answer does not get it."""
+    task link of the integration; None (no link) blocks. ``chat_auto`` is the
+    Auto mode of the chat: an action that would ask takes Auto in place of the
+    user's saved value, so the lock and ``always_asks`` still hold. For an
+    action that ``always_asks``, no setting, grant or mode makes it Allow, so
+    a run with no person to answer does not get it."""
     if link is None:
         return EffectivePolicy.BLOCKED
+    if chat_auto:
+        base = decide_action_policy(
+            key,
+            action,
+            rows,
+            kind=kind,
+            users_can_save_always_allow=users_can_save_always_allow,
+            link=link,
+            granted=granted,
+            approval_mode=approval_mode,
+        )
+        if base is not EffectivePolicy.ASK:
+            return base
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
-    user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
-    if user_value is IntegrationActionPolicyValue.BLOCKED:
+    user_value = (
+        IntegrationActionPolicyValue.AUTO
+        if chat_auto
+        else rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+    )
+    user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
+    if user is EffectivePolicy.BLOCKED:
         return EffectivePolicy.BLOCKED
-    if (
-        user_value is IntegrationActionPolicyValue.ASK
-        and policy is EffectivePolicy.ALLOW
-    ):
-        policy = EffectivePolicy.ASK
+    if user is not None and user.needs_approval:
+        policy = policy.stricter(user)
     if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
         return (
             EffectivePolicy.ASK
@@ -202,19 +233,19 @@ def decide_action_policy(
         )
 
     if (
-        policy is EffectivePolicy.ASK
+        policy.needs_approval
         and not locked
-        and user_value is IntegrationActionPolicyValue.ALLOW
+        and user in (EffectivePolicy.ALLOW, EffectivePolicy.AUTO)
     ):
-        policy = EffectivePolicy.ALLOW
-    if policy is EffectivePolicy.ASK and granted:
+        policy = user
+    if policy.needs_approval and granted:
         policy = EffectivePolicy.ALLOW
 
-    if policy is EffectivePolicy.ASK:
-        if approval_mode is ApprovalMode.NO_APPROVER:
-            return EffectivePolicy.BLOCKED
-        if approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
-            return EffectivePolicy.ALLOW
+    if policy.needs_approval and approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
+        # Both answers of the model run, so the run does not ask it.
+        return EffectivePolicy.ALLOW
+    if policy is EffectivePolicy.ASK and approval_mode is ApprovalMode.NO_APPROVER:
+        return EffectivePolicy.BLOCKED
     return policy
 
 
@@ -230,6 +261,7 @@ def resolve_action_policies(
     chat_session_id: UUID | None,
     policy_rows: PolicyRows | None = None,
     granted_actions: Collection[str] | None = None,
+    chat_auto: bool = False,
 ) -> dict[str, EffectivePolicy]:
     """The policy of each action in ``action_keys`` for one run. ``actions``
     are the stored actions of the integration. ``user_id`` is the acting
@@ -265,6 +297,7 @@ def resolve_action_policies(
             link=link_settings,
             granted=key in granted,
             approval_mode=approval_mode,
+            chat_auto=chat_auto,
         )
         for key in action_keys
     }
@@ -462,11 +495,30 @@ def apply_tool_options(
     return kept
 
 
+def with_chat_auto(
+    held: Mapping[int, AgentIntegration], auto: bool
+) -> dict[int, AgentIntegration]:
+    """``held`` with ``auto`` for a chat in the Auto mode. A task link does
+    not take it: the task's settings decide its run."""
+    return {
+        integration_id: (
+            agent_integration
+            if agent_integration.task_link
+            else agent_integration.model_copy(update={"chat_auto": auto})
+        )
+        for integration_id, agent_integration in held.items()
+    }
+
+
 def chat_session_integrations(
-    db_session: Session, user_id: UUID, chat_session_id: UUID
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[int, AgentIntegration] | None:
     """``chat_integrations`` of the agent of the chat, narrowed by the chat's
-    saved tool options as its tools are. None when the chat is not a chat of
+    saved tool options as its tools are, or by `tool_options` for a turn that
+    saves none (usage-only incognito). None when the chat is not a chat of
     the user that is not deleted. Empty when the user can no longer use the
     custom agent of the chat."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
@@ -478,17 +530,20 @@ def chat_session_integrations(
         db_session, chat_session.persona_id, chat_session.user
     ):
         return {}
-    options = chat_session.tool_options
-    return apply_tool_options(
-        chat_integrations(
-            db_session,
-            user_id,
-            chat_session.persona_id,
-            persona_link_settings(db_session, chat_session.persona_id),
-            chat_session_id,
+    options = tool_options if tool_options is not None else chat_session.tool_options
+    return with_chat_auto(
+        apply_tool_options(
+            chat_integrations(
+                db_session,
+                user_id,
+                chat_session.persona_id,
+                persona_link_settings(db_session, chat_session.persona_id),
+                chat_session_id,
+            ),
+            options.allowed_integrations() if options is not None else None,
+            keep_required=True,
         ),
-        options.allowed_integrations() if options is not None else None,
-        keep_required=True,
+        options.chat_auto() if options is not None else False,
     )
 
 
@@ -499,6 +554,7 @@ def resolve_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy]:
     """The current policy of each action for the agent of a chat, before the
     chat grants and with no run mode: an Ask stays Ask. The approval check
@@ -506,9 +562,10 @@ def resolve_chat_action_policies(
     uses it for a request from the VM of the chat. It reads the integrations
     that chat tool construction reads, so an integration the user cannot use
     on the agent is Blocked."""
-    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
-        integration.id
-    )
+    held = (
+        chat_session_integrations(db_session, user_id, chat_session_id, tool_options)
+        or {}
+    ).get(integration.id)
     return resolve_action_policies(
         db_session,
         integration=integration,
@@ -518,6 +575,7 @@ def resolve_chat_action_policies(
         link_settings=held.settings if held is not None else None,
         approval_mode=ApprovalMode.INTERACTIVE,
         chat_session_id=None,
+        chat_auto=held.chat_auto if held is not None else False,
     )
 
 
@@ -528,6 +586,7 @@ def current_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -545,6 +604,7 @@ def current_chat_action_policies(
         action_keys=action_keys,
         user_id=user_id,
         chat_session_id=chat_session_id,
+        tool_options=tool_options,
     )
 
 
@@ -572,7 +632,9 @@ def recheck_approval(
     ):
         return ApprovalRecheck.BLOCKED
     if any(
-        policies.get(key) is EffectivePolicy.ASK and key not in asked
+        (policy := policies.get(key)) is not None
+        and policy.needs_approval
+        and key not in asked
         for key in action_keys
     ):
         return ApprovalRecheck.ASKS_MORE

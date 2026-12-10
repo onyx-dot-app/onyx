@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import threading
 import time
@@ -16,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.schemas import RefreshedLoginToken
 from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
-from onyx.cache.interface import CacheLockAcquisitionError
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLockAcquisitionError
 from onyx.cache.locks import async_cache_shared_lock
 from onyx.configs.app_configs import (
     OAUTH_CLIENT_ID,
@@ -92,6 +94,50 @@ LOGIN_REFRESH_LOCK_WAIT_S = 35.0
 
 def onyx_login_refresh_lock_name(user_id: uuid.UUID) -> str:
     return f"onyx_login_refresh:{get_current_tenant_id()}:{user_id}"
+
+
+# A refresh token the IdP refuses is not sent again for this long. The cache
+# key is a hash of the token, so a new login (a new token) ends the pause.
+OAUTH_REFRESH_FAILURE_BACKOFF_S = 3600
+
+# OAuth errors (RFC 6749 5.2) that a retry with the same token cannot fix.
+_DEFINITIVE_REFRESH_ERRORS = frozenset(
+    {"invalid_grant", "invalid_client", "unauthorized_client"}
+)
+
+
+def _refresh_backoff_key(refresh_token: str) -> str:
+    digest = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
+    return f"oauth_refresh_backoff:{digest}"
+
+
+def _refresh_backed_off(refresh_token: str) -> bool:
+    """True while a refusal of this token is cached. Fails open."""
+    try:
+        return get_cache_backend().exists(_refresh_backoff_key(refresh_token))
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning("Could not read OAuth refresh backoff: %s", e)
+        return False
+
+
+def _back_off_refresh(refresh_token: str) -> None:
+    try:
+        get_cache_backend().set(
+            _refresh_backoff_key(refresh_token),
+            1,
+            ex=OAUTH_REFRESH_FAILURE_BACKOFF_S,
+        )
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning("Could not store OAuth refresh backoff: %s", e)
+
+
+def _refresh_error_code(response: httpx.Response) -> Optional[str]:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    return error if isinstance(error, str) else None
 
 
 def _cached_token_endpoint(config_url: str) -> tuple[bool, Optional[str]]:
@@ -305,7 +351,10 @@ async def _test_expire_oauth_token(
 async def _request_login_token_refresh(
     context: _RefreshContext, refresh_token: str
 ) -> Optional[RefreshedLoginToken]:
-    """POST the refresh grant. None when the IdP refuses it."""
+    """POST the refresh grant. None when the IdP refuses it, or refused this
+    token within the backoff window."""
+    if await asyncio.to_thread(_refresh_backed_off, refresh_token):
+        return None
     async with SSRFGuardAsyncClient(
         outbound_ssrf_params(get_security_settings().ssrf_protection_level)
     ) as client:
@@ -320,7 +369,22 @@ async def _request_login_token_refresh(
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
     if response.status_code != 200:
-        logger.error("Failed to refresh OAuth token: Status %s", response.status_code)
+        error_code = _refresh_error_code(response)
+        if response.status_code == 401 or error_code in _DEFINITIVE_REFRESH_ERRORS:
+            await asyncio.to_thread(_back_off_refresh, refresh_token)
+            logger.error(
+                "Failed to refresh OAuth token: Status %s, error %s. Not retrying "
+                "this refresh token for %ss or until the user signs in again",
+                response.status_code,
+                error_code,
+                OAUTH_REFRESH_FAILURE_BACKOFF_S,
+            )
+        else:
+            logger.error(
+                "Failed to refresh OAuth token: Status %s, error %s",
+                response.status_code,
+                error_code,
+            )
         return None
 
     token_data = response.json()
@@ -482,6 +546,25 @@ async def _refresh_if_still_stale(
         )
 
 
+async def _stored_token_backed_off(
+    db_session: AsyncSession, user: User, oauth_account: OAuthAccount
+) -> bool:
+    """True when the refresh token in the database is in backoff. A login
+    since this request loaded the user can store a new token and a new
+    oidc_expiry, so both are re-read before the skip."""
+    if not await asyncio.to_thread(_refresh_backed_off, oauth_account.refresh_token):
+        return False
+    try:
+        await db_session.refresh(oauth_account)
+    except Exception:
+        pass
+    await _reload_oidc_expiry(db_session, user)
+    stored_token = oauth_account.refresh_token
+    return not stored_token or await asyncio.to_thread(
+        _refresh_backed_off, stored_token
+    )
+
+
 async def check_and_refresh_oauth_tokens(
     user: User,
     db_session: AsyncSession,
@@ -507,6 +590,9 @@ async def check_and_refresh_oauth_tokens(
             oauth_account.expires_at
             and oauth_account.expires_at - now_timestamp < buffer_seconds
         ):
+            # Skip quietly: the refusal was logged when it was cached.
+            if await _stored_token_backed_off(db_session, user, oauth_account):
+                continue
             try:
                 async with async_cache_shared_lock(
                     onyx_login_refresh_lock_name(user.id),

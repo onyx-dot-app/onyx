@@ -97,7 +97,6 @@ export default function SharePermissionMenu<T extends string>({
         chevron
         aria-label={ariaLabel}
         disabled
-        foldable={false}
         icon={triggerIcon}
         labelColor="text-04"
         labelFont="main-ui-action"
@@ -166,7 +165,6 @@ export default function SharePermissionMenu<T extends string>({
           <SelectButton
             chevron
             aria-label={ariaLabel}
-            foldable={false}
             icon={triggerIcon}
             labelColor="text-04"
             labelFont="main-ui-action"

@@ -1,7 +1,8 @@
 import os
+import re
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
@@ -3751,6 +3752,94 @@ def test_tool_user_bridge_not_inserted_for_other_models() -> None:
     roles = _completion_message_roles(_openai_compatible_llm("glm-4.7"))
     tool_idx = roles.index("tool")
     assert roles[tool_idx + 1 :] == ["user"]
+
+
+_OPENAI_CALL_ID = "call_OJrFWAt12WXiZj4vIbUsxXrh"
+_MISTRAL_CALL_ID = "D681PevKs"
+
+
+def _mixed_provider_tool_prompt() -> list[ChatCompletionMessage]:
+    """History from a chat that used GPT and Anthropic, then Mistral."""
+    return [
+        UserMessage(content="Find the docs."),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=call_id,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+                for call_id in (_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9")
+            ],
+        ),
+        ToolMessage(content="doc 1", tool_call_id=_OPENAI_CALL_ID),
+        ToolMessage(content="doc 2", tool_call_id="toolu_01A09q90qw90lq917835lq9"),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=_MISTRAL_CALL_ID,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+            ],
+        ),
+        ToolMessage(content="doc 3", tool_call_id=_MISTRAL_CALL_ID),
+    ]
+
+
+def _sent_tool_call_ids(llm: LitellmLLM) -> tuple[list[str], list[str]]:
+    """The assistant tool call IDs and tool result IDs sent to LiteLLM."""
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        # Keeps the security-settings lookup (and its DB load) out of the test.
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(llm.stream_raw(_mixed_provider_tool_prompt()))
+        messages = mock_completion.call_args.kwargs["messages"]
+    call_ids = [
+        call["id"]
+        for message in messages
+        if message["role"] == "assistant"
+        for call in message.get("tool_calls") or []
+    ]
+    result_ids = [m["tool_call_id"] for m in messages if m["role"] == "tool"]
+    return call_ids, result_ids
+
+
+# Factories, not instances: building an LLM at collection time warms model
+# map caches that other test modules rely on being cold.
+@pytest.mark.parametrize(
+    "make_llm",
+    [
+        lambda: _azure_llm("mistral-large-3", api_version="2025-03-01-preview"),
+        lambda: _openai_compatible_llm("mistralai/Mistral-Small-3.2-24B-Instruct"),
+    ],
+    ids=["azure", "openai_compatible"],
+)
+def test_mistral_gets_valid_paired_tool_call_ids(
+    make_llm: Callable[[], LitellmLLM],
+) -> None:
+    """Mistral accepts only 9-character alphanumeric tool call IDs, so IDs
+    from other providers are mapped and stay paired with their results."""
+    llm = make_llm()
+    call_ids, result_ids = _sent_tool_call_ids(llm)
+
+    assert all(re.fullmatch(r"[a-zA-Z0-9]{9}", call_id) for call_id in call_ids)
+    assert len(set(call_ids)) == 3
+    assert result_ids == call_ids
+    assert call_ids[2] == _MISTRAL_CALL_ID
+    # Same history, same IDs: the prompt prefix stays cacheable.
+    assert _sent_tool_call_ids(llm) == (call_ids, result_ids)
+
+
+def test_tool_call_ids_unchanged_for_other_models() -> None:
+    call_ids, result_ids = _sent_tool_call_ids(_openai_compatible_llm("glm-4.7"))
+
+    expected = [_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9", _MISTRAL_CALL_ID]
+    assert call_ids == expected
+    assert result_ids == expected
 
 
 class _PingStream:

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import AppPage from "@/views/AppPage";
 import {
   RootLayout,
   RootLayoutRightPanelSlotContext,
@@ -46,7 +47,15 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
-import { NavLink, PendingRoute, useNavigation } from "@opal/navigation";
+import {
+  KeptPage,
+  NavLink,
+  PendingRoute,
+  useNavigation,
+  usePathname,
+  useSearchParams,
+  useUrlPathname,
+} from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
@@ -454,6 +463,38 @@ export interface AppChromeProps {
   children: React.ReactNode;
 }
 
+const CHAT_PATH = "/app";
+
+/**
+ * The chat page lives here, not in /app's page: it stays mounted, hidden,
+ * while another window shows, so going back to the chat shows it at once
+ * instead of building it again.
+ */
+function useOnChatPath(): boolean {
+  return useUrlPathname() === CHAT_PATH;
+}
+
+/** The other pages of /app. Hidden at once when the URL names the chat. */
+function RoutedPages({ children }: { children: ReactNode }) {
+  const onChat = useOnChatPath();
+  return <div className={onChat ? "hidden" : "contents"}>{children}</div>;
+}
+
+function KeptAppPage() {
+  const onChat = useOnChatPath();
+  const firstMessage = useSearchParams().get("firstMessage") ?? undefined;
+  // The first mount waits for Next's URL: the page reads its chat from it.
+  const rendered = usePathname() === CHAT_PATH;
+  const [visited, setVisited] = useState(rendered);
+  if (rendered && !visited) setVisited(true);
+  if (!visited) return null;
+  return (
+    <KeptPage shown={onChat}>
+      <AppPage firstMessage={firstMessage} />
+    </KeptPage>
+  );
+}
+
 export default function AppChrome({ children }: AppChromeProps) {
   const [rightPanel, setRightPanel] = useState<ReactNode>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -539,8 +580,10 @@ export default function AppChrome({ children }: AppChromeProps) {
               className={cn(
                 "@container relative isolate flex-1 flex flex-col min-h-0",
                 // A docked activity card covers the workspace's end below the
-                // header: the chat's scrolled content, its input row
-                // (`data-activity-room`) and the footer make room. The header
+                // header: the chat's scrolled content and its input row (both
+                // `data-activity-room`) and the footer make room. Each target
+                // is named: with `*` as the target, each change to the page
+                // computes the style of all its elements again. The header
                 // and the scroller keep their width, so the buttons and the
                 // scrollbar stay at the end. Each keeps its 1rem end gutter
                 // (`CHAT_GUTTER`) as the least, so docking never moves the
@@ -549,7 +592,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 // (`--app-chat-column-width`, reading or wide): 2 * 21.5rem +
                 // 1rem start gutter + column - 100%, and never more than the
                 // card itself.
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-chat-scroll]>*]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-activity-room]]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&>footer]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 showBackground && "bg-cover bg-center bg-fixed"
@@ -598,9 +640,12 @@ export default function AppChrome({ children }: AppChromeProps) {
 
               <Header />
               <RootLayout.MainContent>
-                <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                  {children}
-                </PendingRoute>
+                <KeptAppPage />
+                <RoutedPages>
+                  <PendingRoute base="/app" loader={<AppChromeLoader />}>
+                    {children}
+                  </PendingRoute>
+                </RoutedPages>
               </RootLayout.MainContent>
               <Footer />
               <div ref={setActivitySlot} />
