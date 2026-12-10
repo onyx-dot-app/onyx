@@ -107,6 +107,15 @@ https://<your-onyx-domain>/mcp/oauth/callback
   Onyx builds OAuth callback URLs from `WEB_DOMAIN`. Set `WEB_DOMAIN` to the URL that users open in their browser.
 </Warning>
 
+With **Register a client automatically**,
+Onyx checks that each sign-in response comes from the authorization server that Onyx sent the user to.
+If the response names a different server, or leaves out the server name when the server publishes that it sends it,
+the sign-in fails and Onyx does not use the response.
+
+An OAuth client works only with the authorization server that it was made for. With **Register a client automatically**,
+if the MCP server moves to a different authorization server,
+Onyx registers a new client with the new server at the next connect. Each connection then needs a reconnect.
+
 ### Client credentials
 
 Use **Client credentials (machine to machine)** when the provider gives you a client ID and a client secret for a

@@ -7,7 +7,10 @@ from uuid import UUID
 
 import requests
 from mcp.client.auth import PKCEParameters
+from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
+from mcp.client.auth.utils import validate_authorization_response_iss
+from mcp.shared.auth import OAuthMetadata
 from pydantic import AnyUrl
 from sqlalchemy.orm import Session
 
@@ -86,6 +89,8 @@ logger = setup_logger()
 # The legacy manual OAuth redirect URI; see PRESET_OAUTH_REDIRECT_URI.
 _MANUAL_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
 
+
+_MAX_PROVIDER_ERROR_LENGTH = 1024
 
 INTEGRATION_OAUTH_ATTEMPTS = AuthorizationAttemptStore(
     cache_backend_provider=get_cache_backend,
@@ -341,6 +346,7 @@ def _start_mcp(
             check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
                 integration.id, attempt, session
             ),
+            replace_client_on_issuer_change=True,
         )
 
     if oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY:
@@ -454,13 +460,18 @@ def _start_mcp(
 
 
 def complete_integration_oauth(
-    code: str,
+    code: str | None,
     state: str,
     user: User,
     db_session: Session,
     *,
+    iss: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
     token_may_manage: bool = True,
 ) -> IntegrationOAuthCallbackResult:
+    """Completes a sign-in from the parameters of the authorization response.
+    A provider error consumes the attempt and raises after the issuer check."""
     payload = INTEGRATION_OAUTH_ATTEMPTS.consume(
         owner_id=str(user.id), state=state
     ).payload
@@ -471,6 +482,25 @@ def complete_integration_oauth(
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
+    if (
+        payload.mcp is not None
+        and payload.mcp.oauth_metadata is not None
+        and oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+    ):
+        _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
+    if error:
+        error = _single_line(error)
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            _single_line(error_description or "")
+            or f"{integration.name} did not complete the sign-in ({error}).",
+            extra={"oauth_error": error},
+        )
+    if not code:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{integration.name} returned no authorization code.",
+        )
     owner_id = _owner_id(user, for_organization)
 
     if integration.kind is IntegrationKind.MCP:
@@ -484,6 +514,36 @@ def complete_integration_oauth(
         for_organization=for_organization,
         return_path=payload.return_path,
     )
+
+
+def _single_line(text: str) -> str:
+    """Provider text goes to the log too, so it gets no line breaks."""
+    return " ".join(text.split())[:_MAX_PROVIDER_ERROR_LENGTH]
+
+
+def _check_response_issuer(
+    integration: Integration, metadata: OAuthMetadata, iss: str | None
+) -> None:
+    """RFC 9207, before the code exchange and before provider error text."""
+    try:
+        validate_authorization_response_iss(iss, metadata)
+    except OAuthFlowError:
+        logger.warning("OAuth callback for integration %s: bad iss", integration.id)
+        reason = (
+            "did not name its authorization server"
+            if iss is None
+            else "came from a different authorization server than the one Onyx "
+            "sent you to. Onyx did not use it"
+        )
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"The sign-in response for {integration.name} {reason}. Try again. "
+            "If this repeats, ask an admin to check the integration's OAuth "
+            "settings.",
+            extra={
+                "oauth_error": "issuer_missing" if iss is None else "issuer_mismatch"
+            },
+        )
 
 
 def _raise_settings_changed() -> None:
@@ -642,7 +702,13 @@ def _complete_mcp(
     )
     provider: OnyxOAuthClientProvider = make_integration_oauth_provider(server, storage)
     client_information = run_async_sync_no_cancel(storage.get_client_info())
-    if client_information is None:
+    # The client must still be the client of this sign-in, so the code and a
+    # client secret never go to another server's token endpoint.
+    if (
+        client_information is None
+        or mcp_oauth_client_information_fingerprint(client_information)
+        != mcp.client_information_fingerprint
+    ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "MCP OAuth client registration changed while authorization was pending.",

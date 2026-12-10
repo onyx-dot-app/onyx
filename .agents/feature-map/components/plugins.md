@@ -406,9 +406,12 @@ it loads the provider in the same tab. Each redirect URI
 manual clients, `/mcp/oauth/callback` for MCP) renders
 `sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
 `next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
-It posts `{code, state}` to
-`POST /integrations/oauth/callback`, reports to the waiting tab, and goes to
-`return_path` (a path of this app) or `/app/customize/integrations`.
+It posts the response parameters (`state`, `code`, `iss`, and `error` with
+`error_description`) to `POST /integrations/oauth/callback`, reports to the
+waiting tab, and goes to `return_path` (a path of this app) or
+`/app/customize/integrations`. A provider error also goes to the backend, which
+checks the issuer before it returns the provider text. A provider error with
+no `state` shows only the generic cancelled text.
 
 **Default Chat at turn time.** Chat reads no tool preference row.
 `integrations/chat_tools.py:build_integration_chat_tools` gives the default

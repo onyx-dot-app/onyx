@@ -155,6 +155,34 @@ repeats the check at connect time and fails with `client_metadata_rejected`. The
 setup page then turns CIMD off and retries with DCR. The redirect URI and the
 metadata URL both come from the backend `WEB_DOMAIN`. If `WEB_DOMAIN` does not
 match the origin that users open, the provider rejects the callback.
+Dynamic registration and the CIMD document send `application_type: "web"`
+(`server/features/mcp/oauth.py:mcp_oauth_client_metadata`). OIDC servers that
+check native redirects refuse an https callback from a `native` client.
+
+**Issuer binding.** A registration belongs to one authorization server
+issuer. The SDK stamps new registrations and drops a stored client bound to
+another issuer. An unstamped client (an old DCR registration, or an entered
+client in `DISCOVERY` mode) gets the issuer of the metadata stored by the last
+sign-in (`server/features/mcp/oauth.py:IntegrationTokenStorage._client_information_of`).
+CIMD clients get no stamp. In `IntegrationTokenStorage.set_client_info`, a new
+client for the same issuer is a concurrent registration
+(`MCPClientRegistrationConflict`, the start retries once), and so is a client
+that changed after this flow loaded it. A new issuer replaces the registration,
+drops the stored metadata and sets every connection to Needs reconnect, but
+only on a sign-in start (`replace_client_on_issuer_change`). An entered client
+is never replaced (`MCPEnteredClientIssuerChanged`, `oauth_error:
+issuer_changed`); the provider stops before the SDK registers
+(`OnyxOAuthClientProvider._check_entered_client_kept`). The client fingerprint
+leaves out `issuer`.
+
+**Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
+runs the SDK `validate_authorization_response_iss` against the metadata stored
+in the attempt (`integrations/oauth.py:_check_response_issuer`), before the
+code exchange and before it shows a provider error. A rejected response still
+uses up the attempt. `_complete_mcp` then rejects the sign-in before the
+exchange when the stored client is not the client of the attempt (fingerprint
+compare), so a code never goes to an old server with a replacement client.
+Provider error text is cut to one line before it is shown or logged.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,
