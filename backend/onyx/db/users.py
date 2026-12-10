@@ -17,6 +17,7 @@ from sqlalchemy.sql.elements import ColumnElement, KeyedColumnElement
 from sqlalchemy.sql.expression import or_
 
 from onyx.auth.invited_users import remove_user_from_invited_users
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import (
     ANONYMOUS_USER_EMAIL,
     DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
@@ -60,6 +61,9 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    schedule_sandbox_archive_deletes__no_commit,
+)
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
 )
@@ -1030,6 +1034,13 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
+    # The Sandbox row goes with the user, and the harness purge after the
+    # commit can fail: the cleanup task deletes these archives in any case.
+    schedule_sandbox_archive_deletes__no_commit(
+        db_session,
+        get_cache_backend(tenant_id=get_current_tenant_id()),
+        get_sandbox_purge_targets(db_session, user_to_delete.id),
+    )
     # Lock order, as in every artifact delete: the artifact rows, then their
     # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
     # in this transaction, which keeps them locked until then; the files go

@@ -1,0 +1,290 @@
+"""The archive cleanup task deletes session archives that no save keeps:
+orphaned uploads, archives whose delete failed, the archives of a deleted
+user, and browser profiles past their TTL."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import io
+import time
+from collections.abc import Generator
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+import requests
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from onyx.background.celery.tasks.sandbox import tasks as sandbox_tasks
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import FileOrigin
+from onyx.db import users as users_module
+from onyx.db.enums import SandboxStatus
+from onyx.db.models import SandboxArchiveCleanup, User
+from onyx.db.users import delete_user_from_db
+from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
+from onyx.file_store.models import PresignedUpload
+from onyx.server.features.sandbox.firecracker import purge as purge_module
+from onyx.server.features.sandbox.firecracker.harness_state import (
+    SAVED_SESSIONS_PREFIX,
+    SESSION_SAVE_PREFIX,
+    add_id,
+    get_session_save,
+    set_session_save,
+)
+from onyx.server.features.sandbox.firecracker.models import SessionSave
+from onyx.server.features.sandbox.firecracker.session_saves import (
+    ARCHIVE_FILE_TYPE,
+    SESSION_SAVE_MAX_SECONDS,
+    FileStoreArchiveStore,
+    delete_session_archives,
+)
+from onyx.server.features.sandbox.models import HarnessSandboxRef
+from shared_configs.contextvars import get_current_tenant_id
+from tests.external_dependency_unit.craft.db_helpers import make_sandbox, make_user
+
+_DAY_SECONDS = 24 * 60 * 60
+
+
+@pytest.fixture
+def store(
+    tenant_context: None,  # noqa: ARG001
+) -> PresignableFileStore:
+    file_store = get_default_file_store()
+    file_store.initialize()
+    if not isinstance(file_store, PresignableFileStore):
+        pytest.skip("the file store cannot sign URLs")
+    return file_store
+
+
+@pytest.fixture
+def users(db_session: Session) -> Generator[list[User], None, None]:
+    made: list[User] = []
+    yield made
+    db_session.rollback()
+    for user in made:
+        if db_session.get(User, user.id) is not None:
+            delete_user_from_db(user, db_session)
+
+
+def _save_archive(store: PresignableFileStore, content: bytes = b"archive") -> str:
+    return store.save_file(
+        content=io.BytesIO(content),
+        display_name="test-archive",
+        file_origin=FileOrigin.SANDBOX_SNAPSHOT,
+        file_type=ARCHIVE_FILE_TYPE,
+        file_id=str(uuid4()),
+    )
+
+
+def _has_file(store: PresignableFileStore, file_id: str) -> bool:
+    return store.has_file(file_id, FileOrigin.SANDBOX_SNAPSHOT, ARCHIVE_FILE_TYPE)
+
+
+def _cleanup_row(db_session: Session, file_id: str) -> SandboxArchiveCleanup | None:
+    db_session.expire_all()
+    return db_session.scalar(
+        select(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    )
+
+
+def _run_cleanup_task() -> None:
+    sandbox_tasks.clean_up_sandbox_archives_task.run(tenant_id=get_current_tenant_id())  # ty: ignore[invalid-argument-type]
+
+
+def test_an_orphaned_upload_is_deleted_after_its_time(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploads: list[PresignedUpload] = []
+    presign = store.presign_upload
+
+    def record(**kwargs: Any) -> PresignedUpload:
+        uploads.append(presign(**kwargs))
+        return uploads[-1]
+
+    monkeypatch.setattr(store, "presign_upload", record)
+    content = b"orphaned archive"
+    _, request = FileStoreArchiveStore(store).presign_upload(
+        size=len(content), sha256=hashlib.sha256(content).hexdigest()
+    )
+    requests.request(
+        request.method,
+        request.url.get_secret_value(),
+        headers=request.headers,
+        data=content,
+        timeout=30,
+    ).raise_for_status()
+    # The finalize never runs: no file record and no save names the object.
+    file_id = uploads[0].file_id
+    bucket = store._presign_bucket_name()
+    key = store._presign_object_key(file_id)
+    assert store._stat_object(bucket, key) is not None
+    row = _cleanup_row(db_session, file_id)
+    assert row is not None
+    assert row.delete_after > datetime.datetime.now(
+        datetime.timezone.utc
+    ) + datetime.timedelta(seconds=SESSION_SAVE_MAX_SECONDS)
+
+    # A save that still runs keeps its upload.
+    _run_cleanup_task()
+    assert store._stat_object(bucket, key) is not None
+
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.file_id == file_id)
+        .values(
+            delete_after=datetime.datetime.now(datetime.timezone.utc)
+            - datetime.timedelta(seconds=1)
+        )
+    )
+    db_session.commit()
+    _run_cleanup_task()
+
+    assert store._stat_object(bucket, key) is None
+    assert _cleanup_row(db_session, file_id) is None
+
+
+def test_a_failed_delete_keeps_its_row_and_the_task_deletes_the_file(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file_id = _save_archive(store)
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("file store down")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, "delete_file", fail)
+        with pytest.raises(RuntimeError):
+            FileStoreArchiveStore(store).delete(file_id)
+
+    assert _has_file(store, file_id)
+    assert _cleanup_row(db_session, file_id) is not None
+
+    _run_cleanup_task()
+
+    assert not _has_file(store, file_id)
+    assert _cleanup_row(db_session, file_id) is None
+
+
+def test_a_user_delete_records_every_archive_of_the_users_sandbox(
+    db_session: Session,
+    store: PresignableFileStore,
+    users: list[User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The background purge after the commit is lost.
+    monkeypatch.setattr(
+        users_module, "purge_harness_sandboxes_in_background", lambda _ids: None
+    )
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    user = make_user(db_session, standard_account=True)
+    users.append(user)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.SLEEPING).id
+    db_session.commit()
+    chat_id = uuid4()
+    chat_archive = _save_archive(store)
+    profile_archive = _save_archive(store)
+    for session_id, file_id in ((chat_id, chat_archive), (sandbox_id, profile_archive)):
+        set_session_save(
+            tenant_cache,
+            session_id,
+            SessionSave(
+                file_id=file_id,
+                size_bytes=7,
+                sha256="0" * 64,
+                roots=["work"],
+                saved_at=time.time(),
+            ),
+        )
+    add_id(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(chat_id))
+    try:
+        delete_user_from_db(user, db_session)
+        users.remove(user)
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for file_id in (chat_archive, profile_archive):
+            row = _cleanup_row(db_session, file_id)
+            assert row is not None
+            assert row.delete_after <= now
+
+        _run_cleanup_task()
+
+        assert not _has_file(store, chat_archive)
+        assert not _has_file(store, profile_archive)
+    finally:
+        for session_id in (chat_id, sandbox_id):
+            tenant_cache.delete(SESSION_SAVE_PREFIX + str(session_id))
+        tenant_cache.delete(SAVED_SESSIONS_PREFIX + str(sandbox_id))
+
+
+class _ClearingSandbox:
+    """Clears a browser profile as the daemon harness does, without a VM."""
+
+    def __init__(self, store: PresignableFileStore) -> None:
+        self.cleared: list[UUID] = []
+        self._archives = FileStoreArchiveStore(store)
+
+    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
+        self.cleared.append(ref.sandbox_id)
+        delete_session_archives(
+            get_cache_backend(tenant_id=ref.tenant_id),
+            self._archives,
+            ref.sandbox_id,
+            ref.sandbox_id,
+        )
+
+
+def test_a_browser_profile_past_its_ttl_is_purged(
+    db_session: Session,
+    store: PresignableFileStore,
+    users: list[User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = _ClearingSandbox(store)
+    monkeypatch.setattr(purge_module, "HARNESS_SANDBOX_CONFIGURED", True)
+    monkeypatch.setattr(
+        "onyx.server.features.sandbox.harness_factory.get_harness_sandbox",
+        lambda: sandbox,
+    )
+    monkeypatch.setattr(sandbox_tasks, "SANDBOX_BROWSER_PROFILE_TTL_DAYS", 30)
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    profiles: dict[UUID, str] = {}
+    for age_days in (31, 29):
+        user = make_user(db_session, standard_account=True)
+        users.append(user)
+        sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.SLEEPING).id
+        db_session.commit()
+        file_id = _save_archive(store)
+        set_session_save(
+            tenant_cache,
+            sandbox_id,
+            SessionSave(
+                file_id=file_id,
+                size_bytes=7,
+                sha256="0" * 64,
+                roots=["chrome"],
+                saved_at=time.time() - age_days * _DAY_SECONDS,
+            ),
+        )
+        add_id(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(sandbox_id))
+        profiles[sandbox_id] = file_id
+    expired, fresh = list(profiles)
+    try:
+        _run_cleanup_task()
+
+        assert expired in sandbox.cleared
+        assert fresh not in sandbox.cleared
+        assert not _has_file(store, profiles[expired])
+        assert get_session_save(tenant_cache, expired) is None
+        assert _has_file(store, profiles[fresh])
+        assert get_session_save(tenant_cache, fresh) is not None
+    finally:
+        for sandbox_id in profiles:
+            tenant_cache.delete(SESSION_SAVE_PREFIX + str(sandbox_id))
+            tenant_cache.delete(SAVED_SESSIONS_PREFIX + str(sandbox_id))

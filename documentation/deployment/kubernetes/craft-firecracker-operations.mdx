@@ -333,13 +333,22 @@ The API server deletes the Firecracker data of a session or a user when you dele
   The API server deletes all saves of the user's sandbox from the file store.
 - **Chat retention.** {/* depends: #17841 */} When a session had no activity for the retention window
   (`maximum_chat_retention_days`), chat retention also deletes its saves from the file store.
+- **Browser profile.** The browser profile holds the user's sign-ins and cookies. When its last save is older than
+  `SANDBOX_BROWSER_PROFILE_TTL_DAYS` (default `30`), the API server clears the browser data of that user.
+  `0` keeps the profile until the user deletes it with **Clear browser data** or until the user is deleted.
+  Set the value in `configMap` of your Onyx values file.
 - **Published files.** The files that the model published in a chat go with the messages of the chat:
   a hard delete of the chat and chat retention delete them from the file store.
 
 A save that is in progress during the delete does not commit, and the API server deletes its archive.
 If a delete step fails,
 the API server logs `sandbox_fc_session_purge_failed` or `sandbox_fc_sandbox_purge_failed` and continues with the other
-steps. If a microVM stop fails, the API server still removes the sandbox record.
+steps. Onyx records each archive before it deletes it.
+A failed archive delete logs `sandbox_archive_delete_failed` with the file ID.
+A Celery task on the `sandbox` queue tries the delete again every 15 minutes.
+The same task deletes an archive whose upload completed but whose save did not commit,
+about 70 minutes after the upload starts, and it deletes the expired browser profiles. If a microVM stop fails,
+the API server still removes the sandbox record.
 It then stops the microVM as an orphan at the next node report of the host agent.
 
 Onyx deletes only the current object of a save. If the file store keeps deleted objects or old versions,

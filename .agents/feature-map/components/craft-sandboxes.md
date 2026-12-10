@@ -504,7 +504,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   The browser profile (the user's sign-ins) is the session named by the
   sandbox ID (`chrome/` in it): the browser calls restore it like a chat
   session before Chrome starts (and set up the chat's own session, where its
-  downloads go), chat retention keeps it (`get_retained_session_ids`), a stop closes Chrome (`BrowserStop`) before
+  downloads go), chat retention keeps it (`get_retained_session_ids`), the
+  archive cleanup task clears it ("clear browser data") when its last save is
+  older than `SANDBOX_BROWSER_PROFILE_TTL_DAYS` (default 30, 0 = keep;
+  `purge_expired_browser_profiles`), a stop closes Chrome (`BrowserStop`) before
   it saves the sessions so the cookies are written, its save leaves out
   Chrome's caches and locks (`BROWSER_PROFILE_EXCLUDED_NAMES`), a turn end
   never saves it, and a sandbox purge and "clear browser data" delete it.
@@ -520,6 +523,21 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS`, default 300, 0 = off). One
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
+- Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant table
+  `sandbox_archive_cleanup`: file ID and `delete_after`): an upload start
+  (`FileStoreArchiveStore.presign_upload`, `FileStoreArchives.save`) adds a
+  row due after twice `SESSION_SAVE_MAX_SECONDS`, and the save's commit in
+  `save_session` removes it, so an upload whose finalize or commit fails is
+  deleted later. Every archive delete (the `delete` of both archive stores:
+  old save, purge, clear browser data, profile TTL) adds a row due now,
+  deletes, then removes the row; a failure logs the file ID and keeps the row.
+  A user delete (`delete_user_from_db__no_commit`) adds rows for every
+  archive that the sandbox's cache records name, in the transaction that
+  deletes the Sandbox row. `clean_up_sandbox_archives_task` (beat
+  `clean-up-sandbox-archives`, every 15 min per tenant, CE and EE, `sandbox`
+  queue, not gated) deletes the due archives, a never-finalized upload's
+  object included (`PresignableFileStore.delete_presigned_upload_object`),
+  then runs the profile TTL purge.
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;
@@ -540,7 +558,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`backend/ee/onyx/background/celery/tasks/ttl_management/tasks.py`),
   `purge_expired_harness_sessions_task` runs on the `sandbox` queue (the
   heavy worker has the host agent client certificates). It purges up to
-  100 saved sessions whose chat session is gone.
+  100 saved sessions whose chat session is gone. An archive whose delete
+  fails, or whose background user-delete purge is lost, keeps its cleanup
+  row, so the archive cleanup task deletes it later.
   A purge mark makes a save in progress drop its archive instead of
   committing. Saves are indexed per sandbox in the tenant cache. A session
   purge also takes the chat's next copy generation, so the chat's
@@ -629,7 +649,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
-- [[background-jobs]]: the harness session purge task on the `sandbox` queue.
+- [[background-jobs]]: the harness session purge task and the archive cleanup
+  task on the `sandbox` queue.
 - [[multi-tenancy]]: tenant labels on resources and tenant keys in paths and
   locks.
 - [[skills]]: the skill files that `load_skill` installs into a chat VM.
@@ -672,4 +693,6 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
   firewall, guest-side sidecar daemon and Compose overlay).
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
+- Archive cleanup and profile TTL:
+  `backend/tests/external_dependency_unit/craft/test_sandbox_archive_cleanup.py`.
 - No test catches [[#pods-watch-rbac]] against a real cluster.

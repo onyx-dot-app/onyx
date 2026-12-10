@@ -1,0 +1,117 @@
+"""Durable deletes of session archives (table `sandbox_archive_cleanup`).
+
+An archive gets a cleanup row before an upload makes it and before each
+delete of it. The row goes when its save commits or when the delete
+succeeds. `delete_due_archives` deletes each archive whose row is due, so an
+archive that a failed delete, a lost background purge or a failed save left
+in the file store is deleted later.
+"""
+
+import datetime
+import time
+from collections.abc import Callable
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from onyx.cache.interface import CacheBackend
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.sandbox import (
+    get_due_archive_cleanups,
+    remove_archive_cleanup__no_commit,
+    schedule_archive_deletes__no_commit,
+)
+from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
+from onyx.server.features.sandbox.firecracker.harness_state import (
+    SAVED_SESSIONS_PREFIX,
+    SESSION_INSTANCES_PREFIX,
+    get_ids,
+    get_session_save,
+)
+from onyx.server.features.sandbox.firecracker.models import SessionInstanceTable
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+_DUE_BATCH_SIZE = 1000
+
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def schedule_archive_deletes(file_ids: list[str], delay_seconds: float = 0.0) -> None:
+    with get_session_with_current_tenant() as db_session:
+        schedule_archive_deletes__no_commit(
+            db_session, file_ids, _now() + datetime.timedelta(seconds=delay_seconds)
+        )
+        db_session.commit()
+
+
+def forget_archive(file_id: str) -> None:
+    with get_session_with_current_tenant() as db_session:
+        remove_archive_cleanup__no_commit(db_session, file_id)
+        db_session.commit()
+
+
+def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
+    """Record the archive for the cleanup task, then delete it with
+    `delete`. A failed delete raises and keeps the row."""
+    schedule_archive_deletes([file_id])
+    try:
+        delete(file_id)
+    except Exception:
+        logger.warning("sandbox_archive_delete_failed file=%s", file_id, exc_info=True)
+        raise
+    forget_archive(file_id)
+
+
+def sandbox_archive_file_ids(cache: CacheBackend, sandbox_id: UUID) -> list[str]:
+    """The archive of each save that the sandbox's records name, the browser
+    profile (the session named by the sandbox ID) included."""
+    instances = SessionInstanceTable.model_validate_json(
+        cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
+    )
+    sessions = {
+        *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
+        *instances.sessions,
+        str(sandbox_id),
+    }
+    file_ids: list[str] = []
+    for session_id in sorted(sessions):
+        save = get_session_save(cache, UUID(session_id))
+        if save is not None and save.file_id is not None:
+            file_ids.append(save.file_id)
+    return file_ids
+
+
+def schedule_sandbox_archive_deletes__no_commit(
+    db_session: Session, cache: CacheBackend, sandbox_ids: list[UUID]
+) -> None:
+    """Before a delete of the sandboxes' rows: their archives are deleted
+    even when the purge that follows fails."""
+    file_ids = [f for s in sandbox_ids for f in sandbox_archive_file_ids(cache, s)]
+    schedule_archive_deletes__no_commit(db_session, file_ids, _now())
+
+
+def _delete_stored_archive(file_id: str) -> None:
+    store = get_default_file_store()
+    store.delete_file(file_id, error_on_missing=False)
+    # An upload that was never finalized has an object and no record.
+    if isinstance(store, PresignableFileStore):
+        store.delete_presigned_upload_object(file_id)
+
+
+def delete_due_archives(deadline: float) -> None:
+    """Delete the archives whose cleanup rows are due, until `deadline`
+    (monotonic). A failed delete keeps its row for the next run."""
+    with get_session_with_current_tenant() as db_session:
+        file_ids = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
+    for file_id in file_ids:
+        if time.monotonic() >= deadline:
+            return
+        try:
+            _delete_stored_archive(file_id)
+            forget_archive(file_id)
+        except Exception:
+            logger.exception("sandbox_archive_cleanup_failed file=%s", file_id)
