@@ -5,7 +5,7 @@ import base64
 import binascii
 import json
 import posixpath
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -13,6 +13,7 @@ from uuid import UUID
 from mcp.types import (
     AudioContent,
     BlobResourceContents,
+    ContentBlock,
     EmbeddedResource,
     ImageContent,
     ResourceLink,
@@ -27,16 +28,20 @@ from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.query_and_chat.chat_utils import is_text_mime_type
 from onyx.tools.constants import FILE_READER_TOOL_NAME
 from onyx.tools.models import ToolResultFile
-from onyx.tools.tool_implementations.mcp.models import MCPResultView
+from onyx.tools.tool_implementations.mcp.file_references import (
+    MCP_FILE_MAX_BYTES,
+    FieldPath,
+    map_field,
+)
+from onyx.tools.tool_implementations.mcp.models import MCPResultView, SavedFile
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A larger media block, or one past the total of its result, is not saved;
-# the model reads that it was left out.
-MAX_MCP_FILE_BYTES = 20 * 1024 * 1024
+# A result file (a media block or a file field) over MCP_FILE_MAX_BYTES, or
+# past the total or the count of its result, is not saved; the model reads
+# why.
 MAX_MCP_RESULT_FILE_BYTES = 50 * 1024 * 1024
-# Media blocks past this count in one result are not saved either.
 MAX_MCP_RESULT_FILES = 20
 # The text of the text files of one result that the model reads in the
 # result. It stays below the result size that a sandbox moves to a VM file
@@ -56,6 +61,8 @@ MAX_MCP_IMAGES_PER_REQUEST = 10
 # per group of new images. Not more than MAX_MCP_IMAGES_PER_REQUEST.
 MCP_IMAGE_EVICTION_STEP = 5
 FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
+_NAME_KEYS = ("filename", "fileName", "file_name", "name", "title")
+_MIME_KEYS = ("mimeType", "mime_type", "contentType", "content_type")
 # What the model reads about a saved image. It is saved and replayed to any
 # later model, so it does not say whether that model sees the image.
 IMAGE_NOTE = (
@@ -137,7 +144,12 @@ def is_image_file(file: ToolResultFile) -> bool:
 
 
 def _saved_entry(
-    file: ToolResultFile, *, kind: str, content: bytes, inline: bool, budget: _Budget
+    file: ToolResultFile,
+    *,
+    kind: str,
+    content: bytes,
+    inline: bool,
+    budget: _Budget,
 ) -> dict[str, JsonValue]:
     """What the model reads about a saved file: its name, type and ID, and
     the text of a text file up to the inline limit."""
@@ -173,6 +185,49 @@ def _saved_entry(
     return entry
 
 
+def _save_file(
+    data: str,
+    *,
+    name: str,
+    mime_type: str,
+    chat_session_id: UUID,
+    budget: _Budget,
+) -> tuple[ToolResultFile, bytes] | str:
+    """Saves base64 ``data`` as a chat file. Returns the file and its
+    content, or why Onyx did not save it. A file that cannot be saved does
+    not fail the call: the tool already ran."""
+    if budget.saved >= MAX_MCP_RESULT_FILES:
+        return "more files than the limit"
+    # Some encoders wrap base64 lines.
+    data = "".join(data.split())
+    size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+    if size > min(MCP_FILE_MAX_BYTES, budget.file_bytes):
+        return "larger than the file limit"
+    try:
+        # Proto JSON writes bytes in the standard alphabet; some servers use
+        # the URL-safe one, or leave out the padding.
+        content = base64.b64decode(
+            data + "=" * (-len(data) % 4),
+            altchars=b"-_" if "-" in data or "_" in data else None,
+            validate=True,
+        )
+    except (binascii.Error, ValueError):
+        return "the server sent invalid base64"
+    try:
+        file_id = save_chat_output_file(
+            content,
+            display_name=name,
+            file_type=mime_type,
+            chat_session_id=chat_session_id,
+        )
+    except Exception:
+        logger.exception("Could not save an MCP result file")
+        return "Onyx could not save it"
+    budget.file_bytes -= len(content)
+    budget.saved += 1
+    return ToolResultFile(file_id=file_id, name=name, mime_type=mime_type), content
+
+
 def _save_media(
     data: str,
     *,
@@ -183,38 +238,102 @@ def _save_media(
     budget: _Budget,
     inline: bool,
 ) -> tuple[ToolResultFile | None, JsonValue]:
-    """Saves base64 ``data`` as a chat file. Returns the file, or None, and
-    what the model reads in its place. ``inline``: a text file's text goes
-    to the model. A file that cannot be saved does not fail the call: the
-    tool already ran."""
+    """Saves the base64 ``data`` of a media block. Returns the file, or
+    None, and what the model reads in its place. ``inline``: a text file's
+    text goes to the model."""
     if chat_session_id is None:
         return None, f"{kind} {mime_type} omitted: this chat cannot keep files"
-    if budget.saved >= MAX_MCP_RESULT_FILES:
-        return None, f"{kind} {mime_type} omitted: more files than the limit"
-    # Some encoders wrap base64 lines.
-    data = "".join(data.split())
-    size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
-    if size > min(MAX_MCP_FILE_BYTES, budget.file_bytes):
-        return None, f"{kind} {mime_type} omitted: larger than the file limit"
-    try:
-        content = base64.b64decode(data, validate=True)
-    except (binascii.Error, ValueError):
-        return None, f"{kind} {mime_type} omitted: the server sent invalid base64"
-    try:
-        file_id = save_chat_output_file(
-            content,
-            display_name=name,
-            file_type=mime_type,
-            chat_session_id=chat_session_id,
-        )
-    except Exception:
-        logger.exception("Could not save an MCP result file")
-        return None, f"{kind} {mime_type} omitted: Onyx could not save it"
-    budget.file_bytes -= len(content)
-    budget.saved += 1
-    file = ToolResultFile(file_id=file_id, name=name, mime_type=mime_type)
+    saved = _save_file(
+        data,
+        name=name,
+        mime_type=mime_type,
+        chat_session_id=chat_session_id,
+        budget=budget,
+    )
+    if isinstance(saved, str):
+        return None, f"{kind} {mime_type} omitted: {saved}"
+    file, content = saved
     entry = _saved_entry(file, kind=kind, content=content, inline=inline, budget=budget)
     return file, entry
+
+
+def _save_file_fields(
+    result: MCPCallResult,
+    paths: Collection[FieldPath],
+    *,
+    chat_session_id: UUID,
+    wrapped: bool,
+    budget: _Budget,
+) -> tuple[MCPCallResult, list[ToolResultFile]]:
+    """The result with a file reference (`SavedFile`) in place of the content
+    of each file field (file_references.py), in its JSON text and its
+    structured content, and the saved files. The same content is saved once.
+    `wrapped`: FastMCP sends the value as {"result": value} in the
+    structured content, and the value alone in the text."""
+    kept: dict[str, JsonValue] = {}
+    files: list[ToolResultFile] = []
+
+    def field(value: Any, parent: dict[str, Any] | None) -> Any:
+        if not isinstance(value, str):
+            return value
+        if value not in kept:
+            mime_type = _first_text(parent, _MIME_KEYS) or "application/octet-stream"
+            name = ensure_filename_extension(
+                (_first_text(parent, _NAME_KEYS) or "file").strip(), mime_type
+            )
+            saved = _save_file(
+                value,
+                name=name,
+                mime_type=mime_type,
+                chat_session_id=chat_session_id,
+                budget=budget,
+            )
+            if isinstance(saved, str):
+                kept[value] = SavedFile(
+                    error=f"Onyx did not save this file: {saved}."
+                ).model_dump()
+            else:
+                file, content = saved
+                files.append(file)
+                kept[value] = SavedFile(
+                    file_id=file.file_id,
+                    filename=file.name,
+                    mime_type=file.mime_type,
+                    size_bytes=len(content),
+                ).model_dump()
+        return kept[value]
+
+    def fields(value: Any) -> Any:
+        for path in paths:
+            value = map_field(value, path, field)
+        return value
+
+    content: list[ContentBlock] = []
+    for block in result.content:
+        if isinstance(block, TextContent):
+            value = text_value(block.text)
+            changed = (
+                fields({"result": value})["result"]
+                if wrapped
+                else fields(value)
+                if isinstance(value, dict | list)
+                else value
+            )
+            if changed != value:
+                block = block.model_copy(update={"text": json.dumps(changed)})
+        content.append(block)
+    update: dict[str, Any] = {"content": content}
+    if result.has_structured_content:
+        update["structured_content"] = fields(result.structured_content)
+    return result.model_copy(update=update), files
+
+
+def _first_text(values: dict[str, Any] | None, keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        value = (values or {}).get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
 
 
 def _unwrapped(
@@ -238,9 +357,24 @@ def result_view(
     tool_name: str,
     chat_session_id: UUID | None,
     output_schema: dict[str, JsonValue] | None = None,
+    file_fields: Collection[FieldPath] = (),
 ) -> MCPResultView:
-    """The text blocks in their order as one text, and each media block as a
-    saved file."""
+    """The text blocks in their order as one text, and each media block and
+    each file field (`file_fields`, file_references.py) as a saved file. The
+    files of a result share one limit."""
+    budget = _Budget(
+        file_bytes=MAX_MCP_RESULT_FILE_BYTES, text_chars=MAX_MCP_INLINE_TEXT_CHARS
+    )
+    files: list[ToolResultFile] = []
+    if chat_session_id is not None and file_fields and not result.is_error:
+        result, files = _save_file_fields(
+            result,
+            file_fields,
+            chat_session_id=chat_session_id,
+            wrapped=_unwrapped(result.structured_content, output_schema)
+            is not result.structured_content,
+            budget=budget,
+        )
     structured = (
         _unwrapped(result.structured_content, output_schema)
         if result.has_structured_content
@@ -248,12 +382,8 @@ def result_view(
     )
     parts: list[str] = []
     media: list[JsonValue] = []
-    files: list[ToolResultFile] = []
     block_file_ids: dict[int, str] = {}
     block_notes: dict[int, str] = {}
-    budget = _Budget(
-        file_bytes=MAX_MCP_RESULT_FILE_BYTES, text_chars=MAX_MCP_INLINE_TEXT_CHARS
-    )
     for index, block in enumerate(result.content):
         file: ToolResultFile | None = None
         if isinstance(block, TextContent):

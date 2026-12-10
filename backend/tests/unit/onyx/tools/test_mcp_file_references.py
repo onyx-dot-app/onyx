@@ -3,6 +3,7 @@ move only between Onyx and the server."""
 
 import base64
 import json
+from collections.abc import Iterator
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -22,7 +23,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import CustomToolCallSummary, ToolContext, ToolResultFile
-from onyx.tools.tool_implementations.mcp import file_references
+from onyx.tools.tool_implementations.mcp import file_references, results
 from onyx.tools.tool_implementations.mcp.file_references import (
     FILE_REFERENCE_SCHEMA,
     FILE_RESULT_SCHEMA,
@@ -31,12 +32,17 @@ from onyx.tools.tool_implementations.mcp.file_references import (
     fill_file_arguments,
     parse_field_path,
     replace_file_fields,
-    save_result_files,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.models import MCPResultView
+from onyx.tools.tool_implementations.mcp.results import (
+    FASTMCP_WRAP_RESULT_KEY,
+    result_view,
+)
 from tests.unit.fakes import NO_CREDENTIALS
 
 MCP_TOOL_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+RESULTS_MODULE = "onyx.tools.tool_implementations.mcp.results"
 
 # Gmail's create_draft schema, cut down: the content field is in a $defs
 # entry that the attachments array names.
@@ -70,14 +76,41 @@ def _b64(content: bytes) -> str:
     return base64.b64encode(content).decode()
 
 
-def _saver() -> tuple[list[tuple[bytes, str, str]], file_references.FileSaver]:
-    saved: list[tuple[bytes, str, str]] = []
+Saved = list[tuple[bytes, str, str]]
 
-    def save(content: bytes, filename: str, mime_type: str) -> str:
-        saved.append((content, filename, mime_type))
-        return f"file-{len(saved)}"
 
-    return saved, save
+@pytest.fixture
+def saved() -> Iterator[Saved]:
+    """The files that result_view saves: content, name and type."""
+    records: Saved = []
+
+    def save(
+        content: bytes, *, display_name: str, file_type: str, chat_session_id: UUID
+    ) -> str:
+        del chat_session_id
+        records.append((content, display_name, file_type))
+        return f"file-{len(records)}"
+
+    with patch(f"{RESULTS_MODULE}.save_chat_output_file", side_effect=save):
+        yield records
+
+
+def _view(
+    result: MCPCallResult,
+    *paths: tuple[str, ...],
+    output_schema: dict[str, JsonValue] | None = None,
+) -> MCPResultView:
+    return result_view(
+        result,
+        tool_name="files",
+        chat_session_id=uuid4(),
+        output_schema=output_schema,
+        file_fields=set(paths),
+    )
+
+
+def _structured(view: MCPResultView) -> dict[str, Any]:
+    return cast(dict[str, Any], view.call_result["structuredContent"])
 
 
 def test_schema_marks_and_catalog_paths_find_the_same_field() -> None:
@@ -224,7 +257,9 @@ def test_a_file_field_needs_a_string_reference() -> None:
         fill_file_arguments({"blob": 12}, {("blob",)}, lambda _r, _m: b"")
 
 
-def test_result_fields_become_references_in_text_and_structured_content() -> None:
+def test_result_fields_become_references_in_text_and_structured_content(
+    saved: Saved,
+) -> None:
     body = {
         "id": "f1",
         "title": "Q3 report",
@@ -235,12 +270,11 @@ def test_result_fields_become_references_in_text_and_structured_content() -> Non
         content=[TextContent(type="text", text=json.dumps(body))],
         structured_content=body,
     )
-    saved, save = _saver()
 
-    changed, files = save_result_files(result, {("content",)}, save)
+    view = _view(result, ("content",))
 
     assert saved == [(PDF, "Q3 report.pdf", "application/pdf")]
-    assert files == [
+    assert view.files == [
         ToolResultFile(
             file_id="file-1", name="Q3 report.pdf", mime_type="application/pdf"
         )
@@ -252,36 +286,60 @@ def test_result_fields_become_references_in_text_and_structured_content() -> Non
         "size_bytes": len(PDF),
         "error": None,
     }
-    (text,) = changed.content
-    assert isinstance(text, TextContent)
-    assert json.loads(text.text)["content"] == reference
-    assert changed.structured_content == {**body, "content": reference}
-    assert _b64(PDF) not in changed.model_dump_json()
+    (text,) = cast(list[dict[str, Any]], view.call_result["content"])
+    assert json.loads(text["text"])["content"] == reference
+    assert _structured(view) == {**body, "content": reference}
+    assert _b64(PDF) not in json.dumps(view.payload)
+    assert _b64(PDF) not in json.dumps(view.call_result)
 
 
-def test_media_and_blob_blocks_stay_for_the_result_view() -> None:
-    """Image, audio and blob blocks become files in results.py:result_view,
-    so only the file fields are saved here."""
-    media = [
-        ImageContent(type="image", mime_type="image/png", data=_b64(b"png")),
-        EmbeddedResource(
-            type="resource",
-            resource=BlobResourceContents(
-                uri="file:///exports/deck%20v2.pptx",
-                mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                blob=_b64(b"pptx"),
-            ),
-        ),
-    ]
+def test_file_fields_and_media_blocks_of_a_result_share_one_limit(
+    saved: Saved, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(results, "MAX_MCP_RESULT_FILE_BYTES", len(PDF) + 2)
     result = MCPCallResult(
-        content=[TextContent(type="text", text="Here is the file."), *media]
+        content=[
+            ImageContent(type="image", mime_type="image/png", data=_b64(b"png")),
+            EmbeddedResource(
+                type="resource",
+                resource=BlobResourceContents(
+                    uri="file:///exports/a.bin", mime_type=None, blob=_b64(b"b")
+                ),
+            ),
+        ],
+        structured_content={"data": _b64(PDF)},
     )
-    saved, save = _saver()
 
-    changed, files = save_result_files(result, {("content",)}, save)
+    view = _view(result, ("data",))
 
-    assert saved == [] and files == []
-    assert changed.content[1:] == media
+    assert [content for content, _, _ in saved] == [PDF, b"b"]
+    assert [file.file_id for file in view.files] == ["file-1", "file-2"]
+    assert view.payload["media"] == [
+        "image image/png omitted: larger than the file limit",
+        cast(list[JsonValue], view.payload["media"])[1],
+    ]
+
+
+def test_result_files_past_the_file_count_limit_are_not_saved(
+    saved: Saved, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(results, "MAX_MCP_RESULT_FILES", 1)
+    result = MCPCallResult(
+        content=[ImageContent(type="image", mime_type="image/png", data=_b64(b"p"))],
+        structured_content={
+            "files": [{"content": _b64(b"a")}, {"content": _b64(b"b")}]
+        },
+    )
+
+    view = _view(result, ("files", "[]", "content"))
+
+    first, second = _structured(view)["files"]
+    assert first["content"]["file_id"] == "file-1"
+    assert "more files than the limit" in second["content"]["error"]
+    assert view.payload["media"] == [
+        "image image/png omitted: more files than the limit"
+    ]
+    assert [content for content, _, _ in saved] == [b"a"]
 
 
 def test_in_a_chat_a_result_file_field_reaches_the_model_as_a_reference() -> None:
@@ -289,12 +347,11 @@ def test_in_a_chat_a_result_file_field_reaches_the_model_as_a_reference() -> Non
     answer and copies into the VM's attachments/tools/."""
     chat_session_id = uuid4()
     tool = _create_file_tool(chat_session_id)
-    saved: list[tuple[bytes, str, str, UUID]] = []
+    chats: list[UUID] = []
 
-    def save(
-        content: bytes, *, display_name: str, file_type: str, chat_session_id: UUID
-    ) -> str:
-        saved.append((content, display_name, file_type, chat_session_id))
+    def save(content: bytes, *, chat_session_id: UUID, **_kwargs: Any) -> str:
+        assert content == PDF
+        chats.append(chat_session_id)
         return "file-1"
 
     with (
@@ -304,7 +361,7 @@ def test_in_a_chat_a_result_file_field_reaches_the_model_as_a_reference() -> Non
                 content=[], structured_content={"data": _b64(PDF)}
             ),
         ),
-        patch(f"{MCP_TOOL_MODULE}.save_chat_output_file", side_effect=save),
+        patch(f"{RESULTS_MODULE}.save_chat_output_file", side_effect=save),
     ):
         result = tool.run(
             ToolInvocation(
@@ -317,9 +374,7 @@ def test_in_a_chat_a_result_file_field_reaches_the_model_as_a_reference() -> Non
         )
 
     assert isinstance(result, ToolResult)
-    assert [(content, chat) for content, _, _, chat in saved] == [
-        (PDF, chat_session_id)
-    ]
+    assert chats == [chat_session_id]
     assert isinstance(result.details, CustomToolCallSummary)
     assert [file.file_id for file in result.details.files or []] == ["file-1"]
     assert _b64(PDF) not in result.content
@@ -329,9 +384,9 @@ def test_in_a_chat_a_result_file_field_reaches_the_model_as_a_reference() -> Non
 
 
 def test_result_files_over_the_limit_or_not_base64_are_not_saved(
-    monkeypatch: pytest.MonkeyPatch,
+    saved: Saved, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(file_references, "MCP_FILE_MAX_BYTES", 4)
+    monkeypatch.setattr(results, "MCP_FILE_MAX_BYTES", 4)
     result = MCPCallResult(
         content=[],
         structured_content={
@@ -341,29 +396,25 @@ def test_result_files_over_the_limit_or_not_base64_are_not_saved(
                     .decode()
                     .rstrip("=")
                 },
-                {"content": _b64(b"defg")},
+                {"content": _b64(b"defgh")},
                 {"content": "@@"},
             ]
         },
     )
-    saved, save = _saver()
 
-    changed, _files = save_result_files(result, {("files", "[]", "content")}, save)
+    view = _view(result, ("files", "[]", "content"))
 
     assert [content for content, _, _ in saved] == [b"\xfb\xff\xfe"]
-    assert changed.structured_content is not None
-    second, third = cast(dict[str, Any], changed.structured_content)["files"][1:]
-    assert "did not save" in second["content"]["error"]
-    assert "not valid base64" in third["content"]["error"]
+    second, third = _structured(view)["files"][1:]
+    assert "larger than the file limit" in second["content"]["error"]
+    assert "invalid base64" in third["content"]["error"]
 
 
 def test_a_file_that_onyx_cannot_save_gets_an_error_and_the_others_stay() -> None:
-    saved, save = _saver()
-
-    def flaky(content: bytes, filename: str, mime_type: str) -> str:
+    def save(content: bytes, **_kwargs: Any) -> str:
         if content == b"bad":
             raise OSError("store down")
-        return save(content, filename, mime_type)
+        return "file-1"
 
     result = MCPCallResult(
         content=[],
@@ -372,36 +423,28 @@ def test_a_file_that_onyx_cannot_save_gets_an_error_and_the_others_stay() -> Non
         },
     )
 
-    changed, files = save_result_files(result, {("files", "[]", "content")}, flaky)
+    with patch(f"{RESULTS_MODULE}.save_chat_output_file", side_effect=save):
+        view = _view(result, ("files", "[]", "content"))
 
-    assert changed.structured_content is not None
-    first, second = cast(dict[str, Any], changed.structured_content)["files"]
-    assert first["content"]["error"] == "Onyx could not save this file."
+    first, second = _structured(view)["files"]
+    assert "Onyx could not save it" in first["content"]["error"]
     assert second["content"]["file_id"] == "file-1"
-    assert [content for content, _, _ in saved] == [b"good"]
-    assert [file.file_id for file in files] == ["file-1"]
+    assert [file.file_id for file in view.files] == ["file-1"]
 
 
-def test_content_in_the_text_and_the_structured_content_is_decoded_once(
-    monkeypatch: pytest.MonkeyPatch,
+def test_content_in_the_text_and_the_structured_content_is_saved_once(
+    saved: Saved,
 ) -> None:
-    decoded: list[str] = []
-    b64decode = base64.b64decode
-
-    def counted(data: str, *args: Any, **kwargs: Any) -> bytes:
-        decoded.append(data)
-        return b64decode(data, *args, **kwargs)
-
-    monkeypatch.setattr(file_references.base64, "b64decode", counted)
     body = {"content": _b64(PDF)}
     result = MCPCallResult(
         content=[TextContent(type="text", text=json.dumps(body))],
         structured_content=body,
     )
 
-    save_result_files(result, {("content",)}, _saver()[1])
+    view = _view(result, ("content",))
 
-    assert decoded == [_b64(PDF)]
+    assert len(saved) == 1
+    assert "text" not in view.payload
 
 
 def test_a_recursive_definition_stops_and_a_shared_definition_stays() -> None:
@@ -430,3 +473,127 @@ def test_a_recursive_definition_stops_and_a_shared_definition_stays() -> None:
     rewritten = replace_file_fields(shared, {ATTACHMENT_CONTENT}, FILE_REFERENCE_SCHEMA)
     assert rewritten["$defs"] == GMAIL_DRAFT_SCHEMA["$defs"]
     assert rewritten["properties"]["forwarded"] == {"$ref": "#/$defs/Attachment"}
+
+
+def test_a_chain_of_references_shows_the_model_a_file_reference() -> None:
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {"file": {"$ref": "#/$defs/A"}},
+        "$defs": {
+            "A": {"$ref": "#/$defs/B"},
+            "B": {
+                "type": "object",
+                "properties": {"blob": {"type": "string", "format": "byte"}},
+            },
+        },
+    }
+    paths = file_field_paths(schema)
+    assert paths == {("file", "blob")}
+
+    rewritten = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
+
+    assert rewritten["properties"]["file"]["properties"]["blob"] == (
+        FILE_REFERENCE_SCHEMA
+    )
+    assert "$defs" not in json.dumps(rewritten["properties"])
+    assert rewritten["$defs"] == {}
+
+
+def test_definitions_that_other_references_use_stay() -> None:
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "upload": {"$ref": "#/$defs/A~1B"},
+            "name": {"$ref": "#/$defs/A~1B/properties/name"},
+        },
+        "$defs": {
+            "A/B": {
+                "type": "object",
+                "properties": {
+                    "data": {"type": "string", "format": "byte"},
+                    "name": {"type": "string"},
+                },
+            }
+        },
+    }
+
+    rewritten = replace_file_fields(schema, {("upload", "data")}, FILE_REFERENCE_SCHEMA)
+
+    assert rewritten["$defs"] == schema["$defs"]
+    assert rewritten["properties"]["upload"]["properties"]["data"] == (
+        FILE_REFERENCE_SCHEMA
+    )
+
+
+def test_linked_definitions_do_not_hide_a_file_field() -> None:
+    """Each definition refers to all the others, so a full walk visits
+    k! paths. The search still finds the field next to them."""
+    names = [f"D{i}" for i in range(8)]
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "node": {"$ref": "#/$defs/D0"},
+            "attachment": {"type": "string", "format": "byte"},
+        },
+        "$defs": {
+            name: {
+                "type": "object",
+                "properties": {
+                    other: {"$ref": f"#/$defs/{other}"}
+                    for other in names
+                    if other != name
+                },
+            }
+            for name in names
+        },
+    }
+
+    assert file_field_paths(schema) == {("attachment",)}
+
+
+def test_an_empty_result_file_is_saved_as_an_empty_file(saved: Saved) -> None:
+    result = MCPCallResult(content=[], structured_content={"content": ""})
+
+    view = _view(result, ("content",))
+
+    assert [content for content, _, _ in saved] == [b""]
+    reference = _structured(view)["content"]
+    assert reference["file_id"] == "file-1" and reference["size_bytes"] == 0
+
+
+@pytest.mark.parametrize(
+    "value, path",
+    [
+        ([{"name": "a.pdf", "content": _b64(PDF)}], ("result", "[]", "content")),
+        (_b64(PDF), ("result",)),
+    ],
+)
+def test_a_wrapped_result_has_references_in_its_text_too(
+    saved: Saved, value: JsonValue, path: tuple[str, ...]
+) -> None:
+    """FastMCP sends a value that is not an object as {"result": value} in
+    the structured content, and the value alone in the text."""
+    result = MCPCallResult(
+        content=[
+            TextContent(
+                type="text", text=value if isinstance(value, str) else json.dumps(value)
+            )
+        ],
+        structured_content={"result": value},
+    )
+
+    view = _view(result, path, output_schema={FASTMCP_WRAP_RESULT_KEY: True})
+
+    assert len(saved) == 1
+    assert "text" not in view.payload
+    assert _b64(PDF) not in json.dumps(view.call_result)
+
+
+def test_an_error_result_keeps_its_content_and_saves_no_file(saved: Saved) -> None:
+    body = {"content": _b64(PDF)}
+    result = MCPCallResult(content=[], structured_content=body, is_error=True)
+
+    view = _view(result, ("content",))
+
+    assert saved == [] and view.files == []
+    assert _structured(view) == body

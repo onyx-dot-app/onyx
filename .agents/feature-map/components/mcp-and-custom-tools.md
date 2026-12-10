@@ -34,9 +34,10 @@
   field, an image, audio or a blob resource) becomes a tool output file of
   the chat, which the chat keeps with the answer and, in a chat with a VM,
   copies into attachments/tools/; the model gets its file ID, name, type and
-  size. The files of one call can have at most
-  25 MB together, each way; a larger file gives the model an error that says
-  so. A later call can send a saved file by its ID.
+  size. The files of one call's arguments can have at most 25 MB together; a
+  larger file gives the model an error that says so. Each result file can have
+  at most 25 MB, and the result's files share one limit with its media blocks.
+  A later call can send a saved file by its ID.
 - **An admin adds an OpenAPI action.** In the Add dialog, the admin enters a
   spec URL or uploads an OpenAPI 3 spec. When the spec has no single server
   URL, or comes from a file, the dialog asks for the base URL. Each operation
@@ -1160,8 +1161,8 @@ default agent, is Blocked.
     from `chat/agent.py:_after_step`), and later turns place them there with
     the chat files (`chat/files.py:place_chat_files`); see [[code-execution]].
     The tool already ran, so a media problem never fails the call: a file
-    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
-    or more than `MAX_MCP_RESULT_FILES` files
+    store error, invalid base64, a file above `MCP_FILE_MAX_BYTES`, a total
+    above `MAX_MCP_RESULT_FILE_BYTES`, or more than `MAX_MCP_RESULT_FILES` files
     omits the file with a note. Result and block `_meta` stays out of the
     model's context and out of a code mode program's CallToolResult. Onyx does
     not check a result against the saved `output_schema`: a server can change
@@ -1509,7 +1510,8 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     fields of a tool in a chat: a string node with `format: byte` or
     `contentEncoding: base64` in its input or output schema (through local
     `$ref`s, `anyOf`, `oneOf`, `allOf` and `items`;
-    `backend/onyx/utils/json_pointer.py:resolve_ref`), and the catalog's `file_fields`.
+    `backend/onyx/utils/json_pointer.py:resolve_ref`; the walk stops after
+    `_MAX_SCHEMA_NODES` nodes), and the catalog's `file_fields`.
     `MCPTool` shows each input field as `FILE_REFERENCE_SCHEMA` and each
     output field as `FILE_RESULT_SCHEMA` (a `tools/tool_implementations/mcp/models.py:SavedFile`), and
     drops the `$defs` that only those fields used. Outside a chat (no chat
@@ -1522,19 +1524,20 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     foreign or oversized file, or a deleted chat, is an error result, and the
     server gets no call. A file with no recorded size gets the stored
     object's size before Onyx reads it. A result's file fields, in its JSON
-    text and its structured content, are saved with
-    `file_store/utils.py:save_chat_output_file` before
-    `tools/tool_implementations/mcp/results.py:result_view` reads the result
-    (which saves the image, audio and blob blocks); the same
+    text and its structured content, are saved by
+    `tools/tool_implementations/mcp/results.py:result_view` (`MCPTool` gives
+    it the paths), with the image, audio and blob blocks; the same
     text is decoded and saved once, and a file that Onyx cannot save becomes
     an `error` entry, as the server already ran the action. Each saved file
-    joins the call's `CustomToolCallSummary.files`, with the files that
-    `result_view` saved, so the chat keeps it like any tool output file and
+    joins the call's `CustomToolCallSummary.files`, so the chat keeps it like
+    any tool output file and
     `TurnToolFiles` copies it into attachments/tools/ after the step. A code mode
     program gets each reference in place of the content, in the
     CallToolResult that its stub types.
-    `MCP_FILE_MAX_BYTES` (25 MB) limits the files of each call's arguments,
-    and again of its result. A new byte field in a vendor's tool that its
+    `MCP_FILE_MAX_BYTES` (25 MB) limits the files of each call's arguments
+    together, and each file of its result. The result's file fields and its
+    media blocks share one total and one file count, as `result_view` saves
+    both through `_save_file`. A new byte field in a vendor's tool that its
     schema does not mark needs a catalog entry, or the model sees the base64.
 
 ## Decisions

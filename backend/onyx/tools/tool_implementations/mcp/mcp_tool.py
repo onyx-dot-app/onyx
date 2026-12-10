@@ -8,7 +8,6 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.db.enums import IntegrationAuthMethod, MCPTransport
-from onyx.file_store.utils import save_chat_output_file
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
     mark_credential_rejected,
@@ -72,7 +71,6 @@ from onyx.tools.tool_implementations.mcp.file_references import (
     parse_field_path,
     read_file_reference,
     replace_file_fields,
-    save_result_files,
 )
 from onyx.tools.tool_implementations.mcp.results import result_view
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
@@ -439,31 +437,12 @@ class MCPTool(Tool):
                 meta=self._meta,
             )
 
-            # In a chat, the content of the result's file fields becomes tool
-            # output files of the chat. Outside a chat, the result stays as the
-            # server gave it.
-            field_files: list[ToolResultFile] = []
-            chat_session_id = self._chat_session_id
-            if (
-                chat_session_id is not None
-                and self._file_results
-                and not tool_result.is_error
-            ):
-                tool_result, field_files = save_result_files(
-                    tool_result,
-                    self._file_results,
-                    lambda content, name, mime_type: save_chat_output_file(
-                        content,
-                        display_name=name,
-                        file_type=mime_type,
-                        chat_session_id=chat_session_id,
-                    ),
-                )
             view = result_view(
                 tool_result,
                 tool_name=self._mcp_tool_name,
                 chat_session_id=self._chat_session_id,
                 output_schema=self._output_schema,
+                file_fields=self._file_results,
             )
             if tool_result.is_error:
                 logger.info("MCP tool '%s' reported an error", self._name)
@@ -494,7 +473,7 @@ class MCPTool(Tool):
                     response_type="json",
                     tool_result=view.payload,
                     call_result=view.call_result,
-                    files=[*field_files, *view.files] or None,
+                    files=view.files or None,
                 ),
                 content=json.dumps(view.payload),
             )
