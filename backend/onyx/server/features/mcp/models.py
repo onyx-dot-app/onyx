@@ -28,6 +28,14 @@ from onyx.oauth.models import (
     PKCECodeVerifier,
 )
 
+# Onyx connects to remote servers only. The STDIO enum value stays so stored
+# rows still load.
+REMOTE_MCP_TRANSPORTS = frozenset({MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE})
+UNSUPPORTED_TRANSPORT_MESSAGE = (
+    "Onyx connects to remote MCP servers over Streamable HTTP or SSE. "
+    "STDIO is not supported."
+)
+
 # Headers that must never be sourced from stored MCP credentials or request
 # templates. Host is particularly critical — it can be used for Host Header
 # Injection attacks to route requests to unintended internal servers.
@@ -267,8 +275,10 @@ class MCPServerDeleteResponse(BaseModel):
 
 class MCPToolListing(BaseModel):
     tools: list[MCPLibTool]
-    # The server's `initialize` instructions.
+    # The server's instructions, from `initialize` or `server/discover`.
     instructions: str | None
+    # The public `ttlMs` cache hint of `tools/list`, in seconds.
+    refresh_ttl_seconds: int | None = None
 
 
 # Where the client keeps a structuredContent that is not an object while the

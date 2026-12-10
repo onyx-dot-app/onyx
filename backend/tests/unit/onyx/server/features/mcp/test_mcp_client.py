@@ -15,6 +15,7 @@ from mcp.types import (
 )
 from pydantic import JsonValue
 
+from onyx.db.enums import MCPTransport
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp import client
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
@@ -179,6 +180,8 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
 
     assert received is result
     session.send_request.assert_awaited_once()
+    # The runner negotiates the protocol version before the call.
+    session.initialize.assert_not_awaited()
     request, result_type = session.send_request.await_args_list[0].args
     assert isinstance(request, CallToolRequest)
     assert request.params.name == "lookup"
@@ -320,6 +323,20 @@ def test_an_auth_rejection_wins_over_a_later_timeout() -> None:
     assert client.has_unauthorized_response(transport_error)
 
 
+def test_the_listing_is_fresh_only_while_every_page_is() -> None:
+    from mcp.types import ListToolsResult
+
+    from onyx.server.features.mcp.client import _listing_ttl_seconds
+
+    def page(ttl_ms: int | None) -> ListToolsResult:
+        if ttl_ms is None:
+            return ListToolsResult(tools=[])
+        return ListToolsResult(tools=[], ttl_ms=ttl_ms, cache_scope="public")
+
+    assert _listing_ttl_seconds([page(86_400_000), page(7_200_000)]) == 7200
+    assert _listing_ttl_seconds([page(86_400_000), page(None)]) is None
+
+
 def test_call_tool_sends_meta_in_the_request() -> None:
     session = ClientSession(MagicMock(), MagicMock())
     session.initialize = AsyncMock()
@@ -331,3 +348,133 @@ def test_call_tool_sends_meta_in_the_request() -> None:
     request = session.send_request.await_args_list[0].args[0]
     wire = request.model_dump(by_alias=True, mode="json", exclude_none=True)
     assert wire["params"]["_meta"] == meta
+
+
+async def _negotiated_version(session: ClientSession) -> str | None:
+    return session.protocol_version
+
+
+def _connect(answer: Callable[[httpx2.Request], Any]) -> str | None:
+    return asyncio.run(
+        client.call_mcp_client_function_async(
+            _negotiated_version,
+            "https://mcp.example.com/mcp",
+            httpx_client_factory=_mock_server_factory(answer),
+        )
+    )
+
+
+def _discover_answer(
+    message: dict[str, Any], request: httpx2.Request
+) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        json={
+            "jsonrpc": "2.0",
+            "id": message["id"],
+            "result": {
+                "supportedVersions": ["2026-07-28"],
+                "capabilities": {"tools": {}},
+                "resultType": "complete",
+                "ttlMs": 0,
+                "cacheScope": "public",
+            },
+        },
+        request=request,
+    )
+
+
+def test_a_server_that_ignores_discover_is_probed_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mcp.client import session as sdk_session
+
+    monkeypatch.setattr(sdk_session, "DISCOVER_TIMEOUT_SECONDS", 0.2)
+    methods: list[str] = []
+
+    async def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        methods.append(message["method"])
+        if message["method"] == "server/discover":
+            await asyncio.Event().wait()
+        return _initialize_answer(message, request)
+
+    assert _connect(answer) == "2025-11-25"
+    assert _connect(answer) == "2025-11-25"
+
+    assert methods.count("server/discover") == 1
+    assert methods.count("initialize") == 2
+
+
+def test_a_known_legacy_server_that_moved_to_2026_07_28_is_probed_again(
+    known_legacy_servers: set[Any],
+) -> None:
+    modern = False
+    methods: list[str] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        methods.append(message["method"])
+        if not modern:
+            if message["method"] == "server/discover":
+                return httpx2.Response(
+                    200,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": {"code": -32601, "message": "Method not found"},
+                    },
+                    request=request,
+                )
+            return _initialize_answer(message, request)
+        if message["method"] == "server/discover":
+            return _discover_answer(message, request)
+        return httpx2.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "error": {
+                    "code": -32022,
+                    "message": "Unsupported protocol version",
+                    "data": {
+                        "supported": ["2026-07-28"],
+                        "requested": "2025-11-25",
+                    },
+                },
+            },
+            request=request,
+        )
+
+    assert _connect(answer) == "2025-11-25"
+    assert known_legacy_servers
+
+    modern = True
+    methods.clear()
+    assert _connect(answer) == "2026-07-28"
+    assert methods == ["initialize", "server/discover"]
+    assert not known_legacy_servers
+
+
+def test_an_auth_rejection_keeps_the_legacy_verdict(
+    known_legacy_servers: set[Any],
+) -> None:
+    server_key = (MCPTransport.STREAMABLE_HTTP, "https://mcp.example.com/mcp")
+    known_legacy_servers.add(server_key)
+    methods: list[str] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        methods.append(json.loads(request.content)["method"])
+        return httpx2.Response(401, request=request)
+
+    with pytest.raises(httpx2.HTTPStatusError):
+        _connect(answer)
+
+    assert methods == ["initialize"]
+    assert server_key in known_legacy_servers

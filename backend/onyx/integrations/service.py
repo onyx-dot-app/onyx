@@ -6,6 +6,7 @@ from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import requests
 import urllib3
@@ -193,6 +194,10 @@ from onyx.server.features.mcp.client import (
     http_status,
     unfollowed_redirect,
 )
+from onyx.server.features.mcp.models import (
+    REMOTE_MCP_TRANSPORTS,
+    UNSUPPORTED_TRANSPORT_MESSAGE,
+)
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
@@ -234,6 +239,8 @@ logger = setup_logger()
 MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS = 500
 # How often chat loads an MCP server's tools again, per integration.
 MCP_ACTIONS_REFRESH_INTERVAL_S = 60 * 60
+# The SDK caps a server cache hint at a day, too.
+MCP_ACTIONS_MAX_REFRESH_TTL_S = 24 * 60 * 60
 _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
 
 _MAX_SPEC_BYTES = 5 * 1024 * 1024
@@ -1155,6 +1162,8 @@ def create_integration__no_commit(
         else {}
     )
     if isinstance(config, McpServerConfigInput):
+        # A STDIO server's "URL" is a command, so the transport goes first.
+        _validate_mcp_transport(config.transport)
         validate_mcp_url(config.server_url, "server_url", require_https=False)
     openapi = (
         _openapi_document(config, None, title=name, description=request.description)
@@ -1299,6 +1308,8 @@ def _apply_config(
             OnyxErrorCode.INVALID_INPUT, "The kind of an integration cannot change."
         )
     if isinstance(config, McpServerConfigInput):
+        # A STDIO server's "URL" is a command, so the transport goes first.
+        _validate_mcp_transport(config.transport)
         validate_mcp_url(config.server_url, "server_url", require_https=False)
         server = get_mcp_server_for_integration(integration.id, db_session)
         if server is None:
@@ -1309,6 +1320,11 @@ def _apply_config(
         )
         server.server_url = config.server_url
         server.transport = config.transport
+        if changed:
+            # A cache hint of the old server must not hold back the new one.
+            get_cache_backend().delete(
+                f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration.id}"
+            )
         if config.sends_chat_file_ids is not None:
             server.sends_chat_file_ids = config.sends_chat_file_ids
         return changed
@@ -1851,6 +1867,11 @@ def list_admin_integrations(user: User, db_session: Session) -> list[AdminIntegr
     return _admin_views(user, integrations, db_session, skip_unknown=True)
 
 
+def _validate_mcp_transport(transport: MCPTransport) -> None:
+    if transport not in REMOTE_MCP_TRANSPORTS:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, UNSUPPORTED_TRANSPORT_MESSAGE)
+
+
 def _config_view(
     integration: Integration, shape: IntegrationShape, db_session: Session
 ) -> IntegrationConfigView:
@@ -2075,11 +2096,15 @@ def refresh_mcp_actions_in_background(integration_id: int) -> None:
     the action's policies. Every member reads the catalog, so the refresh
     acts as no user: no member's saved values or email reach the server, and
     a server that needs them is not refreshed. Only an admin refresh changes
-    the catalog of such a server."""
+    the catalog of such a server. A public ``ttlMs`` hint longer than the
+    interval delays the next refresh, up to MCP_ACTIONS_MAX_REFRESH_TTL_S."""
     try:
+        # The key holds this refresh's own token, so only this refresh can
+        # extend it, and not after an update deleted it.
+        token = uuid4().hex
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
-            1,
+            token,
             ex=MCP_ACTIONS_REFRESH_INTERVAL_S,
         ):
             return
@@ -2087,13 +2112,13 @@ def refresh_mcp_actions_in_background(integration_id: int) -> None:
             _refresh_mcp_actions,
             name=f"mcp-actions-refresh-{integration_id}",
             daemon=True,
-            args=(integration_id,),
+            args=(integration_id, token),
         )
     except Exception:
         logger.exception("Integration %s: could not start the refresh", integration_id)
 
 
-def _refresh_mcp_actions(integration_id: int) -> None:
+def _refresh_mcp_actions(integration_id: int, token: str) -> None:
     try:
         # No session stays open while the server answers, which can take
         # minutes.
@@ -2121,6 +2146,13 @@ def _refresh_mcp_actions(integration_id: int) -> None:
                 integration_id, target, listing, db_session, keep_missing=True
             )
             db_session.commit()
+        ttl = listing.refresh_ttl_seconds
+        if ttl is not None and ttl > MCP_ACTIONS_REFRESH_INTERVAL_S:
+            get_cache_backend().renew_if_value(
+                f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
+                token.encode(),
+                min(ttl, MCP_ACTIONS_MAX_REFRESH_TTL_S),
+            )
     except OnyxError as error:
         logger.warning(
             "Integration %s: action refresh failed: %s", integration_id, error.detail

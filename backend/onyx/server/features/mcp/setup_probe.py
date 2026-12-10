@@ -159,10 +159,11 @@ async def _probe_transport(
     try:
 
         async def inspect(session: ClientSession) -> tuple[str, int]:
-            initialized = await session.initialize()
             await contacted()
             tools = await session.list_tools()
-            return initialized.server_info.name, len(tools.tools)
+            # A 2026-07-28 server may leave out its name.
+            server_info = session.server_info
+            return server_info.name if server_info else "", len(tools.tools)
 
         async with asyncio.timeout(5):
             name, tool_count = await call_mcp_client_function_async(

@@ -7,7 +7,7 @@ and handles connection initialization, session management, and protocol communic
 
 import re
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from types import TracebackType
 from typing import Any, Dict, Self, TypeVar, cast
@@ -24,34 +24,39 @@ from httpx2 import (
     Timeout,
     TransportError,
 )
-from mcp import ClientSession
+from mcp import Client, ClientSession
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.client import ConnectMode
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import McpHttpClientFactory, redirect_location
 from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
 from mcp.types import (
+    HEADER_MISMATCH,
     INVALID_REQUEST,
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
-    InitializeResult,
+    Implementation,
     JSONRPCResponse,
+    ListToolsResult,
     PaginatedRequestParams,
     RequestParamsMeta,
 )
-from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel, JsonValue
 
+from onyx import __version__
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
 from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp.models import (
+    REMOTE_MCP_TRANSPORTS,
     STASHED_STRUCTURED_CONTENT_KEY,
+    UNSUPPORTED_TRANSPORT_MESSAGE,
     MCPCallResult,
     MCPToolListing,
 )
@@ -92,6 +97,8 @@ async def _sse_within_origin(
 
 
 mcp_sse.sse_within_origin = _sse_within_origin
+
+ONYX_MCP_CLIENT_INFO = Implementation(name="onyx", version=__version__)
 
 
 class MCPMessageType(str, Enum):
@@ -188,6 +195,8 @@ def _create_mcp_client_function_runner(
     httpx_client_factory: McpHttpClientFactory | None = None,
     **kwargs: Any,
 ) -> Callable[[], Coroutine[Any, Any, T]]:
+    if transport not in REMOTE_MCP_TRANSPORTS:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, UNSUPPORTED_TRANSPORT_MESSAGE)
     auth_headers = connection_headers or {}
     client_factory = httpx_client_factory or mcp_ssrf_httpx_client_factory
     # The SDK turns an HTTP error answer into an MCPError without its status.
@@ -229,7 +238,7 @@ def _create_mcp_client_function_runner(
             ):
                 yield streams
             return
-        # httpx2.Auth with requires_response_body=True (as in the MCP OAuth
+        # SSE. httpx2.Auth with requires_response_body=True (as in the MCP OAuth
         # provider) reads the whole response body, which never ends on SSE.
         # Avoid passing auth for SSE; rely on headers.
         async with sse_client(
@@ -239,15 +248,41 @@ def _create_mcp_client_function_runner(
         ) as streams:
             yield streams
 
+    def new_client(mode: ConnectMode) -> Client:
+        # Onyx caches tool listings in its database, so the SDK response cache
+        # is off.
+        return Client(
+            open_transport(),
+            mode=mode,
+            read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
+            client_info=ONYX_MCP_CLIENT_INFO,
+            cache=None,
+        )
+
+    async def connect(stack: AsyncExitStack) -> Client:
+        server_key = (transport, server_url)
+        if server_key in _LEGACY_SERVERS:
+            try:
+                return await stack.enter_async_context(new_client("legacy"))
+            except Exception as error:
+                if not _handshake_rejected(error, last_rpc_response):
+                    raise
+                # The server changed its protocol version since the last
+                # connection.
+                _LEGACY_SERVERS.discard(server_key)
+                last_rpc_response.clear()
+        # mode="auto" sends server/discover (2026-07-28) and falls back to the
+        # initialize handshake on older servers.
+        mcp_client = await stack.enter_async_context(new_client("auto"))
+        if mcp_client.session.initialize_result is not None:
+            _LEGACY_SERVERS.add(server_key)
+        return mcp_client
+
     async def run_client_function() -> T:
         try:
-            async with (
-                open_transport() as (read, write),
-                ClientSession(
-                    read, write, read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS
-                ) as session,
-            ):
-                return await function(session, **kwargs)
+            async with AsyncExitStack() as stack:
+                mcp_client = await connect(stack)
+                return await function(mcp_client.session, **kwargs)
         except Exception as error:
             transport_error = _transport_error(error, last_rpc_response)
             if transport_error is None:
@@ -255,6 +290,29 @@ def _create_mcp_client_function_runner(
             raise transport_error from error
 
     return run_client_function
+
+
+# A server that does not know server/discover can let the probe wait for the
+# SDK's discover timeout (10 seconds) before the client falls back to
+# initialize. Later connections to such a server go straight to initialize.
+# Only the legacy verdict is kept: a 2026-07-28 connection needs the discover
+# result for the server's capabilities and instructions.
+_LEGACY_SERVERS: set[tuple[MCPTransport, str]] = set()
+
+
+def _handshake_rejected(
+    error: BaseException, last_rpc_response: list[Response]
+) -> bool:
+    """Whether the server answered the handshake with a protocol error, not
+    with an auth rejection, a rate limit or a timeout."""
+    if not any(isinstance(item, MCPError) for item in _chained_errors(error)):
+        return False
+    transport_error = _transport_error(error, last_rpc_response)
+    if transport_error is None:
+        return True
+    return isinstance(transport_error, HTTPStatusError) and (
+        transport_error.response.status_code not in (401, 403, 429)
+    )
 
 
 # The SDK raises this for an HTTP error answer that has no JSON-RPC error body.
@@ -437,19 +495,24 @@ def _call_mcp_tool(
     meta: dict[str, JsonValue] | None = None,
 ) -> MCPClientFunction[MCPCallResult]:
     async def call_tool(session: ClientSession) -> MCPCallResult:
-        await session.initialize()
         # Not `session.call_tool`: its output check fetches tools/list for a
         # tool that this session did not list (python-sdk#3513).
-        return await session.send_request(
-            CallToolRequest(
-                params=CallToolRequestParams(
-                    name=tool_name,
-                    arguments=arguments,
-                    meta=None if meta is None else cast(RequestParamsMeta, meta),
-                )
-            ),
-            MCPCallResult,
+        request = CallToolRequest(
+            params=CallToolRequestParams(
+                name=tool_name,
+                arguments=arguments,
+                meta=None if meta is None else cast(RequestParamsMeta, meta),
+            )
         )
+        try:
+            return await session.send_request(request, MCPCallResult)
+        except MCPError as error:
+            if error.code != HEADER_MISMATCH:
+                raise
+            # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
+            # The session learns them from tools/list, as the SDK Client does.
+            await _list_all_tools(session)
+            return await session.send_request(request, MCPCallResult)
 
     return call_tool
 
@@ -476,14 +539,19 @@ def call_mcp_tool(
     )
 
 
-async def initialize_mcp_client(
+async def _connected(_session: ClientSession) -> None:
+    """Nothing: the runner already negotiated the protocol version."""
+
+
+async def connect_mcp_client(
     server_url: str,
     connection_headers: dict[str, str] | None = None,
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
-) -> InitializeResult:
-    return await call_mcp_client_function_async(
-        lambda session: session.initialize(),
+) -> None:
+    """Open a connection and negotiate a protocol version, then close it."""
+    await call_mcp_client_function_async(
+        _connected,
         server_url,
         connection_headers,
         transport,
@@ -506,7 +574,7 @@ class MCPToolListIncomplete(Exception):
     """The server's tool list could not be read to its end."""
 
 
-async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
+async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
     """Every page of ``tools/list``, within MAX_TOOL_LIST_SECONDS. Raises
     instead of returning a partial list, because a sync deletes the saved
     tools that the list leaves out."""
@@ -519,20 +587,20 @@ async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
         ) from error
 
 
-async def _list_pages(session: ClientSession) -> list[MCPLibTool]:
-    tools: list[MCPLibTool] = []
+async def _list_pages(session: ClientSession) -> list[ListToolsResult]:
+    pages: list[ListToolsResult] = []
     cursor: str | None = None
     seen_cursors: set[str] = set()
     for _ in range(MAX_TOOL_LIST_PAGES):
         page = await session.list_tools(
             params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
         )
-        tools.extend(page.tools)
+        pages.append(page)
         # Only an absent cursor ends the list: a cursor is opaque, and "" is
         # one.
         cursor = page.next_cursor
         if cursor is None:
-            return tools
+            return pages
         if cursor in seen_cursors:
             raise MCPToolListIncomplete(
                 f"The server repeated the tool list cursor {cursor!r}."
@@ -544,13 +612,36 @@ async def _list_pages(session: ClientSession) -> list[MCPLibTool]:
 
 
 async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
-    init_result = await session.initialize()
-    tools = await _list_all_tools(session)
-    instructions = (init_result.instructions or "").strip()
-    return MCPToolListing(
-        tools=tools,
-        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
+    logger.info(
+        "Connected to MCP server %s with protocol %s",
+        session.server_info,
+        session.protocol_version,
     )
+    pages = await _list_all_tools(session)
+    instructions = (session.instructions or "").strip()
+    return MCPToolListing(
+        tools=[tool for page in pages for tool in page.tools],
+        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
+        refresh_ttl_seconds=_listing_ttl_seconds(pages),
+    )
+
+
+def _listing_ttl_seconds(pages: list[ListToolsResult]) -> int | None:
+    """The shortest public hint of the pages: each page has its own, and the
+    listing is fresh only while every page is. None if a page has none."""
+    ttls = [_public_ttl_seconds(page) for page in pages]
+    if not ttls or any(ttl is None for ttl in ttls):
+        return None
+    return min(ttl for ttl in ttls if ttl is not None)
+
+
+def _public_ttl_seconds(result: ListToolsResult) -> int | None:
+    """How long the server says the listing stays fresh for every caller
+    (2026-07-28 ``ttlMs`` with ``cacheScope: public``). None when the server
+    gave no hint or a private one."""
+    if "ttl_ms" not in result.model_fields_set or result.cache_scope != "public":
+        return None
+    return result.ttl_ms // 1000
 
 
 def _discovery_failure(error: Exception) -> MCPFailure:

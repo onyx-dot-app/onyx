@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.mcp.client import initialize_mcp_client
+from onyx.server.features.mcp.client import connect_mcp_client
 from onyx.server.features.mcp.client_metadata import (
     is_mcp_oauth_cimd_client_id,
 )
@@ -121,7 +121,7 @@ async def run_oauth_discovery(
         async with asyncio.timeout(OAUTH_HTTP_TIMEOUT_SECONDS):
             try:
                 authorization = await run_with_authorization_handoff(
-                    initialize_mcp_client(
+                    connect_mcp_client(
                         server_url,
                         connection_headers=connection_headers,
                         transport=transport,
