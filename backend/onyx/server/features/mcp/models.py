@@ -167,20 +167,10 @@ MCPSetupProbeResult = Annotated[
 ]
 
 
-class MCPAuthorizationServerIssuer(BaseModel):
-    """The issuer of a fetched authorization server metadata document, as the
-    document wrote it, and whether the server sends ``iss`` (RFC 9207)."""
-
-    issuer: str
-    authorization_response_iss_parameter_supported: bool = False
-
-
 class MCPPendingOAuthAuthorization(BaseModel):
     authorization_url: str
     state: str
     code_verifier: PKCECodeVerifier
-    # None when no fetched metadata document names the issuer.
-    issuer: MCPAuthorizationServerIssuer | None = None
 
 
 class MCPServerConnection(BaseModel):

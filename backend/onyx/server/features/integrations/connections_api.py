@@ -7,7 +7,6 @@ from onyx.auth.permissions import require_permission, token_allows
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
-from onyx.integrations.connection_models import OAuthProviderError
 from onyx.integrations.connections import check_connection_mode
 from onyx.integrations.oauth import (
     IntegrationOAuthCallbackResult,
@@ -61,13 +60,8 @@ def oauth_callback(
         user,
         db_session,
         iss=request.iss,
-        provider_error=(
-            OAuthProviderError(
-                error=request.error, error_description=request.error_description
-            )
-            if request.error
-            else None
-        ),
+        error=request.error,
+        error_description=request.error_description,
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )
     load_unloaded_mcp_actions(result.integration_id, user, db_session)

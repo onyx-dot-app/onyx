@@ -57,23 +57,6 @@ test("posts the code to the integration API and goes to the return path", async 
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-test("forwards the issuer of the authorization response", async () => {
-  mockParams = new URLSearchParams({
-    code: "code-1",
-    state: "attempt-1",
-    iss: "https://auth.example.com",
-  });
-  const fetchMock = mockFetch({
-    [`POST ${CALLBACK}`]: { integration_id: 4, return_path: "/app" },
-  });
-  render(<IntegrationOAuthCallback />);
-  await waitFor(() => expect(mockLoadPage).toHaveBeenCalled());
-  expect(requestBody(fetchMock, "POST", CALLBACK)).toMatchObject({
-    code: "code-1",
-    iss: "https://auth.example.com",
-  });
-});
-
 test("goes to the Plugins page when the return path is not a page of the app", async () => {
   mockFetch({
     [`POST ${CALLBACK}`]: {

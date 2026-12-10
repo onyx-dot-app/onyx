@@ -16,10 +16,7 @@ import httpx2
 from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
-from mcp.client.auth.utils import (
-    build_oauth_authorization_server_metadata_discovery_urls,
-    issuers_match,
-)
+from mcp.client.auth.utils import issuers_match
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthClientMetadata,
@@ -77,7 +74,6 @@ from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
 )
 from onyx.server.features.mcp.models import (
-    MCPAuthorizationServerIssuer,
     MCPPendingOAuthAuthorization,
     MCPServerConnection,
 )
@@ -351,9 +347,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         # The refresh token the in-flight refresh attempt redeemed; guards the
         # invalid_grant discard against wiping a concurrently stored grant.
         self.redeemed_refresh_token: str | None = None
-        # The SDK model drops the raw issuer string and the RFC 9207 flag, so
-        # read both from the metadata response before the SDK parses it.
-        self.fetched_issuer: MCPAuthorizationServerIssuer | None = None
 
     async def async_auth_flow(
         self, request: httpx2.Request
@@ -409,7 +402,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 response = yield pending
                 if pending is request and response.status_code == 401:
                     rejected_token_fingerprint = self._sent_token_fingerprint(request)
-                await self._record_metadata_issuer(pending, response)
                 try:
                     pending = await sdk_flow.asend(response)
                 except StopAsyncIteration:
@@ -430,33 +422,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             and self.context.client_info is None
         ):
             raise MCPEnteredClientIssuerChanged()
-
-    async def _record_metadata_issuer(
-        self, request: httpx2.Request, response: httpx2.Response
-    ) -> None:
-        if request.method != "GET" or response.status_code != 200:
-            return
-        metadata_urls = build_oauth_authorization_server_metadata_discovery_urls(
-            self.context.auth_server_url, self.context.server_url
-        )
-        if not any(request.url == httpx2.URL(url) for url in metadata_urls):
-            return
-        try:
-            self.fetched_issuer = MCPAuthorizationServerIssuer.model_validate_json(
-                await response.aread()
-            )
-        except ValidationError:
-            self.fetched_issuer = None
-
-    def recorded_issuer(self) -> MCPAuthorizationServerIssuer | None:
-        """The issuer of the metadata that the SDK accepted in this flow.
-        None when the metadata came from storage or from entered endpoints."""
-        metadata = self.context.oauth_metadata
-        fetched = self.fetched_issuer
-        if metadata is None or fetched is None:
-            return None
-        # The SDK model normalizes the URL. The callback compares the raw one.
-        return fetched if same_issuer(fetched.issuer, str(metadata.issuer)) else None
 
     def _sent_token_fingerprint(self, request: httpx2.Request) -> str | None:
         """The fingerprint of the stored access token, when the request sent it."""
@@ -514,7 +479,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             authorization_url=authorization_url,
             state=state,
             code_verifier=pkce.code_verifier,
-            issuer=self.recorded_issuer(),
         )
 
     async def _perform_authorization_code_grant(self) -> tuple[str, str]:
@@ -819,7 +783,6 @@ class IntegrationTokenStorage(TokenStorage):
         check_settings_unchanged: Callable[[Session], None] | None = None,
         check_destination: Callable[[Session], None] | None = None,
         replace_client_on_issuer_change: bool = False,
-        expected_issuer: str | None = None,
     ) -> None:
         self.integration_id = integration_id
         self.user_id = user_id
@@ -841,8 +804,6 @@ class IntegrationTokenStorage(TokenStorage):
         # another flow before set_client_info writes.
         self._client_loaded = False
         self._loaded_client: OAuthClientInformationFull | None = None
-        # The issuer that a pending sign-in started with.
-        self.expected_issuer = expected_issuer
         self.refresh_attempt_id: str | None = None
         self._oauth_context: OAuthContext | None = None
 
@@ -919,7 +880,6 @@ class IntegrationTokenStorage(TokenStorage):
                 mcp_oauth_client_information_fingerprint(client_information) != expected
                 or stored is None
                 or mcp_oauth_client_information_fingerprint(stored) != expected
-                or not client_issuer_unchanged(self.expected_issuer, stored)
             ):
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
@@ -1171,19 +1131,6 @@ class IntegrationTokenStorage(TokenStorage):
                 registration=registration,
             )
             db_session.commit()
-
-
-def client_issuer_unchanged(
-    expected_issuer: str | None, client_info: OAuthClientInformationFull
-) -> bool:
-    """A known issuer of the sign-in must still be the issuer of the client.
-    A client metadata document id is portable across servers."""
-    return (
-        expected_issuer is None
-        or client_info.issuer is None
-        or is_mcp_oauth_cimd_client_id(client_info.client_id)
-        or same_issuer(expected_issuer, client_info.issuer)
-    )
 
 
 def _is_entered_client(credentials: OAuthClientCredentials) -> bool:

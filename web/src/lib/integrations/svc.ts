@@ -220,10 +220,7 @@ export interface IntegrationOAuthCallbackParams {
   error_description: string | null;
 }
 
-/**
- * Sends an OAuth callback to the backend, which checks the issuer before it
- * exchanges the code or shows a provider error. The code is single-use.
- */
+/** Sends an OAuth callback to the backend. The code is single-use. */
 export async function completeIntegrationOAuth(
   params: IntegrationOAuthCallbackParams
 ): Promise<IntegrationOAuthCallbackResult> {

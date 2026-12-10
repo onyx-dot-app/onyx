@@ -51,12 +51,10 @@ function IntegrationOAuthCallbackContent() {
 
     completeIntegrationOAuth({
       state: attempt,
-      code: providerError ? null : code,
+      code,
       iss: searchParams.get("iss"),
       error: providerError,
-      error_description: providerError
-        ? searchParams.get("error_description")
-        : null,
+      error_description: searchParams.get("error_description"),
     }).then(
       (result) => {
         const redirectPath =

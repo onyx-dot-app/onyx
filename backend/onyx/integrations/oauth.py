@@ -7,7 +7,10 @@ from uuid import UUID
 
 import requests
 from mcp.client.auth import PKCEParameters
+from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
+from mcp.client.auth.utils import validate_authorization_response_iss
+from mcp.shared.auth import OAuthMetadata
 from pydantic import AnyUrl
 from sqlalchemy.orm import Session
 
@@ -41,7 +44,6 @@ from onyx.integrations.connection_models import (
     IntegrationMCPAttempt,
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
-    OAuthProviderError,
     preset_credentials_to_secret,
     read_oauth_client,
 )
@@ -65,15 +67,11 @@ from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
 )
-from onyx.server.features.mcp.models import (
-    MCPAuthorizationServerIssuer,
-    MCPPendingOAuthAuthorization,
-)
+from onyx.server.features.mcp.models import MCPPendingOAuthAuthorization
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
     OnyxOAuthClientProvider,
-    client_issuer_unchanged,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
 )
@@ -397,15 +395,6 @@ def _start_mcp(
         await validate_client_metadata_authorization(
             authorization.authorization_url, client_info.client_id
         )
-        if context.oauth_metadata is not None and authorization.issuer is None:
-            # The metadata came from storage, not from this sign-in, so the
-            # callback would have no checked issuer to compare.
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "Onyx could not read the authorization server metadata of "
-                f"{integration.name}. Try again.",
-                extra={"oauth_error": "discovery_failed"},
-            )
         redirect_uris = context.client_metadata.redirect_uris
         if not redirect_uris:
             raise OnyxError(
@@ -427,7 +416,6 @@ def _start_mcp(
                 authorization_server_url=context.auth_server_url,
                 protocol_version=context.protocol_version,
                 scope=context.client_metadata.scope,
-                issuer=authorization.issuer,
             ),
         )
 
@@ -478,7 +466,8 @@ def complete_integration_oauth(
     db_session: Session,
     *,
     iss: str | None = None,
-    provider_error: OAuthProviderError | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
     token_may_manage: bool = True,
 ) -> IntegrationOAuthCallbackResult:
     """Completes a sign-in from the parameters of the authorization response.
@@ -493,14 +482,17 @@ def complete_integration_oauth(
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
-    _check_response_issuer(
-        integration, payload.mcp.issuer if payload.mcp else None, iss
-    )
-    if provider_error is not None:
-        error = _single_line(provider_error.error)
+    if (
+        payload.mcp is not None
+        and payload.mcp.oauth_metadata is not None
+        and oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+    ):
+        _check_response_issuer(integration, payload.mcp.oauth_metadata, iss)
+    if error:
+        error = _single_line(error)
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            _single_line(provider_error.error_description or "")
+            _single_line(error_description or "")
             or f"{integration.name} did not complete the sign-in ({error}).",
             extra={"oauth_error": error},
         )
@@ -530,40 +522,27 @@ def _single_line(text: str) -> str:
 
 
 def _check_response_issuer(
-    integration: Integration,
-    recorded: MCPAuthorizationServerIssuer | None,
-    iss: str | None,
+    integration: Integration, metadata: OAuthMetadata, iss: str | None
 ) -> None:
-    """RFC 9207 as the MCP authorization spec applies it: compare a present
-    ``iss`` exactly, and require it only when the server advertises it.
-    Without a recorded issuer (entered endpoints, presets) nothing is known
-    to compare against."""
-    if recorded is None:
-        return
-    if iss is None:
-        if recorded.authorization_response_iss_parameter_supported:
-            logger.warning(
-                "OAuth callback for integration %s has no iss", integration.id
-            )
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"The sign-in response for {integration.name} did not name its "
-                "authorization server. Try again. If this repeats, ask an admin "
-                "to check the integration's OAuth settings.",
-                extra={"oauth_error": "issuer_missing"},
-            )
-        return
-    if iss != recorded.issuer:
-        logger.warning(
-            "OAuth callback for integration %s has a different iss", integration.id
+    """RFC 9207, before the code exchange and before provider error text."""
+    try:
+        validate_authorization_response_iss(iss, metadata)
+    except OAuthFlowError:
+        logger.warning("OAuth callback for integration %s: bad iss", integration.id)
+        reason = (
+            "did not name its authorization server"
+            if iss is None
+            else "came from a different authorization server than the one Onyx "
+            "sent you to. Onyx did not use it"
         )
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            f"The sign-in response for {integration.name} came from a different "
-            "authorization server than the one Onyx sent you to. Onyx did not "
-            "use it. Try again. If this repeats, ask an admin to check the "
-            "integration's OAuth settings.",
-            extra={"oauth_error": "issuer_mismatch"},
+            f"The sign-in response for {integration.name} {reason}. Try again. "
+            "If this repeats, ask an admin to check the integration's OAuth "
+            "settings.",
+            extra={
+                "oauth_error": "issuer_missing" if iss is None else "issuer_mismatch"
+            },
         )
 
 
@@ -717,7 +696,6 @@ def _complete_mcp(
         load_stored_tokens=False,
         cimd_enabled=oauth_client.cimd_enabled,
         expected_client_information_fingerprint=mcp.client_information_fingerprint,
-        expected_issuer=mcp.issuer.issuer if mcp.issuer else None,
         check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
             integration.id, payload, session
         ),
@@ -725,13 +703,11 @@ def _complete_mcp(
     provider: OnyxOAuthClientProvider = make_integration_oauth_provider(server, storage)
     client_information = run_async_sync_no_cancel(storage.get_client_info())
     # The client must still be the client of this sign-in, so the code and a
-    # client secret never go to another server's token endpoint. A
-    # replacement client can have no issuer stamp, so compare the client too.
+    # client secret never go to another server's token endpoint.
     if (
         client_information is None
         or mcp_oauth_client_information_fingerprint(client_information)
         != mcp.client_information_fingerprint
-        or not client_issuer_unchanged(storage.expected_issuer, client_information)
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
