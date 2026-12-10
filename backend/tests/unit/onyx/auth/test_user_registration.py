@@ -1324,8 +1324,13 @@ class TestCloudSignupCode:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("cookies", "code"),
-        [({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"), ({}, None)],
-        ids=["sign-up link", "no link"],
+        [
+            ({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"),
+            # Next percent-encodes the cookie value. Starlette does not decode it.
+            ({SIGNUP_CODE_COOKIE_NAME: "partner%2Facme%2B2026"}, "partner/acme+2026"),
+            ({}, None),
+        ],
+        ids=["sign-up link", "code that the web encoded", "no link"],
     )
     @patch("onyx.auth.users.enforce_signup_rate_limit", new_callable=AsyncMock)
     @patch("onyx.auth.users.verify_email_domain")

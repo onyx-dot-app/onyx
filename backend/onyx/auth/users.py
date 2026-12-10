@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, Dict, List, Literal, Optional, Protocol, Tuple, TypeVar, cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import jwt
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
@@ -632,8 +632,12 @@ def _upgrade_placeholder_to_web_login__no_commit(
 
 
 def signup_code_from_request(request: Request | None) -> str | None:
-    """The code from a Cloud sign-up link, which the web keeps in a cookie."""
-    return request.cookies.get(SIGNUP_CODE_COOKIE_NAME) if request else None
+    """The code from a Cloud sign-up link, which the web keeps in a cookie.
+
+    Next percent-encodes a cookie value and Starlette does not decode it.
+    """
+    code = request.cookies.get(SIGNUP_CODE_COOKIE_NAME) if request else None
+    return unquote(code) if code else None
 
 
 async def resolve_tenant_for_user(email: str, request: Request | None = None) -> str:
