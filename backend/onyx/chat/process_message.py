@@ -96,9 +96,9 @@ from onyx.db.chat import (
     create_new_chat_message,
     find_summary_for_branch,
     get_chat_session_by_id,
+    get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
-    messages_have_tool_files,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -1030,6 +1030,7 @@ def prepare_chat_turn(
                 place_chat_files(
                     get_chat_session_user_files(chat_session.id, db_session),
                     context_files,
+                    get_chat_session_file_descriptors(chat_session.id, db_session),
                 )
                 if sandbox_tools
                 else None
@@ -1039,12 +1040,6 @@ def prepare_chat_turn(
             # via the FileReaderTool.
             available_files = collect_available_file_ids(
                 chat_history, context_user_files
-            ).model_copy(
-                update={
-                    "chat_has_tool_files": messages_have_tool_files(
-                        db_session, [message.id for message in chat_history]
-                    )
-                }
             )
             session_files = list_session_files(
                 chat_history, context_files, new_msg_req.file_descriptors

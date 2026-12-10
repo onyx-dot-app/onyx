@@ -109,7 +109,7 @@ Here is some additional context which may be relevant to the user query:
 SESSION_FILES_PROMPT = """
 # Files in this chat
 Chat session ID: {chat_session_id}
-You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, project or agent). When a tool asks for a chat session ID or a file ID, use these values.
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, tool, project or agent). A tool file is a file that a tool returned, not a file from the user. When a tool asks for a chat session ID or a file ID, use these values.
 {file_lines}
 """.strip()
 

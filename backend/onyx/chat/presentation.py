@@ -82,7 +82,6 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.models import (
     CustomToolCallSummary,
-    CustomToolUserFileSnapshot,
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
@@ -212,15 +211,11 @@ def _tool_record(
         if isinstance(part, LlmPythonExecutionResult)
         for file in part.generated_files
     ] or None
-    generated_file_ids = [
-        file_id
+    tool_files = [
+        file
         for part in parts
         if isinstance(part, CustomToolCallSummary)
-        for file_id in (
-            part.tool_result.file_ids
-            if isinstance(part.tool_result, CustomToolUserFileSnapshot)
-            else [file.file_id for file in part.files or []]
-        )
+        for file in part.files or []
     ] or None
     published_files = [
         file
@@ -244,7 +239,7 @@ def _tool_record(
         search_docs=sources.displayed if sources is not None else None,
         generated_images=generated_images,
         generated_files=generated_files,
-        generated_file_ids=generated_file_ids,
+        tool_files=tool_files,
         published_files=published_files,
     )
 

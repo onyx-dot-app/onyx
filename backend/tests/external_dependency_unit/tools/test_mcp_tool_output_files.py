@@ -3,7 +3,10 @@ reads the name, type and ID of each file and the text of text files, read_file
 reads a tool file in the same turn, after an approval wait and in a later
 turn, and only a file stamped with the chat's session counts as the chat's.
 Each request gives a model that takes images the images that tools returned,
-and gives any other model a marker in their place."""
+and gives any other model a marker in their place. At the end of the turn the
+files become files of the answer, also the files of subagent calls, so later
+turns find them; an incognito turn keeps none, and a chat delete deletes them
+but not a file that another chat lists."""
 
 import base64
 import json
@@ -11,27 +14,47 @@ from collections.abc import Callable, Generator, Sequence
 from io import BytesIO
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import Request
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.chat.execution import chat_turn_work
+from onyx.chat.files import chat_session_stored_file_ids
+from onyx.chat.incognito import delete_incognito_generated_files
+from onyx.chat.incognito_context import (
+    load_incognito_context,
+    teardown_incognito_session,
+)
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.chat.tool_images import NOT_SUPPORTED, _prepared_image
-from onyx.configs.constants import FileOrigin
-from onyx.db.chat import delete_messages_and_files_from_chat_session
+from onyx.configs.constants import FileOrigin, MessageType
+from onyx.db.chat import (
+    add_chats_to_session_from_slack_thread,
+    delete_messages_and_files_from_chat_session,
+    get_chat_session_file_descriptors,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import IntegrationActionPolicyValue
-from onyx.db.models import ApprovalRequest, Integration, Persona, User
+from onyx.db.enums import IncognitoRecordMode, IntegrationActionPolicyValue
+from onyx.db.file_record import get_incognito_file_ids
+from onyx.db.models import (
+    ApprovalRequest,
+    ChatMessage,
+    ChatSession,
+    FileRecord,
+    Integration,
+    Persona,
+    User,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
-from onyx.file_store.models import ChatFileType
+from onyx.file_store.models import ChatFileType, FileDescriptor
 from onyx.file_store.utils import load_chat_file_by_id, save_chat_output_file
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, ToolMessage, UserMessage
 from onyx.llm.model_response import (
@@ -39,8 +62,17 @@ from onyx.llm.model_response import (
     Delta,
     ResponseFunctionCall,
 )
-from onyx.llm.models import ImageContentPart, TextContentPart
+from onyx.llm.models import (
+    AssistantMessage,
+    GenerationRequest,
+    ImageContentPart,
+    TextContent,
+    TextContentPart,
+    ToolCall,
+    ToolResultMessage,
+)
 from onyx.server.features.action_policies.models import ApprovalChoice
+from onyx.server.features.mcp.models import ONYX_MCP_META_KEY
 from onyx.server.query_and_chat.chat_backend import (
     _chat_session_file_record,
     decide_approval,
@@ -57,6 +89,7 @@ from onyx.server.query_and_chat.streaming_models import (
     Packet,
 )
 from onyx.server.security.models import SSRFProtectionLevel
+from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME, WAIT_AGENT_TOOL_NAME
 from onyx.tools.models import ToolCallException, ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
@@ -67,6 +100,9 @@ from onyx.tools.tool_implementations.mcp.results import (
 )
 from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
+from tests.external_dependency_unit.chat.test_wait_agent import (
+    ScriptedLLM as WaitAgentLLM,
+)
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
     Step,
@@ -152,9 +188,13 @@ RESULTS: dict[str, dict[str, Any]] = {
 }
 
 
+# The params of each call that the test server gets.
+CALLS: list[dict[str, Any]] = []
+
+
 @pytest.fixture(scope="module")
 def server_url() -> Generator[str, None, None]:
-    with serve_asgi(raw_results_app(RESULTS)) as base:
+    with serve_asgi(raw_results_app(RESULTS, calls=CALLS)) as base:
         yield f"{base}/mcp"
 
 
@@ -176,13 +216,14 @@ class ToolChat:
         self, db_session: Session, user: User, server_url: str, ask: Sequence[str]
     ) -> None:
         self.user = user
-        integration, _ = make_mcp_integration(
+        integration, server = make_mcp_integration(
             db_session,
             server_url=server_url,
             name="files",
             tools=list(RESULTS),
             input_schema={"type": "object"},
         )
+        server.sends_chat_file_ids = True
         self.integration: Integration = integration
         give_access(db_session, [integration])
         persona = Persona(
@@ -819,3 +860,278 @@ def test_the_images_stay_after_an_approval_wait(
     assert len(llm.requests) == 3
     # The resumed turn builds the image of the step before the wait again.
     assert _colors(_after_results(llm.requests[-1]["prompt"], "c1")) == ["red"]
+
+
+def _answer_files(db_session: Session, chat_session_id: UUID) -> list[FileDescriptor]:
+    """The files of the chat's newest answer."""
+    db_session.expire_all()
+    answer = db_session.scalars(
+        select(ChatMessage)
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    ).one()
+    return list(answer.files or [])
+
+
+def _not_tool_results(prompt: Sequence[ChatCompletionMessage]) -> str:
+    return "\n".join(
+        str(message.content)
+        for message in prompt
+        if not isinstance(message, ToolMessage)
+    )
+
+
+def test_tool_files_are_files_of_the_answer_in_later_turns(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+) -> None:
+    user = make_test_user("tool-files-persist")
+    chat = make_chat(user)
+    first = ImageLLM(
+        [
+            tool_step(chat.tool("csv"), "c1", {}),
+            tool_step(chat.tool("red"), "c2", {}),
+            Delta(content="Done."),
+        ],
+        images=True,
+    )
+    send(
+        chat.chat_session_id,
+        user,
+        first,
+        "Get the sales and the image.",
+        code_mode=False,
+    )
+    csv_id = _file_id(first.requests[-1]["prompt"], "c1", "sales.csv")
+    red_id = _file_id(first.requests[-1]["prompt"], "c2", "red-1.png")
+
+    assert _answer_files(db_session, chat.chat_session_id) == [
+        FileDescriptor(
+            id=csv_id, type=ChatFileType.TABULAR, name="sales.csv", tool_output=True
+        ),
+        FileDescriptor(
+            id=red_id, type=ChatFileType.IMAGE, name="red-1.png", tool_output=True
+        ),
+    ]
+
+    CALLS.clear()
+    second = ImageLLM(
+        [
+            tool_step(FileReaderTool.NAME, "c3", {"file_id": csv_id}),
+            tool_step(chat.tool("send"), "c4", {}),
+            Delta(content="Red, and north sold 7."),
+        ],
+        images=True,
+    )
+    send(chat.chat_session_id, user, second, "What do they show?", code_mode=False)
+
+    prompt = second.requests[0]["prompt"]
+    # The prompt's file list names both files as tool files.
+    context = _not_tool_results(prompt)
+    assert f"- {csv_id}: sales.csv (tool)" in context
+    assert f"- {red_id}: red-1.png (tool)" in context
+    # A tool file never comes back as an attachment: its text is only in
+    # the results.
+    assert "north,7" not in context
+    # The replay builds the same image.
+    assert _colors(_after_results(prompt, "c2")) == ["red"]
+    assert "north,7" in tool_text(second.requests[-1]["prompt"], "c3")
+    # A server with sends_chat_file_ids gets both files as the chat's.
+    [call] = CALLS
+    sent = {
+        file["file_id"]: file["source"]
+        for file in call["_meta"][ONYX_MCP_META_KEY]["files"]
+    }
+    assert sent == {csv_id: "tool", red_id: "tool"}
+    # The session file endpoint serves them as files of the chat's messages.
+    chat_session = db_session.get_one(ChatSession, chat.chat_session_id)
+    assert {csv_id, red_id} <= chat_session_stored_file_ids(
+        chat_session, db_session, attachments_only=True
+    )
+
+
+def test_a_subagent_tool_file_reaches_the_parent_now_and_later(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("tool-files-subagent")
+    chat = make_chat(user)
+    found: list[str] = []
+    read: list[str] = []
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        texts = [message.text for message in request.messages]
+        results = [
+            message.text
+            for message in request.messages
+            if isinstance(message, ToolResultMessage)
+        ]
+        if "Task helper" in texts:
+            if not results:
+                return AssistantMessage(
+                    content=[
+                        ToolCall(id="child-csv", name=chat.tool("csv"), arguments={})
+                    ]
+                )
+            [entry] = json.loads(results[-1])["media"]
+            found.append(entry["file_id"])
+            return AssistantMessage(content=[TextContent(text=f"FILE={found[0]}")])
+        if not results:
+            return AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="spawn",
+                        name=SPAWN_AGENT_TOOL_NAME,
+                        arguments={"task_name": "helper", "message": "Task helper"},
+                    )
+                ]
+            )
+        if not any("FILE=" in text for text in texts):
+            return AssistantMessage(
+                content=[
+                    ToolCall(
+                        id=f"wait-{len(results)}",
+                        name=WAIT_AGENT_TOOL_NAME,
+                        arguments={},
+                    )
+                ]
+            )
+        if not read:
+            read.append(found[0])
+            return AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="read",
+                        name=FileReaderTool.NAME,
+                        arguments={"file_id": found[0]},
+                    )
+                ]
+            )
+        read.append(results[-1])
+        return AssistantMessage(content=[TextContent(text="Done.")])
+
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona",
+        lambda **_kwargs: WaitAgentLLM(generate),
+    )
+    monkeypatch.setattr(
+        "onyx.server.features.mcp.ssrf.get_security_settings",
+        lambda: MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
+    )
+    for _part in handle_stream_message_objects(
+        new_msg_req=SendMessageRequest(
+            message="Ask a helper for the sales.",
+            chat_session_id=chat.chat_session_id,
+            accepts_follow_ups=True,
+        ),
+        user=user,
+    ):
+        pass
+    assert chat_turn_work.wait_idle(timeout=60)
+
+    # The parent read the subagent's file in the same turn.
+    [file_id] = found
+    assert "north,7" in read[-1]
+    # The subagent's session is its own; a response of the chat lists it.
+    db_session.expire_all()
+    assert FileDescriptor(
+        id=file_id, type=ChatFileType.TABULAR, name="sales.csv", tool_output=True
+    ) in get_chat_session_file_descriptors(chat.chat_session_id, db_session)
+
+    later = ChatLLM(
+        [
+            tool_step(FileReaderTool.NAME, "c1", {"file_id": file_id}),
+            Delta(content="Done."),
+        ]
+    )
+    send(
+        chat.chat_session_id,
+        user,
+        later,
+        "Read it again.",
+        code_mode=False,
+        tool_options=ToolOptions(allowed=[]),
+    )
+    assert f"- {file_id}: sales.csv (tool)" in _not_tool_results(
+        later.requests[0]["prompt"]
+    )
+    assert "north,7" in tool_text(later.requests[-1]["prompt"], "c1")
+
+
+def test_an_incognito_turn_keeps_no_tool_file(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+) -> None:
+    user = make_test_user("tool-files-incognito")
+    chat = make_chat(user)
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id == chat.chat_session_id)
+        .values(incognito_record_mode=IncognitoRecordMode.USAGE_ONLY)
+    )
+    db_session.commit()
+    try:
+        llm = ChatLLM([tool_step(chat.tool("files"), "c1", {}), Delta(content="Done.")])
+        parts = send(chat.chat_session_id, user, llm, "Get the files.", code_mode=False)
+        assert final_answer(parts) == "Done."
+        [delta] = [
+            part.obj
+            for part in parts
+            if isinstance(part, Packet) and isinstance(part.obj, CustomToolDelta)
+        ]
+        assert delta.files
+        file_ids = [file.file_id for file in delta.files]
+
+        assert _answer_files(db_session, chat.chat_session_id) == []
+        history = load_incognito_context(chat.chat_session_id)
+        assert history.messages
+        assert len(history.model_dump_json()) < 1024 * 1024
+        assert sorted(
+            get_incognito_file_ids(str(chat.chat_session_id), db_session)
+        ) == sorted(file_ids)
+
+        # Session end deletes the files.
+        assert delete_incognito_generated_files(chat.chat_session_id)
+        db_session.expire_all()
+        assert (
+            db_session.scalars(
+                select(FileRecord).where(FileRecord.file_id.in_(file_ids))
+            ).all()
+            == []
+        )
+    finally:
+        teardown_incognito_session(chat.chat_session_id)
+
+
+def test_a_chat_delete_keeps_a_tool_file_that_another_chat_lists(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+) -> None:
+    user = make_test_user("tool-files-delete")
+    chat = make_chat(user)
+    llm = ChatLLM([tool_step(chat.tool("csv"), "c1", {}), Delta(content="Done.")])
+    send(chat.chat_session_id, user, llm, "Get the sales.", code_mode=False)
+    file_id = _file_id(llm.requests[-1]["prompt"], "c1", "sales.csv")
+    copy = make_chat(user)
+    add_chats_to_session_from_slack_thread(
+        db_session, chat.chat_session_id, copy.chat_session_id
+    )
+
+    delete_messages_and_files_from_chat_session(copy.chat_session_id, db_session)
+
+    assert load_chat_file_by_id(file_id).content == CSV.encode()
+    delete_messages_and_files_from_chat_session(chat.chat_session_id, db_session)
+    db_session.expire_all()
+    assert db_session.get(FileRecord, file_id) is None

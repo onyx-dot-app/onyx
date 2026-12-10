@@ -391,9 +391,6 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.prepare_chat_file_inputs", lambda *_args: []
     )
     monkeypatch.setattr(
-        "onyx.chat.process_message.messages_have_tool_files", lambda *_args: False
-    )
-    monkeypatch.setattr(
         "onyx.chat.process_message.capture_persona_tool_configuration",
         lambda _persona, _db_session: PersonaToolConfiguration(
             persona_id=1,

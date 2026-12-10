@@ -511,31 +511,6 @@ def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
     return file_ids
 
 
-# A saved tool result whose details, or the details of a call inside a code
-# mode cell, list a file that the tool saved.
-_TOOL_FILES_PATH = (
-    '$.details.** ? (@.type == "custom_tool_result" && exists(@.files[*].file_id))'
-)
-
-
-def messages_have_tool_files(db_session: Session, message_ids: Sequence[int]) -> bool:
-    """Whether a saved tool call of these messages saved a file."""
-    return bool(
-        message_ids
-        and db_session.scalar(
-            select(
-                exists().where(
-                    ToolCall.parent_chat_message_id.in_(message_ids),
-                    func.jsonb_path_exists(
-                        ToolCall.result,
-                        cast(literal(_TOOL_FILES_PATH), postgresql.JSONPATH),
-                    ),
-                )
-            )
-        )
-    )
-
-
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
@@ -1070,7 +1045,12 @@ def add_chats_to_session_from_slack_thread(
             chat_session_id=new_chat_session_id,
             parent_message=new_root_message,
             message=chat_message.message,
-            files=chat_message.files,
+            # The copy has no tool calls, and each chat's delete deletes the
+            # tool files that it lists, so the copy lists none.
+            files=[
+                file for file in chat_message.files or [] if not file.get("tool_output")
+            ]
+            or None,
             error=chat_message.error,
             token_count=chat_message.token_count,
             message_type=chat_message.message_type,

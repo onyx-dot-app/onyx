@@ -288,8 +288,13 @@ the call does not run.
 
 Chat shows the text and the structured data that a tool returns, also after a reload of the chat. Images, audio,
 and files that a tool returns become files of the chat. Users who can read the chat can open and download them.
-If Onyx cannot save a file, the chat shows a note in its place. For example, a temporary chat does not keep files,
-and Onyx does not save a file that is too large.
+This includes the readers of a publicly shared chat. If Onyx cannot save a file, the chat shows a note in its place.
+For example, a temporary chat does not keep files, and Onyx does not save a file that is too large.
+
+At the end of the turn, Onyx adds each file to the files of the answer. Then the agent finds the files in later turns,
+the same as the attachments of the chat. This also applies to the files that the tools of a subagent return.
+An incognito chat keeps no files after the turn: Onyx deletes them when the incognito session ends.
+When Onyx deletes a chat permanently, it deletes the files that its tools returned.
 
 The agent reads the text, the structured data, and the name, type, and file ID of each file. With the file ID,
 the agent can give the file to another tool, also in the same turn.
@@ -309,6 +314,11 @@ images, or other binary files.
 
 A code mode program gets each saved file's ID in the `fileId` field of its `content` block.
 For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content.
+
+When the chat has a sandbox, Onyx also copies each file that a tool returns into the sandbox, in `attachments/tools/`.
+The name of the copy starts with the first 8 characters of the file ID. The copy runs in the background,
+so a file from the current turn can take a moment to appear. In each later turn that uses the sandbox,
+Onyx copies the files of the earlier turns again when they are not there. The tool result does not give the path.
 
 ### Images that a tool returns
 
@@ -368,7 +378,8 @@ It gives the server the chat session ID and the file IDs. The server downloads e
 ### What the agent sees
 
 In each chat that has files, the agent's prompt lists the chat session ID and, for each file, its file ID, its name,
-and its source (`chat`, `project`, or `agent`). Onyx shortens a file name to 200 characters.
+and its source (`chat`, `tool`, `project`, or `agent`).
+The source `tool` is a file that a tool returned in an earlier turn. Onyx shortens a file name to 200 characters.
 When a chat has more than 200 files, or the list is longer than about 24,000 characters,
 the prompt gives only the chat session ID and the number of files.
 The agent then gets a `list_files` tool that finds files by name pattern (for example `*.pdf`) and by source,
@@ -398,7 +409,8 @@ also when the tool has no file parameters. Onyx puts them in the `_meta` of the 
 }
 ```
 
-`files` lists every file of the chat, with no limit of 200. It does not list the files that tools returned:
+`files` lists every file of the chat, with no limit of 200. It lists the files that tools returned in earlier turns,
+with the source `tool`. It does not list the files that tools return in the current turn:
 the agent gives a tool such a file ID as an argument. A call outside a chat has no `onyx` key.
 The setting is off by default. The Admin Panel does not show it yet. Set it with the integrations API,
 as a user with **Manage Actions**. Send the server URL and transport that the server has now:
