@@ -251,6 +251,21 @@ it("disables Allow for a locked action but lets it go back to an inherited Allow
   );
 });
 
+it("keeps Auto on a locked action whose integration setting is Allow", async () => {
+  const user = setupUser();
+  mockData = [integrationView({ actions: lockedActions(["search"]) })];
+  await renderLoaded();
+  await openSettings(user);
+  await user.click(
+    setting("Search issues").getByRole("button", { name: "Auto" })
+  );
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { search: "auto" } })
+  );
+});
+
 it("counts a locked task Allow with the integration policy", async () => {
   mockData = [
     integrationView({

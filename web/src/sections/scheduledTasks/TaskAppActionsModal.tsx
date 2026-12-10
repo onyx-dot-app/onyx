@@ -89,11 +89,16 @@ export default function TaskAppActionsModal({
         ...Object.fromEntries(
           actions
             .filter((action) => canUse(action, value))
-            // A locked Allow or Auto runs as the integration setting, so it
-            // inherits.
+            // A locked Allow or Auto that equals the integration setting
+            // runs as it, so it inherits. A stricter value, such as Auto
+            // under an integration Allow, stays.
             .map((action) => [
               action.key,
-              action.locked && LOOSE_VALUES.includes(value) ? "inherit" : value,
+              action.locked &&
+              LOOSE_VALUES.includes(value) &&
+              value === action.integration_policy
+                ? "inherit"
+                : value,
             ])
         ),
       },
