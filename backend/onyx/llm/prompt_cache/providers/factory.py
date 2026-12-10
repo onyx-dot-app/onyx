@@ -34,7 +34,9 @@ def _adapter_for_aggregator(llm_config: LLMConfig) -> PromptCacheProvider:
     model_name: str = (llm_config.model_name or "").lower()
     segments: frozenset[str] = frozenset(re.split(r"[/._\-\s]+", model_name))
     if "anthropic" in segments or is_claude_model(
-        model_identity_names(llm_config.model_name, llm_config.deployment_name)
+        model_identity_names(
+            llm_config.model_name, llm_config.deployment_name, llm_config.base_model
+        )
     ):
         logger.debug(
             "Prompt caching enabled for gateway Anthropic model: %s (provider=%s)",
@@ -121,7 +123,9 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
         # forwards cache_control. Gemini caches implicitly.
         if is_claude_model(
-            model_identity_names(llm_config.model_name, llm_config.deployment_name)
+            model_identity_names(
+                llm_config.model_name, llm_config.deployment_name, llm_config.base_model
+            )
         ):
             return AnthropicPromptCacheProvider()
         return NoOpPromptCacheProvider()

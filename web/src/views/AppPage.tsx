@@ -5,12 +5,14 @@ import {
   useNavigation,
   usePathname,
   useSearchParams,
+  ShownOnly,
 } from "@opal/navigation";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
@@ -681,10 +683,24 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // A link that fills the composer with a request (such as a memory edit)
-  // asks the assistant, so it opens in chat mode, also over search results.
-  const prefilledPrompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
-  // The prompt the chat mode was set for, so the reset runs once per link and
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
+  const linkContent = useMemo((): ComposedMessage | null => {
+    const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
+    if (skill)
+      return {
+        message: `${MENTION_TRIGGER}${skill} `,
+        mentions: [{ type: "skill", name: skill, index: 0 }],
+      };
+    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    return prompt ? { message: prompt, mentions: [] } : null;
+  }, [searchParams]);
+
+  // A link that fills the composer (a request such as a memory edit, or a
+  // skill) asks the assistant, so it opens in chat mode, also over search
+  // results.
+  const prefilledPrompt = linkContent?.message ?? null;
+  // The link the chat mode was set for, so the reset runs once per link and
   // not again when a search the user picked changes the query.
   const resetForPrompt = useRef<string | null>(null);
   useEffect(() => {
@@ -873,7 +889,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // Handle error case where no agents are available.
   // Only show this after agents have loaded to prevent flash during initial load.
   if (!activeAgent && !isLoadingAgents) {
-    return <NoAgentModal />;
+    return (
+      <ShownOnly>
+        <NoAgentModal />
+      </ShownOnly>
+    );
   }
 
   const hasAgentStarterMessages =
@@ -884,6 +904,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
+
+  const onboardingBottomBasis = `calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`;
 
   const gridStyle = {
     // The chat column's width, set once here: the messages, the first-open
@@ -898,22 +920,16 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // grid's width. A bare "1fr" is minmax(auto, 1fr), whose auto minimum is
     // the content's min-content — wide content (e.g. the onboarding cards) would
     // otherwise blow the column past the viewport and clip the right edge.
-    gridTemplateColumns: "minmax(0, 1fr)",
-    // Onboarding: welcome floored at content height, form row compressible
-    // (scrolls). The bottom row, below the input bar, is half the page less
-    // half the bar's resting height (5.5rem, or 2.75rem without the controls
-    // row in search mode, as `ChatInputLoader`), so the bar is centered as on
-    // the plain welcome screen: no onboarding step, earlier layout or load
-    // order can move it.
-    gridTemplateRows: onboardingLaidOut
-      ? `minmax(min-content, 1fr) minmax(0, max-content) calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`
-      : isSearch
+    ...(!onboardingLaidOut && {
+      gridTemplateColumns: "minmax(0, 1fr)",
+      gridTemplateRows: isSearch
         ? "0fr auto 1fr"
         : appPosition.isChat()
           ? "1fr auto 0fr"
           : appPosition.isProject()
             ? "auto auto 1fr"
             : "1fr auto 1fr",
+    }),
   };
 
   // The welcome screen waits for the onboarding decision, so it mounts once in
@@ -928,20 +944,24 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
-      <AppPopup />
+      {/* These render outside the page's box, which is hidden while another
+          window shows. */}
+      <ShownOnly>
+        <AppPopup />
 
-      {presentingDocument && (
-        <PreviewModal
-          presentingDocument={presentingDocument}
-          onClose={() => setPresentingDocument(null)}
-        />
-      )}
+        {presentingDocument && (
+          <PreviewModal
+            presentingDocument={presentingDocument}
+            onClose={() => setPresentingDocument(null)}
+          />
+        )}
 
-      <FederatedOAuthModal />
+        <FederatedOAuthModal />
 
-      <RootLayout.RightPanel>
-        {sessionFetchError === null && rightPanel}
-      </RootLayout.RightPanel>
+        <RootLayout.RightPanel>
+          {sessionFetchError === null && rightPanel}
+        </RootLayout.RightPanel>
+      </ShownOnly>
 
       <div className="w-full h-full overflow-hidden">
         <Dropzone
@@ -959,13 +979,21 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
               {...typeToFocus}
             >
               <div
-                className="flex-1 w-full grid min-h-0 transition-[grid-template-rows] duration-150 ease-in-out"
+                className={cn(
+                  "flex-1 w-full min-h-0",
+                  // Onboarding uses a flex column so the bottom spacer yields
+                  // to tall steps before the step card shrinks and scrolls.
+                  onboardingLaidOut
+                    ? "flex flex-col"
+                    : "grid transition-[grid-template-rows] duration-150 ease-in-out"
+                )}
                 style={gridStyle}
               >
                 <div
                   className={cn(
                     "row-start-1 col-start-1 min-h-0 overflow-hidden flex flex-col items-center relative *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
-                    appPosition.isChat() && "row-end-3"
+                    appPosition.isChat() && "row-end-3",
+                    onboardingLaidOut && "grow shrink-0 basis-auto"
                   )}
                 >
                   <Presence
@@ -1014,7 +1042,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isStreaming={isStreaming}
                           onScrollButtonVisibilityChange={setShowScrollButton}
                           wide={wideChatActive}
-                          overlay={<ChatFind />}
+                          overlay={
+                            <ShownOnly>
+                              <ChatFind />
+                            </ShownOnly>
+                          }
                           footer={
                             <div
                               aria-hidden
@@ -1170,7 +1202,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     "row-start-2 col-start-1 flex flex-col items-center px-2 sm:px-4",
                     // Over the chat's scroll area, which keeps its scrollbar
                     appPosition.isChat() && "relative z-10 pointer-events-none",
-                    onboardingLaidOut && "min-h-0",
+                    onboardingLaidOut && "grow-0 shrink basis-auto min-h-0",
                     sessionFetchError && "hidden"
                   )}
                 >
@@ -1277,11 +1309,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             toggleDeepResearch={toggleDeepResearch}
                             isMultiModelActive={multiModel.isMultiModelActive}
                             llmManager={llmManager}
-                            initialMessage={
-                              searchParams?.get(
-                                SEARCH_PARAM_NAMES.USER_PROMPT
-                              ) || ""
-                            }
+                            initialContent={linkContent}
                             stopGenerating={stopGenerating}
                             onSubmit={handleAppInputBarSubmit}
                             chatState={currentChatState}
@@ -1305,10 +1333,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 <div
                   className={cn(
                     "row-start-3 min-h-0 flex flex-col items-center w-full px-2 sm:px-4",
-                    // The onboarding row has a fixed height, so the agent's
-                    // description and starters scroll when they do not fit.
+                    // The bottom row prefers half the page less half the input
+                    // bar's resting height so short steps keep the bar centered
+                    // as on the plain welcome screen, and shrinks to 0 before
+                    // tall steps scroll.
                     onboardingLaidOut ? "overflow-y-auto" : "overflow-hidden"
                   )}
+                  style={
+                    onboardingLaidOut
+                      ? { flex: `0 10000 ${onboardingBottomBasis}` }
+                      : undefined
+                  }
                 >
                   {(appPosition.isNewSession() || appPosition.isAgent()) &&
                     !isPlainChat &&

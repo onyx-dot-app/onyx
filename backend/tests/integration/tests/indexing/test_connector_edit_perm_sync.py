@@ -8,7 +8,7 @@ import time
 import uuid
 from collections.abc import Callable
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -42,7 +42,7 @@ def _wait_until(condition: Callable[[], bool], what: str, timeout: float) -> Non
         time.sleep(_POLL_SECONDS)
 
 
-def _set_next_run(mock_server_client: httpx.Client, text: str) -> None:
+def _set_next_run(mock_server_client: httpx2.Client, text: str) -> None:
     """The mock server serves its behavior to one connector run and then
     clears it, so each run the test needs posts it again."""
     run = {
@@ -74,7 +74,7 @@ def _can_find(text: str, user: DATestUser) -> bool:
     reason="Permission sync is enterprise only",
 )
 def test_entering_and_leaving_perm_sync_changes_visibility(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
     basic_user: DATestUser,
 ) -> None:

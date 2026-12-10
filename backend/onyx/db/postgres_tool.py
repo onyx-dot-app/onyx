@@ -11,7 +11,7 @@ own access-control mechanism (document ACL, hierarchy versioned filter,
 chat ownership).
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -25,26 +25,28 @@ from sqlalchemy import (
     String,
     and_,
     cast,
-    distinct,
     exists,
     false,
     func,
+    literal,
     or_,
     select,
     true,
+    union,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Result
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.expression import CTE
+from sqlalchemy.sql.expression import CTE, Subquery
 
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import TimeRange
 from onyx.db.document_access import (
-    apply_resolved_document_access_filter,
+    apply_document_access_branches,
     resolve_document_access_pairs,
+    resolved_document_access_branches,
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, HierarchyNodeType
 from onyx.db.hierarchy import escape_like_pattern, hierarchy_node_own_document_id
@@ -264,6 +266,12 @@ def _date_range_filter(
 def _document_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
     """The knowledge clause ANDed with the request filters, except source
     types: those limit the pairs that grant access (`document_source_types`)."""
+    return and_(true(), *_document_scope_clauses(scope))
+
+
+def _document_scope_clauses(scope: DocumentScope) -> list[ColumnElement[bool]]:
+    """The conditions of `_document_scope_filter`; empty when the scope does
+    not filter documents."""
     clauses: list[ColumnElement[bool]] = []
     if scope.restricts_knowledge:
         clauses.append(_document_knowledge_filter(scope, _scope_subtree(scope)))
@@ -307,7 +315,7 @@ def _document_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
                 )
             )
         )
-    return and_(true(), *clauses)
+    return clauses
 
 
 def _hierarchy_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
@@ -348,6 +356,32 @@ def document_source_types(
     return [source for source in source_type if source in scope_sources]
 
 
+def _document_access_branches(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None,
+    prior_emails: list[str] | None,
+    source_type: list[DocumentSource] | None,
+    scope: DocumentScope | None,
+) -> list[ColumnElement[bool]]:
+    """`resolved_document_access_branches` for the user and the requested
+    sources."""
+    with _timeouts_as_tool_errors():
+        pairs = resolve_document_access_pairs(
+            db_session, user_id, document_source_types(source_type, scope)
+        )
+        return resolved_document_access_branches(
+            db_session,
+            pairs,
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+        )
+
+
 def _apply_document_filters(
     db_session: Session,
     stmt: Select,
@@ -365,15 +399,17 @@ def _apply_document_filters(
     scope: DocumentScope | None,
     ensure_connector_join: bool = False,
     document_ids: list[str] | None = None,
+    access: ColumnElement[bool] | None = None,
 ) -> Select:
     """Apply the document ACL plus the allowlisted filters.
 
     The ACL is `apply_document_access_filter`'s, with the granting pairs
     resolved first (`resolve_document_access_pairs`), so the planner sees each
-    pair's real size. A document in multiple cc_pairs yields duplicate rows,
-    so callers must dedupe (`GROUP BY` / `count(distinct ...)`). `hidden`
-    documents are excluded here — admins hid them from search, and this tool
-    must not be a bypass.
+    pair's real size. `access` replaces it with a clause built from
+    `_document_access_branches`. A document in multiple cc_pairs yields
+    duplicate rows, so callers must dedupe (`GROUP BY` / `DISTINCT` /
+    `UNION`). `hidden` documents are excluded here — admins hid them from
+    search, and this tool must not be a bypass.
 
     Date filters compare against `doc_updated_at` (source-updated time), so
     documents with an unknown source timestamp fall out of any date range.
@@ -383,20 +419,21 @@ def _apply_document_filters(
     for a doc id shared across cc_pairs of *different* sources — practically
     nonexistent, since doc ids embed source-specific URLs/ids.
     """
-    with _timeouts_as_tool_errors():
-        pairs = resolve_document_access_pairs(
-            db_session, user_id, document_source_types(source_type, scope)
+    if access is None:
+        branches = _document_access_branches(
+            db_session,
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+            source_type=source_type,
+            scope=scope,
         )
-    stmt = apply_resolved_document_access_filter(
-        db_session,
-        stmt,
-        pairs,
-        user_email,
-        external_group_ids,
-        user_id=user_id,
-        prior_emails=prior_emails,
+    else:
+        branches = [access]
+    stmt = apply_document_access_branches(stmt, branches).where(
+        Document.hidden.is_(False)
     )
-    stmt = stmt.where(Document.hidden.is_(False))
 
     if ensure_connector_join:
         stmt = stmt.join(
@@ -674,10 +711,9 @@ def _count_documents_stmt(
     parent_hierarchy_node_id: list[int] | None,
     scope: DocumentScope | None,
 ) -> Select:
-    stmt = select(func.count(distinct(Document.id))).select_from(Document)
-    return _apply_document_filters(
+    rows = _distinct_accessible_document_rows(
         db_session,
-        stmt,
+        lambda: select(_document_id_key()).select_from(Document),
         user_email,
         external_group_ids,
         user_id=user_id,
@@ -690,6 +726,90 @@ def _count_documents_stmt(
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
     )
+    if rows is None:
+        return select(literal(0))
+    return select(func.count()).select_from(rows)
+
+
+def _document_id_key() -> ColumnElement[str]:
+    """`Document.id` for removing duplicate rows. Byte order ("C") sorts
+    much faster than the database's text collation and gives the same
+    equality."""
+    return Document.id.collate("C").label("id")
+
+
+def _distinct_accessible_document_rows(
+    db_session: Session,
+    make_rows: Callable[[], Select],
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None,
+    prior_emails: list[str] | None,
+    source_type: list[DocumentSource] | None,
+    title_contains: list[str] | None,
+    updated_after: datetime | None,
+    updated_before: datetime | None,
+    owned_by: list[str] | None,
+    parent_hierarchy_node_id: list[int] | None,
+    scope: DocumentScope | None,
+    ensure_connector_join: bool = False,
+) -> Subquery | None:
+    """The rows of `make_rows()` for the accessible documents that match the
+    filters, without duplicates; None when no pair grants the user anything.
+    The rows must include `_document_id_key()`.
+
+    Without a document filter, each access branch is its own SELECT under
+    UNION, so the ACL branch checks the document ACL before it joins the pair
+    table. With a document filter, one scan that applies it is faster."""
+    branches = _document_access_branches(
+        db_session,
+        user_email,
+        external_group_ids,
+        user_id=user_id,
+        prior_emails=prior_emails,
+        source_type=source_type,
+        scope=scope,
+    )
+    filters_documents = any(
+        value is not None
+        for value in (
+            title_contains,
+            updated_after,
+            updated_before,
+            owned_by,
+            parent_hierarchy_node_id,
+        )
+    ) or (scope is not None and bool(_document_scope_clauses(scope)))
+    # The scope's knowledge clause counts as a document filter, so its CTE,
+    # whose name must be unique in a statement, never reaches two branches.
+    if filters_documents and len(branches) > 1:
+        branches = [or_(*branches)]
+    selects = [
+        _apply_document_filters(
+            db_session,
+            make_rows(),
+            user_email,
+            external_group_ids,
+            user_id=user_id,
+            prior_emails=prior_emails,
+            source_type=source_type,
+            title_contains=title_contains,
+            updated_after=updated_after,
+            updated_before=updated_before,
+            owned_by=owned_by,
+            parent_hierarchy_node_id=parent_hierarchy_node_id,
+            scope=scope,
+            ensure_connector_join=ensure_connector_join,
+            access=branch,
+        )
+        for branch in branches
+    ]
+    if not selects:
+        return None
+    if len(selects) == 1:
+        return selects[0].distinct().subquery()
+    return union(*selects).subquery()
 
 
 def count_documents_for_tool(
@@ -799,24 +919,26 @@ def count_documents_grouped_for_tool(
     Returns at most `POSTGRES_TOOL_MAX_LIMIT + 1` groups, so a caller can tell
     that the list was cut off.
     """
-    count_col = func.count(distinct(Document.id)).label("count")
 
-    group_col: InstrumentedAttribute[DocumentSource] | ColumnElement[str]
-    if group_by == DocumentGroupBy.SOURCE:
-        group_col = Connector.source
-        stmt = select(group_col, count_col).select_from(Document)
-    else:
+    def group_rows() -> Select:
+        if group_by == DocumentGroupBy.SOURCE:
+            return select(
+                Connector.source.label("group_key"), _document_id_key()
+            ).select_from(Document)
         # Implicit-lateral set-returning function: unnest may reference the
         # document row it's joined against.
         owner_tv = (
             func.unnest(Document.primary_owners).table_valued("owner").render_derived()
         )
-        group_col = owner_tv.c.owner
-        stmt = select(group_col, count_col).select_from(Document).join(owner_tv, true())
+        return (
+            select(owner_tv.c.owner.label("group_key"), _document_id_key())
+            .select_from(Document)
+            .join(owner_tv, true())
+        )
 
-    stmt = _apply_document_filters(
+    rows = _distinct_accessible_document_rows(
         db_session,
-        stmt,
+        group_rows,
         user_email,
         external_group_ids,
         user_id=user_id,
@@ -830,19 +952,23 @@ def count_documents_grouped_for_tool(
         scope=scope,
         ensure_connector_join=group_by == DocumentGroupBy.SOURCE,
     )
+    if rows is None:
+        return []
+    count_col = func.count().label("count")
     stmt = (
-        stmt.group_by(group_col)
-        .order_by(count_col.desc(), group_col.asc())
+        select(rows.c.group_key, count_col)
+        .group_by(rows.c.group_key)
+        .order_by(count_col.desc(), rows.c.group_key.asc())
         .limit(POSTGRES_TOOL_MAX_LIMIT + 1)
     )
 
-    rows = _execute_with_timeout(db_session, stmt).all()
+    result = _execute_with_timeout(db_session, stmt).all()
     return [
         GroupCount(
             group=group.value if isinstance(group, DocumentSource) else str(group),
             count=count,
         )
-        for group, count in rows
+        for group, count in result
     ]
 
 

@@ -20,7 +20,6 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
     "visible_assistants": [],
     "default_model": None,
     "pinned_assistants": [],
-    "shortcut_enabled": False,
     "auto_scroll": None,
     "temperature_override_enabled": None,
     "temperature_default": None,
@@ -100,7 +99,6 @@ def test_every_setting_round_trips(
         "/temperature-override-enabled",
         params={"temperature_override_enabled": True},
     )
-    _patch(user, "/shortcut-enabled", params={"shortcut_enabled": True})
     _patch(user, "/paste-as-tile", params={"paste_as_tile": False})
     _patch(user, "/interrupt-on-send", params={"interrupt_on_send": True})
     _patch(user, "/auto-scroll", {"auto_scroll": False})
@@ -143,7 +141,6 @@ def test_every_setting_round_trips(
         "temperature_default": 0.4,
         "reasoning_effort_default": "high",
         "temperature_override_enabled": True,
-        "shortcut_enabled": True,
         "paste_as_tile": False,
         "interrupt_on_send": True,
         "auto_scroll": False,

@@ -25,7 +25,9 @@ from onyx.browser_extension.relay import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.chat.argument_headers import turn_argument_headers__no_commit
+from onyx.chat.argument_headers import (
+    turn_argument_headers__no_commit,
+)
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     ChatTurnAdmission,
@@ -68,7 +70,7 @@ from onyx.chat.models import (
     QueuedChatTurn,
     ReservedChatResponse,
     ToolCallResponse,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
@@ -98,6 +100,7 @@ from onyx.db.chat import (
     load_message_branch,
     reserve_chat_response_ids,
     reserve_stream_id,
+    save_chat_session_argument_headers__no_commit,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
 )
@@ -139,6 +142,7 @@ from onyx.hooks.points.query_processing import (
     QueryProcessingPayload,
     QueryProcessingResponse,
 )
+from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -186,7 +190,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.chat import accept_picked_skills, render_skills_catalog
+from onyx.skills.chat import accept_picks, render_skills_catalog
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
     SEARCH_TOOL_ID,
@@ -429,13 +433,18 @@ def prepare_chat_turn(
                 if queued_turn is not None and queued_turn.message is not None
                 else None
             )
+            saved_headers = chat_session.tool_argument_headers
             argument_headers = turn_argument_headers__no_commit(
                 db_session,
                 chat_session,
                 request_headers if queued_headers is None else queued_headers,
+                user_id=user.id,
                 save=record_mode_persists_content(chat_session.incognito_record_mode),
                 complete=queued_headers is not None,
             )
+            # A regeneration commits nothing here; its reservation saves these.
+            headers_changed = chat_session.tool_argument_headers != saved_headers
+            headers_to_save = chat_session.tool_argument_headers
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
@@ -831,6 +840,10 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
             # (chat/execution.py). The chat of a scheduled run gets none, so a
@@ -840,8 +853,17 @@ def prepare_chat_turn(
                 and not agent_host
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
-                and get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is None
+                and not scheduled_run_chat
+            )
+            # The skill authoring tools change the user's skills: only the
+            # owner's own turn gets them (as the sandbox tools), and the chat
+            # of a scheduled run, which no person watches, does not. Chat
+            # needs only WRITE_CHAT; the skill editor (server/features/skill/
+            # api.py) needs BASIC_ACCESS, and so do the tools.
+            skill_authoring = (
+                owned_turn
+                and not scheduled_run_chat
+                and has_global_permission(user, Permission.BASIC_ACCESS)
             )
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
@@ -851,9 +873,15 @@ def prepare_chat_turn(
                 and parent_message.message_type != MessageType.USER
             )
             picks = (
-                accept_picked_skills(
+                accept_picks(
                     [new_msg_req.mentions],
                     chat_skills,
+                    mentionable_integrations(
+                        user,
+                        chat_session.persona_id,
+                        [new_msg_req.mentions],
+                        db_session,
+                    ),
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
@@ -1130,7 +1158,7 @@ def prepare_chat_turn(
             if accepted_text is not None and not record_mode_persists_content(
                 incognito_record_mode
             ):
-                captured_history[-1].skill_messages = picked_skill_messages(
+                captured_history[-1].skill_messages = mention_messages(
                     f"chat:{response_parent_id}", picks.mentions, picks.skill_messages
                 )
                 descriptors.update(
@@ -1226,6 +1254,10 @@ def prepare_chat_turn(
         with get_session_with_current_tenant() as db_session:
             regeneration = not response_ids
             if regeneration:
+                if headers_changed:
+                    save_chat_session_argument_headers__no_commit(
+                        db_session, chat_session_id, headers_to_save
+                    )
                 response_ids = reserve_chat_response_ids(
                     db_session=db_session,
                     chat_session_id=chat_session_id,
@@ -1310,6 +1342,7 @@ def prepare_chat_turn(
             enable_memory_tool=enable_memory_tool,
             search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
+            skill_authoring=skill_authoring,
             skip_clarification=skip_clarification,
             cache=get_cache_backend(),
             admission=admission,

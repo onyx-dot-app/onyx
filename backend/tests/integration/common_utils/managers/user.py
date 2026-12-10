@@ -3,7 +3,7 @@ from typing import Any
 from urllib.parse import urlencode
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import (
@@ -165,7 +165,7 @@ class UserManager:
         )
 
         if user_to_verify.is_active is False:
-            with pytest.raises(httpx.HTTPStatusError):
+            with pytest.raises(httpx2.HTTPStatusError):
                 response.raise_for_status()
             return user_to_verify.is_admin
         else:
@@ -220,7 +220,7 @@ class UserManager:
         )
 
         if target_status is False:
-            with pytest.raises(httpx.HTTPStatusError):
+            with pytest.raises(httpx2.HTTPStatusError):
                 response.raise_for_status()
         else:
             response.raise_for_status()

@@ -5,11 +5,15 @@ export enum NotificationType {
   CONNECTOR_REPEATED_ERRORS = "connector_repeated_errors",
   CONNECTOR_INVALID = "connector_invalid",
   SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action",
+  SKILL_REVIEW_DENIED = "skill_review_denied",
 
   TRIAL_ENDS_TWO_DAYS = "two_day_trial_ending",
   LICENSE_EXPIRY_WARNING = "license_expiry_warning",
   SCHEDULED_TASK_FAILED = "scheduled_task_failed",
   SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval",
+  SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in",
+  SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed",
+  SCHEDULED_TASK_PAUSED = "scheduled_task_paused",
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
 
   RELEASE_NOTES = "release_notes",

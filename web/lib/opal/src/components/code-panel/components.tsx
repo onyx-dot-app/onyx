@@ -130,7 +130,7 @@ function CodePanelHeader({
           </Text>
         </div>
         {(rightChildren || copyText !== undefined) && (
-          <Section flexDirection="row" width="fit" height="fit" gap={1}>
+          <div className="opal-code-panel-controls">
             {rightChildren}
             {copyText !== undefined && (
               <CopyButton
@@ -139,7 +139,7 @@ function CodePanelHeader({
                 prominence="tertiary"
               />
             )}
-          </Section>
+          </div>
         )}
       </Section>
     </div>

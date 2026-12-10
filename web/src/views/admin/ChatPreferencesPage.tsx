@@ -46,7 +46,7 @@ import {
 } from "@opal/components";
 import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
-import { Disabled, Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";
@@ -245,6 +245,7 @@ export default function ChatPreferencesPage() {
   const settings = useSettings();
   const s = settings;
   const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const defaultChatDisabled = s.disable_default_assistant ?? false;
 
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
   const [companyDescription, setCompanyDescription] = useState(
@@ -390,46 +391,6 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
-                title={t("browser.title")}
-                description={t("browser.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.browser_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ browser_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              {(s.browser_enabled ?? true) && (
-                <ContentIndent font="main-ui-action">
-                  <InputHorizontal
-                    title={t("chromeBrowser.title")}
-                    description={t("chromeBrowser.description")}
-                    withLabel
-                  >
-                    <InputSwitch
-                      checked={s.chrome_browser_enabled ?? false}
-                      onCheckedChange={(checked) => {
-                        void saveSettings({ chrome_browser_enabled: checked });
-                      }}
-                    />
-                  </InputHorizontal>
-                </ContentIndent>
-              )}
-              <InputHorizontal
-                title={t("memory.title")}
-                description={t("memory.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.memory_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ memory_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel
@@ -539,175 +500,214 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          <Disabled disabled={s.disable_default_assistant ?? false}>
-            <div>
-              <Section gap={6}>
-                <Section gap={3}>
-                  <Section
-                    flexDirection="row"
-                    justifyContent="between"
-                    alignItems="center"
-                    gap={1}
-                    wrap
+          <Section gap={6}>
+            <Section gap={3}>
+              <Section
+                flexDirection="row"
+                justifyContent="between"
+                alignItems="center"
+                gap={1}
+                wrap
+              >
+                <Section width="fit" alignItems="start">
+                  <Content
+                    font="main-content-emphasis"
+                    title={t("connectors.title")}
+                    description={t("connectors.description")}
+                  />
+                </Section>
+                {uniqueSources.length > 0 && (
+                  <Button
+                    {...navigation.linkTo("/admin/indexing-status")}
+                    disabled={defaultChatDisabled}
+                    prominence="tertiary"
+                    rightIcon={SvgExternalLink}
                   >
-                    <Section width="fit" alignItems="start">
-                      <Content
-                        font="main-content-emphasis"
-                        title={t("connectors.title")}
-                        description={t("connectors.description")}
-                      />
-                    </Section>
-                    {uniqueSources.length > 0 && (
-                      <Button
-                        {...navigation.linkTo("/admin/indexing-status")}
-                        prominence="tertiary"
-                        rightIcon={SvgExternalLink}
-                      >
-                        {t("connectors.manageAllButton.label")}
-                      </Button>
-                    )}
-                  </Section>
+                    {t("connectors.manageAllButton.label")}
+                  </Button>
+                )}
+              </Section>
 
-                  {uniqueSources.length === 0 ? (
-                    <EmptyMessageCard
-                      sizePreset="main-ui"
-                      title={t("connectors.empty.title")}
-                    />
-                  ) : (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="start"
-                      alignItems="center"
-                      gap={1}
-                      wrap
-                    >
-                      {uniqueSources.map((source) => {
-                        const meta = getSourceMetadata(source);
-                        return (
-                          <div key={source} className="w-40">
-                            <Card padding={2} border="solid">
-                              <Content
-                                font="main-ui-action"
-                                icon={meta.icon}
-                                title={meta.displayName}
-                              />
-                            </Card>
-                          </div>
-                        );
-                      })}
-                    </Section>
+              {uniqueSources.length === 0 ? (
+                <EmptyMessageCard
+                  sizePreset="main-ui"
+                  title={t("connectors.empty.title")}
+                />
+              ) : (
+                <Section
+                  flexDirection="row"
+                  justifyContent="start"
+                  alignItems="center"
+                  gap={1}
+                  wrap
+                >
+                  {uniqueSources.map((source) => {
+                    const meta = getSourceMetadata(source);
+                    return (
+                      <div key={source} className="w-40">
+                        <Card
+                          padding={2}
+                          border="solid"
+                          disabled={defaultChatDisabled}
+                        >
+                          <Content
+                            font="main-ui-action"
+                            icon={meta.icon}
+                            title={meta.displayName}
+                          />
+                        </Card>
+                      </div>
+                    );
+                  })}
+                </Section>
+              )}
+            </Section>
+
+            <Collapsible title={t("tools.title")}>
+              <Section gap={6} alignItems="stretch">
+                <Section gap={2} alignItems="stretch">
+                  {vectorDbEnabled && searchTool && (
+                    <Card border="solid" rounding={4}>
+                      <InputHorizontal
+                        title={t("tools.internalSearch.title")}
+                        description={t("tools.internalSearch.description")}
+                        disabled={defaultChatDisabled}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={isToolEnabled(searchTool.id)}
+                          onCheckedChange={(checked) =>
+                            void toggleTool(searchTool.id, checked)
+                          }
+                        />
+                      </InputHorizontal>
+                    </Card>
                   )}
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.imageGeneration.title")}
+                      description={t("tools.imageGeneration.description")}
+                      disabled={defaultChatDisabled || !imageGenTool}
+                      disabledTooltip={
+                        !defaultChatDisabled && !imageGenTool
+                          ? t("tools.imageGeneration.disabledTooltip")
+                          : undefined
+                      }
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          imageGenTool ? isToolEnabled(imageGenTool.id) : false
+                        }
+                        onCheckedChange={(checked) =>
+                          imageGenTool &&
+                          void toggleTool(imageGenTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.webSearch.title")}
+                      description={t("tools.webSearch.description")}
+                      disabled={defaultChatDisabled || !webSearchTool}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          webSearchTool
+                            ? isToolEnabled(webSearchTool.id)
+                            : false
+                        }
+                        onCheckedChange={(checked) =>
+                          webSearchTool &&
+                          void toggleTool(webSearchTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("tools.openUrl.title")}
+                      description={t("tools.openUrl.description")}
+                      disabled={defaultChatDisabled || !openURLTool}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          openURLTool ? isToolEnabled(openURLTool.id) : false
+                        }
+                        onCheckedChange={(checked) =>
+                          openURLTool &&
+                          void toggleTool(openURLTool.id, checked)
+                        }
+                      />
+                    </InputHorizontal>
+                  </Card>
+                  <Card border="solid" rounding={4}>
+                    <Section alignItems="stretch">
+                      <InputHorizontal
+                        title={t("browser.title")}
+                        description={t("browser.description")}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={s.browser_enabled ?? true}
+                          onCheckedChange={(checked) => {
+                            void saveSettings({ browser_enabled: checked });
+                          }}
+                        />
+                      </InputHorizontal>
+                      {(s.browser_enabled ?? true) && (
+                        <ContentIndent font="main-ui-action">
+                          <InputHorizontal
+                            title={t("chromeBrowser.title")}
+                            description={t("chromeBrowser.description")}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={s.chrome_browser_enabled ?? false}
+                              onCheckedChange={(checked) => {
+                                void saveSettings({
+                                  chrome_browser_enabled: checked,
+                                });
+                              }}
+                            />
+                          </InputHorizontal>
+                        </ContentIndent>
+                      )}
+                    </Section>
+                  </Card>
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("memory.title")}
+                      description={t("memory.description")}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={s.memory_enabled ?? true}
+                        onCheckedChange={(checked) => {
+                          void saveSettings({ memory_enabled: checked });
+                        }}
+                      />
+                    </InputHorizontal>
+                  </Card>
                 </Section>
 
-                <Collapsible
-                  title={t("tools.title")}
-                  description={t("tools.description")}
-                >
-                  <Section gap={6} alignItems="stretch">
-                    <Section gap={2} alignItems="stretch">
-                      {vectorDbEnabled && searchTool && (
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.internalSearch.title")}
-                            description={t("tools.internalSearch.description")}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={isToolEnabled(searchTool.id)}
-                              onCheckedChange={(checked) =>
-                                void toggleTool(searchTool.id, checked)
-                              }
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      )}
-
-                      <Disabled disabled={!imageGenTool} allowClick>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.imageGeneration.title")}
-                            description={t("tools.imageGeneration.description")}
-                            disabled={!imageGenTool}
-                            disabledTooltip={t(
-                              "tools.imageGeneration.disabledTooltip"
-                            )}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                imageGenTool
-                                  ? isToolEnabled(imageGenTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                imageGenTool &&
-                                void toggleTool(imageGenTool.id, checked)
-                              }
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
-
-                      <Disabled disabled={!webSearchTool} allowClick>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.webSearch.title")}
-                            description={t("tools.webSearch.description")}
-                            disabled={!webSearchTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                webSearchTool
-                                  ? isToolEnabled(webSearchTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                webSearchTool &&
-                                void toggleTool(webSearchTool.id, checked)
-                              }
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
-
-                      <Disabled disabled={!openURLTool} allowClick>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.openUrl.title")}
-                            description={t("tools.openUrl.description")}
-                            disabled={!openURLTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                openURLTool
-                                  ? isToolEnabled(openURLTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                openURLTool &&
-                                void toggleTool(openURLTool.id, checked)
-                              }
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
-                    </Section>
-
-                    <MessageCard
-                      variant="info"
-                      title={markdown(
-                        t("tools.pluginsNote", {
-                          url: ADMIN_ROUTES.INTEGRATIONS.path,
-                        })
-                      )}
-                    />
-                  </Section>
-                </Collapsible>
+                <MessageCard
+                  variant="info"
+                  title={markdown(
+                    t("tools.pluginsNote", {
+                      url: ADMIN_ROUTES.INTEGRATIONS.path,
+                    })
+                  )}
+                />
               </Section>
-            </div>
-          </Disabled>
+            </Collapsible>
+          </Section>
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 

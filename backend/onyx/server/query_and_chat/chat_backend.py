@@ -167,7 +167,8 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
-from onyx.db.integration import get_integration_by_id
+from onyx.db.integration_access import load_user_integration_states
+from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -195,10 +196,10 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connection_models import ConnectionProblem
+from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -2356,9 +2357,13 @@ def _chat_choice(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
         )
-    # An action that asks each time takes a chat approval as a single one.
-    if choice == ApprovalChoice.APPROVE_SESSION and integration_action_always_asks(
-        db_session, approval.integration_id, approval.action_id
+    # An action that asks each time, or a call a plugin hook asked about,
+    # takes a chat approval as a single one.
+    if choice == ApprovalChoice.APPROVE_SESSION and (
+        approval.reason is not None
+        or integration_action_always_asks(
+            db_session, approval.integration_id, approval.action_id
+        )
     ):
         return ApprovalChoice.APPROVE_ONCE
     return choice
@@ -2569,17 +2574,30 @@ def answer_questions(
         ]
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
-            # The card says that the user connected. The run continues with
-            # the integration's tools only if its sign-in now resolves.
-            integration = get_integration_by_id(target.integration_id, db_session)
-            if integration is None or isinstance(
-                resolve_call_credentials(integration, user, db_session),
-                ConnectionProblem,
+            # The card says that the user connected. The run continues only
+            # when it then gets the integration's tools, which the chat of a
+            # task run gets only while its task links the integration and the
+            # owner has access to it.
+            task_links = list_chat_task_links(db_session, chat_session.id)
+            if task_links is not None and (
+                target.integration_id
+                not in {link.integration_id for link in task_links}
+                or not load_user_integration_states(
+                    [user.id], db_session, [target.integration_id]
+                )
             ):
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
-                    f"{target.name} is not connected",
+                    f"{target.name} is not available to this task",
                 )
+            check_chat_can_use(target.integration_id, target.name, user, db_session)
+            turn_on_after_connect__no_commit(
+                user,
+                target.integration_id,
+                chat_session.persona_id,
+                chat_session.id,
+                db_session,
+            )
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,

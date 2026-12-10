@@ -28,6 +28,7 @@ import {
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
+import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
 import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
 import {
@@ -316,6 +317,8 @@ export default function ChatActivity({
   };
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
   const docked = !useRightPanelShown();
+  // The slot is outside the chat page, so a hidden page must not fill it.
+  const pageShown = useKeptPageShown();
 
   if (
     waiting.length === 0 &&
@@ -339,6 +342,7 @@ export default function ChatActivity({
         onClick={() => setOpen((value) => !value)}
       />
       {open &&
+        pageShown &&
         activitySlot &&
         createPortal(
           <div

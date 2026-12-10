@@ -26,6 +26,7 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 | [Tag](./tag/)                                                     | Gray removable or clickable pill (tag fields, tag lists)                   | [README](./tag/README.md)                                   |
 | [ReadOnlyRegion](./read-only-region/)                             | A region the user can see but not use: dimmed, no pointer, focus or keys   | [README](./read-only-region/README.md)                      |
 | [InputDateRangePicker](./inputs/chrono/input-date-range-picker/)  | Preset date-range strip with a custom-range calendar popover              | [README](./inputs/chrono/input-date-range-picker/README.md)   |
+| [InputChoice](./inputs/input-choice/)                             | Pick one of a few options shown side by side in a strip                   | [README](./inputs/input-choice/README.md)                     |
 | [InputSingleUpload](./inputs/uploads/input-single-upload/)        | Upload control in the input chrome: pick, drop or paste                   | [README](./inputs/uploads/input-single-upload/README.md)      |
 | [InputMultiUpload](./inputs/uploads/input-multi-upload/)          | Upload control for many files, shown as removable tags                    | [README](./inputs/uploads/input-multi-upload/README.md)       |
 | [InputAvatar](./inputs/input-avatar/)                             | Avatar frame with primary input chrome                                    | [README](./inputs/input-avatar/README.md)                     |

@@ -104,6 +104,7 @@ Each integration of an Agent lists its actions. Each action has one setting:
 | **Use the agent default** | The action uses the **Default for Other Actions** row of the integration. This is the default. |
 | **Use the integration setting** | The action follows the policy that an admin set on the integration. |
 | **Allow** | The action runs without a prompt in this Agent. |
+| **Auto** | The Auto Approval Model decides each call in this Agent. A safe call runs; each other call asks. |
 | **Ask** | Onyx asks the user before the action runs. |
 | **Blocked** | The Agent cannot use the action. |
 
@@ -115,6 +116,11 @@ Its own default is **Use the integration setting**.
 
 - An admin set the action to **Blocked** on the integration.
 - The integration does not let users save **Always allow**. Then the admin policy is final.
+
+When the admin policy is final,
+**Auto** is available on an action only if the integration setting is **Allow** or **Auto**,
+because **Auto** in place of **Ask** is less strict. The default row always offers **Auto**. With a final admin policy,
+an action that the integration sets to **Ask** keeps **Ask**, and the default makes only **Allow** actions use **Auto**.
 
 The Agent editor shows why **Allow** is not available. If an Agent already has **Allow** on a locked action,
 the editor shows it and you can change it, but the action follows the integration policy.

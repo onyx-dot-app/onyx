@@ -7,7 +7,7 @@ from collections.abc import Generator
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from pydantic import BaseModel
 
@@ -33,7 +33,7 @@ NO_AUTH_MCP_SERVER_SCRIPT = (
 
 def release_hold(key: str) -> None:
     """Let the no-auth mock server's `hold` calls for `key` answer."""
-    httpx.post(
+    httpx2.post(
         f"http://{NO_AUTH_MCP_SERVER_HOST}:{NO_AUTH_MCP_SERVER_PORT}/release/{key}"
     ).raise_for_status()
 

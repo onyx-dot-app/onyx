@@ -553,6 +553,8 @@ class ApprovalDecidedVia(str, PyEnum):
     POLICY = "POLICY"
     # Approved for the rest of one chat VM command (`action_approval` only).
     COMMAND_GRANT = "COMMAND_GRANT"
+    # The Auto Approve Model found the call of an Auto action safe.
+    AUTO_MODEL = "AUTO_MODEL"
 
 
 class QuestionOutcome(str, PyEnum):
@@ -618,6 +620,8 @@ class ScheduledTaskErrorClass(str, PyEnum):
     AGENT_EXCEPTION = "agent_exception"
     SUPERSEDED_BY_NEXT_FIRE = "superseded_by_next_fire"
     APPROVAL_TIMEOUT = "approval_timeout"
+    # The run waited 7 days for an integration; the task is paused.
+    INTEGRATION_WAIT_TIMEOUT = "integration_wait_timeout"
     # The owner hard-deleted the run's chat; the run keeps no chat id.
     CHAT_DELETED = "chat_deleted"
     # The owner is inactive or lost chat access; the task is paused.
@@ -630,6 +634,7 @@ class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    NEEDS_SIGN_IN = "needs_sign_in"
 
 
 class SandboxStatus(str, PyEnum):
@@ -802,6 +807,7 @@ class ModelRole(str, PyEnum):
     IMAGE_PROCESSING = "image_processing"
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
+    AUTO_APPROVAL = "auto_approval"
     IMAGE_GENERATION = "image_generation"
     STT = "stt"
     TTS = "tts"
@@ -1106,6 +1112,16 @@ class PluginHooksPolicy(str, PyEnum):
     # Only published plugins that are Required or Installed by default.
     ORG_INSTALLED = "ORG_INSTALLED"
     OFF = "OFF"
+
+
+class PluginReviewStatus(str, PyEnum):
+    """The state of one request to publish a plugin version. A newer request
+    or a publish without review supersedes a pending one."""
+
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    DENIED = "DENIED"
+    SUPERSEDED = "SUPERSEDED"
 
 
 class PluginInstallationPolicy(str, PyEnum):

@@ -31,6 +31,10 @@ import { SvgBlocks } from "@opal/icons";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual("@/lib/integrations/hooks"),
+  useMemberIntegrations: () => ({ data: [] }),
+}));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),
@@ -386,6 +390,18 @@ test("a plugin hook's reason for asking shows on the card", () => {
   expect(screen.getByText("Confirm the issue's labels.")).toBeInTheDocument();
 });
 
+test("a plugin hook's reason shows without bidi controls", () => {
+  render(
+    <ToolApprovalCard
+      approval={{
+        ...approval,
+        request: { ...request, reason: "Confirm\u202E the labels." },
+      }}
+    />
+  );
+  expect(screen.getByText("Confirm the labels.")).toBeInTheDocument();
+});
+
 describe("Decision outcomes", () => {
   it("posts the decision and shows the server's answer before the resolution arrives", async () => {
     const fetchMock = respond(200, decided("APPROVED", "SESSION_GRANT"));
@@ -723,6 +739,18 @@ describe("A scheduled task's creation request", () => {
       ).toBeVisible();
     }
   );
+
+  it("shows a plugin hook's reason without bidi controls", () => {
+    render(
+      <ToolApprovalCard
+        approval={{
+          ...approval,
+          request: { ...taskRequest, reason: "Needs\u2066 review." },
+        }}
+      />
+    );
+    expect(screen.getByText("Needs review.")).toBeVisible();
+  });
 
   it("sums up the integrations and skills on one line", () => {
     renderTask();

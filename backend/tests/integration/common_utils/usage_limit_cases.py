@@ -7,6 +7,7 @@ from collections.abc import Callable
 from uuid import uuid4
 
 import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.constants import DocumentSource
@@ -47,7 +48,9 @@ class LimitAttempt(BaseModel):
         return 200 <= self.status_code < 300 and self.error_code is None
 
     @classmethod
-    def from_response(cls, response: httpx.Response) -> "LimitAttempt":
+    def from_response(
+        cls, response: httpx.Response | httpx2.Response
+    ) -> "LimitAttempt":
         if response.is_success:
             return cls(status_code=response.status_code)
         body = response.json()

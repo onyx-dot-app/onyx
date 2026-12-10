@@ -127,6 +127,9 @@ function OverrideRowEditor({
             placeholder={t("argument.placeholder")}
             value={row.argument}
             isError={error === "argumentRequired" ? true : undefined}
+            aria-describedby={
+              error === "argumentRequired" ? errorId : undefined
+            }
             options={argumentOptions}
             onValueChange={(next) => {
               if (next) onChange({ ...row, argument: next });

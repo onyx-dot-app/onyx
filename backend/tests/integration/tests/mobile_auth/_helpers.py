@@ -1,12 +1,12 @@
 """Shared helpers for the mobile-auth integration tests."""
 
-import httpx
+import httpx2
 
 from tests.integration.common_utils.constants import API_SERVER_URL, GENERAL_HEADERS
 from tests.integration.common_utils.http_client import client
 
 
-def mobile_login(email: str, password: str) -> httpx.Response:
+def mobile_login(email: str, password: str) -> httpx2.Response:
     headers = GENERAL_HEADERS.copy()
     headers.pop("Content-Type", None)
     return client.post(

@@ -228,3 +228,228 @@ test("blocked actions are a count, not rows", async () => {
   expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
 });
+
+test("a choice shows at once and leaves the other rows usable while it saves", async () => {
+  const twoActions: MemberActionPolicies = {
+    users_can_save_always_allow: true,
+    actions: [
+      { ...makeAction({ effective_admin_policy: "allow" }), user_policy: null },
+      {
+        ...makeAction({
+          key: "create_issue",
+          display_name: "Create issue",
+          read_only: false,
+          effective_admin_policy: "ask",
+        }),
+        user_policy: null,
+      },
+    ],
+  };
+  let finishSave: (body: MemberActionPolicies) => void = () => undefined;
+  mockFetch({
+    [URL_POLICIES]: twoActions,
+    [`PUT ${URL_POLICIES}`]: () =>
+      new Promise<MemberActionPolicies>((resolve) => (finishSave = resolve)),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const listIssues = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(listIssues).getByRole("button", { name: "Ask" }));
+
+  expect(
+    within(listIssues).getByRole("button", { name: "Ask" })
+  ).toHaveAttribute("aria-pressed", "true");
+  const createIssue = screen.getByRole("group", {
+    name: copy.choice.replace("{name}", "Create issue"),
+  });
+  expect(
+    within(createIssue).getByRole("button", { name: "Blocked" })
+  ).toBeEnabled();
+  finishSave({
+    ...twoActions,
+    actions: twoActions.actions.map((action) =>
+      action.key === "list_issues" ? { ...action, user_policy: "ask" } : action
+    ),
+  });
+});
+
+test("a choice that fails to save goes back", async () => {
+  mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: () => new Response("{}", { status: 500 }),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Blocked" }));
+
+  await waitFor(() =>
+    expect(within(choice).getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+  );
+  expect(
+    within(choice).getByRole("button", { name: "Blocked" })
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a second choice on the same action saves after the first one", async () => {
+  const finishes: Array<() => void> = [];
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: (init?: RequestInit) =>
+      new Promise<MemberActionPolicies>((resolve) =>
+        finishes.push(() => {
+          const body = JSON.parse(String(init?.body)) as {
+            actions: Record<string, PolicyValue>;
+          };
+          resolve(policies(true, body.actions.list_issues ?? null));
+        })
+      ),
+  });
+  const puts = () =>
+    fetchMock.mock.calls
+      .filter(([, init]) => init?.method === "PUT")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Allow" }));
+  await u.click(within(choice).getByRole("button", { name: "Blocked" }));
+
+  expect(
+    within(choice).getByRole("button", { name: "Blocked" })
+  ).toHaveAttribute("aria-pressed", "true");
+  await waitFor(() => expect(puts()).toHaveLength(1));
+  expect(puts()[0]).toEqual({ actions: { list_issues: "allow" } });
+
+  finishes[0]?.();
+  await waitFor(() => expect(puts()).toHaveLength(2));
+  expect(puts()[1]).toEqual({ actions: { list_issues: "blocked" } });
+  finishes[1]?.();
+  await waitFor(() =>
+    expect(
+      within(choice).getByRole("button", { name: "Blocked" })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+});
+
+test("a choice on another row keeps the one still saving, and a failed save shows what the server saved", async () => {
+  let saved: MemberActionPolicies = {
+    users_can_save_always_allow: true,
+    actions: [
+      { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+      {
+        ...makeAction({
+          key: "create_issue",
+          display_name: "Create issue",
+          effective_admin_policy: "ask",
+        }),
+        user_policy: null,
+      },
+    ],
+  };
+  const replies: Array<(ok: boolean) => void> = [];
+  mockFetch({
+    [URL_POLICIES]: () => saved,
+    [`PUT ${URL_POLICIES}`]: (init?: RequestInit) =>
+      new Promise<MemberActionPolicies | Response>((resolve) =>
+        replies.push((ok) => {
+          if (!ok) return resolve(new Response("{}", { status: 500 }));
+          const body = JSON.parse(String(init?.body)) as {
+            actions: Record<string, PolicyValue>;
+          };
+          saved = {
+            ...saved,
+            actions: saved.actions.map((action) =>
+              action.key in body.actions
+                ? { ...action, user_policy: body.actions[action.key] ?? null }
+                : action
+            ),
+          };
+          resolve(saved);
+        })
+      ),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const listIssues = await screen.findByRole("group", { name: choiceName });
+  const createIssue = screen.getByRole("group", {
+    name: copy.choice.replace("{name}", "Create issue"),
+  });
+  await u.click(within(listIssues).getByRole("button", { name: "Allow" }));
+  await u.click(within(createIssue).getByRole("button", { name: "Blocked" }));
+  expect(
+    within(listIssues).getByRole("button", { name: "Allow" })
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await waitFor(() => expect(replies).toHaveLength(1));
+  replies[0]?.(true);
+  await waitFor(() => expect(replies).toHaveLength(2));
+  replies[1]?.(false);
+
+  await waitFor(() =>
+    expect(
+      within(createIssue).getByRole("button", { name: "Ask" })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+  await waitFor(() =>
+    expect(
+      within(listIssues).getByRole("button", { name: "Allow" })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+});
+
+test("a choice after the list opens again still saves after the earlier one", async () => {
+  const finishes: Array<() => void> = [];
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: (init?: RequestInit) =>
+      new Promise<MemberActionPolicies>((resolve) =>
+        finishes.push(() => {
+          const body = JSON.parse(String(init?.body)) as {
+            actions: Record<string, PolicyValue>;
+          };
+          resolve(policies(true, body.actions.list_issues ?? null));
+        })
+      ),
+  });
+  const puts = () =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+  const u = setupUser();
+  const first = render(<AlwaysAllowList integrationId={1} />);
+  await u.click(
+    within(await screen.findByRole("group", { name: choiceName })).getByRole(
+      "button",
+      { name: "Allow" }
+    )
+  );
+  await waitFor(() => expect(puts()).toHaveLength(1));
+  first.unmount();
+
+  render(<AlwaysAllowList integrationId={1} />);
+  await u.click(
+    within(await screen.findByRole("group", { name: choiceName })).getByRole(
+      "button",
+      { name: "Blocked" }
+    )
+  );
+  expect(puts()).toHaveLength(1);
+
+  finishes[0]?.();
+  await waitFor(() => expect(puts()).toHaveLength(2));
+  finishes[1]?.();
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("group", { name: choiceName })).getByRole(
+        "button",
+        { name: "Blocked" }
+      )
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+});

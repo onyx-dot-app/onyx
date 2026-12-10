@@ -278,7 +278,16 @@ export interface CustomToolDelta extends BaseObj {
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
+  /** The names and types of `file_ids`, when the tool knows them. */
+  files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+/** A file that a tool result saved, such as an image of an MCP result. */
+export interface ToolResultFile {
+  file_id: string;
+  name: string;
+  mime_type: string;
 }
 
 // A call that failed without public error details (backend
@@ -525,7 +534,14 @@ export interface ExecEnd extends BaseObj {
 }
 
 // The names of the backend's file tools (sandbox_tools.py)
-export type FileToolName = "apply_patch" | "edit" | "write";
+export type FileToolName =
+  | "apply_patch"
+  | "edit"
+  | "write"
+  // The skill authoring tools, which change files of the user's skills
+  | "skill_apply_patch"
+  | "skill_edit"
+  | "skill_write";
 
 // What a file tool call's arguments hold while the model streams them; the
 // call's start packet follows
@@ -549,10 +565,21 @@ export interface ApplyPatchFileChange {
   move_path: string | null;
 }
 
+// A skill that a skill file tool call created or saved
+export interface ChangedSkill {
+  id: string;
+  name: string;
+  created: boolean;
+  // False when the files equal the skill's current version
+  changed: boolean;
+}
+
 export interface ApplyPatchEnd extends BaseObj {
   type: "apply_patch_end";
   files: ApplyPatchFileChange[];
   error: string | null;
+  // Set by the skill file tools; absent for the sandbox file tools
+  skills?: ChangedSkill[] | null;
 }
 
 // A file that a publishing call asks for, as the model wrote it
@@ -823,6 +850,9 @@ export interface ToolApprovalResolved extends BaseObj {
     | "rejected"
     | "disabled"
     | "cancelled";
+  // The Auto Approve Model approved the call ("approved"), for `reason`.
+  auto_approved?: boolean;
+  reason?: string | null;
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
@@ -837,6 +867,8 @@ export interface ToolQuestionOption {
 export interface ConnectTarget {
   integration_id: number;
   name: string;
+  /** Only an admin can make the integration usable: no sign-in button. */
+  needs_admin?: boolean;
 }
 
 export interface ToolQuestion {

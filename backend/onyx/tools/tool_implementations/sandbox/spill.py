@@ -320,7 +320,7 @@ def spill_large_result(
         details = details.model_copy(
             update={
                 "tool_result": None if spilled is not None else content,
-                "structured_result": None,
+                "call_result": None,
                 "spilled": spilled,
             }
         )

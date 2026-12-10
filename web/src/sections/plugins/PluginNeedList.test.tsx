@@ -22,9 +22,13 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => authority,
 }));
+const mockConnectWithOAuth = jest.fn(
+  async (_start: unknown, _returnPath: string) => "connected"
+);
 jest.mock("@/lib/integrations/connect", () => ({
   ...jest.requireActual("@/lib/integrations/connect"),
-  connectWithOAuth: async () => "connected",
+  connectWithOAuth: (start: unknown, returnPath: string) =>
+    mockConnectWithOAuth(start, returnPath),
 }));
 
 afterEach(() => {
@@ -141,6 +145,21 @@ test("a need whose URL Onyx dropped gives the reason", async () => {
   expect(screen.queryByText("No server URL")).not.toBeInTheDocument();
 });
 
+test("a cut integration URL shows in full in a tooltip", async () => {
+  jest.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100);
+  mockFetch({ "/api/integrations": [] });
+  const url = "https://mcp.example.com/a/very/long/path/to/the/server";
+  render(
+    <PluginNeedList
+      interactive={false}
+      needs={[{ ...need("long", "not_added"), url }]}
+    />
+  );
+
+  await setupUser().hover(await screen.findByText(url));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(url);
+});
+
 test("a user who manages integrations adds a missing one with its name and URL", async () => {
   authority.isGlobalHolder = true;
   mockFetch({ "/api/integrations": [] });
@@ -225,4 +244,39 @@ test("a sign-in that connects tells the plugin to refresh", async () => {
   );
 
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+});
+
+test("a sign-in returns to the page as it shows, with its query", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills?filter=mine&q=notes"
+  );
+  mockFetch({
+    "/api/integrations": [
+      {
+        ...integration(5, "sign_in"),
+        auth_mode: "individual",
+        auth_method: "oauth2",
+        status: { state: "not_connected", reason: null },
+      },
+    ],
+  });
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("drive", "sign_in", 5)]}
+      onChanged={jest.fn()}
+    />
+  );
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Connect Integration 5" })
+  );
+
+  await waitFor(() =>
+    expect(mockConnectWithOAuth).toHaveBeenCalledWith(
+      expect.any(Function),
+      "/app/customize/skills?filter=mine&q=notes"
+    )
+  );
 });

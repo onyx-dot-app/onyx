@@ -6,7 +6,7 @@ The backend owns the NEXT_LOCALE cookie the web server layout reads:
 - a user without a stored preference follows Settings.default_language
 """
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import NEXT_LOCALE_COOKIE_NAME
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -15,7 +15,7 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def _locale_cookie(response: httpx.Response) -> str | None:
+def _locale_cookie(response: httpx2.Response) -> str | None:
     return response.cookies.get(NEXT_LOCALE_COOKIE_NAME)
 
 

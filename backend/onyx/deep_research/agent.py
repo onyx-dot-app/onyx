@@ -50,7 +50,10 @@ from onyx.deep_research.tool_definitions import (
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
-from onyx.llm.model_capabilities import model_is_reasoning_model
+from onyx.llm.model_capabilities import (
+    model_identity_names,
+    model_is_reasoning_model,
+)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationOptions,
@@ -131,8 +134,13 @@ class DeepResearchFeature(AgentFeature):
         )
         self.started = time.monotonic()
         self.skip_clarification = skip_clarification
-        is_reasoning_model = model_is_reasoning_model(
-            llm.config.model_name, llm.config.model_provider
+        is_reasoning_model = any(
+            model_is_reasoning_model(name, llm.config.model_provider)
+            for name in model_identity_names(
+                llm.config.model_name,
+                llm.config.deployment_name,
+                llm.config.base_model,
+            )
         )
         self.max_orchestrator_cycles = (
             MAX_ORCHESTRATOR_CYCLES_REASONING

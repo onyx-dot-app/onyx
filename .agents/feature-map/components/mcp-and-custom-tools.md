@@ -48,7 +48,7 @@
   continues.
 - **A user in the web chat approves an MCP or OpenAPI call.** Chat reads the
   integration tables. Each action of an integration has a policy:
-  Allow, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
+  Allow, Auto, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
   (see "Policy order" under Chat approvals). When no row sets it, a read-only
   MCP tool and an OpenAPI GET are Allow, and each other action is Ask. A
   Blocked action is not offered to the model. For an Ask tool the chat shows an approval
@@ -355,6 +355,23 @@ answer, and its card offers no approval for the whole chat. `ApiTool` (REST and 
 `PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
 which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
 credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
+The default agent also gets that tool for an integration that it does not use
+because the user saved no on/off choice (Available, never turned on), when the
+user can connect from the card and has no usable sign-in
+(`integrations/policy.py:unchosen_chat_integrations`). An integration with a
+shared account, or with a sign-in that the card cannot make, is not one of
+these, so the turn resolves no credential for it.
+The accepted "Connect" answer saves "on" for the user
+(`integrations/access.py:turn_on_after_connect__no_commit`), so the resumed
+run uses the integration. The answer never replaces a saved choice: if the
+user saves "off" while the card waits, the integration stays off and the
+resumed run does not use it. A sign-in from another agent does not turn its
+integration on in default Chat. This rule gives no tool for a saved "off", to
+another agent or in a scheduled run's chat; another agent still gets the tool
+for an integration of its links. The agent's link settings and the chat's tool
+options narrow these integrations as they narrow the others, so a link that
+blocks each action, or an allow-list that leaves out the integration or each
+of its actions, gives no such tool.
 Its call waits for the user to connect (`ask_to_connect_or`), and so does an
 `MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
 question row that the server writes (`chat/tool_questions.py:open_connect_request`,
@@ -369,9 +386,16 @@ its call is the model's own and waits.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
 connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
-works when the card shows gets a Continue button. An `MCPTool` call waits only
+works when the card shows gets a Continue button. When the answers route
+refuses "Connect", the card reads the status again, so a sign-in that stopped
+working shows Reconnect. For a sign-in that only an admin makes, it says "Ask
+your admin". For an integration that left the user's list, it links to the
+integration's page. An `MCPTool` call waits only
 when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
-sign-in resolves, and the resumed run builds the integration's tools. The
+sign-in resolves and an MCP server has actions
+(`integrations/service.py:check_chat_can_use`). A server that has none loads
+them there, so a load that failed at the sign-in gets another try. The resumed
+run builds the integration's tools. The
 mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),
 `app__<id>__<action>`), and each tool has `id = None`.
@@ -385,16 +409,20 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
-Blocked). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Auto, Ask
+or Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
-`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
+`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A
+delete goes through `delete_integration_for_user__no_commit`, which first
+records the integration on each scheduled task that links it
+([[craft-scheduled-tasks]]); a new delete path must call it, not
+`db/integration.py:delete_integration__no_commit`. A user
 can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
-can save Allow only over an admin Ask. A value equal to the admin value is saved
-as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
-is the user's only way to make an agent's Allow ask again.
+can save Allow or Auto only over an admin Ask. A value equal to the admin value
+is saved as no row, so it follows the admin, except Ask and Auto: they are kept,
+because they are the user's only way to make an agent's Allow stricter again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
@@ -496,7 +524,12 @@ is the user's only way to make an agent's Allow ask again.
   the acting user's credential; the refresh writes the result as
   `integration_action` rows. The create of a public server, a refresh, and an
   update that changes the server URL or the transport write MCP actions
-  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). If the changed server does not answer
+  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). A create,
+  refresh or reload also fills an empty integration description with the
+  first line of the server's instructions (from `initialize` or
+  `server/discover`); a description that
+  an admin wrote stays. The chat refresh does not: a member's credential can
+  return instructions about that member's account. If the changed server does not answer
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
@@ -549,7 +582,29 @@ is the user's only way to make an agent's Allow ask again.
 
 **Outbound safety.** `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
-Protection level. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
+Protection level. The MCP SDK (mcp 2.x) sends through httpx2, so the factory
+returns `utils/url_httpx2.py:SSRFGuardAsyncClient`, the httpx2 copy of the
+`utils/url.py` guard.
+
+**Protocol version.** `server/features/mcp/client.py:_create_mcp_client_function_runner`
+opens an SDK `Client` with `mode="auto"`. It sends `server/discover`
+(2026-07-28) and falls back to the `initialize` handshake (2025-11-25 and
+older) when the server does not answer it. A server that does not answer
+can hold the probe for the SDK's 10-second discover timeout, so the runner
+keeps each server that negotiated `initialize` in the process-local
+`_LEGACY_SERVERS` set (by transport and URL) and opens later connections with
+`mode="legacy"`. When that handshake fails with a protocol error (not 401,
+403, 429 or a timeout), it forgets the server and connects once more with
+`mode="auto"`. Client functions get the
+negotiated `ClientSession` and must not call `initialize()`. Read the server
+name and instructions from `session.server_info` and `session.instructions`;
+a 2026-07-28 server can leave out its name. Discovery reads every
+page of the tool list (`_list_all_tools`). A 2026-07-28
+tool can mirror an argument in an `Mcp-Param-*` header; the session learns
+that from a listing, so `_call_mcp_tool` lists the tools and retries once
+when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
+(`sandbox_proxy/mcp_jsonrpc.py`) lets `server/discover` and
+`subscriptions/listen` through as plumbing. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
 `MCP_SERVER_ALLOW_LOOPBACK` only seed that level's default. OpenAPI tools use
 `tools/tool_implementations/http_request.py:tool_request_ssrf_params`:
 self-hosted allows private targets at every level and loopback only at
@@ -571,6 +626,8 @@ gate below read the same policies.
 integrations/chat_tools.py:build_integration_chat_tools   once per model response
   (integrations/policy.py:resolve_action_policies for each integration and link)
   Blocked -> tool not offered    Ask -> tool.approval = ToolApprovalScope(integration_id, action_id)
+  Auto -> the same scope with auto=True and the action's read_only hint; with
+    no AUTO_APPROVAL model, Auto acts as Ask (Blocked with no approver)
 built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
@@ -585,11 +642,28 @@ PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
 agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program calls
   through ToolInvocation.nested_calls, a NestedCallGate)
   -> coordinator ToolApprovals = chat/run_store.py:ChatRunStore.request_approval
+     -> tools/interface.py:Tool.call_approval_details(run ID, call ID, arguments):
+        a hook's ask, kept by run ID and call ID (runs of a turn share tools
+        and provider call IDs repeat), adds its reason to the card
      -> tools/interface.py:Tool.approval_details(arguments), before any
         database work: None -> run; else the card's headline and payload
         (default: the tool's display name and the call's arguments); a
         details action_id replaces the scope's key for this call, so its
         session grant covers only that key (the Chrome site approvals)
+     -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
+        run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
+        decision model's DecisionClient answers one predicate, safe at a
+        probability >= 0.9, with no reason; no model, an error, a timeout or a
+        refusal -> requires_input)
+        safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
+          decided_via AUTO_MODEL, decision_reason (current_auto_policy, as
+          an admin can change the action while the model decides: Blocked now
+          -> disabled result; Ask now -> as requires_input)
+          -> ToolProgress(ToolAutoApproval) -> decide_call publishes
+          it on the call's card (tool_approval_request + tool_approval_resolved
+          "approved", auto_approved, reason) and the call runs
+        requires_input, run with no approver -> agents/tool_execution.py:
+          cannot_ask_result; interactive -> the Ask path below
      -> chat/tool_approvals.py:open_tool_approval
         session grant (action_now_blocked is false) -> run
         else ApprovalRequest row (headline, payload)
@@ -661,7 +735,8 @@ a run that ends: input_ended for each wait, with its recorded answer; a direct
 session load: db/chat_response.py:read_response_replay_data (ended and
   suspended responses; agents' requests at the call that started the agent)
   -> chat/presentation.py:replay_response   request + resolved on the call's
-     card; a root's questions the same way
+     card (an AUTO_MODEL row -> "approved", auto_approved, decision_reason); a
+     root's questions the same way
 ```
 
 A decision row is the only channel between the API pod that takes the
@@ -695,15 +770,24 @@ resolve the run's `ApprovalMode`, as
 `RUN_WITHOUT_ASKING` it sets no scope.
 
 **Policy order** (`integrations/policy.py`):
+strictness goes Allow < Auto < Ask < Blocked (`EffectivePolicy.stricter`).
 (1) the admin value: the admin row of the action, else the admin default row
 (action `''`), else `integration_action.default_policy`, else Allow for a
-read-only action and Ask otherwise; Auto counts as Ask. (2) The admin value is
+read-only action and Ask otherwise. (2) The admin value is
 locked when it is Blocked or `users_can_save_always_allow` is false. (3) The
 link setting of the agent or task: Blocked blocks; Ask asks unless the admin
-blocks; Allow allows unless locked; Inherit keeps the admin value. (4) The
-user's Always allow turns Ask into Allow unless locked. (5) A chat grant turns
-Ask into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked;
-`RUN_WITHOUT_ASKING` turns Ask into Allow. No link that holds the integration
+blocks; Auto and Allow replace the admin value unless locked, and when locked
+only make it stricter; Inherit keeps the admin value. (4) The user's Ask or
+Auto makes a less strict value stricter; the user's Allow or Auto replaces Ask
+or Auto unless locked (Ask -> Auto is a loosening). A chat has an approval
+mode (`ToolOptions.approval_mode`). In the auto mode (`chat_auto`), each
+action that would ask takes Auto in place of the user's saved value, so the
+lock and the always-ask actions still hold. A task link does not take it
+(`integrations/policy.py:with_chat_auto`). (5) A chat grant turns
+Ask or Auto into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked
+and keeps Auto (a call that is not safe is refused at call time);
+`RUN_WITHOUT_ASKING` turns Ask and Auto into Allow, so evals never ask the
+model. An `always_asks` action never reaches the Auto Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
 order to loaded values; `resolve_action_policies` loads the rows for the actions
 that its caller passes. The approval re-check
@@ -711,8 +795,8 @@ that its caller passes. The approval re-check
 the command approval re-check
 (`server/query_and_chat/command_approvals.py:_command_choice`) both use
 `integrations/policy.py:current_chat_action_policies` and `recheck_approval`
-(Blocked, or an action that asks now but did not ask before), with no chat
-grant. It reads the agent links that construction reads
+(Blocked, or an action that asks or is Auto now but did not ask before),
+with no chat grant. It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.
@@ -740,20 +824,64 @@ default agent, is Blocked.
 4. `guarded-client-factory` **Every outbound MCP request must use the guarded
    client factory**, `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`.
    The SDK builds URLs from server responses. A new call that makes its own
-   `httpx.AsyncClient` reopens SSRF.
+   `httpx2.AsyncClient` reopens SSRF. The SDK reports an HTTP error answer as
+   an `MCPError` without its status;
+   `server/features/mcp/client.py:_transport_error` turns it back into
+   `httpx2.HTTPStatusError` (or `TimeoutError` for `-32001`), so the 401 and
+   403 checks (`has_unauthorized_response`) keep working.
 5. `mcp-schema-from-db` **MCP tool schemas come from the database.**
    `tools/tool_constructor.py:_construct_tools_impl` builds each `MCPTool` from
    the stored `integration_action` rows. A change on the remote server
-   reaches the model only after a refresh
+   reaches the model after a refresh
    (`POST /admin/integrations/{id}/actions/refresh`, which calls
    `backend/onyx/integrations/kinds/mcp_server.py:fetch_mcp_actions`), a
    create of a public server, or an update of the server URL or the transport.
-   An update to a server that does not answer clears the actions. OpenAPI tools need no refresh. The refresh saves
+   An update to a server that does not answer clears the actions. Chat also
+   refreshes by itself: `integrations/chat_tools.py:build_integration_chat_tools`
+   calls `integrations/service.py:refresh_mcp_actions_in_background` for each
+   MCP integration that gave the turn tools, or that has no actions yet. A cache key
+   (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
+   allows one refresh for each integration in that time, in a thread, with
+   no acting user: no member's saved values or `{user_email}` reach the
+   server, and a server whose headers need them fails to resolve and is not
+   refreshed. The server rejects a call of a tool that
+   the caller's credential does not list. Discovery
+   (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
+   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
+   or too many pages raises, so no sync runs on a partial list.
+   A 2026-07-28 server can send a `ttlMs`
+   cache hint on its tool list; a public hint longer than the hour holds the
+   key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a
+   shorter one, changes nothing. The key holds a token of the refresh that
+   set it, and only that refresh extends it (`renew_if_value`). An update
+   that changes the server URL or the transport deletes the key, so a
+   refresh of the old server cannot hold back the new one. That refresh passes `keep_missing=True` to
+   `replace_integration_actions__no_commit`: it adds actions and updates the
+   descriptions and schemas of existing ones. It removes no action and no
+   policy, also not a policy that a failed sync kept without its action, and
+   it keeps each existing action's read-only mark and default policy: one
+   user's credential can see fewer tools than the server has, a dropped
+   Blocked row falls back to the default, and a server must not raise a
+   tool's default to Allow without an admin refresh. The chat refresh never
+   removes tools; an admin refresh or a server change does. An
+   individual-auth integration gets no chat refresh at all
+   (`integrations/service.py:_discover_and_sync` returns first): one
+   member's credential can list tools, descriptions and argument choices
+   about that member's account, and every member sees the catalog. There,
+   only an admin refresh changes the tools. A refusal in that refresh does not mark the
+   credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
+   lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
+   admin default row ("Default for New Actions") or their own default, with no
+   admin review. Onyx does not handle `notifications/tools/list_changed`: each
+   call opens its own short session, so the server has no session to send it
+   on. OpenAPI tools need no refresh. The refresh saves
    the declared `outputSchema` and `annotations.readOnlyHint`, which sets the
-   default policy of the action. The refresh uses the organization connection
-   of a shared server and the acting admin's own connection of an individual
-   server. No usable connection, or a 401 or 403 from the server, gives a 400.
-   Other failures give a 502.
+   default policy of the action. The admin refresh uses the organization
+   connection of a shared server and the acting admin's own connection of an
+   individual server. There, no usable connection, or a 401 or 403 from the
+   server, gives a 400, and other failures give a 502; the chat refresh only
+   logs them.
 6. `sync-matches-by-name` **Sync matches actions by key.**
    `db/integration.py:replace_integration_actions__no_commit` treats a tool
    that the remote server renames as a new action, and the policy rows and
@@ -794,10 +922,27 @@ default agent, is Blocked.
 11. `expected-failure-tool-response` **An expected failure returns an error
     `ToolResult`.** `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run`
     preserves `CallToolResult.isError` as a failed result without marking
-    credentials for reauthentication. Text content takes precedence; a result
-    with only `structuredContent` is JSON-encoded, then parsed for the model.
-    `server/features/mcp/client.py:process_mcp_result` uses image/audio omission
-    notices only when neither readable content nor structured content exists.
+    credentials for reauthentication. A code mode program gets that
+    CallToolResult and does not raise (see [[code-execution]]). One typed
+    view (`tools/tool_implementations/mcp/results.py:result_view`) is what the
+    model reads, what `tool_result` saves and what the chat renders after a
+    reload: `{"tool_result": text}`, or `{"structured_content": value}` with
+    `"text"` only when the text says more than the value. A text block that
+    is the value's JSON, or the text of a `{"result": value}` wrapper, is
+    left out. When the output schema has `x-fastmcp-wrap-result`, the model
+    reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
+    (`file_store/utils.py:save_chat_output_file`, stamped with the chat
+    session, so only the chat's readers open them); `"media"` tells the model
+    which file each became, and `CustomToolCallSummary.files` lists them.
+    The tool already ran, so a media problem never fails the call: a file
+    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
+    or more than `MAX_MCP_RESULT_FILES` files
+    omits the file with a note. Result and block `_meta` stays out of the
+    model's context and out of a code mode program's CallToolResult. Onyx does
+    not check a result against the saved `output_schema`: a server can change
+    a schema before the next refresh, and a stale copy would fail good calls.
+    A hard chat delete deletes the media files through the saved
+    tool calls that list them (`db/chat.py:_tool_result_file_ids`).
     Transport exceptions report an auth error for a 401,
     `MCPReauthenticationRequired`, or auth words in the message.
     `tools/tool_implementations/api_app/rest_tool.py:ApiTool._run` returns a
@@ -839,7 +984,11 @@ default agent, is Blocked.
     the root run and for agent runs alike. An anonymous user and a
     `USAGE_ONLY` incognito turn (no run store) cannot wait:
     `chat/process_message.py:prepare_chat_turn` sets `NO_APPROVER`, so no Ask
-    action is built. The runtime's "this run cannot ask" error stays as a
+    action is built. A `USAGE_ONLY` turn gates Auto calls with
+    `chat/tool_approvals.py:StorelessAutoApprovals`: a call that the Auto
+    Approve Model finds safe, and whose action is still Auto or Allow
+    (`current_auto_policy`), runs and no request is saved; each other gated
+    call is refused. The runtime's "this run cannot ask" error stays as a
     safety net. Nothing about approvals goes
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
@@ -1171,9 +1320,11 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   exception to a 400, on the assumption that an agent still uses the tool.
   `Persona__Tool.tool_id` cascades on delete, so that case cannot occur. The
   handler hides real errors.
-- `MCPTransport.STDIO` is accepted by `McpServerConfigInput`, but the client
-  has no STDIO path and uses `sse_client` for it. Do not remove the enum value:
-  the column is a non-native enum, and a stored `STDIO` row would fail to load.
+- `MCPTransport.STDIO` stays in the enum only so a stored row loads: the
+  column is a non-native enum. A create or update with STDIO fails
+  (`integrations/service.py:_validate_mcp_transport`), and the client refuses
+  a stored STDIO row before it connects
+  (`server/features/mcp/client.py:_create_mcp_client_function_runner`).
 - A per-tool OAuth token replaces a static `Authorization` header with no
   warning (`tools/tool_implementations/api_app/rest_tool.py:ApiTool.headers`).
   Save rejects that pair only for `passthrough_auth`
@@ -1227,7 +1378,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - `mcp-transport` **A transport.** Copy `STREAMABLE_HTTP`; list the set in
   `db/enums.py:MCPTransport`, and branch in
   `server/features/mcp/client.py:_create_mcp_client_function_runner`. Decide
-  how OAuth refreshes: `auth` goes only to Streamable HTTP, because httpx auth
+  how OAuth refreshes: `auth` goes only to Streamable HTTP, because httpx2 auth
   reads the whole response body, which never ends on SSE. `MCPTool._run`
   refreshes before an SSE call instead. Add the transport to the probe in
   `server/features/mcp/setup_probe.py`.

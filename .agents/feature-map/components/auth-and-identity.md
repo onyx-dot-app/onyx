@@ -223,7 +223,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    connect time, on every redirect hop, with the same `localhost` and
    DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
    goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
-   addresses, keeps the host name after its addresses are checked. Connectors with a
+   addresses, keeps the host name after its addresses are checked. An httpx2
+   client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
+   a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
    The name `localhost` follows the loopback flags; the other
    `BLOCKED_HOSTNAMES` stay refused at every level.

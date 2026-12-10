@@ -194,7 +194,9 @@ def serialize_request(
             )
         else:
             messages.append(format_provider_message(message))
-    if model_needs_formatting_reenabled(config.model_name, config.deployment_name):
+    if model_needs_formatting_reenabled(
+        config.model_name, config.deployment_name, config.base_model
+    ):
         for index, message in enumerate(messages):
             if isinstance(message, SystemMessage):
                 messages[index] = SystemMessage(
