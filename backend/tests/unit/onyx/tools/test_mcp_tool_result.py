@@ -196,7 +196,9 @@ def test_structured_content_can_be_any_json_value(raw: dict[str, JsonValue]) -> 
     response, _ = _run_with_server_result(result)
 
     assert json.loads(response.text) == {"structured_content": raw["structuredContent"]}
-    assert program_call_result(result)["structuredContent"] == raw["structuredContent"]
+    assert (
+        program_call_result(result, {})["structuredContent"] == raw["structuredContent"]
+    )
 
 
 def test_absent_structured_content_differs_from_null() -> None:
@@ -205,7 +207,7 @@ def test_absent_structured_content_differs_from_null() -> None:
     response, _ = _run_with_server_result(result)
 
     assert json.loads(response.text) == {"tool_result": ""}
-    assert "structuredContent" not in program_call_result(result)
+    assert "structuredContent" not in program_call_result(result, {})
 
 
 def test_empty_result_does_not_invent_none_text() -> None:
@@ -381,7 +383,7 @@ def test_a_program_gets_the_call_result_without_media_bytes() -> None:
         structuredContent={"rows": 3},
     )
 
-    call_result = program_call_result(result)
+    call_result = program_call_result(result, {})
 
     assert call_result == {
         "content": [
@@ -485,3 +487,35 @@ def test_text_that_repeats_a_wrapped_object_is_left_out() -> None:
     view = result_view(result, tool_name="check", chat_session_id=None)
 
     assert view.payload == {"structured_content": {"result": {"ok": True}}}
+
+
+def test_a_program_gets_the_note_of_each_media_block() -> None:
+    result = MCPCallResult(
+        content=[
+            TextContent(type="text", text="Two files."),
+            ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
+            EmbeddedResource(
+                type="resource",
+                resource=BlobResourceContents(
+                    uri="file:///out.bin", mimeType="image/png", blob="not base64!"
+                ),
+            ),
+        ]
+    )
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
+        view = result_view(result, tool_name="files", chat_session_id=uuid4())
+
+    assert view.call_result["content"] == [
+        {"type": "text", "text": "Two files."},
+        {
+            "type": "image",
+            "mimeType": "image/png",
+            "note": "image image/png saved as the file 'files-2.png', "
+            "which the user can open",
+        },
+        {
+            "type": "resource",
+            "resource": {"uri": "file:///out.bin", "mimeType": "image/png"},
+            "note": "resource image/png omitted: the server sent invalid base64",
+        },
+    ]

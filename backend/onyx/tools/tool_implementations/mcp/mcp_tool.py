@@ -54,10 +54,7 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     card_can_connect,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result
-from onyx.tools.tool_implementations.mcp.results import (
-    program_call_result,
-    result_view,
-)
+from onyx.tools.tool_implementations.mcp.results import result_view
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
 from onyx.utils.logger import setup_logger
@@ -307,7 +304,6 @@ class MCPTool(Tool):
                 meta=self._meta,
             )
 
-            call_result = program_call_result(tool_result)
             view = result_view(
                 tool_result,
                 tool_name=self._mcp_tool_name,
@@ -321,7 +317,7 @@ class MCPTool(Tool):
                     if view.payload.keys() == {"tool_result"}
                     else view.payload
                 )
-                return self._error_result(message, call_result, view.files)
+                return self._error_result(message, view.call_result, view.files)
 
             logger.info("MCP tool '%s' executed successfully", self._name)
             response = ToolResult(
@@ -330,7 +326,7 @@ class MCPTool(Tool):
                     integration_id=self._integration_id,
                     response_type="json",
                     tool_result=view.payload,
-                    call_result=call_result,
+                    call_result=view.call_result,
                     files=view.files or None,
                 ),
                 content=json.dumps(view.payload),

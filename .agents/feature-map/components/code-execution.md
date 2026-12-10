@@ -1347,7 +1347,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     not saved or streamed; `tool_result` and `files` keep what the chat shows.
     It leaves out the bytes of image, audio and blob content
     (`tools/tool_implementations/mcp/results.py:program_call_result`): a
-    program cannot show media to the model. A program parked before a change to these values stops on
+    program cannot show media to the model. In their place, each such block
+    has in `note` the same note as the direct call's `"media"`: the saved
+    file's name, or why the file was left out. `result_view` makes both, so
+    they agree. A program parked before a change to these values stops on
     resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
     `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,
     or as its own copy whose `structuredContent` takes the type of the

@@ -12,3 +12,5 @@ class MCPResultView(BaseModel):
     # the file each one became, or why it has none.
     payload: dict[str, JsonValue]
     files: list[ToolResultFile]
+    # What a code mode program gets: `program_call_result`.
+    call_result: dict[str, JsonValue]

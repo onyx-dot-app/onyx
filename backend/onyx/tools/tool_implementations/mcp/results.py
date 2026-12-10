@@ -5,6 +5,7 @@ import base64
 import binascii
 import json
 import posixpath
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -170,6 +171,7 @@ def result_view(
     parts: list[str] = []
     media: list[JsonValue] = []
     files: list[ToolResultFile] = []
+    block_notes: dict[int, str] = {}
     budget = MAX_MCP_RESULT_FILE_BYTES
     for index, block in enumerate(result.content):
         if isinstance(block, TextContent):
@@ -188,6 +190,7 @@ def result_view(
             budget -= used
             files.extend([file] if file else [])
             media.append(note)
+            block_notes[index] = note
         elif isinstance(block, EmbeddedResource):
             resource = block.resource
             uri = str(resource.uri)
@@ -207,6 +210,7 @@ def result_view(
                 budget -= used
                 files.extend([file] if file else [])
                 media.append(f"{note} from {uri}")
+                block_notes[index] = note
         elif isinstance(block, ResourceLink):
             parts.append(
                 f"link: {block.uri} title: {block.title or block.name} "
@@ -222,16 +226,24 @@ def result_view(
             payload["text"] = text
     if media:
         payload["media"] = media
-    return MCPResultView(payload=payload, files=files)
+    return MCPResultView(
+        payload=payload,
+        files=files,
+        call_result=program_call_result(result, block_notes),
+    )
 
 
-def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
+def program_call_result(
+    result: MCPCallResult, block_notes: Mapping[int, str]
+) -> dict[str, JsonValue]:
     """The CallToolResult that code mode programs get, without media bytes
     (a program cannot show media to the model) and without `_meta`, which is
-    for clients, not for the model. A null ``structuredContent`` stays, and
-    one that the server did not send stays out."""
+    for clients, not for the model. In place of its bytes, a media block has
+    in ``note`` the file it became or why it has none, by its index in
+    ``block_notes``. A null ``structuredContent`` stays, and one that the
+    server did not send stays out."""
     content: list[JsonValue] = []
-    for block in result.content:
+    for index, block in enumerate(result.content):
         exclude: set[str] | dict[str, bool | set[str]] = (
             {"data", "meta"}
             if isinstance(block, ImageContent | AudioContent)
@@ -239,11 +251,12 @@ def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
             if isinstance(block, EmbeddedResource)
             else {"meta"}
         )
-        content.append(
-            block.model_dump(
-                mode="json", by_alias=True, exclude_none=True, exclude=exclude
-            )
+        dumped = block.model_dump(
+            mode="json", by_alias=True, exclude_none=True, exclude=exclude
         )
+        if index in block_notes:
+            dumped["note"] = block_notes[index]
+        content.append(dumped)
     program: dict[str, JsonValue] = {
         **result.model_dump(
             mode="json",
