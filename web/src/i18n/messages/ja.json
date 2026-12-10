@@ -13090,6 +13090,9 @@
         "makePrivateErrorToast": {
           "message": "チャットを非公開にできませんでした"
         },
+        "manualCopyToast": {
+          "message": "チャットを共有しました。リンクを選択して手動でコピーしてください。"
+        },
         "nowPrivateToast": {
           "message": "チャットを非公開にしました"
         },

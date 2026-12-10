@@ -53,3 +53,64 @@ test("plain answer copy converts a Markdown table and preserves identical lines 
     )
   );
 });
+
+test.each(["\n", "\r\n", "\r"])(
+  "table copy preserves %j line endings",
+  (eol) => {
+    const markdown = [
+      "| H |",
+      "| --- |",
+      "| V |",
+      "",
+      "Keep this paragraph.",
+    ].join(eol);
+    expect(answerToClipboard([markdown], () => null).text).toBe(
+      ["H", "V", "", "Keep this paragraph."].join(eol)
+    );
+  }
+);
+
+test("a header-only table keeps its final newline when present", () => {
+  for (const ending of ["", "\r\n"]) {
+    expect(
+      answerToClipboard(["| H |\r| --- |" + ending], () => null).text
+    ).toBe("H" + ending);
+  }
+});
+
+test("rich copy matches displayed chat images and link destinations", () => {
+  const markdown =
+    "[chart.png](/api/chat/file/x) [data.csv](/api/chat/file/y) [email](user@example.com) [site](example.com) [unsafe](javascript:alert(1))";
+  const { html } = answerToClipboard([markdown], () => null);
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  expect(body.querySelector("img")?.getAttribute("src")).toBe(
+    "/api/chat/file/x"
+  );
+  expect(body.querySelector("img")?.alt).toBe("chart.png");
+  expect(
+    Array.from(body.querySelectorAll("a[href]"), (link) =>
+      link.getAttribute("href")
+    )
+  ).toEqual([
+    "/api/chat/file/y",
+    "mailto:user@example.com",
+    "https://example.com",
+  ]);
+});
+
+test("footnotes point to protected, distinct targets across answer blocks", () => {
+  const { html } = answerToClipboard(
+    ["One[^1].\n\n[^1]: First", "Two[^1].\n\n[^1]: Second"],
+    () => null
+  );
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  const ids = Array.from(body.querySelectorAll("[id]"), (node) => node.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids.every((id) => id.startsWith("user-content-"))).toBe(true);
+  for (const link of body.querySelectorAll("a[href^='#']")) {
+    expect(ids).toContain(link.getAttribute("href")?.slice(1));
+  }
+  for (const node of body.querySelectorAll("[aria-describedby]")) {
+    expect(ids).toContain(node.getAttribute("aria-describedby"));
+  }
+});

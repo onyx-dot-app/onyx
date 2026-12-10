@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import ChatPreferencesPage from "@/views/admin/ChatPreferencesPage";
 import {
   ApplicationStatus,
@@ -61,13 +67,19 @@ describe("ChatPreferencesPage", () => {
       if (input === "/api/admin/settings" && init?.method === "PATCH") {
         return new Response(null, { status: 204 });
       }
+      if (
+        input === "/api/admin/default-assistant" &&
+        init?.method === "PATCH"
+      ) {
+        return new Response(null, { status: 204 });
+      }
       let data: unknown;
       switch (input) {
         case SWR_KEYS.defaultAssistantConfig:
           data = {
             tool_ids: [],
-            system_prompt: null,
-            default_system_prompt: "",
+            system_prompt: "Custom prompt",
+            default_system_prompt: "Built-in prompt",
           };
           break;
         case SWR_KEYS.connectorStatus:
@@ -85,6 +97,25 @@ describe("ChatPreferencesPage", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  test("restoring the default clears the saved prompt override", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+    await user.click(screen.getByText("Modify Prompt"));
+    await screen.findByDisplayValue("Custom prompt");
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByLabelText("Restore default"));
+    expect(screen.getByDisplayValue("Built-in prompt")).toBeInTheDocument();
+    await user.click(dialog.getByText("Save"));
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/admin/default-assistant",
+        expect.objectContaining({
+          body: JSON.stringify({ system_prompt: null }),
+        })
+      )
+    );
   });
 
   test("places Browser and Memory after the Actions & Tools heading", async () => {

@@ -20,13 +20,6 @@ function buildShareLink(chatSessionId: string) {
   return `${baseUrl}/app/shared/${chatSessionId}`;
 }
 
-function copyShareLink(url: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.textContent = url;
-  return copyText(url, link.outerHTML);
-}
-
 async function generateShareLink(chatSessionId: string) {
   const response = await fetch(`/api/chat/chat-session/${chatSessionId}`, {
     method: "PATCH",
@@ -136,6 +129,18 @@ export default function ShareChatSessionModal({
 
   const submitDisabled = isLoading || (!isCurrentlyPublic && !wantsPublic);
 
+  async function copyShareLink(url: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    try {
+      await copyText(url, link.outerHTML);
+      toast.success(t("linkCopiedToast.message"));
+    } catch {
+      toast.info(t("manualCopyToast.message"));
+    }
+  }
+
   async function handleSubmit() {
     setIsLoading(true);
     try {
@@ -144,9 +149,7 @@ export default function ShareChatSessionModal({
         if (link) {
           setShareLink(link);
           updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Public);
-          await refreshChatSessions();
-          await copyShareLink(link);
-          toast.success(t("linkCopiedToast.message"));
+          await Promise.all([copyShareLink(link), refreshChatSessions()]);
         } else {
           toast.error(t("generateLinkErrorToast.message"));
         }
@@ -163,7 +166,6 @@ export default function ShareChatSessionModal({
         }
       } else if (wantsPublic && shareLink) {
         await copyShareLink(shareLink);
-        toast.success(t("linkCopiedToast.message"));
       } else {
         onClose();
       }
