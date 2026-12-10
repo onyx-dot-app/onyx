@@ -14903,6 +14903,28 @@
       "saveFailed": {
         "error": "Não foi possível salvar sua resposta. Tente novamente."
       },
+      "source": {
+        "allConnectors": {
+          "label": "Ver todos os 50+ conectores"
+        },
+        "continue": {
+          "label": "Continuar"
+        },
+        "description": {
+          "engineering": "O Onyx responde com base no que você conecta. Para documentação de engenharia, comece onde ela está.",
+          "hr": "O Onyx responde com base no que você conecta. Para políticas e RH, comece pelo seu manual.",
+          "other": "O Onyx responde com base no que você conecta. Comece com uma fonte; adicione mais depois.",
+          "sales": "O Onyx responde com base no que você conecta. Para vendas, comece pelo seu CRM.",
+          "support": "O Onyx responde com base no que você conecta. Para suporte, comece pela sua central de atendimento."
+        },
+        "fastest": {
+          "label": "Mais rápido"
+        },
+        "skip": {
+          "label": "Vou fazer isso depois"
+        },
+        "title": "Conecte sua primeira fonte"
+      },
       "teamSize": {
         "choices": {
           "just_me": "Só eu",

@@ -14903,6 +14903,28 @@
       "saveFailed": {
         "error": "Ihre Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
       },
+      "source": {
+        "allConnectors": {
+          "label": "Alle 50+ Konnektoren ansehen"
+        },
+        "continue": {
+          "label": "Weiter"
+        },
+        "description": {
+          "engineering": "Onyx antwortet aus dem, was Sie verbinden. Für Engineering-Dokumentation beginnen Sie dort, wo sie liegt.",
+          "hr": "Onyx antwortet aus dem, was Sie verbinden. Für Richtlinien und HR beginnen Sie mit Ihrem Mitarbeiterhandbuch.",
+          "other": "Onyx antwortet aus dem, was Sie verbinden. Beginnen Sie mit einer Quelle und fügen Sie später weitere hinzu.",
+          "sales": "Onyx antwortet aus dem, was Sie verbinden. Für den Vertrieb beginnen Sie mit Ihrem CRM.",
+          "support": "Onyx antwortet aus dem, was Sie verbinden. Für den Support beginnen Sie mit Ihrem Helpdesk."
+        },
+        "fastest": {
+          "label": "Am schnellsten"
+        },
+        "skip": {
+          "label": "Das mache ich später"
+        },
+        "title": "Verbinden Sie Ihre erste Quelle"
+      },
       "teamSize": {
         "choices": {
           "just_me": "Nur ich",

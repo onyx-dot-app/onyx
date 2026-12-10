@@ -14903,6 +14903,28 @@
       "saveFailed": {
         "error": "Could not save your answer. Try again."
       },
+      "source": {
+        "allConnectors": {
+          "label": "See all 50+ connectors"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "description": {
+          "engineering": "Onyx answers from what you connect. For engineering docs, start where they live.",
+          "hr": "Onyx answers from what you connect. For policies and HR, start with your handbook.",
+          "other": "Onyx answers from what you connect. Start with one source; add more later.",
+          "sales": "Onyx answers from what you connect. For sales, start with your CRM.",
+          "support": "Onyx answers from what you connect. For support, start with your help desk."
+        },
+        "fastest": {
+          "label": "Fastest"
+        },
+        "skip": {
+          "label": "I'll do this later"
+        },
+        "title": "Connect your first source"
+      },
       "teamSize": {
         "choices": {
           "just_me": "Just me",

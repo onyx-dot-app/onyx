@@ -14903,6 +14903,28 @@
       "saveFailed": {
         "error": "답변을 저장하지 못했습니다. 다시 시도하세요."
       },
+      "source": {
+        "allConnectors": {
+          "label": "50개 이상의 커넥터 모두 보기"
+        },
+        "continue": {
+          "label": "계속"
+        },
+        "description": {
+          "engineering": "Onyx는 연결한 내용으로 답변합니다. 엔지니어링 문서는 문서가 있는 곳부터 시작하세요.",
+          "hr": "Onyx는 연결한 내용으로 답변합니다. 정책과 HR은 직원 핸드북부터 시작하세요.",
+          "other": "Onyx는 연결한 내용으로 답변합니다. 소스 하나로 시작하고 나중에 더 추가하세요.",
+          "sales": "Onyx는 연결한 내용으로 답변합니다. 영업은 CRM부터 시작하세요.",
+          "support": "Onyx는 연결한 내용으로 답변합니다. 지원은 헬프데스크부터 시작하세요."
+        },
+        "fastest": {
+          "label": "가장 빠름"
+        },
+        "skip": {
+          "label": "나중에 할게요"
+        },
+        "title": "첫 번째 소스 연결"
+      },
       "teamSize": {
         "choices": {
           "just_me": "나만",

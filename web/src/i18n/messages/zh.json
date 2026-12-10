@@ -14903,6 +14903,28 @@
       "saveFailed": {
         "error": "无法保存你的回答，请重试。"
       },
+      "source": {
+        "allConnectors": {
+          "label": "查看全部 50+ 个连接器"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "description": {
+          "engineering": "Onyx 根据你连接的内容回答。工程文档类问题，从文档所在的地方开始。",
+          "hr": "Onyx 根据你连接的内容回答。政策与人事类问题，先从员工手册开始。",
+          "other": "Onyx 根据你连接的内容回答。先连接一个来源，之后再添加更多。",
+          "sales": "Onyx 根据你连接的内容回答。销售类问题，先从你的 CRM 开始。",
+          "support": "Onyx 根据你连接的内容回答。客户支持类问题，先从你的服务台开始。"
+        },
+        "fastest": {
+          "label": "最快"
+        },
+        "skip": {
+          "label": "稍后再说"
+        },
+        "title": "连接你的第一个来源"
+      },
       "teamSize": {
         "choices": {
           "just_me": "只有我",

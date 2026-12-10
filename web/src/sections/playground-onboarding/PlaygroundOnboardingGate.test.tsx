@@ -13,8 +13,17 @@ import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
 import PlaygroundOnboardingGate from "@/sections/playground-onboarding/PlaygroundOnboardingGate";
 
 const ONBOARDING_URL = "/api/playground/onboarding";
+const CAPS_URL = "/api/manage/admin/playground-caps";
+const CONNECTORS_URL = "/api/manage/connector-status";
+const FEDERATED_URL = "/api/federated";
 const CREATOR = "user-1";
 
+// The caps notice renders Opal markdown. Under Jest, react-markdown's default
+// export loads as a module object, so render the source text as is.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: ({ children }: { children?: string }) => children ?? null,
+}));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: { id: CREATOR }, isAdmin: true }),
 }));
@@ -200,5 +209,70 @@ describe("playground onboarding gate", () => {
         step: "source",
       })
     );
+  });
+
+  test("the creator can leave the source for later", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: [],
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "done" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    expect(await screen.findByText("Google Drive")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "I'll do this later" })
+    );
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        source_skipped: true,
+        step: "done",
+      })
+    );
+  });
+
+  test("a connector added from the admin pages moves on to indexing", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source" }),
+      // No connector cap here, as on a tenant whose cap sales lifted.
+      [`GET ${CAPS_URL}`]: {},
+      [`GET ${CONNECTORS_URL}`]: [{ cc_pair_id: 1, source: "file" }],
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "indexing" }),
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        step: "indexing",
+      })
+    );
+  });
+
+  test("Continue retries a failed move to indexing", async () => {
+    let patches = 0;
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source" }),
+      [`GET ${CAPS_URL}`]: {},
+      [`GET ${CONNECTORS_URL}`]: [{ cc_pair_id: 1, source: "file" }],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`PATCH ${ONBOARDING_URL}`]: () => {
+        patches += 1;
+        return patches === 1
+          ? new Response(JSON.stringify({ detail: "down" }), { status: 500 })
+          : record({ step: "indexing" });
+      },
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    const retry = await screen.findByRole("button", { name: "Continue" });
+    await waitFor(() => expect(patches).toBe(1));
+    await waitFor(() => expect(retry).toBeEnabled());
+    await user.click(retry);
+
+    await waitFor(() => expect(patches).toBe(2));
   });
 });
