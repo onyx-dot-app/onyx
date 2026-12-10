@@ -932,8 +932,23 @@ default agent, is Blocked.
     left out. When the output schema has `x-fastmcp-wrap-result`, the model
     reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
-    session, so only the chat's readers open them); `"media"` tells the model
-    which file each became, and `CustomToolCallSummary.files` lists them.
+    session, so only the chat's readers open them); `"media"` gives the model
+    the name, type and ID of each file, and `CustomToolCallSummary.files`
+    lists them. A text resource blob (`server/query_and_chat/chat_utils.py:
+    is_text_mime_type`) also gives its text, up to
+    `MAX_MCP_INLINE_TEXT_CHARS` for all text files of one result, below the
+    sandbox spill size and the incognito history limit; a spill keeps
+    `files`. Other files give no content, and `load_chat_file_by_id` loads a
+    `CHAT_IMAGE_GEN` file that is not text as `ChatFileType.BINARY`
+    (`tool_output_chat_file_type`), so no reader decodes audio as text. A
+    code mode program gets each saved file's ID in its block's `fileId`
+    (`program_call_result`). A tool file is the chat's at once, by its stamp
+    (`db/access.py:is_chat_output_file_of_session`): the session file
+    endpoint and `read_file` accept it in the same turn and after an approval
+    resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
+    agent has an MCP tool or whose chat has a saved tool file
+    (`db/chat.py:messages_have_tool_files`), also with a vector DB and when
+    the agent does not list it.
     The tool already ran, so a media problem never fails the call: a file
     store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
     or more than `MAX_MCP_RESULT_FILES` files

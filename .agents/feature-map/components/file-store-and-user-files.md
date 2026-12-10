@@ -274,13 +274,16 @@ original file with the same headers and caching, but takes no `parsed` or
 the chat. It serves only a file of that chat: an attachment of its messages on
 any branch, a project file, or a file of the chat's agent while the chat's
 owner can use the agent (`backend/onyx/db/persona.py:user_can_access_persona`, also for a
-holder of the grant) (`chat/files.py:chat_session_stored_file_ids`). The
+holder of the grant) (`chat/files.py:chat_session_stored_file_ids`), or a
+tool output file stamped with exactly that chat
+(`db/access.py:is_chat_output_file_of_session`; not an unstamped file or one
+of another chat), also during the turn that made it. The
 route needs `read:chat`. The chat's owner and a holder of
 `read:mcp_chat_files` get every file. The permission counts only as an
 explicit group grant (`auth/permissions.py:has_explicit_permission`): admin
 rights do not include it. Scoped PATs cannot carry it, so it works with a
 full-access PAT or an API key. A reader of a publicly shared chat gets only
-the attachments, as on `/chat/file/{file_id}`. After the `read:chat` check,
+the attachments and the stamped tool output files, as on `/chat/file/{file_id}`. After the `read:chat` check,
 every refusal is a 404. The download's audit event names the chat session.
 `POST /chat/file/{file_id}/preview` (`server/query_and_chat/chat_backend.py:make_chat_file_preview`,
 the same access check) returns the linked PDF, or converts the file and links
@@ -396,7 +399,9 @@ own id, so `/chat/file/{preview id}` is a 404.
    use short read sessions and run index and blob I/O with no connection held.
 10. `disable-vector-db-paths` **`DISABLE_VECTOR_DB` changes three paths.**
     Processing stores plaintext with no chunks, overflow files go to
-    `FileReaderTool` (available only in this mode), and upload, delete and
+    `FileReaderTool` (available only in this mode, except that a turn with
+    an MCP tool or a saved tool file always gets it; see
+    [[mcp-and-custom-tools]]), and upload, delete and
     sync run as in-request `BackgroundTasks`, not Celery tasks.
 11. `unstructured-key-changes-extraction` **An Unstructured API key changes
     every extraction.** When an admin sets the key (Admin > Document

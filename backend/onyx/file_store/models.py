@@ -67,6 +67,8 @@ class ChatFileType(str, Enum):
     # Plain text only contain the text
     PLAIN_TEXT = "plain_text"
     TABULAR = "tabular"
+    # A tool output file with no text, such as audio: no reader decodes it.
+    BINARY = "binary"
 
     def is_text_file(self) -> bool:
         return self in (

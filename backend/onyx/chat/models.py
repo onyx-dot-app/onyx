@@ -974,6 +974,9 @@ class AvailableFiles(BaseModel):
 
     user_file_ids: list[UUID] = []
     chat_file_ids: list[UUID] = []
+    # A tool of an earlier turn saved a file, which the tool reads by the
+    # chat session's stamp.
+    chat_has_tool_files: bool = False
 
 
 class ChatReminderContext(BaseModel):

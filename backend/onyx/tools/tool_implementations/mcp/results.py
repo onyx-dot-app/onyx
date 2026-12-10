@@ -19,11 +19,13 @@ from mcp.types import (
     TextContent,
     TextResourceContents,
 )
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from onyx.file_store.serving import ensure_filename_extension
 from onyx.file_store.utils import save_chat_output_file
 from onyx.server.features.mcp.models import MCPCallResult
+from onyx.server.query_and_chat.chat_utils import is_text_mime_type
+from onyx.tools.constants import FILE_READER_TOOL_NAME
 from onyx.tools.models import ToolResultFile
 from onyx.tools.tool_implementations.mcp.models import MCPResultView
 from onyx.utils.logger import setup_logger
@@ -36,6 +38,11 @@ MAX_MCP_FILE_BYTES = 20 * 1024 * 1024
 MAX_MCP_RESULT_FILE_BYTES = 50 * 1024 * 1024
 # Media blocks past this count in one result are not saved either.
 MAX_MCP_RESULT_FILES = 20
+# The text of the text files of one result that the model reads in the
+# result. It stays below the result size that a sandbox moves to a VM file
+# (sandbox/spill.py:RESULT_MAX_CHARS) and far below the history limit of an
+# incognito chat; read_file reads the rest.
+MAX_MCP_INLINE_TEXT_CHARS = 20_000
 FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
 
 
@@ -97,6 +104,48 @@ def _file_name(tool_name: str, index: int, uri: str | None, mime_type: str) -> s
     return ensure_filename_extension(base or f"{tool_name}-{index + 1}", mime_type)
 
 
+class _Budget(BaseModel):
+    """What is left for the files of one result."""
+
+    file_bytes: int
+    text_chars: int
+    saved: int = 0
+
+
+def _saved_entry(
+    file: ToolResultFile, *, kind: str, content: bytes, inline: bool, budget: _Budget
+) -> dict[str, JsonValue]:
+    """What the model reads about a saved file: its name, type and ID, and
+    the text of a text file up to the inline limit."""
+    entry: dict[str, JsonValue] = {
+        "file_id": file.file_id,
+        "name": file.name,
+        "mime_type": file.mime_type,
+    }
+    if not inline or not is_text_mime_type(file.mime_type):
+        entry["note"] = (
+            f"The tool returned this {kind}. Onyx saved it as a chat file, "
+            "which the user can open. Its content is not shown to you."
+        )
+        return entry
+    text = content.decode("utf-8", errors="replace")
+    shown = text[: budget.text_chars]
+    budget.text_chars -= len(shown)
+    note = (
+        "The tool returned this text file. Onyx saved it as a chat file, "
+        "which the user can open."
+    )
+    if len(shown) < len(text):
+        note += (
+            f" The text below is cut after {len(shown):,} of {len(text):,} "
+            f"characters. To read the rest, call {FILE_READER_TOOL_NAME} with "
+            f"this file_id and start_char={len(shown)}."
+        )
+    entry["note"] = note
+    entry["text"] = shown
+    return entry
+
+
 def _save_media(
     data: str,
     *,
@@ -104,26 +153,26 @@ def _save_media(
     name: str,
     mime_type: str,
     chat_session_id: UUID | None,
-    budget: int,
-    saved: int,
-) -> tuple[ToolResultFile | None, str, int]:
-    """Saves base64 ``data`` as a chat file. Returns the file, or None, the
-    line the model reads in its place, and the bytes it used of ``budget``.
-    A file that cannot be saved does not fail the call: the tool already
-    ran."""
+    budget: _Budget,
+    inline: bool,
+) -> tuple[ToolResultFile | None, JsonValue]:
+    """Saves base64 ``data`` as a chat file. Returns the file, or None, and
+    what the model reads in its place. ``inline``: a text file's text goes
+    to the model. A file that cannot be saved does not fail the call: the
+    tool already ran."""
     if chat_session_id is None:
-        return None, f"{kind} {mime_type} omitted: this chat cannot keep files", 0
-    if saved >= MAX_MCP_RESULT_FILES:
-        return None, f"{kind} {mime_type} omitted: more files than the limit", 0
+        return None, f"{kind} {mime_type} omitted: this chat cannot keep files"
+    if budget.saved >= MAX_MCP_RESULT_FILES:
+        return None, f"{kind} {mime_type} omitted: more files than the limit"
     # Some encoders wrap base64 lines.
     data = "".join(data.split())
     size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
-    if size > min(MAX_MCP_FILE_BYTES, budget):
-        return None, f"{kind} {mime_type} omitted: larger than the file limit", 0
+    if size > min(MAX_MCP_FILE_BYTES, budget.file_bytes):
+        return None, f"{kind} {mime_type} omitted: larger than the file limit"
     try:
         content = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):
-        return None, f"{kind} {mime_type} omitted: the server sent invalid base64", 0
+        return None, f"{kind} {mime_type} omitted: the server sent invalid base64"
     try:
         file_id = save_chat_output_file(
             content,
@@ -133,10 +182,12 @@ def _save_media(
         )
     except Exception:
         logger.exception("Could not save an MCP result file")
-        return None, f"{kind} {mime_type} omitted: Onyx could not save it", 0
-    note = f"{kind} {mime_type} saved as the file {name!r}, which the user can open"
+        return None, f"{kind} {mime_type} omitted: Onyx could not save it"
+    budget.file_bytes -= len(content)
+    budget.saved += 1
     file = ToolResultFile(file_id=file_id, name=name, mime_type=mime_type)
-    return file, note, len(content)
+    entry = _saved_entry(file, kind=kind, content=content, inline=inline, budget=budget)
+    return file, entry
 
 
 def _unwrapped(
@@ -171,26 +222,29 @@ def result_view(
     parts: list[str] = []
     media: list[JsonValue] = []
     files: list[ToolResultFile] = []
+    block_file_ids: dict[int, str] = {}
     block_notes: dict[int, str] = {}
-    budget = MAX_MCP_RESULT_FILE_BYTES
+    budget = _Budget(
+        file_bytes=MAX_MCP_RESULT_FILE_BYTES, text_chars=MAX_MCP_INLINE_TEXT_CHARS
+    )
     for index, block in enumerate(result.content):
+        file: ToolResultFile | None = None
         if isinstance(block, TextContent):
             if not (result.has_structured_content and _repeats(block.text, structured)):
                 parts.append(block.text)
         elif isinstance(block, ImageContent | AudioContent):
-            file, note, used = _save_media(
+            file, entry = _save_media(
                 block.data,
                 kind=block.type,
                 name=_file_name(tool_name, index, None, block.mime_type),
                 mime_type=block.mime_type,
                 chat_session_id=chat_session_id,
                 budget=budget,
-                saved=len(files),
+                inline=False,
             )
-            budget -= used
-            files.extend([file] if file else [])
-            media.append(note)
-            block_notes[index] = note
+            media.append(entry)
+            if isinstance(entry, str):
+                block_notes[index] = entry
         elif isinstance(block, EmbeddedResource):
             resource = block.resource
             uri = str(resource.uri)
@@ -198,24 +252,30 @@ def result_view(
                 parts.append(f"[resource {uri}]\n{resource.text}")
             elif isinstance(resource, BlobResourceContents):
                 mime_type = resource.mime_type or "application/octet-stream"
-                file, note, used = _save_media(
+                file, entry = _save_media(
                     resource.blob,
                     kind="resource",
                     name=_file_name(tool_name, index, uri, mime_type),
                     mime_type=mime_type,
                     chat_session_id=chat_session_id,
                     budget=budget,
-                    saved=len(files),
+                    inline=True,
                 )
-                budget -= used
-                files.extend([file] if file else [])
-                media.append(f"{note} from {uri}")
-                block_notes[index] = note
+                media.append(
+                    {"uri": uri, **entry}
+                    if isinstance(entry, dict)
+                    else f"{entry} from {uri}"
+                )
+                if isinstance(entry, str):
+                    block_notes[index] = entry
         elif isinstance(block, ResourceLink):
             parts.append(
                 f"link: {block.uri} title: {block.title or block.name} "
                 f"description: {block.description}"
             )
+        if file is not None:
+            files.append(file)
+            block_file_ids[index] = file.file_id
     text = "\n\n".join(part for part in parts if part)
     payload: dict[str, JsonValue]
     if not result.has_structured_content:
@@ -229,19 +289,23 @@ def result_view(
     return MCPResultView(
         payload=payload,
         files=files,
-        call_result=program_call_result(result, block_notes),
+        call_result=program_call_result(result, block_file_ids, block_notes),
     )
 
 
 def program_call_result(
-    result: MCPCallResult, block_notes: Mapping[int, str]
+    result: MCPCallResult,
+    block_file_ids: Mapping[int, str],
+    block_notes: Mapping[int, str] | None = None,
 ) -> dict[str, JsonValue]:
     """The CallToolResult that code mode programs get, without media bytes
     (a program cannot show media to the model) and without `_meta`, which is
-    for clients, not for the model. In place of its bytes, a media block has
-    in ``note`` the file it became or why it has none, by its index in
-    ``block_notes``. A null ``structuredContent`` stays, and one that the
-    server did not send stays out."""
+    for clients, not for the model. A media block that Onyx saved has the
+    saved file's ID in ``fileId``, by its index in ``block_file_ids``. A media
+    block that Onyx did not save has the reason in ``note``, by its index in
+    ``block_notes``. A null
+    ``structuredContent`` stays, and one that the server did not send stays
+    out."""
     content: list[JsonValue] = []
     for index, block in enumerate(result.content):
         exclude: set[str] | dict[str, bool | set[str]] = (
@@ -254,7 +318,9 @@ def program_call_result(
         dumped = block.model_dump(
             mode="json", by_alias=True, exclude_none=True, exclude=exclude
         )
-        if index in block_notes:
+        if index in block_file_ids:
+            dumped["fileId"] = block_file_ids[index]
+        elif block_notes and index in block_notes:
             dumped["note"] = block_notes[index]
         content.append(dumped)
     program: dict[str, JsonValue] = {

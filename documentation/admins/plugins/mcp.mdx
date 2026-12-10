@@ -289,8 +289,26 @@ the call does not run.
 Chat shows the text and the structured data that a tool returns, also after a reload of the chat. Images, audio,
 and files that a tool returns become files of the chat. Users who can read the chat can open and download them.
 If Onyx cannot save a file, the chat shows a note in its place. For example, a temporary chat does not keep files,
-and Onyx does not save a file that is too large. The agent reads the text, the structured data,
-and a note for each file. The agent does not read the file content.
+and Onyx does not save a file that is too large.
+
+The agent reads the text, the structured data, and the name, type, and file ID of each file. With the file ID,
+the agent can give the file to another tool, also in the same turn.
+The agent reads the content of a file only when it is text:
+
+| File that a tool returns | What the agent reads |
+| --- | --- |
+| A text file, for example plain text, CSV, JSON, XML, or YAML | The text, up to 20,000 characters for all the text files of one result. Above the limit, the result tells the agent where the text stops. |
+| An image | A note. The agent does not see the image. |
+| Audio, PDF, and other files | A note. The agent does not read the content. |
+
+Each turn of an agent with an MCP tool, and each turn of a chat in which a tool returned a file,
+has the `read_file` tool.
+This applies even when the agent does not list `read_file` and when the deployment has a vector database.
+The agent uses `read_file` to read the rest of a long text file that a tool returned. `read_file` cannot read audio,
+images, or other binary files.
+
+A code mode program gets each saved file's ID in the `fileId` field of its `content` block.
+For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content.
 
 ## Configuration tab
 
@@ -320,7 +338,7 @@ Then open the **…** menu next to the search and select **Uninstall**.
 ## Give MCP servers the files of a chat
 
 An MCP server can work on the files of a chat: the attachments of its messages, the files of its project,
-and the files of its agent. Onyx does not send the file content to the server.
+the files of its agent, and the files that its tools returned. Onyx does not send the file content to the server.
 It gives the server the chat session ID and the file IDs. The server downloads each file from the Onyx API.
 
 ### What the agent sees
@@ -356,7 +374,8 @@ also when the tool has no file parameters. Onyx puts them in the `_meta` of the 
 }
 ```
 
-`files` lists every file of the chat, with no limit of 200. A call outside a chat has no `onyx` key.
+`files` lists every file of the chat, with no limit of 200. It does not list the files that tools returned:
+the agent gives a tool such a file ID as an argument. A call outside a chat has no `onyx` key.
 The setting is off by default. The Admin Panel does not show it yet. Set it with the integrations API,
 as a user with **Manage Actions**. Send the server URL and transport that the server has now:
 
@@ -390,7 +409,7 @@ Other files have the content type `application/octet-stream`. The token can be o
 | Token | Files it can download |
 | --- | --- |
 | A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of the user who owns the chat, with **Full access** or with **Chat → Read** | Every file of that user's chats. |
-| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of another user who can read the chat, for example a publicly shared chat | Only the attachments of the chat's messages. |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of another user who can read the chat, for example a publicly shared chat | Only the attachments of the chat's messages and the files that its tools returned. |
 | The API key of a [service account](/admins/user_management/api_keys), or a **Full access** personal access token of a user, in a group with the **Read Chat Files for Actions** permission | Every file of every chat. |
 
 **Read Chat Files for Actions** counts only when a group grants it. The admin role alone does not give it.
