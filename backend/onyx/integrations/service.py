@@ -2044,10 +2044,8 @@ def check_chat_can_use(
     integration = get_integration_by_id(integration_id, db_session)
     if (
         integration is None
-        # An admin turned it off or took the user's access away: no chat
-        # gets its tools, whatever its sign-in.
+        # An admin turned it off: no chat gets its tools, whatever its sign-in.
         or not integration.enabled
-        or not load_user_integration_states([user.id], db_session, [integration_id])
         or isinstance(
             resolve_call_credentials(integration, user, db_session), ConnectionProblem
         )
