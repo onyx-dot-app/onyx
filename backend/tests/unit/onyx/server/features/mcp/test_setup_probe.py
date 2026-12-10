@@ -75,6 +75,57 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     ]
 
 
+def test_public_probe_counts_tools_on_every_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An empty string is a valid cursor; only a missing nextCursor ends the list.
+    pages: dict[str | None, dict] = {
+        None: {
+            "tools": [{"name": "a", "inputSchema": {"type": "object"}}],
+            "nextCursor": "",
+        },
+        "": {
+            "tools": [{"name": "b", "inputSchema": {"type": "object"}}],
+            "nextCursor": "p3",
+        },
+        "p3": {"tools": [{"name": "c", "inputSchema": {"type": "object"}}]},
+    }
+    cursors: list[str | None] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        if request.method == "GET":
+            return httpx.Response(405)
+        payload = json.loads(request.content)
+        if "id" not in payload:
+            return httpx.Response(202)
+        if payload["method"] == "tools/list":
+            cursor = (payload.get("params") or {}).get("cursor")
+            cursors.append(cursor)
+            result = pages[cursor]
+        else:
+            result = _rpc_result(payload)
+        return httpx.Response(
+            200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result}
+        )
+
+    monkeypatch.setattr(
+        setup_probe,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+    )
+
+    async def progress(_event: setup_probe.MCPProbeProgress) -> None:
+        return None
+
+    result = asyncio.run(
+        setup_probe.probe_mcp_server("https://mcp.example/mcp", progress)
+    )
+    assert result.model_dump()["tool_count"] == 3
+    assert cursors == [None, "", "p3"]
+
+
 def test_stream_close_cancels_inflight_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     async def run() -> None:
         cancelled = asyncio.Event()

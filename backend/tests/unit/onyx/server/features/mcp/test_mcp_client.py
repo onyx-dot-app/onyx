@@ -251,3 +251,46 @@ def test_media_notice_is_only_a_fallback(
     assert actual == expected
     if readable not in ("none", "empty_text"):
         assert json.loads(actual) == payload
+
+
+def test_discover_mcp_tools_follows_next_cursor() -> None:
+    from mcp.types import ListToolsResult, Tool
+
+    def page(name: str, next_cursor: str | None) -> ListToolsResult:
+        return ListToolsResult(
+            tools=[Tool(name=name, inputSchema={"type": "object"})],
+            nextCursor=next_cursor,
+        )
+
+    session = MagicMock(spec=ClientSession)
+    session.initialize = AsyncMock(return_value=MagicMock())
+    session.list_tools = AsyncMock(
+        side_effect=[page("a", ""), page("b", "p3"), page("c", None)]
+    )
+
+    tools = asyncio.run(client._discover_mcp_tools(session))
+
+    assert [tool.name for tool in tools] == ["a", "b", "c"]
+    sent = [
+        params.cursor if (params := call.kwargs.get("params")) else None
+        for call in session.list_tools.await_args_list
+    ]
+    assert sent == [None, "", "p3"]
+
+
+def test_discover_mcp_tools_stops_on_repeated_cursor() -> None:
+    from mcp.types import ListToolsResult, Tool
+
+    session = MagicMock(spec=ClientSession)
+    session.initialize = AsyncMock(return_value=MagicMock())
+    session.list_tools = AsyncMock(
+        return_value=ListToolsResult(
+            tools=[Tool(name="a", inputSchema={"type": "object"})],
+            nextCursor="same",
+        )
+    )
+
+    tools = asyncio.run(client._discover_mcp_tools(session))
+
+    assert [tool.name for tool in tools] == ["a", "a"]
+    assert session.list_tools.await_count == 2

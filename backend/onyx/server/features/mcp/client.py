@@ -22,6 +22,7 @@ from mcp.types import (
     ImageContent,
     InitializeResult,
     ListResourcesResult,
+    PaginatedRequestParams,
     TextResourceContents,
 )
 from mcp.types import Tool as MCPLibTool
@@ -351,6 +352,30 @@ async def initialize_mcp_client(
     )
 
 
+async def list_all_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
+    """Read every page of `tools/list`.
+
+    The server picks the page size and returns `nextCursor` while more tools
+    remain. An empty string is a valid cursor, so only a missing one ends the
+    listing. A cursor the server already returned stops it too, so a broken
+    server cannot keep discovery looping.
+    """
+    response = await session.list_tools()
+    tools = list(response.tools)
+    seen_cursors: set[str] = set()
+    while response.nextCursor is not None:
+        cursor = response.nextCursor
+        if cursor in seen_cursors:
+            logger.warning("MCP server repeated tools/list cursor; stopping pagination")
+            break
+        seen_cursors.add(cursor)
+        response = await session.list_tools(
+            params=PaginatedRequestParams(cursor=cursor)
+        )
+        tools.extend(response.tools)
+    return tools
+
+
 async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
     import time
 
@@ -359,9 +384,9 @@ async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
     logger.info("Initialized with server: %s", init_result.serverInfo)
     logger.info("Initialized with server time: %s", time.time() - t1)
     t2 = time.time()
-    tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
+    tools = await list_all_mcp_tools(session)  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)
-    return tools_response.tools
+    return tools
 
 
 def _discovery_failure(error: Exception) -> MCPFailure:
