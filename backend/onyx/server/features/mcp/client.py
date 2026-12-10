@@ -13,9 +13,12 @@ from types import TracebackType
 from typing import Any, Dict, Self, TypeVar, cast
 
 import anyio
+import mcp.client.sse as mcp_sse
 from httpx2 import (
+    URL,
     AsyncClient,
     Auth,
+    EventSource,
     HTTPStatusError,
     Response,
     Timeout,
@@ -68,6 +71,27 @@ MCPClientFunction = Callable[[ClientSession], Coroutine[Any, Any, T]]
 
 # The SDK default is 1 MiB. Onyx truncates tool output after it arrives.
 MAX_SSE_EVENT_SIZE_BYTES = 64 * 1024 * 1024
+
+# sse_client has no size setting (streamable_http_client has one), so the
+# legacy SSE transport gets the same limit through the helper it calls.
+_sdk_sse_within_origin = mcp_sse.sse_within_origin
+
+
+@asynccontextmanager
+async def _sse_within_origin(
+    client: AsyncClient,
+    url: URL | str,
+    *,
+    headers: dict[str, str] | None = None,
+    max_event_size: int | None = MAX_SSE_EVENT_SIZE_BYTES,
+) -> AsyncIterator[EventSource]:
+    async with _sdk_sse_within_origin(
+        client, url, headers=headers, max_event_size=max_event_size
+    ) as event_source:
+        yield event_source
+
+
+mcp_sse.sse_within_origin = _sse_within_origin
 
 
 class MCPMessageType(str, Enum):

@@ -432,6 +432,22 @@ def test_a_tool_result_over_one_mib_arrives() -> None:
     assert content.text == text
 
 
+def test_a_tool_result_over_one_mib_arrives_over_legacy_sse() -> None:
+    text = "x" * (2 * 1024 * 1024)
+    mcp = FastMCP("Large SSE result server")
+
+    @mcp.tool
+    def large() -> str:
+        return text
+
+    with serve_asgi(mcp.http_app(path="/sse", transport="sse")) as base:
+        result = call_mcp_tool(f"{base}/sse", "large", {}, transport=MCPTransport.SSE)
+
+    [content] = result.content
+    assert isinstance(content, TextContent)
+    assert content.text == text
+
+
 @pytest.mark.parametrize("transport", [MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE])
 def test_a_redirect_to_another_origin_names_the_new_url(
     db_session: Session, admin: User, created: list[int], transport: MCPTransport
