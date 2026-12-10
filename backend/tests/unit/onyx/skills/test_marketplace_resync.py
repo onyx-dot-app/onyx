@@ -33,4 +33,5 @@ def test_the_daily_check_queues_each_due_marketplace_that_is_not_syncing(
     monkeypatch.setattr(sync, "_send_sync_task", send)
 
     assert sync.enqueue_due_marketplace_syncs("tenant_a") == 1
-    assert sent == [(due, "tenant_a", False)]
+    # A full sync, so a remote plugin that tracks a branch is read again.
+    assert sent == [(due, "tenant_a", True)]

@@ -3,13 +3,20 @@
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useNavigation, useParams, usePathname } from "@opal/navigation";
+import {
+  useNavigation,
+  useParams,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { locationKey } from "@/lib/routes";
 import {
   groupBySection,
   searchItems,
   sortByName,
 } from "@/lib/customize/catalog";
 import {
+  integrationCardDescription,
   integrationSearchText,
   listIntegrations,
   type IntegrationRow,
@@ -63,6 +70,11 @@ export default function CustomizeIntegrationsPage() {
   );
   const canAdd = isGlobalHolder || isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
+  // A sign-in that continues in this tab returns to the list as it shows.
+  const returnPath = locationKey(
+    customizeTabHref("integrations"),
+    useSearchParams()
+  );
   // Ready-made apps that nobody set up show only to users who can set
   // them up.
   const catalog = useIntegrationCatalog(canAdd);
@@ -112,10 +124,7 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: integrationLogo(integration),
       title: integration.name,
-      description:
-        state === "needsSetup"
-          ? (integration.status.reason ?? describe(integration))
-          : describe(integration),
+      description: integrationCardDescription(item, describe),
       // One that waits for setup opens its admin page, which sets it up.
       href:
         state === "needsSetup"
@@ -125,7 +134,7 @@ export default function CustomizeIntegrationsPage() {
         <IntegrationCardControl
           integration={integration}
           state={state}
-          returnPath={customizeTabHref("integrations")}
+          returnPath={returnPath}
         />
       ),
     };
@@ -133,8 +142,8 @@ export default function CustomizeIntegrationsPage() {
   const sections = groupBySection(
     searchItems(items, query, locale, (item) =>
       item.type === "app"
-        ? item.app.name
-        : integrationSearchText(item.integration)
+        ? `${item.app.name}\n${describe({ preset_id: item.app.id }) ?? ""}`
+        : integrationSearchText(item, describe)
     ),
     (item) => ({
       // The user's own integration is "Created by you" even when everyone

@@ -16,8 +16,7 @@ export default function Layout({ children }: LayoutProps) {
   return (
     <ProjectsProvider>
       <VoiceModeProvider>
-        {children}
-        <RequiredIntegrationGate />
+        <RequiredIntegrationGate>{children}</RequiredIntegrationGate>
       </VoiceModeProvider>
     </ProjectsProvider>
   );

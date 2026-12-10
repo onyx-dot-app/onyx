@@ -10510,11 +10510,11 @@
       },
       "requiresReview": {
         "label": "需要审核",
-        "description": "管理员批准每次发布和每次更新。"
+        "description": "管理员和组织级技能管理员可以立即发布。管理员批准其他成员的每次发布和每次更新。"
       },
       "off": {
         "label": "关闭",
-        "description": "只有管理员可以将技能发布到组织。"
+        "description": "只有管理员和组织级技能管理员可以将技能发布到组织。"
       },
       "saveSuccess": {
         "message": "设置已保存。"
@@ -10605,7 +10605,7 @@
       },
       "argumentOverrides": {
         "title": "工具参数覆盖",
-        "description": "为智能体设置一个参数。模型看不到它。使用 {example} 从聊天请求的标头中填入值。",
+        "description": "为智能体设置一个参数。模型看不到也无法选择它的值，但工具可能会在输出中返回该值。使用 {example} 从聊天请求的标头中填入值。",
         "add": {
           "label": "添加覆盖",
           "disabledTooltip": "请先为智能体添加一个包含可接受参数的操作的集成。"
@@ -12644,6 +12644,16 @@
             },
             "movedFrom": {
               "label": "从 {path} 移动"
+            },
+            "skill": {
+              "status": "{change, select, created {已创建技能 {name}} unchanged {技能 {name} 未更改} other {已更新技能 {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {未更改任何技能} one {已更改 # 个技能} other {已更改 # 个技能}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {新技能，仅你可用，已在你的聊天中启用} unchanged {没有需要保存的更改} other {已保存新版本}}",
+              "open": "打开"
             }
           },
           "stopped": {
@@ -12739,6 +12749,14 @@
             "running": "正在列出技能",
             "done": "已列出技能",
             "failed": "无法列出技能"
+          },
+          "files": {
+            "running": "正在读取 {name}",
+            "done": "已读取 {name}",
+            "failed": "无法读取 {name}",
+            "runningUnnamed": "正在列出可编辑的技能",
+            "doneUnnamed": "已列出可编辑的技能",
+            "failedUnnamed": "无法列出可编辑的技能"
           }
         },
         "agentTool": {
@@ -16050,11 +16068,18 @@
         "published": {
           "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。",
-          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。"
+          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。",
+          "draftDescription": "发布后，组织中的所有人都可以使用此技能。"
+        },
+        "hidden": {
+          "description": "对组织隐藏：安装设置为“不可用”。只有拥有访问权限的人员和群组，以及安装设置更开放的群组，可以使用此技能。"
+        },
+        "defaultAccessError": {
+          "description": "发布会遵循默认访问权限，但 Onyx 无法加载它。请选择一个安装设置，或重试。"
         },
         "publishWarning": {
           "title": "发布后无法撤销",
-          "description": "保存后，组织中的所有人都可以使用此技能。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
+          "description": "您无法再将此技能设为私有。只有组织级技能管理员可以删除它。",
           "reviewDescription": "在管理员批准请求之前，技能保持私有。批准后，您无法再将其设为私有。"
         },
         "reviewRequestedToast": {
@@ -16085,10 +16110,14 @@
           },
           "published": {
             "description": "已发布。组织中的所有人都可以使用此插件。",
-            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。"
+            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。",
+            "draftDescription": "发布后，组织中的所有人都可以使用此插件。"
+          },
+          "hidden": {
+            "description": "对组织隐藏：安装设置为“不可用”。只有拥有访问权限的人员和群组，以及安装设置更开放的群组，可以使用此插件。"
           },
           "publishWarning": {
-            "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
+            "description": "您无法再将此插件设为私有。只有组织级技能管理员可以删除它。",
             "reviewDescription": "在管理员批准请求之前，插件保持私有。批准后，您无法再将其设为私有。"
           },
           "publishOff": {
@@ -16096,7 +16125,8 @@
           }
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
-        "groupsRetry": "重试",
+        "retry": "重试",
+        "publishActionLoadFailed": "Onyx 无法确认发布的效果，因此暂时无法发布此技能。",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
         "generalAccessTitle": "常规访问权限",
         "privateDescription": "只有拥有访问权限的人可以使用。",
@@ -16128,7 +16158,8 @@
         },
         "status": {
           "pending": "待审核",
-          "published": "已发布"
+          "published": "已发布",
+          "denied": "未批准"
         },
         "publishUpdate": {
           "label": "发布更新",
@@ -16145,7 +16176,11 @@
             "title": "无法加载此版本"
           }
         },
-        "tableLabel": "版本"
+        "tableLabel": "版本",
+        "denied": {
+          "notice": "版本 {number} 未获批准。",
+          "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        }
       }
     },
     "page": {
@@ -16264,7 +16299,13 @@
       "moreActions": "更多操作",
       "publishWarning": {
         "title": "发布后无法撤销",
-        "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
+        "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。",
+        "reviewDescription": "所选技能中仍为私有的技能，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。",
+        "mixedDescription": "需要审核的技能在管理员批准前保持私有。其他技能会立即发布。已发布的技能无法再设为私有。",
+        "hiddenDescription": "应用后，所选技能会发布，但由于安装设置为“不可用”，其中 {count, plural, other {# 个}}对组织隐藏。只有拥有访问权限的人员和群组，以及安装设置更开放的群组，可以使用这些隐藏的技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
+      },
+      "publishOff": {
+        "description": "管理员已关闭向组织发布。请让管理员发布所选技能。要应用您的其他更改，请将“谁可以访问”设为“保持不变”。"
       },
       "editSharing": "编辑共享"
     },
@@ -16286,7 +16327,14 @@
         "label": "批准"
       },
       "deny": {
-        "label": "拒绝"
+        "label": "拒绝",
+        "title": "拒绝 {name} 的 v{number}？",
+        "description": "作者会看到此版本未获批准；如果您添加了理由，也会看到理由。",
+        "reason": {
+          "title": "理由",
+          "placeholder": "告诉作者需要更改什么"
+        },
+        "back": "返回"
       },
       "approvedToast": "已发布 {name} 的版本 {number}。",
       "deniedToast": "已拒绝 {name} 的版本 {number}。",
@@ -16362,7 +16410,6 @@
         "version": "版本",
         "audience": "受众"
       },
-      "organizationLibrary": "组织库",
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
       "shared": "与用户或群组共享",
@@ -16402,6 +16449,7 @@
           "license": "许可证",
           "notUsed": "Onyx 不使用的部分",
           "localServers": "本地 MCP 服务器（{count}）",
+          "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）"
         },
         "skills": {
@@ -16809,7 +16857,13 @@
       "addAccessDescription": "将这些人员和群组添加到每个所选插件。列出的人员和群组将获得所选权限。其他人保持当前访问权限不变。",
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
-        "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
+        "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。",
+        "reviewDescription": "所选插件中仍为私有的插件，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。",
+        "mixedDescription": "需要审核的插件在管理员批准前保持私有。其他插件会立即发布。已发布的插件无法再设为私有。",
+        "hiddenDescription": "应用后，所选插件会发布，但由于安装设置为“不可用”，其中 {count, plural, other {# 个}}对组织隐藏。只有拥有访问权限的人员和群组，以及安装设置更开放的群组，可以使用这些隐藏的插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
+      },
+      "publishOff": {
+        "description": "管理员已关闭向组织发布。请让管理员发布所选插件。要应用您的其他更改，请将“谁可以访问”设为“保持不变”。"
       }
     },
     "hooks": {
@@ -16901,12 +16955,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "共享访问",
-        "tooltip": "所有成员共享一个连接"
+        "label": "共享账号",
+        "tooltip": "使用共享账号，可以执行该账号有权执行的操作"
       },
       "individual": {
-        "label": "个人访问",
-        "tooltip": "每位成员连接自己的账号"
+        "label": "你自己的账号",
+        "tooltip": "每位成员使用自己的账号登录，只能执行该成员有权执行的操作"
       },
       "none": "无需登录"
     }
@@ -16975,7 +17029,7 @@
           "notSetUp": "正在等待管理员",
           "off": "未安装",
           "forYou": "已为你安装",
-          "forOrganization": "已为你的组织安装",
+          "forOrganization": "由管理员安装",
           "signIn": "<warning>{problem, select, expired {登录已过期} other {未登录}}</warning> · {fix, select, install {安装以登录} signIn {登录后使用} onyxAgain {重新登录 Onyx} onyxSso {使用单点登录登录 Onyx} other {正在等待管理员}}",
           "why": "{problem, select, expired {登录过期的原因} other {未登录的原因}}"
         }
@@ -17043,6 +17097,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} 已对你的组织上线}} · 更新于 {updated}",
       "ownerYou": "由你",
       "ownerEmail": "由 {email}",
+      "ownerOrganization": "由你的组织",
       "share": "共享",
       "menu": "更多",
       "edit": "编辑",
@@ -17062,6 +17117,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx 仅显示 SKILL.md 的文本。此文件是技能的一部分。",
         "addedFile": "“保存版本”会将此文件添加到技能中。",
+        "notText": "Onyx 仅显示 1 MB 及以下的文本文件。此文件是技能的一部分。",
+        "fileLoadFailed": "无法加载此文件。",
+        "truncated": "显示前 {count, number} 行。",
         "errors": {
           "frontmatter": "SKILL.md 必须以包含名称和描述的 --- 块开头。",
           "description": "请在 SKILL.md 的 --- 块中添加描述。",

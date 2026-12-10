@@ -301,18 +301,22 @@ def _get_connector_runner(
         # For example, if there is nightly maintenance on a Confluence Server instance,
         # the connector will fail to initialize every night.
         # A backfill may run a partial config, so its failure never pauses the pair.
+        # Validation can wait on the source for minutes, and a database or proxy
+        # can drop a connection that waits that long, so the pause uses a new
+        # session.
         if not leave_connector_active and not is_backfill:
-            cc_pair = get_connector_credential_pair_from_id(
-                db_session=db_session,
-                cc_pair_id=attempt.connector_credential_pair.id,
-            )
-            if cc_pair and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE:
-                update_connector_credential_pair(
-                    db_session=db_session,
-                    connector_id=attempt.connector_credential_pair.connector.id,
-                    credential_id=attempt.connector_credential_pair.credential.id,
-                    status=ConnectorCredentialPairStatus.PAUSED,
+            with get_session_with_current_tenant() as pause_session:
+                cc_pair = get_connector_credential_pair_from_id(
+                    db_session=pause_session,
+                    cc_pair_id=attempt.connector_credential_pair.id,
                 )
+                if cc_pair and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE:
+                    update_connector_credential_pair(
+                        db_session=pause_session,
+                        connector_id=attempt.connector_credential_pair.connector.id,
+                        credential_id=attempt.connector_credential_pair.credential.id,
+                        status=ConnectorCredentialPairStatus.PAUSED,
+                    )
         raise e
 
     return ConnectorRunner(
@@ -875,7 +879,10 @@ def connector_document_extraction(
                 "Marking attempt %s as canceled due to a stop signal during validation.",
                 index_attempt_id,
             )
-            mark_attempt_canceled(index_attempt_id, db_session, reason=str(e))
+            # A new session: validation can wait long enough for the database
+            # or a proxy to drop the setup session's connection.
+            with get_session_with_current_tenant() as cancel_session:
+                mark_attempt_canceled(index_attempt_id, cancel_session, reason=str(e))
             memory_tracer.stop()
             return
 

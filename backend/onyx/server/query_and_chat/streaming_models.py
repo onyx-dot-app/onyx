@@ -22,6 +22,7 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
+    ChangedSkill,
     FileToolName,
     PublishedFileView,
     PublishFileArgument,
@@ -521,6 +522,9 @@ class ApplyPatchEnd(BaseObj):
     files: list[ApplyPatchFileChange] = []
     # Set when the patch failed; no file changed then, unless a write failed.
     error: str | None = None
+    # The skills that a skill file tool call created or saved; None for the
+    # sandbox file tools.
+    skills: list[ChangedSkill] | None = None
 
 
 class PublishFilesStart(BaseObj):

@@ -60,5 +60,24 @@ test("a local server, a skipped hook or an unused part makes it partly supported
         hooks: [hook(false), hook(true)],
       })
     )
-  ).toEqual({ parts: ["agents"], localServers: 1, skippedHooks: 1 });
+  ).toEqual({
+    parts: ["agents"],
+    localServers: 1,
+    remoteServers: 0,
+    skippedHooks: 1,
+  });
+});
+
+test("a remote server without a usable URL makes it partly supported", () => {
+  const remote: PluginNeed = {
+    ...need("http"),
+    url: null,
+    url_problem: "variable",
+    supported: false,
+    state: "not_supported",
+  };
+  expect(isPartlySupported(plugin({ needs: [remote] }))).toBe(true);
+  expect(pluginUnsupported(plugin({ needs: [remote, need("stdio")] }))).toEqual(
+    { parts: [], localServers: 1, remoteServers: 1, skippedHooks: 0 }
+  );
 });

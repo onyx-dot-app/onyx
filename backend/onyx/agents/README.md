@@ -282,6 +282,7 @@ When every request has an answer, the runtime calls `AgentTool.resume_with_input
 An approved request runs its call; a denied one gives the call the answer's result.
 The continuation returns a result, or another `NestedInputWait`.
 A tool that stops waiting, for example because its program ended, ends the request with `NestedCallGate.withdraw`.
+`NestedCallGate.run_id` names the run whose calls the gate decides, so a tool can key per-call state to that run.
 A request that no `NestedInputWait` holds stays open: the run saves it in `RunProgress.open_inputs`, also while it suspends.
 Its answer goes to `AgentTool.continue_open_input` of the tool that made the call, such as for a program that waits in the background.
 The tool returns the requests that it took; the run ends those, and offers the others again at its next wake.
