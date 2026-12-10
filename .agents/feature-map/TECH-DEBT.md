@@ -76,3 +76,21 @@ link here from **Known issues** and do not restate the entry.
 - **Ends when:** The release after the one that adds `tenant_usage_counter`
   drops the table and the model.
 - **Owner:** Subash-Mohan. **Added:** 2026-11-27.
+
+## Prompt shortcut tables are kept for one release
+
+- **What:** The `inputprompt` and `inputprompt__user` tables, the column
+  `user_preferences.shortcut_enabled` and their models stay, but no code reads
+  or writes them. Skills replaced prompt shortcuts.
+- **Why:** During the rolling deploy, old API pods still read
+  `shortcut_enabled` in every preferences read (`/me` and each chat turn) and
+  serve the `/input_prompt` routes. If they are gone, those requests fail until
+  the new pods are ready.
+- **Where:** `backend/onyx/db/models.py:InputPrompt`, `InputPrompt__User`,
+  `User.input_prompts` and `UserPreferences.shortcut_enabled`.
+- **Ends when:** The next release drops the tables, the column and the models
+  in a plain SQL migration. That migration also removes the `inputprompt`
+  update from the `migrate_no_auth_data_to_user` trigger function
+  (`f7ca3e2f45d9`), or the first sign-up after no-auth mode fails. Its release
+  notes say that saved prompt shortcuts are deleted.
+- **Owner:** rohoswagger. **Added:** 2026-12-09.

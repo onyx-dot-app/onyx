@@ -276,6 +276,22 @@ op.alter_column('index_attempt_stage_metric', 'm2_duration_ms',
            server_default=None,
            existing_nullable=False)
 
+op.drop_constraint(op.f('inputprompt_user_id_fkey'), 'inputprompt', type_='foreignkey')
+
+op.create_foreign_key(None, 'inputprompt', 'user', ['user_id'], ['id'], ondelete='CASCADE')
+
+op.alter_column('inputprompt__user', 'user_id',
+           existing_type=sa.UUID(),
+           nullable=True)
+
+op.drop_constraint(op.f('inputprompt__user_input_prompt_id_fkey'), 'inputprompt__user', type_='foreignkey')
+
+op.drop_constraint(op.f('inputprompt__user_user_id_fkey'), 'inputprompt__user', type_='foreignkey')
+
+op.create_foreign_key(None, 'inputprompt__user', 'user', ['user_id'], ['id'])
+
+op.create_foreign_key(None, 'inputprompt__user', 'inputprompt', ['input_prompt_id'], ['id'])
+
 op.alter_column('internet_content_provider', 'is_active',
            existing_type=sa.BOOLEAN(),
            server_default=None,
