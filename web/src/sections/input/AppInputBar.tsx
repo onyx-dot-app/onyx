@@ -316,6 +316,7 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    disabled,
   });
 
   // Something is mentioned only when picked from the `@` menu, which puts a
@@ -706,6 +707,8 @@ const AppInputBar = React.memo(function AppInputBar({
       }
     },
     focus: () => {
+      // A locked composer's tooltip opens on focus, which the user did not ask for.
+      if (disabled) return;
       inputRef.current?.focus();
       setCursorToEnd();
     },

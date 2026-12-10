@@ -1,6 +1,11 @@
 "use client";
 
-import { useNavigation, usePathname } from "@opal/navigation";
+import {
+  CurrentUrl,
+  KeptPage,
+  useNavigation,
+  usePathname,
+} from "@opal/navigation";
 import {
   useCallback,
   useState,
@@ -84,6 +89,8 @@ function RecentsSection({
 }: RecentsSectionProps) {
   const t = useTranslations("sidebar");
   const { modifier: jumpHintModifier, isMac } = useChatJumpHint();
+  const appPosition = useAppPosition();
+  const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
   const keyNames = {
     ctrl: t("chatSearch.keys.ctrl"),
     alt: t("chatSearch.keys.alt"),
@@ -144,23 +151,27 @@ function RecentsSection({
         ) : (
           <>
             {chatSessions.map((chatSession, index) => (
-              <ChatButton
+              <CurrentUrl
                 key={chatSession.id}
-                chatSession={chatSession}
-                draggable
-                jumpShortcut={
-                  jumpHintModifier && index < JUMP_TO_CHAT_SHORTCUTS.length
-                    ? {
-                        label: formatHotkey(
-                          `${jumpHintModifier}+${index + 1}`,
-                          isMac,
-                          keyNames
-                        ),
-                        width: isMac ? "2.5rem" : "4.5rem",
-                      }
-                    : undefined
-                }
-              />
+                current={chatSession.id === currentChatId}
+              >
+                <ChatButton
+                  chatSession={chatSession}
+                  draggable
+                  jumpShortcut={
+                    jumpHintModifier && index < JUMP_TO_CHAT_SHORTCUTS.length
+                      ? {
+                          label: formatHotkey(
+                            `${jumpHintModifier}+${index + 1}`,
+                            isMac,
+                            keyNames
+                          ),
+                          width: isMac ? "2.5rem" : "4.5rem",
+                        }
+                      : undefined
+                  }
+                />
+              </CurrentUrl>
             ))}
             {hasMore && (
               <div
@@ -322,6 +333,9 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
+  const chatShown = !["agents", "scheduled", "customize", "settings"].includes(
+    shownWindow
+  );
   const activeSidebarTab = useAppPosition();
   const createProjectModal = useCreateModal();
 
@@ -412,77 +426,76 @@ export default function AppSidebar() {
             <BrandedSidebarHeader railWindow="settings" />
             <SettingsSidebarContent />
           </>
-        ) : (
-          <>
-            <BrandedSidebarHeader railWindow="chat">
-              <div data-testid="AppSidebar/new-session">
+        ) : null}
+        <KeptPage shown={chatShown}>
+          <BrandedSidebarHeader railWindow="chat">
+            <div data-testid="AppSidebar/new-session">
+              <SidebarTab
+                icon={SvgEditBig}
+                {...homes.chat}
+                selected={activeSidebarTab.isNewSession()}
+              >
+                {t("appSidebar.newSession.label")}
+              </SidebarTab>
+            </div>
+            <ChatSearchTrigger>
+              {(open, isOpen) => (
                 <SidebarTab
-                  icon={SvgEditBig}
-                  {...homes.chat}
-                  selected={activeSidebarTab.isNewSession()}
+                  icon={SvgSearchMenu}
+                  selected={isOpen}
+                  onClick={open}
                 >
-                  {t("appSidebar.newSession.label")}
+                  {t("appSidebar.searchChats.label")}
                 </SidebarTab>
-              </div>
-              <ChatSearchTrigger>
-                {(open, isOpen) => (
-                  <SidebarTab
-                    icon={SvgSearchMenu}
-                    selected={isOpen}
-                    onClick={open}
-                  >
-                    {t("appSidebar.searchChats.label")}
-                  </SidebarTab>
-                )}
-              </ChatSearchTrigger>
-            </BrandedSidebarHeader>
+              )}
+            </ChatSearchTrigger>
+          </BrandedSidebarHeader>
 
-            <SidebarLayouts.Body scrollKey="app-sidebar">
-              <>
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={pointerWithin}
-                  modifiers={[
-                    restrictToFirstScrollableAncestor,
-                    restrictToVerticalAxis,
-                  ]}
-                  onDragEnd={handleChatProjectDragEnd}
+          <SidebarLayouts.Body scrollKey="app-sidebar">
+            <>
+              <DndContext
+                sensors={sensors}
+                collisionDetection={pointerWithin}
+                modifiers={[
+                  restrictToFirstScrollableAncestor,
+                  restrictToVerticalAxis,
+                ]}
+                onDragEnd={handleChatProjectDragEnd}
+              >
+                <SidebarLayouts.Section
+                  title={t("appSidebar.projects.title")}
+                  action={{
+                    icon: SvgFolderPlus,
+                    "aria-label": t("appSidebar.newProject.tooltip"),
+                    onClick: () => createProjectModal.toggle(true),
+                  }}
                 >
-                  <SidebarLayouts.Section
-                    title={t("appSidebar.projects.title")}
-                    action={{
-                      icon: SvgFolderPlus,
-                      "aria-label": t("appSidebar.newProject.tooltip"),
-                      onClick: () => createProjectModal.toggle(true),
-                    }}
-                  >
-                    {isLoadingProjects ? (
-                      <SidebarLoader count={2} />
-                    ) : (
-                      <>
-                        {projects.map((project) => (
-                          <ProjectFolderButton
-                            key={project.id}
-                            project={project}
-                          />
-                        ))}
-                        {projects.length === 0 && newProjectButton}
-                      </>
-                    )}
-                  </SidebarLayouts.Section>
+                  {isLoadingProjects ? (
+                    <SidebarLoader count={2} />
+                  ) : (
+                    <>
+                      {projects.map((project) => (
+                        <ProjectFolderButton
+                          key={project.id}
+                          project={project}
+                        />
+                      ))}
+                      {projects.length === 0 && newProjectButton}
+                    </>
+                  )}
+                </SidebarLayouts.Section>
 
-                  <RecentsSection
-                    chatSessions={chatSessions}
-                    isLoading={isLoadingChatSessions}
-                    hasMore={hasMore}
-                    isLoadingMore={isLoadingMore}
-                    onLoadMore={loadMore}
-                  />
-                </DndContext>
-              </>
-            </SidebarLayouts.Body>
-          </>
-        )}
+                <RecentsSection
+                  chatSessions={chatSessions}
+                  isLoading={isLoadingChatSessions}
+                  hasMore={hasMore}
+                  isLoadingMore={isLoadingMore}
+                  onLoadMore={loadMore}
+                />
+              </DndContext>
+            </>
+          </SidebarLayouts.Body>
+        </KeptPage>
       </SidebarLayouts.Root>
     </ChatSearchCommandMenu>
   );

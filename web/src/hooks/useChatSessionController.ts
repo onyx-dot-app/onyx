@@ -42,9 +42,11 @@ import {
 } from "@/lib/chat/settleChatSession";
 import { useTranslations } from "next-intl";
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
+import { subscribeUrl, useNavigation } from "@opal/navigation";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
+import { appPositionOf } from "@/lib/navigation/hooks";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
+import { prefetchChatPage, takeChatPagePrefetch } from "@/lib/chat/prefetch";
 import type { ComposedMessage } from "@/lib/chat/types";
 
 interface UseChatSessionControllerProps {
@@ -93,6 +95,7 @@ export default function useChatSessionController({
   const navigation = useNavigation();
   const { mutate: mutateCache } = useSWRConfig();
   const tReadiness = useTranslations("chat.readiness");
+  const [reloadCount, setReloadCount] = useState(0);
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
   const updateSessionAndMessageTree = useChatSessionStore(
@@ -127,6 +130,36 @@ export default function useChatSessionController({
   const { user } = useUser();
   const queue = useChatSessionQueue(
     !incognitoEnabled && !user?.is_anonymous_user
+  );
+
+  // A chat that is already loaded shows in the render that follows the click;
+  // the effect below would show it one render later. For another chat, the
+  // request starts now and not after that render.
+  useEffect(
+    () =>
+      subscribeUrl(() => {
+        const position = appPositionOf(
+          window.location.pathname,
+          new URLSearchParams(window.location.search)
+        );
+        if (position.location !== "chat") return;
+        const store = useChatSessionStore.getState();
+        const session = store.sessions.get(position.id);
+        if (session?.isLoaded) {
+          store.setCurrentSession(position.id);
+        } else if (
+          position.id === chatSessionIdRef.current &&
+          session &&
+          !session.isFetchingChatMessages
+        ) {
+          // The kept page stays on a chat that failed to load, so its load
+          // effect does not run again on a return.
+          setReloadCount((count) => count + 1);
+        } else {
+          prefetchChatPage(position.id);
+        }
+      }),
+    []
   );
 
   useEffect(() => {
@@ -202,9 +235,10 @@ export default function useChatSessionController({
       );
       let response: Response;
       try {
-        response = await fetch(chatPageUrl(existingChatSessionId), {
-          signal: load.signal,
-        });
+        response = await (takeChatPagePrefetch(existingChatSessionId) ??
+          fetch(chatPageUrl(existingChatSessionId), {
+            signal: load.signal,
+          }));
       } catch (error) {
         if (!ownsFetch()) return;
         setIsFetchingChatMessages(existingChatSessionId, false);
@@ -462,7 +496,11 @@ export default function useChatSessionController({
     }
 
     return () => load.abort();
-  }, [existingChatSessionId, searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID)]);
+  }, [
+    existingChatSessionId,
+    searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
+    reloadCount,
+  ]);
 
   const onMessageSelection = useCallback(
     (nodeId: number) => {

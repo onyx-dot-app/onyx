@@ -622,7 +622,31 @@ history API first, so the tabs follow the click, then asks Next to render a new
 route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
-use its `linkTo*` props. A send from a new session makes its chat current
+use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
+in `/app`'s page, and the Chat sidebar stays mounted too: on another window both
+are hidden, and `@opal/navigation`'s `KeptPage` gives the hidden chat the URL it
+last showed, so it does not reset and the Chat tab shows it again without a new
+render. Which kept page and which sidebar window show follows
+`@opal/navigation`'s `useUrl`, which `go` updates in the click itself; Next's
+`usePathname` and `useSearchParams` follow in a transition, so code that pairs a
+window with a URL reads both from the same source
+(`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
+`CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
+a kept page does not stop what acts outside its own box (a modal, a menu, a
+portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
+an effect that calls `go`, which a hidden page aims at the shown page's URL):
+wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
+`KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
+In that frame, `useChatSessionController` makes a chat the store has loaded the
+current one (`subscribeUrl`). For another chat, a sidebar row requests its page
+when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
+open takes that request. A
+document load of `/app` preloads the requests the chat waits for
+(`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
+its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
+the style of the whole page again; name the target (`data-activity-room`,
+`MESSAGE_FOOTER_REVEAL`). A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is

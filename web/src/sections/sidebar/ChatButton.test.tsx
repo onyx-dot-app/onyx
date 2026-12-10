@@ -20,6 +20,11 @@ jest.mock("@/app/app/services/lib", () => ({
   renameChatSession: (...args: unknown[]) => mockRename(...args),
 }));
 
+const mockPrefetchChatPage = jest.fn();
+jest.mock("@/lib/chat/prefetch", () => ({
+  prefetchChatPage: (...args: unknown[]) => mockPrefetchChatPage(...args),
+}));
+
 jest.mock("@/hooks/useChatSessions", () => ({
   __esModule: true,
   default: () => ({
@@ -176,6 +181,48 @@ test("hovering a row shows no tooltip", async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("a pointer that rests on a row requests its chat", async () => {
+  jest.useFakeTimers();
+  try {
+    render(<ChatButton chatSession={chatSession} />);
+    const user = setupUser({ advanceTimers: jest.advanceTimersByTime });
+    await user.hover(screen.getByRole("link", { name: "Quarterly plan" }));
+    expect(mockPrefetchChatPage).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a pointer that crosses a row requests no chat", async () => {
+  jest.useFakeTimers();
+  try {
+    render(<ChatButton chatSession={chatSession} />);
+    const user = setupUser({ advanceTimers: jest.advanceTimersByTime });
+    const link = screen.getByRole("link", { name: "Quarterly plan" });
+    await user.hover(link);
+    await user.unhover(link);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(mockPrefetchChatPage).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a press on a row requests its chat at once", async () => {
+  render(<ChatButton chatSession={chatSession} />);
+  await setupUser().pointer({
+    keys: "[MouseLeft>]",
+    target: screen.getByRole("link", { name: "Quarterly plan" }),
+  });
+  expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
 });
 
 test("Regenerate title in a project also refreshes the projects", async () => {
