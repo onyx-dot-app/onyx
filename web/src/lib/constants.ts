@@ -28,6 +28,16 @@ export const SERVER_SIDE_ONLY__AUTH_COOKIE_NAME =
 export const SEARCH_TYPE_COOKIE_NAME = "search_type";
 export const AGENTIC_SEARCH_TYPE_COOKIE_NAME = "agentic_type";
 
+/** The query parameter that names the page an add-connector page goes back
+ * to once the connector is added. */
+export const CONNECTOR_RETURN_PARAM = "return_to";
+/** Holds that page across a Google sign-in, whose callback has no query of
+ * ours. One per sign-in route (`gmail`, `google-drive`), as the backend keeps
+ * one credential cookie per source. */
+export function connectorReturnCookieName(connector: string): string {
+  return `connector_return_to_${connector}`;
+}
+
 export const LOGOUT_DISABLED =
   process.env.NEXT_PUBLIC_DISABLE_LOGOUT?.toLowerCase() === "true";
 

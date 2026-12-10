@@ -296,7 +296,9 @@ status page reads the same builders across every pair the caller can read
     `web/src/app/admin/connectors/[connector]/auth/callback/route.ts` accepts
     only `gmail` and `google-drive` and forwards to that source's backend
     callback. A shared Google credential returns scopes for both sources, so
-    never pick the source by searching the callback URL for `gmail`.
+    never pick the source by searching the callback URL for `gmail`. The
+    redirect back to the add page carries the validated
+    `connector_return_to_<connector>` cookie as `return_to` and clears it.
 
 **Who may act on a pair.** The levels come from
 `get_connector_credential_pair_from_id_for_user`; [[access-control]] owns how a
