@@ -2,7 +2,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from onyx.auth import oauth_refresher
 from onyx.db.models import OAuthAccount, User
+from tests.unit.fakes import FakeCache
+
+
+@pytest.fixture(autouse=True)
+def oauth_refresh_cache(monkeypatch: pytest.MonkeyPatch) -> FakeCache:
+    """One in-memory cache stands in for the shared refresh backoff cache."""
+    cache = FakeCache()
+    monkeypatch.setattr(oauth_refresher, "get_cache_backend", lambda: cache)
+    return cache
 
 
 @pytest.fixture
