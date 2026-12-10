@@ -451,7 +451,10 @@ class ToolBatch:
         if tool.prepare_arguments is None:
             return None
         outcome = tool.prepare_arguments(
-            call.id, deepcopy(call.arguments), self.run.cancellation_signal
+            self.run.id,
+            call.id,
+            deepcopy(call.arguments),
+            self.run.cancellation_signal,
         )
         if not isinstance(outcome, ToolResult):
             self.run.record_executed_arguments(call, outcome)
@@ -532,6 +535,9 @@ class ToolBatch:
             if isinstance(outcome, ToolResult):
                 return outcome
             prepared = outcome
+        else:
+            # A continuation runs with the arguments that its call started with.
+            prepared = self.run.executed_arguments(call)
         if not approved and children is None and nested_answers is None:
             decision = self._decide_prepared(call, prepared)
             if decision is not None:
@@ -633,6 +639,10 @@ class _NestedCallGate(NestedCallGate):
         self._call = call
         self._message_id = message_id
         self._step_index = step_index
+
+    @property
+    def run_id(self) -> str:
+        return self._batch.run.id
 
     def decide(
         self, call: ToolCall, *, arguments_prepared: bool = False

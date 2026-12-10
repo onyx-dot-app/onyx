@@ -2356,9 +2356,13 @@ def _chat_choice(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
         )
-    # An action that asks each time takes a chat approval as a single one.
-    if choice == ApprovalChoice.APPROVE_SESSION and integration_action_always_asks(
-        db_session, approval.integration_id, approval.action_id
+    # An action that asks each time, or a call a plugin hook asked about,
+    # takes a chat approval as a single one.
+    if choice == ApprovalChoice.APPROVE_SESSION and (
+        approval.reason is not None
+        or integration_action_always_asks(
+            db_session, approval.integration_id, approval.action_id
+        )
     ):
         return ApprovalChoice.APPROVE_ONCE
     return choice

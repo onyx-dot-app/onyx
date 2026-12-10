@@ -233,10 +233,11 @@ export default function CustomizeSkillPage({
   const meta =
     listed && listed.source === "custom"
       ? t("meta", {
-          owner:
-            listed.owner?.id === user?.id
+          owner: !listed.owner
+            ? t("ownerOrganization")
+            : listed.owner.id === user?.id
               ? t("ownerYou")
-              : t("ownerEmail", { email: listed.owner?.email ?? "" }),
+              : t("ownerEmail", { email: listed.owner.email }),
           version: listed.current_version_number ?? 1,
           // The live version needs its own words only when it is not this one.
           published:

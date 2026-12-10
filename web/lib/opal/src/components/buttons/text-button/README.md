@@ -38,18 +38,21 @@ Interactive.Stateless              <- always variant="default" / prominence="ter
   on hover/active (that's normally shown by `Interactive.Container`). `TextButton`
   force-clears it in `styles.css` (`background-color: transparent !important`) since it
   never renders a `Container` — only the foreground color transition survives.
+- **Keyboard focus underlines the label.** Other Opal buttons show focus with their hover
+  fill. `TextButton` has no fill, so `:focus-visible` adds an underline, and a focused
+  item stays distinct from a hovered one.
 
 ## Props
 
-| Prop       | Type                             | Default          | Description                                                                              |
-| ---------- | -------------------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
-| `font`     | `TextFont`                       | `"main-ui-body"` | Font preset, same as `Text`'s `font` prop                                                |
+| Prop       | Type                             | Default               | Description                                                                                               |
+| ---------- | -------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `font`     | `TextFont`                       | `"main-ui-body"`      | Font preset, same as `Text`'s `font` prop                                                                 |
 | `wordWrap` | `Text`'s `wordWrap`              | `"whitespace-nowrap"` | How the label wraps, as on `Text` (defaults to one line, unlike `Text`, since buttons don't usually wrap) |
-| `children` | `string \| RichStr \| RichNodes` | —                | Label text (required); `richNodes()` for inline elements such as `<bdi>`                 |
-| `href`     | `string`                         | —                | URL; renders as a link                                                                   |
-| `target`   | `string`                         | —                | Anchor target (e.g. `"_blank"`). Only meaningful with `href`                             |
-| `scroll`   | `boolean`                        | Next's           | `false` keeps the scroll position when the link opens. Only meaningful with `href`       |
-| `disabled` | `boolean`                        | `false`          | Applies disabled styling + suppresses clicks/navigation                                  |
+| `children` | `string \| RichStr \| RichNodes` | —                     | Label text (required); `richNodes()` for inline elements such as `<bdi>`                                  |
+| `href`     | `string`                         | —                     | URL; renders as a link                                                                                    |
+| `target`   | `string`                         | —                     | Anchor target (e.g. `"_blank"`). Only meaningful with `href`                                              |
+| `scroll`   | `boolean`                        | Next's                | `false` keeps the scroll position when the link opens. Only meaningful with `href`                        |
+| `disabled` | `boolean`                        | `false`               | Applies disabled styling + suppresses clicks/navigation                                                   |
 
 `passive` keeps resting colors and removes hover and pressed styles. Click handlers remain enabled.
 

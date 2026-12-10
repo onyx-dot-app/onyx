@@ -6,7 +6,8 @@ import { useSWRConfig } from "swr";
 import { Button, Table, Text, type TableColumn } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgPlug, SvgPlus } from "@opal/icons";
-import { useNavigation, usePathname } from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
+import { locationKey } from "@/lib/routes";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { setIntegrationEnabled } from "@/lib/integrations/svc";
@@ -46,6 +47,8 @@ function NeedActionControl({
   const { mutate } = useSWRConfig();
   const navigation = useNavigation();
   const pathname = usePathname();
+  // A sign-in that continues in this tab returns to the page as it shows.
+  const returnPath = locationKey(pathname, useSearchParams());
   const [busy, setBusy] = useState(false);
 
   async function turnOn(integration: MemberIntegration) {
@@ -84,7 +87,7 @@ function NeedActionControl({
       return (
         <IntegrationConnectButton
           integration={action.integration}
-          returnPath={pathname}
+          returnPath={returnPath}
           onConnected={onChanged}
         />
       );

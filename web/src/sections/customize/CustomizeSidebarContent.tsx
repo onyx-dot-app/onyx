@@ -24,7 +24,11 @@ import {
   type CustomizeTab,
   type PluginPagePath,
 } from "@/lib/customize/paths";
-import { usePluginEntries, useSkillName } from "@/lib/customize/hooks";
+import {
+  useIntegrationDescription,
+  usePluginEntries,
+  useSkillName,
+} from "@/lib/customize/hooks";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { installedSkills, skillSearchText } from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -244,6 +248,7 @@ function InstalledPlugins() {
 
 function InstalledIntegrations() {
   const locale = useLocale();
+  const describe = useIntegrationDescription();
   const pathname = usePathname();
   const { data, isLoading } = useMemberIntegrations();
   const installed = useMemo(
@@ -253,13 +258,13 @@ function InstalledIntegrations() {
   return (
     <InstalledList
       loading={isLoading}
-      items={installed.map(({ integration }) => ({
-        key: String(integration.id),
-        icon: integrationLogo(integration),
-        name: integration.name,
-        searchText: integrationSearchText(integration),
-        href: integrationHref(integration.id),
-        selected: pathname === integrationHref(integration.id),
+      items={installed.map((row) => ({
+        key: String(row.integration.id),
+        icon: integrationLogo(row.integration),
+        name: row.integration.name,
+        searchText: integrationSearchText(row, describe),
+        href: integrationHref(row.integration.id),
+        selected: pathname === integrationHref(row.integration.id),
       }))}
     />
   );

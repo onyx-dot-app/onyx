@@ -577,6 +577,9 @@ def test_individual_custom_app_merges_organization_fields(
         "X-Key": "user-key",
         "X-Region": "eu",
     }
+    assert not integration_status(
+        integration, user, db_session
+    ).uses_organization_connection
     # The organization values do not fill the template, so a user with no
     # row is not connected.
     problem = expect_problem(resolve_connection(integration, other, db_session))
@@ -750,10 +753,9 @@ def test_individual_custom_app_user_without_row_uses_full_organization_values(
         "X-Key": "org-key",
         "X-Region": "eu",
     }
-    assert (
-        integration_status(integration, user, db_session).state
-        is ConnectionState.CONNECTED
-    )
+    status = integration_status(integration, user, db_session)
+    assert status.state is ConnectionState.CONNECTED
+    assert status.uses_organization_connection
     assert expect_problem(resolve_connection(integration, None, db_session)).code is (
         ConnectionState.NOT_CONNECTED
     )

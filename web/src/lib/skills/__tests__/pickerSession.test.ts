@@ -7,7 +7,7 @@ import {
 import type { PickerSections } from "@/lib/skills/picker";
 
 const SECTIONS: PickerSections = {
-  skills: [{ kind: "skill", name: "foo", description: "" }],
+  skills: [{ kind: "skill", name: "foo", description: "", path: "" }],
   apps: [],
   mcpServers: [],
 };

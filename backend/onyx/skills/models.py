@@ -261,6 +261,46 @@ class ActivePluginHook(BaseModel):
     hook: PluginHook
 
 
+class PluginServers(BaseModel):
+    """The names that the hook plugins give MCP servers, matched to the
+    user's integrations. Every integration that shares a need's URL gets
+    the name, since chat can use any one."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Plugin version ID to the server name of each of its needs, with the
+    # integrations whose server it is (none for an unsupported need).
+    by_version: dict[UUID, dict[str, frozenset[int]]] = {}
+    # Integration ID to the names that any hook plugin gives its server.
+    names: dict[int, frozenset[str]] = {}
+
+    @classmethod
+    def from_versions(
+        cls, by_version: dict[UUID, dict[str, frozenset[int]]]
+    ) -> "PluginServers":
+        names: dict[int, set[str]] = {}
+        for servers in by_version.values():
+            for name, integration_ids in servers.items():
+                for integration_id in integration_ids:
+                    names.setdefault(integration_id, set()).add(name)
+        return cls(
+            by_version=by_version,
+            names={key: frozenset(value) for key, value in names.items()},
+        )
+
+
+class ToolPresets(BaseModel):
+    """The preset hooks of one tool."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The presets that set the tool's arguments.
+    applied: list[ActivePluginHook] = []
+    # The presets whose matcher can name more than one server or action:
+    # the tool cannot run.
+    ambiguous: list[ActivePluginHook] = []
+
+
 class HookRun(BaseModel):
     """The end of one hook run."""
 
@@ -466,3 +506,41 @@ class ChatSkillFiles(BaseModel):
     folder: str
     version: str
     files: dict[str, bytes]
+
+
+class EditableSkill(BaseModel):
+    """A skill that the user may edit, as the chat skill authoring tools
+    list it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str
+    folder: str
+    description: str
+    version_id: UUID
+    # None: the user is the author.
+    shared_by: str | None
+
+
+class EditableSkillPage(BaseModel):
+    skills: list[EditableSkill]
+    total: int
+
+
+class SkillFile(BaseModel):
+    """One file of a skill's current version."""
+
+    path: str
+    size: int
+
+
+class SavedSkill(BaseModel):
+    """A skill that a chat skill authoring save created or changed."""
+
+    id: UUID
+    name: str
+    folder: str
+    created: bool
+    # None: the files equal the current version, so no version was added.
+    version_id: UUID | None

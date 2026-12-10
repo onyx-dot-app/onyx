@@ -525,7 +525,14 @@ export interface ExecEnd extends BaseObj {
 }
 
 // The names of the backend's file tools (sandbox_tools.py)
-export type FileToolName = "apply_patch" | "edit" | "write";
+export type FileToolName =
+  | "apply_patch"
+  | "edit"
+  | "write"
+  // The skill authoring tools, which change files of the user's skills
+  | "skill_apply_patch"
+  | "skill_edit"
+  | "skill_write";
 
 // What a file tool call's arguments hold while the model streams them; the
 // call's start packet follows
@@ -549,10 +556,21 @@ export interface ApplyPatchFileChange {
   move_path: string | null;
 }
 
+// A skill that a skill file tool call created or saved
+export interface ChangedSkill {
+  id: string;
+  name: string;
+  created: boolean;
+  // False when the files equal the skill's current version
+  changed: boolean;
+}
+
 export interface ApplyPatchEnd extends BaseObj {
   type: "apply_patch_end";
   files: ApplyPatchFileChange[];
   error: string | null;
+  // Set by the skill file tools; absent for the sandbox file tools
+  skills?: ChangedSkill[] | null;
 }
 
 // A file that a publishing call asks for, as the model wrote it

@@ -112,8 +112,10 @@ Group or user restriction needs EE.
   its install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
-  user can turn it off; Required, a badge, then Sign in when it needs the
-  user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
+  user can turn it off (Try in chat opens the `@` name of the chat skill with
+  the same plugin id and skill path,
+  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
+  in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
   Detail pages take their Required badge (`useRequiredBadge`) and their
   Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
@@ -147,8 +149,8 @@ Group or user restriction needs EE.
   fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
   Delete Plugin) and Install or Uninstall in its header. When its current
-  version has errors (`is_valid` false), the user cannot install it, or
-  another plugin keeps a skill's name, Overview's first fact, Problem, says
+  version has errors (`is_valid` false) or the user cannot install it,
+  Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
   page); Required is only the header badge. A needed integration that is
   not added links an organization-wide manager to `/admin/integrations/new`
@@ -200,9 +202,14 @@ Group or user restriction needs EE.
   `connectAction` is not null, else an Onyx sign-in for an Onyx login, else
   an admin. It holds the server's reason in a named tooltip. One the member cannot act on is hidden,
   except the member's own and one the member turned on. The integration page's status line (`IntegrationStatus`) says
-  "Installed for you" or "Installed for your organization" in green; the
-  Overview's Sign-in fact (`AccessMode`) names Shared or Personal access, with
-  a tooltip. An installed card's "..." menu has Uninstall; the page's "..." menu
+  "Installed for you" or "Installed by your admin" in green; the Overview's
+  Sign-in fact (`AccessMode`) says "Shared account" or "Your own account", with
+  a tooltip. The fact follows the member's status, not only `auth_mode`: a
+  migrated custom app in individual mode whose member saved no values calls
+  with the organization values
+  (`integrations/connections.py:_with_legacy_defaults`), so its status sets
+  `uses_organization_connection`, the fact says "Shared account", and the menu
+  offers no Disconnect. An installed card's "..." menu has Uninstall; the page's "..." menu
   (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one,
   and Share and Publish for a private one. Install turns the integration on and, when it
   needs the user's account, signs in through `useIntegrationConnect`
@@ -362,9 +369,10 @@ status of each integration and its action; the API key form
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
-**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
+**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
-extension new tab and side panel), covers the page while any integration's `integrationInstallState` is
+extension new tab and side panel). It shows a page in place of the app, which is not rendered then, so
+a dialog of the gate centers on the screen. It shows while any integration's `integrationInstallState` is
 `requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.

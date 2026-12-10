@@ -7,6 +7,8 @@ export interface PickerSkill {
   description: string;
   /** The source's display name, when the name starts with a source prefix. */
   source?: string | null;
+  /** The skill's folder in its plugin or built-in bundle. */
+  path: string;
   /** The plugin of a custom skill. */
   pluginId?: string | null;
   /** The id of a built-in skill. */

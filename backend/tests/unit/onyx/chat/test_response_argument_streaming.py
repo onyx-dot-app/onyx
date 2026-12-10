@@ -384,6 +384,28 @@ PATCH_TEXT = "\n".join(
                 paths=["réport 😀.md", "src/app.py", "old.txt"],
             ),
         ),
+        (
+            "skill_apply_patch",
+            {"input": PATCH_TEXT},
+            FileToolProgress(
+                tool_name="skill_apply_patch",
+                paths=["réport 😀.md", "src/app.py", "old.txt"],
+            ),
+        ),
+        (
+            "skill_write",
+            {"file_path": "standup/SKILL.md", "content": "---\nname: standup\n"},
+            FileToolProgress(tool_name="skill_write", paths=["standup/SKILL.md"]),
+        ),
+        (
+            "skill_edit",
+            {
+                "file_path": "standup/SKILL.md",
+                "old_string": "three",
+                "new_string": "five",
+            },
+            FileToolProgress(tool_name="skill_edit", paths=["standup/SKILL.md"]),
+        ),
     ],
 )
 @pytest.mark.parametrize("ensure_ascii", [True, False])

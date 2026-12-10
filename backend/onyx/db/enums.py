@@ -1108,6 +1108,16 @@ class PluginHooksPolicy(str, PyEnum):
     OFF = "OFF"
 
 
+class PluginReviewStatus(str, PyEnum):
+    """The state of one request to publish a plugin version. A newer request
+    or a publish without review supersedes a pending one."""
+
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    DENIED = "DENIED"
+    SUPERSEDED = "SUPERSEDED"
+
+
 class PluginInstallationPolicy(str, PyEnum):
     """Install setting of a plugin, a group override or a marketplace default.
     A marketplace default cannot be REQUIRED."""
