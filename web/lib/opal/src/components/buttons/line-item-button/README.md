@@ -75,6 +75,7 @@ meanings in one prop. Use `tooltip` for hover text.
 | `padding`     | `0 \| 0.5 \| 1 \| 2` | `0.5`    | Padding around the inner `ContentAction`, as a spacing step (`N / 4` rem) |
 | `tooltip`     | `string \| RichStr`  | —        | Tooltip shown on hover; markdown, e.g. a link                             |
 | `tooltipSide` | `TooltipSide`        | `"top"`  | Tooltip side                                                              |
+| `tooltipAlign` | `TooltipAlign`      | —        | Where the tooltip sits along that side; `"follow"` tracks the pointer     |
 
 ### Content (pass-through to ContentAction)
 

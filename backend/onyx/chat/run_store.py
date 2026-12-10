@@ -47,10 +47,17 @@ from onyx.agents.runtime import (
     RunNotTransferable,
     RunReleased,
 )
-from onyx.agents.tools import HumanToolAnswer, InputMode, PendingToolInput
+from onyx.agents.tool_execution import cannot_ask_result
+from onyx.agents.tools import (
+    HumanToolAnswer,
+    InputMode,
+    PendingToolInput,
+    ToolProgress,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
+from onyx.chat.auto_approval import AutoApprovalClientFactory, decide_auto_approval
 from onyx.chat.checkpoint import (
     CheckpointVersionError,
     deserialize_checkpoint,
@@ -58,6 +65,8 @@ from onyx.chat.checkpoint import (
 )
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalVerdict,
     ChatBranch,
     ChatInbox,
     CheckpointBinding,
@@ -79,6 +88,7 @@ from onyx.chat.response import (
 from onyx.chat.restoration import persist_checkpoint_files
 from onyx.chat.tool_approvals import (
     open_tool_approval,
+    record_auto_approval,
     tool_answer,
 )
 from onyx.chat.tool_questions import question_answer
@@ -141,6 +151,7 @@ from onyx.db.question_request import (
 from onyx.db.skill import list_chat_skills
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
@@ -487,8 +498,16 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
         browser_target: BrowserTarget | None = None,
+        approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+        auto_approval_llm: AutoApprovalClientFactory | None = None,
     ) -> None:
         self.tenant_id = tenant_id
+        # Who answers the calls that ask, and the Auto Approve Model, which
+        # decides the calls of Auto actions first. No model: each one asks.
+        self._approval_mode = approval_mode
+        self._auto_approval_llm: AutoApprovalClientFactory = auto_approval_llm or (
+            lambda: None
+        )
         self._model_configuration_id = model_configuration_id
         self._temperature = temperature
         self._tool_options = tool_options
@@ -1632,13 +1651,49 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
 
     def request_approval(
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
-    ) -> PendingToolInput | ToolResult | None:
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
         call = nested_call or tool_call
         tool, scope = self._gated_tools[call.name]
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
+        if details.action_id is not None:
+            scope = scope.model_copy(update={"action_id": details.action_id})
+        arguments = tool_arguments_for_display(call)
+        if scope.auto:
+            auto_call = AutoApprovalCall(
+                tool_name=call.name,
+                description=tool.description,
+                read_only=scope.read_only,
+                arguments=call.arguments,
+            )
+            # No database session is open while the model decides.
+            decision = self._with_tenant(
+                lambda: decide_auto_approval(self._auto_approval_llm, auto_call)
+            )
+            approved = (
+                record_auto_approval(
+                    tenant_id=self.tenant_id,
+                    chat_session_id=self.chat_session_id,
+                    response_id=int(run.id),
+                    user_id=self._user.id,
+                    tool_call_id=tool_call.id,
+                    call=call,
+                    details=details,
+                    arguments=arguments,
+                    scope=scope,
+                    reason=decision.reason,
+                )
+                if decision.verdict is AutoApprovalVerdict.SAFE
+                else None
+            )
+            # None: the model did not find the call safe, or the action asks
+            # now, so the call asks as Ask does.
+            if approved is not None:
+                return approved
+            if self._approval_mode is not ApprovalMode.INTERACTIVE:
+                return cannot_ask_result(call.name)
         pending = open_tool_approval(
             tenant_id=self.tenant_id,
             chat_session_id=self.chat_session_id,
@@ -1647,12 +1702,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             tool_call_id=tool_call.id,
             tool_name=call.name,
             details=details,
-            arguments=tool_arguments_for_display(call),
-            scope=(
-                scope
-                if details.action_id is None
-                else scope.model_copy(update={"action_id": details.action_id})
-            ),
+            arguments=arguments,
+            scope=scope,
         )
         if isinstance(pending, PendingToolInput):
             self._approval_opened = True

@@ -192,7 +192,7 @@ test("says when no integration is available", async () => {
   expect(await screen.findByText(copy.empty)).toBeInTheDocument();
 });
 
-test("offers the agent default and four choices, with no Auto, and sets each action", async () => {
+test("offers the agent default and five choices, and sets each action", async () => {
   const onChange = setup([draft()]);
   const createIssue = "Setting for Create issue";
   await screen.findByRole("combobox", { name: createIssue });
@@ -200,6 +200,7 @@ test("offers the agent default and four choices, with no Auto, and sets each act
     copy.choice.agentDefault,
     copy.choice.inherit,
     "Allow",
+    "Auto",
     "Ask",
     "Blocked",
   ]);
@@ -242,6 +243,7 @@ test("sets the default for other actions", async () => {
   expect(await optionsOf(defaultRow)).toEqual([
     copy.choice.inherit,
     "Allow",
+    "Auto",
     "Ask",
     "Blocked",
   ]);

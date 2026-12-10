@@ -82,6 +82,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
+import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
 import {
@@ -315,6 +316,7 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    disabled,
   });
 
   // Something is mentioned only when picked from the `@` menu, which puts a
@@ -705,6 +707,8 @@ const AppInputBar = React.memo(function AppInputBar({
       }
     },
     focus: () => {
+      // A locked composer's tooltip opens on focus, which the user did not ask for.
+      if (disabled) return;
       inputRef.current?.focus();
       setCursorToEnd();
     },
@@ -1337,45 +1341,54 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
-        {showMicButton &&
-          (sttEnabled ? (
-            <MicrophoneButton
-              // The transcript follows the text that was there when
-              // recording started, so the tiles in that text keep their
-              // places.
-              onTranscription={(text) =>
-                setMessage(text, composedRef.current.mentions)
-              }
-              disabled={disabled || chatState === "streaming"}
-              autoSend={user?.preferences?.voice_auto_send ?? false}
-              autoListen={user?.preferences?.voice_auto_playback ?? false}
-              isNewSession={isNewSession}
-              chatState={chatState}
-              onRecordingChange={handleRecordingChange}
-              stopRecordingRef={stopRecordingRef}
-              currentMessage={message}
-              onRecordingStart={() => {}}
-              // Like `setMessage`, keep only the mentions whose `@name`
-              // is still in the text.
-              onAutoSend={(text) =>
-                submitMessage({
-                  message: text,
-                  mentions: placeMentions(text, composedRef.current.mentions),
-                })
-              }
-              onMuteChange={setIsMuted}
-              setMutedRef={setMutedRef}
-              onAudioLevel={setAudioLevel}
+        {/* No gap: the approvals menu sits against the voice button. */}
+        <div className="flex flex-row items-center">
+          {activeAgent && !controlsLoading && (
+            <ChatApprovalModeMenu
+              toolConfiguration={toolConfiguration}
+              disabled={disabled}
             />
-          ) : (
-            <Button
-              disabled
-              icon={SvgMicrophone}
-              aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
-              prominence="tertiary"
-              tooltip={t("appInputBar.voiceSetupButton.tooltip")}
-            />
-          ))}
+          )}
+          {showMicButton &&
+            (sttEnabled ? (
+              <MicrophoneButton
+                // The transcript follows the text that was there when
+                // recording started, so the tiles in that text keep their
+                // places.
+                onTranscription={(text) =>
+                  setMessage(text, composedRef.current.mentions)
+                }
+                disabled={disabled || chatState === "streaming"}
+                autoSend={user?.preferences?.voice_auto_send ?? false}
+                autoListen={user?.preferences?.voice_auto_playback ?? false}
+                isNewSession={isNewSession}
+                chatState={chatState}
+                onRecordingChange={handleRecordingChange}
+                stopRecordingRef={stopRecordingRef}
+                currentMessage={message}
+                onRecordingStart={() => {}}
+                // Like `setMessage`, keep only the mentions whose `@name`
+                // is still in the text.
+                onAutoSend={(text) =>
+                  submitMessage({
+                    message: text,
+                    mentions: placeMentions(text, composedRef.current.mentions),
+                  })
+                }
+                onMuteChange={setIsMuted}
+                setMutedRef={setMutedRef}
+                onAudioLevel={setAudioLevel}
+              />
+            ) : (
+              <Button
+                disabled
+                icon={SvgMicrophone}
+                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                prominence="tertiary"
+                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
+              />
+            ))}
+        </div>
 
         {/* The main button sends the text, so Stop stays here. */}
         {canStopGeneration &&

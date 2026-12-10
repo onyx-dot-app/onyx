@@ -81,6 +81,13 @@ export {
   type InputDateRangePickerValue,
 } from "@opal/components/inputs/chrono/input-date-range-picker/components";
 
+/* InputChoice */
+export {
+  InputChoice,
+  type InputChoiceOption,
+  type InputChoiceProps,
+} from "@opal/components/inputs/input-choice/components";
+
 /* InputAvatar */
 export { default as InputAvatar } from "@opal/components/inputs/input-avatar/components";
 

@@ -101,6 +101,8 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
         frozenset({LLMModelFlowType.CHAT}),
         frozenset({LLMModelFlowType.DECISION}),
     ),
+    # A decision model answers through a DecisionClient.
+    ModelRole.AUTO_APPROVAL: (frozenset({LLMModelFlowType.DECISION}),),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
     ModelRole.STT: (frozenset({LLMModelFlowType.STT}),),
     ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
