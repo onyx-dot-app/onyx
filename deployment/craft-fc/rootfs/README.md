@@ -133,8 +133,9 @@ needs the network at boot.
   - `/etc/profile.d/craft-guest-env.sh` for login shells;
   - `/etc/apt/apt.conf.d/80craft-egress-proxy`.
 - Makes the root-owned mount points `/mnt/scratch`, `/mnt/user-uploads` and
-  `/mnt/spaces`, and `/home/onyx` and `/home/onyx/workspaces` (the session
-  directories), owned by root, so no command can move a session directory.
+  `/mnt/spaces`, and `/home/onyx`, `/home/onyx/workspaces` (the session
+  directories) and `/home/onyx/homes` (the homes of the session users), owned
+  by root, mode 0711, so no command can list the sessions.
 - Makes the root-owned skills folder `/var/lib/onyx/skills` (mode 0755), on
   the writable `/var` overlay. The guest daemon puts each skill there
   (`InstallSkill`). The sandbox user can read and run the skills but not
@@ -240,9 +241,10 @@ move. `init.conf` sets the managed mounts in `MANAGED_MOUNTS`
 guest daemon's `--managed-mounts` has the same list.
 
 Each session has its directory `/home/onyx/workspaces/<session-id>`
-(`guest.sessions_root`). The build makes `/home/onyx` and
-`/home/onyx/workspaces`, owned by root, mode 0755. The guest daemon makes each
-session directory and gives it to the sandbox user.
+(`guest.sessions_root`), owned by its own session user (uid 20000 and up).
+The build makes `/home/onyx`, `/home/onyx/workspaces` and `/home/onyx/homes`,
+owned by root, mode 0711. The guest daemon makes each session directory and
+its user (guest daemon README, "Session users").
 
 Kernel boot arguments: `console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init`.
 Add `craft.scratch=defer` for a template boot.
@@ -297,9 +299,12 @@ At boot, init:
 1. Mounts `/proc`, `/sys`, `/dev`, `/dev/pts`, `/dev/shm`, cgroup2 on
    `/sys/fs/cgroup` (all controllers on in `cgroup.subtree_control`), and
    tmpfs on `/run` and `/tmp`. It makes the Onyx directories
-   `/tmp/onyx/tool-results` and `/tmp/onyx/artifacts`,
-   owned by the sandbox user (uid 1000). The template boot makes them and the
-   template snapshot keeps them, so every VM restored from it has them.
+   `/tmp/onyx` and `/tmp/onyx/tool-results` (root, mode 0711) and
+   `/tmp/onyx/renders` (root, mode 1733). No command can list them. The guest
+   daemon gives `tool-results/<session_id>` to the user of that session, and
+   each render makes its own directory with a random name in `renders`. The
+   template boot makes them and the template snapshot keeps them, so every VM
+   restored from it has them.
    Then it sets kernel sysctls: `io_uring_disabled=2`, `kptr_restrict=2`,
    `dmesg_restrict=1`, `sysrq=0`, `kexec_load_disabled=1` and
    `modules_disabled=1`. Guest root cannot set the last two back before a

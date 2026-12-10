@@ -105,6 +105,7 @@ var containerDefaults = map[string]string{
 	"file-owner":           "",
 	"browser-user":         "",
 	"browser-no-sandbox":   "true",
+	"session-first-uid":    "0",
 }
 
 // applyContainerDefaults sets each containerDefaults flag that the command

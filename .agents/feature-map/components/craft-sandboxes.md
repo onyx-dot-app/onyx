@@ -61,8 +61,12 @@ This component owns:
   The API server will reach a VM's guest daemon through the node agent: the
   agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
   over mTLS and then vsock, without decoding it. The guest daemon runs as
-  root, but it runs each command as the sandbox user (uid 1000,
-  `--command-user`). `BrowserStart` and `BrowserStop` run the browser
+  root. It runs each command of a chat session as that session's own user
+  (uid 20000 and up, the owner of the session directory, with its own HOME
+  in `/home/onyx/homes`), so a chat cannot read or change the files or tool
+  results of another chat. Commands with no session run as the sandbox user
+  (uid 1000, `--command-user`). Container sandboxes run everything as uid
+  1000. `BrowserStart` and `BrowserStop` run the browser
   service, which owns the tabs of each chat, and the one headless Chrome per
   VM that the service launches over a pipe (no DevTools port). The daemon
   owns both outside the command cgroups, so they outlive each command. They

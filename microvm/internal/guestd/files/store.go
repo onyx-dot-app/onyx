@@ -119,8 +119,13 @@ type Config struct {
 	ZstdLevel zstd.EncoderLevel
 	// Owner gets the files and directories that Write, Upload and Restore
 	// make, the session directories and OnyxRoot. Nil: they keep the
-	// daemon's user.
+	// daemon's user. With SessionUsers, Owner gets only the files that calls
+	// with no session ID make outside OnyxRoot/tool-results.
 	Owner *Owner
+	// SessionUsers gives each session its own user. Then the daemon owns the
+	// sessions root, OnyxRoot and the homes root (mode 0711), and the files
+	// of each session belong to its user. Nil: every session uses Owner.
+	SessionUsers *SessionUsers
 }
 
 // Owner is a numeric user and group.
@@ -149,11 +154,15 @@ func ParseOwner(s string) (*Owner, error) {
 type Store struct {
 	cfg Config
 	// chown changes the owner of an open file; name is its path in its
-	// root, for errors. Tests replace it.
+	// root, for errors. uidOf reads the owner. Tests replace both.
 	chown func(f *os.File, name string, uid, gid int) error
+	uidOf func(fi fs.FileInfo) int
 
 	mu    sync.Mutex
 	locks map[string]chan struct{}
+
+	uidMu   sync.Mutex
+	nextUID int // 0: not read yet
 }
 
 // New checks cfg and returns a Store.
@@ -232,7 +241,21 @@ func New(cfg Config) (*Store, error) {
 	if o := cfg.Owner; o != nil && (o.UID < 0 || o.GID < 0) {
 		return nil, errors.New("owner uid and gid must not be negative")
 	}
-	st := &Store{cfg: cfg, chown: chownFile, locks: map[string]chan struct{}{}}
+	if su := cfg.SessionUsers; su != nil {
+		c := *su
+		if c.FirstUID <= 0 || c.FirstUID+MaxSessionUsers > 65534 {
+			return nil, fmt.Errorf("first session uid %d is not in 1 to %d", c.FirstUID, 65534-MaxSessionUsers)
+		}
+		if c.HomesRoot == "" {
+			c.HomesRoot = DefaultHomesRoot
+		}
+		c.HomesRoot = path.Clean(c.HomesRoot)
+		if !filepath.IsAbs(c.HomesRoot) || c.HomesRoot == "/" {
+			return nil, fmt.Errorf("homes root %q is not an absolute directory below /", c.HomesRoot)
+		}
+		cfg.SessionUsers = &c
+	}
+	st := &Store{cfg: cfg, chown: chownFile, uidOf: statUID, locks: map[string]chan struct{}{}}
 	if err := st.checkVMPath(cfg.OnyxRoot); err != nil {
 		return nil, fmt.Errorf("onyx root: %w", err)
 	}
@@ -241,10 +264,12 @@ func New(cfg Config) (*Store, error) {
 
 func chownFile(f *os.File, _ string, uid, gid int) error { return f.Chown(uid, gid) }
 
-// own gives name in root to the configured owner. It changes the entry
+func statUID(fi fs.FileInfo) int { return int(fi.Sys().(*syscall.Stat_t).Uid) }
+
+// own gives name in root to o (nil: no change). It changes the entry
 // through an open handle, never a link's target.
-func (s *Store) own(root *os.Root, name string) error {
-	if s.cfg.Owner == nil {
+func (s *Store) own(root *os.Root, name string, o *Owner) error {
+	if o == nil {
 		return nil
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -252,35 +277,60 @@ func (s *Store) own(root *os.Root, name string) error {
 		return fmt.Errorf("set the owner of %s: %w", name, err)
 	}
 	defer func() { _ = f.Close() }()
-	return s.ownFile(f, name)
+	return s.ownFile(f, name, o)
 }
 
-func (s *Store) ownFile(f *os.File, name string) error {
-	if s.cfg.Owner == nil {
+func (s *Store) ownFile(f *os.File, name string, o *Owner) error {
+	if o == nil {
 		return nil
 	}
-	if err := s.chown(f, name, s.cfg.Owner.UID, s.cfg.Owner.GID); err != nil {
+	if err := s.chown(f, name, o.UID, o.GID); err != nil {
 		return fmt.Errorf("set the owner of %s: %w", name, err)
 	}
 	return nil
 }
 
-// mkdirAll makes dir and its missing parents in root (mode 0755), each owned
-// by the configured owner. Directories that exist keep their owner.
-func (s *Store) mkdirAll(root *os.Root, dir string) error {
+// makeDir makes the directory name in root, gives it to o (nil: the daemon
+// user) and sets mode. No other user can open it before that.
+func (s *Store) makeDir(root *os.Root, name string, o *Owner, mode fs.FileMode) error {
+	if err := root.Mkdir(name, 0o700); err != nil {
+		return err
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err == nil {
+		err = s.setDir(f, name, o, mode)
+		_ = f.Close()
+	}
+	if err != nil {
+		// A retry must not find it as an existing directory.
+		_ = root.Remove(name)
+		return err
+	}
+	return nil
+}
+
+func (s *Store) setDir(f *os.File, name string, o *Owner, mode fs.FileMode) error {
+	if err := s.ownFile(f, name, o); err != nil {
+		return err
+	}
+	return f.Chmod(mode)
+}
+
+// mkdirAll makes dir and its missing parents in root, each with the owner
+// and mode that place gives. Directories that exist keep their owner.
+func (s *Store) mkdirAll(root *os.Root, dir string, place placer) error {
 	if dir == "." {
 		return nil
 	}
 	parts := strings.Split(dir, "/")
 	for i := range parts {
 		p := strings.Join(parts[:i+1], "/")
-		err := root.Mkdir(p, 0o755)
+		o, mode, err := place(p, true)
+		if err != nil {
+			return err
+		}
+		err = s.makeDir(root, p, o, mode)
 		if err == nil {
-			if err := s.own(root, p); err != nil {
-				// A retry must not find it as an existing directory.
-				_ = root.Remove(p)
-				return err
-			}
 			continue
 		}
 		if !errors.Is(err, fs.ErrExist) {
@@ -582,36 +632,46 @@ func (s *Store) onyxRel(abs string) (string, bool) {
 }
 
 func (s *Store) openOnyx(create bool) (*os.Root, error) {
-	return s.openOwnedDir(path.Dir(s.cfg.OnyxRoot), path.Base(s.cfg.OnyxRoot), create)
+	return s.openOwnedDir(path.Dir(s.cfg.OnyxRoot), path.Base(s.cfg.OnyxRoot), s.mkShared(create))
+}
+
+// mkShared makes a directory that holds the directories of many users:
+// the daemon's, mode 0711, with SessionUsers; else Config.Owner's, mode
+// 0755. It is nil without create.
+func (s *Store) mkShared(create bool) func(*os.Root, string) error {
+	o, mode := s.cfg.Owner, fs.FileMode(0o755)
+	if s.cfg.SessionUsers != nil {
+		o, mode = nil, 0o711
+	}
+	return s.mkOwned(create, o, mode)
+}
+
+func (s *Store) mkOwned(create bool, o *Owner, mode fs.FileMode) func(*os.Root, string) error {
+	if !create {
+		return nil
+	}
+	return func(base *os.Root, name string) error { return s.makeDir(base, name, o, mode) }
 }
 
 // openOwnedDir opens the directory name in parent as an os.Root; see
 // openChildDir.
-func (s *Store) openOwnedDir(parent, name string, create bool) (*os.Root, error) {
+func (s *Store) openOwnedDir(parent, name string, mk func(*os.Root, string) error) (*os.Root, error) {
 	base, err := os.OpenRoot(parent)
 	if err != nil {
 		return nil, fsErr(err)
 	}
 	defer func() { _ = base.Close() }()
-	return s.openChildDir(base, name, create)
+	return s.openChildDir(base, name, mk)
 }
 
-// openChildDir opens the directory name in base as an os.Root. With create,
-// a missing one is made (mode 0755) and given to the owner. It must be a
-// directory, not a link, also when a command swaps it meanwhile.
-func (s *Store) openChildDir(base *os.Root, name string, create bool) (*os.Root, error) {
+// openChildDir opens the directory name in base as an os.Root. A missing
+// one is made with mk; nil mk makes none. It must be a directory, not a
+// link, also when a command swaps it meanwhile.
+func (s *Store) openChildDir(base *os.Root, name string, mk func(*os.Root, string) error) (*os.Root, error) {
 	fi, err := base.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) && create {
-		mkErr := base.Mkdir(name, 0o755)
-		if mkErr == nil {
-			if mkErr = s.own(base, name); mkErr != nil {
-				_ = base.Remove(name)
-			}
-		} else if errors.Is(mkErr, fs.ErrExist) {
-			mkErr = nil
-		}
-		if mkErr != nil {
-			return nil, mkErr
+	if errors.Is(err, fs.ErrNotExist) && mk != nil {
+		if mkErr := mk(base, name); mkErr != nil && !errors.Is(mkErr, fs.ErrExist) {
+			return nil, fsErr(mkErr)
 		}
 		fi, err = base.Lstat(name)
 	}
@@ -691,20 +751,25 @@ func cleanPath(p string) (string, error) {
 }
 
 // openSession opens the session directory. With create, a missing sessions
-// root (in an existing parent) and session directory are made (mode 0755).
-// Neither may be a symlink.
+// root (in an existing parent) and session directory are made: with
+// SessionUsers, the session directory gets a new session user. Neither may
+// be a symlink.
 func (s *Store) openSession(id string, create bool) (*os.Root, error) {
 	if err := ValidSessionID(id); err != nil {
 		return nil, err
 	}
-	// The sandbox user owns the sessions root and its parent: it must not be
-	// a link either.
-	sessions, err := s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), create)
+	// Without SessionUsers, the sandbox user owns the sessions root and its
+	// parent: it must not be a link either.
+	sessions, err := s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), s.mkShared(create))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = sessions.Close() }()
-	return s.openChildDir(sessions, id, create)
+	mk := s.mkOwned(create, s.cfg.Owner, 0o755)
+	if create && s.cfg.SessionUsers != nil {
+		mk = s.mkSession
+	}
+	return s.openChildDir(sessions, id, mk)
 }
 
 // readTarget is where a read call looks: a root and a path in it. display
