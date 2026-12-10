@@ -159,3 +159,35 @@ def test_contents_request_error_fails_every_url(
 
     assert results[0].scrape_successful is False
     assert client.last_error == "connection refused"
+
+
+class _RawJsonResponse:
+    def __init__(self, payload: Any) -> None:
+        self.status_code = 200
+        self.text = ""
+        self._payload = payload
+
+    def json(self) -> Any:
+        return self._payload
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [None, [], {"results": 1}, {"results": [], "errors": "boom"}],
+)
+def test_contents_malformed_envelope_fails_every_url(
+    monkeypatch: pytest.MonkeyPatch, payload: Any
+) -> None:
+    def _mock_post(*args: Any, **kwargs: Any) -> _RawJsonResponse:  # noqa: ARG001
+        return _RawJsonResponse(payload)
+
+    monkeypatch.setattr(tinyfish_module.requests, "post", _mock_post)
+    client = TinyFishFetchClient(api_key="test-key")
+
+    results = client.contents(["https://a.com/", "https://b.com/"])
+
+    assert [r.scrape_successful for r in results] == [False, False]
+    assert all(
+        r.failure_reason == "TinyFish fetch returned an unexpected response shape."
+        for r in results
+    )

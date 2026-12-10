@@ -240,6 +240,39 @@ def test_search_keeps_first_page_when_second_page_fails(
     assert len(results) == 10
 
 
+def test_search_keeps_first_page_when_second_page_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = TinyFishSearchClient(api_key="test-key", num_results=20)
+
+    def _mock_get(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
+        if kwargs["params"].get("page"):
+            return DummyResponse(status_code=400, payload={"detail": "bad page"})
+        return DummyResponse(status_code=200, payload=_page(10))
+
+    monkeypatch.setattr(tinyfish_module.requests, "get", _mock_get)
+
+    assert len(client.search("onyx")) == 10
+
+
+def test_search_never_requests_past_the_last_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every result is on an excluded domain, so no page adds results.
+    client = TinyFishSearchClient(api_key="test-key", num_results=20)
+    pages: list[int] = []
+
+    def _mock_get(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
+        page = int(kwargs["params"].get("page") or 0)
+        pages.append(page)
+        return DummyResponse(status_code=200, payload=_page(10, 10 * page))
+
+    monkeypatch.setattr(tinyfish_module.requests, "get", _mock_get)
+
+    assert client.search("onyx -site:example.com") == []
+    assert pages == list(range(11))
+
+
 def test_search_retries_transient_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     _no_sleep(monkeypatch)
     client = TinyFishSearchClient(api_key="test-key", num_results=5)

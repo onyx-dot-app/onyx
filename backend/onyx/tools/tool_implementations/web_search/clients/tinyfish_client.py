@@ -23,6 +23,8 @@ TINYFISH_SEARCH_URL = "https://api.search.tinyfish.ai"
 # The API returns up to 10 results per page; more results take another page.
 TINYFISH_PAGE_SIZE = 10
 TINYFISH_MAX_RESULTS = 20
+# The API accepts page=0 through page=10.
+TINYFISH_MAX_PAGE = 10
 _DEFAULT_TIMEOUT_SECONDS = 30
 _MAX_ERROR_DETAIL_CHARS = 200
 
@@ -122,7 +124,7 @@ class TinyFishSearchClient(WebSearchProvider):
         seen_links: set[str] = set()
         page = 0
         try:
-            while len(results) < self._num_results:
+            while len(results) < self._num_results and page <= TINYFISH_MAX_PAGE:
                 page_results = self._search_page(query, page)
                 for result in page_results:
                     # The API can ignore exclude_domains on some queries.
@@ -134,8 +136,11 @@ class TinyFishSearchClient(WebSearchProvider):
                 if len(page_results) < TINYFISH_PAGE_SIZE:
                     break
                 page += 1
-        except RetryableTinyFishSearchError as exc:
+        except (RetryableTinyFishSearchError, ValueError) as exc:
+            # Keep the pages that succeeded; only fail when nothing came back.
             if not results:
+                if isinstance(exc, ValueError):
+                    raise
                 raise ValueError(str(exc)) from exc
             logger.warning("TinyFish search stopped after page %d: %s", page, exc)
         return results[: self._num_results]

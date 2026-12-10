@@ -82,10 +82,20 @@ class TinyFishFetchClient(WebContentProvider):
             self._last_error = "TinyFish fetch returned a non-JSON response."
             return _failed(urls, self._last_error)
 
+        raw_results = data.get("results") if isinstance(data, dict) else None
+        raw_errors = data.get("errors") if isinstance(data, dict) else None
+        if (
+            not isinstance(data, dict)
+            or not isinstance(raw_results or [], list)
+            or not isinstance(raw_errors or [], list)
+        ):
+            self._last_error = "TinyFish fetch returned an unexpected response shape."
+            return _failed(urls, self._last_error)
+
         results: list[WebContent] = []
         returned: set[str] = set()
 
-        for item in data.get("results") or []:
+        for item in raw_results or []:
             if not isinstance(item, dict):
                 continue
             url = item.get("url") or ""
@@ -105,7 +115,7 @@ class TinyFishFetchClient(WebContentProvider):
 
         # Pages that could not be read come back in `errors` with the reason
         # and, when there is one, the HTTP status the site answered with.
-        for item in data.get("errors") or []:
+        for item in raw_errors or []:
             if not isinstance(item, dict):
                 continue
             url = item.get("url") or ""
