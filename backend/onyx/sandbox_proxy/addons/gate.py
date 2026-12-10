@@ -10,6 +10,7 @@ import binascii
 import contextlib
 import json
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -19,15 +20,24 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S, decide_auto_approval
+from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalDecision,
+    AutoApprovalVerdict,
+)
 from onyx.configs.sandbox_configs import (
     SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
 from onyx.db import action_approval
+from onyx.db.chat import get_chat_session_for_user
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
     ActionPolicy,
     ApprovalDecidedVia,
     ApprovalDecision,
+    IncognitoRecordMode,
+    record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.users import fetch_user_by_id
@@ -36,6 +46,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
+    MatchedAction,
     actions_requiring_approval,
 )
 from onyx.external_apps.presentation.decode import decode_payload
@@ -45,6 +56,7 @@ from onyx.integrations.policy import (
     chat_session_integrations,
     resolve_chat_action_policies,
 )
+from onyx.llm.factory import get_auto_approval_client
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
@@ -90,7 +102,14 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
 )
 from onyx.skills.hook_runtime import preset_action_keys
 from onyx.tools.tool_name import connect_tool_name
+from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
+from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import (
+    CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR,
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    CURRENT_USER_ID_CONTEXTVAR,
+)
 
 logger = setup_logger()
 
@@ -106,7 +125,7 @@ CacheFactory = Callable[[str], CacheBackend]
 
 _GATE_POLICY: dict[EffectivePolicy, ActionPolicy] = {
     EffectivePolicy.ALLOW: ActionPolicy.ALWAYS,
-    # No Auto Approve Model decides proxied requests yet.
+    # The Auto Approve Model decides the request first (MatchedAction.auto).
     EffectivePolicy.AUTO: ActionPolicy.ASK,
     EffectivePolicy.ASK: ActionPolicy.ASK,
     EffectivePolicy.BLOCKED: ActionPolicy.DENY,
@@ -119,12 +138,12 @@ def resolve_gate_policies(
     recognized_actions: AllMatchedActions,
     user_id: UUID,
     chat_session_id: UUID,
-) -> dict[str, ActionPolicy]:
-    """The stored policy of each recognized action, as the gate applies it:
-    the policies of the agent of the chat, with no chat grant and no run
-    mode, so an Ask stays Ask. An action that the agent or a preset hook of
-    the user's plugins sets arguments for is denied: the proxy cannot replace
-    the arguments of a request."""
+) -> dict[str, EffectivePolicy]:
+    """The stored policy of each recognized action: the policies of the
+    agent of the chat, with no chat grant and no run mode, so an Ask stays
+    Ask and an Auto stays Auto. An action that the agent or a preset hook of
+    the user's plugins sets arguments for is blocked: the proxy cannot
+    replace the arguments of a request."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
@@ -146,7 +165,7 @@ def resolve_gate_policies(
     if user is not None:
         overridden |= preset_action_keys(user, integration.id, action_keys, db_session)
     return {
-        key: ActionPolicy.DENY if key in overridden else _GATE_POLICY[policy]
+        key: EffectivePolicy.BLOCKED if key in overridden else policy
         for key, policy in resolved.items()
     }
 
@@ -444,8 +463,8 @@ class GateAddon:
         try:
             if matched_actions.governing_action.policy is ActionPolicy.ASK:
                 payload = _approval_payload(flow, matched_actions)
-                approval_id = await asyncio.to_thread(
-                    self._apply_session_grant, ctx, matched_actions, payload
+                approval_id = await self._approve_without_card(
+                    ctx, matched_actions, payload
                 )
                 if approval_id is None:
                     approval_id = await self._save_parked_approval(
@@ -618,6 +637,14 @@ class GateAddon:
             ):
                 flow.response = http_403(SandboxProxyError.NOT_AUTHORIZED)
                 return None
+            # The model's approval covers only actions that are still Auto.
+            if (
+                current_actions.governing_action.policy is ActionPolicy.ASK
+                and approval.decided_via is ApprovalDecidedVia.AUTO_MODEL
+                and not _auto_only(current_actions)
+            ):
+                flow.response = http_403(SandboxProxyError.NOT_AUTHORIZED)
+                return None
         return current_actions
 
     # --------------------------------------------------------------------------
@@ -748,6 +775,8 @@ class GateAddon:
             return None
         if (
             matched_actions.governing_action.policy is ActionPolicy.ASK
+            # The Auto Approve Model can approve it with no card (`request`).
+            and not _auto_only(matched_actions)
             and not await asyncio.to_thread(self._command_in_foreground, ctx)
             and not await asyncio.to_thread(self._command_grant, ctx, matched_actions)
         ):
@@ -805,11 +834,15 @@ class GateAddon:
                 chat_session_id=ctx.session_id,
             )
         if MCP_UNCLASSIFIABLE_ACTION_TYPE in effective_policies:
-            effective_policies[MCP_UNCLASSIFIABLE_ACTION_TYPE] = ActionPolicy.DENY
+            effective_policies[MCP_UNCLASSIFIABLE_ACTION_TYPE] = EffectivePolicy.BLOCKED
         return AllMatchedActions(
             actions=tuple(
                 action.model_copy(
-                    update={"policy": effective_policies[action.action_type]}
+                    update={
+                        "policy": _GATE_POLICY[effective_policies[action.action_type]],
+                        "auto": effective_policies[action.action_type]
+                        is EffectivePolicy.AUTO,
+                    }
                 )
                 for action in recognized_actions.actions
             ),
@@ -930,6 +963,139 @@ class GateAddon:
                 full_log_id(approval_id),
             )
             return None
+
+    async def _approve_without_card(
+        self,
+        ctx: SessionContext,
+        matched_actions: AllMatchedActions,
+        payload: dict[str, Any],
+    ) -> UUID | None:
+        """The approved row of a command grant, or of the Auto Approve Model
+        for a request whose asking actions are all Auto. None when the
+        request needs a card; with no call that waits on the command, the
+        card's row then expires at once and the request is refused."""
+        approval_id = await asyncio.to_thread(
+            self._apply_session_grant, ctx, matched_actions, payload
+        )
+        if approval_id is not None or not _auto_only(matched_actions):
+            return approval_id
+        return await asyncio.to_thread(
+            self._auto_approve, ctx, matched_actions, payload
+        )
+
+    def _decide(
+        self,
+        ctx: SessionContext,
+        matched_actions: AllMatchedActions,
+        payload: dict[str, Any],
+        asked: list[MatchedAction],
+        record_mode: IncognitoRecordMode | None,
+    ) -> AutoApprovalDecision:
+        """The Auto Approve Model's answer, in a root trace for the chat. No
+        database session is open while the model decides."""
+        with ensure_trace(
+            "sandbox_proxy_auto_approval",
+            group_id=str(ctx.session_id),
+            metadata=ChatTraceMetadata(
+                chat_session_id=str(ctx.session_id),
+                user_id=str(ctx.user_id),
+            ).model_dump(),
+            content_mode=(
+                TraceContentMode.FULL
+                if record_mode_persists_content(record_mode)
+                else TraceContentMode.METADATA_ONLY
+            ),
+        ):
+            return decide_auto_approval(
+                partial(get_auto_approval_client, timeout=AUTO_APPROVAL_TIMEOUT_S),
+                AutoApprovalCall(
+                    tool_name=", ".join(a.action_type for a in asked),
+                    description=f"{matched_actions.app_name}: "
+                    + "; ".join(f"{a.display_name}: {a.description}" for a in asked),
+                    read_only=None,
+                    arguments=payload,
+                ),
+            )
+
+    def _auto_approve(
+        self,
+        ctx: SessionContext,
+        matched_actions: AllMatchedActions,
+        payload: dict[str, Any],
+    ) -> UUID | None:
+        """Ask the Auto Approve Model about the request in the caller's worker
+        thread. A safe request gets an approved row, whose ID this returns.
+        None for each other answer and each failure."""
+        if "body_bytes" in payload:
+            # The model cannot read a body that the card does not show.
+            return None
+        asked = [a for a in matched_actions.actions if a.policy is ActionPolicy.ASK]
+        token = CURRENT_TENANT_ID_CONTEXTVAR.set(ctx.tenant_id)
+        # The model's usage counts for the user who runs the command.
+        user_token = CURRENT_USER_ID_CONTEXTVAR.set(str(ctx.user_id))
+        try:
+            with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
+                chat_session = get_chat_session_for_user(
+                    db, ctx.session_id, ctx.user_id
+                )
+                if chat_session is None:
+                    # A deleted chat: its record mode is unknown, so the
+                    # model never reads the request.
+                    return None
+                record_mode = chat_session.incognito_record_mode
+            # The trace processors read the chat's record mode.
+            mode_token = CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.set(
+                record_mode.value if record_mode else None
+            )
+            try:
+                decision = self._decide(
+                    ctx, matched_actions, payload, asked, record_mode
+                )
+            finally:
+                CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.reset(mode_token)
+            if decision.verdict is not AutoApprovalVerdict.SAFE:
+                return None
+            with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
+                row = action_approval.insert_action_approval(
+                    db,
+                    chat_session_id=ctx.session_id,
+                    command_id=ctx.chat_command_id,
+                    actions=[
+                        a.model_dump(mode="json") for a in matched_actions.actions
+                    ],
+                    app_name=matched_actions.app_name,
+                    payload=payload,
+                    integration_id=matched_actions.target.integration_id,
+                    decision=ApprovalDecision.APPROVED,
+                    decided_via=ApprovalDecidedVia.AUTO_MODEL,
+                    decision_reason=decision.reason,
+                )
+                approval_id = row.approval_id
+                db.commit()
+        except Exception:
+            logger.exception(
+                "approval_auto_error tenant=%s session=%s app_name=%r action_type=%s",
+                ctx.tenant_id,
+                short_log_id(ctx.session_id),
+                matched_actions.app_name,
+                matched_actions.governing_action.action_type,
+            )
+            return None
+        finally:
+            CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
+            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+        logger.info(
+            "approval_decided " + APPROVAL_DECIDED_FIELDS,
+            *approval_decided_args(
+                ctx,
+                approval_id,
+                matched_actions,
+                decision=ApprovalDecision.APPROVED.value,
+                wake="-",
+                source=ApprovalDecidedVia.AUTO_MODEL.value,
+            ),
+        )
+        return approval_id
 
     async def _save_parked_approval(
         self,
@@ -1513,6 +1679,13 @@ def _storable_preview(body: dict[str, Any]) -> bool:
     except UnicodeEncodeError:
         return False
     return True
+
+
+def _auto_only(matched_actions: AllMatchedActions) -> bool:
+    """Each action that asks is Auto, so the Auto Approve Model can approve
+    the request."""
+    asked = [a for a in matched_actions.actions if a.policy is ActionPolicy.ASK]
+    return bool(asked) and all(a.auto for a in asked)
 
 
 def _approval_needs_tool(matched_actions: AllMatchedActions) -> http.Response:

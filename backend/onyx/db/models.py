@@ -9009,6 +9009,8 @@ class ActionApproval(Base):
         Enum(ApprovalDecidedVia, native_enum=False, name="approvaldecidedvia"),
         nullable=True,
     )
+    # The Auto Approve Model's reason for an AUTO_MODEL decision.
+    decision_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     # The old identity row of the target, kept for rollback: written only when
     # a gated_app row with the integration id exists.
     gated_app_id: Mapped[int | None] = mapped_column(
