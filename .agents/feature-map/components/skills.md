@@ -422,7 +422,8 @@ a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
 (`is_valid` of the version the user runs not false), the built-in app skills
 the user gets ([[#built-in-app-skill-rule]]) and the built-in rows
-(`_built_in_skill_select`). Every user gets each built-in. These inputs stay independent. A
+(`_built_in_skill_select`). Every user gets each built-in that is not an app
+skill; an app built-in follows the app rule. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
