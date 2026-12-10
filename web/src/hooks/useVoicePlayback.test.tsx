@@ -5,11 +5,27 @@ const mockStop = jest.fn();
 const mockSetManualTTSPlaying = jest.fn();
 
 jest.mock("@/lib/streamingTTS", () => ({
-  StreamingTTSPlayer: jest.fn().mockImplementation(() => ({
-    setMuted: jest.fn(),
-    speak: jest.fn().mockResolvedValue(undefined),
-    stop: mockStop,
-  })),
+  StreamingTTSPlayer: jest
+    .fn()
+    .mockImplementation(
+      (options?: { onPlayingChange?: (playing: boolean) => void }) => {
+        let playing = false;
+        return {
+          setMuted: jest.fn(),
+          speak: jest.fn().mockImplementation(async () => {
+            playing = true;
+            options?.onPlayingChange?.(true);
+          }),
+          stop: jest.fn().mockImplementation(() => {
+            mockStop();
+            if (playing) {
+              playing = false;
+              options?.onPlayingChange?.(false);
+            }
+          }),
+        };
+      }
+    ),
 }));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -30,4 +46,13 @@ test("the audio stops when the button that plays it unmounts", async () => {
 
   expect(mockStop).toHaveBeenCalledTimes(1);
   expect(mockSetManualTTSPlaying).toHaveBeenLastCalledWith(false);
+});
+
+test("unmounting an idle button does not clear another button's playback state", () => {
+  const { unmount } = renderHook(() => useVoicePlayback());
+
+  unmount();
+
+  expect(mockStop).not.toHaveBeenCalled();
+  expect(mockSetManualTTSPlaying).not.toHaveBeenCalled();
 });
