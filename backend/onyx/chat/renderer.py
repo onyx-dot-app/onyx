@@ -1180,7 +1180,12 @@ class ToolRenderer:
                     integration_id=details.integration_id,
                     response_type=details.response_type,
                     data=data,
-                    file_ids=files.file_ids if files else None,
+                    file_ids=files.file_ids
+                    if files
+                    else [file.file_id for file in details.files]
+                    if details.files
+                    else None,
+                    files=details.files,
                     error=packets.CustomToolErrorInfo(
                         is_auth_error=error.is_auth_error,
                         is_unreachable=error.is_unreachable,

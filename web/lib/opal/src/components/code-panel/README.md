@@ -32,7 +32,7 @@ highlighted markup.
 | Prop            | Type                | Default | Description                                                       |
 | --------------- | ------------------- | ------- | ----------------------------------------------------------------- |
 | `title`         | `string \| RichStr` | —       | E.g. a file path or a language. One line, with a tooltip when cut |
-| `rightChildren` | `ReactNode`         | —       | Controls before the copy button, e.g. stats or a view toggle      |
+| `rightChildren` | `ReactNode`         | —       | Controls before the copy button, e.g. stats or a view toggle. They take the free space. A wide control must shrink itself, so a short title keeps its width |
 | `copyText`      | `string`            | —       | Adds a copy button at the end of the row                          |
 
 ### `CodePanel.Lines`

@@ -13,12 +13,13 @@ a JSON-Schema-valid `parameters` dict with a `properties` key.
 from unittest.mock import patch
 
 import pytest
-from mcp.types import CallToolResult, TextContent
+from mcp.types import TextContent
 
 from onyx.agents.tools import ToolInvocation
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.interface import Tool
 from onyx.tools.models import CodeModeExposure, ToolContext
 from onyx.tools.ordering import ToolRank
@@ -271,7 +272,7 @@ class TestMCPToolLLMNames:
         with (
             patch(
                 "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
-                return_value=CallToolResult(
+                return_value=MCPCallResult(
                     content=[TextContent(type="text", text='{"ok": true}')]
                 ),
             ) as mock_call_mcp_tool,

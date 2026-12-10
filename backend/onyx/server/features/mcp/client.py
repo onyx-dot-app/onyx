@@ -5,7 +5,6 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-import json
 from collections.abc import Callable, Coroutine, Iterator
 from enum import Enum
 from typing import Any, Dict, TypeVar
@@ -18,12 +17,12 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamablehttp_client
 from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.types import (
-    AudioContent,
-    CallToolResult,
-    ImageContent,
+    CallToolRequest,
+    CallToolRequestParams,
+    ClientRequest,
     InitializeResult,
     PaginatedRequestParams,
-    TextResourceContents,
+    RequestParams,
 )
 from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel, JsonValue
@@ -33,7 +32,7 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.server.features.mcp.models import MCPToolListing
+from onyx.server.features.mcp.models import MCPCallResult, MCPToolListing
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -55,16 +54,6 @@ class MCPMessageType(str, Enum):
     REQUEST = "request"
     RESPONSE = "response"
     NOTIFICATION = "notification"
-
-
-class ContentBlockTypes(str, Enum):
-    """MCP content block types"""  # Unfortunstely these aren't exposed by the mcp library
-
-    TEXT = "text"
-    IMAGE = "image"
-    AUDIO = "audio"
-    RESOURCE = "resource"
-    RESOURCE_LINK = "resource_link"
 
 
 class MCPMessage(BaseModel):
@@ -271,47 +260,33 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
-def process_mcp_result(call_tool_result: CallToolResult) -> str:
-    """Flatten MCP CallToolResult->text (prefers text content blocks)."""
-    parts = []
-    media_notices: list[str] = []
-    for content_block in call_tool_result.content:
-        if content_block.type == ContentBlockTypes.TEXT.value:
-            parts.append(content_block.text or "")
-        if content_block.type == ContentBlockTypes.RESOURCE.value:
-            if isinstance(
-                content_block.resource,
-                TextResourceContents,
-            ):
-                parts.append(content_block.resource.text or "")
-        if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
-            parts.append(
-                f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
-            )
-        if isinstance(content_block, ImageContent | AudioContent):
-            media_notices.append(
-                f"[{content_block.type} omitted: {content_block.mimeType}]"
-            )
-
-    text = "\n\n".join(p for p in parts if p)
-    if text:
-        return text
-    if call_tool_result.structuredContent is not None:
-        return json.dumps(call_tool_result.structuredContent)
-    return "\n\n".join(media_notices)
-
-
 def _call_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any],
     meta: dict[str, JsonValue] | None = None,
-) -> MCPClientFunction[CallToolResult]:
-    async def call_tool(session: ClientSession) -> CallToolResult:
+) -> MCPClientFunction[MCPCallResult]:
+    async def call_tool(session: ClientSession) -> MCPCallResult:
         await session.initialize()
-        # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
-        # validate output. Onyx does not rely on that validation, so skip it.
-        session._tool_output_schemas[tool_name] = None
-        return await session.call_tool(tool_name, arguments, meta=meta)
+        # Not `session.call_tool`: its result type cannot hold structured
+        # content that is not an object, and its output check fetches
+        # tools/list for a tool that this session did not list
+        # (python-sdk#3513).
+        return await session.send_request(
+            ClientRequest(
+                CallToolRequest(
+                    params=CallToolRequestParams(
+                        name=tool_name,
+                        arguments=arguments,
+                        _meta=(
+                            None
+                            if meta is None
+                            else RequestParams.Meta.model_validate(meta)
+                        ),
+                    )
+                )
+            ),
+            MCPCallResult,
+        )
 
     return call_tool
 
@@ -325,7 +300,7 @@ def call_mcp_tool(
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
     meta: dict[str, JsonValue] | None = None,
-) -> CallToolResult:
+) -> MCPCallResult:
     """Call a tool until it completes or the caller cancels the request.
     `meta` is the request's MCP _meta."""
     return _call_mcp_client_function_sync(

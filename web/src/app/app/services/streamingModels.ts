@@ -278,7 +278,16 @@ export interface CustomToolDelta extends BaseObj {
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
+  /** The names and types of `file_ids`, when the tool knows them. */
+  files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+/** A file that a tool result saved, such as an image of an MCP result. */
+export interface ToolResultFile {
+  file_id: string;
+  name: string;
+  mime_type: string;
 }
 
 // A call that failed without public error details (backend

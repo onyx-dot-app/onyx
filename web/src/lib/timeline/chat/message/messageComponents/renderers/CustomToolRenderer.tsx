@@ -9,6 +9,7 @@ import {
   CustomToolErrorInfo,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   SectionEnd,
+  ToolResultFile,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
@@ -64,6 +65,7 @@ function constructCustomToolState(
   const responseType = latestDelta?.response_type || null;
   const data = latestDelta?.data;
   const fileIds = latestDelta?.file_ids || null;
+  const files = latestDelta?.files || null;
   const error = latestDelta?.error || null;
   const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
   const integrationId = latestDelta?.integration_id ?? null;
@@ -97,6 +99,7 @@ function constructCustomToolState(
     responseType,
     data,
     fileIds,
+    files,
     error,
     isRunning,
     isComplete,
@@ -137,6 +140,134 @@ function ToolFields({ fields }: ToolFieldsProps) {
   );
 }
 
+// The image types that the file endpoint serves inline
+// (backend/onyx/file_store/serving.py:INLINE_SAFE_IMAGE_MIME_TYPES).
+const INLINE_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpg",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+
+interface ToolFile {
+  fileId: string;
+  /** The file's name, or a numbered label when the result did not name it. */
+  label: string;
+  image: boolean;
+}
+
+function toolFiles(
+  fileIds: string[] | null,
+  files: ToolResultFile[] | null,
+  numberedLabel: (index: number) => string
+): ToolFile[] {
+  const byId = new Map((files ?? []).map((file) => [file.file_id, file]));
+  return (fileIds ?? []).map((fileId, idx) => {
+    const file = byId.get(fileId);
+    return {
+      fileId,
+      label: file?.name ?? numberedLabel(idx + 1),
+      image: !!file && INLINE_IMAGE_TYPES.has(file.mime_type.toLowerCase()),
+    };
+  });
+}
+
+interface ToolFileActionsProps {
+  file: ToolFile;
+  /** `2xs` fits the panel's title row; `xs` is for a row of the file list. */
+  size: "2xs" | "xs";
+}
+
+/** A file's name, then Open and Download. A long name is cut, so the
+ * buttons always stay in view. */
+function ToolFileActions({ file, size }: ToolFileActionsProps) {
+  const t = useTranslations("chat.messages");
+  const url = buildImgUrl(file.fileId);
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      width="full"
+      height="fit"
+      gap={size === "xs" ? 2 : 1}
+    >
+      {/* A zero width keeps the name out of the row's minimum width. */}
+      <Section
+        flexDirection="row"
+        justifyContent={size === "2xs" ? "end" : "start"}
+        width={0}
+        grow={1}
+        height="fit"
+      >
+        <Text
+          font="secondary-body"
+          color="text-03"
+          maxLines={1}
+          overflowTooltip
+        >
+          {file.label}
+        </Text>
+      </Section>
+      <Section flexDirection="row" width="fit" height="fit" gap={0.5}>
+        <Button
+          prominence="secondary"
+          size={size}
+          icon={SvgExternalLink}
+          onClick={() => openExternalLink(url)}
+        >
+          {t("customTool.openFileLink.label")}
+        </Button>
+        <Button
+          prominence="secondary"
+          size={size}
+          icon={SvgDownload}
+          onClick={() => downloadFile("", { url })}
+        >
+          {t("customTool.downloadFileLink.label")}
+        </Button>
+      </Section>
+    </Section>
+  );
+}
+
+function ToolImage({ file }: { file: ToolFile }) {
+  return (
+    <img
+      src={buildImgUrl(file.fileId)}
+      alt={file.label}
+      loading="lazy"
+      className="h-auto max-h-64 w-auto max-w-full rounded-08 object-contain"
+    />
+  );
+}
+
+/** The files of a result under the Response title. One file's controls sit
+ * in the title row, so only its image, if any, shows here. Several files
+ * show as a list, each image under its own row. */
+function ToolFiles({ files }: { files: ToolFile[] }) {
+  const [only] = files;
+  if (files.length === 1 && only) {
+    return only.image ? (
+      <CodePanel.Content>
+        <ToolImage file={only} />
+      </CodePanel.Content>
+    ) : null;
+  }
+  return (
+    <CodePanel.Content>
+      <Section alignItems="stretch" gap={0.5} height="fit">
+        {files.map((file) => (
+          <Section key={file.fileId} alignItems="start" gap={0.5} height="fit">
+            <ToolFileActions file={file} size="xs" />
+            {file.image && <ToolImage file={file} />}
+          </Section>
+        ))}
+      </Section>
+    </CodePanel.Content>
+  );
+}
+
 export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   packets,
   onComplete,
@@ -156,6 +287,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     responseType,
     data: rawData,
     fileIds,
+    files,
     error,
     isRunning,
     isComplete,
@@ -263,7 +395,17 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         : null,
     [data]
   );
-  const hasFiles = !error && !!fileIds && fileIds.length > 0;
+  const resultFiles = useMemo(
+    () =>
+      error
+        ? []
+        : toolFiles(fileIds, files, (index) =>
+            t("customTool.fileItem.label", { index })
+          ),
+    [error, fileIds, files, t]
+  );
+  const hasFiles = resultFiles.length > 0;
+  const onlyFile = resultFiles.length === 1 ? resultFiles[0] : undefined;
   const argFields = useMemo(() => flatFields(toolArgs), [toolArgs]);
   const dataFields = useMemo(() => flatFields(data), [data]);
   const showArgs = !isEmptyPayload(toolArgs);
@@ -305,73 +447,35 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
             <>
               <CodePanel.Header
                 title={t("customTool.responseBlock.label")}
+                rightChildren={
+                  onlyFile && <ToolFileActions file={onlyFile} size="2xs" />
+                }
                 copyText={
-                  error || hasFiles || !showData
-                    ? undefined
-                    : (dataJson ?? String(data))
+                  error || !showData ? undefined : (dataJson ?? String(data))
                 }
               />
               {error ? (
                 <CodePanel.Output error>{error.message}</CodePanel.Output>
               ) : toolFailed && typeof data === "string" ? (
-                <CodePanel.Output error>{data}</CodePanel.Output>
-              ) : hasFiles ? (
-                <CodePanel.Content>
-                  <Section alignItems="stretch" gap={0.5} height="fit">
-                    {(fileIds ?? []).map((fid, idx) => (
-                      <Section
-                        key={fid}
-                        flexDirection="row"
-                        justifyContent="start"
-                        gap={2}
-                        height="fit"
-                      >
-                        <Text
-                          font="secondary-body"
-                          color="text-03"
-                          wordWrap="whitespace-nowrap"
-                        >
-                          {t("customTool.fileItem.label", { index: idx + 1 })}
-                        </Text>
-                        <Section
-                          flexDirection="row"
-                          width="fit"
-                          height="fit"
-                          gap={0.5}
-                        >
-                          <Button
-                            prominence="secondary"
-                            size="xs"
-                            icon={SvgExternalLink}
-                            onClick={() => openExternalLink(buildImgUrl(fid))}
-                          >
-                            {t("customTool.openFileLink.label")}
-                          </Button>
-                          <Button
-                            prominence="secondary"
-                            size="xs"
-                            icon={SvgDownload}
-                            onClick={() =>
-                              downloadFile("", { url: buildImgUrl(fid) })
-                            }
-                          >
-                            {t("customTool.downloadFileLink.label")}
-                          </Button>
-                        </Section>
-                      </Section>
+                <>
+                  <CodePanel.Output error>{data}</CodePanel.Output>
+                  {/* A failed MCP call can still return saved files. */}
+                  {hasFiles && <ToolFiles files={resultFiles} />}
+                </>
+              ) : hasFiles || showData ? (
+                <>
+                  {hasFiles && <ToolFiles files={resultFiles} />}
+                  {showData &&
+                    (dataFields ? (
+                      <CodePanel.Content>
+                        <ToolFields fields={dataFields} />
+                      </CodePanel.Content>
+                    ) : dataJson ? (
+                      <CodePanel.Lines lineNumbers lines={dataLines} />
+                    ) : (
+                      <CodePanel.Output>{String(data)}</CodePanel.Output>
                     ))}
-                  </Section>
-                </CodePanel.Content>
-              ) : showData ? (
-                dataFields ? (
-                  <CodePanel.Content>
-                    <ToolFields fields={dataFields} />
-                  </CodePanel.Content>
-                ) : dataJson ? (
-                  <CodePanel.Lines lineNumbers lines={dataLines} />
-                ) : (
-                  <CodePanel.Output>{String(data)}</CodePanel.Output>
-                )
+                </>
               ) : (
                 <CodePanel.Output loading />
               )}
@@ -390,8 +494,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       dataLines,
       showResponse,
       hasFiles,
+      resultFiles,
+      onlyFile,
       data,
-      fileIds,
       error,
       toolFailed,
       isRunning,

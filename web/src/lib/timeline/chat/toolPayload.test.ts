@@ -74,6 +74,45 @@ describe("toolOutput", () => {
   test("takes the output out of its one-key envelope", () => {
     expect(toolOutput({ tool_result: [1, 2] }, false)).toEqual([1, 2]);
     expect(toolOutput({ error: "locked" }, true)).toBe("locked");
+    expect(toolOutput({ structured_content: { open: 2 } }, false)).toEqual({
+      open: 2,
+    });
+  });
+
+  test("shows a structured null or blank string as its JSON", () => {
+    expect(toolOutput({ structured_content: null }, false)).toBe("null");
+    expect(toolOutput({ structured_content: "" }, false)).toBe('""');
+    // No structured content and no text stays empty.
+    expect(toolOutput({ tool_result: "" }, false)).toBe("");
+  });
+
+  test("leaves out the media notes of saved files", () => {
+    const media = ["image image/png saved as the file 'chart.png'"];
+    expect(
+      toolOutput({ tool_result: "Here is the chart.", media }, false)
+    ).toBe("Here is the chart.");
+    expect(
+      toolOutput({ structured_content: { open: 2 }, media }, false)
+    ).toEqual({ open: 2 });
+    expect(
+      toolOutput(
+        { structured_content: { open: 2 }, text: "2 open", media },
+        false
+      )
+    ).toEqual({ structured_content: { open: 2 }, text: "2 open" });
+  });
+
+  test("takes a failed call's result out of its error", () => {
+    const media = ["image image/png saved as the file 'shot.png'"];
+    expect(
+      toolOutput({ error: { tool_result: "Timed out.", media } }, true)
+    ).toBe("Timed out.");
+    expect(
+      toolOutput(
+        { error: { structured_content: { code: 7 }, text: "no" } },
+        true
+      )
+    ).toEqual({ structured_content: { code: 7 }, text: "no" });
   });
 
   test("keeps any other payload", () => {
@@ -83,6 +122,9 @@ describe("toolOutput", () => {
     });
     expect(toolOutput({ error: "x" }, false)).toEqual({ error: "x" });
     expect(toolOutput({ tool_result: 1 }, true)).toEqual({ tool_result: 1 });
+    expect(
+      toolOutput({ structured_content: { open: 2 }, text: "2 open" }, false)
+    ).toEqual({ structured_content: { open: 2 }, text: "2 open" });
     expect(toolOutput("text", false)).toBe("text");
     expect(toolOutput(undefined, false)).toBeUndefined();
   });

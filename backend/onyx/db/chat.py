@@ -108,7 +108,8 @@ from onyx.server.query_and_chat.models import (
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
-from onyx.tools.models import IntegrationEntry, ToolOptions
+from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptions
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_TYPE_EXTENSIONS,
@@ -483,6 +484,33 @@ def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
         raise failures[0]
 
 
+def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
+    """The files that the saved tool results of ``sessions`` list, also
+    those of the calls inside a code mode cell."""
+    file_ids: list[str] = []
+    for result in db_session.scalars(
+        select(ToolCall.result)
+        .where(
+            ToolCall.chat_session_id.in_(select(sessions.c.id)),
+            ToolCall.result.is_not(None),
+        )
+        .execution_options(yield_per=FILE_CLEANUP_BATCH_SIZE)
+    ):
+        details = result.details if result is not None else None
+        summaries = (
+            [call.details for call in details.all_calls()]
+            if isinstance(details, CodeModeExecutionResult)
+            else [details]
+        )
+        file_ids.extend(
+            file.file_id
+            for summary in summaries
+            if isinstance(summary, CustomToolCallSummary)
+            for file in summary.files or []
+        )
+    return file_ids
+
+
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
@@ -537,6 +565,11 @@ def delete_messages_and_files_from_chat_session(
         for file_id in file_ids:
             if file_id not in kept:
                 file_store.delete_file(file_id=file_id, error_on_missing=False)
+
+    # The media files of tool results (an MCP result's images, audio and
+    # blobs) are in no message: their saved tool calls list them.
+    for file_id in _tool_result_file_ids(descendants, db_session):
+        file_store.delete_file(file_id=file_id, error_on_missing=False)
 
     checkpoint_files = db_session.scalars(
         select(FileRecord.file_id)

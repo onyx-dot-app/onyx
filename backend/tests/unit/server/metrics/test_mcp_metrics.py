@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from fastmcp.exceptions import ToolError
-from mcp.types import CallToolResult, TextContent
+from mcp.types import TextContent
 
 from onyx.agents.tools import ToolInvocation, ToolResult, ToolUpdate
 from onyx.db.enums import IntegrationAuthMethod
@@ -19,6 +19,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.mcp_server.api import create_mcp_fastapi_app
 from onyx.mcp_server.auth import OnyxTokenVerifier
 from onyx.mcp_server.tools import search
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.metrics import mcp_client, metrics_auth
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
@@ -68,7 +69,7 @@ def test_client_records_success_once() -> None:
     with (
         patch(
             "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
-            return_value=CallToolResult(
+            return_value=MCPCallResult(
                 content=[TextContent(type="text", text='{"ok": true}')]
             ),
         ),

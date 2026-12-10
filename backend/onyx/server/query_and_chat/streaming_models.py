@@ -14,6 +14,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     MemoryResult,
     MemoryStepCommand,
+    ToolResultFile,
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
@@ -320,6 +321,8 @@ class CustomToolDelta(BaseObj):
     response_type: str
     data: dict | list | str | int | float | bool | None = None
     file_ids: list[str] | None = None
+    # The names and types of `file_ids`, when the tool knows them.
+    files: list[ToolResultFile] | None = None
     error: CustomToolErrorInfo | None = None
 
 
