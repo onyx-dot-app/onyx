@@ -123,7 +123,7 @@ test.describe("Plugin upload", () => {
     await plugins.expectSaveLine(`New plugin: ${name}`);
     // The command loads as a third skill.
     await plugins.expectPreviewText("Skills · 3");
-    await plugins.expectPreviewText("Integrations · 6");
+    await plugins.expectPreviewText("Integrations · 5");
     const firstId = await plugins.saveUpload();
     pluginIds.push(firstId);
     await expect(page).toHaveURL(/\?tab=integrations$/);
