@@ -22,7 +22,8 @@ export interface ChatStepProps {
   stopReason?: StopReason;
   /** A short status on the step's row, such as what it waits for. */
   note?: string;
-  /** The step's title while it waits or stopped, over the renderer's own. */
+  /** The step's title while it waits or stopped: the call's name as its
+   *  request names it. */
   neutralTitle?: string;
 }
 

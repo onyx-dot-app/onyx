@@ -886,6 +886,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
   const [composerRow, setComposerRow] = useState<HTMLDivElement | null>(null);
+  const modelProviderLookup = useMemo(
+    () => buildModelProviderLookup(llmManager.llmProviders),
+    [llmManager.llmProviders]
+  );
   usePublishedHeight(composerRow, "--app-composer-height");
 
   // Handle error case where no agents are available.
@@ -1273,9 +1277,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       />
                       {appPosition.isChat() && !onboardingPending && (
                         <ToolRequestsDock
-                          modelProviderLookup={buildModelProviderLookup(
-                            llmManager.llmProviders
-                          )}
+                          modelProviderLookup={modelProviderLookup}
                           onEmptied={() => chatInputBarRef.current?.focus()}
                         />
                       )}

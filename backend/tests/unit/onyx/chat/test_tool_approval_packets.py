@@ -39,7 +39,11 @@ from onyx.chat.models import (
 )
 from onyx.chat.presentation import ResponsePresenter, replay_response
 from onyx.chat.process_message import gather_stream_full
-from onyx.chat.renderer import CUSTOM_TOOL_ERROR_RESPONSE_TYPE, ToolRenderer
+from onyx.chat.renderer import (
+    CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+    ToolRenderer,
+    tool_renderer,
+)
 from onyx.chat.tool_approvals import tool_answer
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.llm.cancellation import CancellationSignal
@@ -69,6 +73,7 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
+    CodeModeCallStarted,
     CodeModeExecutionResult,
     nested_call_id,
 )
@@ -399,11 +404,19 @@ def test_a_saved_request_of_a_program_call_shows_on_that_call(asked: bool) -> No
 
 def test_a_parked_program_call_shows_its_request_on_that_call() -> None:
     """A parked program has saved no result that names its waiting call. The
-    checkpoint names the call, so the reload starts it and shows the request
-    on it, at the program's card and the call's index, as the live stream
-    did."""
+    checkpoint's cell names the call, so the reload starts it as the live
+    stream did, with its tool, and shows the request on it."""
     program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
-    waiting = CALL.model_copy(update={"id": nested_call_id(program.id, 1)})
+    waiting = CodeModeCall(
+        index=1,
+        id=nested_call_id(program.id, 1),
+        tool_name=CALL.name,
+        tool_id=42,
+        display_name="Send email",
+        function_name=CALL.name,
+        arguments={"to": "team"},
+        state="running",
+    )
     response = ResponseRecord(
         run_id="1",
         status=RunStatus.SUSPENDED,
@@ -423,11 +436,18 @@ def test_a_parked_program_call_shows_its_request_on_that_call() -> None:
     )
 
     [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
-    on_call = start.placement.model_copy(update={"sub_turn_index": 1})
+    live = tool_renderer(program, start.placement)
+    live.start()
+    started_live = live.update(CodeModeCallStarted(call=waiting))
     shown = [
         packet for packet in packets if packet.placement.sub_turn_index is not None
     ]
-    assert shown[:-1] == ToolRenderer(waiting, on_call, None, "Send email").start()
+    assert shown[:-1] == started_live
+    assert any(
+        isinstance(packet.obj, CustomToolStart) and packet.obj.tool_id == 42
+        for packet in shown
+    )
+    on_call = start.placement.model_copy(update={"sub_turn_index": 1})
     assert (shown[-1].placement, type(shown[-1].obj)) == (on_call, ToolApprovalRequest)
 
 

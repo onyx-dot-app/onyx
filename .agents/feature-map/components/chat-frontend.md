@@ -143,7 +143,11 @@
   M" and previous and next arrows, and the left and right keys move between
   them. A request that arrives never replaces the card on screen: only the
   count changes, and a polite live region names the new request. With
-  nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`).
+  nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`);
+  each chat keeps its own selection, so another chat opens on its newest
+  request. The dock, the activity panel, the composer's answers and the
+  jump-to-latest reason share one read of the waiting requests
+  (`lib/chat/hooks.ts:useWaitingToolRequests`).
   A decision or an answer moves to the next request; the focus moves to the
   next card's first action, or to the input when none waits. A click whose
   press started on the previous card does not reach the next one. A long
@@ -152,15 +156,16 @@
   no dock.
   The transcript shows no approval or question cards and no records: the step
   of the call shows the request's state in place
-  (`lib/chat/toolApprovals.ts:stepRequestState`, applied by `AgentTimeline`
-  through the `RunStep` `note`). `RunStep` maps the status to the title in
+  (`lib/chat/toolApprovals.ts:stepRequestState`, applied by
+  `useStepPresentations` through the `RunStep` `note`). `RunStep` maps the status to the title in
   one place: a running step shows the running title, a done or failed step
-  the done title, and a waiting or stopped step the call's name with no verb.
-  For a call with its own approval request, `AgentTimeline` takes that name
-  from the request, as the dock card names it ("{action} in {app}"), for every
-  tool alike; otherwise the renderer result's `neutralStatus` names it (a
-  question step, a stopped integration call), and a renderer without one keeps
-  its running title. While the request waits, the step
+  the done title, and a waiting or stopped step the call's name with no verb
+  when it has one. One owner names it: `lib/chat/hooks.ts:useStepPresentations`
+  takes the name from the call's own approval request, as the dock card
+  names it ("{action} in {app}"), for every tool alike, and gives each step
+  its status and note; `AgentTimeline` and the nested steps of
+  `ResearchAgentRenderer` both read it. A step without such a request (a
+  question, a call that the user stopped) keeps its running title. While the request waits, the step
   has the status `waiting` and the note "Waiting for your approval" or
   "Waiting for your answer"; after an approval it runs as usual. A call whose
   own request ended `rejected`, `disabled` or `cancelled` is a stopped

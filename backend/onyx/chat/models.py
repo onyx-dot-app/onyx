@@ -51,7 +51,11 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
+from onyx.deep_research.models import (
+    DeepResearchFeatureState,
+    ResearchConfiguration,
+    ResearchFeatureState,
+)
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
@@ -66,7 +70,6 @@ from onyx.llm.models import (
     GenerationRequestParams,
     Message,
     ReasoningEffort,
-    ToolCall,
     ToolResultMessage,
     UserMessage,
 )
@@ -97,6 +100,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
     CodeModeExecutionResult,
     SavedCodeCell,
 )
@@ -1059,6 +1063,15 @@ class ChatFeatureState(BaseModel):
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
 
 
+# The feature state that a run's saved progress holds, by its kind.
+FEATURE_STATE = TypeAdapter(
+    Annotated[
+        ChatFeatureState | ResearchFeatureState | DeepResearchFeatureState,
+        Field(discriminator="kind"),
+    ]
+)
+
+
 class ReservedChatResponse(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
@@ -1253,11 +1266,11 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
-    # The program's call that waits for the request, from the checkpoint of
-    # a parked response. A suspended program has saved no result that names
-    # the call, so the replay places the request on this call, as the live
-    # stream did. None for any other request.
-    waiting_call: ToolCall | None = None
+    # The program's call that waits for the request, from the code cells of a
+    # parked response's checkpoint. A suspended program has saved no result
+    # that names the call, so the replay shows this call with the request, as
+    # the live stream did. None for any other request.
+    waiting_call: CodeModeCall | None = None
 
 
 class SavedToolQuestion(BaseModel):

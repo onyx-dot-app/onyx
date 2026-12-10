@@ -22,7 +22,6 @@ import {
   readToolQuestions,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
-import type { ApprovalStatus } from "@/lib/approvals/types";
 
 function request(approvalId: string, agentName: string | null = null): Packet {
   return {
@@ -375,7 +374,7 @@ describe("stepRequestState", () => {
 describe("decidedStatus", () => {
   it.each([
     ["APPROVED", "USER", "approved"],
-    ["APPROVED", "SESSION_GRANT", "approvedForSession"],
+    ["APPROVED", "SESSION_GRANT", "approved"],
     ["REJECTED", "USER", "rejected"],
     ["REJECTED", "POLICY", "disabled"],
   ] as const)("shows %s via %s as %s", (decision, decidedVia, status) => {

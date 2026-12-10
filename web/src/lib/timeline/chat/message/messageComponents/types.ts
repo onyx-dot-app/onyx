@@ -41,9 +41,6 @@ export interface RendererResult {
   status: string | RichStr | null;
   /** The header once the step is done. Defaults to `status`. */
   doneStatus?: string | RichStr | null;
-  /** The header while the step waits for the user or after it stopped: the
-   *  call's name, with no verb. Defaults to `status`. */
-  neutralStatus?: string | RichStr | null;
   /**
    * The header's identity: a new key swaps the header through an animation,
    * and a new header with the same key updates in place. Defaults to the

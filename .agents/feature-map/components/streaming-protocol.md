@@ -248,10 +248,11 @@ places the saved request on the same call, found in any observation of the
 response, since a wait call can report a call whose request belongs to the
 call that started the program
 (`chat/presentation.py:_program_calls_by_approval`). A parked program has
-saved no result that names its waiting call: the checkpoint's saved inputs
-name it (`db/chat_response.py:_waiting_program_calls`, read into
-`SavedToolApproval.waiting_call`), so the reload starts that call and shows
-its request on it, at the same placement as the live stream. A result saved
+saved no result that names its waiting call: the parked cell in the
+checkpoint records the call and its request
+(`db/chat_response.py:_waiting_program_calls`, read into
+`SavedToolApproval.waiting_call`), so the reload starts that call with its
+tool, as the live stream did, and shows its request on it. A result saved
 before calls kept it shows the request on the card. Clients keep a call's
 approval packets when a later observation reports the call
 (`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`). A

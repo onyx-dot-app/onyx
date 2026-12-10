@@ -1278,9 +1278,9 @@ default agent, is Blocked.
     it ends with `awaiting_user`, as its stream did, so a reload shows
     decidable cards. A running response replays no records; its stream,
     through resume-stream, shows them. A program's request has the program
-    call's ID; while the program is parked, the checkpoint's saved inputs name
-    the call that waits, and the reload shows the request on that call, as the
-    live stream did. A stream that continues a suspended response replays its
+    call's ID; while the program is parked, the parked cell in the checkpoint
+    records the call that waits, and the reload starts that call and shows the
+    request on it, as the live stream did. A stream that continues a suspended response replays its
     records, the resolutions of its waiting requests and its background
     agents' requests included, then `replay_end`; the run's live events send
     a waiting request's resolution again, and the later requests of a call,

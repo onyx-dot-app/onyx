@@ -11,14 +11,15 @@ import CometEdge from "@/refresh-components/CometEdge";
 import type {
   ToolQuestion,
   ToolQuestionAnswer,
+  ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
-import { connectTarget, type ToolQuestionCall } from "@/lib/chat/toolQuestions";
+import { connectTarget } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 
 interface ToolQuestionCardProps {
-  question: ToolQuestionCall;
+  request: ToolQuestionRequest;
 }
 
 interface Choice {
@@ -52,8 +53,7 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * A message that the user types in the chat also answers them; it shows as
  * the user's message after that step.
  */
-function ToolQuestionCard({ question }: ToolQuestionCardProps) {
-  const { request } = question;
+function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
   const tCommon = useTranslations("common");
   const format = useFormatter();
@@ -397,20 +397,18 @@ function QuestionOptions({
 
 /** A question call's card: the connect card for a connect request, else the
  * agent's questions. */
-function ToolRequestCard({ question }: ToolQuestionCardProps) {
-  const target = connectTarget(question.request);
+function ToolRequestCard({ request }: ToolQuestionCardProps) {
+  const target = connectTarget(request);
   return target ? (
-    <ToolConnectCard question={question} target={target} />
+    <ToolConnectCard request={request} target={target} />
   ) : (
-    <ToolQuestionCard question={question} />
+    <ToolQuestionCard request={request} />
   );
 }
 
-// Callers rebuild question calls on every streamed packet; the request object
-// and status stay the same until something changes.
+// Callers rebuild requests on every streamed packet; the request object stays
+// the same until something changes.
 export default memo(
   ToolRequestCard,
-  (prev, next) =>
-    prev.question.request === next.question.request &&
-    prev.question.status === next.question.status
+  (prev, next) => prev.request === next.request
 );

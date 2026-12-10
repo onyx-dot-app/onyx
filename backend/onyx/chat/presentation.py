@@ -714,7 +714,14 @@ def replay_response(
                     started_calls.add(call_index)
                     packets.extend(
                         ToolRenderer(
-                            waiting, approval_placement, None, approval.display_name
+                            ToolCall(
+                                id=waiting.id,
+                                name=waiting.tool_name,
+                                arguments=waiting.arguments,
+                            ),
+                            approval_placement,
+                            waiting.tool_id,
+                            waiting.display_name,
                         ).start()
                     )
                 packets.append(

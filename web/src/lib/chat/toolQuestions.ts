@@ -90,12 +90,11 @@ export function saysConnected(
 }
 
 /**
- * What this client knows of a question call before its resolution arrives.
- * "closed": nothing waits for an answer any more, and this client does not
- * know how it ended.
+ * What this client learned of a question call before its resolution
+ * arrives. "closed": nothing waits for an answer any more, and this client
+ * does not know how it ended.
  */
 export type ToolQuestionStatus =
-  | { kind: "pending" }
   | { kind: "closed" }
   | {
       kind: "answered";
@@ -104,12 +103,3 @@ export type ToolQuestionStatus =
       /** The text that the user typed in the chat instead of the card. */
       message: string | null;
     };
-
-export const PENDING_QUESTION: ToolQuestionStatus = { kind: "pending" };
-
-/** A question call that waits, as its card shows it. */
-export interface ToolQuestionCall {
-  turnIndex: number;
-  request: ToolQuestionRequest;
-  status: ToolQuestionStatus;
-}

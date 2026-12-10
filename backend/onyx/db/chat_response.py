@@ -30,12 +30,13 @@ from onyx.agents.models import (
     ToolExecutionRecord,
     agent_result_message_id,
 )
-from onyx.agents.tools import NestedInputWait
 from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
+    FEATURE_STATE,
     AgentToolApproval,
     ChatApprovals,
     ChatExecutionRecord,
+    ChatFeatureState,
     ChatResponseSnapshot,
     MessageRendering,
     PromptMetadata,
@@ -109,6 +110,7 @@ from onyx.server.query_and_chat.chat_utils import (
     tool_output_chat_file_type,
 )
 from onyx.tools.models import ToolCallInfo
+from onyx.tools.tool_implementations.code_mode.models import CodeModeCall
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
 )
@@ -1672,11 +1674,11 @@ def load_chat_approvals(
 
 def _waiting_program_calls(
     db_session: Session, response_ids: Collection[int]
-) -> dict[str, ModelToolCall]:
-    """The call that each request of a parked response waits on, by request
-    ID, for requests that a tool's own call made for the model, such as a
-    program's call. Responses without a checkpoint read nothing."""
-    calls: dict[str, ModelToolCall] = {}
+) -> dict[str, CodeModeCall]:
+    """The program call that each request of a parked response waits on, by
+    request ID, as the parked cell recorded it. Responses without a
+    checkpoint read nothing."""
+    calls: dict[str, CodeModeCall] = {}
     if not response_ids:
         return calls
     for progress in db_session.scalars(
@@ -1684,19 +1686,18 @@ def _waiting_program_calls(
             ChatResponseCheckpoint.chat_message_id.in_(response_ids)
         )
     ):
-        inputs = RunProgress.model_validate(progress)
-        nested = [
-            *inputs.open_inputs.values(),
-            *(
-                request
-                for pending in inputs.pending_tool_calls.values()
-                if isinstance(pending, NestedInputWait)
-                for request in pending.requests
-            ),
-        ]
-        for request in nested:
-            if request.nested_call is not None:
-                calls[request.request.request_id] = request.nested_call
+        feature_state = RunProgress.model_validate(progress).feature_state
+        if feature_state is None:
+            continue
+        state = FEATURE_STATE.validate_python(feature_state)
+        if not isinstance(state, ChatFeatureState):
+            continue
+        for cell in state.code_cells:
+            by_index = {record.call.index: record.call for record in cell.calls}
+            for index, nested in cell.requests.items():
+                call = by_index.get(index)
+                if call is not None:
+                    calls[nested.request.request_id] = call
     return calls
 
 

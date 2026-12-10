@@ -110,10 +110,10 @@ function answer(
 }
 
 /** Shows these messages; a child that is not among them is dropped. */
-function showChat(messages: Message[]) {
+function showChat(messages: Message[], sessionId = "s") {
   const ids = new Set(messages.map((message) => message.nodeId));
   useChatSessionStore.getState().updateSessionMessageTree(
-    "s",
+    sessionId,
     new Map(
       messages.map((message) => {
         const children = (message.childrenNodeIds ?? []).filter((id) =>
@@ -393,4 +393,62 @@ test("a nudge shows the request that it points at", () => {
   act(() => useToolRequestUi.getState().nudgeRequest("first_tool"));
 
   expect(shownTool()).toBe("first_tool");
+});
+
+test("switching chats opens the other chat on its newest request and announces nothing", async () => {
+  const user = setupUser();
+  useChatSessionStore.getState().createSession("t");
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [request("first_tool"), request("second_tool")]),
+  ]);
+  showChat(
+    [
+      question(1, null, [2]),
+      answer(2, 1, [request("other_old"), request("other_new")]),
+    ],
+    "t"
+  );
+  renderDock();
+  await user.click(screen.getByRole("button", { name: "Next request" }));
+  expect(shownTool()).toBe("first_tool");
+
+  act(() => useChatSessionStore.setState({ currentSessionId: "t" }));
+
+  expect(shownTool()).toBe("other_new");
+  expect(screen.getByText("1 of 2")).toBeVisible();
+  expect(
+    screen
+      .getByTestId("tool-requests-dock")
+      .querySelector('[aria-live="polite"]')
+  ).toHaveTextContent("");
+});
+
+test("the same announcement twice is a new node each time", () => {
+  const named = (id: string): Packet => {
+    const packet = request(id);
+    return { ...packet, obj: { ...packet.obj, display_name: "Dup" } } as Packet;
+  };
+  showChat([question(1, null, [2]), answer(2, 1, [request("first_tool")])]);
+  renderDock();
+  const live = () =>
+    screen
+      .getByTestId("tool-requests-dock")
+      .querySelector('[aria-live="polite"]');
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("first_tool"), named("dup_a")]),
+    ])
+  );
+  const first = live()?.firstElementChild;
+  expect(first).toHaveTextContent("New request: Dup");
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("first_tool"), named("dup_a"), named("dup_b")]),
+    ])
+  );
+  expect(live()?.firstElementChild).toHaveTextContent("New request: Dup");
+  expect(live()?.firstElementChild).not.toBe(first);
 });

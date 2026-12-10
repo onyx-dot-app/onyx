@@ -9,8 +9,8 @@ import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/Tool
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
-import { PENDING_QUESTION } from "@/lib/chat/toolQuestions";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 /** The request the dock shows, and where it was in the list. */
 export interface DockSelection {
@@ -59,7 +59,13 @@ interface ToolRequestsDockProps {
  * multi-model answers, newest first. It shows one request at a time; a
  * decision or an answer moves to the next one.
  */
-export default function ToolRequestsDock({
+export default function ToolRequestsDock(props: ToolRequestsDockProps) {
+  // Each chat has its own selection and its own known requests.
+  const sessionId = useChatSessionStore((state) => state.currentSessionId);
+  return <ChatRequestsDock key={sessionId ?? ""} {...props} />;
+}
+
+function ChatRequestsDock({
   modelProviderLookup,
   onEmptied,
 }: ToolRequestsDockProps) {
@@ -94,20 +100,22 @@ export default function ToolRequestsDock({
   // Says that a new request arrived, without moving the shown one. The
   // requests that wait when the dock mounts are not new.
   const known = useRef<ReadonlySet<string>>(new Set(ids));
-  const [announcement, setAnnouncement] = useState("");
+  // A new node per announcement, so the same text twice is read twice.
+  const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
   const idsKey = ids.join(" ");
   useEffect(() => {
     const arrived = requests.find((request) => !known.current.has(request.id));
     known.current = new Set(idsKey ? idsKey.split(" ") : []);
     if (arrived !== undefined)
-      setAnnouncement(
-        t("announce", {
+      setAnnouncement((previous) => ({
+        text: t("announce", {
           name:
             arrived.kind === "approval"
               ? arrived.request.display_name
               : t("questionName"),
-        })
-      );
+        }),
+        seq: previous.seq + 1,
+      }));
   }, [idsKey]);
 
   const dockRef = useRef<HTMLDivElement>(null);
@@ -194,7 +202,7 @@ export default function ToolRequestsDock({
       className="pb-2"
     >
       <div aria-live="polite" className="sr-only">
-        {announcement}
+        <span key={announcement.seq}>{announcement.text}</span>
       </div>
       <Section gap={0.5} alignItems="stretch" height="auto">
         {total > 1 && (
@@ -238,13 +246,7 @@ export default function ToolRequestsDock({
               }
             />
           ) : (
-            <ToolQuestionCard
-              question={{
-                turnIndex: shown.turnIndex,
-                request: shown.request,
-                status: PENDING_QUESTION,
-              }}
-            />
+            <ToolQuestionCard request={shown.request} />
           )}
         </div>
       </Section>

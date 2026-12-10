@@ -8,8 +8,10 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
-import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import type { ApprovalStatus } from "@/lib/approvals/types";
+import {
+  type LocalApprovalDecision,
+  useToolRequestUi,
+} from "@/lib/chat/toolApprovals";
 import {
   PacketType,
   ToolApprovalRequest,
@@ -73,7 +75,7 @@ function status(processing: boolean): ChatSessionStatus {
 const copy = messages.common.approvalCard;
 
 /** The status that this client recorded for the request after a decision. */
-function expectLocalStatus(status: ApprovalStatus) {
+function expectLocalStatus(status: LocalApprovalDecision) {
   expect(useToolRequestUi.getState().localStatuses.get("approval-1")).toBe(
     status
   );
@@ -396,7 +398,7 @@ describe("Decision outcomes", () => {
       screen.getByRole("button", { name: copy.approveChat.tooltip })
     );
 
-    await waitFor(() => expectLocalStatus("approvedForSession"));
+    await waitFor(() => expectLocalStatus("approved"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/chat/approvals/approval-1/decision",
       expect.objectContaining({
@@ -552,7 +554,7 @@ describe("A command's app request", () => {
       screen.getByRole("button", { name: copy.approveCommand.tooltip })
     );
 
-    await waitFor(() => expectLocalStatus("approvedForSession"));
+    await waitFor(() => expectLocalStatus("approved"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/chat/approvals/approval-1/decision",
       expect.objectContaining({

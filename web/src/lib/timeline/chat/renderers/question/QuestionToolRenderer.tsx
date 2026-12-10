@@ -76,7 +76,6 @@ export function QuestionToolRenderer({
     {
       icon: STEP_ICONS.request,
       status: t("step.name", { count: lines.length }),
-      neutralStatus: t("step.name", { count: lines.length }),
       doneStatus,
       supportsCollapsible: true,
       content: (

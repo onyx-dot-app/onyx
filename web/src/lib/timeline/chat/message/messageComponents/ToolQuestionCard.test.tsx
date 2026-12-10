@@ -7,7 +7,6 @@ import {
 } from "@tests/setup/test-utils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { PENDING_QUESTION } from "@/lib/chat/toolQuestions";
 import {
   PacketType,
   type ToolQuestionRequest,
@@ -77,11 +76,7 @@ const threeQuestions: ToolQuestionRequest = {
 
 /** A waiting card as the requests dock renders it. */
 function Harness({ questions = request }: { questions?: ToolQuestionRequest }) {
-  return (
-    <ToolQuestionCard
-      question={{ turnIndex: 1, request: questions, status: PENDING_QUESTION }}
-    />
-  );
+  return <ToolQuestionCard request={questions} />;
 }
 
 /** What this client recorded for the question after its answer. */

@@ -143,8 +143,9 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectApproved(approvalHeadline);
-    await expect(card.cards).toHaveCount(1);
+    // The reply keeps no card and no record of the decision.
+    await card.expectApproved();
+    await expect(card.cards).toHaveCount(0);
   });
 
   test("after a question", async ({ page }) => {
@@ -182,7 +183,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectRecord("Answered 1 question");
-    await expect(card.records).toHaveCount(1);
+    await card.expectStep("Answered 1 question");
   });
 });

@@ -349,9 +349,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
           app: `**${escapeMarkdown(integrationName)}**`,
         });
   }, [toolName, integrationName, tApproval]);
-  // A waiting or stopped step shows the call's name alone. A done or failed
-  // one says how it ended, the tool's own errors included.
-  const neutral = markdown(named);
+  // A stopped step keeps the running title. A done or failed one says how it
+  // ended, the tool's own errors included.
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );
@@ -564,7 +563,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         icon,
         status,
         doneStatus,
-        neutralStatus: neutral,
         supportsCollapsible: false,
         surfaceBackground: "error" as const,
         content,
@@ -578,7 +576,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         icon,
         status,
         doneStatus,
-        neutralStatus: neutral,
         supportsCollapsible: true,
         content,
       },
@@ -590,7 +587,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       icon,
       status,
       doneStatus,
-      neutralStatus: neutral,
       supportsCollapsible: true,
       content: content && (
         <ShadowDiv

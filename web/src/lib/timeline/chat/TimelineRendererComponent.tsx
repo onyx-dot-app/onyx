@@ -57,7 +57,8 @@ export interface TimelineRendererComponentProps {
   stepStatus?: TimelineEntryStatus;
   /** A short status on the step's first row, such as what it waits for. */
   stepNote?: string;
-  /** The step's title while it waits or stopped, over the renderer's own. */
+  /** The step's title while it waits or stopped: the call's name as its
+   *  request names it. */
   stepNeutralTitle?: string;
   /** The step's key: its rows keep their open state in the run card. */
   stepId?: string;

@@ -20,7 +20,6 @@ import {
 } from "@/app/app/services/messageTree";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import type { Message } from "@/app/app/types";
-import type { ApprovalStatus } from "@/lib/approvals/types";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import {
@@ -160,10 +159,10 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
 
 /** What this client learned of a request before its resolution arrives: the
  *  status of its approval decision, or of its answer. */
-export type LocalDecision = ApprovalStatus | ToolQuestionStatus;
+export type LocalDecision = LocalApprovalDecision | ToolQuestionStatus;
 
 export interface LocalDecisions {
-  localStatuses: ReadonlyMap<string, ApprovalStatus>;
+  localStatuses: ReadonlyMap<string, LocalApprovalDecision>;
   localAnswers: ReadonlyMap<string, ToolQuestionStatus>;
 }
 
@@ -322,16 +321,23 @@ export function readWaitingToolRequests(
   return waiting;
 }
 
-/** The status the server's answer to this client's decision shows. */
+/**
+ * What this client learned of its decision on an approval request before the
+ * resolution arrives: approved, rejected, refused by the policy, or no longer
+ * waiting (the server answered 409 or 404).
+ */
+export type LocalApprovalDecision =
+  | "approved"
+  | "rejected"
+  | "disabled"
+  | "closed";
+
+/** What the server's answer to this client's decision says. */
 export function decidedStatus(
   response: ApprovalDecisionResponse
-): ApprovalStatus {
+): LocalApprovalDecision {
   if (response.decided_via === "POLICY") return "disabled";
-  if (response.decision === "REJECTED") return "rejected";
-  return response.decided_via === "SESSION_GRANT" ||
-    response.decided_via === "COMMAND_GRANT"
-    ? "approvedForSession"
-    : "approved";
+  return response.decision === "REJECTED" ? "rejected" : "approved";
 }
 
 // A nudge whose card is not on screen is dropped instead of firing later.
@@ -341,7 +347,7 @@ let lastNudgeSeq = 0;
 interface ToolRequestUiState {
   /** Approval statuses this client learned before the resolution packets
    * arrive. */
-  localStatuses: ReadonlyMap<string, ApprovalStatus>;
+  localStatuses: ReadonlyMap<string, LocalApprovalDecision>;
   /** Question statuses this client learned before the resolution packets
    * arrive. */
   localAnswers: ReadonlyMap<string, ToolQuestionStatus>;
@@ -349,7 +355,7 @@ interface ToolRequestUiState {
    * repeats the nudge for the same card. */
   nudge: { requestId: string; seq: number } | null;
   /** Records the status a decision produced until its resolution arrives. */
-  recordStatus: (approvalId: string, status: ApprovalStatus) => void;
+  recordStatus: (approvalId: string, status: LocalApprovalDecision) => void;
   /** Records the status an answer produced until its resolution arrives. */
   recordAnswer: (questionRequestId: string, status: ToolQuestionStatus) => void;
   /** Drops statuses that resolution packets now report. */

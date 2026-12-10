@@ -84,6 +84,7 @@ import {
 import {
   type AwaitingUser,
   decidedStatus,
+  type LocalDecisions,
   localDecision,
   NO_LOCAL_DECISIONS,
   readToolRequests,
@@ -118,6 +119,9 @@ import {
 import { UNNAMED_CHAT } from "@/lib/constants";
 import type { DropdownAction } from "@opal/components";
 import { SvgChevronLeft, SvgDownload, SvgFileText, SvgHash } from "@opal/icons";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { runStatus } from "@/lib/timeline/chat/transformers";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -183,8 +187,18 @@ export function useToolRequestStates(
   );
 }
 
+// The requests of the chat on screen, read once per change of its tree or of
+// this client's decisions, for every reader.
+let lastWaiting: {
+  tree: MessageTreeState;
+  local: LocalDecisions;
+  requests: WaitingToolRequest[];
+} | null = null;
+const NO_REQUESTS: WaitingToolRequest[] = [];
+
 /** Every request on the selected branch that waits for the user, oldest
- *  response first. */
+ *  response first. The dock, the activity panel, the composer's answers and
+ *  the jump-to-latest reason share one read. */
 export function useWaitingToolRequests(): WaitingToolRequest[] {
   const tree = useCurrentMessageTree();
   const local = useToolRequestUi(
@@ -193,9 +207,100 @@ export function useWaitingToolRequests(): WaitingToolRequest[] {
       localAnswers: state.localAnswers,
     }))
   );
+  if (!tree) return NO_REQUESTS;
+  if (
+    lastWaiting?.tree !== tree ||
+    lastWaiting.local.localStatuses !== local.localStatuses ||
+    lastWaiting.local.localAnswers !== local.localAnswers
+  )
+    lastWaiting = {
+      tree,
+      local,
+      requests: readWaitingToolRequests(tree, local),
+    };
+  return lastWaiting.requests;
+}
+
+/** How a step shows: its status, and what its request waits for or why its
+ *  call did not run, with the call's name as the request names it. */
+export interface StepPresentation {
+  status: TimelineEntryStatus;
+  note?: string;
+  neutralTitle?: string;
+}
+
+/**
+ * How each step of a run shows. A step whose request waits has the status
+ * `waiting`; a call whose approval did not pass stopped. Either way its note
+ * says so and its title is the call's name, as the dock's card names it.
+ * Every other step shows its run status. Keep `steps` the same array while
+ * they stay the same.
+ */
+export function useStepPresentations<S extends { packets: Packet[] }>(
+  steps: readonly S[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): (StepPresentation & { step: S })[] {
+  const tRequest = useTranslations("chat.messages.timeline.request");
+  const tApproval = useTranslations("common.approvalCard");
+  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const stepRequests = useMemo(
+    () => steps.map((step) => readToolRequests(step.packets)),
+    [steps]
+  );
+  const requests = useMemo(() => stepRequests.flat(), [stepRequests]);
+  const states = useToolRequestStates(requests);
   return useMemo(
-    () => (tree ? readWaitingToolRequests(tree, local) : []),
-    [tree, local]
+    () =>
+      steps.map((step, index): StepPresentation & { step: S } => {
+        const status = runStatus(step.packets, stopPacketSeen, userStopped);
+        const entries = stepRequests[index] ?? [];
+        const request = stepRequestState(entries, states);
+        if (request === null) return { step, status };
+        const asked = entries.find(
+          (entry) => entry.kind === "approval" && entry.agentName === null
+        );
+        const neutralTitle =
+          asked?.kind !== "approval"
+            ? undefined
+            : asked.request.app_name
+              ? tApproval("headline.singleAction", {
+                  action: stripBidiControls(asked.request.display_name),
+                  app: stripBidiControls(asked.request.app_name),
+                })
+              : stripBidiControls(asked.request.display_name);
+        if (request.kind === "notRun")
+          return {
+            step,
+            status: "stopped",
+            note: tRequest(`notRun.${request.reason}`),
+            neutralTitle,
+          };
+        return {
+          step,
+          status: "waiting",
+          note: tRequest(
+            request.awaits === "approval"
+              ? viewerDecides
+                ? "waitingForApproval"
+                : "waitingForOwnerApproval"
+              : viewerDecides
+                ? "waitingForAnswer"
+                : "waitingForOwnerAnswer"
+          ),
+          neutralTitle,
+        };
+      }),
+    [
+      steps,
+      stepRequests,
+      states,
+      stopPacketSeen,
+      userStopped,
+      viewerDecides,
+      tRequest,
+      tApproval,
+    ]
   );
 }
 
