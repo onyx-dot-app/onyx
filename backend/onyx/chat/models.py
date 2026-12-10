@@ -1046,6 +1046,9 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
+    # The turn offers the skill authoring tools, which create and change the
+    # user's skills (tools/tool_implementations/skills/authoring_tools.py).
+    skill_authoring: bool = False
     skip_clarification: bool
     cache: CacheBackend
     admission: ChatTurnAdmission

@@ -48,8 +48,15 @@ afterEach(() => {
   mockIsAdmin = false;
 });
 
-function gateDialog() {
-  return screen.queryByRole("dialog", { name: copy.title });
+const APP = "The app";
+
+/** The gate around a stand-in for the app. */
+function Gate() {
+  return (
+    <RequiredIntegrationGate>
+      <p data-main-container="">{APP}</p>
+    </RequiredIntegrationGate>
+  );
 }
 
 function progress(connected: number, total: number) {
@@ -57,6 +64,67 @@ function progress(connected: number, total: number) {
     .replace("{connected}", String(connected))
     .replace("{total}", String(total));
 }
+
+test("the gate shows in place of the app, and the app comes back after Continue", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  let list = [required];
+  mockFetch({
+    "/api/integrations": () => list,
+    "PUT /api/integrations/1/connection": () => {
+      list = [connected];
+      return { state: "connected", reason: null };
+    },
+  });
+
+  render(<Gate />);
+
+  const gate = await screen.findByRole("main", { name: copy.title });
+  expect(screen.queryByText(APP)).not.toBeInTheDocument();
+
+  await user.click(
+    within(gate).getByRole("button", { name: "Connect Reports API" })
+  );
+  const modal = await screen.findByRole("dialog", {
+    name: /^Connect Reports API/,
+  });
+  // No content area is in the document, so the key form centers on the screen.
+  expect(document.querySelector("[data-main-container]")).toBeNull();
+  await user.type(within(modal).getByLabelText(/Token/), "secret{Enter}");
+
+  const next = within(gate).getByRole("button", { name: copy.continue });
+  await waitFor(() => expect(next).toBeEnabled());
+  expect(screen.queryByText(APP)).not.toBeInTheDocument();
+  await user.click(next);
+  expect(await screen.findByText(APP)).toBeInTheDocument();
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
+});
+
+test("the gate takes the focus from the app that it replaces", async () => {
+  mockFetch({ "/api/integrations": [required] });
+
+  render(
+    <RequiredIntegrationGate>
+      <input aria-label="Message" />
+    </RequiredIntegrationGate>
+  );
+  screen.getByLabelText("Message").focus();
+
+  const gate = await screen.findByRole("main", { name: copy.title });
+  await waitFor(() =>
+    expect(gate).toContainElement(document.activeElement as HTMLElement)
+  );
+});
+
+test("the app shows while no integration blocks", async () => {
+  const fetchMock = mockFetch({ "/api/integrations": [connected] });
+
+  render(<Gate />);
+
+  expect(screen.getByText(APP)).toBeInTheDocument();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
+  expect(screen.getByText(APP)).toBeInTheDocument();
+});
 
 test("a member continues only after each required integration connects", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
@@ -69,9 +137,9 @@ test("a member continues only after each required integration connects", async (
     },
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   const next = within(gate).getByRole("button", { name: copy.continue });
   expect(next).toBeDisabled();
   expect(within(gate).getByText(copy.description)).toBeInTheDocument();
@@ -96,7 +164,7 @@ test("a member continues only after each required integration connects", async (
   await user.click(next);
   await waitFor(() =>
     expect(
-      screen.queryByRole("dialog", { name: copy.title })
+      screen.queryByRole("main", { name: copy.title })
     ).not.toBeInTheDocument()
   );
 });
@@ -121,9 +189,9 @@ test("a row that stops being required without a connection leaves the gate", asy
     },
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   expect(within(gate).getByText("Billing API")).toBeInTheDocument();
   await user.click(
     within(gate).getByRole("button", { name: "Connect Reports API" })
@@ -144,9 +212,9 @@ test("an admin has no way past the gate, and has a link to the Admin Panel", asy
   mockIsAdmin = true;
   mockFetch({ "/api/integrations": [required] });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   expect(within(gate).getByText(copy.adminDescription)).toBeInTheDocument();
   expect(
     within(gate).getByRole("button", { name: copy.continue })
@@ -159,9 +227,9 @@ test("an admin has no way past the gate, and has a link to the Admin Panel", asy
 test("a member has no link to the Admin Panel", async () => {
   mockFetch({ "/api/integrations": [required] });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   expect(
     within(gate).queryByRole("link", { name: copy.adminPanel })
   ).not.toBeInTheDocument();
@@ -179,9 +247,9 @@ test("an admin who connected everything sees the gate again after a disconnect",
     },
   });
 
-  const { unmount } = render(<RequiredIntegrationGate />);
+  const { unmount } = render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   await user.click(
     within(gate).getByRole("button", { name: "Connect Reports API" })
   );
@@ -192,13 +260,17 @@ test("an admin who connected everything sees the gate again after a disconnect",
   await user.click(within(modal).getByRole("button", { name: "Connect" }));
   await within(gate).findByText(copy.connected);
   await user.click(within(gate).getByRole("button", { name: copy.continue }));
-  await waitFor(() => expect(gateDialog()).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("main", { name: copy.title })
+    ).not.toBeInTheDocument()
+  );
 
   unmount();
   list = [required];
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
   expect(
-    await screen.findByRole("dialog", { name: copy.title })
+    await screen.findByRole("main", { name: copy.title })
   ).toBeInTheDocument();
 });
 
@@ -219,9 +291,9 @@ test("a failed refresh keeps the gate open", async () => {
     },
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   await user.click(
     within(gate).getByRole("button", { name: "Connect Reports API" })
   );
@@ -238,7 +310,7 @@ test("a failed refresh keeps the gate open", async () => {
       ).length
     ).toBeGreaterThan(1)
   );
-  expect(screen.getByRole("dialog", { name: copy.title })).toBeInTheDocument();
+  expect(screen.getByRole("main", { name: copy.title })).toBeInTheDocument();
 });
 
 test("a row that needs a reconnect says why", async () => {
@@ -251,9 +323,9 @@ test("a row that needs a reconnect says why", async () => {
     ],
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   expect(within(gate).getByText("The key expired.")).toBeInTheDocument();
 });
 
@@ -271,10 +343,10 @@ test("nothing renders when no integration blocks the user", async () => {
     "/api/integrations": [notRequired, adminOnly],
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
   expect(screen.queryByText(copy.title)).not.toBeInTheDocument();
 });
 
@@ -315,9 +387,9 @@ test("the gate lists exactly the integrations whose card asks to sign in", async
   ];
   mockFetch({ "/api/integrations": list });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   for (const integration of list)
     expect(within(gate).queryByText(integration.name) !== null).toBe(
       integrationInstallState(integration) === "requiredSignIn"
@@ -331,19 +403,19 @@ test("a failed read does not block the user", async () => {
     "/api/integrations": () => new Response(null, { status: 500 }),
   });
 
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
 });
 
 test("a member who cancels a connect stays at the gate, with no way past it", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockFetch({ "/api/integrations": () => [required] });
 
-  const { unmount } = render(<RequiredIntegrationGate />);
+  const { unmount } = render(<Gate />);
 
-  const gate = await screen.findByRole("dialog", { name: copy.title });
+  const gate = await screen.findByRole("main", { name: copy.title });
   const connect = within(gate).getByRole("button", {
     name: "Connect Reports API",
   });
@@ -363,8 +435,8 @@ test("a member who cancels a connect stays at the gate, with no way past it", as
   expect(window.sessionStorage).toHaveLength(0);
 
   unmount();
-  render(<RequiredIntegrationGate />);
+  render(<Gate />);
   expect(
-    await screen.findByRole("dialog", { name: copy.title })
+    await screen.findByRole("main", { name: copy.title })
   ).toBeInTheDocument();
 });

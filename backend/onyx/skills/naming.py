@@ -14,8 +14,8 @@ have the same name, each of them gets its source as a prefix:
 ``alice:skill`` for an upload that alice@acme.com shares with the user. No
 source prefix is ``onyx`` or ``uploads`` unless it means that source. When two
 skills still have the same name, the first one in a fixed order keeps it
-(company marketplaces before personal ones, then the oldest plugin, then a
-plugin's own skills before the skills of its commands, then the skill path). Each other one loads with a suffix of 6 hex characters from its
+(company marketplaces before personal ones, then the oldest plugin, then the
+skill path). Each other one loads with a suffix of 6 hex characters from its
 plugin id and path, for example ``review-kit:deploy-3f9a1c``.
 
 The chat VM folder of a skill is its name with ``:`` replaced by ``--``. A
@@ -28,7 +28,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Annotated, Final
 
 from pydantic import AfterValidator, Field
@@ -57,10 +57,6 @@ _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
 _SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _MAX_SEGMENTS: Final = 3
-# The bundle folder of the skills that Onyx makes from a plugin's commands
-# (skills/plugin_commands.py). They come after the plugin's own skills, so a
-# skill keeps a name that a command also has, as in Claude Code.
-COMMAND_SKILLS_DIR: Final = "onyx-commands"
 # Hex characters in the suffix of a skill whose name another skill keeps.
 _SUFFIX_LENGTH: Final = 6
 SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -143,20 +139,37 @@ def _source(state: UserPluginState) -> tuple[str, str]:
     return name_segment(sharer.split("@", 1)[0], _USER_SUFFIX), sharer
 
 
-def _suffixed(
-    address: SkillAddress, key: PluginSkillKey, taken: set[str]
-) -> SkillAddress:
-    """``address`` with a stable suffix from ``key`` on its last segment,
-    longer when that name is also taken."""
-    *head, last = address.name.split(_SEPARATOR)
-    digest = hashlib.sha256(f"{key[0]}/{key[1]}".encode()).hexdigest()
-    for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2):
-        suffix = digest[:length]
-        base = last[: SKILL_NAME_MAX_LENGTH - len(suffix) - 1].rstrip("-")
-        candidate = _address((*head, f"{base}-{suffix}"), address.source)
-        if candidate.name not in taken:
-            return candidate
-    raise AssertionError("a SHA-256 suffix cannot collide with every taken name")
+def unique_names(planned: Sequence[tuple[str, str]]) -> list[str]:
+    """A unique name for each ``(name, seed)``, in order. The first holder of
+    a name keeps it when its last segment fits a skill name. Each other one
+    gets a stable hex suffix from its seed on its last segment, cut to fit
+    and longer when that name is also taken. Suffixes are chosen after every
+    kept name is known, so one never takes a name that a later holder keeps
+    and adding a name never changes a name that was free."""
+    taken: set[str] = set()
+    kept: dict[int, str] = {}
+    for index, (name, _) in enumerate(planned):
+        last = name.rsplit(_SEPARATOR, 1)[-1]
+        if name not in taken and len(last) <= SKILL_NAME_MAX_LENGTH:
+            taken.add(name)
+            kept[index] = name
+    for index, (name, seed) in enumerate(planned):
+        if index in kept:
+            continue
+        head, separator, last = name.rpartition(_SEPARATOR)
+        digest = hashlib.sha256(seed.encode()).hexdigest()
+        kept[index] = next(
+            candidate
+            for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2)
+            if (
+                candidate := f"{head}{separator}"
+                f"{last[: SKILL_NAME_MAX_LENGTH - length - 1].rstrip('-')}"
+                f"-{digest[:length]}"
+            )
+            not in taken
+        )
+        taken.add(kept[index])
+    return [kept[index] for index in range(len(planned))]
 
 
 def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
@@ -182,11 +195,7 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
         source, label = _source(state)
         prefixed = name_counts[(is_standalone, state.plugin_name)] > 1
         prefix = (source,) if prefixed else ()
-        skills = sorted(
-            zip(state.skill_paths, state.skill_names, strict=True),
-            key=lambda skill: skill[0].startswith(f"{COMMAND_SKILLS_DIR}/"),
-        )
-        for path, skill_name in skills:
+        for path, skill_name in zip(state.skill_paths, state.skill_names, strict=True):
             address = _address(
                 (*prefix, state.plugin_name)
                 if is_standalone
@@ -194,19 +203,14 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
                 label if prefixed else None,
             )
             planned.append(((state.plugin_id, path), address))
-    # Each first holder keeps its name before any suffix is chosen, so a
-    # suffixed name never takes a name that a later skill has unsuffixed.
-    taken: set[str] = set()
-    addresses: dict[PluginSkillKey, SkillAddress] = {}
-    clashing: list[tuple[PluginSkillKey, SkillAddress]] = []
-    for key, address in planned:
-        if address.name in taken:
-            clashing.append((key, address))
-            continue
-        taken.add(address.name)
-        addresses[key] = address
-    for key, address in clashing:
-        suffixed = _suffixed(address, key, taken)
-        taken.add(suffixed.name)
-        addresses[key] = suffixed
-    return CustomSkillNames(addresses=addresses)
+    names = unique_names(
+        [(address.name, f"{key[0]}/{key[1]}") for key, address in planned]
+    )
+    return CustomSkillNames(
+        addresses={
+            key: SkillAddress(
+                name=name, folder=skill_folder(name), source=address.source
+            )
+            for (key, address), name in zip(planned, names, strict=True)
+        }
+    )

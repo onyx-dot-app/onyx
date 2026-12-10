@@ -1459,6 +1459,42 @@ def test_a_saved_decision_repeated_after_the_tool_is_disabled_returns_it(
     )
 
 
+def test_a_chat_grant_leaves_a_request_that_a_plugin_hook_asked_about(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """A chat grant of one call does not approve a waiting call of the same
+    action that a hook asked about, and a chat approval of that call counts
+    once."""
+
+    def _request(call_id: str, reason: str | None) -> UUID:
+        return create_approval_request__no_commit(
+            db_session,
+            chat_session_id=chat.chat_session_id,
+            chat_message_id=chat.response_id,
+            integration_id=chat.integration_id,
+            action_id=ACTION,
+            tool_call_id=call_id,
+            tool_name=ACTION,
+            display_name="Send email",
+            arguments={"to": call_id},
+            reason=reason,
+        )
+
+    plain = _request("plain", None)
+    asked = _request("asked", "The recipient is outside the company.")
+    db_session.commit()
+
+    chat.decide(db_session, plain, ApprovalChoice.APPROVE_SESSION)
+    rows = {row.tool_call_id: row for row in chat.rows(db_session)}
+    assert rows["asked"].decision is None
+
+    decided = chat.decide(db_session, asked, ApprovalChoice.APPROVE_SESSION)
+    assert (decided.decision, decided.decided_via) == (
+        ApprovalDecision.APPROVED,
+        ApprovalDecidedVia.USER,
+    )
+
+
 def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
     db_session: Session,
     chat: ApprovalChat,

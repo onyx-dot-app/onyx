@@ -21,7 +21,7 @@ test("the user's own skill that cannot be turned on is listed with no action", (
   });
   expect(
     listSkills(
-      { builtins: [], customs: [own, shared] },
+      { builtins: [], customs: [own, shared], publish_action: "publish" },
       new Set(),
       rawName,
       "en"
@@ -51,7 +51,7 @@ test("a required skill is Required, and its skills keep its state", () => {
   });
   expect(
     listSkills(
-      { builtins: [], customs: [required, plugin] },
+      { builtins: [], customs: [required, plugin], publish_action: "publish" },
       new Set(),
       rawName,
       "en"
@@ -75,7 +75,7 @@ test("a built-in sorts by its shown name", () => {
     skill.name === "pptx" ? "Presentations" : skill.name;
   expect(
     listSkills(
-      { builtins: [pptx], customs: [practice] },
+      { builtins: [pptx], customs: [practice], publish_action: "publish" },
       new Set([pptx.id]),
       shownName,
       "en"

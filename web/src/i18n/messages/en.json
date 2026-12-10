@@ -10509,11 +10509,11 @@
       },
       "requiresReview": {
         "label": "Requires review",
-        "description": "An admin approves each publish and each publish update."
+        "description": "Admins and organization-wide skill managers publish at once. An admin approves each publish and publish update from other members."
       },
       "off": {
         "label": "Off",
-        "description": "Only admins publish skills to the organization."
+        "description": "Only admins and organization-wide skill managers publish skills to the organization."
       },
       "saveSuccess": {
         "message": "Setting saved."
@@ -10604,7 +10604,7 @@
       },
       "argumentOverrides": {
         "title": "Tool Argument Overrides",
-        "description": "Set an argument for the agent. The model does not see it. Use {example} to fill it from a chat request header.",
+        "description": "Set an argument for the agent. The model does not see or choose its value, but a tool can return the value in its output. Use {example} to fill it from a chat request header.",
         "add": {
           "label": "Add override",
           "disabledTooltip": "Add an integration with actions that take arguments to the agent first."
@@ -12643,6 +12643,16 @@
             },
             "movedFrom": {
               "label": "Moved from {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Created skill {name}} unchanged {Skill {name} is unchanged} other {Updated skill {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {No skills changed} one {Changed # skill} other {Changed # skills}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {New skill, private to you and on in your chats} unchanged {Nothing new to save} other {Saved a new version}}",
+              "open": "Open"
             }
           },
           "stopped": {
@@ -12738,6 +12748,14 @@
             "running": "Listing skills",
             "done": "Listed skills",
             "failed": "Could not list skills"
+          },
+          "files": {
+            "running": "Reading {name}",
+            "done": "Read {name}",
+            "failed": "Could not read {name}",
+            "runningUnnamed": "Listing skills you can edit",
+            "doneUnnamed": "Listed skills you can edit",
+            "failedUnnamed": "Could not list skills you can edit"
           }
         },
         "agentTool": {
@@ -16049,11 +16067,18 @@
         "published": {
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
-          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it."
+          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
+          "draftDescription": "Everyone in the organization can use this skill after you publish it."
+        },
+        "hidden": {
+          "description": "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+        },
+        "defaultAccessError": {
+          "description": "A publish follows Default Access, and Onyx cannot load it. Choose an Installation setting, or try again."
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+          "description": "You cannot make this skill private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -16084,10 +16109,14 @@
           },
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
-            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it."
+            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
+            "draftDescription": "Everyone in the organization can use this plugin after you publish it."
+          },
+          "hidden": {
+            "description": "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this plugin."
           },
           "publishWarning": {
-            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+            "description": "You cannot make this plugin private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {
@@ -16095,7 +16124,8 @@
           }
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
-        "groupsRetry": "Try again",
+        "retry": "Try again",
+        "publishActionLoadFailed": "Onyx could not check what a publish does, so this skill cannot be published yet.",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
         "generalAccessTitle": "General access",
         "privateDescription": "Only the people with access can use it.",
@@ -16127,7 +16157,8 @@
         },
         "status": {
           "pending": "Pending review",
-          "published": "Published"
+          "published": "Published",
+          "denied": "Not approved"
         },
         "publishUpdate": {
           "label": "Publish update",
@@ -16144,7 +16175,11 @@
             "title": "Couldn't load this version"
           }
         },
-        "tableLabel": "Versions"
+        "tableLabel": "Versions",
+        "denied": {
+          "notice": "Version {number} was not approved.",
+          "noticeWithReason": "Version {number} was not approved: {reason}"
+        }
       }
     },
     "page": {
@@ -16263,7 +16298,13 @@
       "moreActions": "More actions",
       "publishWarning": {
         "title": "Publishing cannot be undone",
-        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
+        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.",
+        "reviewDescription": "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
+        "mixedDescription": "Skills that need review stay private until an admin approves them. The other skills publish now. Published skills cannot be made private again.",
+        "hiddenDescription": "After you apply, the selected skills are published, but {count, plural, one {# of them is} other {# of them are}} hidden because Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use the hidden skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
+      },
+      "publishOff": {
+        "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected skills. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."
       },
       "editSharing": "Edit sharing"
     },
@@ -16285,7 +16326,14 @@
         "label": "Approve"
       },
       "deny": {
-        "label": "Deny"
+        "label": "Deny",
+        "title": "Deny v{number} of {name}?",
+        "description": "The author sees that this version was not approved, with your reason if you add one.",
+        "reason": {
+          "title": "Reason",
+          "placeholder": "Tell the author what to change"
+        },
+        "back": "Back"
       },
       "approvedToast": "Published version {number} of {name}.",
       "deniedToast": "Denied version {number} of {name}.",
@@ -16361,7 +16409,6 @@
         "version": "Version",
         "audience": "Audience"
       },
-      "organizationLibrary": "Organization library",
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Only the owner",
       "shared": "Shared with people or groups",
@@ -16401,6 +16448,7 @@
           "license": "License",
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
+          "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
           "skippedHooks": "Hooks Onyx skips ({count})"
         },
         "skills": {
@@ -16808,7 +16856,13 @@
       "addAccessDescription": "Add these people and groups to every selected plugin. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # plugin} other {Apply to # plugins}}",
       "publishWarning": {
-        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
+        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them.",
+        "reviewDescription": "Each selected plugin that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
+        "mixedDescription": "Plugins that need review stay private until an admin approves them. The other plugins publish now. Published plugins cannot be made private again.",
+        "hiddenDescription": "After you apply, the selected plugins are published, but {count, plural, one {# of them is} other {# of them are}} hidden because Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use the hidden plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
+      },
+      "publishOff": {
+        "description": "An admin turned off publishing to the organization. Ask an admin to publish the selected plugins. To apply your other changes, set \"Who can access\" to \"Keep unchanged\"."
       }
     },
     "hooks": {
@@ -16900,12 +16954,12 @@
     },
     "accessMode": {
       "shared": {
-        "label": "Shared access",
-        "tooltip": "All members share a single connection"
+        "label": "Shared account",
+        "tooltip": "It uses a shared account, so it can do what that account can do"
       },
       "individual": {
-        "label": "Personal access",
-        "tooltip": "Each member connects their own account"
+        "label": "Your own account",
+        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
       },
       "none": "No sign-in needed"
     }
@@ -16974,7 +17028,7 @@
           "notSetUp": "Waiting for an admin",
           "off": "Not installed",
           "forYou": "Installed for you",
-          "forOrganization": "Installed for your organization",
+          "forOrganization": "Installed by your admin",
           "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
           "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
         }
@@ -17042,6 +17096,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
       "ownerYou": "by you",
       "ownerEmail": "by {email}",
+      "ownerOrganization": "by your organization",
       "share": "Share",
       "menu": "More",
       "edit": "Edit",
@@ -17061,6 +17116,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx shows the text of SKILL.md only. This file is part of the skill.",
         "addedFile": "Save Version adds this file to the skill.",
+        "notText": "Onyx shows only text files of 1 MB or less. This file is part of the skill.",
+        "fileLoadFailed": "Could not load this file.",
+        "truncated": "Showing the first {count, number} lines.",
         "errors": {
           "frontmatter": "SKILL.md must start with a --- block that holds the name and the description.",
           "description": "Add a description to the --- block of SKILL.md.",

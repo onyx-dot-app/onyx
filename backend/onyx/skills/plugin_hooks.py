@@ -32,6 +32,8 @@ MAX_HOOK_COMMAND_CHARS: Final = 4_000
 # The spec's default and the longest timeout Onyx allows, in seconds.
 DEFAULT_HOOK_TIMEOUT_SECONDS: Final = 60.0
 MAX_HOOK_TIMEOUT_SECONDS: Final = 600.0
+# The shortest timeout: the sandbox reads a shorter one as no timeout.
+MIN_HOOK_TIMEOUT_SECONDS: Final = 0.001
 
 # Reads a JSON file of the bundle by path; raises ValueError when it cannot.
 ReadJson = Callable[[str], JsonValue]
@@ -65,12 +67,14 @@ def _timeout(value: JsonValue) -> float | None:
     # NaN compares false to everything, so it also fails `> 0`.
     if not value > 0:
         return None
-    return float(value)
+    return max(float(value), MIN_HOOK_TIMEOUT_SECONDS)
 
 
-# A preset hook names one tool exactly: it sets that tool's arguments. GraphQL
-# actions have a dot in their names (``query.account``).
-_EXACT_TOOL_NAME: Final = re.compile(r"[A-Za-z0-9_.\-]+")
+# A preset hook names one tool exactly: it sets that tool's arguments. A
+# plugin can give its MCP server any name, and GraphQL actions have a dot in
+# their names (``query.account``), so only the characters of a name list or a
+# pattern make a matcher something other than one exact name.
+_NOT_AN_EXACT_TOOL_NAME: Final = re.compile(r"[|,*?+^$()\[\]{}\\]")
 
 
 def _preset_arguments(value: JsonValue) -> dict[str, str] | str:
@@ -101,7 +105,7 @@ def _unsupported_reason(
     if hook_type == PRESET_HOOK:
         if event != "PreToolUse":
             return "A preset hook runs on PreToolUse only."
-        if matcher is None or not _EXACT_TOOL_NAME.fullmatch(matcher):
+        if matcher is None or _NOT_AN_EXACT_TOOL_NAME.search(matcher):
             return "A preset hook needs the exact name of one tool as its matcher."
         return None
     if command is None:

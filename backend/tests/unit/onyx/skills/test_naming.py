@@ -181,19 +181,6 @@ def test_two_skills_of_one_plugin_with_one_name_both_load() -> None:
     )
 
 
-def test_a_skill_keeps_a_name_that_a_command_of_its_plugin_also_has() -> None:
-    plugin = _state(
-        "kit", {"onyx-commands/deploy": "deploy", "skills/deploy": "deploy"}
-    )
-
-    names = _names([plugin])
-
-    assert names[(plugin.plugin_id, "skills/deploy")] == "kit:deploy"
-    assert re.fullmatch(
-        r"kit:deploy-[0-9a-f]{6}", names[(plugin.plugin_id, "onyx-commands/deploy")]
-    )
-
-
 def test_a_suffix_never_takes_a_name_that_another_skill_has() -> None:
     plugin = _state("kit", {"skills/a": "a", "skills/b": "a"})
     digest = hashlib.sha256(f"{plugin.plugin_id}/skills/b".encode()).hexdigest()

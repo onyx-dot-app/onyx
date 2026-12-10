@@ -97,10 +97,9 @@ until it is published. Only a user with the organization-wide `manage:plugins` p
 You can upload a Claude Code or Codex plugin. Onyx uses these parts of the plugin:
 
 - the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
-- the commands in `commands/`. Each command becomes a skill with the name of its file, and its `description` and
-  `argument-hint`. In the command text, `$ARGUMENTS` is the text that you give with the request.
-  If a skill of the plugin has the same name, both load:
-  the skill keeps the name and the command gets a suffix of 6 characters.
+- the commands in `commands/`. Each command becomes a skill with the name `command-<file name>`, and its
+  `description` and `argument-hint`. For example, `commands/review.md` becomes the skill `command-review`.
+  In the command text, `$ARGUMENTS` is the text that you give with the request.
   Onyx skips a command that uses `${CLAUDE_PLUGIN_ROOT}`,
   because a command skill cannot read the other files of the plugin,
 - the hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`. See [Plugin hooks](#plugin-hooks),
@@ -203,6 +202,12 @@ When a plugin is on for you, all of its hooks run in your chats. You cannot turn
 uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
 and **Runs** or **Skipped** with the reason.
 
+An Admin chooses which plugins' hooks run with the **Plugin Hooks** setting in **Admin Panel → Skills**:
+**All plugins** (the default), **Only organization plugins**, or **Off**. With **Only organization plugins**,
+hooks run only from published plugins that are **Required** or **Installed**,
+and only when you run the published version.
+See [Control plugin hooks](/admins/managing_features/skills#control-plugin-hooks).
+
 Onyx reads the hook config of the Claude Code plugin format and runs `command` hooks. It also runs `preset` hooks,
 an Onyx type that sets tool arguments (see [Preset hooks](#preset-hooks)). It skips the other types (`http`, `prompt`,
 `agent`, `mcp_tool`) and the other events.
@@ -217,19 +222,21 @@ an Onyx type that sets tool arguments (see [Preset hooks](#preset-hooks)). It sk
 
 ### Where hooks run
 
-Hooks run in your chat sandbox, the same sandbox as the agent's commands. Onyx installs the plugin's files read-only,
+`command` hooks run in your chat sandbox, the same sandbox as the agent's commands.
+`preset` hooks run on the server and do not use the sandbox (see [Preset hooks](#preset-hooks)).
+Onyx installs the plugin's files read-only,
 sets `CLAUDE_PLUGIN_ROOT` to their folder and `CLAUDE_PROJECT_DIR` to the chat's folder,
 and sends the event as JSON on standard input: `session_id` (the chat ID), `cwd`, `hook_event_name`, `permission_mode`,
 and the fields of the event, such as `tool_name` and `tool_input`. Onyx does not send `transcript_path`.
 
 A hook's `timeout` is in seconds, 60 by default and at most 600.
 Onyx keeps 64 KiB of each of standard output and standard error, and reads at most 100 hooks of a plugin.
-A chat without a sandbox runs no hook, for example a Slack chat or an incognito chat. In such a chat,
-a hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
-each hook ends with an error and follows the same rule.
+A chat without a sandbox runs no `command` hook, for example a Slack chat or an incognito chat. In such a chat,
+a `command` hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
+each `command` hook ends with an error and follows the same rule. `preset` hooks still apply in these chats.
 
 <Warning>
-  Hooks are not a security control. They run as the same user as the agent's own commands,
+  `command` hooks are not a security control. They run as the same user as the agent's own commands,
   so code that the agent runs can change what a hook does. Use hooks for checks and reminders, not to protect data.
 </Warning>
 
@@ -241,7 +248,17 @@ Onyx reads a hook's result as Claude Code does:
 | --- | --- |
 | Exit code `0` | Success. Onyx reads JSON on standard output. For `SessionStart` and `UserPromptSubmit`, plain text on standard output is context for the agent. |
 | Exit code `2` | Blocks the event. Standard error is the reason. |
-| Another exit code, or the timeout | An error. The event goes on, unless the hook sets `"onFailure": "block"`. |
+| Another exit code, or the timeout | An error. The event goes on, unless the hook sets `"onFailure": "block"`. Then the error blocks the event in the same way as exit code `2`. |
+
+A block has a different effect for each event:
+
+| Event | Effect of a block |
+| --- | --- |
+| `SessionStart` | None. The answer goes on, as in Claude Code. A `SessionStart` hook can only add context. |
+| `UserPromptSubmit` | Onyx refuses the message and shows the reason. |
+| `PreToolUse` | The tool call does not run. The agent gets the reason. |
+| `PostToolUse` | The tool call already ran. The agent gets the reason as feedback about the result. |
+| `Stop` | The agent keeps working, with the reason. |
 
 For `PreToolUse`, `hookSpecificOutput.permissionDecision` is `allow`, `deny` or `ask`, with `permissionDecisionReason`.
 `updatedInput` changes the call's input. When several hooks run for one event,
@@ -262,7 +279,8 @@ Hook matchers use the names of Claude Code's tools. Onyx tools answer to these n
 | `Bash` | The sandbox shell |
 | `Edit`, `Write`, `Read` | The sandbox file tools |
 | `WebSearch`, `WebFetch` | Web search, and opening a URL |
-| `mcp__<server>__<tool>` | An action of an integration. `<server>` is the name that the plugin gives the MCP server in its config. |
+| `mcp__<server>__<tool>` | An action of an integration. `<server>` is the name that a plugin gives the MCP server in its config. |
+| `mcp__integration_<id>__<tool>` | An action of the integration with that ID. Every integration action has this name, also when a plugin names its server. |
 
 Other tools have the name `onyx__<tool name>`. `tool_input` has the Onyx tool's own fields,
 except that the shell command of `Bash` is always `command`.
@@ -299,6 +317,19 @@ Preset hooks have these rules:
 - If two plugins, or a plugin and the Agent, set the same argument of a tool, each call of that tool fails
   and names the owners.
 - Commands in the chat sandbox cannot call an action that has preset arguments.
+
+A preset applies only to the server that its matcher identifies:
+- `mcp__integration_<id>__<tool>` identifies one integration. Other plugins cannot change this target.
+- If the preset's own plugin gives an MCP server the name `<server>`, the preset applies only to the integrations
+  with the URL of that server. A different server that another plugin also calls `<server>` does not get the preset.
+- If the preset's own plugin does not name `<server>`, the preset applies when the plugins with hooks give that name
+  to one server. If they give the name to more than one server, each call of the action fails,
+  and commands in the chat sandbox cannot call it.
+- If the matcher can name more than one server or action, the preset is ambiguous. For example,
+  `mcp__crm__a__b` can be the action `a__b` of a server `crm` or the action `b` of a server `crm__a`.
+  If the preset's own plugin names one of these servers, the preset applies to that server only.
+  Otherwise each call of these actions fails.
+- Onyx ignores a server name that starts with `integration_<id>`.
 
 An admin can limit which plugins' hooks run, and a plugin with hooks always needs an admin's review to be published.
 See [Skills for admins](/admins/managing_features/skills#control-plugin-hooks).
@@ -451,14 +482,14 @@ The page of an integration shows your state under its name:
 | State | What it means |
 | --- | --- |
 | **Installed for you** | You installed it, or it is your own. You can use it in Chat. |
-| **Installed for your organization** | Your admin turned it on for everyone, and it needs no sign-in from you, or you signed in. |
+| **Installed by your admin** | Your admin turned it on for you, and it needs no sign-in from you, or you signed in. |
 | **Not installed** | An admin removed your access. The page says why. |
 | **Sign-in expired** or **Not signed in** | The integration does not work for you. The text after it says what to do: **Install to sign in**, **Sign in to use it**, **Sign in to Onyx again**, **Sign in to Onyx with single sign-on**, or **Waiting for an admin** when your admin must sign in for the organization. Point to the icon after the state to see the reason. |
 
-On **Overview**, the **Sign-in** fact **Shared access** means that everyone uses one account of your organization.
-**Personal access** means that each person connects their own account.
-Integrations that an admin did not share with you do not show, unless you added them or installed them before.
-Their pages say what changed.
+On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
+so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
+so the integration can do only what you can do. Integrations that an admin did not share with you do not show,
+unless you added them or installed them before. Their pages say what changed.
 
 Click an integration to open its page. The page shows its state under the name, and **Install**,
 **Sign in** or **Uninstall**. The **Overview** tab shows the description, the type, the sign-in, the owner,

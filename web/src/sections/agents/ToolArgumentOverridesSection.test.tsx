@@ -100,6 +100,9 @@ test("adds an override, picks its argument and sets its value", async () => {
     screen.getByRole("combobox", { name: copy.tool.placeholder })
   ).toHaveValue("Visitors · Get visitor");
   expect(screen.getByText(copy.error.argumentRequired)).toBeInTheDocument();
+  expect(
+    screen.getByRole("combobox", { name: copy.argument.placeholder })
+  ).toHaveAccessibleDescription(copy.error.argumentRequired);
 
   await u.click(
     screen.getByRole("combobox", { name: copy.argument.placeholder })

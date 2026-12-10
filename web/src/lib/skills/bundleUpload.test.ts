@@ -12,6 +12,7 @@ import {
   mergeSkillFilesUploads,
   prepareSkillBundleUpload,
   prepareSkillFilesUpload,
+  readUploadedFileText,
   SkillUnsupportedFileError,
 } from "./bundleUpload";
 
@@ -215,6 +216,27 @@ describe("skill file upload preparation", () => {
     });
   });
 
+  it("lists the files of a ZIP of supporting files by their paths", async () => {
+    const file = await zipFile({
+      "references/guide.md": "guide",
+      "notes.md": "notes",
+      "__MACOSX/._notes.md": "metadata",
+      "references/._guide.md": "metadata",
+    });
+
+    const prepared = await prepareSkillFilesUpload([file]);
+
+    expect(prepared).toEqual({
+      file,
+      displayName: "files.zip",
+      entries: [
+        { path: "references/guide.md", size: 5 },
+        { path: "notes.md", size: 5 },
+      ],
+      containsSkillMd: false,
+    });
+  });
+
   it("preserves a dropped folder in the generated ZIP", async () => {
     const prepared = await prepareSkillFilesUpload([
       fileAt("/scripts/run.py", "print('hello')"),
@@ -304,5 +326,60 @@ describe("merging skill file uploads", () => {
     expect(await mergeSkillFilesUploads([upload], new Set(["a.md"]))).toBe(
       undefined
     );
+  });
+});
+
+describe("reading the text of an added skill file", () => {
+  it("reads a single file at its own path only", async () => {
+    const upload = await prepareSkillFilesUpload([
+      fileAt("notes.md", "# Notes"),
+    ]);
+    expect(await readUploadedFileText(upload, "notes.md")).toBe("# Notes");
+    expect(await readUploadedFileText(upload, "other.md")).toBeNull();
+  });
+
+  it("reads a file from a folder upload by its path", async () => {
+    const upload = await prepareSkillFilesUpload([
+      fileAt("references/guide.md", "guide"),
+      fileAt("references/style.md", "style"),
+    ]);
+    expect(await readUploadedFileText(upload, "references/style.md")).toBe(
+      "style"
+    );
+  });
+
+  it("reads a file from a ZIP of supporting files by its path", async () => {
+    const upload = await prepareSkillFilesUpload([
+      await zipFile({ "references/guide.md": "guide", "notes.md": "notes" }),
+    ]);
+    expect(await readUploadedFileText(upload, "references/guide.md")).toBe(
+      "guide"
+    );
+  });
+
+  it("reads a bundle's file by its path beside SKILL.md", async () => {
+    const upload = {
+      file: await zipFile({
+        "my-skill/SKILL.md": "---\nname: my-skill\n---",
+        "my-skill/references/guide.md": "guide",
+      }),
+      displayName: "my-skill.zip",
+      entries: [{ path: "references/guide.md", size: 5 }],
+      containsSkillMd: true,
+    };
+    expect(await readUploadedFileText(upload, "references/guide.md")).toBe(
+      "guide"
+    );
+  });
+
+  it("gives no text for a binary or a large file", async () => {
+    const binary = await prepareSkillFilesUpload([
+      fileAt("image.png", "PNG\u0000data"),
+    ]);
+    const large = await prepareSkillFilesUpload([
+      fileAt("big.txt", "a".repeat(1024 * 1024 + 1)),
+    ]);
+    expect(await readUploadedFileText(binary, "image.png")).toBeNull();
+    expect(await readUploadedFileText(large, "big.txt")).toBeNull();
   });
 });

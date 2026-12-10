@@ -20,6 +20,7 @@ import {
   marketplacesHref,
   pluginHref,
   pluginsHref,
+  CUSTOMIZE_SUBVIEW_PARAMS,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
@@ -78,9 +79,9 @@ export default function CustomizePluginsPage() {
   );
   const searchParams = useSearchParams();
   const marketplacesView = parseMarketplacesView(
-    searchParams.get("marketplaces")
+    searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
   );
-  const creating = searchParams.get("create") !== null;
+  const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
   const [query, setQuery] = useCatalogQuery("plugins");
   const pluginsCrumb = useListCrumb("plugins");
   const openPlugin = (id: string) =>
@@ -193,9 +194,6 @@ export default function CustomizePluginsPage() {
   );
 
   if (panel === "admin") {
-    const searchTextOf = new Map(
-      entries.map((entry) => [entry.skill.id, pluginSearchText(entry)])
-    );
     return (
       <CustomizeLayout
         tab="plugins"
@@ -220,7 +218,6 @@ export default function CustomizePluginsPage() {
         ) : (
           <AdminSkillsTable
             skills={entries.map((entry) => entry.skill)}
-            searchText={(skill) => searchTextOf.get(skill.id) ?? ""}
             search={{
               value: query,
               onChange: setQuery,
