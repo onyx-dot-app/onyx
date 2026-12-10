@@ -29,7 +29,11 @@ import {
   setRichTileText,
   type RichTileText,
 } from "@/lib/richInputTile";
-import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
+import {
+  MENTION_TRIGGER,
+  mentionKey,
+  placeMentions,
+} from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
@@ -199,9 +203,10 @@ export function useContentEditable({
       current.length === next.length &&
       current.every(
         (mention, index) =>
-          mention.type === next[index]?.type &&
-          mention.name === next[index]?.name &&
-          mention.index === next[index]?.index
+          next[index] !== undefined &&
+          mentionKey(mention) === mentionKey(next[index]) &&
+          mention.name === next[index].name &&
+          mention.index === next[index].index
       )
         ? current
         : next

@@ -760,6 +760,45 @@ describe("edit a sent message in the composer", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("an edit keeps its own integration when the draft names another with the same name", async () => {
+    const { inputBarRef, onSubmit } = startEdit([]);
+    act(() =>
+      mockOnPickIntegration!(
+        makeMemberIntegration({
+          id: 11,
+          name: "Weather",
+          status: { state: "connected", reason: null },
+        })
+      )
+    );
+    act(() =>
+      inputBarRef.current?.editMessage({
+        messageId: 5,
+        message: "/Weather ",
+        mentions: [
+          { type: "integration", integration_id: 22, name: "Weather" },
+        ],
+        files: [],
+      })
+    );
+
+    await setupUser().keyboard("{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mentions: [
+          {
+            type: "integration",
+            integration_id: 22,
+            name: "Weather",
+            index: 0,
+          },
+        ],
+        messageIdToResend: 5,
+      })
+    );
+  });
+
   test("send resends the edited text as an edit, then restores the draft", async () => {
     const { inputBarRef, onSubmit } = startEdit();
     const user = setupUser();
