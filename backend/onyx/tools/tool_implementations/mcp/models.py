@@ -9,7 +9,8 @@ class MCPResultView(BaseModel):
     # Without structured content: {"tool_result": text}. With it:
     # {"structured_content": value}, plus "text" when the text says more
     # than the value's own JSON. "media" lists the media blocks in order:
-    # the file each one became, or why it has none.
+    # the name, type and ID of the file each one became (with the text of a
+    # text file), or why it has none.
     payload: dict[str, JsonValue]
     files: list[ToolResultFile]
     # What a code mode program gets: `program_call_result`.

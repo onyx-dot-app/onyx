@@ -2,6 +2,7 @@
 inside another JSON object (onyx-dot-app/onyx#16016), and a failure that the server
 reports is a tool error."""
 
+import base64
 import json
 import logging
 from unittest.mock import patch
@@ -30,6 +31,7 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta
 from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.models import MCPResultView
 from onyx.tools.tool_implementations.mcp.results import (
     program_call_result,
     result_view,
@@ -428,6 +430,16 @@ def test_a_file_store_failure_keeps_the_result() -> None:
     }
 
 
+def _saved_image(name: str) -> dict[str, JsonValue]:
+    return {
+        "file_id": "file-1",
+        "name": name,
+        "mime_type": "image/png",
+        "note": "The tool returned this image. Onyx saved it as a chat file, "
+        "which the user can open. Its content is not shown to you.",
+    }
+
+
 def test_media_past_the_result_total_are_not_saved() -> None:
     block = ImageContent(type="image", mime_type="image/png", data="aGVsbG8=")
     result = MCPCallResult(content=[block, block, block])
@@ -440,8 +452,8 @@ def test_media_past_the_result_total_are_not_saved() -> None:
     # Each image is 5 bytes: two fit in 10.
     assert save.call_count == 2
     assert view.payload["media"] == [
-        "image image/png saved as the file 'chart-1.png', which the user can open",
-        "image image/png saved as the file 'chart-2.png', which the user can open",
+        _saved_image("chart-1.png"),
+        _saved_image("chart-2.png"),
         "image image/png omitted: larger than the file limit",
     ]
 
@@ -457,8 +469,8 @@ def test_media_past_the_file_count_are_not_saved() -> None:
 
     assert save.call_count == 2
     assert view.payload["media"] == [
-        "image image/png saved as the file 'chart-1.png', which the user can open",
-        "image image/png saved as the file 'chart-2.png', which the user can open",
+        _saved_image("chart-1.png"),
+        _saved_image("chart-2.png"),
         "image image/png omitted: more files than the limit",
     ]
 
@@ -489,11 +501,44 @@ def test_text_that_repeats_a_wrapped_object_is_left_out() -> None:
     assert view.payload == {"structured_content": {"result": {"ok": True}}}
 
 
-def test_a_program_gets_the_note_of_each_media_block() -> None:
+def _blob(mime_type: str, data: bytes, uri: str = "file:///out") -> EmbeddedResource:
+    return EmbeddedResource(
+        type="resource",
+        resource=BlobResourceContents(
+            uri=uri, mime_type=mime_type, blob=base64.b64encode(data).decode()
+        ),
+    )
+
+
+def _media(view: MCPResultView) -> list[JsonValue]:
+    media = view.payload["media"]
+    assert isinstance(media, list)
+    return media
+
+
+def test_a_program_gets_the_id_of_each_saved_file() -> None:
     result = MCPCallResult(
         content=[
             TextContent(type="text", text="Two files."),
             ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+            _blob("text/csv", b"a,b"),
+        ]
+    )
+    with patch(
+        f"{RESULTS}.save_chat_output_file", side_effect=["file-png", "file-csv"]
+    ):
+        view = result_view(result, tool_name="files", chat_session_id=uuid4())
+
+    content = view.call_result["content"]
+    assert isinstance(content, list)
+    assert [
+        block.get("fileId") if isinstance(block, dict) else None for block in content
+    ] == [None, "file-png", "file-csv"]
+
+
+def test_a_program_gets_the_reason_a_file_was_not_saved() -> None:
+    result = MCPCallResult(
+        content=[
             EmbeddedResource(
                 type="resource",
                 resource=BlobResourceContents(
@@ -502,20 +547,82 @@ def test_a_program_gets_the_note_of_each_media_block() -> None:
             ),
         ]
     )
-    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
-        view = result_view(result, tool_name="files", chat_session_id=uuid4())
+    view = result_view(result, tool_name="files", chat_session_id=uuid4())
 
     assert view.call_result["content"] == [
-        {"type": "text", "text": "Two files."},
-        {
-            "type": "image",
-            "mimeType": "image/png",
-            "note": "image image/png saved as the file 'files-2.png', "
-            "which the user can open",
-        },
         {
             "type": "resource",
             "resource": {"uri": "file:///out.bin", "mimeType": "image/png"},
             "note": "resource image/png omitted: the server sent invalid base64",
         },
     ]
+
+
+@pytest.mark.parametrize(
+    "mime_type",
+    [
+        "text/csv",
+        "text/plain; charset=utf-8",
+        "application/json",
+        "application/ld+json",
+    ],
+)
+def test_the_text_of_a_text_file_reaches_the_model_with_its_id(
+    mime_type: str,
+) -> None:
+    result = MCPCallResult(content=[_blob(mime_type, b"region,sales\nnorth,7")])
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
+        view = result_view(result, tool_name="report", chat_session_id=uuid4())
+
+    [entry] = _media(view)
+    assert isinstance(entry, dict)
+    assert entry["file_id"] == "file-1"
+    assert entry["mime_type"] == mime_type
+    assert entry["text"] == "region,sales\nnorth,7"
+    assert "cut" not in str(entry["note"])
+
+
+def test_text_past_the_inline_limit_is_cut_and_says_how_to_read_the_rest() -> None:
+    result = MCPCallResult(
+        content=[_blob("text/plain", b"x" * 30), _blob("text/plain", b"y" * 30)]
+    )
+    with (
+        patch(f"{RESULTS}.MAX_MCP_INLINE_TEXT_CHARS", 40),
+        patch(f"{RESULTS}.save_chat_output_file", side_effect=["first", "second"]),
+    ):
+        view = result_view(result, tool_name="logs", chat_session_id=uuid4())
+
+    first, second = _media(view)
+    assert isinstance(first, dict) and isinstance(second, dict)
+    # The limit is for all the text files of one result.
+    assert first["text"] == "x" * 30
+    assert second["text"] == "y" * 10
+    assert "cut after 10 of 30 characters" in str(second["note"])
+    assert "call read_file with this file_id and start_char=10" in str(second["note"])
+    assert [file.file_id for file in view.files] == ["first", "second"]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        AudioContent(type="audio", mime_type="audio/wav", data="aGVsbG8="),
+        _blob("application/octet-stream", b"hello"),
+        _blob("application/x-unknown-type", b"hello"),
+        _blob("application/pdf", b"%PDF-1.4"),
+        # An image is not text, also when its type is XML.
+        ImageContent(type="image", mime_type="image/svg+xml", data="PHN2Zy8+"),
+    ],
+)
+def test_a_file_that_is_not_text_gives_no_content(
+    block: AudioContent | EmbeddedResource | ImageContent,
+) -> None:
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
+        view = result_view(
+            MCPCallResult(content=[block]), tool_name="t", chat_session_id=uuid4()
+        )
+
+    [entry] = _media(view)
+    assert isinstance(entry, dict)
+    assert entry["file_id"] == "file-1"
+    assert "text" not in entry
+    assert "not shown to you" in str(entry["note"])

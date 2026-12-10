@@ -95,7 +95,10 @@ from onyx.configs.constants import (
 )
 from onyx.configs.model_configs import LITELLM_PASS_THROUGH_HEADERS
 from onyx.configs.tool_configs import CUSTOM_TOOL_PASS_THROUGH_HEADERS
-from onyx.db.access import user_can_read_chat_session
+from onyx.db.access import (
+    is_chat_output_file_of_session,
+    user_can_read_chat_session,
+)
 from onyx.db.action_approval import get_chat_action_approval_for_user
 from onyx.db.approval_request import (
     approvals_version,
@@ -1454,10 +1457,11 @@ def fetch_chat_session_file(
     user: User = Depends(require_permission(Permission.READ_CHAT)),
 ) -> Response:
     """Download a file of a chat: an attachment of its messages, a file of its
-    project, or a file of its agent while the chat's owner can use the agent.
-    `file_id` is a user file's ID or a stored file's ID. You need to be able
-    to read the chat, or to hold `read:mcp_chat_files`. Otherwise, and for a
-    file that is not the chat's, the answer is 404."""
+    project, a file of its agent while the chat's owner can use the agent, or
+    a file that a tool of the chat returned. `file_id` is a user file's ID or
+    a stored file's ID. You need to be able to read the chat, or to hold
+    `read:mcp_chat_files`. Otherwise, and for a file that is not the chat's,
+    the answer is 404."""
     with get_session_with_current_tenant() as db_session:
         file_record = _chat_session_file_record(
             chat_session_id, file_id, user, request, db_session
@@ -1496,8 +1500,11 @@ def _chat_session_file_record(
     else:
         raise not_found
     stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
+    # A tool output file of the chat is in no message until its turn ends.
     if stored_file_id not in chat_session_stored_file_ids(
         chat_session, db_session, attachments_only=attachments_only
+    ) and not is_chat_output_file_of_session(
+        db_session, stored_file_id, chat_session.id
     ):
         raise not_found
     try:

@@ -1229,6 +1229,7 @@ def construct_chat_tools(
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
                 chat_file_ids=setup.available_files.chat_file_ids,
+                chat_has_tool_files=setup.available_files.chat_has_tool_files,
             ),
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
