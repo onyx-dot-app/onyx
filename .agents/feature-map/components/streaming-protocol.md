@@ -252,7 +252,9 @@ saved no result that names its waiting call: the parked cell in the
 checkpoint records the call and its request
 (`db/chat_response.py:_waiting_program_calls`, read into
 `SavedToolApproval.waiting_call`), so the reload starts that call with its
-tool, as the live stream did, and shows its request on it. A result saved
+tool, as the live stream did, and shows its request on it. The load reads
+only the parked code cells; a checkpoint that this version cannot read names
+no call, and its requests show on the program. A result saved
 before calls kept it shows the request on the card. Clients keep a call's
 approval packets when a later observation reports the call
 (`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`). A

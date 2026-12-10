@@ -4,9 +4,10 @@ import hashlib
 from collections.abc import Callable, Sequence
 from functools import partial
 from io import BytesIO
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import AgentState, ExecutionCheckpoint, RunState
@@ -14,7 +15,6 @@ from onyx.agents.runtime import Agent
 from onyx.chat.agent import ChatFeature, build_chat_agent
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import (
-    FEATURE_STATE,
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
@@ -25,6 +25,7 @@ from onyx.configs.constants import FileOrigin
 from onyx.db.chat_response import CHECKPOINT_DUMP_CLEANUP
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.models import (
+    DeepResearchFeatureState,
     ResearchConfiguration,
     ResearchFeatureState,
 )
@@ -49,6 +50,12 @@ from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
 
+_FEATURE_STATE = TypeAdapter(
+    Annotated[
+        ChatFeatureState | ResearchFeatureState | DeepResearchFeatureState,
+        Field(discriminator="kind"),
+    ]
+)
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
@@ -139,7 +146,7 @@ def restore_chat_agent(
     if snapshot.progress.feature_state is None:
         raise ValueError("Checkpoint has no supported chat feature state")
     try:
-        state = FEATURE_STATE.validate_python(snapshot.progress.feature_state)
+        state = _FEATURE_STATE.validate_python(snapshot.progress.feature_state)
     except ValidationError as error:
         raise CheckpointVersionError("Feature state changed shape") from error
     context = checkpoint.agent_state
@@ -284,7 +291,7 @@ def persist_checkpoint_files(
         if record.progress is not None:
             progress = record.progress
             if progress.feature_state is not None:
-                state = FEATURE_STATE.validate_python(progress.feature_state)
+                state = _FEATURE_STATE.validate_python(progress.feature_state)
                 if isinstance(state, ChatFeatureState):
                     for file in [
                         *state.chat_files,

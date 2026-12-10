@@ -10,7 +10,10 @@ import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/Tool
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import {
+  useChatSessionStore,
+  useIsFetchingChatMessages,
+} from "@/app/app/stores/useChatSessionStore";
 
 /** The request the dock shows, and where it was in the list. */
 export interface DockSelection {
@@ -98,13 +101,20 @@ function ChatRequestsDock({
   }, [nudged, nudgedIndex]);
 
   // Says that a new request arrived, without moving the shown one. The
-  // requests that wait when the dock mounts are not new.
+  // requests that the chat's load brings are not new, also when they arrive
+  // after the dock mounts.
+  const loading = useIsFetchingChatMessages();
   const known = useRef<ReadonlySet<string>>(new Set(ids));
   // A new node per announcement, so the same text twice is read twice.
   const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
   const idsKey = ids.join(" ");
   useEffect(() => {
-    const arrived = requests.find((request) => !known.current.has(request.id));
+    if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
+  }, [loading]);
+  useEffect(() => {
+    const arrived = loading
+      ? undefined
+      : requests.find((request) => !known.current.has(request.id));
     known.current = new Set(idsKey ? idsKey.split(" ") : []);
     if (arrived !== undefined)
       setAnnouncement((previous) => ({

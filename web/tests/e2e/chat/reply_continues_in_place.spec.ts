@@ -37,7 +37,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
   let agentId: number;
   let agentName: string;
   let approvalTool: string;
-  let approvalHeadline: string;
 
   test.beforeAll(async ({ browser }) => {
     let serverUrl = SHARED_SERVER_URL;
@@ -76,7 +75,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     const { actions } = await admin.refreshIntegrationActions(approval.id);
     const tool = actions.find((action) => action.key === "tool_0");
     if (!tool) throw new Error("The approval server has no tool_0");
-    approvalHeadline = `${tool.display_name} in ${approvalName}`;
     approvalTool = qualifiedMcpToolName(approval.id, approvalName, "tool_0");
 
     agentName = `PW Resume Agent ${stamp}`;

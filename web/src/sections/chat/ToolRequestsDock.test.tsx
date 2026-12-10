@@ -452,3 +452,45 @@ test("the same announcement twice is a new node each time", () => {
   expect(live()?.firstElementChild).toHaveTextContent("New request: Dup");
   expect(live()?.firstElementChild).not.toBe(first);
 });
+
+test.each([
+  ["with the end of the load", true],
+  ["before the load ends", false],
+])(
+  "the requests that an uncached chat's load brings %s are not announced",
+  (_, together) => {
+    useChatSessionStore.getState().setIsFetchingChatMessages("s", true);
+    renderDock();
+    const live = () =>
+      screen
+        .getByTestId("tool-requests-dock")
+        .querySelector('[aria-live="polite"]');
+    const loaded = [
+      question(1, null, [2]),
+      answer(2, 1, [request("first_tool"), request("second_tool")]),
+    ];
+    act(() => {
+      showChat(loaded);
+      if (together)
+        useChatSessionStore.getState().setIsFetchingChatMessages("s", false);
+    });
+    if (!together)
+      act(() =>
+        useChatSessionStore.getState().setIsFetchingChatMessages("s", false)
+      );
+    expect(live()).toHaveTextContent("");
+
+    // A request that arrives after the load is new.
+    act(() =>
+      showChat([
+        question(1, null, [2]),
+        answer(2, 1, [
+          request("first_tool"),
+          request("second_tool"),
+          request("third_tool"),
+        ]),
+      ])
+    );
+    expect(live()).toHaveTextContent("New request: third_tool");
+  }
+);

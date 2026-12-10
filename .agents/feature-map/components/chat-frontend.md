@@ -142,7 +142,8 @@
   The dock shows one request at a time; with more than one, it shows "N of
   M" and previous and next arrows, and the left and right keys move between
   them. A request that arrives never replaces the card on screen: only the
-  count changes, and a polite live region names the new request. With
+  count changes, and a polite live region names the new request. The
+  requests that a chat's load brings are not new. With
   nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`);
   each chat keeps its own selection, so another chat opens on its newest
   request. The dock, the activity panel, the composer's answers and the

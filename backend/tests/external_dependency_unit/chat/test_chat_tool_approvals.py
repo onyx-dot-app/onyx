@@ -1396,6 +1396,34 @@ def test_a_checkpoint_that_this_version_cannot_read_fails_with_the_update_messag
     _reject_while_user_input_waits(db_session, chat.chat_session_id)
 
 
+def test_a_parked_chat_whose_checkpoint_this_version_cannot_read_still_loads(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """The load reads only the parked code cells of the checkpoint. A
+    checkpoint that this version cannot read names no waiting call, and the
+    chat's requests still load; resuming it fails with the update message."""
+    _hand_off(_direct_call(chat, owned_runs))
+    row = db_session.get_one(ChatResponseCheckpoint, chat.response_id)
+    progress = row.state["progress"]
+    assert isinstance(progress, dict)
+    row.state = {
+        **row.state,
+        "progress": {
+            **progress,
+            "tool_configuration_digest": "digest",
+            "feature_state": {"kind": "chat.state.v1", "code_cells": [{"old": 1}]},
+        },
+    }
+    db_session.commit()
+
+    approvals = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    )
+
+    [request] = approvals.requests[chat.response_id]
+    assert request.waiting_call is None
+
+
 def test_a_response_whose_owner_is_lost_ends_its_requests(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:

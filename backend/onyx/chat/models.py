@@ -51,11 +51,7 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import (
-    DeepResearchFeatureState,
-    ResearchConfiguration,
-    ResearchFeatureState,
-)
+from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
@@ -1061,15 +1057,6 @@ class ChatFeatureState(BaseModel):
     has_called_search_tool: bool
     search_context: SearchContext
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
-
-
-# The feature state that a run's saved progress holds, by its kind.
-FEATURE_STATE = TypeAdapter(
-    Annotated[
-        ChatFeatureState | ResearchFeatureState | DeepResearchFeatureState,
-        Field(discriminator="kind"),
-    ]
-)
 
 
 class ReservedChatResponse(BaseModel):
