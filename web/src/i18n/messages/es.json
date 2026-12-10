@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "Por ejemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Sube o pega la clave `.json` de una cuenta de servicio de Google con delegación de todo el dominio.",
         "confluencePersonalAccessToken": "Pega el [token de acceso personal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de tu cuenta de administrador de Confluence.",
-        "slackOrgAdminToken": "El User OAuth Token (`xoxp-`) de una app que un administrador o propietario de la organización instaló en toda la organización Enterprise. Agregue los scopes de usuario `admin.conversations:read` y `admin.conversations:write`. El administrador debe poder gestionar los canales privados."
+        "slackOrgAdminToken": "Onyx usa este token para agregar el bot a cada canal privado dentro del alcance. El User OAuth Token (`xoxp-`) de una app que un administrador o propietario de la organización instaló en toda la organización Enterprise. Agregue los scopes de usuario `admin.conversations:read` y `admin.conversations:write`. El administrador debe poder gestionar los canales privados."
       },
       "options": {
         "ldaps": "LDAPS",

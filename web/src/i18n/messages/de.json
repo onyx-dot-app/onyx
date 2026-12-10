@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "Zum Beispiel https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Laden Sie den `.json`-Schlüssel eines Google-Dienstkontos mit domainweiter Delegierung hoch oder fügen Sie ihn ein.",
         "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein.",
-        "slackOrgAdminToken": "Das User OAuth Token (`xoxp-`) einer App, die ein Org Admin oder Owner in der gesamten Enterprise-Organisation installiert hat. Fügen Sie die User-Scopes `admin.conversations:read` und `admin.conversations:write` hinzu. Der Admin muss private Channels verwalten dürfen."
+        "slackOrgAdminToken": "Onyx fügt mit diesem Token den Bot zu jedem privaten Channel im Umfang hinzu. Das User OAuth Token (`xoxp-`) einer App, die ein Org Admin oder Owner in der gesamten Enterprise-Organisation installiert hat. Fügen Sie die User-Scopes `admin.conversations:read` und `admin.conversations:write` hinzu. Der Admin muss private Channels verwalten dürfen."
       },
       "options": {
         "ldaps": "LDAPS",

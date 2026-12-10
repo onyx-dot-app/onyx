@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "例如 https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "上传或粘贴已启用全网域委派的 Google 服务账号的 `.json` 密钥。",
         "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。",
-        "slackOrgAdminToken": "由组织管理员或所有者安装到整个 Enterprise 组织的应用的 User OAuth Token（`xoxp-`）。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。该管理员必须能够管理私有频道。"
+        "slackOrgAdminToken": "Onyx 使用此令牌将机器人添加到范围内的每个私有频道。由组织管理员或所有者安装到整个 Enterprise 组织的应用的 User OAuth Token（`xoxp-`）。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。该管理员必须能够管理私有频道。"
       },
       "options": {
         "ldaps": "LDAPS",

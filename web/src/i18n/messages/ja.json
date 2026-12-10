@@ -4182,7 +4182,7 @@
         "testrailBaseUrl": "例: https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "ドメイン全体の委任を設定した Google サービスアカウントの `.json` キーをアップロードまたは貼り付けてください。",
         "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。",
-        "slackOrgAdminToken": "組織管理者またはオーナーが Enterprise 組織全体にインストールしたアプリの User OAuth Token (`xoxp-`)。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。管理者はプライベートチャンネルを管理できる必要があります。"
+        "slackOrgAdminToken": "Onyx はこのトークンを使って、対象範囲のすべてのプライベートチャンネルにボットを追加します。組織管理者またはオーナーが Enterprise 組織全体にインストールしたアプリの User OAuth Token (`xoxp-`)。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。管理者はプライベートチャンネルを管理できる必要があります。"
       },
       "options": {
         "ldaps": "LDAPS",
