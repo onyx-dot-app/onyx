@@ -24,7 +24,7 @@ import grpc
 import grpc.aio
 from google.protobuf.message import Message
 from google.rpc import error_details_pb2, status_pb2
-from pydantic import SecretStr
+from pydantic import SecretBytes, SecretStr
 
 from onyx.microvm.configs import (
     SANDBOX_FC_AGENT_CA_PATH,
@@ -513,8 +513,10 @@ class HostAgentClient:
         exclude_names: list[str] | None = None,
         limits: ArchiveLimits | None = None,
         cancelled: Callable[[], bool] | None = None,
+        data_key: SecretBytes | None = None,
     ) -> SessionCapture:
-        """Archive the session's capture roots and spool it on the node.
+        """Archive the session's capture roots and spool it on the node,
+        encrypted with `data_key` (32 bytes) if given.
         Empty roots / exclude_names mean the daemon defaults. When
         `cancelled` returns True the call ends with
         HostAgentCallCancelledError; the agent then drops the partial spool."""
@@ -527,6 +529,7 @@ class HostAgentClient:
             roots=roots or [],
             exclude_names=exclude_names or [],
             limits=_limits_proto(limits),
+            data_key=data_key.get_secret_value() if data_key is not None else b"",
         )
         try:
             r = _call(
@@ -542,6 +545,8 @@ class HostAgentClient:
             capture_id=r.capture_id,
             size_bytes=r.size_bytes,
             sha256=r.sha256,
+            plain_size_bytes=r.plain_size_bytes,
+            plain_sha256=r.plain_sha256,
             files=r.files,
             directories=r.directories,
             expanded_bytes=r.expanded_bytes,
@@ -604,9 +609,14 @@ class HostAgentClient:
         sha256: str,
         roots: list[str] | None = None,
         limits: ArchiveLimits | None = None,
+        data_key: SecretBytes | None = None,
+        plain_size_bytes: int = 0,
+        plain_sha256: str = "",
     ) -> SessionRestore:
         """Download an archive with a presigned GET into the session. The
-        daemon checks size and SHA-256 before it replaces any file."""
+        daemon checks size and SHA-256 before it replaces any file. With
+        `data_key`, size_bytes and sha256 are of the encrypted object and
+        plain_size_bytes and plain_sha256 of the archive."""
         proto = hostagent_pb2.RestoreSessionRequest(
             sandbox_id=vm.sandbox_id,
             attempt=vm.attempt,
@@ -618,6 +628,9 @@ class HostAgentClient:
             sha256=sha256,
             roots=roots or [],
             limits=_limits_proto(limits),
+            data_key=data_key.get_secret_value() if data_key is not None else b"",
+            plain_size_bytes=plain_size_bytes,
+            plain_sha256=plain_sha256,
         )
         try:
             r: hostagent_pb2.RestoreSessionResponse = self._stub.RestoreSession(

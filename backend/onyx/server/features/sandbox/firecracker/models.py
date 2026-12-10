@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExecSessionRecord(BaseModel):
@@ -43,6 +43,12 @@ class SessionSave(BaseModel):
     sha256: str
     roots: list[str]
     saved_at: float
+    # The archive's data key, base64 and then wrapped with
+    # encrypt_string_to_bytes and base64 again. Empty: a save from before
+    # encryption.
+    wrapped_data_key: str = Field(default="", repr=False)
+    plain_size_bytes: int = 0
+    plain_sha256: str = ""
 
 
 class CapturedArchive(BaseModel):
@@ -52,6 +58,10 @@ class CapturedArchive(BaseModel):
     size_bytes: int
     sha256: str
     roots: list[str]
+    # Empty: not encrypted (the container runtime).
+    wrapped_data_key: str = Field(default="", repr=False)
+    plain_size_bytes: int = 0
+    plain_sha256: str = ""
 
 
 class IdSet(BaseModel):

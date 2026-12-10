@@ -180,6 +180,9 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         self.zip_max_input_bytes: int | None = None
         self.captures: dict[str, bytes] = {}
         self.objects: dict[str, bytes] = {}
+        # The data_key of each CaptureSession and RestoreSession call.
+        self.capture_keys: list[bytes] = []
+        self.restore_keys: list[bytes] = []
         self.upload_headers: list[dict[str, str]] = []
         self.managed_images: dict[str, bytes] = {}
         self.managed_active: dict[tuple[str, str], int] = {}
@@ -504,13 +507,19 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                     and p.removeprefix(f"{TOP_FILES_ROOT}/") not in top_names
                 )
             }
-            archive = _zip(members)
+            plain = _zip(members)
+            # Not real encryption: the object carries a tag of the data key,
+            # so a restore with another key fails as with the agent.
+            archive = _key_tag(request.data_key) + plain
             capture_id = self.next_id("cap")
             self.captures[capture_id] = archive
+            self.capture_keys.append(request.data_key)
             response = hostagent_pb2.CaptureSessionResponse(
                 capture_id=capture_id,
                 size_bytes=len(archive),
                 sha256=hashlib.sha256(archive).hexdigest(),
+                plain_size_bytes=len(plain),
+                plain_sha256=hashlib.sha256(plain).hexdigest(),
                 files=len(members),
                 expanded_bytes=sum(len(d) for d in members.values()),
                 excluded=len(selected) - len(members),
@@ -643,7 +652,21 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 abort_with_reason(
                     context, HostAgentErrorReason.ARCHIVE_MISMATCH, "other archive"
                 )
-            archived = _unzip(archive)
+            self.restore_keys.append(request.data_key)
+            tag = _key_tag(request.data_key)
+            plain = archive[len(tag) :]
+            if not archive.startswith(tag):
+                abort_with_reason(
+                    context, HostAgentErrorReason.ARCHIVE_MISMATCH, "other key"
+                )
+            if request.data_key and (
+                len(plain) != request.plain_size_bytes
+                or hashlib.sha256(plain).hexdigest() != request.plain_sha256
+            ):
+                abort_with_reason(
+                    context, HostAgentErrorReason.ARCHIVE_MISMATCH, "other archive"
+                )
+            archived = _unzip(plain)
             members = {
                 p.removeprefix(f"{TOP_FILES_ROOT}/"): d for p, d in archived.items()
             }
@@ -815,6 +838,10 @@ class FakeExecution:
         if self.result is not None:
             record.result.CopyFrom(self.result)
         return record
+
+
+def _key_tag(data_key: bytes) -> bytes:
+    return hashlib.sha256(data_key).digest() if data_key else b""
 
 
 def _zip(members: dict[str, bytes]) -> bytes:
