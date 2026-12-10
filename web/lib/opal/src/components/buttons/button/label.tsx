@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Text, type TextFont } from "@opal/components/text/components";
+import {
+  Text,
+  type TextColor,
+  type TextFont,
+} from "@opal/components/text/components";
 import type { RichStr } from "@opal/types";
 import { cn, prefersReducedMotion } from "@opal/utils";
 
 interface ButtonLabelProps {
   children: string | RichStr;
   font: TextFont;
+  /** Defaults to the button's own color. */
+  color?: TextColor;
   /** The button's own disabled state, kept once a label change ends. */
   disabled: boolean;
   /** Hide the label below the `md` breakpoint. */
-  responsiveHide: boolean;
+  responsiveHide?: boolean;
 }
 
 /** idle → out → resize → in → idle */
@@ -26,7 +32,7 @@ function textOf(label: string | RichStr): string {
 }
 
 /**
- * The button's label. When its text changes, the old text fades out, the
+ * The label of `Button` and `SelectButton`. When its text changes, the old text fades out, the
  * width adjusts to the new text, then the new text fades in. The button is
  * `aria-disabled` and ignores clicks until the new text starts to fade in.
  * Labels that never change cost nothing: no observer, no measuring.
@@ -34,8 +40,9 @@ function textOf(label: string | RichStr): string {
 function ButtonLabel({
   children,
   font,
+  color = "inherit",
   disabled,
-  responsiveHide,
+  responsiveHide = false,
 }: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
   // The label on screen: the old text until it has faded out.
@@ -151,7 +158,7 @@ function ButtonLabel({
         if (step) advance(phase);
       }}
     >
-      <Text font={font} color="inherit" wordWrap="whitespace-nowrap">
+      <Text font={font} color={color} wordWrap="whitespace-nowrap">
         {shown}
       </Text>
     </span>

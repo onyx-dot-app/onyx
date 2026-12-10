@@ -876,6 +876,7 @@ const ChatScrollContainer = React.memo(
           >
             <div
               ref={contentWrapperRef}
+              data-activity-room
               className={
                 contentClassName ??
                 cn("w-full flex-1 flex flex-col items-center", CHAT_GUTTER)

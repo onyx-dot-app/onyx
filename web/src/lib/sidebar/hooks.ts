@@ -23,12 +23,13 @@ import {
   useNavigation,
   usePathname,
   useSearchParams,
+  useUrl,
 } from "@opal/navigation";
 import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
@@ -49,11 +50,28 @@ import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
  * chat is in the Scheduled window.
  */
 export function useSidebarWindow(): SidebarWindow {
-  const pathname = usePathname();
-  const appPosition = useAppPosition();
+  // From `useUrl`, so the rail and the sidebar follow a click at once.
+  const urlWindow = useUrl(windowOfUrl);
+  // The run that a chat belongs to is data, known for the rendered chat.
+  const renderedPathname = usePathname();
   const runTaskId = useScheduledRunTaskId();
-  if (pathname === "/app" && appPosition.isAgent()) return "agents";
-  if (pathname === "/app" && runTaskId) return "scheduled";
+  if (urlWindow === "chat" && renderedPathname === "/app" && runTaskId) {
+    return "scheduled";
+  }
+  return urlWindow;
+}
+
+function windowOfUrl(url: string): SidebarWindow {
+  const [pathname = "", query = ""] = url.split("?");
+  const position = appPositionOf(pathname, new URLSearchParams(query));
+  if (pathname === "/app" && position.location === "agent") return "agents";
+  if (
+    pathname === "/app" &&
+    position.location === "chat" &&
+    position.scheduledTaskId
+  ) {
+    return "scheduled";
+  }
   return sidebarWindow(pathname);
 }
 
@@ -95,8 +113,18 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
  * rail record nothing.
  */
 export function useRecordWindowPlace(): void {
-  const activeWindow = useSidebarWindow();
+  // The window of the rendered URL, not `useSidebarWindow`: that one follows a
+  // click at once, ahead of `href` below, and would record the page being left
+  // as the new window's.
   const pathname = usePathname();
+  const renderedPosition = useAppPosition();
+  const runTaskId = useScheduledRunTaskId();
+  const activeWindow: SidebarWindow =
+    pathname === "/app" && renderedPosition.isAgent()
+      ? "agents"
+      : pathname === "/app" && runTaskId
+        ? "scheduled"
+        : sidebarWindow(pathname);
   const query = new URLSearchParams(useSearchParams());
   for (const name of ONE_SHOT_SEARCH_PARAMS) query.delete(name);
   const search = query.toString();

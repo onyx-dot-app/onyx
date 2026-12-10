@@ -135,7 +135,13 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   // Uploads made in an incognito chat are tied to its session so the server
   // deletes them at teardown. Optional: falls back to disabled when no
   // IncognitoProvider is mounted above.
+  // Read through a ref: the position is a new object on each URL change, and
+  // as a dependency it would change this context for every consumer.
   const appPosition = useAppPosition();
+  const appPositionRef = useRef(appPosition);
+  useEffect(() => {
+    appPositionRef.current = appPosition;
+  });
   const incognitoCtx = useIncognitoOptional();
   const incognitoUploadsEnabled = incognitoCtx?.incognitoEnabled ?? false;
   const incognitoSessionId = incognitoUploadsEnabled
@@ -153,9 +159,19 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const currentProjectId = currentProjectIdRaw
     ? Number.parseInt(currentProjectIdRaw)
     : null;
-  const [currentMessageFiles, setCurrentMessageFiles] = useState<ProjectFile[]>(
-    []
-  );
+  const [currentMessageFiles, setMessageFiles] = useState<ProjectFile[]>([]);
+  // An empty list over an empty list is no change. A new array would render
+  // every reader of this context again, such as each chat row of the sidebar
+  // on each chat switch.
+  const setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>> =
+    useCallback(
+      (next) =>
+        setMessageFiles((previous) => {
+          const files = typeof next === "function" ? next(previous) : next;
+          return previous.length === 0 && files.length === 0 ? previous : files;
+        }),
+      []
+    );
   const currentMessageFilesRef = useRef<ProjectFile[]>([]);
   const pollIntervalRef = useRef<number | null>(null);
   const isPollingRef = useRef<boolean>(false);
@@ -245,7 +261,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     async (name: string): Promise<Project> => {
       try {
         const project: Project = await svcCreateProject(name);
-        appPosition.openProject(project.id);
+        appPositionRef.current.openProject(project.id);
         // Refresh list to keep order consistent with backend
         await fetchProjects();
         return project;
@@ -255,7 +271,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw err;
       }
     },
-    [fetchProjects, appPosition]
+    [fetchProjects]
   );
 
   const renameProject = useCallback(
@@ -294,10 +310,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         setCurrentProjectDetails(null);
         setAllCurrentProjectFiles([]);
         projectToUploadFilesMapRef.current.delete(projectId);
-        appPosition.openNewSession();
+        appPositionRef.current.openNewSession();
       }
     },
-    [fetchProjects, currentProjectId, projectToUploadFilesMapRef, appPosition]
+    [fetchProjects, currentProjectId, projectToUploadFilesMapRef]
   );
 
   const getRecentFiles = useCallback(async (): Promise<ProjectFile[]> => {
@@ -648,18 +664,24 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [recentFilesData]);
 
+  // Both effects keep a list that does not change: a new, equal list would
+  // render every reader of this context again.
   useEffect(() => {
-    setAllRecentFiles((prev) =>
-      prev.map((f) => {
+    setAllRecentFiles((prev) => {
+      let changed = false;
+      const next = prev.map((f) => {
         const newFile = recentFiles.find((f2) => f2.id === f.id);
-        return newFile ? { ...f, ...newFile } : f;
-      })
-    );
+        if (!newFile || newFile === f) return f;
+        changed = true;
+        return { ...f, ...newFile };
+      });
+      return changed ? next : prev;
+    });
   }, [recentFiles]);
 
   useEffect(() => {
     setCurrentProjectDetails(null);
-    setAllCurrentProjectFiles([]);
+    setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
   }, [currentProjectId]);
 
   useEffect(() => {

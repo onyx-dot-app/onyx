@@ -5,6 +5,7 @@ import { endOfDay, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { Calendar } from "@opal/components/calendar/components";
 import { Popover } from "@opal/components/popover/components";
 import { SelectButton } from "@opal/components/buttons/select-button/components";
+import { InputChoiceStrip } from "@opal/components/inputs/input-choice/components";
 import { SvgCalendar } from "@opal/icons";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
 import type { RichStr } from "@opal/types";
@@ -157,9 +158,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
 
   return (
     <InputTooltip tooltip={tooltip}>
-      <div
-        className="inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-12 border border-border-02 bg-background-tint-03 p-0.5"
-        role="group"
+      <InputChoiceStrip
         aria-label={strings.dateRange}
         data-testid="admin-date-range-selector"
         aria-busy={loading || undefined}
@@ -270,7 +269,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
         </Popover>
         {/* At the group's end; the presets stay usable. */}
         {loading && <InputLoader />}
-      </div>
+      </InputChoiceStrip>
     </InputTooltip>
   );
 });

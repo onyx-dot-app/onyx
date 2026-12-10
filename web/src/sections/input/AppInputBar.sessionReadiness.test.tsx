@@ -164,10 +164,14 @@ const IDLE_STATUS: ChatSessionStatus = {
 };
 let chatStatus = IDLE_STATUS;
 
-/** The chat's status, or its pending messages for any other read. */
+/** The chat's status, no model providers, or its pending messages for any
+ *  other read. */
 function readResponse(url: RequestInfo | URL): Response {
+  const path = String(url);
+  if (path.startsWith(SWR_KEYS.llmProviders))
+    return new Response(JSON.stringify({ providers: [] }));
   return new Response(
-    JSON.stringify(String(url).endsWith("/status") ? chatStatus : pending)
+    JSON.stringify(path.endsWith("/status") ? chatStatus : pending)
   );
 }
 
@@ -207,6 +211,7 @@ function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
     } as AppInputBarProps["llmManager"],
     toolConfiguration: {
       optionsLoaded: true,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
 }
@@ -395,6 +400,7 @@ test("a send before the tool options load waits for them and then sends", async 
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -418,6 +424,7 @@ test("a held send is dropped when the chat changes before the tool options load"
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -442,6 +449,7 @@ test("a held send waits for pending files after the tool options load", async ()
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
