@@ -14863,6 +14863,18 @@
       "back": {
         "label": "Zurück"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "Weitere Quelle hinzufügen"
+        },
+        "description": "Sie können jetzt chatten. Die Antworten werden besser, je mehr Dokumente hinzukommen.",
+        "done": "Ihre erste Quelle ist indexiert.",
+        "goToChat": {
+          "label": "Zum Chat"
+        },
+        "inProgress": "Ihre erste Quelle wird indexiert…",
+        "title": "Indexierung gestartet"
+      },
       "industry": {
         "choices": {
           "software": "Software",
@@ -14923,7 +14935,17 @@
         "skip": {
           "label": "Das mache ich später"
         },
-        "title": "Verbinden Sie Ihre erste Quelle"
+        "title": "Verbinden Sie Ihre erste Quelle",
+        "upload": {
+          "connectorName": "Hochgeladene Dateien",
+          "files": {
+            "label": "Dateien"
+          },
+          "start": {
+            "label": "Indexierung starten"
+          },
+          "title": "Dateien hochladen"
+        }
       },
       "teamSize": {
         "choices": {

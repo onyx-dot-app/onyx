@@ -14863,6 +14863,18 @@
       "back": {
         "label": "뒤로"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "다른 소스 추가"
+        },
+        "description": "지금 바로 채팅할 수 있습니다. 문서가 더 들어올수록 답변이 좋아집니다.",
+        "done": "첫 번째 소스의 색인이 끝났습니다.",
+        "goToChat": {
+          "label": "채팅으로 이동"
+        },
+        "inProgress": "첫 번째 소스를 색인하는 중…",
+        "title": "색인을 시작했습니다"
+      },
       "industry": {
         "choices": {
           "software": "소프트웨어",
@@ -14923,7 +14935,17 @@
         "skip": {
           "label": "나중에 할게요"
         },
-        "title": "첫 번째 소스 연결"
+        "title": "첫 번째 소스 연결",
+        "upload": {
+          "connectorName": "업로드한 파일",
+          "files": {
+            "label": "파일"
+          },
+          "start": {
+            "label": "색인 시작"
+          },
+          "title": "파일 업로드"
+        }
       },
       "teamSize": {
         "choices": {

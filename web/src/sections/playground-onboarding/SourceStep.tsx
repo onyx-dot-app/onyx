@@ -16,15 +16,13 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+import { ONBOARDING_PATH } from "@/lib/playground-onboarding/steps";
 import type {
   PlaygroundOnboarding,
   UseCase,
 } from "@/lib/playground-onboarding/types";
 import ChoiceList from "@/sections/playground-onboarding/ChoiceList";
 import QuestionHead from "@/sections/playground-onboarding/QuestionHead";
-
-/** The admin pages bring the creator back here once a connector is added. */
-const ONBOARDING_PATH = "/app";
 
 /** The tools offered first for each use case, after the file upload. */
 const SOURCES_BY_USE_CASE: Record<UseCase, ValidSources[]> = {
@@ -47,6 +45,11 @@ interface SourceStepProps {
   record: PlaygroundOnboarding;
   disabled: boolean;
   onSkip: () => void;
+  /** A connector was added here, such as uploaded files, before the
+   * connector list shows it. */
+  connectorAdded: boolean;
+  /** Opens the file upload, which stays in onboarding. */
+  onUpload: () => void;
   /** Moves on once a connector exists, such as one added from the admin
    * pages. */
   onConnectorAdded: () => void;
@@ -58,6 +61,8 @@ export default function SourceStep({
   record,
   disabled,
   onSkip,
+  connectorAdded,
+  onUpload,
   onConnectorAdded,
 }: SourceStepProps) {
   const t = useTranslations("onboarding.playground.source");
@@ -67,7 +72,8 @@ export default function SourceStep({
   const { ccPairs, isLoading: loadingPairs } = useCCPairs();
   const { data: federated, isLoading: loadingFederated } =
     useFederatedConnectors();
-  const hasConnector = ccPairs.length > 0 || (federated?.length ?? 0) > 0;
+  const hasConnector =
+    connectorAdded || ccPairs.length > 0 || (federated?.length ?? 0) > 0;
   // Skip waits for both lists, so it is never recorded with a connector.
   const connectorsLoading = loadingPairs || loadingFederated;
   // Moves on by itself once, when no other save runs; "Continue" retries.
@@ -114,7 +120,9 @@ export default function SourceStep({
           })}
           disabled={closed}
           onPick={(source) =>
-            goBackHereFrom(getSourceMetadata(source).adminUrl)
+            source === ValidSources.File
+              ? onUpload()
+              : goBackHereFrom(getSourceMetadata(source).adminUrl)
           }
         />
         <Button
