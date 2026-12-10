@@ -11,6 +11,7 @@ from onyx.llm.model_capabilities import (
     ToolFamily,
     is_claude_model,
     model_identity_names,
+    tool_results_take_images,
 )
 from onyx.llm.models import (
     AssistantMessage,
@@ -103,6 +104,16 @@ class LLMConfig(BaseModel):
                 )
             )
             else ToolFamily.OPENAI
+        )
+
+    @property
+    def tool_results_take_images(self) -> bool:
+        """Whether the request route takes images inside a tool result."""
+        return tool_results_take_images(
+            self.model_provider,
+            self.model_name,
+            self.deployment_name,
+            self.custom_config,
         )
 
 

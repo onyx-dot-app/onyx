@@ -33,6 +33,7 @@ from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.mcp.models import MCPResultView
 from onyx.tools.tool_implementations.mcp.results import (
+    IMAGE_NOTE,
     program_call_result,
     result_view,
 )
@@ -435,8 +436,7 @@ def _saved_image(name: str) -> dict[str, JsonValue]:
         "file_id": "file-1",
         "name": name,
         "mime_type": "image/png",
-        "note": "The tool returned this image. Onyx saved it as a chat file, "
-        "which the user can open. Its content is not shown to you.",
+        "note": IMAGE_NOTE,
     }
 
 
@@ -609,8 +609,6 @@ def test_text_past_the_inline_limit_is_cut_and_says_how_to_read_the_rest() -> No
         _blob("application/octet-stream", b"hello"),
         _blob("application/x-unknown-type", b"hello"),
         _blob("application/pdf", b"%PDF-1.4"),
-        # An image is not text, also when its type is XML.
-        ImageContent(type="image", mime_type="image/svg+xml", data="PHN2Zy8+"),
     ],
 )
 def test_a_file_that_is_not_text_gives_no_content(
@@ -626,3 +624,17 @@ def test_a_file_that_is_not_text_gives_no_content(
     assert entry["file_id"] == "file-1"
     assert "text" not in entry
     assert "not shown to you" in str(entry["note"])
+
+
+def test_an_image_gives_no_text_and_a_note_for_any_model() -> None:
+    # An image is not text, also when its type is XML.
+    block = ImageContent(type="image", mime_type="image/svg+xml", data="PHN2Zy8+")
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
+        view = result_view(
+            MCPCallResult(content=[block]), tool_name="t", chat_session_id=uuid4()
+        )
+
+    [entry] = _media(view)
+    assert isinstance(entry, dict)
+    assert "text" not in entry
+    assert entry["note"] == IMAGE_NOTE

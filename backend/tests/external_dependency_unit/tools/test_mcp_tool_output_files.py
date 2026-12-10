@@ -1,7 +1,9 @@
 """Files that MCP tools return, through chat against a real server: the model
 reads the name, type and ID of each file and the text of text files, read_file
 reads a tool file in the same turn, after an approval wait and in a later
-turn, and only a file stamped with the chat's session counts as the chat's."""
+turn, and only a file stamped with the chat's session counts as the chat's.
+Each request gives a model that takes images the images that tools returned,
+and gives any other model a marker in their place."""
 
 import base64
 import json
@@ -13,12 +15,14 @@ from uuid import uuid4
 
 import pytest
 from fastapi import Request
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.process_message import handle_stream_message_objects
+from onyx.chat.tool_images import NOT_SUPPORTED, _prepared_image
 from onyx.configs.constants import FileOrigin
 from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -28,8 +32,14 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType
 from onyx.file_store.utils import load_chat_file_by_id, save_chat_output_file
-from onyx.llm.model_request import ChatCompletionMessage
-from onyx.llm.model_response import Delta
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_request import ChatCompletionMessage, ToolMessage, UserMessage
+from onyx.llm.model_response import (
+    ChatCompletionDeltaToolCall,
+    Delta,
+    ResponseFunctionCall,
+)
+from onyx.llm.models import ImageContentPart, TextContentPart
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.chat_backend import (
     _chat_session_file_record,
@@ -50,11 +60,16 @@ from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolCallException, ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
-from onyx.tools.tool_implementations.mcp.results import MAX_MCP_INLINE_TEXT_CHARS
+from onyx.tools.tool_implementations.mcp.results import (
+    IMAGE_NOTE,
+    MAX_MCP_IMAGE_SIDE_PX,
+    MAX_MCP_INLINE_TEXT_CHARS,
+)
 from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
+    Step,
     code_step,
     send,
     tool_step,
@@ -79,6 +94,18 @@ LOG = "".join(f"line {n}\n" for n in range(MAX_MCP_INLINE_TEXT_CHARS // 4))
 WAV = b"RIFF\x24\x00\x00\x00WAVEfmt "
 BLOB = bytes(range(256))
 PNG = b"\x89PNG\r\n\x1a\ntest image"
+
+
+def _png(color: str, size: tuple[int, int] = (8, 8)) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", size, color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+RED = _png("red")
+BLUE = _png("blue")
+# Wider than the model gets it.
+WIDE = _png("green", (MAX_MCP_IMAGE_SIDE_PX * 2, 10))
 
 
 def _b64(data: bytes) -> str:
@@ -108,6 +135,19 @@ RESULTS: dict[str, dict[str, Any]] = {
         ]
     },
     "csv": {"content": [_blob("file:///sales.csv", "text/csv", CSV.encode())]},
+    "red": {"content": [{"type": "image", "mimeType": "image/png", "data": _b64(RED)}]},
+    "blue": {
+        "content": [
+            {"type": "text", "text": "A blue square."},
+            _blob("file:///blue.png", "image/png", BLUE),
+        ]
+    },
+    "wide": {
+        "content": [{"type": "image", "mimeType": "image/png", "data": _b64(WIDE)}]
+    },
+    "invalid": {
+        "content": [{"type": "image", "mimeType": "image/png", "data": _b64(PNG)}]
+    },
     "send": {"content": [{"type": "text", "text": "Sent."}]},
 }
 
@@ -261,7 +301,10 @@ def test_the_model_reads_text_files_and_the_id_of_every_file(
     assert f"start_char={shown}" in media[1]["note"]
     for entry in media[2:]:
         assert "text" not in entry
+    for entry in media[2:-1]:
         assert "not shown to you" in entry["note"]
+    # The note of an image is the same for any model.
+    assert media[-1]["note"] == IMAGE_NOTE
 
     # Loading a tool file gives the type that saving gave: audio and unknown
     # types are never text.
@@ -353,22 +396,15 @@ def test_read_file_reads_a_tool_file_in_a_later_turn_without_the_mcp_tool(
     assert "north,7" in tool_text(second.requests[-1]["prompt"], "c2")
 
 
-def test_read_file_reads_a_tool_file_after_an_approval_wait(
-    make_test_user: MakeTestUser,
-    make_chat: Callable[..., ToolChat],
+def _send_through_an_approval(
+    chat: ToolChat,
+    user: User,
+    llm: ChatLLM,
+    message: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user = make_test_user("tool-files-approval")
-    chat = make_chat(user, ask=["send"])
-    llm = ChatLLM(
-        [
-            tool_step(chat.tool("csv"), "c1", {}),
-            tool_step(chat.tool("send"), "c2", {}),
-            # The turn resumes in a new setup after the approval.
-            _read_file("c3", lambda p: _file_id(p, "c1", "sales.csv")),
-            Delta(content="Done."),
-        ]
-    )
+    """Send `message`, which stops at one approval request, approve it, and
+    wait for the resumed turn."""
     monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
@@ -382,7 +418,7 @@ def test_read_file_reads_a_tool_file_after_an_approval_wait(
         packet.obj
         for packet in handle_stream_message_objects(
             new_msg_req=SendMessageRequest(
-                message="Send the sales.",
+                message=message,
                 chat_session_id=chat.chat_session_id,
                 stream=True,
             ),
@@ -405,6 +441,26 @@ def test_read_file_reads_a_tool_file_after_an_approval_wait(
             db_session=session,
         )
     assert chat_turn_work.wait_idle(timeout=60)
+
+
+def test_read_file_reads_a_tool_file_after_an_approval_wait(
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("tool-files-approval")
+    chat = make_chat(user, ask=["send"])
+    llm = ChatLLM(
+        [
+            tool_step(chat.tool("csv"), "c1", {}),
+            tool_step(chat.tool("send"), "c2", {}),
+            # The turn resumes in a new setup after the approval.
+            _read_file("c3", lambda p: _file_id(p, "c1", "sales.csv")),
+            Delta(content="Done."),
+        ]
+    )
+
+    _send_through_an_approval(chat, user, llm, "Send the sales.", monkeypatch)
 
     assert len(llm.requests) == 4
     assert "north,7" in tool_text(llm.requests[-1]["prompt"], "c3")
@@ -458,3 +514,308 @@ def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
     for file_id in (of_other_chat, unstamped):
         with pytest.raises(ToolCallException):
             reader._validate_file_id(file_id)
+
+
+class ImageLLM(ChatLLM):
+    """A scripted model that takes image input, or not."""
+
+    def __init__(
+        self, steps: Sequence[Step], *, images: bool, provider: str = "openai"
+    ) -> None:
+        super().__init__(steps)
+        self.images = images
+        self.provider = provider
+
+    @property
+    def config(self) -> LLMConfig:
+        return super().config.model_copy(
+            update={"supports_images": self.images, "model_provider": self.provider}
+        )
+
+
+@pytest.fixture(autouse=True)
+def fresh_tool_images() -> Generator[None, None, None]:
+    """Each test prepares its tool images again, with its own limits."""
+    _prepared_image.cache_clear()
+    yield
+    _prepared_image.cache_clear()
+
+
+def _parallel_step(*calls: tuple[str, str]) -> Delta:
+    return Delta(
+        tool_calls=[
+            ChatCompletionDeltaToolCall(
+                id=call_id,
+                index=index,
+                function=ResponseFunctionCall(name=name, arguments="{}"),
+            )
+            for index, (name, call_id) in enumerate(calls)
+        ]
+    )
+
+
+def _after_results(
+    prompt: Sequence[ChatCompletionMessage], call_id: str
+) -> list[TextContentPart | ImageContentPart]:
+    """The content of the message right after the tool result of `call_id`,
+    which must be the image message of its step."""
+    [index] = [
+        index
+        for index, message in enumerate(prompt)
+        if isinstance(message, ToolMessage) and message.tool_call_id == call_id
+    ]
+    message = prompt[index + 1]
+    assert isinstance(message, UserMessage)
+    assert isinstance(message.content, list)
+    return list(message.content)
+
+
+_COLORS = {(255, 0, 0): "red", (0, 0, 255): "blue", (0, 128, 0): "green"}
+
+
+def _colors(parts: Sequence[TextContentPart | ImageContentPart]) -> list[str]:
+    """The color of each image part, by the nearest known color."""
+    colors = []
+    for part in parts:
+        if not isinstance(part, ImageContentPart):
+            continue
+        data = base64.b64decode(part.image_url.url.split(",", 1)[1])
+        with Image.open(BytesIO(data)) as image:
+            pixel = tuple(image.convert("RGB").tobytes()[:3])
+        colors.append(
+            min(
+                _COLORS.items(),
+                key=lambda item: sum(
+                    abs(a - b) for a, b in zip(item[0], pixel, strict=True)
+                ),
+            )[1]
+        )
+    return colors
+
+
+def _texts(parts: Sequence[TextContentPart | ImageContentPart]) -> list[str]:
+    return [part.text for part in parts if isinstance(part, TextContentPart)]
+
+
+def test_a_vision_model_sees_the_images_of_parallel_calls_after_all_results(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-parallel")
+    chat = make_chat(user)
+    llm = ImageLLM(
+        [
+            _parallel_step(
+                (chat.tool("red"), "c1"),
+                (chat.tool("blue"), "c2"),
+                (chat.tool("wide"), "c3"),
+            ),
+            Delta(content="Red, blue and green."),
+        ],
+        images=True,
+    )
+
+    send(chat.chat_session_id, user, llm, "Get the images.", code_mode=False)
+
+    prompt = llm.requests[1]["prompt"]
+    # Every result stays, and the images come after the last one.
+    assert _media(prompt, "c1")[0]["note"] == IMAGE_NOTE
+    assert "A blue square." in tool_text(prompt, "c2")
+    assert _media(prompt, "c3")[0]["note"] == IMAGE_NOTE
+    parts = _after_results(prompt, "c3")
+    assert _colors(parts) == ["red", "blue", "green"]
+    # The wide image is shrunk to the side limit.
+    wide = [part for part in parts if isinstance(part, ImageContentPart)][-1]
+    data = base64.b64decode(wide.image_url.url.split(",", 1)[1])
+    with Image.open(BytesIO(data)) as decoded:
+        assert max(decoded.size) == MAX_MCP_IMAGE_SIDE_PX
+    first, second, _third = _texts(parts)
+    assert chat.tool("red") in first
+    assert _file_id(prompt, "c1", "red-1.png") in first
+    assert "not a message from the user" in first
+    assert chat.tool("blue") in second
+    assert _file_id(prompt, "c2", "blue.png") in second
+
+
+def test_a_text_only_model_gets_a_marker_for_each_image(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-text-only")
+    chat = make_chat(user)
+    llm = ImageLLM(
+        [tool_step(chat.tool("red"), "c1", {}), Delta(content="I cannot see it.")],
+        images=False,
+    )
+
+    parts = send(chat.chat_session_id, user, llm, "What color?", code_mode=False)
+
+    assert final_answer(parts) == "I cannot see it."
+    prompt = llm.requests[1]["prompt"]
+    content = _after_results(prompt, "c1")
+    assert _colors(content) == []
+    [marker] = _texts(content)
+    assert chat.tool("red") in marker
+    assert _file_id(prompt, "c1", "red-1.png") in marker
+    assert "not the user" in marker
+    assert NOT_SUPPORTED in marker
+
+
+def test_each_request_follows_its_own_model_after_a_switch(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-switch")
+    chat = make_chat(user)
+    vision = ImageLLM(
+        [tool_step(chat.tool("red"), "c1", {}), Delta(content="Red.")], images=True
+    )
+    send(chat.chat_session_id, user, vision, "What color?", code_mode=False)
+    assert _colors(_after_results(vision.requests[1]["prompt"], "c1")) == ["red"]
+
+    # The replay of the earlier turn builds the image for each new model.
+    text_only = ImageLLM([Delta(content="Red, I said.")], images=False)
+    send(chat.chat_session_id, user, text_only, "Again?", code_mode=False)
+    replayed = _after_results(text_only.requests[0]["prompt"], "c1")
+    assert _colors(replayed) == []
+    assert NOT_SUPPORTED in _texts(replayed)[0]
+
+    vision_again = ImageLLM([Delta(content="Still red.")], images=True)
+    send(chat.chat_session_id, user, vision_again, "And now?", code_mode=False)
+    replayed = _after_results(vision_again.requests[0]["prompt"], "c1")
+    assert _colors(replayed) == ["red"]
+
+
+def test_a_large_or_invalid_image_gets_a_marker_and_the_chat_goes_on(
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("tool-images-limits")
+    chat = make_chat(user)
+    # The wide image is over the limit; the blue one is not.
+    monkeypatch.setattr("onyx.chat.tool_images.MAX_MCP_IMAGE_BYTES", len(WIDE) - 1)
+    assert len(BLUE) < len(WIDE)
+    first = ImageLLM(
+        [
+            _parallel_step(
+                (chat.tool("wide"), "c1"),
+                (chat.tool("invalid"), "c2"),
+                (chat.tool("blue"), "c3"),
+            ),
+            Delta(content="Done."),
+        ],
+        images=True,
+    )
+
+    parts = send(chat.chat_session_id, user, first, "Get them.", code_mode=False)
+
+    assert final_answer(parts) == "Done."
+    content = _after_results(first.requests[1]["prompt"], "c3")
+    too_large, invalid, blue_label = _texts(content)
+    assert "larger than" in too_large
+    assert "not a valid image" in invalid
+    assert chat.tool("blue") in blue_label
+    assert _colors(content) == ["blue"]
+
+    second = ImageLLM([Delta(content="Still here.")], images=True)
+    parts = send(chat.chat_session_id, user, second, "Next.", code_mode=False)
+    assert final_answer(parts) == "Still here."
+    replayed = _texts(_after_results(second.requests[0]["prompt"], "c3"))
+    assert replayed[:2] == [too_large, invalid]
+
+
+def _in_result(
+    prompt: Sequence[ChatCompletionMessage], call_id: str
+) -> list[TextContentPart | ImageContentPart]:
+    """The parts after the text of the tool result of `call_id`, on a route
+    that takes images in a tool result."""
+    [message] = [
+        message
+        for message in prompt
+        if isinstance(message, ToolMessage) and message.tool_call_id == call_id
+    ]
+    assert isinstance(message.content, list)
+    return list(message.content[1:])
+
+
+def test_a_request_leaves_out_the_oldest_images_in_groups_on_any_provider(
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("tool-images-cap")
+    chat = make_chat(user)
+    monkeypatch.setattr("onyx.chat.tool_images.MAX_MCP_IMAGES_PER_REQUEST", 2)
+    monkeypatch.setattr("onyx.chat.tool_images.MCP_IMAGE_EVICTION_STEP", 2)
+    llm = ImageLLM(
+        [
+            tool_step(chat.tool("red"), "c1", {}),
+            tool_step(chat.tool("blue"), "c2", {}),
+            tool_step(chat.tool("red"), "c3", {}),
+            Delta(content="Done."),
+        ],
+        images=True,
+        provider="anthropic",
+    )
+
+    send(chat.chat_session_id, user, llm, "Get three.", code_mode=False)
+
+    # Two images fit, so the request before the third result sends both.
+    second = llm.requests[2]["prompt"]
+    assert _colors(_in_result(second, "c1")) == ["red"]
+    assert _colors(_in_result(second, "c2")) == ["blue"]
+    # One image over the cap leaves out a whole group of two.
+    prompt = llm.requests[-1]["prompt"]
+    for call_id in ("c1", "c2"):
+        oldest = _in_result(prompt, call_id)
+        assert _colors(oldest) == []
+        assert "at most 2 tool images" in _texts(oldest)[0]
+    assert _colors(_in_result(prompt, "c3")) == ["red"]
+
+
+def test_a_program_gives_the_images_of_the_tools_it_called(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-code-mode")
+    chat = make_chat(user)
+    llm = ImageLLM(
+        [
+            code_step(
+                OPENAI_CODE_MODE,
+                "c1",
+                f"await tools.{chat.tool('red')}()\n"
+                f"await tools.{chat.tool('blue')}()\n"
+                "print('ok')\n",
+            ),
+            Delta(content="Red and blue."),
+        ],
+        images=True,
+    )
+
+    send(chat.chat_session_id, user, llm, "Get both.", code_mode=True)
+
+    assert _colors(_after_results(llm.requests[1]["prompt"], "c1")) == [
+        "red",
+        "blue",
+    ]
+
+
+def test_the_images_stay_after_an_approval_wait(
+    make_test_user: MakeTestUser,
+    make_chat: Callable[..., ToolChat],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("tool-images-approval")
+    chat = make_chat(user, ask=["send"])
+    llm = ImageLLM(
+        [
+            tool_step(chat.tool("red"), "c1", {}),
+            tool_step(chat.tool("send"), "c2", {}),
+            Delta(content="Sent the red one."),
+        ],
+        images=True,
+    )
+
+    _send_through_an_approval(chat, user, llm, "Send the red one.", monkeypatch)
+
+    assert len(llm.requests) == 3
+    # The resumed turn builds the image of the step before the wait again.
+    assert _colors(_after_results(llm.requests[-1]["prompt"], "c1")) == ["red"]

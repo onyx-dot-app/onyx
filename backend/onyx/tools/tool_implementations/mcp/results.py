@@ -43,7 +43,26 @@ MAX_MCP_RESULT_FILES = 20
 # (sandbox/spill.py:RESULT_MAX_CHARS) and far below the history limit of an
 # incognito chat; read_file reads the rest.
 MAX_MCP_INLINE_TEXT_CHARS = 20_000
+# A tool image over this size goes to the model as a marker, without a decode.
+MAX_MCP_IMAGE_BYTES = 10 * 1024 * 1024
+# A tool image is shrunk to this size per side before it goes to the model.
+# Anthropic shrinks larger images itself, and rejects sides over 8000 px.
+MAX_MCP_IMAGE_SIDE_PX = 1568
+# The most tool images that go into one model request; older ones go as
+# markers. Bedrock takes at most 20 images per request, attachments included.
+MAX_MCP_IMAGES_PER_REQUEST = 10
+# Above the cap, the oldest images become markers in groups of this size, so
+# that the start of the request, which the provider caches, changes only once
+# per group of new images. Not more than MAX_MCP_IMAGES_PER_REQUEST.
+MCP_IMAGE_EVICTION_STEP = 5
 FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
+# What the model reads about a saved image. It is saved and replayed to any
+# later model, so it does not say whether that model sees the image.
+IMAGE_NOTE = (
+    "The tool returned this image. Onyx saved it as a chat file, which the user "
+    "can open. After the tool results comes the image, or a line that says why "
+    "it is not shown."
+)
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -112,6 +131,11 @@ class _Budget(BaseModel):
     saved: int = 0
 
 
+def is_image_file(file: ToolResultFile) -> bool:
+    """Whether a tool file goes to the model as an image."""
+    return file.mime_type.strip().lower().startswith("image/")
+
+
 def _saved_entry(
     file: ToolResultFile, *, kind: str, content: bytes, inline: bool, budget: _Budget
 ) -> dict[str, JsonValue]:
@@ -122,6 +146,9 @@ def _saved_entry(
         "name": file.name,
         "mime_type": file.mime_type,
     }
+    if is_image_file(file):
+        entry["note"] = IMAGE_NOTE
+        return entry
     if not inline or not is_text_mime_type(file.mime_type):
         entry["note"] = (
             f"The tool returned this {kind}. Onyx saved it as a chat file, "

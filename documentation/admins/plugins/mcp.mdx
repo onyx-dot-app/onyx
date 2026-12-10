@@ -298,7 +298,7 @@ The agent reads the content of a file only when it is text:
 | File that a tool returns | What the agent reads |
 | --- | --- |
 | A text file, for example plain text, CSV, JSON, XML, or YAML | The text, up to 20,000 characters for all the text files of one result. Above the limit, the result tells the agent where the text stops. |
-| An image | A note. The agent does not see the image. |
+| An image | A note, then the image, if the model takes image input. See [Images that a tool returns](#images-that-a-tool-returns). |
 | Audio, PDF, and other files | A note. The agent does not read the content. |
 
 Each turn of an agent with an MCP tool, and each turn of a chat in which a tool returned a file,
@@ -309,6 +309,30 @@ images, or other binary files.
 
 A code mode program gets each saved file's ID in the `fileId` field of its `content` block.
 For a file that Onyx did not save, the `note` field gives the reason. The program does not get the file content.
+
+### Images that a tool returns
+
+Onyx decides on each model request, from the model of that request, whether the images go to the model.
+Each image comes with a line that names the tool and the file ID and says that a tool returned the image, not the user.
+This also applies to the tools that a code mode program calls, and to the earlier turns of the chat.
+
+Where the images go depends on the provider API that the model uses:
+
+| Provider API | Where the images go |
+| --- | --- |
+| OpenAI and Azure OpenAI models on the Responses API, Anthropic, Claude and Amazon Nova on Amazon Bedrock, Gemini 3 and later and Claude on Vertex AI, and a gateway set to the Responses or Messages API | In the result of the tool call that returned them. The images of the tools that a code mode program calls go in the result of the program. |
+| Other providers and models, for example OpenRouter, Ollama, LM Studio, OpenAI-compatible servers, other models on Amazon Bedrock, and Gemini 2.5 and earlier | After all the tool results of their step, in one message. These APIs or models take only text in a tool result, or do not see an image there. |
+
+- A model that takes image input sees each image. Onyx shrinks an image to at most 1,568 pixels per side.
+- A model without image input gets a marker line in place of each image. The marker names the tool and the
+  file ID. The chat does not fail. If a user changes the model in the chat, the next request follows the new model.
+- If the provider rejects image input for a model that Onyx thinks takes images, Onyx sends the request again with
+  a marker line in place of each image, and the rest of that turn also uses marker lines.
+  The server log shows a warning.
+- An image over 10 MB, or a file that is not a valid image, gets a marker line for all models.
+- One request has at most 10 images from tools, for all model providers. Above 10, the oldest images get a marker
+  line, 5 at a time. Then a request has 6 to 10 images,
+  and the earlier part of the request changes only once in 5 new images, so the provider can use its prompt cache.
 
 ## Configuration tab
 
