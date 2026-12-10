@@ -381,8 +381,11 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await askForToolCall(page);
     const card = new ToolApprovalCard(page);
     await card.expectPending(cardHeadline);
+    // The shared view loads the saved reply once, so the turn must park first.
+    const chat = new ChatPage(page);
+    await chat.inputBar.expectAcceptsSend();
 
-    await new ChatPage(page).openSharedView();
+    await chat.openSharedView();
 
     await card.expectOwnerWaits();
   });
