@@ -69,9 +69,7 @@ from onyx.integrations.connection_models import (
 from onyx.oauth.authorization_attempt import generate_authorization_state
 from onyx.oauth.protocol import ensure_offline_access_auth_params
 from onyx.server.features.mcp.client_metadata import (
-    MCPOAuthClientRegistrationMetadata,
     is_mcp_oauth_cimd_client_id,
-    mcp_oauth_application_type,
     mcp_oauth_redirect_uri,
     validated_mcp_oauth_client_metadata_url,
 )

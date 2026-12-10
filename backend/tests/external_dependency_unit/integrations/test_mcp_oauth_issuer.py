@@ -41,7 +41,6 @@ from onyx.integrations.oauth import start_integration_oauth
 from onyx.server.features.integrations.connections_api import oauth_callback
 from onyx.server.features.integrations.models import IntegrationOAuthCallbackRequest
 from onyx.server.features.mcp.client_metadata import (
-    mcp_oauth_application_type,
     mcp_oauth_redirect_uri,
 )
 from onyx.server.features.mcp.oauth import (
@@ -246,16 +245,12 @@ def _sign_in(
     return params
 
 
-@pytest.mark.parametrize(
-    ("web_domain", "application_type"),
-    [("http://localhost:3000", "native"), (CIMD_WEB_DOMAIN, "web")],
-)
+@pytest.mark.parametrize("web_domain", ["http://localhost:3000", CIMD_WEB_DOMAIN])
 def test_sign_in_with_the_recorded_issuer_registers_and_completes(
     db_session: Session,
     make_test_user: MakeTestUser,
     auth_server: FakeAuthorizationServer,
     web_domain: str,
-    application_type: str,
 ) -> None:
     with patch("onyx.server.features.mcp.client_metadata.WEB_DOMAIN", web_domain):
         integration = _integration(db_session, auth_server)
@@ -264,7 +259,7 @@ def test_sign_in_with_the_recorded_issuer_registers_and_completes(
 
     assert params["iss"] == auth_server.issuer("as-a")
     [registration] = auth_server.registrations["as-a"]
-    assert registration["application_type"] == application_type
+    assert registration["application_type"] == "web"
     assert registration["redirect_uris"] == [f"{web_domain}/mcp/oauth/callback"]
     [token_form] = auth_server.token_forms["as-a"]
     assert token_form["code"] == "as-a-code"
@@ -666,11 +661,3 @@ def test_client_metadata_document_client_moves_with_the_server(
     [token_form] = auth_server.token_forms["as-b"]
     assert token_form["client_id"] == cimd_client_id
     assert get_connection(db_session, integration.id, user.id) is not None
-
-
-def test_application_type_follows_the_redirect_host() -> None:
-    assert mcp_oauth_application_type("http://localhost:3000/cb") == "native"
-    assert mcp_oauth_application_type("http://127.0.0.1:3000/cb") == "native"
-    assert mcp_oauth_application_type("http://[::1]:3000/cb") == "native"
-    assert mcp_oauth_application_type("https://onyx.example.com/cb") == "web"
-    assert mcp_oauth_application_type("http://10.0.0.5:3000/cb") == "web"

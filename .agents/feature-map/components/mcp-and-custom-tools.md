@@ -155,10 +155,9 @@ repeats the check at connect time and fails with `client_metadata_rejected`. The
 setup page then turns CIMD off and retries with DCR. The redirect URI and the
 metadata URL both come from the backend `WEB_DOMAIN`. If `WEB_DOMAIN` does not
 match the origin that users open, the provider rejects the callback.
-Dynamic registration sends `application_type`: `native` when the redirect host
-is loopback (a localhost `WEB_DOMAIN`), else `web`
-(`server/features/mcp/client_metadata.py:mcp_oauth_application_type`). The
-CIMD document carries it too.
+Dynamic registration and the CIMD document send `application_type: "web"`
+(`server/features/mcp/oauth.py:mcp_oauth_client_metadata`). OIDC servers that
+check native redirects refuse an https callback from a `native` client.
 
 **Issuer binding.** A registration belongs to one authorization server
 issuer. The SDK stamps new registrations and drops a stored client whose issuer

@@ -167,9 +167,6 @@ MCPSetupProbeResult = Annotated[
 ]
 
 
-MCPOAuthApplicationType = Literal["web", "native"]
-
-
 class MCPAuthorizationServerIssuer(BaseModel):
     """The issuer of a fetched authorization server metadata document, as the
     document wrote it, and whether the server sends ``iss`` (RFC 9207)."""
@@ -208,7 +205,7 @@ class MCPOAuthClientMetadataDocument(BaseModel):
     grant_types: list[Literal["authorization_code", "refresh_token"]]
     response_types: list[Literal["code"]]
     token_endpoint_auth_method: Literal["none"]
-    application_type: MCPOAuthApplicationType
+    application_type: Literal["web"]
 
 
 # The admin MCP server routes of the public API (the Terraform provider uses
