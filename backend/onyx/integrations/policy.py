@@ -39,6 +39,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import get_chat_session_for_user
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
+    IntegrationAuthMode,
     IntegrationKind,
     PluginInstallationPolicy,
 )
@@ -63,6 +64,7 @@ from onyx.integrations.models import (
     PolicyRows,
 )
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.api_app.connect_tool import card_can_connect
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -437,6 +439,41 @@ def chat_integrations(
         persona_links,
         for_everyone_only=for_everyone_only,
     )
+
+
+def unchosen_chat_integrations(
+    db_session: Session,
+    user_id: UUID,
+    persona_id: int | None,
+    chat_session_id: UUID | None,
+    links: Mapping[int, ActionSettings] | None = None,
+) -> dict[int, AgentIntegration]:
+    """The integrations that a chat of the default agent can ask the user to
+    connect, though ``chat_integrations`` leaves them out: the user has access
+    and saved no on/off choice, no admin turned them off, and the user makes
+    the sign-in from the connect card. A choice of "off" is kept. The chat of
+    a scheduled run and another agent have none. ``links`` are the settings
+    of the agent links by integration id, as for an integration that is on."""
+    if persona_id != DEFAULT_PERSONA_ID or (
+        chat_session_id is not None
+        and list_chat_task_links(db_session, chat_session_id) is not None
+    ):
+        return {}
+    states = {
+        state.integration_id: state
+        for state in load_user_integration_states([user_id], db_session)
+        if not state.turned_on and state.choice is None and state.integration_enabled
+    }
+    return {
+        integration.id: AgentIntegration(
+            integration=integration,
+            installation_policy=states[integration.id].installation_policy,
+            settings=(links or {}).get(integration.id, ActionSettings()),
+        )
+        for integration in list_integrations_by_ids(list(states), db_session)
+        if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+        and card_can_connect(integration.auth_method)
+    }
 
 
 def persona_link_settings(

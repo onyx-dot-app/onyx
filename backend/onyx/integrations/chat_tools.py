@@ -45,6 +45,7 @@ from onyx.integrations.policy import (
     apply_tool_options,
     chat_integrations,
     resolve_action_policies,
+    unchosen_chat_integrations,
     with_chat_auto,
 )
 from onyx.integrations.registry import get_kind_handler
@@ -74,11 +75,13 @@ def _integration_tools(
     granted_actions: set[str] | None = None,
     chat_auto: bool = False,
     config: IntegrationConfig | None = None,
+    connect_only: bool = False,
     has_auto_approval_model: bool,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
-    narrowed by the tool options. With no Auto Approve Model, Auto acts as
-    Ask."""
+    narrowed by the tool options. ``connect_only``: only the tool that asks
+    the user to connect, and only when the user can connect from its card.
+    With no Auto Approve Model, Auto acts as Ask."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -126,15 +129,16 @@ def _integration_tools(
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
-        return [
-            AppConnectTool(
-                integration_id=integration.id,
-                integration_name=integration.name,
-                problem=credentials,
-                shared=integration.auth_mode is IntegrationAuthMode.SHARED,
-                auth_method=integration.auth_method,
-            )
-        ]
+        connect = AppConnectTool(
+            integration_id=integration.id,
+            integration_name=integration.name,
+            problem=credentials,
+            shared=integration.auth_mode is IntegrationAuthMode.SHARED,
+            auth_method=integration.auth_method,
+        )
+        return [] if connect_only and not connect.user_can_connect else [connect]
+    if connect_only:
+        return []
 
     read_only = {action.key: action.read_only for action in actions}
 
@@ -197,21 +201,24 @@ def build_integration_chat_tools(
 ) -> list[Tool]:
     """The tools of each enabled integration that the turn can use. An
     integration whose credential does not resolve gives one tool that asks
-    the user to connect, except a URL-pattern app, which has no chat tools. An API integration with neither an ``api_app`` nor a preset
+    the user to connect, except a URL-pattern app, which has no chat tools.
+    The default agent also gets that tool for an integration that the user
+    can connect and has not turned on or off (``unchosen_chat_integrations``).
+    An API integration with neither an ``api_app`` nor a preset
     gives none. A Blocked action gives no tool; an Ask or Auto action
     carries its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
+    links = {
+        link.integration_id: link.action_settings for link in request.integration_links
+    }
     held = with_chat_auto(
         apply_tool_options(
             chat_integrations(
                 db_session,
                 user.id,
                 request.persona_id,
-                {
-                    link.integration_id: link.action_settings
-                    for link in request.integration_links
-                },
+                links,
                 request.chat_session_id,
                 for_everyone_only=user.is_anonymous,
             ),
@@ -231,20 +238,38 @@ def build_integration_chat_tools(
         )
     }
     user_id = None if user.is_anonymous else user.id
-    actions = integration_actions_by_id(list(selected), db_session)
-    connections = list_connections(db_session, list(selected), user_id)
-    policies = list_policy_rows(db_session, list(selected), user_id)
-    grants = list_session_granted_actions(
-        db_session, request.chat_session_id, list(selected)
+    # The tool options narrow these as they narrow ``held``, so the turn asks
+    # the user to connect only what it can then use.
+    unchosen = (
+        {}
+        if user.is_anonymous
+        else apply_tool_options(
+            unchosen_chat_integrations(
+                db_session,
+                user.id,
+                request.persona_id,
+                request.chat_session_id,
+                links,
+            ),
+            request.allowed_integrations,
+            keep_required=False,
+        )
     )
-    api_apps = list_api_apps_by_integration(list(selected), db_session)
-    apps = list_external_apps_by_integration(list(selected), db_session)
-    servers = list_mcp_servers_by_integration(list(selected), db_session)
+    offered = selected | unchosen
+    actions = integration_actions_by_id(list(offered), db_session)
+    connections = list_connections(db_session, list(offered), user_id)
+    policies = list_policy_rows(db_session, list(offered), user_id)
+    grants = list_session_granted_actions(
+        db_session, request.chat_session_id, list(offered)
+    )
+    api_apps = list_api_apps_by_integration(list(offered), db_session)
+    apps = list_external_apps_by_integration(list(offered), db_session)
+    servers = list_mcp_servers_by_integration(list(offered), db_session)
     has_auto_approval_model = (
         fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
     )
     tools: list[Tool] = []
-    for integration_id, agent_integration in selected.items():
+    for integration_id, agent_integration in offered.items():
         integration = agent_integration.integration
         try:
             config: IntegrationConfig | None = None
@@ -272,6 +297,7 @@ def build_integration_chat_tools(
                 granted_actions=grants[integration_id],
                 chat_auto=agent_integration.chat_auto,
                 config=config,
+                connect_only=integration_id in unchosen,
                 has_auto_approval_model=has_auto_approval_model,
             )
         except Exception:

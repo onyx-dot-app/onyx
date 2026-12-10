@@ -194,6 +194,7 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
 from onyx.integrations.service import check_chat_can_use
@@ -2574,6 +2575,13 @@ def answer_questions(
             # The card says that the user connected. The run continues only
             # when it then gets the integration's tools.
             check_chat_can_use(target.integration_id, target.name, user, db_session)
+            turn_on_after_connect__no_commit(
+                user,
+                target.integration_id,
+                chat_session.persona_id,
+                chat_session.id,
+                db_session,
+            )
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,

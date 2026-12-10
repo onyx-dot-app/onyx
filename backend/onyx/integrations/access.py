@@ -22,7 +22,11 @@ from onyx.db.models import Integration, User
 from onyx.db.persona import get_persona_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.policy import agent_integration_ids, persona_link_settings
+from onyx.integrations.policy import (
+    agent_integration_ids,
+    persona_link_settings,
+    unchosen_chat_integrations,
+)
 from onyx.server.features.integrations.models import (
     IntegrationGroupShare,
     IntegrationSharesView,
@@ -101,6 +105,26 @@ def set_integration_enabled__no_commit(
     set_integration_preferences__no_commit(
         user.id, [integration_id], enabled, db_session
     )
+
+
+def turn_on_after_connect__no_commit(
+    user: User,
+    integration_id: int,
+    persona_id: int | None,
+    chat_session_id: UUID,
+    db_session: Session,
+) -> None:
+    """Save "on" for an integration that the user connected from a chat that
+    asked for it as one of ``unchosen_chat_integrations``, so the chat then
+    uses it. Each other integration keeps its state: a saved "off" stays, and
+    a sign-in from another agent does not turn its integration on in default
+    Chat."""
+    if integration_id in unchosen_chat_integrations(
+        db_session, user.id, persona_id, chat_session_id
+    ):
+        set_integration_preferences__no_commit(
+            user.id, [integration_id], True, db_session, keep_saved=True
+        )
 
 
 def set_company_policy__no_commit(
