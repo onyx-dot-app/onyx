@@ -66,6 +66,9 @@ class PendingToolInput(BaseModel):
     display_arguments: dict[str, JsonValue] | None = None
     app_name: str | None = None
     can_approve_for_chat: bool = True
+    # Whether the user can let the Auto Approve Model decide the action for
+    # the rest of the chat.
+    can_auto_for_chat: bool = False
     # Why the requester asks, for display: a plugin hook's reason.
     reason: str | None = None
     # For the request of a call that a tool makes for the model

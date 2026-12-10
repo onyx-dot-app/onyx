@@ -4,8 +4,10 @@ update and delete, the views, the action policies and the connections."""
 import json
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 from urllib.parse import urlparse
+from uuid import UUID
 
 import requests
 import urllib3
@@ -67,7 +69,11 @@ from onyx.db.integration_connection import (
     get_oauth_clients,
     list_connections,
 )
-from onyx.db.integration_policy import get_policy_rows, list_admin_policy_rows
+from onyx.db.integration_policy import (
+    get_policy_rows,
+    get_session_granted_actions,
+    list_admin_policy_rows,
+)
 from onyx.db.models import (
     ExternalApp,
     Integration,
@@ -121,8 +127,10 @@ from onyx.integrations.kinds.mcp_server import (
     mcp_action_specs,
 )
 from onyx.integrations.models import (
+    ApprovalMode,
     EffectivePolicy,
     IntegrationActionSpec,
+    PolicyRows,
 )
 from onyx.integrations.openapi_endpoints import (
     EndpointLinesError,
@@ -136,6 +144,8 @@ from onyx.integrations.policy import (
     action_default_policy,
     admin_policy,
     always_asks,
+    chat_session_integrations,
+    decide_action_policy,
 )
 from onyx.integrations.presets import (
     PRESET_OAUTH_REDIRECT_URI,
@@ -148,6 +158,9 @@ from onyx.server.features.integrations.models import (
     AdminIntegration,
     AdminIntegrationDetail,
     AgentIntegrationOption,
+    ChatActionPoliciesResponse,
+    ChatActionPolicyView,
+    ChatIntegrationActionPolicies,
     CredentialField,
     CustomConfigView,
     GraphQLConfigInput,
@@ -2354,3 +2367,94 @@ def unlink_server_url__no_commit(integration: Integration, url: str) -> list[str
     ]
     integration.extra_server_urls = urls
     return urls
+
+
+def chat_action_policies(
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    *,
+    has_auto_approval_model: bool,
+) -> ChatActionPoliciesResponse | None:
+    """Each action of each integration that the chat uses, with its policy
+    before the user's pick for this chat, the pick, and the values the user
+    can pick. A value can be picked when it decides the action as itself, so
+    the lock, the agent link and the always-ask actions limit the picks as
+    they limit the user's saved values. With no Auto Approve Model, Auto is
+    not a pick. None when the chat is not a chat of the user."""
+    held = chat_session_integrations(db_session, user_id, chat_session_id)
+    if held is None:
+        return None
+    integrations: list[ChatIntegrationActionPolicies] = []
+    for agent_integration in held.values():
+        integration = agent_integration.integration
+        if not integration.enabled:
+            continue
+        rows = get_policy_rows(db_session, integration.id, user_id)
+        if agent_integration.task_link:
+            rows = PolicyRows(admin=rows.admin, user={})
+
+        decide = partial(
+            decide_action_policy,
+            rows=rows,
+            kind=integration.kind,
+            users_can_save_always_allow=integration.users_can_save_always_allow,
+            link=agent_integration.settings,
+            granted=False,
+            approval_mode=ApprovalMode.INTERACTIVE,
+        )
+        granted = get_session_granted_actions(
+            db_session, chat_session_id, integration.id
+        )
+
+        def shown(policy: EffectivePolicy) -> EffectivePolicy:
+            # With no Auto Approve Model, Auto asks, as tool construction does.
+            if policy is EffectivePolicy.AUTO and not has_auto_approval_model:
+                return EffectivePolicy.ASK
+            return policy
+
+        views: list[ChatActionPolicyView] = []
+        for action in integration_actions(integration.id, db_session):
+            chat_value = agent_integration.chat_policies.get(action.key)
+            # A task's settings decide its run, so its actions take no pick.
+            choices = (
+                []
+                if agent_integration.task_link
+                else [
+                    STORED_TO_EFFECTIVE[value]
+                    for value in IntegrationActionPolicyValue
+                    if (
+                        value is not IntegrationActionPolicyValue.AUTO
+                        or has_auto_approval_model
+                    )
+                    and decide(action.key, action, chat_value=value)
+                    is STORED_TO_EFFECTIVE[value]
+                ]
+            )
+            effective = shown(decide(action.key, action, chat_value=chat_value))
+            views.append(
+                ChatActionPolicyView(
+                    key=action.key,
+                    display_name=action.display_name,
+                    description=action.description,
+                    policy=shown(decide(action.key, action, chat_value=None)),
+                    chat_policy=(
+                        STORED_TO_EFFECTIVE[chat_value]
+                        if chat_value is not None
+                        else None
+                    ),
+                    effective_policy=effective,
+                    choices=choices,
+                    approved_for_chat=action.key in granted
+                    and effective in (EffectivePolicy.ASK, EffectivePolicy.AUTO),
+                )
+            )
+        if views:
+            integrations.append(
+                ChatIntegrationActionPolicies(
+                    integration_id=integration.id,
+                    name=integration.name,
+                    actions=views,
+                )
+            )
+    return ChatActionPoliciesResponse(integrations=integrations)

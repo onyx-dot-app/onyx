@@ -148,10 +148,11 @@ message, and only when the incognito mode allows hooks
 ([[hooks]]). A rejection raises `QUERY_REJECTED`. A regeneration reuses the saved
 user message. A send never changes the chat's saved tool options:
 `chat_session.tool_options` (`tools/models.py:ToolOptions`: `allowed`
-capability and integration entries, `preferred`, `internal_search_filters`; NULL
-means the agent's tools) has one writer, the
-`PATCH /chat/chat-session/{session_id}/tool-options` route
-(`db/chat.py:set_chat_session_tool_options__no_commit`). It checks
+capability and integration entries, `preferred`, `internal_search_filters`,
+`action_policies` (the chat's per-action policy picks); NULL means the agent's
+tools) has one writer, `db/chat.py:set_chat_session_tool_options__no_commit`,
+called by `PATCH /chat/chat-session/{session_id}/tool-options` and by
+`POST /chat/approvals/{approval_id}/auto-for-chat`. It checks
 document-set access, saves only the fields the body sets, and stores nothing
 for a chat whose record mode keeps no content. The chat-session detail returns
 the options to their owner. The integration tables migration (`730bce2814a0`)

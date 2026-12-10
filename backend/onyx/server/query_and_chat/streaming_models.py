@@ -552,6 +552,9 @@ class ToolApprovalRequest(BaseObj):
     display_name: str
     arguments: dict[str, JsonValue]
     can_approve_for_chat: bool = True
+    # Whether the card offers "auto for this chat": the Auto Approve Model
+    # decides the action's later calls in this chat.
+    can_auto_for_chat: bool = False
     # The background agent that asks; its request shows in the reply's call
     # that started the agent and waits whether or not the reply ended. None for
     # the reply's own runs.

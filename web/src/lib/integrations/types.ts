@@ -298,6 +298,35 @@ export interface RequestedServer {
   plugins: { id: string; name: string }[];
 }
 
+/** One action of an integration in one chat. */
+export interface ChatActionPolicyView {
+  key: string;
+  display_name: string;
+  description: string | null;
+  /** The policy with no pick for this chat. */
+  policy: PolicyValue;
+  /** The pick saved for this chat; null follows `policy`. */
+  chat_policy: PolicyValue | null;
+  /** The policy that applies in this chat: the saved pick, limited as any
+   * pick is. */
+  effective_policy: PolicyValue;
+  /** The values that the user can pick for this chat. */
+  choices: PolicyValue[];
+  /** "Approve for this chat" runs the action with no question; an Ask or
+   * Auto pick does not end it. */
+  approved_for_chat: boolean;
+}
+
+export interface ChatIntegrationActionPolicies {
+  integration_id: number;
+  name: string;
+  actions: ChatActionPolicyView[];
+}
+
+export interface ChatActionPolicies {
+  integrations: ChatIntegrationActionPolicies[];
+}
+
 export interface MemberAction extends IntegrationAction {
   /** The user's own setting. `null` follows the admin. */
   user_policy: PolicyValue | null;

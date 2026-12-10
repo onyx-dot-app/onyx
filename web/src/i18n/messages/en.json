@@ -12834,7 +12834,12 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}"
+        "autoApprovedReason": "Auto Approve Model: {reason}",
+        "autoForChat": {
+          "label": "Auto for this chat",
+          "failed": "Could not turn on Auto for this chat.",
+          "notSafe": "The Auto Approval Model did not approve this call. It still waits for you."
+        }
       },
       "toolConnect": {
         "refresh": {
@@ -16577,6 +16582,27 @@
         },
         "search": {
           "placeholder": "Search integrations"
+        },
+        "actions": {
+          "open": {
+            "label": "Set actions for this chat",
+            "ariaLabel": "Set the actions of {name} for this chat"
+          },
+          "back": {
+            "label": "Back to integrations"
+          },
+          "loadError": "Could not load the actions.",
+          "empty": "This integration has no actions.",
+          "changed": "Changed for this chat",
+          "approvedForChat": "Approved for this chat",
+          "reset": {
+            "label": "Use the default policy",
+            "ariaLabel": "Use the default policy for {name}"
+          },
+          "choice": "Policy of {name} in this chat",
+          "defaults": {
+            "label": "Change defaults in Integrations"
+          }
         }
       },
       "connectPrompt": {

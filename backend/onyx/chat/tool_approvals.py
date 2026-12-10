@@ -56,9 +56,13 @@ from onyx.db.approval_request import (
     lock_session_grants__no_commit,
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
+from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision, ModelRole
 from onyx.db.integration import get_integration_by_id
-from onyx.db.integration_policy import get_session_granted_actions
+from onyx.db.integration_policy import (
+    get_session_granted_actions,
+    list_chat_task_links,
+)
+from onyx.db.llm import fetch_role_model
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
@@ -71,6 +75,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
+    ToolOptions,
     is_builtin_action,
 )
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -139,6 +144,13 @@ def open_tool_approval(
             else None
         )
         app_name = integration.name if integration is not None else None
+        can_auto_for_chat = (
+            can_approve_for_chat
+            and integration is not None
+            and integration.users_can_save_always_allow
+            and fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+            and list_chat_task_links(db_session, chat_session_id) is None
+        )
         db_session.commit()
     return PendingToolInput(
         request_id=str(approval_id),
@@ -149,6 +161,7 @@ def open_tool_approval(
         display_arguments=shown_arguments,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
+        can_auto_for_chat=can_auto_for_chat,
         reason=details.ask_reason,
     )
 
@@ -227,8 +240,11 @@ class StorelessAutoApprovals(ToolApprovals):
         chat_session_id: UUID,
         tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalClientFactory,
+        tool_options: ToolOptions | None,
     ) -> None:
         self._tenant_id = tenant_id
+        # The turn's options: this chat saves none.
+        self._tool_options = tool_options
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self._gated = {
@@ -275,6 +291,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 scope=scope,
                 user_id=self._user_id,
                 chat_session_id=self._chat_session_id,
+                tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
             return _disabled_result(call.name)
@@ -304,10 +321,13 @@ def current_auto_policy(
     scope: ToolApprovalScope,
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> EffectivePolicy:
     """The action's policy when the Auto Approve Model has answered, because
     an admin can change it while the model decides. Blocked when the
-    integration is gone or turned off. No policy covers a built-in action."""
+    integration is gone or turned off. No policy covers a built-in action.
+    `tool_options` stands for the chat's saved options in a turn that saves
+    none."""
     if is_builtin_action(scope.integration_id, scope.action_id):
         return EffectivePolicy.AUTO
     policies = current_chat_action_policies(
@@ -316,6 +336,7 @@ def current_auto_policy(
         action_keys=[scope.action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
+        tool_options=tool_options,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED

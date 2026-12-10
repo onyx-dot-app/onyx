@@ -12834,7 +12834,12 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} möchte {tool} ausführen",
-        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
+        "autoApprovedReason": "Modell für automatische Freigabe: {reason}",
+        "autoForChat": {
+          "label": "Auto für diesen Chat",
+          "failed": "Auto konnte für diesen Chat nicht aktiviert werden.",
+          "notSafe": "Das Modell für automatische Freigabe hat diesen Aufruf nicht freigegeben. Er wartet weiter auf Sie."
+        }
       },
       "toolConnect": {
         "refresh": {
@@ -16577,6 +16582,27 @@
         },
         "search": {
           "placeholder": "Integrationen suchen"
+        },
+        "actions": {
+          "open": {
+            "label": "Aktionen für diesen Chat festlegen",
+            "ariaLabel": "Aktionen von {name} für diesen Chat festlegen"
+          },
+          "back": {
+            "label": "Zurück zu den Integrationen"
+          },
+          "loadError": "Die Aktionen konnten nicht geladen werden.",
+          "empty": "Diese Integration hat keine Aktionen.",
+          "changed": "Für diesen Chat geändert",
+          "approvedForChat": "Für diesen Chat genehmigt",
+          "reset": {
+            "label": "Standardrichtlinie verwenden",
+            "ariaLabel": "Standardrichtlinie für {name} verwenden"
+          },
+          "choice": "Richtlinie für {name} in diesem Chat",
+          "defaults": {
+            "label": "Standards in Integrationen ändern"
+          }
         }
       },
       "connectPrompt": {

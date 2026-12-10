@@ -11,6 +11,7 @@ from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
+from onyx.db.enums import IntegrationActionPolicyValue
 from onyx.file_store.models import (
     SessionFile,
     install_lazy_content_loader,
@@ -281,6 +282,9 @@ class IntegrationChatRequest(BaseModel):
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
+    # From the tool options: the policies that the user picked for this chat,
+    # by integration id and action key.
+    chat_action_policies: dict[int, dict[str, IntegrationActionPolicyValue]] = {}
 
 
 class PersonaToolConfiguration(BaseModel):
@@ -332,6 +336,18 @@ class ActionPreference(BaseModel):
         return f"action {self.action} of integration {self.integration_id}"
 
 
+class ChatActionPolicy(BaseModel):
+    """The policy that a user picked for one action in one chat. A chat
+    keeps only the actions the user changed; each other action follows its
+    global policy."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    integration_id: int
+    action: str
+    policy: IntegrationActionPolicyValue
+
+
 ToolOptionsEntry = Annotated[
     CapabilityEntry | IntegrationEntry, Field(discriminator="type")
 ]
@@ -351,6 +367,7 @@ class ToolOptions(BaseModel):
     allowed: list[ToolOptionsEntry] | None = None
     preferred: ToolPreference | None = None
     internal_search_filters: BaseFilters | None = None
+    action_policies: list[ChatActionPolicy] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -382,6 +399,15 @@ class ToolOptions(BaseModel):
             isinstance(entry, CapabilityEntry) and entry.tool_id == tool_id
             for entry in self.allowed
         )
+
+    def chat_action_policies(
+        self,
+    ) -> dict[int, dict[str, IntegrationActionPolicyValue]]:
+        """The chat's policies by integration id and action key."""
+        policies: dict[int, dict[str, IntegrationActionPolicyValue]] = {}
+        for entry in self.action_policies or []:
+            policies.setdefault(entry.integration_id, {})[entry.action] = entry.policy
+        return policies
 
     def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
         """The allowed integrations, each with the action keys to keep (None

@@ -12834,7 +12834,12 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} が {tool} を実行しようとしています",
-        "autoApprovedReason": "自動承認モデル: {reason}"
+        "autoApprovedReason": "自動承認モデル: {reason}",
+        "autoForChat": {
+          "label": "このチャットで自動",
+          "failed": "このチャットで自動を有効にできませんでした。",
+          "notSafe": "自動承認モデルはこの呼び出しを承認しませんでした。引き続きあなたの判断を待っています。"
+        }
       },
       "toolConnect": {
         "refresh": {
@@ -16577,6 +16582,27 @@
         },
         "search": {
           "placeholder": "統合を検索"
+        },
+        "actions": {
+          "open": {
+            "label": "このチャットのアクションを設定",
+            "ariaLabel": "このチャットで {name} のアクションを設定"
+          },
+          "back": {
+            "label": "連携に戻る"
+          },
+          "loadError": "アクションを読み込めませんでした。",
+          "empty": "この連携にはアクションがありません。",
+          "changed": "このチャットで変更済み",
+          "approvedForChat": "このチャットで承認済み",
+          "reset": {
+            "label": "既定のポリシーを使用",
+            "ariaLabel": "{name} に既定のポリシーを使用"
+          },
+          "choice": "このチャットでの {name} のポリシー",
+          "defaults": {
+            "label": "連携で既定値を変更"
+          }
         }
       },
       "connectPrompt": {

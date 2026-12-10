@@ -17,7 +17,7 @@ export function integrationDetailHref(
   return tab && tab !== "overview" ? `${path}?tab=${tab}` : path;
 }
 
-const POLICY_ORDER: readonly PolicyValue[] = [
+export const POLICY_ORDER: readonly PolicyValue[] = [
   "allow",
   "auto",
   "ask",

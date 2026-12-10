@@ -2425,6 +2425,19 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def get_saved_tool_options(
+    db_session: Session, chat_session_id: UUID
+) -> ToolOptions | None:
+    """The chat's saved tool options. None for a chat that saves none: it is
+    gone, keeps no content, or has none yet."""
+    chat_session = db_session.get(ChatSession, chat_session_id)
+    if chat_session is None or not record_mode_persists_content(
+        chat_session.incognito_record_mode
+    ):
+        return None
+    return chat_session.tool_options
+
+
 def set_chat_session_tool_options__no_commit(
     db_session: Session,
     chat_session_id: UUID,
@@ -2445,6 +2458,7 @@ def set_chat_session_tool_options__no_commit(
     filters = tool_options.internal_search_filters
     item_lists = [
         tool_options.allowed,
+        tool_options.action_policies,
         *(
             entry.actions
             for entry in tool_options.allowed or []

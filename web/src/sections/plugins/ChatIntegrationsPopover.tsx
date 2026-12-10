@@ -25,6 +25,7 @@ import { useUser } from "@/providers/UserProvider";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { isIntegrationOnInChat } from "@/lib/integrations/chat";
+import ChatActionPolicyList from "@/sections/plugins/ChatActionPolicyList";
 
 export interface ChatIntegrationsPopoverProps {
   agentId: number;
@@ -57,7 +58,11 @@ export default function ChatIntegrationsPopover({
   const { open, changeOpen, focusSearch, triggerProps, contentProps } =
     useHoverPopover(disabled);
   const [search, setSearch] = useState("");
+  // The integration whose actions the menu lists, for this chat only.
+  const [actionsOf, setActionsOf] = useState<MemberIntegration | null>(null);
+  const chatSessionId = appPosition.chat();
   if (!open && search) setSearch("");
+  if (!open && actionsOf !== null) setActionsOf(null);
   const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
   const matching = integrations.filter(
     (integration) =>
@@ -94,14 +99,38 @@ export default function ChatIntegrationsPopover({
         rounding={2}
         presentational
         rightChildren={
-          <InputSwitch
-            checked={enabled}
-            disabled={disabled || required || !toolConfiguration.ready}
-            aria-label={t("toggle.label", { name: integration.name })}
-            onCheckedChange={(checked) =>
-              toolConfiguration.setIntegrationEnabled([integration.id], checked)
-            }
-          />
+          <Section
+            flexDirection="row"
+            gap={0.5}
+            width="auto"
+            height="auto"
+            alignItems="center"
+          >
+            {chatSessionId !== null && enabled && (
+              <Button
+                size="sm"
+                prominence="internal"
+                icon={SvgChevronRight}
+                disabled={disabled}
+                tooltip={t("actions.open.label")}
+                aria-label={t("actions.open.ariaLabel", {
+                  name: integration.name,
+                })}
+                onClick={() => setActionsOf(integration)}
+              />
+            )}
+            <InputSwitch
+              checked={enabled}
+              disabled={disabled || required || !toolConfiguration.ready}
+              aria-label={t("toggle.label", { name: integration.name })}
+              onCheckedChange={(checked) =>
+                toolConfiguration.setIntegrationEnabled(
+                  [integration.id],
+                  checked
+                )
+              }
+            />
+          </Section>
         }
       />
     );
@@ -137,84 +166,102 @@ export default function ChatIntegrationsPopover({
       </Popover.Trigger>
       <Popover.Content
         {...contentProps}
-        width={60}
+        width={actionsOf !== null ? 90 : 60}
         aria-label={t("trigger.label")}
       >
-        <Popover.Menu
-          gap={1}
-          footer={
-            <LineItemButton
-              font="main-ui-action"
-              title={t("browse.label")}
-              icon={SvgPlug}
-              href={browseLink.href}
-              onClick={handleBrowse}
-              padding={0}
-              rounding={2}
-            />
-          }
-        >
-          {[
-            <InputTypeIn
-              key="search"
-              ref={focusOnMount}
-              icon="search"
-              variant="internal"
-              value={search}
-              placeholder={t("search.placeholder")}
-              aria-label={t("search.placeholder")}
-              onChange={(event) => setSearch(event.target.value)}
-            />,
-            isLoading && (
-              <Section
-                key="loading"
-                role="status"
-                flexDirection="row"
-                justifyContent="start"
-                height="auto"
-                gap={2}
-                padding={2}
-              >
-                <IconLoader size={16} />
-                <Text font="secondary-body" color="text-03">
-                  {t("loading")}
-                </Text>
-              </Section>
-            ),
-            error && (
-              <Section
-                key="error"
-                role="alert"
-                alignItems="start"
-                height="auto"
-                gap={2}
-                padding={2}
-              >
-                <Text font="secondary-body" color="status-error-05">
-                  {t("loadError")}
-                </Text>
-                <Button
-                  size="sm"
-                  prominence="secondary"
-                  onClick={() => {
-                    void refresh();
-                    void preferences.retry();
-                  }}
+        {actionsOf !== null && chatSessionId !== null ? (
+          <ChatActionPolicyList
+            chatSessionId={chatSessionId}
+            integration={actionsOf}
+            toolConfiguration={toolConfiguration}
+            onBack={() => setActionsOf(null)}
+            onNavigate={() => {
+              changeOpen(false);
+              onBrowse();
+            }}
+          />
+        ) : (
+          <Popover.Menu
+            gap={1}
+            footer={
+              <LineItemButton
+                font="main-ui-action"
+                title={t("browse.label")}
+                icon={SvgPlug}
+                href={browseLink.href}
+                onClick={handleBrowse}
+                padding={0}
+                rounding={2}
+              />
+            }
+          >
+            {[
+              <InputTypeIn
+                key="search"
+                ref={focusOnMount}
+                icon="search"
+                variant="internal"
+                value={search}
+                placeholder={t("search.placeholder")}
+                aria-label={t("search.placeholder")}
+                onChange={(event) => setSearch(event.target.value)}
+              />,
+              isLoading && (
+                <Section
+                  key="loading"
+                  role="status"
+                  flexDirection="row"
+                  justifyContent="start"
+                  height="auto"
+                  gap={2}
+                  padding={2}
                 >
-                  {t("retry.label")}
-                </Button>
-              </Section>
-            ),
-            ...matching.map(row),
-            !isLoading && !error && matching.length === 0 && (
-              <Section key="empty" alignItems="start" height="auto" padding={2}>
-                <Text font="secondary-body" color="text-03">
-                  {t(search ? "searchEmpty" : "empty")}
-                </Text>
-              </Section>
-            ),
-          ]}
-        </Popover.Menu>
+                  <IconLoader size={16} />
+                  <Text font="secondary-body" color="text-03">
+                    {t("loading")}
+                  </Text>
+                </Section>
+              ),
+              error && (
+                <Section
+                  key="error"
+                  role="alert"
+                  alignItems="start"
+                  height="auto"
+                  gap={2}
+                  padding={2}
+                >
+                  <Text font="secondary-body" color="status-error-05">
+                    {t("loadError")}
+                  </Text>
+                  <Button
+                    size="sm"
+                    prominence="secondary"
+                    onClick={() => {
+                      void refresh();
+                      void preferences.retry();
+                    }}
+                  >
+                    {t("retry.label")}
+                  </Button>
+                </Section>
+              ),
+              ...matching.map(row),
+              !isLoading && !error && matching.length === 0 && (
+                <Section
+                  key="empty"
+                  alignItems="start"
+                  height="auto"
+                  padding={2}
+                >
+                  <Text font="secondary-body" color="text-03">
+                    {t(search ? "searchEmpty" : "empty")}
+                  </Text>
+                </Section>
+              ),
+            ]}
+          </Popover.Menu>
+        )}
       </Popover.Content>
     </Popover>
   );

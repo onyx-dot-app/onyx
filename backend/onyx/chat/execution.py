@@ -832,6 +832,7 @@ class ChatTurnExecution:
                             additional_headers=self.setup.litellm_additional_headers,
                             timeout=AUTO_APPROVAL_TIMEOUT_S,
                         ),
+                        tool_options=self.setup.new_msg_req.tool_options,
                     ),
                 )
             if new_root is not None:

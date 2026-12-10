@@ -12834,7 +12834,12 @@
       },
       "toolApproval": {
         "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다",
-        "autoApprovedReason": "자동 승인 모델: {reason}"
+        "autoApprovedReason": "자동 승인 모델: {reason}",
+        "autoForChat": {
+          "label": "이 채팅에서 자동",
+          "failed": "이 채팅에서 자동을 켤 수 없습니다.",
+          "notSafe": "자동 승인 모델이 이 호출을 승인하지 않았습니다. 여전히 결정을 기다리고 있습니다."
+        }
       },
       "toolConnect": {
         "refresh": {
@@ -16577,6 +16582,27 @@
         },
         "search": {
           "placeholder": "통합 검색"
+        },
+        "actions": {
+          "open": {
+            "label": "이 채팅의 작업 설정",
+            "ariaLabel": "이 채팅에서 {name}의 작업 설정"
+          },
+          "back": {
+            "label": "통합으로 돌아가기"
+          },
+          "loadError": "작업을 불러올 수 없습니다.",
+          "empty": "이 통합에는 작업이 없습니다.",
+          "changed": "이 채팅에서 변경됨",
+          "approvedForChat": "이 채팅에서 승인됨",
+          "reset": {
+            "label": "기본 정책 사용",
+            "ariaLabel": "{name}에 기본 정책 사용"
+          },
+          "choice": "이 채팅에서 {name}의 정책",
+          "defaults": {
+            "label": "통합에서 기본값 변경"
+          }
         }
       },
       "connectPrompt": {

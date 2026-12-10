@@ -1,12 +1,18 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
-import { Content, Section } from "@opal/layouts";
+import { Button } from "@opal/components";
+import { SvgSparkle } from "@opal/icons";
+import { Content, Section, toast } from "@opal/layouts";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import type { MultiModelResponse } from "@/lib/timeline/chat/message/types";
-import { useNudgedCard, useToolApprovalDecision } from "@/lib/chat/hooks";
+import {
+  useNudgedCard,
+  useToolApprovalAutoForChat,
+  useToolApprovalDecision,
+} from "@/lib/chat/hooks";
 import type { ToolApproval } from "@/lib/chat/toolApprovals";
 import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
@@ -30,6 +36,8 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
     onAnimationEnd,
   } = useNudgedCard(request.approval_id);
   const decide = useToolApprovalDecision(request.approval_id);
+  const autoForChat = useToolApprovalAutoForChat(request.approval_id);
+  const [autoPending, setAutoPending] = useState(false);
 
   const agentRequest =
     request.agent_name === null
@@ -86,6 +94,25 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             }
             status={approval.status}
             onDecide={decide}
+            footerStart={
+              approval.status === "pending" &&
+              request.can_auto_for_chat === true && (
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgSparkle}
+                  disabled={autoPending}
+                  onClick={() => {
+                    setAutoPending(true);
+                    autoForChat()
+                      .catch(() => toast.error(t("autoForChat.failed")))
+                      .finally(() => setAutoPending(false));
+                  }}
+                >
+                  {t("autoForChat.label")}
+                </Button>
+              )
+            }
           />
         )}
       </Section>

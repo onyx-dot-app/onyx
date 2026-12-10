@@ -12,7 +12,12 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, IntegrationKind, ModelRole
+from onyx.db.enums import (
+    IntegrationActionPolicyValue,
+    IntegrationAuthMode,
+    IntegrationKind,
+    ModelRole,
+)
 from onyx.db.integration import (
     list_api_apps_by_integration,
     list_external_apps_by_integration,
@@ -41,6 +46,7 @@ from onyx.integrations.policy import (
     apply_tool_options,
     chat_integrations,
     resolve_action_policies,
+    with_chat_policies,
 )
 from onyx.integrations.registry import get_kind_handler
 from onyx.tools.argument_overrides import render_override_templates
@@ -67,6 +73,7 @@ def _integration_tools(
     connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
     policy_rows: PolicyRows | None = None,
     granted_actions: set[str] | None = None,
+    chat_policies: Mapping[str, IntegrationActionPolicyValue] | None = None,
     config: IntegrationConfig | None = None,
     has_auto_approval_model: bool,
 ) -> list[Tool]:
@@ -87,6 +94,7 @@ def _integration_tools(
         chat_session_id=request.chat_session_id,
         policy_rows=policy_rows,
         granted_actions=granted_actions,
+        chat_policies=chat_policies,
     )
     if not has_auto_approval_model:
         policies = {
@@ -195,20 +203,23 @@ def build_integration_chat_tools(
     carries its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
-    held = apply_tool_options(
-        chat_integrations(
-            db_session,
-            user.id,
-            request.persona_id,
-            {
-                link.integration_id: link.action_settings
-                for link in request.integration_links
-            },
-            request.chat_session_id,
-            for_everyone_only=user.is_anonymous,
+    held = with_chat_policies(
+        apply_tool_options(
+            chat_integrations(
+                db_session,
+                user.id,
+                request.persona_id,
+                {
+                    link.integration_id: link.action_settings
+                    for link in request.integration_links
+                },
+                request.chat_session_id,
+                for_everyone_only=user.is_anonymous,
+            ),
+            request.allowed_integrations,
+            keep_required=not user.is_anonymous,
         ),
-        request.allowed_integrations,
-        keep_required=not user.is_anonymous,
+        request.chat_action_policies,
     )
     selected = {
         integration_id: agent_integration
@@ -260,6 +271,7 @@ def build_integration_chat_tools(
                     else policies[integration_id]
                 ),
                 granted_actions=grants[integration_id],
+                chat_policies=agent_integration.chat_policies,
                 config=config,
                 has_auto_approval_model=has_auto_approval_model,
             )

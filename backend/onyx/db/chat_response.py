@@ -66,7 +66,9 @@ from onyx.db.chat import (
     visible_message_ids,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import record_mode_persists_content
+from onyx.db.enums import ModelRole, record_mode_persists_content
+from onyx.db.integration_policy import list_chat_task_links
+from onyx.db.llm import fetch_role_model
 from onyx.db.models import (
     AcceptedChatInput,
     ApprovalRequest,
@@ -1580,6 +1582,7 @@ def load_chat_approvals(
             ChatSession.agent_name,
             Integration.kind,
             Integration.name,
+            Integration.users_can_save_always_allow,
         )
         .join(ChatMessage, ChatMessage.id == ApprovalRequest.chat_message_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
@@ -1592,10 +1595,29 @@ def load_chat_approvals(
         )
         .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
-    for request, session_id, agent_name, integration_kind, app_name in rows:
+    # A task's settings decide its run, so its chat takes no Auto pick.
+    can_auto = (
+        bool(rows)
+        and fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+        and list_chat_task_links(db_session, chat_session_id) is None
+    )
+    for (
+        request,
+        session_id,
+        agent_name,
+        integration_kind,
+        app_name,
+        users_can_save_always_allow,
+    ) in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
             SavedToolApproval.model_validate(request).model_copy(
-                update={"integration_kind": integration_kind, "app_name": app_name}
+                update={
+                    "integration_kind": integration_kind,
+                    "app_name": app_name,
+                    "can_auto_for_chat": can_auto
+                    and integration_kind is not None
+                    and bool(users_can_save_always_allow),
+                }
             )
         )
         if session_id != chat_session_id:

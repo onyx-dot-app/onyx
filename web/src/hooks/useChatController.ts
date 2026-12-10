@@ -86,7 +86,10 @@ import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
-import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
+import {
+  flushToolOptions,
+  type ToolConfigurationHandle,
+} from "@/lib/tools/hooks";
 import { effectiveChatPreference } from "@/lib/tools/chat";
 import { ProjectFile, useProjectsContext } from "@/lib/projects/providers";
 import { useIncognito } from "@/providers/IncognitoProvider";
@@ -1093,6 +1096,9 @@ export default function useChatController({
           getExtensionContext();
         const messageOrigin = isExtension ? "chrome_extension" : "webapp";
 
+        // The sandbox proxy reads the saved options, so the turn waits for the
+        // user's latest pick to be saved.
+        await flushToolOptions(currChatSessionId);
         if (controller.signal.aborted || !ownsStream()) return;
         if (inSidePanel && sentChromeContext === null)
           sentChromeContext = getChromeContext();
@@ -1133,6 +1139,7 @@ export default function useChatController({
             allowed: activeAgent ? toolConfiguration.allowed : null,
             preferred: effectivePreference,
             internal_search_filters: searchFilters,
+            action_policies: toolConfiguration.actionPolicies,
           },
           modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
           modelVersion: isMultiModel

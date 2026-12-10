@@ -424,6 +424,32 @@ class ApprovalDecisionResponse(BaseModel):
     continuation: CurrentStreamInfo | None = None
 
 
+class AutoForChatRequest(BaseModel):
+    """Let the Auto Approve Model decide an action in this chat, starting
+    with the call that waits."""
+
+    model_config = ConfigDict(extra="forbid")
+    # Headers for the MCP servers that the response's continuation calls;
+    # they are not saved.
+    mcp_headers: dict[str, str] | None = None
+
+
+class AutoForChatResponse(BaseModel):
+    approval_id: UUID
+    # The action that is now Auto for the chat.
+    integration_id: int
+    action: str
+    # None when the model did not find the call safe: it still waits for the
+    # user.
+    decision: Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED] | None
+    decided_via: ApprovalDecidedVia | None
+    # The model's reason; None when it gave none.
+    reason: str | None = None
+    # The chat's stored tool options, with the action now Auto.
+    tool_options: ToolOptions | None = None
+    continuation: CurrentStreamInfo | None = None
+
+
 class ChatQuestionAnswersRequest(BaseModel):
     """The user's answers to a question request's questions, from its card, or
     a message that the user typed in the chat instead, which answers every

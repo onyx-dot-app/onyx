@@ -12834,7 +12834,12 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} 想要运行 {tool}",
-        "autoApprovedReason": "自动批准模型：{reason}"
+        "autoApprovedReason": "自动批准模型：{reason}",
+        "autoForChat": {
+          "label": "此聊天自动",
+          "failed": "无法为此聊天开启自动。",
+          "notSafe": "自动批准模型未批准此调用。它仍在等待您的决定。"
+        }
       },
       "toolConnect": {
         "refresh": {
@@ -16577,6 +16582,27 @@
         },
         "search": {
           "placeholder": "搜索集成"
+        },
+        "actions": {
+          "open": {
+            "label": "为此聊天设置操作",
+            "ariaLabel": "为此聊天设置 {name} 的操作"
+          },
+          "back": {
+            "label": "返回集成"
+          },
+          "loadError": "无法加载操作。",
+          "empty": "此集成没有操作。",
+          "changed": "已为此聊天更改",
+          "approvedForChat": "已为此聊天批准",
+          "reset": {
+            "label": "使用默认策略",
+            "ariaLabel": "为 {name} 使用默认策略"
+          },
+          "choice": "{name} 在此聊天中的策略",
+          "defaults": {
+            "label": "在集成中更改默认值"
+          }
         }
       },
       "connectPrompt": {

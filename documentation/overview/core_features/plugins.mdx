@@ -565,6 +565,21 @@ A **Required** integration is always on. An integration that needs sign-in shows
 
 <img className="rounded-image" src="/assets/overview/core_features/plugins/chat_actions_plugins_flyout.webp" alt="The actions menu in Chat with the Integrations menu open"/>
 
+### Set how actions run in one chat
+
+In an existing chat, click the arrow next to an integration in the **Integrations** menu.
+The menu lists the actions of the integration. Each action shows how it runs in this chat.
+
+- Select **Allow**, **Auto**, **Ask** or **Blocked** to change how the action runs in this chat only.
+  Other chats and new chats do not change.
+- An action that you changed shows **Changed for this chat**. Click the reset button to use the default policy again.
+- You can always select **Ask** or **Blocked**. You can select **Allow** or **Auto** only where your admin lets you,
+  as on the integration page. Some actions always ask.
+- **Auto** shows only when your admin set an Auto Approval Model.
+- To change how an action runs in all chats, click **Change defaults in Integrations**.
+
+A new chat shows the actions after you send its first message.
+
 The agent decides when to call an integration action. To guide it, name the integration or the service in your message.
 For example: "Use DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication."
 
@@ -587,7 +602,10 @@ they show in the order of the requests. When you compare models, each card names
 | --- | --- |
 | **Approve once** | The call runs with the arguments that the card shows. |
 | **Approve for this chat** | The call runs. Later calls of the same tool in this chat run without a card. |
+| **Auto for this chat** | The tool changes to **Auto** in this chat. The Auto Approval Model decides this call and the later calls. If the model does not find this call safe, the card stays and waits for you. |
 | **Reject** | The call does not run. The agent is told that you rejected the call. |
+
+**Auto for this chat** shows only when your admin set an Auto Approval Model and you can select **Auto** for the tool.
 
 The request does not expire. It waits until you decide, also when you close the chat or reload the page.
 After the answer stops to wait for your decision, you cannot send a new message in the chat.

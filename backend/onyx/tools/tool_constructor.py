@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
 from onyx.context.search.models import BaseFilters
+from onyx.db.chat import get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
+from onyx.db.enums import IntegrationActionPolicyValue
 from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
 from onyx.db.models import User
@@ -148,6 +150,23 @@ def postgres_query_tool_for_turn(
             ),
         ),
     )
+
+
+def _chat_action_policies(
+    db_session: Session,
+    chat_session_id: UUID | None,
+    tool_options: ToolOptions | None,
+) -> dict[int, dict[str, IntegrationActionPolicyValue]]:
+    """The chat's action picks. A chat that saves its options shares them with
+    every client and with a resumed run, so they come from the saved copy; a
+    chat that saves none uses the turn's."""
+    saved = (
+        get_saved_tool_options(db_session, chat_session_id)
+        if chat_session_id is not None
+        else None
+    )
+    source = saved if saved is not None else tool_options
+    return source.chat_action_policies() if source is not None else {}
 
 
 def construct_tools(
@@ -401,6 +420,9 @@ def _construct_tools_impl(
             argument_headers=custom_tool_config.argument_headers,
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
+            ),
+            chat_action_policies=_chat_action_policies(
+                db_session, custom_tool_config.chat_session_id, tool_options
             ),
         ),
     )

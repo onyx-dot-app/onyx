@@ -186,7 +186,12 @@ The user selects one of these options:
 | --- | --- |
 | **Approve once** | The call runs with the arguments that the card shows. |
 | **Approve for this chat** | The call runs. Later calls of the same tool in the same chat run without a card. |
+| **Auto for this chat** | The tool changes to **Auto** in this chat. The Auto Approval Model decides this call and the later calls. If the model does not find this call safe, the card stays. |
 | **Reject** | The call does not run. The agent is told that the user rejected the call. |
+
+**Auto for this chat** shows only when an Auto Approval Model is set and the user can select **Auto** for the tool.
+A user can also change how each action runs in one chat, from the **Integrations** menu of the chat.
+The same limits apply as on the user's integration page: a user cannot make an action less strict where you lock it.
 
 A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe.
 The answer shows the record **Auto-approved**, and Onyx saves the approval. When the model does not find the call safe,

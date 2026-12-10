@@ -62,6 +62,7 @@ from onyx.integrations.models import (
     LinkValue,
     PolicyRows,
 )
+from onyx.tools.models import ToolOptions
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -89,6 +90,9 @@ class AgentIntegration(BaseModel):
     # A task link of a scheduled run: the owner's saved Always allow choices
     # do not turn its Ask into Allow.
     task_link: bool = False
+    # The policies that the user picked for this chat, by action key. They
+    # take the place of the user's saved values, under the same rules.
+    chat_policies: dict[str, IntegrationActionPolicyValue] = {}
 
 
 def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
@@ -185,18 +189,25 @@ def decide_action_policy(
     link: ActionSettings | None,
     granted: bool,
     approval_mode: ApprovalMode,
+    chat_value: IntegrationActionPolicyValue | None = None,
 ) -> EffectivePolicy:
     """The policy of one action from the loaded values. ``action`` is None
     for a key with no stored action. ``link`` is the settings of the agent or
-    task link of the integration; None (no link) blocks. For an action that
-    ``always_asks``, no setting, grant or mode makes it Allow, so a run with
-    no person to answer does not get it."""
+    task link of the integration; None (no link) blocks. ``chat_value`` is
+    the user's pick for this chat: it takes the place of the user's saved
+    value, so it can make the action stricter, and less strict only where the
+    user can. For an action that ``always_asks``, no setting, grant or mode
+    makes it Allow, so a run with no person to answer does not get it."""
     if link is None:
         return EffectivePolicy.BLOCKED
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
-    user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+    user_value = (
+        chat_value
+        if chat_value is not None
+        else rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+    )
     user = STORED_TO_EFFECTIVE[user_value] if user_value is not None else None
     if user is EffectivePolicy.BLOCKED:
         return EffectivePolicy.BLOCKED
@@ -238,6 +249,7 @@ def resolve_action_policies(
     chat_session_id: UUID | None,
     policy_rows: PolicyRows | None = None,
     granted_actions: Collection[str] | None = None,
+    chat_policies: Mapping[str, IntegrationActionPolicyValue] | None = None,
 ) -> dict[str, EffectivePolicy]:
     """The policy of each action in ``action_keys`` for one run. ``actions``
     are the stored actions of the integration. ``user_id`` is the acting
@@ -273,6 +285,7 @@ def resolve_action_policies(
             link=link_settings,
             granted=key in granted,
             approval_mode=approval_mode,
+            chat_value=(chat_policies or {}).get(key),
         )
         for key in action_keys
     }
@@ -470,11 +483,33 @@ def apply_tool_options(
     return kept
 
 
+def with_chat_policies(
+    held: Mapping[int, AgentIntegration],
+    policies: Mapping[int, Mapping[str, IntegrationActionPolicyValue]],
+) -> dict[int, AgentIntegration]:
+    """``held`` with the policies that the user picked for the chat. A task
+    link takes none: the task's settings decide its run."""
+    return {
+        integration_id: (
+            agent_integration.model_copy(
+                update={"chat_policies": dict(policies[integration_id])}
+            )
+            if integration_id in policies and not agent_integration.task_link
+            else agent_integration
+        )
+        for integration_id, agent_integration in held.items()
+    }
+
+
 def chat_session_integrations(
-    db_session: Session, user_id: UUID, chat_session_id: UUID
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[int, AgentIntegration] | None:
     """``chat_integrations`` of the agent of the chat, narrowed by the chat's
-    saved tool options as its tools are. None when the chat is not a chat of
+    saved tool options as its tools are, or by `tool_options` for a turn that
+    saves none (usage-only incognito). None when the chat is not a chat of
     the user that is not deleted. Empty when the user can no longer use the
     custom agent of the chat."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
@@ -486,17 +521,20 @@ def chat_session_integrations(
         db_session, chat_session.persona_id, chat_session.user
     ):
         return {}
-    options = chat_session.tool_options
-    return apply_tool_options(
-        chat_integrations(
-            db_session,
-            user_id,
-            chat_session.persona_id,
-            persona_link_settings(db_session, chat_session.persona_id),
-            chat_session_id,
+    options = tool_options if tool_options is not None else chat_session.tool_options
+    return with_chat_policies(
+        apply_tool_options(
+            chat_integrations(
+                db_session,
+                user_id,
+                chat_session.persona_id,
+                persona_link_settings(db_session, chat_session.persona_id),
+                chat_session_id,
+            ),
+            options.allowed_integrations() if options is not None else None,
+            keep_required=True,
         ),
-        options.allowed_integrations() if options is not None else None,
-        keep_required=True,
+        options.chat_action_policies() if options is not None else {},
     )
 
 
@@ -507,6 +545,7 @@ def resolve_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy]:
     """The current policy of each action for the agent of a chat, before the
     chat grants and with no run mode: an Ask stays Ask. The approval check
@@ -514,9 +553,10 @@ def resolve_chat_action_policies(
     uses it for a request from the VM of the chat. It reads the integrations
     that chat tool construction reads, so an integration the user cannot use
     on the agent is Blocked."""
-    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
-        integration.id
-    )
+    held = (
+        chat_session_integrations(db_session, user_id, chat_session_id, tool_options)
+        or {}
+    ).get(integration.id)
     return resolve_action_policies(
         db_session,
         integration=integration,
@@ -526,6 +566,7 @@ def resolve_chat_action_policies(
         link_settings=held.settings if held is not None else None,
         approval_mode=ApprovalMode.INTERACTIVE,
         chat_session_id=None,
+        chat_policies=held.chat_policies if held is not None else None,
     )
 
 
@@ -536,6 +577,7 @@ def current_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -553,6 +595,7 @@ def current_chat_action_policies(
         action_keys=action_keys,
         user_id=user_id,
         chat_session_id=chat_session_id,
+        tool_options=tool_options,
     )
 
 
