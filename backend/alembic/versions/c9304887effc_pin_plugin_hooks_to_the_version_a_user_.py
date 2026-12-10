@@ -1,0 +1,62 @@
+"""pin plugin hooks to the version a user turned on
+
+Adds user_plugin_preference.enabled_version_id: the current version of the
+plugin when the user last turned it on. A share recipient runs only the hooks
+of that version. Each row that is on now gets the plugin's current version,
+so the hooks that run today keep running.
+
+Revision ID: c9304887effc
+Revises: a3c51e9d27f4
+Create Date: 2026-12-10 11:22:10.668339
+
+"""
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
+# revision identifiers, used by Alembic.
+revision = "c9304887effc"
+down_revision = "a3c51e9d27f4"
+branch_labels = None
+depends_on = None
+
+FK_NAME = "fk_user_plugin_preference_enabled_version_id"
+
+
+def _add_column() -> None:
+    op.add_column(
+        "user_plugin_preference",
+        sa.Column("enabled_version_id", postgresql.UUID(as_uuid=True), nullable=True),
+    )
+    op.create_foreign_key(
+        FK_NAME,
+        "user_plugin_preference",
+        "plugin_version",
+        ["enabled_version_id"],
+        ["id"],
+        ondelete="SET NULL",
+        postgresql_not_valid=True,
+    )
+
+
+def upgrade() -> None:
+    with_bounded_lock_wait(
+        op.get_bind(), _add_column, "add user_plugin_preference.enabled_version_id"
+    )
+    # The foreign key checks each row that this update writes.
+    op.execute(
+        """
+        UPDATE user_plugin_preference AS p
+        SET enabled_version_id = plugin.current_version_id
+        FROM plugin
+        WHERE plugin.id = p.plugin_id AND p.enabled
+        """
+    )
+
+
+def downgrade() -> None:
+    op.drop_constraint(FK_NAME, "user_plugin_preference", type_="foreignkey")
+    op.drop_column("user_plugin_preference", "enabled_version_id")

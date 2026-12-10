@@ -1113,7 +1113,14 @@ the app from the same rule
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
     Installed by default, OFF; set on the admin skills page's
-    `SkillPublishingCard`). Under OPEN publishing,
+    `SkillPublishingCard`). Under ALL, a share recipient who is not the
+    author runs the hooks of a plugin that is not Required or Installed by
+    default only when `user_plugin_preference.enabled_version_id` (the
+    current version when they last turned it on, written by
+    `db/plugin.py:set_plugin_preferences__no_commit`) is the version they
+    run (`UserPluginState.runs_current_hooks`). Skills still follow
+    `current_version_id`. `SkillResponse.hooks_paused` makes the plugin
+    page's Hooks tab tell the recipient to install the plugin again. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each

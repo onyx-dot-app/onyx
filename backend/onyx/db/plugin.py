@@ -1105,8 +1105,9 @@ def set_plugin_preferences__no_commit(
     enabled: bool,
     db_session: Session,
 ) -> None:
-    """Write the user's on/off choice. enabled_at is set each time the user
-    turns a plugin on."""
+    """Write the user's on/off choice. Each time the user turns a plugin on,
+    enabled_at is set and enabled_version_id becomes the plugin's current
+    version."""
     ids = sorted(set(plugin_ids))
     if not ids:
         return
@@ -1118,6 +1119,13 @@ def set_plugin_preferences__no_commit(
                 "plugin_id": plugin_id,
                 "enabled": enabled,
                 "enabled_at": enabled_at,
+                "enabled_version_id": (
+                    select(Plugin.current_version_id)
+                    .where(Plugin.id == plugin_id)
+                    .scalar_subquery()
+                    if enabled
+                    else None
+                ),
             }
             for plugin_id in ids
         ]
@@ -1132,6 +1140,11 @@ def set_plugin_preferences__no_commit(
                 "enabled": stmt.excluded.enabled,
                 "enabled_at": (
                     func.now() if enabled else UserPluginPreference.enabled_at
+                ),
+                "enabled_version_id": (
+                    stmt.excluded.enabled_version_id
+                    if enabled
+                    else UserPluginPreference.enabled_version_id
                 ),
             },
         )

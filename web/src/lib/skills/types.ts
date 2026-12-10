@@ -74,6 +74,9 @@ export interface Skill {
   /** The setting for the current user is REQUIRED, from the company setting
    * or one of their groups. */
   required_for_user: boolean;
+  /** The plugin is on, but the hooks of its newer version do not run for the
+   * current user until they turn it on again. */
+  hooks_paused: boolean;
   author_user_id: string | null;
   author_email: string | null;
   owner: {

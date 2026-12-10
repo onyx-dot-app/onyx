@@ -42,6 +42,7 @@ def _state(
         installation_policy=PluginInstallationPolicy.AVAILABLE,
         published=published,
         is_author=is_author,
+        shared=False,
         version_id=uuid4(),
         bundle_file_id=None,
         version_is_valid=True,
@@ -57,6 +58,7 @@ def _state(
         usage=None,
         turned_on=can_run,
         enabled_at=None,
+        enabled_version_id=None,
         shared_at=created_at,
     )
 

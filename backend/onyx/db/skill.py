@@ -192,6 +192,9 @@ class SkillUserState(BaseModel):
     enabled: bool
     can_toggle: bool
     required: bool = False
+    # The plugin is on, but the hooks of its newer version do not run for
+    # this share recipient until they turn it on again.
+    hooks_paused: bool = False
 
 
 def is_published(plugin: Plugin, db_session: Session) -> bool:
@@ -928,13 +931,15 @@ def skill_user_states(
         )
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
+        enabled = selection.enabled(skill_id)
         states[skill_id] = SkillUserState(
-            enabled=selection.enabled(skill_id),
+            enabled=enabled,
             can_toggle=state is not None
             and state.version_is_valid is not False
             and state.installation_policy != PluginInstallationPolicy.REQUIRED,
             required=state is not None
             and state.installation_policy == PluginInstallationPolicy.REQUIRED,
+            hooks_paused=enabled and state is not None and not state.runs_current_hooks,
         )
     return states
 

@@ -17178,6 +17178,7 @@
     "hooks": {
       "label": "Hooks",
       "intro": "Hooks führen Befehle in Ihrer Sandbox aus oder setzen Tool-Argumente, solange das Plugin aktiv ist. Onyx führt die mit „Läuft“ markierten Hooks aus und überspringt die anderen.",
+      "pausedNotice": "Eine neuere Version dieses Plugins hat neue Hooks. Sie werden für Sie erst ausgeführt, wenn Sie das Plugin deinstallieren und erneut installieren.",
       "columns": {
         "event": "Ereignis",
         "command": "Befehl",

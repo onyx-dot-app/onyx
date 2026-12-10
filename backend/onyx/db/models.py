@@ -6313,6 +6313,13 @@ class UserPluginPreference(Base):
     enabled_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The plugin's current version when the user last turned it on. A share
+    # recipient runs only the hooks of this version.
+    enabled_version_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin_version.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     __table_args__ = (Index("ix_user_plugin_preference_plugin_id", "plugin_id"),)
 

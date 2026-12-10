@@ -21,14 +21,14 @@ from uuid import UUID
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
+from onyx.db.enums import PluginHooksPolicy
 from onyx.db.models import User
 from onyx.db.plugin import (
     get_published_version_ids,
     get_versions_hooks,
     get_versions_needs,
 )
-from onyx.db.plugin_access import load_user_plugin_states
+from onyx.db.plugin_access import ORG_INSTALLED_POLICIES, load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.plugin_needs import integrations_for_needs, need_integration_ids
 from onyx.llm.cancellation import check_cancelled
@@ -67,10 +67,6 @@ _HOOK_WORKERS: Final = 8
 # separated by "|" or ","; any other matcher is a regular expression.
 _NAME_LIST_MATCHER: Final = re.compile(r"[A-Za-z0-9_\-|, ]+")
 _NAME_LIST_SEPARATOR: Final = re.compile(r"[|,]")
-# The install settings of plugins that the organization installs.
-_ORG_INSTALLED_POLICIES: Final = frozenset(
-    {PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT}
-)
 
 
 def _hooks_policy() -> PluginHooksPolicy | None:
@@ -112,9 +108,11 @@ def active_plugin_hooks(
         states = [
             state
             for state in states
-            if state.installation_policy in _ORG_INSTALLED_POLICIES
+            if state.installation_policy in ORG_INSTALLED_POLICIES
             and published.get(state.plugin_id) == state.version_id
         ]
+    else:
+        states = [state for state in states if state.runs_current_hooks]
     hooks_by_version = get_versions_hooks(
         (state.version_id for state in states), db_session
     )
