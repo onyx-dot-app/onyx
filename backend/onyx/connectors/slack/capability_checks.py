@@ -29,6 +29,7 @@ Scope-to-capability mapping (see also the OAuth scope list in
 """
 
 from collections.abc import Iterator
+from functools import partial
 from http.client import IncompleteRead
 from itertools import islice
 from typing import Any, NoReturn
@@ -82,9 +83,9 @@ from onyx.connectors.slack.models import (
 from onyx.connectors.slack.source_operations import (
     SlackApiError,
     SlackAuthTestResponse,
+    SlackChannelsPage,
     SlackChannelVariant,
     SlackSourceOperations,
-    SlackTeamsPage,
     slack_api_error_detail,
 )
 from onyx.connectors.source_operations import SourceOperations
@@ -321,13 +322,50 @@ def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
     if not _auth_test(slack_client).enterprise_id:
         return None
     try:
-        teams_page: SlackTeamsPage = next(slack_client.list_teams(limit=1))
+        teams_page = next(slack_client.list_teams(limit=1), None)
     except SlackApiError as e:
         _raise_for_slack_api_error(e, denied=_GRID_DENIED, denied_row=_GRID_DENIED_ROW)
-    if not teams_page.teams:
+    if teams_page is None or not teams_page.teams:
         raise _no_grid_workspaces_error()
     team = teams_page.teams[0]
-    return GridTeam(id=str(team["id"]), name=team.get("name"))
+    team_id = team.get("id")
+    if not isinstance(team_id, str) or not team_id.strip():
+        raise _no_grid_workspaces_error()
+    return GridTeam(id=team_id, name=team.get("name"))
+
+
+def _channel_probe_pages(
+    slack_client: SlackSourceOperations,
+    variant: SlackChannelVariant,
+    exclude_archived: bool | None,
+) -> Iterator[SlackChannelsPage]:
+    list_channels = partial(
+        slack_client.list_channels,
+        variant=variant,
+        channel_types=[f"{variant.value}_channel"],
+        exclude_archived=exclude_archived,
+        limit=_CHANNEL_SCAN_PAGE_SIZE,
+    )
+    try:
+        pages = list_channels()
+        first_page = next(pages, None)
+    except SlackApiError as e:
+        if _error_slug(e) != "missing_argument" or e.response.get("arg") not in (
+            None,
+            "team_id",
+        ):
+            raise
+        # A workspace token can belong to an Enterprise Grid without needing a
+        # team id. Retry only when Slack rejected the original request.
+        team = _first_grid_team(slack_client)
+        if team is None:
+            raise
+        yield from list_channels(team_id=team.id)
+        return
+
+    if first_page is not None:
+        yield first_page
+        yield from pages
 
 
 def _find_channel(
@@ -338,12 +376,7 @@ def _find_channel(
     """Returns the first channel of the variant that the bot sees, None when
     the bounded search finds none. Raises ``SlackApiError`` for the caller to
     map."""
-    pages = slack_client.list_channels(
-        variant=variant,
-        channel_types=[f"{variant.value}_channel"],
-        exclude_archived=exclude_archived,
-        limit=_CHANNEL_SCAN_PAGE_SIZE,
-    )
+    pages = _channel_probe_pages(slack_client, variant, exclude_archived)
     for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
         if page.channels:
             return page.channels[0]
@@ -748,11 +781,8 @@ def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, 
     """A public channel to read, preferring one the bot is in, from the
     bounded search."""
     try:
-        pages = slack_client.list_channels(
-            variant=SlackChannelVariant.PUBLIC,
-            channel_types=["public_channel"],
-            exclude_archived=True,
-            limit=_CHANNEL_SCAN_PAGE_SIZE,
+        pages = _channel_probe_pages(
+            slack_client, SlackChannelVariant.PUBLIC, exclude_archived=True
         )
         channels: list[dict[str, Any]] = []
         for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
