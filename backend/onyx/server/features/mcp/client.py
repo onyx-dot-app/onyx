@@ -5,24 +5,42 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-from collections.abc import Callable, Coroutine, Iterator
+import re
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+from contextlib import asynccontextmanager
 from enum import Enum
-from typing import Any, Dict, TypeVar
+from types import TracebackType
+from typing import Any, Dict, Self, TypeVar, cast
 
 import anyio
-from httpx import HTTPStatusError, TransportError
+import mcp.client.sse as mcp_sse
+from httpx2 import (
+    URL,
+    AsyncClient,
+    Auth,
+    EventSource,
+    HTTPStatusError,
+    Response,
+    Timeout,
+    TransportError,
+)
 from mcp import ClientSession
+from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.sse import sse_client
-from mcp.client.streamable_http import streamablehttp_client
-from mcp.shared._httpx_utils import McpHttpClientFactory
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import McpHttpClientFactory, redirect_location
+from mcp.shared.exceptions import MCPError
+from mcp.shared.message import SessionMessage
 from mcp.types import (
+    INVALID_REQUEST,
+    REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
-    ClientRequest,
     InitializeResult,
+    JSONRPCResponse,
     PaginatedRequestParams,
-    RequestParams,
+    RequestParamsMeta,
 )
 from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel, JsonValue
@@ -32,7 +50,11 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.server.features.mcp.models import MCPCallResult, MCPToolListing
+from onyx.server.features.mcp.models import (
+    STASHED_STRUCTURED_CONTENT_KEY,
+    MCPCallResult,
+    MCPToolListing,
+)
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -46,6 +68,30 @@ logger = setup_logger()
 T = TypeVar("T", covariant=True)
 
 MCPClientFunction = Callable[[ClientSession], Coroutine[Any, Any, T]]
+
+# The SDK default is 1 MiB. Onyx truncates tool output after it arrives.
+MAX_SSE_EVENT_SIZE_BYTES = 64 * 1024 * 1024
+
+# sse_client has no size setting (streamable_http_client has one), so the
+# legacy SSE transport gets the same limit through the helper it calls.
+_sdk_sse_within_origin = mcp_sse.sse_within_origin
+
+
+@asynccontextmanager
+async def _sse_within_origin(
+    client: AsyncClient,
+    url: URL | str,
+    *,
+    headers: dict[str, str] | None = None,
+    max_event_size: int | None = MAX_SSE_EVENT_SIZE_BYTES,
+) -> AsyncIterator[EventSource]:
+    async with _sdk_sse_within_origin(
+        client, url, headers=headers, max_event_size=max_event_size
+    ) as event_source:
+        yield event_source
+
+
+mcp_sse.sse_within_origin = _sse_within_origin
 
 
 class MCPMessageType(str, Enum):
@@ -88,6 +134,51 @@ class MCPMessage(BaseModel):
         return msg
 
 
+class _StructuredContentStash(ReadStream[SessionMessage | Exception]):
+    """The transport's read stream, with a ``structuredContent`` that is not
+    an object moved aside. The SDK checks a result against the schema of the
+    negotiated version, and before 2026-07-28 that schema allows only an
+    object. Onyx accepts any JSON value; ``MCPCallResult`` restores it."""
+
+    def __init__(self, inner: ReadStream[SessionMessage | Exception]) -> None:
+        self._inner = inner
+
+    @staticmethod
+    def _stash(item: SessionMessage | Exception) -> SessionMessage | Exception:
+        if isinstance(item, SessionMessage) and isinstance(
+            item.message, JSONRPCResponse
+        ):
+            result = item.message.result
+            value = result.get("structuredContent")
+            if value is not None and not isinstance(value, dict):
+                result[STASHED_STRUCTURED_CONTENT_KEY] = result.pop("structuredContent")
+        return item
+
+    async def receive(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.receive())
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    def __aiter__(self) -> "_StructuredContentStash":
+        return self
+
+    async def __anext__(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.__anext__())
+
+    async def __aenter__(self) -> Self:
+        await self._inner.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        return await self._inner.__aexit__(exc_type, exc_val, exc_tb)
+
+
 def _create_mcp_client_function_runner(
     function: Callable[[ClientSession], Coroutine[Any, Any, T]],
     server_url: str,
@@ -98,44 +189,103 @@ def _create_mcp_client_function_runner(
     **kwargs: Any,
 ) -> Callable[[], Coroutine[Any, Any, T]]:
     auth_headers = connection_headers or {}
-    # WARNING: httpx.Auth with requires_response_body=True (as in the MCP OAuth
-    # provider) forces httpx to fully read the response body. That is incompatible
-    # with SSE (infinite stream). Avoid passing auth for SSE; rely on headers.
-    auth_for_request = auth if transport == MCPTransport.STREAMABLE_HTTP else None
+    client_factory = httpx_client_factory or mcp_ssrf_httpx_client_factory
+    # The SDK turns an HTTP error answer into an MCPError without its status.
+    # Keep the last answer to a JSON-RPC POST so callers can still see a
+    # 401 or 403.
+    last_rpc_response: list[Response] = []
 
-    client_func = (
-        streamablehttp_client
-        if transport == MCPTransport.STREAMABLE_HTTP
-        else sse_client
-    )
+    async def record_rpc_response(response: Response) -> None:
+        request = response.request
+        if request.method == "POST" and request.headers.get(
+            "content-type", ""
+        ).startswith("application/json"):
+            last_rpc_response[:] = [response]
 
-    async def run_client_function() -> T:
-        async with client_func(
+    def tracked_client_factory(
+        headers: dict[str, str] | None = None,
+        timeout: Timeout | None = None,
+        auth: Auth | None = None,
+    ) -> AsyncClient:
+        http_client = client_factory(headers=headers, timeout=timeout, auth=auth)
+        http_client.event_hooks["response"].append(record_rpc_response)
+        return http_client
+
+    @asynccontextmanager
+    async def open_transport() -> AsyncIterator[TransportStreams]:
+        async with open_sdk_transport() as (read, write):
+            yield _StructuredContentStash(read), write
+
+    @asynccontextmanager
+    async def open_sdk_transport() -> AsyncIterator[TransportStreams]:
+        if transport == MCPTransport.STREAMABLE_HTTP:
+            async with (
+                tracked_client_factory(headers=auth_headers, auth=auth) as http_client,
+                streamable_http_client(
+                    server_url,
+                    http_client=http_client,
+                    max_sse_event_size=MAX_SSE_EVENT_SIZE_BYTES,
+                ) as streams,
+            ):
+                yield streams
+            return
+        # httpx2.Auth with requires_response_body=True (as in the MCP OAuth
+        # provider) reads the whole response body, which never ends on SSE.
+        # Avoid passing auth for SSE; rely on headers.
+        async with sse_client(
             server_url,
             headers=auth_headers,
-            auth=auth_for_request,
-            httpx_client_factory=httpx_client_factory or mcp_ssrf_httpx_client_factory,
-        ) as client_tuple:
-            if len(client_tuple) == 3:
-                read, write, _ = client_tuple
-            elif len(client_tuple) == 2:
-                if not isinstance(client_tuple, tuple):
-                    raise TypeError("MCP client did not return a tuple.")
-                read, write = client_tuple
-            else:
-                raise ValueError(
-                    f"Unexpected number of client tuple elements: {len(client_tuple)}"
-                )
-            from datetime import timedelta
+            httpx_client_factory=tracked_client_factory,
+        ) as streams:
+            yield streams
 
-            async with ClientSession(
-                read,
-                write,
-                read_timeout_seconds=timedelta(seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS),
-            ) as session:
+    async def run_client_function() -> T:
+        try:
+            async with (
+                open_transport() as (read, write),
+                ClientSession(
+                    read, write, read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS
+                ) as session,
+            ):
                 return await function(session, **kwargs)
+        except Exception as error:
+            transport_error = _transport_error(error, last_rpc_response)
+            if transport_error is None:
+                raise
+            raise transport_error from error
 
     return run_client_function
+
+
+# The SDK raises this for an HTTP error answer that has no JSON-RPC error body.
+_HTTP_ERROR_STAND_IN = "Server returned an error response"
+
+
+def _transport_error(
+    error: BaseException, last_rpc_response: list[Response]
+) -> Exception | None:
+    """The transport failure behind an SDK MCPError: the HTTP error answer to
+    the last JSON-RPC POST, or a timeout. A JSON-RPC error that the server
+    sent with a 4xx answer stays, except for 401 and 403, which mean the
+    server refused the credential, and 429, which asks the client to wait."""
+    mcp_error = next(
+        (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
+    )
+    if mcp_error is None:
+        return None
+    response = last_rpc_response[0] if last_rpc_response else None
+    if response is not None and (
+        response.status_code in (401, 403, 429)
+        or (response.status_code >= 400 and mcp_error.message == _HTTP_ERROR_STAND_IN)
+    ):
+        return HTTPStatusError(
+            f"MCP server answered HTTP {response.status_code}",
+            request=response.request,
+            response=response,
+        )
+    if mcp_error.code == REQUEST_TIMEOUT:
+        return TimeoutError(mcp_error.message)
+    return None
 
 
 def has_unauthorized_response(error: BaseException) -> bool:
@@ -166,6 +316,27 @@ def http_status(error: BaseException) -> int | None:
         ),
         None,
     )
+
+
+# The SDK has no error type for this. It only sends the location in the message.
+_UNFOLLOWED_REDIRECT = re.compile(r"^Redirect to (\S+) not followed;")
+
+
+def unfollowed_redirect(error: BaseException) -> str | None:
+    """The location of a cross-origin redirect that the SDK did not follow,
+    if that is why the call failed. A redirect from HTTPS to HTTP is not one."""
+    for current in _chained_errors(error):
+        if isinstance(current, HTTPStatusError):
+            location = redirect_location(current.response)
+            if location is not None and not (
+                current.request.url.scheme == "https" and location.scheme == "http"
+            ):
+                return str(location)
+        if isinstance(current, MCPError) and current.code == INVALID_REQUEST:
+            match = _UNFOLLOWED_REDIRECT.match(current.message)
+            if match is not None:
+                return match.group(1)
+    return None
 
 
 def is_unreachable_error(error: BaseException) -> bool:
@@ -267,22 +438,14 @@ def _call_mcp_tool(
 ) -> MCPClientFunction[MCPCallResult]:
     async def call_tool(session: ClientSession) -> MCPCallResult:
         await session.initialize()
-        # Not `session.call_tool`: its result type cannot hold structured
-        # content that is not an object, and its output check fetches
-        # tools/list for a tool that this session did not list
-        # (python-sdk#3513).
+        # Not `session.call_tool`: its output check fetches tools/list for a
+        # tool that this session did not list (python-sdk#3513).
         return await session.send_request(
-            ClientRequest(
-                CallToolRequest(
-                    params=CallToolRequestParams(
-                        name=tool_name,
-                        arguments=arguments,
-                        _meta=(
-                            None
-                            if meta is None
-                            else RequestParams.Meta.model_validate(meta)
-                        ),
-                    )
+            CallToolRequest(
+                params=CallToolRequestParams(
+                    name=tool_name,
+                    arguments=arguments,
+                    meta=None if meta is None else cast(RequestParamsMeta, meta),
                 )
             ),
             MCPCallResult,
@@ -367,7 +530,7 @@ async def _list_pages(session: ClientSession) -> list[MCPLibTool]:
         tools.extend(page.tools)
         # Only an absent cursor ends the list: a cursor is opaque, and "" is
         # one.
-        cursor = page.nextCursor
+        cursor = page.next_cursor
         if cursor is None:
             return tools
         if cursor in seen_cursors:

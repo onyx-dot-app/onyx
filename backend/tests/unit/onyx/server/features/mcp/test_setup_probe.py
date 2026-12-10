@@ -2,7 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import MCPTransport
@@ -33,17 +33,17 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
             assert "tools/list" not in methods
         events.append(event)
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         assert "authorization" not in request.headers
         if request.method == "DELETE":
-            return httpx.Response(204)
+            return httpx2.Response(204)
         if request.method == "GET":
-            return httpx.Response(405)
+            return httpx2.Response(405)
         payload = json.loads(request.content)
         methods.append(payload["method"])
         if "id" not in payload:
-            return httpx.Response(202)
-        return httpx.Response(
+            return httpx2.Response(202)
+        return httpx2.Response(
             200,
             json={
                 "jsonrpc": "2.0",
@@ -55,7 +55,7 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     monkeypatch.setattr(
         setup_probe,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(
         setup_probe.probe_mcp_server("https://mcp.example/mcp", progress)
@@ -155,15 +155,15 @@ def test_stream_delivers_one_terminal_result_after_producer_failure(
 def test_oauth_uses_post_challenge_and_only_reads_metadata(
     monkeypatch: pytest.MonkeyPatch, registration: bool
 ) -> None:
-    requests: list[httpx.Request] = []
+    requests: list[httpx2.Request] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         assert "authorization" not in request.headers
         if request.method == "POST":
             assert request.url.path == "/mcp"
             assert json.loads(request.content)["method"] == "initialize"
-            return httpx.Response(
+            return httpx2.Response(
                 401,
                 headers={
                     "WWW-Authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
@@ -171,14 +171,14 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
             )
         assert request.method == "GET"
         if request.url.path == "/metadata":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://mcp.example/mcp",
                     "authorization_servers": ["https://identity.example"],
                 },
             )
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "issuer": "https://identity.example",
@@ -191,8 +191,8 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
             },
         )
 
-    def factory(**_: object) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    def factory(**_: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
 
     monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
     monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
@@ -210,11 +210,11 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
 def test_missing_oauth_metadata_is_unknown_auth_not_public(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def respond(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(401 if request.url.path == "/mcp" else 404)
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(401 if request.url.path == "/mcp" else 404)
 
-    def factory(**_: object) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    def factory(**_: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
 
     monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
     monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)
@@ -228,18 +228,18 @@ def test_failure_is_safe_and_ssrf_block_never_falls_back(
 ) -> None:
     methods: list[str] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         methods.append(request.method)
         if failure == "blocked":
             raise SSRFException("private URL and secret response")
         if failure == "network":
-            raise httpx.ConnectError("private URL and secret response")
-        return httpx.Response(200, text="<html>private URL and secret response</html>")
+            raise httpx2.ConnectError("private URL and secret response")
+        return httpx2.Response(200, text="<html>private URL and secret response</html>")
 
     monkeypatch.setattr(
         setup_probe,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.model_dump() == {
@@ -256,18 +256,18 @@ def test_compatible_sse_fallback_initializes_and_lists_tools(
     messages: asyncio.Queue[bytes] = asyncio.Queue()
     requests: list[tuple[str, str]] = []
 
-    class EventStream(httpx.AsyncByteStream):
+    class EventStream(httpx2.AsyncByteStream):
         async def __aiter__(self) -> AsyncIterator[bytes]:
             yield b"event: endpoint\ndata: /messages\n\n"
             while True:
                 yield await messages.get()
 
-    async def respond(request: httpx.Request) -> httpx.Response:
+    async def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append((request.method, request.url.path))
         if request.url.path == "/sse":
             if request.method == "POST":
-                return httpx.Response(405)
-            return httpx.Response(
+                return httpx2.Response(405)
+            return httpx2.Response(
                 200, headers={"content-type": "text/event-stream"}, stream=EventStream()
             )
         assert request.url.path == "/messages"
@@ -281,12 +281,12 @@ def test_compatible_sse_fallback_initializes_and_lists_tools(
             await messages.put(
                 f"event: message\ndata: {json.dumps(result)}\n\n".encode()
             )
-        return httpx.Response(202)
+        return httpx2.Response(202)
 
     monkeypatch.setattr(
         setup_probe,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/sse"))
     assert result.kind == "public"
@@ -300,35 +300,35 @@ def test_protected_sse_message_endpoint_uses_its_oauth_challenge(
 ) -> None:
     requests: list[tuple[str, str]] = []
 
-    class EventStream(httpx.AsyncByteStream):
+    class EventStream(httpx2.AsyncByteStream):
         async def __aiter__(self) -> AsyncIterator[bytes]:
             yield b"event: endpoint\ndata: /messages\n\n"
             await asyncio.Event().wait()
 
-    async def respond(request: httpx.Request) -> httpx.Response:
+    async def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append((request.method, request.url.path))
         if request.url.path == "/sse":
             if request.method == "POST":
-                return httpx.Response(405)
-            return httpx.Response(
+                return httpx2.Response(405)
+            return httpx2.Response(
                 200, headers={"content-type": "text/event-stream"}, stream=EventStream()
             )
         if request.url.path == "/messages":
-            return httpx.Response(
+            return httpx2.Response(
                 401,
                 headers={
                     "www-authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
                 },
             )
         if request.url.path == "/metadata":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://mcp.example/sse",
                     "authorization_servers": ["https://identity.example"],
                 },
             )
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "issuer": "https://identity.example",
@@ -339,8 +339,8 @@ def test_protected_sse_message_endpoint_uses_its_oauth_challenge(
             },
         )
 
-    def factory(**_: object) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    def factory(**_: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
 
     monkeypatch.setattr(setup_probe, "mcp_ssrf_httpx_client_factory", factory)
     monkeypatch.setattr(oauth_discovery, "mcp_ssrf_httpx_client_factory", factory)

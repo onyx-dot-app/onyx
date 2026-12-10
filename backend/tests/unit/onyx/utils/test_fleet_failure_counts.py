@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from fastapi import Request
 
@@ -150,10 +150,10 @@ def test_mcp_auth_failure_counts_on_the_query(monkeypatch: pytest.MonkeyPatch) -
             expires_at=None,
         ),
     )
-    unauthorized = httpx.HTTPStatusError(
+    unauthorized = httpx2.HTTPStatusError(
         "rejected",
-        request=httpx.Request("POST", "https://mcp.example/mcp"),
-        response=httpx.Response(401),
+        request=httpx2.Request("POST", "https://mcp.example/mcp"),
+        response=httpx2.Response(401),
     )
     observation = query.QueryObservation(channel="web", mode=query.QueryMode.CHAT)
     with patch(
@@ -245,15 +245,15 @@ async def test_login_handlers_count_each_failure_once(counts: FailureCounts) -> 
     "error,expected",
     [
         (
-            httpx.HTTPStatusError(
+            httpx2.HTTPStatusError(
                 "rejected",
-                request=httpx.Request("POST", "https://mcp.example"),
-                response=httpx.Response(403),
+                request=httpx2.Request("POST", "https://mcp.example"),
+                response=httpx2.Response(403),
             ),
             MCPFailure.DISCOVERY_AUTH,
         ),
-        (httpx.ConnectTimeout("private"), MCPFailure.DISCOVERY_TIMEOUT),
-        (httpx.ConnectError("private"), MCPFailure.DISCOVERY_ERROR),
+        (httpx2.ConnectTimeout("private"), MCPFailure.DISCOVERY_TIMEOUT),
+        (httpx2.ConnectError("private"), MCPFailure.DISCOVERY_ERROR),
     ],
 )
 def test_mcp_discovery_failures_count_by_category(
@@ -261,7 +261,7 @@ def test_mcp_discovery_failures_count_by_category(
 ) -> None:
     with (
         patch.object(mcp_client, "_call_mcp_client_function_sync", side_effect=error),
-        pytest.raises(httpx.HTTPError),
+        pytest.raises(httpx2.HTTPError),
     ):
         mcp_client.discover_mcp_tools("https://mcp.example")
     assert counts.take() == {"mcp_failures": {expected.value: 1}}

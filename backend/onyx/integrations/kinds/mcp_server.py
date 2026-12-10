@@ -75,7 +75,7 @@ def mcp_action_default_policy(read_only: bool | None) -> IntegrationActionPolicy
 
 def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
     annotations = tool.annotations
-    read_only = annotations.readOnlyHint if annotations is not None else None
+    read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
         key=tool.name,
         source=IntegrationActionSource.MCP,
@@ -85,8 +85,8 @@ def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
         description=tool.description,
         read_only=read_only,
         default_policy=mcp_action_default_policy(read_only),
-        input_schema=tool.inputSchema,
-        output_schema=tool.outputSchema,
+        input_schema=tool.input_schema,
+        output_schema=tool.output_schema,
     )
 
 
@@ -304,6 +304,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,
+                display_name=action.display_name,
                 tool_description=action.description or "",
                 tool_definition=action.input_schema or {},
                 output_schema=action.output_schema,

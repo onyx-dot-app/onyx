@@ -112,12 +112,12 @@ def test_discovered_tools_map_to_actions_with_read_only_defaults(
             name="search",
             title="Search",
             description="Find",
-            inputSchema=schema,
-            outputSchema={"type": "object"},
-            annotations=ToolAnnotations(readOnlyHint=True),
+            input_schema=schema,
+            output_schema={"type": "object"},
+            annotations=ToolAnnotations(read_only_hint=True),
         ),
-        MCPLibTool(name="create", inputSchema={"type": "object"}),
-        MCPLibTool(name="search", title="Dup", inputSchema={"type": "object"}),
+        MCPLibTool(name="create", input_schema={"type": "object"}),
+        MCPLibTool(name="search", title="Dup", input_schema={"type": "object"}),
     ]
     credentials = CallCredentials(
         integration_id=integration.id,
@@ -158,7 +158,7 @@ def test_mcp_tool_cannot_take_a_builtin_action_key(
     tools = [
         MCPLibTool(
             name=f"{BUILTIN_ACTION_PREFIX}artifacts.delete",
-            inputSchema={"type": "object"},
+            input_schema={"type": "object"},
         )
     ]
     credentials = CallCredentials(
@@ -332,6 +332,7 @@ def test_build_chat_tools_sets_approval_and_schemas(
         IntegrationAction(
             id=11,
             key="search",
+            display_name="Search tickets",
             description="Find",
             input_schema={"type": "object", "properties": {"q": {"type": "string"}}},
             output_schema={"type": "object"},
@@ -356,6 +357,9 @@ def test_build_chat_tools_sets_approval_and_schemas(
     search, create = tools
     assert search.approval is None
     assert create.approval == scope
+    # The approval card and the stream name a tool by its action's display name.
+    assert search.display_name == "Search tickets"
+    assert create.display_name == "create"
     # An integration action has no tool row; its name has the integration id.
     assert search.id is None
     assert search.name.startswith(f"mcp__{integration.id}__")

@@ -98,3 +98,17 @@ link here from **Known issues** and do not restate the entry.
   (`f7ca3e2f45d9`), or the first sign-up after no-auth mode fails. Its release
   notes say that saved prompt shortcuts are deleted.
 - **Owner:** rohoswagger. **Added:** 2026-12-09.
+
+## Two copies of the async SSRF guard (httpx and httpx2)
+
+- **What:** `backend/onyx/utils/url_httpx2.py` copies the async SSRF guard of
+  `backend/onyx/utils/url.py` (`SSRFGuardAsyncClient`, its transport, network
+  backend and proxy rewrite) for httpx2. A fix to one copy must go to the other.
+- **Why:** The MCP SDK (mcp 2.x) accepts only httpx2 clients. The rest of Onyx
+  uses httpx, and the two libraries share no base classes.
+- **Where:** `backend/onyx/utils/url_httpx2.py`, used by
+  `backend/onyx/server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`.
+- **Ends when:** Onyx moves its own httpx use to httpx2. Then delete the httpx
+  copy in `backend/onyx/utils/url.py` and keep one guard.
+- **Owner:** rohoswagger. **Added:** 2026-12-03.
+

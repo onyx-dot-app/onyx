@@ -1,6 +1,7 @@
 """MCP tool discovery against real servers: every page, failed pages, and
 users whose credentials show different tools."""
 
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -8,11 +9,13 @@ from unittest.mock import MagicMock, patch
 import anyio
 import pytest
 from fastmcp import FastMCP
+from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
 from mcp.types import (
+    CallToolRequestParams,
     CallToolResult,
-    ListToolsRequest,
     ListToolsResult,
+    PaginatedRequestParams,
     TextContent,
 )
 from mcp.types import Tool as MCPLibTool
@@ -23,6 +26,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    MCPTransport,
 )
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import User
@@ -36,6 +40,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import ConnectionFieldsRequest
+from onyx.server.features.mcp.client import call_mcp_tool
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolContext
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -91,50 +96,56 @@ KEY_TOOLS: dict[str, list[str]] = {
 
 
 def _tool(name: str) -> MCPLibTool:
-    return MCPLibTool(name=name, description=f"The {name} tool.", inputSchema=_NO_INPUT)
+    return MCPLibTool(
+        name=name, description=f"The {name} tool.", input_schema=_NO_INPUT
+    )
 
 
 def _lowlevel_server() -> Server:
-    server: Server = Server("Per-user test server")
-
-    def key() -> str:
-        header = request_header(server, "authorization") or ""
+    def key(ctx: ServerRequestContext[Any]) -> str:
+        header = request_header(ctx, "authorization") or ""
         return header.removeprefix("Bearer ")
 
-    @server.list_tools()
-    async def list_tools(request: ListToolsRequest) -> ListToolsResult:
-        names = KEY_TOOLS.get(key(), [])
-        cursor = request.params.cursor if request.params else None
+    async def list_tools(
+        ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        names = KEY_TOOLS.get(key(ctx), [])
+        cursor = params.cursor if params else None
         page = int(cursor) if cursor else 0
         if page == 1 and _behavior.mode == "fail_second_page":
             raise RuntimeError("page two is down")
         start = page * 1
         tools = [_tool(name) for name in names[start : start + 1]]
         if _behavior.mode == "repeat_cursor":
-            return ListToolsResult(tools=tools, nextCursor="1")
+            return ListToolsResult(tools=tools, next_cursor="1")
         if _behavior.mode == "empty_cursor" and cursor is None:
             # An opaque cursor can be the empty string.
-            return ListToolsResult(tools=tools, nextCursor="")
+            return ListToolsResult(tools=tools, next_cursor="")
         if _behavior.mode == "empty_cursor" and cursor == "":
             return ListToolsResult(tools=[_tool("after_empty_cursor")])
         if _behavior.mode == "slow":
             await anyio.sleep(1)
         if _behavior.mode == "endless":
-            return ListToolsResult(tools=tools, nextCursor=str(page + 1))
+            return ListToolsResult(tools=tools, next_cursor=str(page + 1))
         more = start + 1 < len(names)
-        return ListToolsResult(tools=tools, nextCursor=str(page + 1) if more else None)
+        return ListToolsResult(tools=tools, next_cursor=str(page + 1) if more else None)
 
-    @server.call_tool(validate_input=False)
-    async def call_tool(name: str, _arguments: dict[str, Any]) -> CallToolResult:
+    async def call_tool(
+        ctx: ServerRequestContext[Any], params: CallToolRequestParams
+    ) -> CallToolResult:
         # The server's own authorization: a key calls only the tools it lists.
-        if name not in KEY_TOOLS.get(key(), []):
+        if params.name not in KEY_TOOLS.get(key(ctx), []):
             return CallToolResult(
-                content=[TextContent(type="text", text=f"Unknown tool: {name}")],
-                isError=True,
+                content=[TextContent(type="text", text=f"Unknown tool: {params.name}")],
+                is_error=True,
             )
-        return CallToolResult(content=[TextContent(type="text", text=f"ran {name}")])
+        return CallToolResult(
+            content=[TextContent(type="text", text=f"ran {params.name}")]
+        )
 
-    return server
+    return Server(
+        "Per-user test server", on_list_tools=list_tools, on_call_tool=call_tool
+    )
 
 
 @pytest.fixture(scope="module")
@@ -361,3 +372,112 @@ def test_an_empty_string_cursor_reads_the_next_page(
 
     # The tool on the page after "" stays, with its policies.
     assert _keys(integration.id, db_session) == ["after_empty_cursor", "shared"]
+
+
+@pytest.mark.parametrize("jsonrpc_body", [False, True])
+def test_a_rate_limited_server_is_not_reported_as_unreachable(
+    db_session: Session, admin: User, created: list[int], jsonrpc_body: bool
+) -> None:
+    async def too_many(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
+        request = b""
+        while True:
+            message = await receive()
+            request += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        body = b""
+        headers: list[tuple[bytes, bytes]] = []
+        if jsonrpc_body and request:
+            # A JSON-RPC error with the 429, as some servers send.
+            body = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": json.loads(request).get("id"),
+                    "error": {"code": -32000, "message": "Slow down"},
+                }
+            ).encode()
+            headers = [(b"content-type", b"application/json")]
+        await send({"type": "http.response.start", "status": 429, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    with serve_asgi(too_many) as base:
+        integration, _ = make_mcp_integration(
+            db_session, server_url=f"{base}/mcp", name="busy", tools=("old",)
+        )
+        created.append(integration.id)
+        give_access(db_session, [integration])
+
+        with pytest.raises(OnyxError) as error:
+            admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    assert error.value.status_code == 429
+    assert error.value.detail == "busy is limiting requests. Try again later."
+
+
+def test_a_tool_result_over_one_mib_arrives() -> None:
+    text = "x" * (2 * 1024 * 1024)
+
+    async def call_tool(
+        _ctx: ServerRequestContext[Any], _params: CallToolRequestParams
+    ) -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=text)])
+
+    # The stateless app answers a call as a server-sent event.
+    server = Server("Large result server", on_call_tool=call_tool)
+    with serve_asgi(lowlevel_http_app(server)) as base:
+        result = call_mcp_tool(f"{base}/mcp", "large", {})
+
+    [content] = result.content
+    assert isinstance(content, TextContent)
+    assert content.text == text
+
+
+def test_a_tool_result_over_one_mib_arrives_over_legacy_sse() -> None:
+    text = "x" * (2 * 1024 * 1024)
+    mcp = FastMCP("Large SSE result server")
+
+    @mcp.tool
+    def large() -> str:
+        return text
+
+    with serve_asgi(mcp.http_app(path="/sse", transport="sse")) as base:
+        result = call_mcp_tool(f"{base}/sse", "large", {}, transport=MCPTransport.SSE)
+
+    [content] = result.content
+    assert isinstance(content, TextContent)
+    assert content.text == text
+
+
+@pytest.mark.parametrize("transport", [MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE])
+def test_a_redirect_to_another_origin_names_the_new_url(
+    db_session: Session, admin: User, created: list[int], transport: MCPTransport
+) -> None:
+    async def redirect(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
+        while (await receive()).get("more_body"):
+            pass
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 307,
+                "headers": [(b"location", b"https://mcp.example.test/mcp")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+    with serve_asgi(redirect) as base:
+        integration, server = make_mcp_integration(
+            db_session, server_url=f"{base}/mcp", name="moved", tools=("old",)
+        )
+        server.transport = transport
+        db_session.commit()
+        created.append(integration.id)
+        give_access(db_session, [integration])
+
+        with pytest.raises(OnyxError) as error:
+            admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    assert error.value.status_code == 400
+    assert error.value.detail == (
+        "moved redirects to https://mcp.example.test/mcp. "
+        "If that is the correct server, use that URL as the server URL."
+    )

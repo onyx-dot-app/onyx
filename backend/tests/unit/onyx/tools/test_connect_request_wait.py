@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.agents.events import InputEndedEvent, InputRequiredEvent
@@ -342,11 +342,11 @@ def _mcp_tool(own_sign_in: bool) -> MCPTool:
     )
 
 
-def _rejected(status: int) -> httpx.HTTPStatusError:
-    return httpx.HTTPStatusError(
+def _rejected(status: int) -> httpx2.HTTPStatusError:
+    return httpx2.HTTPStatusError(
         "upstream rejected the request",
-        request=httpx.Request("POST", "https://mcp.example/mcp"),
-        response=httpx.Response(status),
+        request=httpx2.Request("POST", "https://mcp.example/mcp"),
+        response=httpx2.Response(status),
     )
 
 

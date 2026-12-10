@@ -191,6 +191,7 @@ from onyx.server.features.mcp.client import (
     MCPToolListIncomplete,
     discover_mcp_tools,
     http_status,
+    unfollowed_redirect,
 )
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
@@ -972,7 +973,7 @@ def _mcp_target(
 @contextmanager
 def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
     """An error that is not an ``OnyxError`` becomes a 502, except a 429
-    from the server."""
+    from the server and a redirect to another origin."""
     try:
         yield
     except OnyxError:
@@ -981,6 +982,13 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
         logger.warning("Could not read the tool list of %s: %s", name, error)
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
     except Exception as error:
+        location = unfollowed_redirect(error)
+        if location is not None:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"{name} redirects to {location}. "
+                "If that is the correct server, use that URL as the server URL.",
+            ) from error
         if http_status(error) == 429:
             raise OnyxError(
                 OnyxErrorCode.RATE_LIMITED,

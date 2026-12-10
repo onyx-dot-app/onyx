@@ -11,7 +11,7 @@ Test Suite:
 
 import tempfile
 
-import httpx
+import httpx2
 import pytest
 
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -100,7 +100,7 @@ def test_web_search_server_tool(
 ) -> None:
     """web_search is a passthrough-only capability: the OpenAI-shaped
     translation path cannot carry Anthropic server tools."""
-    response = httpx.post(
+    response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/messages",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
@@ -131,7 +131,7 @@ def test_count_tokens_matches_usage(
     model = f"{anthropic_provider.id}/{ANTHROPIC_MODEL_NAME}"
     headers = {"Authorization": f"Bearer {gateway_pat.token}"}
 
-    count_response = httpx.post(
+    count_response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/messages/count_tokens",
         headers=headers,
         json={"model": model, "messages": messages},
@@ -140,7 +140,7 @@ def test_count_tokens_matches_usage(
     assert count_response.status_code == 200, count_response.text
     counted_tokens = count_response.json()["input_tokens"]
 
-    turn_response = httpx.post(
+    turn_response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/messages",
         headers=headers,
         json={"model": model, "max_tokens": 32, "messages": messages},
@@ -153,7 +153,7 @@ def test_count_tokens_matches_usage(
 def test_mcp_servers_refused(
     gateway_pat: DATestPAT, anthropic_provider: DATestLLMProvider
 ) -> None:
-    response = httpx.post(
+    response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/messages",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={

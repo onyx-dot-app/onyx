@@ -581,7 +581,9 @@ because they are the user's only way to make an agent's Allow stricter again.
 
 **Outbound safety.** `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
-Protection level. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
+Protection level. The MCP SDK (mcp 2.x) sends through httpx2, so the factory
+returns `utils/url_httpx2.py:SSRFGuardAsyncClient`, the httpx2 copy of the
+`utils/url.py` guard. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
 `MCP_SERVER_ALLOW_LOOPBACK` only seed that level's default. OpenAPI tools use
 `tools/tool_implementations/http_request.py:tool_request_ssrf_params`:
 self-hosted allows private targets at every level and loopback only at
@@ -801,7 +803,11 @@ default agent, is Blocked.
 4. `guarded-client-factory` **Every outbound MCP request must use the guarded
    client factory**, `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`.
    The SDK builds URLs from server responses. A new call that makes its own
-   `httpx.AsyncClient` reopens SSRF.
+   `httpx2.AsyncClient` reopens SSRF. The SDK reports an HTTP error answer as
+   an `MCPError` without its status;
+   `server/features/mcp/client.py:_transport_error` turns it back into
+   `httpx2.HTTPStatusError` (or `TimeoutError` for `-32001`), so the 401 and
+   403 checks (`has_unauthorized_response`) keep working.
 5. `mcp-schema-from-db` **MCP tool schemas come from the database.**
    `tools/tool_constructor.py:_construct_tools_impl` builds each `MCPTool` from
    the stored `integration_action` rows. A change on the remote server
@@ -1342,7 +1348,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - `mcp-transport` **A transport.** Copy `STREAMABLE_HTTP`; list the set in
   `db/enums.py:MCPTransport`, and branch in
   `server/features/mcp/client.py:_create_mcp_client_function_runner`. Decide
-  how OAuth refreshes: `auth` goes only to Streamable HTTP, because httpx auth
+  how OAuth refreshes: `auth` goes only to Streamable HTTP, because httpx2 auth
   reads the whole response body, which never ends on SSE. `MCPTool._run`
   refreshes before an SSE call instead. Add the transport to the probe in
   `server/features/mcp/setup_probe.py`.
