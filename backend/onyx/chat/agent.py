@@ -605,6 +605,9 @@ class ChatFeature(AgentFeature):
             sandbox_search_files=self.sandbox_turn.search_files.offer
             if self.sandbox_turn is not None
             else None,
+            sandbox_read_file=self.sandbox_turn.read_vm_file
+            if self.sandbox_turn is not None
+            else None,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
         )

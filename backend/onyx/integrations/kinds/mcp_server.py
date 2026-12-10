@@ -30,7 +30,10 @@ from onyx.integrations.connections import (
     literal_headers,
     render_headers,
 )
-from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.integrations.integration_catalog import (
+    catalog_entry_of,
+    load_mcp_server_config,
+)
 from onyx.integrations.kinds.base import IntegrationKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
@@ -425,6 +428,12 @@ class McpServerKindHandler(IntegrationKindHandler):
                         chat_session_id=ctx.chat_session_id, files=ctx.session_files
                     )
                     if endpoint.sends_chat_file_ids and ctx.chat_session_id is not None
+                    else None
+                ),
+                file_fields=(
+                    product.file_fields.get(tool_name)
+                    if (entry := catalog_entry_of(integration)) is not None
+                    and (product := entry.product(endpoint.product)) is not None
                     else None
                 ),
             )

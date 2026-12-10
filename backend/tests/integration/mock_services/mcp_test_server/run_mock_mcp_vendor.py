@@ -21,6 +21,12 @@ The two products sign in the two ways that real vendors do:
   with a token that lacks its scope gets an HTTP 403 `insufficient_scope`
   challenge.
 
+File content moves as base64, as at Google: `mail`'s `send_with_attachment`
+takes `attachments[].content` with `format: byte`, as Gmail's schema does,
+and `files`'s `download_file_content` returns
+`content` as a plain string, as Drive does, so only the catalog's file
+fields name it. `/test/status` lists the files that the vendor received.
+
 Run it::
 
     uv run python run_mock_mcp_vendor.py 8095
@@ -62,7 +68,7 @@ import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 import uvicorn
 from fastapi import FastAPI, Form, Request
@@ -70,7 +76,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_headers
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Product key to the scopes that its endpoint needs.
@@ -103,6 +109,11 @@ GOOGLE_SCOPE_ERROR = {
         "details": [{"reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}],
     }
 }
+# The files that download_file_content serves, by ID.
+DOWNLOADS: dict[str, tuple[str, str, bytes]] = {
+    "f1": ("Q3 report", "application/pdf", b"%PDF-1.4 mock report\x00\xff"),
+    "f2": ("Notes", "text/plain", b"Ship the deck on Friday."),
+}
 ACCESS_TOKEN_SECONDS = 3600
 TRUE_VALUES = frozenset({"1", "true", "yes"})
 
@@ -120,11 +131,29 @@ class ToolCallRecord(BaseModel):
     scopes: list[str]
 
 
+class ReceivedFile(BaseModel):
+    filename: str
+    size: int
+    sha256: str
+
+
+class Attachment(BaseModel):
+    filename: str
+    content: Annotated[
+        str,
+        Field(
+            description="The base64-encoded content of the attachment.",
+            json_schema_extra={"format": "byte"},
+        ),
+    ]
+
+
 class VendorStatus(BaseModel):
     authorize_requests: list[AuthorizeRecord]
     token_requests: int
     refresh_requests: int
     tool_calls: list[ToolCallRecord]
+    received_files: list[ReceivedFile]
 
 
 class _Grant(BaseModel):
@@ -166,6 +195,7 @@ class MockVendor:
         self.token_requests = 0
         self.refresh_requests = 0
         self.tool_calls: list[ToolCallRecord] = []
+        self.received_files: list[ReceivedFile] = []
 
     def endpoint_url(self, product: str) -> str:
         return f"{self.base_url}/{product}/mcp"
@@ -365,6 +395,22 @@ def mail_server(vendor: MockVendor) -> FastMCP:
             raise ToolError(json.dumps(GOOGLE_SCOPE_ERROR))
         return {**caller, "archived": message_id}
 
+    @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
+    def send_with_attachment(to: str, attachments: list[Attachment]) -> dict[str, Any]:
+        """Send a message with attachments."""
+        caller = _record(vendor, "mail", "send_with_attachment")
+        received = [
+            ReceivedFile(
+                filename=attachment.filename,
+                size=len(content),
+                sha256=hashlib.sha256(content).hexdigest(),
+            )
+            for attachment in attachments
+            for content in [base64.b64decode(attachment.content, validate=True)]
+        ]
+        vendor.received_files.extend(received)
+        return {**caller, "sent_to": to, "attachments": len(received)}
+
     return mcp
 
 
@@ -381,6 +427,18 @@ def files_server(vendor: MockVendor) -> FastMCP:
         """List the files."""
         caller = _record(vendor, "files", "list_files")
         return {**caller, "files": [{"id": "f1", "name": "plan.txt"}]}
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def download_file_content(fileId: str) -> dict[str, Any]:
+        """Download the content of a file as a base64 encoded string."""
+        _record(vendor, "files", "download_file_content")
+        title, mime_type, content = DOWNLOADS[fileId]
+        return {
+            "id": fileId,
+            "title": title,
+            "mimeType": mime_type,
+            "content": base64.b64encode(content).decode("ascii"),
+        }
 
     return mcp
 
@@ -529,6 +587,7 @@ def _add_test_routes(app: FastAPI, vendor: MockVendor) -> None:
             token_requests=vendor.token_requests,
             refresh_requests=vendor.refresh_requests,
             tool_calls=vendor.tool_calls,
+            received_files=vendor.received_files,
         )
 
     @app.post("/test/expire-access-tokens")

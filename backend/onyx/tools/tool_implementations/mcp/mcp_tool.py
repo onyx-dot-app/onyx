@@ -1,5 +1,6 @@
 import json
 import time
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.db.enums import IntegrationAuthMethod, MCPTransport
+from onyx.file_store.utils import save_chat_output_file
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
     mark_credential_rejected,
@@ -17,6 +19,7 @@ from onyx.integrations.call_credentials import (
 )
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
+from onyx.integrations.integration_catalog import McpToolFileFields
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -60,6 +63,17 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     card_can_connect,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result
+from onyx.tools.tool_implementations.mcp.file_references import (
+    FILE_REFERENCE_SCHEMA,
+    FILE_RESULT_SCHEMA,
+    FileReferenceError,
+    file_field_paths,
+    fill_file_arguments,
+    parse_field_path,
+    read_file_reference,
+    replace_file_fields,
+    save_result_files,
+)
 from onyx.tools.tool_implementations.mcp.results import result_view
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -132,15 +146,20 @@ class MCPTool(Tool):
         approval: ToolApprovalScope | None = None,
         chat_session_id: UUID | None = None,
         chat_meta: OnyxChatMeta | None = None,
+        file_fields: McpToolFileFields | None = None,
     ) -> None:
         """`action_key`: the key of the integration action. `tool_name`: the
         name the server knows, which a product's action key prefixes.
         `chat_meta`: the chat's values to send in the MCP _meta of each call,
         for a server with `sends_chat_file_ids`. `mcp_server_id`: the stored
         server of the tool, which each call checks is still on at
-        `server_url`."""
+        `server_url`.
+        `chat_session_id`: the chat whose files the file fields read and get.
+        `file_fields`: the catalog's file fields of the tool
+        (file_references.py)."""
         self.approval = approval
-        # Media in a result become files that the readers of this chat can open.
+        # Media in a result become files that the readers of this chat can
+        # open, and the file fields read and get the chat's files.
         self._chat_session_id = chat_session_id
         self._meta: dict[str, JsonValue] | None = (
             None
@@ -167,8 +186,36 @@ class MCPTool(Tool):
         self._name = normalize_external_tool_name(
             self.code_mode_function_name.qualified
         )
-        self._tool_definition = tool_definition
-        self._output_schema = output_schema
+        # Outside a chat, Onyx has no files to read or save: base64 moves as
+        # the server's schema says.
+        self._file_arguments = (
+            set()
+            if chat_session_id is None
+            else file_field_paths(tool_definition)
+            | {
+                parse_field_path(field)
+                for field in (file_fields or McpToolFileFields()).arguments
+            }
+        )
+        self._file_results = (
+            set()
+            if chat_session_id is None
+            else file_field_paths(output_schema)
+            | {
+                parse_field_path(field)
+                for field in (file_fields or McpToolFileFields()).result
+            }
+        )
+        self._tool_definition = replace_file_fields(
+            tool_definition, self._file_arguments, FILE_REFERENCE_SCHEMA
+        )
+        self._output_schema = (
+            None
+            if output_schema is None
+            else replace_file_fields(
+                output_schema, self._file_results, FILE_RESULT_SCHEMA
+            )
+        )
         self._description = tool_description
         self._display_name = display_name or action_key
 
@@ -368,10 +415,23 @@ class MCPTool(Tool):
                 else None
             )
 
+            try:
+                arguments = fill_file_arguments(
+                    invocation.arguments,
+                    self._file_arguments,
+                    partial(
+                        read_file_reference,
+                        chat_session_id=self._chat_session_id,
+                        sandbox_read_file=context.sandbox_read_file,
+                    ),
+                )
+            except FileReferenceError as e:
+                return self._error_result(str(e))
+
             tool_result = call_mcp_tool(
                 self._server_url,
                 self._mcp_tool_name,
-                invocation.arguments,
+                arguments,
                 connection_headers=headers,
                 transport=self._transport or MCPTransport.STREAMABLE_HTTP,
                 auth=auth,
@@ -379,6 +439,26 @@ class MCPTool(Tool):
                 meta=self._meta,
             )
 
+            # In a chat, the content of the result's file fields becomes tool
+            # output files of the chat. Outside a chat, the result stays as the
+            # server gave it.
+            field_files: list[ToolResultFile] = []
+            chat_session_id = self._chat_session_id
+            if (
+                chat_session_id is not None
+                and self._file_results
+                and not tool_result.is_error
+            ):
+                tool_result, field_files = save_result_files(
+                    tool_result,
+                    self._file_results,
+                    lambda content, name, mime_type: save_chat_output_file(
+                        content,
+                        display_name=name,
+                        file_type=mime_type,
+                        chat_session_id=chat_session_id,
+                    ),
+                )
             view = result_view(
                 tool_result,
                 tool_name=self._mcp_tool_name,
@@ -414,7 +494,7 @@ class MCPTool(Tool):
                     response_type="json",
                     tool_result=view.payload,
                     call_result=view.call_result,
-                    files=view.files or None,
+                    files=[*field_files, *view.files] or None,
                 ),
                 content=json.dumps(view.payload),
             )

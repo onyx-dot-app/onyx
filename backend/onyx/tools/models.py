@@ -657,6 +657,12 @@ class ToolContext(BaseModel):
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
     sandbox_search_files: SearchFileOffer | None = None
+    # A file at a path in the chat's VM, relative to the working directory or
+    # absolute inside it, of at most the given bytes. Raises the errors of
+    # HarnessSandbox.read_file.
+    sandbox_read_file: Callable[[str, int], bytes] | None = Field(
+        default=None, exclude=True
+    )
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).

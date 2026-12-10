@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, urlencode
 
 import yaml
 from pydantic import BaseModel, JsonValue
@@ -10,6 +10,7 @@ from yaml.composer import ComposerError
 
 from onyx.llm.models import ToolDefinition
 from onyx.tools.tool_name import sanitize_tool_name
+from onyx.utils.json_pointer import resolve_ref
 from onyx.utils.unique_key_yaml import UniqueKeySafeLoader
 
 REQUEST_BODY = "requestBody"
@@ -195,24 +196,6 @@ class MethodSpec(BaseModel):
             raise ValueError("HTTP method is not specified.")
         if self.method.upper() not in TOOL_HTTP_METHODS:
             raise ValueError(f"HTTP method '{self.method}' is not supported.")
-
-
-def resolve_ref(openapi_spec: dict[str, Any], value: Any) -> Any:
-    """What the local ``$ref`` (a JSON Pointer in a URI fragment, such as
-    ``#/components/...``) of ``value`` points to, else ``value``."""
-    ref = value.get("$ref") if isinstance(value, dict) else None
-    if not isinstance(ref, str) or not ref.startswith("#/"):
-        return value
-    target: Any = openapi_spec
-    for part in unquote(ref[2:]).split("/"):
-        key = part.replace("~1", "/").replace("~0", "~")
-        if isinstance(target, dict) and key in target:
-            target = target[key]
-        elif isinstance(target, list) and key.isdigit() and int(key) < len(target):
-            target = target[int(key)]
-        else:
-            return value
-    return target
 
 
 # Shared schemas can reuse each other so much that inlining them grows

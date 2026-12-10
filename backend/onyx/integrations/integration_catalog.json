@@ -64,7 +64,12 @@
         {
           "key": "drive",
           "name": "Drive",
-          "url": "https://drivemcp.googleapis.com/mcp/v1self"
+          "url": "https://drivemcp.googleapis.com/mcp/v1self",
+          "file_fields": {
+            "create_file": {"arguments": ["base64Content", "content"]},
+            "upload_file_revision": {"arguments": ["base64Content"]},
+            "download_file_content": {"result": ["content"]}
+          }
         },
         {
           "key": "docs",
