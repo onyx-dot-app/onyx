@@ -15,7 +15,13 @@
 }
 
 .opal-code-panel-title {
-  @apply min-w-0 flex-1;
+  @apply min-w-0;
+}
+
+/* Takes the free space but never shrinks below its content, so the title
+   keeps its width and wide controls must shrink inside this box. */
+.opal-code-panel-controls {
+  @apply flex flex-1 items-center justify-end gap-1;
 }
 
 .opal-code-panel {

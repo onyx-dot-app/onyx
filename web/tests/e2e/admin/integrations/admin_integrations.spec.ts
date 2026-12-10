@@ -13,7 +13,8 @@ const PORT = process.env.MCP_INTEGRATIONS_TEST_PORT
   ? Number(process.env.MCP_INTEGRATIONS_TEST_PORT)
   : undefined;
 const MCP_API_KEY_TEST_URL = process.env.MCP_API_KEY_TEST_URL;
-const MCP_TOOL = "tool_0";
+// FastMCP 4 gives each tool a title from its name; the page shows the title.
+const MCP_TOOL = "Tool 0";
 
 const REPORTS_PATH = {
   "/reports": {

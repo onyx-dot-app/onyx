@@ -9,9 +9,8 @@ from uuid import uuid4
 
 import pytest
 from mcp import ClientSession
-from mcp.shared.exceptions import McpError
+from mcp.shared.exceptions import MCPError
 from mcp.types import TextResourceContents
-from pydantic import AnyUrl
 
 from onyx.db.enums import AccessType
 from onyx.mcp_server.utils import DOCUMENT_URI_PREFIX, document_uri
@@ -38,10 +37,10 @@ RESOURCE_NOT_FOUND = -32002
 def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
     async def _action(session: ClientSession) -> dict[str, Any]:
         await session.initialize()
-        result = await session.read_resource(AnyUrl(uri))
+        result = await session.read_resource(uri)
         (contents,) = result.contents
         assert isinstance(contents, TextResourceContents)
-        assert contents.mimeType == "application/json"
+        assert contents.mime_type == "application/json"
         return json.loads(contents.text)
 
     return run_with_mcp_session(headers, _action)
@@ -50,8 +49,8 @@ def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
 def _read_error_code(headers: dict[str, str], uri: str) -> int:
     async def _action(session: ClientSession) -> int:
         await session.initialize()
-        with pytest.raises(McpError) as error:
-            await session.read_resource(AnyUrl(uri))
+        with pytest.raises(MCPError) as error:
+            await session.read_resource(uri)
         return error.value.error.code
 
     return run_with_mcp_session(headers, _action)
@@ -89,10 +88,10 @@ def test_search_result_uri_reads_the_whole_document(
 
     (template,) = [
         entry
-        for entry in templates.resourceTemplates
-        if entry.uriTemplate == DOCUMENT_TEMPLATE
+        for entry in templates.resource_templates
+        if entry.uri_template == DOCUMENT_TEMPLATE
     ]
-    assert template.mimeType == "application/json"
+    assert template.mime_type == "application/json"
     # The metadata resources stay as they were.
     assert {str(entry.uri) for entry in resources.resources} >= {
         "resource://indexed_sources",
@@ -104,7 +103,7 @@ def test_search_result_uri_reads_the_whole_document(
     assert init.capabilities.resources is not None
     assert not init.capabilities.resources.subscribe
 
-    assert not search.isError, search
+    assert not search.is_error, search
     results = json.loads(search.content[0].text)["results"]
     (hit,) = [result for result in results if content in result["content"]]
 

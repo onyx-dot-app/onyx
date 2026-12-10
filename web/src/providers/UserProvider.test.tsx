@@ -208,7 +208,7 @@ function PreferencesProbe() {
     <>
       <span>
         {user
-          ? `auto-scroll ${user.preferences.auto_scroll}, shortcuts ${user.preferences.shortcut_enabled}`
+          ? `auto-scroll ${user.preferences.auto_scroll}, paste tiles ${user.preferences.paste_as_tile}`
           : "none"}
       </span>
       <button
@@ -221,12 +221,12 @@ function PreferencesProbe() {
       <button
         onClick={() =>
           void updatePreferences(
-            { shortcut_enabled: true },
-            "/api/shortcut-enabled?shortcut_enabled=true"
+            { paste_as_tile: true },
+            "/api/paste-as-tile?paste_as_tile=true"
           )
         }
       >
-        enable shortcuts
+        enable paste tiles
       </button>
       <button onClick={() => void refreshUser()}>refresh</button>
     </>
@@ -256,7 +256,7 @@ describe("UserProvider updatePreferences", () => {
         "@/lib/users/hooks"
       ).useCurrentUser
     );
-    serverPreferences = { auto_scroll: false, shortcut_enabled: false };
+    serverPreferences = { auto_scroll: false, paste_as_tile: false };
     meResponses = [];
     patchResponses = new Map();
     jest.spyOn(global, "fetch").mockImplementation((input, init) => {
@@ -277,7 +277,7 @@ describe("UserProvider updatePreferences", () => {
         <PreferencesProbe />
       </UserProvider>
     );
-    await screen.findByText("auto-scroll false, shortcuts false");
+    await screen.findByText("auto-scroll false, paste tiles false");
   }
 
   it("shows the change at once and keeps it after the save", async () => {
@@ -285,14 +285,14 @@ describe("UserProvider updatePreferences", () => {
 
     click("enable auto-scroll");
     expect(
-      screen.getByText("auto-scroll true, shortcuts false")
+      screen.getByText("auto-scroll true, paste tiles false")
     ).toBeInTheDocument();
 
     await act(async () =>
       patchResponse("/api/auto-scroll").resolve(new Response(null))
     );
     expect(
-      screen.getByText("auto-scroll true, shortcuts false")
+      screen.getByText("auto-scroll true, paste tiles false")
     ).toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/auto-scroll",
@@ -307,14 +307,14 @@ describe("UserProvider updatePreferences", () => {
   it("keeps both of two overlapping saves", async () => {
     await renderLoaded();
 
-    click("enable shortcuts");
+    click("enable paste tiles");
     click("enable auto-scroll");
     expect(
-      screen.getByText("auto-scroll true, shortcuts true")
+      screen.getByText("auto-scroll true, paste tiles true")
     ).toBeInTheDocument();
 
     await act(async () =>
-      patchResponse("/api/shortcut-enabled?shortcut_enabled=true").resolve(
+      patchResponse("/api/paste-as-tile?paste_as_tile=true").resolve(
         new Response(null)
       )
     );
@@ -323,7 +323,7 @@ describe("UserProvider updatePreferences", () => {
     );
 
     expect(
-      screen.getByText("auto-scroll true, shortcuts true")
+      screen.getByText("auto-scroll true, paste tiles true")
     ).toBeInTheDocument();
     expect(mockToastError).not.toHaveBeenCalled();
   });
@@ -331,12 +331,12 @@ describe("UserProvider updatePreferences", () => {
   it("shows the server state and the error toast when the server rejects a save", async () => {
     await renderLoaded();
 
-    click("enable shortcuts");
+    click("enable paste tiles");
     click("enable auto-scroll");
     // The first save lands; the second fails.
-    serverPreferences = { auto_scroll: false, shortcut_enabled: true };
+    serverPreferences = { auto_scroll: false, paste_as_tile: true };
     await act(async () =>
-      patchResponse("/api/shortcut-enabled?shortcut_enabled=true").resolve(
+      patchResponse("/api/paste-as-tile?paste_as_tile=true").resolve(
         new Response(null)
       )
     );
@@ -347,7 +347,7 @@ describe("UserProvider updatePreferences", () => {
     );
 
     expect(
-      await screen.findByText("auto-scroll false, shortcuts true")
+      await screen.findByText("auto-scroll false, paste tiles true")
     ).toBeInTheDocument();
     expect(mockToastError).toHaveBeenCalledWith("Failed to save preferences");
   });
@@ -361,7 +361,7 @@ describe("UserProvider updatePreferences", () => {
     );
 
     expect(
-      await screen.findByText("auto-scroll false, shortcuts false")
+      await screen.findByText("auto-scroll false, paste tiles false")
     ).toBeInTheDocument();
     expect(mockToastError).toHaveBeenCalledWith("Failed to save preferences");
   });
@@ -375,18 +375,16 @@ describe("UserProvider updatePreferences", () => {
     click("enable auto-scroll");
     // It differs from the cached user, so applying it would re-render.
     await act(async () =>
-      staleMe.resolve(
-        meResponse({ auto_scroll: false, shortcut_enabled: true })
-      )
+      staleMe.resolve(meResponse({ auto_scroll: false, paste_as_tile: true }))
     );
-    serverPreferences = { auto_scroll: true, shortcut_enabled: false };
+    serverPreferences = { auto_scroll: true, paste_as_tile: false };
     await act(async () =>
       patchResponse("/api/auto-scroll").resolve(new Response(null))
     );
 
     await waitFor(() =>
       expect(
-        screen.getByText("auto-scroll true, shortcuts false")
+        screen.getByText("auto-scroll true, paste tiles false")
       ).toBeInTheDocument()
     );
   });

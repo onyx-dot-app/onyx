@@ -18,17 +18,6 @@ export function connectAction(integration: MemberIntegration): ConnectAction {
   return null;
 }
 
-export function requiredSignIns(
-  integrations: readonly MemberIntegration[]
-): MemberIntegration[] {
-  return integrations.filter(
-    (integration) =>
-      integration.access.installation_policy === "REQUIRED" &&
-      integration.access.state === "sign_in" &&
-      connectAction(integration) !== null
-  );
-}
-
 /** The connection does not work and only an admin can fix it. */
 export function needsAdmin(integration: MemberIntegration): boolean {
   return (
@@ -36,6 +25,14 @@ export function needsAdmin(integration: MemberIntegration): boolean {
     integration.status.state !== "connected" &&
     integration.auth_method !== "onyx_login"
   );
+}
+
+/** The page could not keep its state, so the sign-in did not leave it. */
+export class RedirectRefusedError extends Error {
+  constructor() {
+    super("redirect_refused");
+    this.name = "RedirectRefusedError";
+  }
 }
 
 /**
@@ -47,7 +44,10 @@ export function needsAdmin(integration: MemberIntegration): boolean {
 export async function connectWithOAuth(
   start: (returnPath: string) => Promise<string>,
   returnPath: string,
-  beforeRedirect?: () => void
+  /** Called after the sign-in started, just before the page leaves.
+   * Returns false to stay on the page, for example when it could not keep
+   * its state for the return. */
+  beforeRedirect?: () => boolean | void
 ): Promise<"connected" | "redirected"> {
   try {
     await launchOAuth(() => start(returnPath));
@@ -59,7 +59,7 @@ export async function connectWithOAuth(
     )
       throw error;
     const url = await start(returnPath);
-    beforeRedirect?.();
+    if (beforeRedirect?.() === false) throw new RedirectRefusedError();
     loadPage(url);
     return "redirected";
   }

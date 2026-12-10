@@ -8,10 +8,33 @@ const SKILL_LIST_KEYS = [
 ] as const;
 
 /** Fetches the skill lists that a skill change can make stale: the user's
- * skills, the chat skills that the `@` menu offers, and the users past the
+ * skills, the chat skills that the `/` menu offers, and the users past the
  * skill limit that the admin banner shows. */
 export async function refreshSkillLists(mutate: ScopedMutator): Promise<void> {
   await Promise.all(SKILL_LIST_KEYS.map((key) => mutate(key)));
+}
+
+/** Fetches the skill lists and everything cached about each skill in
+ * `skillIds` (its detail, preview, editor and versions), after a change
+ * that did not go through the skill pages, such as a chat tool call. */
+export async function refreshChangedSkills(
+  mutate: ScopedMutator,
+  skillIds: readonly string[]
+): Promise<void> {
+  const prefixes = skillIds.map((id) => SWR_KEYS.userSkill(id));
+  await Promise.all([
+    refreshSkillLists(mutate),
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        prefixes.some(
+          (prefix) =>
+            key === prefix ||
+            key.startsWith(`${prefix}/`) ||
+            key.startsWith(`${prefix}?`)
+        )
+    ),
+  ]);
 }
 
 /** Refreshes the skill lists and tells whether each loaded list fetched. A

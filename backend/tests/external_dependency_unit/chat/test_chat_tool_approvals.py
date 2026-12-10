@@ -191,12 +191,13 @@ class ApprovalChat(BaseModel):
         return MCPTool(
             integration_id=self.integration_id,
             integration_name="approvals",
-            integration_description=None,
+            namespace_description=None,
             server_url="https://example.com/mcp",
             transport=None,
             tool_name=ACTION,
             tool_description="",
-            tool_definition={"displayName": "Send email"},
+            tool_definition={},
+            display_name="Send email",
             acting_user_id=self.user.id,
             credentials=CallCredentials(
                 integration_id=self.integration_id,
@@ -383,6 +384,7 @@ def _store(chat: ApprovalChat, gated: Sequence[ChatTool]) -> ChatRunStore:
         cache=get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
         follow_up_steps=2,
         user=chat.user,
+        persona_id=0,
         tools=gated,
     )
 
@@ -1456,6 +1458,42 @@ def test_a_saved_decision_repeated_after_the_tool_is_disabled_returns_it(
     assert (row.decision, row.decided_via) == (
         ApprovalDecision.APPROVED,
         ApprovalDecidedVia.SESSION_GRANT,
+    )
+
+
+def test_a_chat_grant_leaves_a_request_that_a_plugin_hook_asked_about(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """A chat grant of one call does not approve a waiting call of the same
+    action that a hook asked about, and a chat approval of that call counts
+    once."""
+
+    def _request(call_id: str, reason: str | None) -> UUID:
+        return create_approval_request__no_commit(
+            db_session,
+            chat_session_id=chat.chat_session_id,
+            chat_message_id=chat.response_id,
+            integration_id=chat.integration_id,
+            action_id=ACTION,
+            tool_call_id=call_id,
+            tool_name=ACTION,
+            display_name="Send email",
+            arguments={"to": call_id},
+            reason=reason,
+        )
+
+    plain = _request("plain", None)
+    asked = _request("asked", "The recipient is outside the company.")
+    db_session.commit()
+
+    chat.decide(db_session, plain, ApprovalChoice.APPROVE_SESSION)
+    rows = {row.tool_call_id: row for row in chat.rows(db_session)}
+    assert rows["asked"].decision is None
+
+    decided = chat.decide(db_session, asked, ApprovalChoice.APPROVE_SESSION)
+    assert (decided.decision, decided.decided_via) == (
+        ApprovalDecision.APPROVED,
+        ApprovalDecidedVia.USER,
     )
 
 

@@ -1,10 +1,11 @@
 import uuid
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.llm.api_surfaces import resolve_api_surface
+from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import (
     catalog_model_supports_image_input,
@@ -43,7 +44,7 @@ def _get_provider_by_id(admin_user: DATestUser, provider_id: str) -> dict | None
 
 def assert_response_is_equivalent(
     admin_user: DATestUser,
-    response: httpx.Response,
+    response: httpx2.Response,
     model_configurations: list[ModelConfigurationUpsertRequest],
     api_key: str | None = None,
 ) -> None:
@@ -77,6 +78,8 @@ def assert_response_is_equivalent(
             "supports_image_input": catalog_model_supports_image_input(
                 req.name, provider_name
             ),
+            "capabilities_from_catalog": static_capabilities(provider_name, req.name)
+            is not None,
             "supports_reasoning": model_is_reasoning_model(req.name, provider_name),
             "supports_image_generation": False,
             "supports_stt": False,

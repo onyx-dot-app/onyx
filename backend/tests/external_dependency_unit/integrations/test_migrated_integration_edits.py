@@ -43,6 +43,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     OpenApiConfigView,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     give_access,
@@ -499,7 +500,8 @@ def test_a_member_connect_and_disconnect_keep_the_migrated_credentials(
     fields = {field.key: f"new-{field.key}" for field in detail.credential_fields}
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         status = api.save_member_connection(
             integration_id, ConnectionFieldsRequest(fields=fields), other, db_session

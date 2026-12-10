@@ -24,7 +24,7 @@ import os
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -161,7 +161,7 @@ def _assert_manager(
     path: str,
     expected: str,
     body: dict[str, Any] | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Call ``path`` as the scoped manager and assert the permission gate's verdict."""
     resp = call_endpoint(method, path, body, env.manager.headers, env.manager.cookies)
     assert_response(resp, method, path, "manager", expected)

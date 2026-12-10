@@ -11,7 +11,8 @@
 .interactive[data-interaction="hover"]:not([data-disabled])
   .interactive-foldable-host,
 .interactive[data-interaction="active"]:not([data-disabled])
-  .interactive-foldable-host {
+  .interactive-foldable-host,
+.interactive-foldable-host[data-unfolded] {
   gap: 0.25rem;
 }
 
@@ -36,7 +37,8 @@
 .interactive[data-interaction="hover"]:not([data-disabled])
   .interactive-foldable,
 .interactive[data-interaction="active"]:not([data-disabled])
-  .interactive-foldable {
+  .interactive-foldable,
+.interactive-foldable-host[data-unfolded] .interactive-foldable {
   grid-template-columns: 1fr;
   opacity: 1;
 }

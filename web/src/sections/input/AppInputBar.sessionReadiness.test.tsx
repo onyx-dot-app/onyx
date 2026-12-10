@@ -111,16 +111,24 @@ jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: false }),
 }));
 const mockNoChatSkills = {
-  entries: { skills: [], apps: [], mcpServers: [] },
+  entries: { skills: [], integrations: [] },
   onInputFocus: () => undefined,
 };
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
+  useAgentChatIntegrations: () => ({
+    integrationIds: [],
+    integrations: [],
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  }),
+}));
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,
-}));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
 }));
 jest.mock("@/hooks/useDraft", () => ({
   ...jest.requireActual("@/hooks/useDraft"),
@@ -164,10 +172,14 @@ const IDLE_STATUS: ChatSessionStatus = {
 };
 let chatStatus = IDLE_STATUS;
 
-/** The chat's status, or its pending messages for any other read. */
+/** The chat's status, no model providers, or its pending messages for any
+ *  other read. */
 function readResponse(url: RequestInfo | URL): Response {
+  const path = String(url);
+  if (path.startsWith(SWR_KEYS.llmProviders))
+    return new Response(JSON.stringify({ providers: [] }));
   return new Response(
-    JSON.stringify(String(url).endsWith("/status") ? chatStatus : pending)
+    JSON.stringify(path.endsWith("/status") ? chatStatus : pending)
   );
 }
 
@@ -186,7 +198,7 @@ function ChatInput(inputProps: ComposerProps) {
 function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
   return {
     chatState,
-    initialMessage: "Keep this draft",
+    initialContent: { message: "Keep this draft", mentions: [] },
     onSubmit: jest.fn(),
     stopGenerating: jest.fn(),
     handleFileUpload: jest.fn(),
@@ -207,6 +219,7 @@ function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
     } as AppInputBarProps["llmManager"],
     toolConfiguration: {
       optionsLoaded: true,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
 }
@@ -395,6 +408,7 @@ test("a send before the tool options load waits for them and then sends", async 
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -418,6 +432,7 @@ test("a held send is dropped when the chat changes before the tool options load"
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -442,6 +457,7 @@ test("a held send waits for pending files after the tool options load", async ()
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -535,7 +551,7 @@ test("a pending readiness check does not disable Stop when streaming resumes", a
     chatState: "unconfirmed",
     readerFinished: reader.promise,
   });
-  const inputProps = { ...props("unconfirmed"), initialMessage: "" };
+  const inputProps = { ...props("unconfirmed"), initialContent: null };
   const { rerender, container } = render(<ChatInput {...inputProps} />);
   await user.click(screen.getByRole("button", { name: /Check again$/ }));
   act(() => store.updateChatState("session", "streaming"));
@@ -1031,7 +1047,7 @@ test("a queued message waits for the chat's tool selection to save", async () =>
 
 test("an accepted message cannot be edited into a duplicate instruction", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   pending = [];
   const textbox = screen.getByRole("textbox", { name: "Message input" });
@@ -1176,7 +1192,7 @@ test("a turn found by a readiness check during completion loads once the chat is
   });
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
-  render(<ChatInput {...props("streaming")} initialMessage="" />, {
+  render(<ChatInput {...props("streaming")} initialContent={null} />, {
     swrConfig: { provider: undefined },
   });
   await screen.findByText("Queued follow-up");
@@ -1209,7 +1225,7 @@ test.each([
   const user = setupUser();
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
-  const inputProps = { ...props("streaming"), initialMessage: "" };
+  const inputProps = { ...props("streaming"), initialContent: null };
   const { container } = render(<ChatInput {...inputProps} />);
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
@@ -1239,7 +1255,7 @@ test("Stop stays while another model of the turn still runs", async () => {
   const store = useChatSessionStore.getState();
   store.updateChatState("session", "streaming");
   const { container } = render(
-    <ChatInput {...props("streaming")} initialMessage="" />
+    <ChatInput {...props("streaming")} initialContent={null} />
   );
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
@@ -1350,7 +1366,7 @@ test("every pending write refreshes the chat status", async () => {
 
 test("Send now works after a keyboard highlight", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{ArrowUp}");
@@ -1377,7 +1393,7 @@ test("Enter on a highlighted message that left the queue does not reach the next
     mentions: [],
   });
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Second follow-up");
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{ArrowUp}{ArrowUp}");
@@ -1401,7 +1417,7 @@ test("Enter on a highlighted message that left the queue does not reach the next
 
 test("an IME composition Enter does not send a highlighted message now", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await screen.findByText("Queued follow-up");
   const textbox = screen.getByRole("textbox", { name: "Message input" });
   await user.click(textbox);
@@ -1415,7 +1431,7 @@ test("an IME composition Enter does not send a highlighted message now", async (
 
 test("an edited queued message is saved as the draft before the composer shows it", async () => {
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
       name: "Edit queued message: Queued follow-up",
@@ -1436,20 +1452,20 @@ test("an edited queued message keeps its picks, and a send carries them into the
   pending = [
     {
       ...pending[0]!,
-      message: "@code-review queued",
+      message: "/code-review queued",
       mentions: [{ type: "skill", name: "code-review" }],
     },
   ];
   const user = setupUser();
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
-      name: "Edit queued message: @code-review queued",
+      name: "Edit queued message: /code-review queued",
     })
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
   await waitFor(() =>
-    expect(textbox).toHaveTextContent(/^@code-review queued$/)
+    expect(textbox).toHaveTextContent(/^code-review queued$/)
   );
   expect(textbox.querySelectorAll('[data-mention-type="skill"]')).toHaveLength(
     1
@@ -1458,7 +1474,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   await user.type(textbox, "{Enter}");
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(pending[0]).toMatchObject({
-    message: "@code-review queued",
+    message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
   });
@@ -1472,7 +1488,7 @@ test("an edit that finishes after a chat switch returns its text to its own chat
   );
   const store = useChatSessionStore.getState();
   store.createSession("other");
-  render(<ChatInput {...props("streaming")} initialMessage="" />);
+  render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
       name: "Edit queued message: Queued follow-up",
@@ -1577,7 +1593,7 @@ test("the composer shows no subagent status; the activity card holds it", async 
       );
     return new Response(JSON.stringify(init?.method ? null : pending));
   });
-  render(<ChatInput {...props("input")} initialMessage="" />);
+  render(<ChatInput {...props("input")} initialContent={null} />);
   await waitFor(() =>
     expect(
       fetchSpy.mock.calls.some(([url]) => String(url).endsWith("/status"))
@@ -1595,7 +1611,7 @@ describe("approvals version in the status", () => {
     const statusReads = () =>
       fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/status"))
         .length;
-    render(<ChatInput {...props("input")} initialMessage="" />);
+    render(<ChatInput {...props("input")} initialContent={null} />);
     await waitFor(() => expect(statusReads()).toBe(1));
 
     await act(async () => {
@@ -1624,7 +1640,7 @@ describe("approvals version in the status", () => {
 
   test("a status read that finds a version the load did not show reloads", async () => {
     chatStatus = { ...IDLE_STATUS, approvals_version: "2" };
-    render(<ChatInput {...props("input")} initialMessage="" />);
+    render(<ChatInput {...props("input")} initialContent={null} />);
     await waitFor(() =>
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(1)
     );

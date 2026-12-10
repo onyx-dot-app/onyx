@@ -14,6 +14,7 @@ import type {
   MarketplaceDetail,
   MarketplaceList,
   MarketplaceReasonCode,
+  MarketplaceScope,
   MarketplaceSummary,
 } from "@/lib/marketplaces/types";
 import { marketplaceSyncState } from "@/lib/marketplaces/utils";
@@ -29,6 +30,29 @@ function syncKey(marketplace: MarketplaceSummary): string {
     marketplace.last_synced_revision,
     marketplace.plugin_count,
   ].join("|");
+}
+
+/** A marketplace's shown name: its name, and "(personal)" for the user's own
+ * marketplace, since one can share a name with a company marketplace. Takes
+ * a marketplace of the list (`scope`) or of a skill (`personal`). */
+export function useMarketplaceTitle(): (
+  marketplace: { name: string } & (
+    | { scope: MarketplaceScope }
+    | { personal: boolean }
+  )
+) => string {
+  const t = useTranslations("customize.catalog");
+  return (marketplace) =>
+    t("marketplace", {
+      name: marketplace.name,
+      scope: (
+        "personal" in marketplace
+          ? marketplace.personal
+          : marketplace.scope === "personal"
+      )
+        ? "personal"
+        : "company",
+    });
 }
 
 export function useMarketplaces(enabled = true) {

@@ -223,15 +223,26 @@ export async function completeIntegrationOAuth(
   return res.json();
 }
 
-/** Saves the user's "Don't ask me" choices: "allow" saves one, null clears it. */
-export async function saveMemberActionPolicies(
+/** The newest policy save of each integration, sent or still waiting. */
+const policySaves = new Map<number, Promise<MemberActionPolicies | null>>();
+
+/** Saves the user's "Don't ask me" choices: "allow" saves one, null clears it.
+ * Each save waits for the integration's previous one, so the server applies
+ * choices in the order the user made them. */
+export function saveMemberActionPolicies(
   id: number,
   actions: Record<string, PolicyValue | null>
 ): Promise<MemberActionPolicies> {
-  const res = await request(SWR_KEYS.integrationActionPolicies(id), "PUT", {
-    actions,
-  });
-  return res.json();
+  const save = (policySaves.get(id) ?? Promise.resolve(null))
+    .catch(() => null)
+    .then(async (): Promise<MemberActionPolicies> => {
+      const res = await request(SWR_KEYS.integrationActionPolicies(id), "PUT", {
+        actions,
+      });
+      return res.json();
+    });
+  policySaves.set(id, save);
+  return save;
 }
 
 /** The user's on/off switch of an integration. */

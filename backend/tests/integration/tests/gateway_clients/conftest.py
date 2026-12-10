@@ -6,7 +6,7 @@ tests/integration, the request is made by an external subprocess, not by this
 test process, so the in-process FastAPI TestClient the root conftest wires up
 (no real socket) cannot serve it. This directory instead requires a real,
 out-of-process api_server and swaps the shared `http_client` client for a raw
-`httpx.Client` for its duration, so the existing Manager helpers (which always
+`httpx2.Client` for its duration, so the existing Manager helpers (which always
 build full URLs) hit the real server too.
 """
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Never
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import Permission
@@ -77,12 +77,12 @@ def _real_api_server() -> Generator[None, None, None]:
     the rest of tests/integration does not provide.
     """
     try:
-        response = httpx.get(f"{API_SERVER_URL}/health", timeout=5)
+        response = httpx2.get(f"{API_SERVER_URL}/health", timeout=5)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict) or payload.get("success") is not True:
             raise ValueError(f"unexpected health response: {payload!r}")
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx2.HTTPError, ValueError) as e:
         _skip_or_fail(
             f"No real api_server returned the Onyx health payload at "
             f"{API_SERVER_URL} ({e!r}); gateway client tests require an "
@@ -90,9 +90,9 @@ def _real_api_server() -> Generator[None, None, None]:
         )
 
     previous = http_client._test_client
-    real_client = httpx.Client(
+    real_client = httpx2.Client(
         transport=http_client.RetryingTransport(),
-        timeout=httpx.Timeout(60.0, connect=10.0),
+        timeout=httpx2.Timeout(60.0, connect=10.0),
     )
     http_client.set_test_client(real_client)
     try:

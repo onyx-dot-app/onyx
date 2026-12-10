@@ -54,8 +54,8 @@ export class InputBar {
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
 
-    this.tile = page.locator("[data-rich-tile]");
-    this.tileRemoveButton = page.locator("[data-rich-tile-remove]");
+    this.tile = this.container.locator("[data-rich-tile]");
+    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
@@ -253,10 +253,10 @@ export class InputBar {
     await this.sendButton.click();
   }
 
-  /** Types `@query`, then opens Customize from the menu's Manage skills row. */
+  /** Types `/query`, then opens Customize from the menu's Manage skills row. */
   async openManageSkills(query: string): Promise<void> {
     await this.textbox.click();
-    await this.textbox.pressSequentially(`@${query}`);
+    await this.textbox.pressSequentially(`/${query}`);
     await expect(this.skillPicker).toBeVisible();
     await this.skillPicker.getByText("Manage skills", { exact: true }).click();
   }

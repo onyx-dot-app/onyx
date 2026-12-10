@@ -129,7 +129,7 @@ CAPABILITY_FLOW_TYPES: frozenset[LLMModelFlowType] = frozenset(
 )
 
 
-def _static_capabilities(
+def static_capabilities(
     provider_type: str, model_name: str
 ) -> frozenset[LLMModelFlowType] | None:
     """Step 1: the static map's capabilities, or None when it does not know
@@ -197,7 +197,7 @@ def model_capabilities(
     capability has none: a saved row's empty set is a fact, not a gap."""
     stored_flows = frozenset(stored)
     link = stored_flows & {LLMModelFlowType.IMAGE_GENERATION}
-    static = _static_capabilities(provider_type, model_name)
+    static = static_capabilities(provider_type, model_name)
     if static is not None:
         return static | link
     stored_capabilities = stored_flows & CAPABILITY_FLOW_TYPES
@@ -262,7 +262,7 @@ def _catalog_names_with(flow: LLMModelFlowType) -> dict[str, frozenset[str]]:
         found.update(
             model.name for model in models if model.direction == voice_direction
         )
-        # Catalog audio models resolve to voice too (see `_static_capabilities`).
+        # Catalog audio models resolve to voice too (see `static_capabilities`).
         if provider_supports_voice_direction(provider_type, voice_direction):
             found.update(iter_models(provider_type, mode=audio_mode))
     # A saved name may carry its provider prefix, which the resolver ignores.

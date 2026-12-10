@@ -135,6 +135,7 @@ from onyx.db.enums import (
     PermissionSyncStatus,
     PersonaSharePermission,
     PluginInstallationPolicy,
+    PluginReviewStatus,
     PopupDismissal,
     PortAttemptStatus,
     ProcessingMode,
@@ -619,9 +620,6 @@ class UserPreferences(Base):
 
     # None = the frontend follows the workspace setting.
     auto_scroll: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    shortcut_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="false"
-    )
     theme_preference: Mapped[ThemePreference | None] = mapped_column(
         Enum(ThemePreference, native_enum=False), nullable=True
     )
@@ -3840,6 +3838,8 @@ class ApprovalRequest(Base):
         Enum(ApprovalDecidedVia, native_enum=False, name="approvaldecidedvia"),
         nullable=True,
     )
+    # The Auto Approve Model's reason for an AUTO_MODEL decision.
+    decision_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class QuestionRequest(Base):
@@ -4622,6 +4622,10 @@ class ModelConfiguration(Base):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
+    # The model behind an aliased deployment (e.g. "gpt-5" for the Azure
+    # deployment "gpt-5-api-version-test"). When set, it is the model's
+    # identity for capability, routing and cost decisions.
+    base_model: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # The admin enabled this model on this provider, so model pickers show it
     # (each picker also filters by capability). Column renamed from is_visible
@@ -6066,10 +6070,6 @@ class Plugin(Base):
     published_version_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
-    # The version waiting for an admin's review, if any.
-    pending_version_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), nullable=True
-    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -6138,6 +6138,69 @@ class PluginVersion(Base):
         ),
         # Target of the plugin's composite version pointers.
         UniqueConstraint("id", "plugin_id", name="uq_plugin_version_id_plugin"),
+    )
+
+
+class PluginReviewRequest(Base):
+    """One request to publish a plugin version to the organization, and the
+    admin's decision. A plugin has at most one pending request. The newest
+    request of a plugin is its review state."""
+
+    __tablename__ = "plugin_review_request"
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    plugin_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    version_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    status: Mapped[PluginReviewStatus] = mapped_column(
+        Enum(PluginReviewStatus, native_enum=False), nullable=False
+    )
+    requested_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # The time of the insert, not of the transaction start, so the newest
+    # request of a plugin is the last one written.
+    requested_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False
+    )
+    # Set when the request stops being pending. decided_by_user_id is the
+    # admin who approved or denied it.
+    decided_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The admin's optional reason for a denial.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["version_id", "plugin_id"],
+            ["plugin_version.id", "plugin_version.plugin_id"],
+            ondelete="CASCADE",
+            name="fk_plugin_review_request_version",
+        ),
+        Index(
+            "uq_plugin_review_request_pending",
+            "plugin_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        Index(
+            "ix_plugin_review_request_plugin_requested_at",
+            "plugin_id",
+            "requested_at",
+        ),
     )
 
 
@@ -6833,6 +6896,22 @@ class Persona__Integration(Base):
 
     __table_args__ = (
         Index("ix_persona__integration_integration_id", "integration_id"),
+    )
+
+
+class ScheduledTask__RemovedIntegration(Base):
+    """No foreign key: the integration delete must not lock the task row, or
+    it can deadlock with a task save."""
+
+    __tablename__ = "scheduled_task__removed_integration"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scheduled_task_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), nullable=False, index=True
+    )
+    integration_name: Mapped[str] = mapped_column(String, nullable=False)
+    removed_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
 
@@ -8943,6 +9022,8 @@ class ActionApproval(Base):
         Enum(ApprovalDecidedVia, native_enum=False, name="approvaldecidedvia"),
         nullable=True,
     )
+    # The Auto Approve Model's reason for an AUTO_MODEL decision.
+    decision_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     # The old identity row of the target, kept for rollback: written only when
     # a gated_app row with the integration id exists.
     gated_app_id: Mapped[int | None] = mapped_column(

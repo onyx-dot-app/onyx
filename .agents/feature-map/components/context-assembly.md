@@ -93,7 +93,7 @@ compaction candidate. The list on each model call:
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
-  [mentioned skills]        USER message: recorded <skill> SKILL.md right after the message that picked it
+  [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
 [request-only context]      USER reminder, supplied only for the current request
 [oversized-files notice]    USER, names the retrieval tools offered this step
 [forgotten-files notice]    USER, files that are not in the working history
@@ -163,6 +163,10 @@ message for each pick right after the message that picked it (id
 `<message id>:skill:<version id>:<skill path>`), built from the stored message:
 `chat/chat_utils.py:convert_chat_history` for a question and
 `chat/models.py:accepted_input_messages` for an accepted send.
+A picked integration stores no message: `chat/models.py:mention_messages`
+builds its `<integration>` message (id `<message id>:integration:<id>`) from
+the record's name, id and kind on every load, so it is the same text each
+turn and keeps the prompt cache, with an estimated token count.
 Old turns never read the skill again, so their prompt stays the same after
 the skill changes, is deleted or is hidden from the user. A skill message has
 `PromptMetadata` with `is_input_context` (from `CompactionMetadata`,

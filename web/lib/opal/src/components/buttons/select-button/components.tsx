@@ -10,12 +10,12 @@ import type {
 } from "@opal/types";
 import {
   Button,
-  Text,
   Tooltip,
   type TextColor,
   type TextFont,
   type TooltipSide,
 } from "@opal/components";
+import { ButtonLabel } from "@opal/components/buttons/button/label";
 import { SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts/general/components";
 import { cn } from "@opal/utils";
@@ -28,7 +28,9 @@ import { useOpalStrings } from "@opal/strings";
  * Content props — a discriminated union on `foldable` that enforces:
  *
  * - `foldable: boolean` → `icon` and `children` are required (icon stays
- *                          visible, label + trailing icon fold away when true)
+ *                          visible, label + trailing icon fold away when true,
+ *                          and stay open when false; a change animates)
+ * - `foldable` left out  → no fold
  * - `foldable?: false`   → at least one of `icon` or `children` must be provided
  */
 type SelectButtonContentProps =
@@ -142,13 +144,13 @@ function SelectButton({
   const TrailingIcon = chevron ? ChevronIcon : rightIcon;
 
   const labelEl = children ? (
-    <Text
+    <ButtonLabel
       font={labelFont ?? (isLarge ? "main-ui-body" : "secondary-body")}
-      color={labelColor ?? "inherit"}
-      wordWrap="whitespace-nowrap"
+      color={labelColor}
+      disabled={!!disabled}
     >
       {children}
-    </Text>
+    </ButtonLabel>
   ) : null;
 
   // The clear button overlays the chevron, which keeps its space so the
@@ -193,10 +195,13 @@ function SelectButton({
           <div
             className={cn(
               "opal-select-content",
-              foldable && "interactive-foldable-host"
+              foldable !== undefined && "interactive-foldable-host"
             )}
+            // The fold stays in the tree while `foldable` is false, so a
+            // change of `foldable` animates.
+            data-unfolded={foldable === false ? "" : undefined}
           >
-            {foldable ? (
+            {foldable !== undefined ? (
               <>
                 {iconWrapper(Icon, size, false)}
                 <Interactive.Foldable>

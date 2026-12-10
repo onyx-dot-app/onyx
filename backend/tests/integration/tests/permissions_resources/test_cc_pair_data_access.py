@@ -9,7 +9,7 @@ because these tests cannot turn on the enforce flag.
 import os
 from collections.abc import Generator
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -72,7 +72,7 @@ def test_create_data_access_defaults_to_manage_groups(
         scoped_other_group.id
     }
 
-    with pytest.raises(httpx.HTTPStatusError) as error:
+    with pytest.raises(httpx2.HTTPStatusError) as error:
         CCPairManager.create_from_scratch(
             access_type=AccessType.PUBLIC,
             data_access=[scoped_other_group.id],
@@ -80,7 +80,7 @@ def test_create_data_access_defaults_to_manage_groups(
         )
     assert error.value.response.status_code == _BAD_REQUEST
 
-    with pytest.raises(httpx.HTTPStatusError) as error:
+    with pytest.raises(httpx2.HTTPStatusError) as error:
         _private_pair(admin, groups=[], data_access=[_MISSING_GROUP_ID])
     assert error.value.response.status_code == _BAD_REQUEST
 
@@ -278,14 +278,14 @@ def test_restricted_create_needs_workspace_toggle_and_a_group(
     scoped_managed_group: DATestUserGroup,
 ) -> None:
     admin = permission_admin_user
-    with pytest.raises(httpx.HTTPStatusError) as error:
+    with pytest.raises(httpx2.HTTPStatusError) as error:
         _restricted_pair(admin, data_access=[scoped_managed_group.id])
     assert error.value.response.status_code == _FEATURE_NOT_AVAILABLE
 
     _set_group_restrictions(True, admin)
     try:
         # With no data-access group the connector would be visible to nobody.
-        with pytest.raises(httpx.HTTPStatusError) as error:
+        with pytest.raises(httpx2.HTTPStatusError) as error:
             _restricted_pair(admin, data_access=[])
         assert error.value.response.status_code == _BAD_REQUEST
 

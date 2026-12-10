@@ -9,7 +9,7 @@ export class RequiredIntegrationGate {
 
   constructor(page: Page) {
     this.page = page;
-    this.gate = page.getByRole("dialog", { name: "Connect your work tools" });
+    this.gate = page.getByRole("main", { name: "Connect your work tools" });
     this.continueButton = this.gate.getByRole("button", {
       name: "Continue",
       exact: true,

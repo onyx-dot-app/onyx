@@ -1,5 +1,14 @@
 @reference "#reference.css";
 
+/* Interactive.Stateless paints the tertiary hover fill on this element, and
+   its state selectors outrank a class. TextButton has no padding, so that
+   fill would sit tight on the text. */
 .opal-text-label {
-  @apply bg-transparent;
+  @apply bg-transparent!;
+}
+
+/* Without the fill, keyboard focus needs its own mark: hover only changes
+   the color. */
+.opal-text-label:focus-visible:not([data-opal-nav-mode="pointer"] *) {
+  @apply underline underline-offset-2;
 }

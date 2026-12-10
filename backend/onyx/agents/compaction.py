@@ -394,7 +394,9 @@ def _summarize_from_step_request(
             )
             and resolve_reasoning_param_style(
                 config.model_provider,
-                model_identity_names(config.model_name, config.deployment_name),
+                model_identity_names(
+                    config.model_name, config.deployment_name, config.base_model
+                ),
                 resolve_api_surface(config.model_provider, config.custom_config),
             )
             is ReasoningParamStyle.ANTHROPIC_BUDGET

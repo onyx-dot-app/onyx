@@ -4,8 +4,8 @@ Hook matchers name Claude Code's tools, so each Onyx tool gets the Claude Code
 names it answers to (``claude_tool_names``): ``Bash`` for the shell tools,
 ``Edit``, ``Write``, ``Read``, ``WebSearch``, ``WebFetch``, and
 ``mcp__<server>__<tool>`` for an integration's action, where ``<server>`` is
-the name that a plugin gives the server in its MCP config. Other tools are
-``onyx__<name>``.
+the name that a plugin gives the server in its MCP config or
+``integration_<id>``. Other tools are ``onyx__<name>``.
 
 ``TurnPluginHooks`` runs the hooks of one chat turn in the turn's sandbox.
 ``PreToolUse`` runs before the approval step (``Tool.prepare_arguments``):
@@ -13,7 +13,7 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Final
 
 from pydantic import JsonValue
@@ -24,7 +24,7 @@ from onyx.skills.hook_runtime import (
     integration_tool_names,
     run_plugin_hooks,
 )
-from onyx.skills.models import COMMAND_HOOK, PRESET_HOOK, ActivePluginHook, HookRun
+from onyx.skills.models import COMMAND_HOOK, ActivePluginHook, HookRun, ToolPresets
 from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.constants import (
     BASH_TOOL_NAME,
@@ -43,6 +43,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.utils.logger import setup_logger
+from onyx.utils.postgres_sanitization import sanitize_json_like
 
 logger = setup_logger()
 
@@ -65,6 +66,8 @@ _NO_SANDBOX: Final = "This chat has no sandbox to run plugin hooks in."
 # by Onyx tool name: hooks read and update the Claude Code names.
 _CLAUDE_INPUT_FIELDS: Final[Mapping[str, Mapping[str, str]]] = {
     EXEC_COMMAND_TOOL_NAME: {"cmd": "command"},
+    # The text written to a running command is what Bash hooks inspect.
+    WRITE_STDIN_TOOL_NAME: {"chars": "command"},
 }
 
 
@@ -91,11 +94,11 @@ def _renamed(
 def claude_tool_names(
     tool_name: str,
     integration_action: tuple[int, str] | None,
-    server_names: Mapping[int, set[str]],
+    server_names: Mapping[int, Iterable[str]],
 ) -> list[str]:
     """The Claude Code names of a tool, for hook matchers. An integration's
     action has one name per server name that a plugin gives the
-    integration, and ``mcp__integration_<id>__<action>`` when none does."""
+    integration, and always ``mcp__integration_<id>__<action>``."""
     if integration_action is not None:
         return integration_tool_names(*integration_action, server_names)
     return [_CLAUDE_TOOL_NAMES.get(tool_name, f"onyx__{tool_name}")]
@@ -219,8 +222,9 @@ def pre_tool_use_outcome(runs: Sequence[HookRun]) -> PreToolUseOutcome:
         reason = _text(specific.get("permissionDecisionReason")) or _text(
             output.get("reason")
         )
-        # The older top-level fields of the spec.
-        if decision is None and output.get("decision") in ("block", "deny"):
+        # The older top-level fields of the spec. A block denies, also when
+        # the hook's specific output allows.
+        if output.get("decision") in ("block", "deny"):
             decision = "deny"
         if decision == "deny":
             denies.append(
@@ -270,15 +274,18 @@ class ToolPreToolUse:
         self._to_onyx = {claude: onyx for onyx, claude in self._to_claude.items()}
         # The tool's calls can wait for the user's approval.
         self._can_ask_user = can_ask_user
-        # Why a hook asked to confirm a call, by the call's ID.
-        self._asks: dict[str, str] = {}
+        # Why a hook asked to confirm a call, by the ID of the run that made
+        # the call and the call's ID. Runs of one turn can share the tool, and
+        # a provider's call IDs are unique only in one request.
+        self._asks: dict[tuple[str, str], str] = {}
 
     def __call__(
-        self, arguments: dict[str, JsonValue], *, call_id: str
+        self, arguments: dict[str, JsonValue], *, run_id: str | None, call_id: str
     ) -> dict[str, JsonValue]:
-        """The arguments the call ``call_id`` runs with. Raises
-        ToolCallException when a hook denies the call, or asks to confirm it
-        and the tool cannot ask the user."""
+        """The arguments the call ``call_id`` of the run ``run_id`` runs with.
+        Raises ToolCallException when a hook denies the call, or asks to
+        confirm it and the tool cannot ask the user. With no run, no approval
+        follows, so the step keeps no ask."""
         tool_input = _renamed(arguments, self._to_claude)
         outcome = pre_tool_use_outcome(
             self._hooks.run_for_names(
@@ -298,23 +305,35 @@ class ToolPreToolUse:
                 "A plugin hook asked to confirm this call, and Onyx cannot ask "
                 f"the user for this tool, so it did not run: {outcome.ask_reason}",
             )
+        updated = outcome.updated_input
+        # The saved call must run as it ran live, so the changed input must
+        # survive the database unchanged.
+        if updated is not None and sanitize_json_like(updated) != updated:
+            raise ToolCallException(
+                "A plugin hook changed the input to text that cannot be saved",
+                "A plugin hook changed this call's input to text with NUL or "
+                "unpaired surrogate characters, so it did not run.",
+            )
         prepared = (
             arguments
-            if outcome.updated_input is None
-            else {**arguments, **_renamed(outcome.updated_input, self._to_onyx)}
+            if updated is None
+            else {**arguments, **_renamed(updated, self._to_onyx)}
         )
-        # Each call keeps its own decision: another call with the same
-        # arguments neither adds nor clears this call's ask.
+        # Each call keeps its own decision: another call, of this run or of
+        # another run with the same call ID, neither adds nor clears this
+        # call's ask.
+        if run_id is None:
+            return prepared
         if outcome.ask_reason is None:
-            self._asks.pop(call_id, None)
+            self._asks.pop((run_id, call_id), None)
         else:
-            self._asks[call_id] = outcome.ask_reason
+            self._asks[(run_id, call_id)] = outcome.ask_reason
         return prepared
 
-    def ask_reason(self, call_id: str) -> str | None:
-        """Why a hook asked to confirm the call ``call_id``, or None when no
-        hook asked."""
-        return self._asks.get(call_id)
+    def ask_reason(self, run_id: str, call_id: str) -> str | None:
+        """Why a hook asked to confirm the call ``call_id`` of the run
+        ``run_id``, or None when no hook asked."""
+        return self._asks.get((run_id, call_id))
 
 
 POST_TOOL_USE: Final = "PostToolUse"
@@ -451,24 +470,25 @@ def stop_hook_reason(runs: Sequence[HookRun]) -> str | None:
 
 
 def preset_argument_overrides(
-    names: Sequence[str],
-    hooks: Sequence[ActivePluginHook],
+    presets: ToolPresets,
     headers: Mapping[str, str],
     agent: ResolvedArgumentOverrides | None,
 ) -> ResolvedArgumentOverrides | None:
     """The argument values that the agent's overrides and the ``preset``
-    hooks of the user's plugins set for a tool with Claude Code ``names``,
+    hooks of the user's plugins set for one tool (``tool_presets``),
     rendered with the turn's ``headers``. Two sources that set one argument
-    make it a conflict, so a call fails rather than pick one."""
-    presets = [
+    make it a conflict, and an ambiguous preset makes its arguments
+    unresolved, so a call fails rather than pick a value."""
+    applied = [
         (f"the {hook.plugin_name} plugin", hook.hook.arguments)
-        for hook in hooks
-        if hook.hook.type == PRESET_HOOK
-        and hook.hook.supported
-        and hook.hook.arguments
-        and hook.hook.matcher in names
+        for hook in presets.applied
+        if hook.hook.arguments
     ]
-    if not presets:
+    ambiguous: dict[str, list[str]] = {}
+    for hook in presets.ambiguous:
+        for argument in hook.hook.arguments or {}:
+            ambiguous.setdefault(argument, []).append(f"the {hook.plugin_name} plugin")
+    if not applied and not ambiguous:
         return agent
     owners: dict[str, list[str]] = {
         argument: ["the agent"]
@@ -476,7 +496,7 @@ def preset_argument_overrides(
     }
     values = dict(agent.values) if agent is not None else {}
     missing = dict(agent.missing_headers) if agent is not None else {}
-    for source, templates in presets:
+    for source, templates in applied:
         rendered, absent = render_override_templates(templates, headers)
         values.update(rendered)
         missing.update(absent)
@@ -492,5 +512,9 @@ def preset_argument_overrides(
                 for argument, sources in owners.items()
                 if len(sources) > 1
             },
+        },
+        ambiguous_presets={
+            **(agent.ambiguous_presets if agent is not None else {}),
+            **ambiguous,
         },
     )

@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 
 MAX_QUESTIONS_BYTES = 8 * 1024
+# The id of the one question of a connect request.
+CONNECT_QUESTION_ID = "connect"
 MAX_QUESTION_HEADER_CHARS = 12
 
 
@@ -28,6 +30,8 @@ class ConnectTarget(BaseModel):
 
     integration_id: int
     name: str
+    # Only an admin can make the integration usable: the card has no sign-in.
+    needs_admin: bool = False
 
 
 class ToolQuestion(BaseModel):

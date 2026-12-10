@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
   Button,
@@ -22,12 +22,16 @@ import {
   SvgXCircle,
 } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
+import { searchItems } from "@/lib/customize/catalog";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import {
   replaceMarketplaceLogin,
   syncMarketplace,
 } from "@/lib/marketplaces/api";
-import type { MarketplacesState } from "@/lib/marketplaces/hooks";
+import {
+  useMarketplaceTitle,
+  type MarketplacesState,
+} from "@/lib/marketplaces/hooks";
 import type {
   MarketplaceDetail,
   MarketplaceSummary,
@@ -49,6 +53,7 @@ export function useMarketplaceActions(
   onRemoved?: () => void
 ) {
   const t = useTranslations("plugins.marketplaces");
+  const marketplaceTitle = useMarketplaceTitle();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [defaultTarget, setDefaultTarget] = useState<MarketplaceSummary | null>(
     null
@@ -87,7 +92,7 @@ export function useMarketplaceActions(
     void act(
       row,
       syncMarketplace,
-      t("sync.requested", { name: row.name }),
+      t("sync.requested", { name: marketplaceTitle(row) }),
       t("sync.failed")
     );
   }
@@ -134,12 +139,14 @@ export function useMarketplaceActions(
         void act(
           row,
           replaceMarketplaceLogin,
-          t("replaceLogin.done", { name: row.name }),
+          t("replaceLogin.done", { name: marketplaceTitle(row) }),
           t("replaceLogin.failed"),
           (detail) =>
             detail.login_has_github
               ? null
-              : t("replaceLogin.doneWithoutGithub", { name: row.name })
+              : t("replaceLogin.doneWithoutGithub", {
+                  name: marketplaceTitle(row),
+                })
         ),
     });
     const groups: DropdownMenuItem[] = [{ kind: "group", items }];
@@ -205,6 +212,8 @@ export default function MarketplacesTable({
 }: MarketplacesTableProps) {
   const t = useTranslations("plugins.marketplaces");
   const tableCopy = useTranslations("skills.adminTable");
+  const marketplaceTitle = useMarketplaceTitle();
+  const locale = useLocale();
   const { marketplaces, error, isLoading, refresh } = list;
   const { busy, syncNow, menu, modals } = useMarketplaceActions(async () => {
     await refresh();
@@ -225,9 +234,10 @@ export default function MarketplacesTable({
         return (
           <AdminNameCell
             icon={SvgGitHub}
-            title={row.name}
+            title={marketplaceTitle(row)}
             // The source repeats the name of a marketplace named after its repository.
             description={failure ?? (source === row.name ? undefined : source)}
+            descriptionOverflowTooltip={false}
           />
         );
       },
@@ -263,7 +273,7 @@ export default function MarketplacesTable({
       cell: (row) =>
         row.can_manage ? (
           <MoreMenu
-            label={t("menu", { name: row.name })}
+            label={t("menu", { name: marketplaceTitle(row) })}
             items={[
               {
                 kind: "action",
@@ -296,10 +306,11 @@ export default function MarketplacesTable({
       />
     );
   const rows = marketplaces ?? [];
-  const search = query.trim().toLocaleLowerCase();
-  const shownRows = rows.filter((row) =>
-    `${row.name} ${marketplaceSource(row)}`.toLocaleLowerCase().includes(search)
-  );
+  const shownRows = [
+    ...searchItems(rows, query, locale, (row) =>
+      [marketplaceTitle(row), marketplaceSource(row)].join("\n")
+    ),
+  ];
   return (
     <Section gap={2} alignItems="stretch" height="auto">
       {rows
@@ -312,7 +323,7 @@ export default function MarketplacesTable({
             variant="error"
             outerPadding={1}
             innerPadding={1}
-            title={t("attention.failedTitle", { name: row.name })}
+            title={t("attention.failedTitle", { name: marketplaceTitle(row) })}
             description={row.last_error ?? undefined}
             rightChildren={
               <Button
@@ -338,7 +349,7 @@ export default function MarketplacesTable({
         columns={columns}
         getRowId={(row) => row.id}
         onRowClick={onOpen}
-        getRowLabel={(row) => t("open", { name: row.name })}
+        getRowLabel={(row) => t("open", { name: marketplaceTitle(row) })}
       />
       {modals}
     </Section>

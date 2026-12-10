@@ -14,27 +14,29 @@
 
 - **A user** opens Customize → Skills (`/app/customize/skills`,
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
-  `/craft/v1/skills*` redirect here with their query). The groups are Created by
-  you (owner is the user), From plugins (the skills of installed plugins), From
-  marketplaces, From your organization (published), Shared with you, and
-  Built-in, which shows the built-ins that chat offers (`GET
-  /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
-  condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
-  of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
-  which Integrations and Plugins use too): source pills under the title (All,
-  Shared with you, which also holds organization skills, then the other
-  groups), and on All one section per source whose title opens that source and
-  shows at most 9 cards. A card has the icon, name, description and a + button
-  that installs in one click. Each skill of a plugin the user has not
-  installed is a card under the plugin's source group ("from <plugin>"), and
-  its + installs the whole plugin; the Plugins page still lists the plugin. View all in the sidebar opens
-  `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
-  the installed skills as cards in groups, with the header search and a group
-  filter. A marketplace card also names its marketplace. Share and Uninstall
-  are on the skill page. The Customize sidebar lists the first 10 installed
-  items of the open tab, then View all
-  (`sections/customize/CustomizeSidebarContent.tsx`; Built-in is left
-  out), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
+  `/craft/v1/skills*` redirect here with their query). The categories are
+  Created by you (the user owns it), From your organization
+  (Organization library and what others shared with the user), one section
+  per company marketplace, From your plugins (the skills of installed
+  plugins, with the plugin's name; they open at Plugins > plugin > skill),
+  and From Onyx, which shows the
+  built-ins that chat offers (`GET /api/plugins/chat-skills`, so only on a
+  deployment with chat VMs) (`lib/customize/skills.ts:listSkills` and
+  `skillSection`). Each row carries its shown name (`useSkillName`, so the
+  pptx built-in is Presentations), which the catalog and the sidebar sort,
+  search and render. The tab page (`sections/customize/CustomizeList.tsx`,
+  which Integrations and Plugins use too) shows the user's own skills only
+  under Created by you, and the other categories as sections under Discover.
+  Each card has one install state (`lib/customize/skills.ts:skillInstallState`):
+  Install, Installed (with no Uninstall when it cannot be turned off),
+  Required, or Always on for a built-in. A skill that is off and cannot be
+  turned on shows only to its owner, with no control (`catalogShows`). The
+  skill page takes its Required badge and Install or Uninstall from the same
+  state. A search that matches skills
+  of plugins the user has not installed points to Plugins with the query
+  (`?q=`). The Customize sidebar lists the installed skills, then the
+  installed plugins (`sections/customize/CustomizeSidebarContent.tsx`), from
+  the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
   skill. Both are subpages under a Skills > Create breadcrumb
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
   `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
@@ -43,22 +45,34 @@
   subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
   above it; the editor's `canLeave` makes a breadcrumb click with unsaved
   changes ask first. GitHub skills come in through a
-  marketplace ([[#github-marketplaces]]). A row opens on
-  a single click only, so the second click of a double-click on Install does
-  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
+  marketplace ([[#github-marketplaces]]). A custom skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
   layout keeps `CustomizeSkillsPage` mounted, and it renders the catalog or a
   subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
-  plugin is a row with a plugin tag (a `BadgeButton` that opens the plugin;
-  `groupSkills` returns `SkillListItem`s), and
-  opens `MemberPluginDetailPage` as a subpage with `basePath` set to the
-  skill URL and `?skill=<path>`; a built-in opens a preview. A custom
+  plugin is a card that shows the plugin's name as a note
+  (`lib/customize/skills.ts:listSkills` builds the `SkillListItem`s), and
+  opens under Plugins at `/app/customize/plugins/[id]?skill=<path>`
+  (`lib/customize/paths.ts:pluginSkillHref`, `MemberPluginDetailPage`), with
+  Install plugin and Uninstall plugin; a built-in opens its own read-only
+  page (Source and Status facts, its SKILL.md on Contents) under its display
+  name (`lib/customize/hooks.ts:useSkillName`). A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
   only.
+- **In chat**, the agent creates a skill and changes the skills that the user
+  may edit (Architecture: Chat authoring). Each change shows as a file card
+  (`web/src/lib/timeline/chat/renderers/sandbox/ApplyPatchToolRenderer.tsx`)
+  that names the skill and links to its page. The message refreshes the
+  skill lists (`lib/skills/hooks.ts:useRefreshSavedSkills`, fed by the packet
+  processor's `savedSkillIds`), also while the run card folds the step
+  away. A skill list or read, and a
+  `skill_files` call, streams its result text, and its step
+  (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
+  to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with
-  `ENABLE_BROWSER` off, is hidden. The built-in skill of a preset app, such
+  `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
+  still sees it, and its page's Status shows the server's reason. The built-in skill of a preset app, such
   as Slack or Linear, shows and loads only for a user who runs a plugin that
   holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
   app is an ordinary custom skill: it loads before the user connects the app.
@@ -97,9 +111,10 @@
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
-  in "From marketplaces" with "from <marketplace>", and a manager sees another
-  user's unshared plugin as "private to <email>", not shared. The plugin page
-  sits under its marketplace in the breadcrumb (Plugins > marketplace > plugin); the marketplace crumb opens it. For `content_locked` the web offers no
+  in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
+  The plugin page
+  names its marketplace as its Source fact
+  (`sections/skills/useSkillAudience.ts`); its trail is Plugins > plugin. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -124,7 +139,21 @@
   and the user cannot turn it off), or not available (hidden). With no own
   setting ("Default access" in the UI) the skill follows the Organization
   library default; an own `AVAILABLE` overrides a stricter default. This needs
-  organization-wide `MANAGE_PLUGINS`, which only admins hold today. A group
+  organization-wide `MANAGE_PLUGINS`, which only admins hold today. The share
+  and bulk dialogs offer Not available only for a published skill, one that the
+  save publishes, or a skill that has it now
+  (`lib/skills/sharing.ts:companyPolicyLevels`): a private skill reaches only
+  grants, which get at least available. When a published or publishing skill
+  resolves to Not available (`hiddenFromOrganization`), General access says it
+  is hidden from the organization. A publish resolves
+  "Default access" against the Organization library default
+  (`GET /plugins/organization-library/default-access`), not the "My uploads"
+  default of the private skill. Until that default loads, a manager's publish
+  with no own setting shows a loading state and cannot save; a failed load
+  shows an error with a retry. The bulk dialog counts the selected skills that
+  stay hidden after its publish; a private skill with no own setting uses the
+  library default (`hiddenAfterBulkPublish`). Its publish warning shows the
+  count only when no selected skill needs review. A group
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
@@ -181,10 +210,18 @@
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
   current and published versions, Share, a menu (Edit) and
   Install or Uninstall (`SkillInstallButton`); tabs
-  Overview, Contents and Versions (owners and editors only). Versions is a
-  table; a row opens Contents at `?tab=contents&version=<id>`, and Contents has a
-  version picker for owners and editors. An older version shows read-only, from
-  `GET /plugins/{id}/versions/{version_id}`, with no Edit. The download button
+  Overview and Contents (an unknown `?tab=` opens Overview). Overview's first
+  fact, Problem (`useSkillProblemFact`), says why the user cannot use the
+  skill: its current version has errors, so the header has no Install or
+  Uninstall (`can_toggle` is false), and a user with `can_delete` deletes it
+  with Uninstall in the menu; it cannot be turned on. For owners and
+  editors, Contents holds the versions: a picker (number, Current and status
+  badges, among them Not approved, author and date) opens `?tab=contents&version=<id>`, and Publish
+  update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review, or the version an admin did not approve with the admin's reason. An older version shows
+  read-only, from `GET /plugins/{id}/versions/{version_id}`, with no Edit,
+  under a bar with Restore and Back to current. Restore, publish and the
+  version labels come from `sections/skills/useSkillVersionActions.tsx`,
+  shared with the plugin page's Versions tab. The download button
   gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
   (owners, editors and plugin managers, like the other version routes). Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
@@ -194,8 +231,13 @@
   made as `base_version_id`, so one save can make several versions. The first
   base is the version the edit started from, so a newer save by someone else
   is refused (stale notice with Reload). A finished step leaves the staged
-  list, so Save retries only the rest. There is no file
-  content endpoint, so only SKILL.md shows text. `SkillEditorPage` only
+  list, so Save retries only the rest. A selected supporting file shows its
+  text (`sections/customize/SkillFileView.tsx`): a saved file from
+  `/plugins/{id}/versions/{version_id}/file` (owners and editors only; a viewer
+  sees a note), and an added file read in the browser from its upload
+  (`web/src/lib/skills/bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
+  A ZIP of supporting files lists the files it holds, so each one can show.
+  A markdown file has the same rendered or source toggle as SKILL.md. `SkillEditorPage` only
   creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP
@@ -209,12 +251,18 @@
   share settings. Admin Panel → Skills (`views/SkillsPage.tsx`,
   `sections/skills/AdminSkillsTable.tsx`; a plugin is on Admin Panel →
   Plugins, and each of its skills is a row here, "from <plugin>", with the
-  plugin's access, no selection and only View details, which opens
+  plugin's access, no selection (the checkbox tooltip names the plugin) and only View details, which opens
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
-  Create) with source pills (All, Organization library: the published skills), then an inventory table
+  Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the selected count, the group filter, the search and the `AdminBulkMenu`
-  "…" (Edit sharing, Uninstall) in the bar above the rows; Name through `AdminNameCell`,
+  page, with the selected count, the search, the source filter, the group filter and the
+  bulk "…" (Edit sharing, Uninstall) in the bar above the rows; `AdminSkillsTable` owns
+  the filters (the page keeps their selections, so they stay while an item's
+  page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
+  actions for Admin Skills and Admin Plugins alike. The source filter keys on
+  `skillOrigin` and the marketplace id: the library, the uploads, then each
+  marketplace by its shown title. The group filter offers the
+  groups of the chosen source; Name through `AdminNameCell`,
   Version hidden by default, Audience with the group names, row menu with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
@@ -227,7 +275,10 @@
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
   breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
-  a `FactsCard`). Built-in skills keep a preview-only dialog.
+  a `FactsCard`). `CustomizePanel` shows one loader until the item is known
+  from the cached list, so the title trail never changes after it shows; an
+  item that is not in the list shows the list's crumb and a "not available"
+  message (`notFound`).
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
@@ -264,7 +315,7 @@
   built-in plugin is one chat skill, and a chat loads each skill into its own
   folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
   `skill` row id, with `built_in_skill_id` set.
-  In the chat input, `@` at the start of a word opens a picker of these
+  In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
   segment. A row with a source prefix also shows the source. In an incognito, multi-model or
@@ -278,21 +329,21 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `@` through the caret to the next whitespace.
+  is the whole word, from the `/` through the caret to the next whitespace.
   Only typing or deleting opens the picker or changes its query. A paste, a
   drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
-  `@`. A pick replaces the whole word with a mention tile that reads `@name`
+  `/`. A pick replaces the whole word with a mention tile that reads `/name`
   (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
-  mentions a skill, so typed or pasted `@name` text does not. Removing a tile
+  mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
   against other text such as `(` or a word typed after it, and leave typed
-  `@name` text as text. Voice auto-send sends only the mentions whose
-  `@name` is still in the sent text. A message with picks that the user sends while a
+  `/name` text as text. Voice auto-send sends only the mentions whose
+  `/name` is still in the sent text. A message with picks that the user sends while a
   response runs carries its mentions like any pending input: a send applies
   them in the running response when the response accepts the message, and a
-  queued or interrupting message applies them in its own turn. While the picker is open, the `/` prompt shortcuts stay closed. In the owner's chat
+  queued or interrupting message applies them in its own turn. In the owner's chat
   view, a sent question shows each skill it mentioned as a chip, first from
   the picks and then from the recorded mentions. A message accepted during a
   response shows the mentions of its `user_message` packet, live and after
@@ -389,7 +440,7 @@ stays. Built-ins are on.
 
 **Skill names.** `skills/naming.py` is the one owner of skill names. For the
 skills a user can run it gives each one a `SkillAddress`: the name that the
-catalog, the skill tools, `load_skill`, `@` mentions and `GET
+catalog, the skill tools, `load_skill`, `/` mentions and `GET
 /api/plugins/chat-skills` use, and the sandbox folder. A built-in is
 `onyx:<name>`, a skill of a built-in plugin is `onyx:<built-in>:<skill>`, a
 skill of a plugin version (`skills/<x>/SKILL.md`) is
@@ -410,8 +461,12 @@ plugin, of the Organization library or a company marketplace, before
 others, then the older plugin, then the skill path); each other one gets `-`
 and the first 6 hex characters of SHA-256 of `<plugin id>/<skill path>` on its
 last segment (more characters if that name is taken too). Every runnable
-skill loads, so the suffix depends only on the skill and stays the same when
-other plugins come and go. Only the word `onyx` is reserved, for
+skill loads, so the suffix depends only on the skill and usually stays the
+same when other plugins come and go. It changes when the first in that order
+leaves, because the next one then gets the plain name, and when another
+skill's name, plain or suffixed, takes or frees the 6-character candidate.
+When the holder leaves and only one plugin keeps that plugin name, the
+remaining skill also loses its source prefix. Only the word `onyx` is reserved, for
 plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
 that and of the name grammar for uploads, the editor, plugin.json and
 marketplace entries. The chat VM folder is the name with `:` replaced by
@@ -439,7 +494,7 @@ order and a version that is not invalid), with the name, description,
 VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
-mid-run message with picks. The `@` picker reads it through
+mid-run message with picks. The `/` picker reads it through
 `server/features/skill/api.py:list_chat_skills_for_current_user`, which
 returns `description` and `short_description`. `skills/models.py:ChatSkill`
 makes each description one line (runs of whitespace become one space), and a
@@ -456,13 +511,22 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog message for chat, Deep Research and
 research agents. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type`, and a skill (`SkillMention`, `{type: "skill",
-name}`) is its only kind. Later kinds, such as plugins and MCP servers, join
-the union; the request rejects a kind it does not know. The client sends the
+discriminated union on `type` with two kinds: a skill (`SkillMention`,
+`{type: "skill", name}`) and an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
 the pending message. The server never parses message text. A message's
-picks are accepted once, by `skills/chat.py:accept_picked_skills`, against a
+picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
+An integration pick is kept when the integration is one that chat tool
+construction gives the user for the agent
+(`integrations/access.py:mentionable_integrations`, read only when a message
+picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind).
+It stores no message: `chat/models.py:mention_messages` builds its
+`<integration>` message (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`,
+the integration's name and its tool name prefixes, such as `mcp__<id>__`)
+from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
 (`skills/content.py:read_versions_skill_md`). The read gives the whole
@@ -474,7 +538,7 @@ recorded. The result (`AcceptedPicks`) keeps two lists: the records
 record, the `<skill>` message it gives the model (`PickedSkillMessage`:
 version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
-version id and path (`chat/models.py:picked_skill_messages`).
+version id and path (`chat/models.py:mention_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
@@ -485,7 +549,8 @@ shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response
 is accepted when the run accepts it
 (`chat/run_store.py:ChatRunStore.receive_inputs`), against the user's
-current chat skills, and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
+current chat skills and the integrations of the store's agent
+(`persona_id`), and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
 `AcceptedChatInput`) stores its `mentions` and `skill_messages`. Loading a
 chat for display reads this column, so it parses the skill text of sends with
 picks and drops it; that is accepted because such sends are rare. EE query
@@ -500,7 +565,7 @@ The composer (`sections/input/AppInputBar.tsx`) holds the mentions as
 mention tiles in its input (`hooks/useContentEditable.ts`), so undo, cut and
 code that replaces the text change them with the text. A send reads the text
 and the tiles as one `lib/chat/types.ts:ComposedMessage`: one mention per
-tile, each with `index`, where its `@name` starts in the text
+tile, each with `index`, where its `/name` starts in the text
 (`lib/contentEditable.ts:readContent`). The server gets each mention once,
 without `index`, and at most 20 of them
 (`lib/chat/mentions.ts:requestMentions`). The draft, a failed
@@ -508,11 +573,17 @@ send's restore and voice transcription keep the indexes, so
 `useContentEditable`'s `setMessage` puts each tile back at its index. Only
 server data has no index: a withdrawn queued message, an edited question and
 the chips of a sent question place each recorded mention on the first
-`@name` of its skill that no other tile holds, longer names first
+`/name` of its skill that no other tile holds, longer names first
 (`lib/chat/mentions.ts:placeMentions`). Older drafts, plain text or mentions
-without an index, restore by that rule too. The `@` menu uses
-the Craft picker's `PickerSections`: chat fills only `skills`, and a new kind
-adds its section and maps its picker entry to a mention. The picker opens at
+without an index, restore by that rule too. Placement also takes `@name`,
+because messages sent before the `/` trigger hold their mentions that way;
+the composer writes only `/name`. A mention is identified by
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
+integration's `/name` is its display name and can hold spaces. The `/` menu
+(`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
+connected integrations (`useAgentChatIntegrations`), each matched by a word
+of its name. A click on a row of the input bar's Integrations menu
+(`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to
@@ -539,6 +610,44 @@ characters that a `start_char` offset continues. The catalog is a snapshot:
 each agent loads the user's chat skills once, when it is built
 (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`), and renders it for its own
 model's window, so the catalog stays the same across the agent's steps.
+
+### Chat authoring
+
+`chat/execution.py:construct_chat_tools` adds the skill authoring tools
+(`tools/tool_implementations/skills/authoring_tools.py`) when
+`ChatTurnSetup.skill_authoring` is set: the owner's own turn (`owned_turn`,
+as for the sandbox tools: no incognito, bot, multi-model, deep research or
+other user's chat), not the chat of a scheduled run, and a user with
+`BASIC_ACCESS`, which the skill editor needs (chat needs only `WRITE_CHAT`).
+`skill_files` lists
+the skills the user may edit, a skill's files, or a file's text, in one
+shape for every family; the file tools take the family's file tool shape
+(`SKILL_AUTHORING_SHAPES`: `skill_apply_patch`, or `skill_edit` and
+`skill_write`), as the sandbox file tools do. A `skill_apply_patch` hunk
+must match one place after the hunk before it
+(`update_contents(unique=True)`), as a `skill_edit` `old_string` must; the
+sandbox `apply_patch` keeps Codex's first match. Paths are
+`<folder>/<file>`, where the folder is the skill's name, or its id when two
+editable skills share the name or the name looks like an id
+(`find_editable_skill` tries the id first). Every tool goes through
+`skills/authoring.py`: the editable skills are standalone custom skills that
+`plugin_editable_by_user` allows and that no GitHub marketplace syncs
+(`db/skill.py:_chat_editable_skill_filter`); a call's changes build each skill's bundle
+(`skills/bundle.py:write_custom_bundle_files`), and `SkillDrafts.save`
+creates a skill in the user's uploads, on for the user
+(`create_custom_skill__no_commit`, `enable_new_skill__no_commit`), or adds
+one version (`replace_skill_bundle` with the base version, so a concurrent
+save is `PLUGIN_VERSION_STALE`), all in one transaction. A name folder and
+an id folder of one skill share one draft. The save stores every bundle
+first, then locks the changed skills in id order
+(`db/skill.py:lock_skills_for_save`), so two editors who change the same
+skills cannot deadlock; a failed save deletes every bundle that it stored.
+One call holds at most `STAGED_BUNDLES_MAX_BYTES` of current bundles when it
+changes several skills. The end packet
+(`ApplyPatchEnd.skills`) names the saved skills. The tools have no approval:
+the model can change any skill the user may edit, including one shared with
+others; a published skill keeps its published version until the author
+publishes.
 
 The library preview of a built-in app skill calls the same renderer, with
 the app from the same rule
@@ -807,8 +916,8 @@ the app from the same rule
     the API refuses the reserved name `onyx` there and in an upload `name`
     (`server/features/skill/api.py:_requested_name`, `skills/naming.py:name_error`).
     No foreign key checks the
-    version pointers (`current_version_id`, `published_version_id`,
-    `pending_version_id`); write them only through `db/plugin.py`, which sets
+    version pointers (`current_version_id`, `published_version_id`); write
+    them only through `db/plugin.py`, which sets
     them to a version of the same plugin.
     Public and author-less skills go to the Organization library, published.
     Other skills go to the author's "My uploads". Only the admin user-delete
@@ -891,25 +1000,44 @@ the app from the same rule
     (`GET /plugins/{id}/versions`), preview one
     (`GET .../versions/{version_id}`) and restore one
     (`POST .../versions/{version_id}/restore`); a viewer or a version of
-    another skill gets 404. `review_status` is derived from the plugin
-    pointers: `published`, `pending` or `draft`. Restore needs
+    another skill gets 404. `review_status` is `published`, `pending`,
+    `denied` or `draft`, from the published pointer and the plugin's newest
+    review request (`db/plugin_access.py:review_state`). Restore needs
     `base_version_id` (409 `PLUGIN_VERSION_STALE`) and saves through the
     editor save path, so equal files add no version. The list gives the
-    plugin.json version (`manifest_version`) of a plugin version. UI:
-    `web/src/sections/modals/skills/SkillVersionsTab.tsx`; a plugin version
+    plugin.json version (`manifest_version`) of a plugin version. UI: the
+    skill page's Contents tab and the plugin page's
+    `web/src/sections/modals/skills/SkillVersionsTab.tsx`, both through
+    `web/src/sections/skills/useSkillVersionActions.tsx`; a plugin version
     preview shows its skills and needs.
 18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
     (`db/skill.py:ensure_can_edit_org_visibility`); an editor saves versions
-    only. `db/plugin.py:publish_or_request_review__no_commit` is the one place
-    `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies; a
-    failed settings read stops the publish. Global `MANAGE_PLUGINS` and a
-    system write (`actor` None: community downgrade, approve) always
-    publish. Every publish path calls it: the access-change
+    only. `db/plugin.py:publish_action` is the one place
+    `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies.
+    It decides the outcome (`publish`, `review`, `off`) for
+    `db/plugin.py:publish_or_request_review__no_commit`, where a failed
+    settings read stops the publish, and for skill responses, which fail
+    the same way: global `MANAGE_PLUGINS` publishes, and a member's publish
+    of a plugin whose new or published version has a hook that Onyx runs
+    (`PluginHook.supported`, read in one batched `get_versions_hooks` call)
+    needs review also under `OPEN`. The access-change write path reads the
+    setting and the hooks once for the set. A system write (`actor` None: community
+    downgrade, approve) always publishes. Every publish path calls it: the access-change
     write path for a private plugin, `POST /plugins/{id}/publish` and
-    approve. A save never moves `published_version_id`. Review state is two
-    pointers on `plugin`: a request sets `pending_version_id` (a newer request
-    replaces it), and a publish or a deny clears it. There is no denied state.
+    approve. A save never moves `published_version_id`. Review state is the
+    `plugin_review_request` table, one row per request: `PENDING`,
+    `APPROVED`, `DENIED` (with the admin's optional `reason`) or
+    `SUPERSEDED` (a newer request or a publish without review ended it).
+    A partial unique index allows one `PENDING` row per plugin. The newest
+    row is the plugin's state (`db/plugin_access.py:review_state`): a
+    `DENIED` row stands until a newer request or a publish of that version
+    or a newer one, and `SkillResponse.denied_review` shows it to editors.
+    A deny (`POST .../deny`, optional body `{reason}`) creates a
+    `SKILL_REVIEW_DENIED` notification for the requester in the same
+    transaction, linked to the versions of the skill or plugin page
+    (`?tab=versions`). Approve and deny end the request with one UPDATE on
+    its version and return CONFLICT when no pending request matches.
     A new skill created published and other publishes return CONFLICT on a
     clash. Requests
     (`GET /plugins/review-requests`, approve, deny) need global
@@ -922,10 +1050,14 @@ the app from the same rule
     which opens the bundle only for a legacy version without a manifest).
     `.../file?path=` returns one file's text and the published version's text
     when it differs; the browser diffs them with the chat's
-    `lib/timeline/components/bodies/DiffBody`. The web hook `usePublishAction` mirrors the setting for the
-    share dialog and the Versions tab. A blue dot marks a waiting request:
+    `lib/timeline/components/bodies/DiffBody`. The browser never decides
+    a publish: `SkillResponse.publish_action` carries the answer for each
+    skill (the share dialog, Publish update, and bulk sharing, which words
+    its notice by the answers of the private skills, mixed when some need
+    review), and `SkillsList.publish_action` the answer for a new skill
+    (`hooks/useUserSkills.ts`, read by `ShareSkillModal`). A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
-    Customize sidebar row and the Versions tab (`Tabs.Trigger` `marker`), and
+    Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar.
     The **Skill Publishing** card on Admin Panel → Skills
@@ -935,7 +1067,7 @@ the app from the same rule
     as `plugin_sharing`.
 19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
-    `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
+    `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all
     read it, and the web client does not decide which skills chat gets (the
     composer only limits a message to 20 picks). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
@@ -944,7 +1076,7 @@ the app from the same rule
     names it in one line
     (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
     mention is accepted only once, when its message is accepted
-    (`skills/chat.py:accept_picked_skills`), and stored as a record (type,
+    (`skills/chat.py:accept_picks`), and stored as a record (type,
     name, version id, path) and a `<skill>` message with the cut SKILL.md and its
     token count (`chat_message.mentions` and the deferred
     `chat_message.skill_messages`, or the accepted input). Never parse message text for mentions, and do not resolve or read
@@ -961,13 +1093,17 @@ the app from the same rule
     folder; skills in `skills/<name>/SKILL.md` and in the folders that
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
-    `mcpServers`. Each `commands/**/<name>.md` becomes a skill
-    (`skills/plugin_commands.py`): the stored bundle gets a generated
-    `onyx-commands/<name>/SKILL.md`, rebuilt on every read so a restored
-    version reads the same (a second command file of one name gets a folder
-    suffix). A command whose name a skill also has still loads:
-    `skills/naming.py` orders a plugin's own skills first, so the skill keeps
-    the name and the command gets a suffix. The hook config
+    `mcpServers`. Each `commands/**/<name>.md` becomes the skill
+    `command-<name>` (`skills/plugin_commands.py`), so a skill and a
+    command of one name get different names: the stored bundle gets a
+    generated `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read
+    so a restored version reads the same. A second command file of one name,
+    or a name over 64 characters, is cut to fit and gets a hex suffix from
+    its path on its name and folder (`skills/naming.py:unique_names`, longer when
+    that name is taken). The bundle refuses two skills of one name, command
+    skills included (a skill named command-review next to
+    the command file review.md), as
+    `uq_plugin_skill_version_name` does. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
     read by `skills/plugin_hooks.py:read_plugin_hooks` into
     `plugin_version.hooks`: every entry, with `unsupported_reason` for one
@@ -984,7 +1120,10 @@ the app from the same rule
     runs any file of its plugin. `run_plugin_hooks` installs each
     plugin's files read-only as the `plugin.<id>.<version>` skill folder
     (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
-    `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
+    `HarnessSandbox.run_hook_command`. An integration action answers to
+    `mcp__<server>__<action>` for each name a hook plugin's need gives its
+    server, and always to `mcp__integration_<id>__<action>`
+    (`integration_tool_names`; a need name that starts with `integration_<n>` is ignored). It refuses a plugin with no skill,
     command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
@@ -1194,11 +1333,12 @@ the app from the same rule
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
     The beat entry `sync-due-marketplaces` (hourly,
-    `enqueue_due_marketplace_syncs`) queues a run that is not `full` for each
+    `enqueue_due_marketplace_syncs`) queues a `full` run for each
     GitHub marketplace whose last sync is older than
     `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
     has no worker for it. `request_marketplace_sync` (add, Sync now, login
-    replacement) queues a `full` run, which makes every entry eligible for the read within
+    replacement) also queues a `full` run. Only budget continuations are not
+    `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
     compares again under the marketplace row lock and writes all in one
