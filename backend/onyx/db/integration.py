@@ -423,6 +423,35 @@ def integration_action_from_spec(
     )
 
 
+_DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
+    IntegrationActionPolicyValue.ALLOW: 0,
+    IntegrationActionPolicyValue.AUTO: 1,
+    IntegrationActionPolicyValue.ASK: 2,
+    IntegrationActionPolicyValue.BLOCKED: 3,
+}
+
+
+def _default_policy_caution(
+    read_only: bool | None, default_policy: IntegrationActionPolicyValue | None
+) -> int:
+    if default_policy is None:
+        default_policy = (
+            IntegrationActionPolicyValue.ALLOW
+            if read_only
+            else IntegrationActionPolicyValue.ASK
+        )
+    return _DEFAULT_POLICY_CAUTION[default_policy]
+
+
+def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bool:
+    """The spec removes the read-only mark of the action or gives it a
+    stricter default policy."""
+    return (action.read_only is True and spec.read_only is not True) or (
+        _default_policy_caution(spec.read_only, spec.default_policy)
+        > _default_policy_caution(action.read_only, action.default_policy)
+    )
+
+
 def replace_integration_actions__no_commit(
     integration_id: int,
     source: IntegrationActionSource,
@@ -439,7 +468,7 @@ def replace_integration_actions__no_commit(
     the specs may not be the server's whole list: actions that they leave out
     stay, no policy goes, also not one that a failed sync kept without its
     action, and existing actions keep their read-only mark and default
-    policy."""
+    policy unless the spec is more cautious."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -455,8 +484,8 @@ def replace_integration_actions__no_commit(
         kept_keys.add(spec.key)
         existing = existing_by_key.get(spec.key)
         if existing is not None:
-            # The read-only mark sets the default policy, which only an
-            # authoritative listing may change.
+            # The read-only mark sets the default policy. Only an
+            # authoritative listing may make it less cautious.
             _apply_spec(
                 existing,
                 spec.model_copy(
@@ -465,7 +494,7 @@ def replace_integration_actions__no_commit(
                         "default_policy": existing.default_policy,
                     }
                 )
-                if keep_missing
+                if keep_missing and not _more_cautious(spec, existing)
                 else spec,
             )
             continue

@@ -430,3 +430,76 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
         )
     ).all()
     assert sorted(policies) == ["delete_all", "drop_table"]
+
+
+@pytest.mark.parametrize(
+    ("old_read_only", "old_policy", "new_read_only", "new_policy", "expected"),
+    [
+        # The server now marks the tool destructive: it must ask.
+        (
+            True,
+            IntegrationActionPolicyValue.ALLOW,
+            False,
+            IntegrationActionPolicyValue.ASK,
+            (False, IntegrationActionPolicyValue.ASK),
+        ),
+        (
+            True,
+            IntegrationActionPolicyValue.ALLOW,
+            None,
+            IntegrationActionPolicyValue.ASK,
+            (None, IntegrationActionPolicyValue.ASK),
+        ),
+        # A stricter stored default stays.
+        (
+            False,
+            IntegrationActionPolicyValue.BLOCKED,
+            False,
+            IntegrationActionPolicyValue.ASK,
+            (False, IntegrationActionPolicyValue.BLOCKED),
+        ),
+    ],
+)
+def test_replace_keep_missing_makes_an_action_only_more_cautious(
+    db_session: Session,
+    created: Created,
+    old_read_only: bool,
+    old_policy: IntegrationActionPolicyValue,
+    new_read_only: bool | None,
+    new_policy: IntegrationActionPolicyValue,
+    expected: tuple[bool | None, IntegrationActionPolicyValue],
+) -> None:
+    integration, _app = _external_app(
+        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
+    )
+    db_session.add(
+        IntegrationAction(
+            integration_id=integration.id,
+            key="update",
+            source=IntegrationActionSource.MCP,
+            display_name="update",
+            read_only=old_read_only,
+            default_policy=old_policy,
+        )
+    )
+    db_session.commit()
+
+    replace_integration_actions__no_commit(
+        integration.id,
+        IntegrationActionSource.MCP,
+        [
+            _spec("update", "new").model_copy(
+                update={
+                    "source": IntegrationActionSource.MCP,
+                    "read_only": new_read_only,
+                    "default_policy": new_policy,
+                }
+            )
+        ],
+        db_session,
+        keep_missing=True,
+    )
+    db_session.commit()
+
+    (action,) = list_integration_actions(integration.id, db_session)
+    assert (action.read_only, action.default_policy) == expected
