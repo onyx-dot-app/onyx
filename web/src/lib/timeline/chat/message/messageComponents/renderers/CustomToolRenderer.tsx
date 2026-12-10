@@ -185,6 +185,8 @@ interface ToolFileActionsProps {
 function ToolFileActions({ file, size }: ToolFileActionsProps) {
   const t = useTranslations("chat.messages");
   const url = buildImgUrl(file.fileId);
+  const openLabel = t("customTool.openFileLink.label");
+  const downloadLabel = t("customTool.downloadFileLink.label");
   return (
     <Section
       flexDirection="row"
@@ -212,21 +214,21 @@ function ToolFileActions({ file, size }: ToolFileActionsProps) {
       </Section>
       <Section flexDirection="row" width="fit" height="fit" gap={0.5}>
         <Button
-          prominence="secondary"
+          prominence="tertiary"
           size={size}
           icon={SvgExternalLink}
+          tooltip={openLabel}
+          aria-label={openLabel}
           onClick={() => openExternalLink(url)}
-        >
-          {t("customTool.openFileLink.label")}
-        </Button>
+        />
         <Button
-          prominence="secondary"
+          prominence="tertiary"
           size={size}
           icon={SvgDownload}
+          tooltip={downloadLabel}
+          aria-label={downloadLabel}
           onClick={() => downloadFile("", { url })}
-        >
-          {t("customTool.downloadFileLink.label")}
-        </Button>
+        />
       </Section>
     </Section>
   );
