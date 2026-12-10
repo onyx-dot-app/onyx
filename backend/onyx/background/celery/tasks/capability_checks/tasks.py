@@ -421,12 +421,23 @@ def run_draft_capability_checks_task(
 
     def on_result(results: Sequence[CapabilityCheckResult]) -> None:
         result = results[-1]
-        check_state = next(
-            check
-            for check in pending
-            if check.check_id == result.check_id
-            and check.capability == result.capability
-        )
+        # The runner records one result per registered capability of a
+        # check_id, including a mirrored capability this run planned as
+        # NOT_APPLICABLE (or WAITING), which is absent from ``pending``.
+        # That row already holds its planned state; applying the mirrored
+        # result would overwrite it, and a bare ``next(...)`` raised
+        # StopIteration and failed the whole run (onyx#19217).
+        pending_by_key = {
+            (check.check_id, check.capability): check for check in pending
+        }
+        check_state = pending_by_key.get((result.check_id, result.capability))
+        if check_state is None:
+            task_logger.warning(
+                f"Draft capability run {run.snapshot.run_id} got a result for "
+                f"check {result.check_id} ({result.capability.value}) that is "
+                f"not pending in this run; skipping it."
+            )
+            return
         apply_check_result(check_state, result)
         stop_blocked_draft_checks(snapshot, registered_checks)
         cache_run_result(run, result)
