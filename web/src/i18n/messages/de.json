@@ -15417,6 +15417,7 @@
         "placeholder": "Breite auswählen"
       },
       "responseFont": {
+        "serif": "Serifenschrift (Spectral)",
         "default": "Standard",
         "match": "Wie Oberfläche",
         "title": "Schriftart der Antworten",
