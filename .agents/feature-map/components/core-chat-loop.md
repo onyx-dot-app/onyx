@@ -241,8 +241,8 @@ parked root response whose waits ended first, on any branch, then gives
 queued user text priority over unread child results. An idle chat can then start
 a follow-up for its active goal. The dispatcher checks the selected branch tip,
 goal revision, budget and user controls while it holds admission. It reuses the
-hidden results-message path. A periodic worker recovers idle goals if a process
-stops between a turn's final save and dispatch.
+hidden results-message path. If the process stops between a turn's final save
+and dispatch, the goal stays saved until another chat event triggers dispatch.
 `db/chat_inputs.py:read_chat_inbox` reads the parked runs that can continue on
 every branch (`ChatInbox.resumable_runs`) and the selected branch; it reads the
 queued turn and child work only when the conversation has an inbox row. With

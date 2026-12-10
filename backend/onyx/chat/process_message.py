@@ -41,7 +41,6 @@ from onyx.chat.chat_utils import (
 )
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import (
-    DispatchPendingMessages,
     chat_turn_work,
     host_agent_work,
     start_chat_turn,
@@ -1528,7 +1527,6 @@ def dispatch_pending_chat_messages(
     retry_resume: bool = False,
     resume_retries: int = 0,
     timezone: str = "UTC",
-    worker_successor: DispatchPendingMessages | None = None,
 ) -> None:
     """Start the chat's next queued work through chat admission.
 
@@ -1556,9 +1554,6 @@ def dispatch_pending_chat_messages(
     branch, or the branch of a parked run. Started work, and the work that it dispatches when it ends, uses the
     pass-through headers of the request that led to it, such as a decision's
     `mcp_headers`. Work that a status read starts has none.
-
-    A recovery worker owns one turn through execution and sends subsequent work
-    through its job queue with `worker_successor`.
 
     A queued turn uses `timezone`, the time zone of the turn that ends and
     dispatches it. A resumed response uses the zone saved with it. Work that
@@ -1662,7 +1657,7 @@ def dispatch_pending_chat_messages(
                         OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                         "The owner of this chat is inactive.",
                     )
-                dispatch = worker_successor or partial(
+                dispatch = partial(
                     dispatch_pending_chat_messages,
                     chat_session_id,
                     user_id,
@@ -1718,7 +1713,6 @@ def dispatch_pending_chat_messages(
                         setup,
                         user,
                         dispatch_pending_messages=dispatch,
-                        wait_for_completion=worker_successor is not None,
                     ).close()
                     return
                 if queued_turn is None:
@@ -1826,7 +1820,6 @@ def dispatch_pending_chat_messages(
                     setup,
                     user,
                     dispatch_pending_messages=dispatch,
-                    wait_for_completion=worker_successor is not None,
                 )
                 # Delivery and persistence continue without a browser reader.
                 stream.close()
@@ -1852,9 +1845,7 @@ def dispatch_pending_chat_messages(
                 Scope.reset_current_span(span_token)
                 Scope.reset_current_trace(trace_token)
 
-        if worker_successor is not None or (
-            resumable is not None and decided_response_id is not None
-        ):
+        if resumable is not None and decided_response_id is not None:
             handed = None
             start_pending_work()
             return

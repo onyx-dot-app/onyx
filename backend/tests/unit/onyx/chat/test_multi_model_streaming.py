@@ -3934,33 +3934,3 @@ def test_an_agent_host_runs_its_agents_inside_a_trace() -> None:
         host_agent_work(setup, MagicMock(), MagicMock())
     assert traces and traces[0] is not None
     setup.admission.release.assert_called_once()
-
-
-def test_worker_owned_turn_waits_for_control_thread_to_finish() -> None:
-    observed = threading.Event()
-    control = Future[None]()
-    await_control = control.result
-
-    def wait_for_control() -> None:
-        observed.set()
-        await_control(timeout=5)
-
-    setup = _make_setup()
-    setup.auto_name = False
-    with (
-        patch("onyx.chat.execution.load_settings"),
-        patch("onyx.chat.execution.start_thread_future", return_value=control),
-        patch.object(control, "result", side_effect=wait_for_control),
-        ThreadPoolExecutor(max_workers=1) as worker,
-    ):
-        job = worker.submit(
-            start_chat_turn, setup, MagicMock(), wait_for_completion=True
-        )
-        # Either the task joins the control worker, or it returns prematurely.
-        job.add_done_callback(lambda _future: observed.set())
-        try:
-            assert observed.wait(timeout=5)
-            assert not job.done()
-        finally:
-            control.set_result(None)
-        job.result(timeout=5).close()

@@ -169,18 +169,6 @@ def automatic_goal_for_response(session: Session, response_id: int) -> ChatGoal 
     )
 
 
-def active_goal_owners(session: Session) -> list[tuple[UUID, UUID]]:
-    return [
-        (chat_id, user_id)
-        for chat_id, user_id in session.execute(
-            select(ChatGoal.chat_session_id, ChatSession.user_id)
-            .join(ChatSession, ChatGoal.chat_session_id == ChatSession.id)
-            .where(ChatGoal.status == "active", ChatSession.deleted.is_(False))
-        )
-        if user_id is not None
-    ]
-
-
 def block_unstarted_goal__no_commit(
     session: Session, turn: QueuedChatTurn, reason: str
 ) -> None:
