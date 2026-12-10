@@ -541,8 +541,11 @@ class SessionCapture(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     capture_id: str
+    # The spooled object: ciphertext when the capture had a data key.
     size_bytes: int
     sha256: str
+    plain_size_bytes: int
+    plain_sha256: str
     files: int
     directories: int
     expanded_bytes: int
