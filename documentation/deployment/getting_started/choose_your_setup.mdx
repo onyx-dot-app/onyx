@@ -18,8 +18,7 @@ Use this page to find your setup before you install Onyx.
 
 Onyx hides chat sandbox tools only when no sandbox runtime is available. For example, Docker Compose with sandboxes off,
 or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`).
-The Python tool does not use these sandboxes. It runs in the [Code Interpreter](/deployment/production/code_interpreter)
-on every platform.
+Chats run Python only in these sandboxes. Without a sandbox runtime, chats cannot run code.
 
 ## Sandbox isolation
 
