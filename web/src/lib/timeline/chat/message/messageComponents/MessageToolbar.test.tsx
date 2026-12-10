@@ -1,6 +1,5 @@
 import { act, render, screen, within } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { PacketType } from "@/app/app/services/streamingModels";
 import type { Message } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { LlmManager } from "@/lib/hooks";
@@ -99,13 +98,14 @@ function renderToolbar(
 ) {
   render(
     <MessageToolbar
+      checklist={null}
       nodeId={2}
       includeMessageSwitcher={false}
       currentMessageInd={undefined}
       getPreviousMessage={() => undefined}
       getNextMessage={() => undefined}
-      rawPackets={[]}
-      answerRefs={{ current: [] }}
+      getCopyContent={() => ({ html: "", text: "" })}
+      getSpokenText={() => ""}
       llmManager={null}
       citations={[{ citation_num: 1, document_id: CITED.document_id }]}
       documentMap={new Map([[CITED.document_id, CITED]])}
@@ -128,17 +128,7 @@ beforeEach(() => {
 
 test("reopens the checklist saved on this response", async () => {
   renderToolbar({
-    rawPackets: [
-      {
-        placement: { turn_index: 1, tab_index: 0 },
-        obj: {
-          type: PacketType.CUSTOM_TOOL_DELTA,
-          tool_name: "update_plan",
-          response_type: "checklist",
-          data: { plan: [{ step: "Verify sources", status: "completed" }] },
-        },
-      },
-    ],
+    checklist: [{ step: "Verify sources", status: "completed" }],
   });
   act(() => screen.getByRole("button", { name: "Checklist" }).click());
   expect(await screen.findByText("Verify sources · Completed")).toBeVisible();
@@ -205,4 +195,21 @@ test("the read-only model label is the toolbar's last control, after Sources", (
 
   expect(buttons.at(-1)).toHaveTextContent("GPT-5");
   expect(buttons.at(-2)).toBe(screen.getByRole("button", { name: "Sources" }));
+});
+
+test("feedback exposes the saved vote and the branch endpoints disable only the unavailable direction", () => {
+  renderToolbar({
+    currentFeedback: "like",
+    includeMessageSwitcher: true,
+    currentMessageInd: 0,
+    otherMessagesCanSwitchTo: [2, 3],
+  });
+  expect(
+    screen.getByRole("button", { name: "Good Response", pressed: true })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Bad Response", pressed: false })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
 });

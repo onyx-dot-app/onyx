@@ -51,15 +51,8 @@ export function questionToSourceInfo(
 /**
  * Get a display name for a source, used for inline citations
  */
-export function getDisplayNameForSource(doc: OnyxDocument): string {
-  const sourceType = doc.source_type;
-
-  if (sourceType === ValidSources.Web || doc.is_internet) {
-    return truncateText(doc.semantic_identifier || "", MAX_TITLE_LENGTH);
-  }
-
+export function getDisplayNameForSource(doc: OnyxDocument): string | null {
   return (
-    getSourceDisplayName(sourceType) ||
-    truncateText(doc.semantic_identifier || "", MAX_TITLE_LENGTH)
+    doc.semantic_identifier?.trim() || getSourceDisplayName(doc.source_type)
   );
 }

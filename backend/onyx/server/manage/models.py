@@ -95,6 +95,9 @@ class AuthConfigResponse(BaseModel):
     magic_link_enabled: bool = False
     # The playground deployment: the sign-in page shows the trial card.
     is_playground: bool = False
+    # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
+    # only, provisioning enforces it.
+    signup_code_required: bool = False
     # Enabled DB-backed SSO providers, one login button each. Empty on cloud and
     # on instances with no provider rows, so the page falls back to the built-in
     # password (and Google when oauth_enabled) login.

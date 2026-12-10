@@ -7,7 +7,7 @@ from alembic import op
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "8e6d20624145"
-down_revision = "7ed1733e53b3"
+down_revision = "091ae50c8c04"
 branch_labels = None
 depends_on = None
 

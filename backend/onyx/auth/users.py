@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, Dict, List, Literal, Optional, Protocol, Tuple, TypeVar, cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import jwt
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
@@ -122,6 +122,7 @@ from onyx.configs.constants import (
     DANSWER_API_KEY_PREFIX,
     FASTAPI_USERS_AUTH_COOKIE_NAME,
     PASSWORD_SPECIAL_CHARS,
+    SIGNUP_CODE_COOKIE_NAME,
     UNNAMED_KEY_PLACEHOLDER,
     AuthBackend,
     MilestoneRecordType,
@@ -630,6 +631,15 @@ def _upgrade_placeholder_to_web_login__no_commit(
     return seat_added
 
 
+def signup_code_from_request(request: Request | None) -> str | None:
+    """The code from a Cloud sign-up link, which the web keeps in a cookie.
+
+    Next percent-encodes a cookie value and Starlette does not decode it.
+    """
+    code = request.cookies.get(SIGNUP_CODE_COOKIE_NAME) if request else None
+    return unquote(code) if code else None
+
+
 async def resolve_tenant_for_user(email: str, request: Request | None = None) -> str:
     """Workspace to bind a user to. An explicit override wins, since an SSO login
     knows its workspace before the user row exists."""
@@ -854,6 +864,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email=user_create.email,
             referral_source=referral_source,
             request=request,
+            signup_code=signup_code_from_request(request),
         )
         user: User
 
@@ -1168,6 +1179,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             oauth_name=oauth_name,
             account_id=account_id,
             start_new_team=start_new_team,
+            # The cookie is SameSite=Lax, so it comes back with the IdP redirect.
+            signup_code=signup_code_from_request(request),
         )
 
         if not tenant_id:
@@ -1393,6 +1406,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         *,
         start_new_team: bool = False,
         referral_source: str | None = None,
+        signup_code: str | None = None,
     ) -> User:
         """Sign in the holder of ``email`` after they clicked the link we mailed.
 
@@ -1416,6 +1430,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             referral_source=referral_source,
             request=request,
             start_new_team=start_new_team,
+            signup_code=signup_code,
         )
         if not tenant_id:
             raise RuntimeError("Tenant provisioning returned no tenant.")

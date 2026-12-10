@@ -33,8 +33,9 @@
 - **Long chats** keep working. When a request reaches about 85% of the model's
   usable input, older history is summarized before the model call. Research child agents
   do the same. The user does not see the summary.
-- **Admins** edit the default system prompt, which is the default assistant's
-  `system_prompt`. An agent can replace the base prompt fully.
+- **Admins** can override the built-in system prompt on the default assistant.
+  A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
+  override. An agent can replace the base prompt fully.
 - **Images and model switches.** When a chat has images and the user switches
   to a model without vision, the model sees a text marker for each image, not
   the image. With `ENABLE_AZURE_IMAGE_CAP=true`, an Azure model gets at most 50

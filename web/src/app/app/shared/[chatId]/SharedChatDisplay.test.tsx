@@ -335,7 +335,9 @@ test("a shared chat's citation of a file without a link opens its preview in the
     ],
   });
 
-  const citation = await screen.findByRole("button", { name: "File" });
+  const citation = await screen.findByRole("button", {
+    name: "notes.md",
+  });
   expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
   await act(async () => citation.click());
 
