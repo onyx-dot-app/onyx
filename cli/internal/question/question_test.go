@@ -20,7 +20,7 @@ func TestParse(t *testing.T) {
 		"EU only":  {QuestionID: "scope", UserNote: "EU only"},
 		"2 people": {QuestionID: "scope", UserNote: "2 people"},
 	} {
-		if got := Parse(q, line); !reflect.DeepEqual(got, want) {
+		if got := Parse(q, line, false); !reflect.DeepEqual(got, want) {
 			t.Errorf("Parse(%q) = %+v, want %+v", line, got, want)
 		}
 	}
@@ -34,5 +34,31 @@ func TestAnsweredListsEveryChosenOption(t *testing.T) {
 	}
 	if got, want := Answered(req, answers), "Channels: Email, Wiki, Teams; Scope: EU"; got != want {
 		t.Errorf("Answered = %q, want %q", got, want)
+	}
+}
+
+func TestParseInAFormTakesNoNote(t *testing.T) {
+	choice := models.ToolQuestion{ID: "approval_choice", Options: []models.ToolQuestionOption{{Label: "Allow once"}, {Label: "Deny"}}}
+	field := models.ToolQuestion{ID: "note", Input: &models.ToolQuestionInput{Type: "string"}}
+	for _, tc := range []struct {
+		q    models.ToolQuestion
+		line string
+		want models.ToolQuestionAnswer
+	}{
+		{choice, "1", models.ToolQuestionAnswer{QuestionID: "approval_choice", OptionLabels: []string{"Allow once"}}},
+		{choice, "please", models.ToolQuestionAnswer{QuestionID: "approval_choice"}},
+		{field, " Thanks ", models.ToolQuestionAnswer{QuestionID: "note", Value: "Thanks"}},
+		{field, "", models.ToolQuestionAnswer{QuestionID: "note"}},
+	} {
+		if got := Parse(tc.q, tc.line, true); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Parse(%s, %q) = %+v, want %+v", tc.q.ID, tc.line, got, tc.want)
+		}
+	}
+}
+
+func TestADeclinedFormShowsAsDeclined(t *testing.T) {
+	req := models.ToolQuestionRequestEvent{Questions: []models.ToolQuestion{{ID: "approval_choice", Header: "Approval"}}}
+	if got := Outcome(req, models.ToolQuestionResolvedEvent{Outcome: models.QuestionOutcomeDeclined}); got != "Declined: Approval" {
+		t.Fatalf("Outcome = %q", got)
 	}
 }

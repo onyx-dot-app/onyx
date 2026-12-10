@@ -496,3 +496,60 @@ func TestAnswerAfterOtherDoesNotDecideABackgroundRequest(t *testing.T) {
 		t.Fatalf("typing an answer decided the background request: %v", client.decisions)
 	}
 }
+
+func formRequest(id string) models.ToolQuestionRequestEvent {
+	return models.ToolQuestionRequestEvent{
+		QuestionRequestID: id,
+		ToolCallID:        "call-" + id,
+		Elicitation:       &models.ElicitationPrompt{ServerName: "Google Workspace · Gmail", Message: "Send a message to Ann"},
+		Questions: []models.ToolQuestion{
+			{ID: "approval_choice", Header: "Approval", Question: "Approval choice", Options: []models.ToolQuestionOption{{Label: "Allow once"}, {Label: "Deny"}}},
+			{ID: "note", Header: "Note", Question: "A note for the owner", Input: &models.ToolQuestionInput{Type: "string"}},
+		},
+	}
+}
+
+func TestAFormCardSendsAFieldAsItsValue(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m = receive(t, m, ch, formRequest("f1"))
+	card := cardEntry(t, m, "f1")
+	for _, want := range []string{"Google Workspace · Gmail asks for your input", "Send a message to Ann", "Decline"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("card lacks %q:\n%s", want, card)
+		}
+	}
+	if strings.Contains(card, "Other") {
+		t.Fatalf("a form offers no Other answer:\n%s", card)
+	}
+
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.input.textInput.SetValue("Thanks")
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{
+		{QuestionID: "approval_choice", OptionLabels: []string{"Allow once"}},
+		{QuestionID: "note", Value: "Thanks"},
+	}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAFormCardDeclines(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m = receive(t, m, ch, formRequest("f1"))
+
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = decide(t, m, cmd)
+
+	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+	if got := cardEntry(t, m, "f1"); got != "● Declined: Approval, Note" {
+		t.Fatalf("record = %q", got)
+	}
+}

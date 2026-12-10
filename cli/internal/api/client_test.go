@@ -176,6 +176,20 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 	if want := map[string]any{"message": "Only Ana"}; !reflect.DeepEqual(gotBody, want) {
 		t.Fatalf("body = %v, want %v", gotBody, want)
 	}
+
+	// A form's field goes as its value, and a form can be declined.
+	if _, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Answers: []models.ToolQuestionAnswer{{QuestionID: "note", Value: "Thanks"}}}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := map[string]any{"answers": []any{map[string]any{"question_id": "note", "value": "Thanks"}}}; !reflect.DeepEqual(gotBody, want) {
+		t.Fatalf("body = %v, want %v", gotBody, want)
+	}
+	if _, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Decline: true}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(gotBody, want) {
+		t.Fatalf("body = %v, want %v", gotBody, want)
+	}
 }
 
 func TestApprovalPendingIsNotNoLongerWaiting(t *testing.T) {

@@ -63,6 +63,11 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		title = "● Question " + strconv.Itoa(step+1) + " of " + strconv.Itoa(len(questions)) + ": " + sanitize.Line(current.Header)
 	}
 	lines := []string{warnStyle.Render(title)}
+	form := card.request.Elicitation != nil
+	if form {
+		lines = append([]string{warnStyle.Render("● " + question.Asker(card.request))}, "    "+sanitize.Line(card.request.Elicitation.Message))
+		lines = append(lines, warnStyle.Render(title))
+	}
 	if answered := question.Answered(card.request, card.answers); answered != "" {
 		lines = append(lines, dimInfoStyle.Render("    "+answered))
 	}
@@ -74,7 +79,14 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	for i, option := range current.Options {
 		rows = append(rows, strconv.Itoa(i+1)+". "+question.Option(option))
 	}
-	rows = append(rows, "Other: type your own answer")
+	switch {
+	case !form:
+		rows = append(rows, "Other: type your own answer")
+	case current.Input != nil && current.Optional:
+		rows = append(rows, "Skip", "Decline")
+	default:
+		rows = append(rows, "Decline")
+	}
 	// Choices wrap under their text, so no part of a choice is hidden.
 	rowLines := func(row string) []string {
 		// A continuation row has a 7-column indent and keeps a 1-column margin.
@@ -123,6 +135,15 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		lines[i] = ansi.Truncate(lines[i], max(width-1, 20), "…")
 	}
 	return strings.Join(lines, "\n")
+}
+
+// lastRow is the index of the last row of a question: Other, or Decline in
+// an MCP server's form, after the options and a field's Skip.
+func lastRow(req models.ToolQuestionRequestEvent, q models.ToolQuestion) int {
+	if req.Elicitation != nil && q.Input != nil && q.Optional {
+		return len(q.Options) + 1
+	}
+	return len(q.Options)
 }
 
 func questionRecord(outcome, message string) string {
@@ -244,6 +265,8 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 		matched = true
 		card.sending = false
 		switch {
+		case msg.err == nil && msg.answers.Decline:
+			card.decided = "Declined: " + question.Title(card.request)
 		case msg.err == nil && msg.answers.Message != "":
 			card.decided = "Answered in the chat: " + question.Title(card.request)
 			card.message = msg.answers.Message
@@ -303,7 +326,7 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		if msg.String() == "up" && card.selected > 0 {
 			card.selected--
 		}
-		if msg.String() == "down" && card.selected < len(current.Options) {
+		if msg.String() == "down" && card.selected < lastRow(card.request, current) {
 			card.selected++
 		}
 		m.renderCards()
@@ -319,14 +342,26 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		if strings.HasPrefix(draft, "/") && !card.noting {
 			return m, nil, false
 		}
+		form := card.request.Elicitation != nil
 		switch {
+		case form && current.Input != nil && draft != "":
+			m.input.textInput.SetValue("")
+			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, Value: draft})
+			return m, cmd, true
+		case form && draft == "" && card.selected == lastRow(card.request, current):
+			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
+			return m, cmd, true
+		case form && draft == "" && current.Input != nil:
+			// The Skip row of an optional field.
+			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
+			return m, cmd, true
 		case draft != "":
 			m.input.textInput.SetValue("")
 			if card.noting {
 				m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, UserNote: draft})
 				return m, cmd, true
 			}
-			if answer := question.Parse(current, draft); len(answer.OptionLabels) > 0 {
+			if answer := question.Parse(current, draft, form); len(answer.OptionLabels) > 0 {
 				m, cmd := m.answerStep(index, answer)
 				return m, cmd, true
 			}

@@ -38,12 +38,21 @@ func Option(option models.ToolQuestionOption) string {
 }
 
 // Parse reads a line typed at a prompt as the answer to q: the number of an
-// option chooses it, other text is a note, and an empty line is NoAnswer.
-func Parse(q models.ToolQuestion, line string) models.ToolQuestionAnswer {
+// option chooses it, other text is a note, and an empty line is NoAnswer. In
+// an MCP server's form (form), a field takes the text as its Value, and a
+// question has no note, so other text and an empty line leave it empty.
+func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAnswer {
 	line = strings.TrimSpace(line)
 	answer := models.ToolQuestionAnswer{QuestionID: q.ID}
+	if q.Input != nil {
+		answer.Value = line
+		return answer
+	}
 	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(q.Options) {
 		answer.OptionLabels = []string{q.Options[n-1].Label}
+		return answer
+	}
+	if form {
 		return answer
 	}
 	if line == "" {
@@ -51,6 +60,14 @@ func Parse(q models.ToolQuestion, line string) models.ToolQuestionAnswer {
 	}
 	answer.UserNote = line
 	return answer
+}
+
+// Asker names who asks the request: the MCP server of a form, or the agent.
+func Asker(req models.ToolQuestionRequestEvent) string {
+	if req.Elicitation != nil {
+		return sanitize.Line(req.Elicitation.ServerName) + " asks for your input"
+	}
+	return ""
 }
 
 // Unanswered answers every question of req with NoAnswer.
@@ -76,7 +93,7 @@ func Answered(req models.ToolQuestionRequestEvent, answers []models.ToolQuestion
 			continue
 		}
 		var text []string
-		for _, value := range append(append([]string{}, answer.OptionLabels...), answer.UserNote) {
+		for _, value := range append(append([]string{}, answer.OptionLabels...), answer.UserNote, answer.Value) {
 			if value = sanitize.Line(value); value != "" {
 				text = append(text, value)
 			}
@@ -89,6 +106,8 @@ func Answered(req models.ToolQuestionRequestEvent, answers []models.ToolQuestion
 // Outcome describes how a question request ended.
 func Outcome(req models.ToolQuestionRequestEvent, resolved models.ToolQuestionResolvedEvent) string {
 	switch {
+	case resolved.Outcome == models.QuestionOutcomeDeclined:
+		return "Declined: " + Title(req)
 	case resolved.Outcome != models.QuestionOutcomeAnswered:
 		return "Not answered: " + Title(req)
 	case resolved.AnsweredVia == models.QuestionAnsweredViaMessage:

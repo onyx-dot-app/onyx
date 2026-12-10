@@ -527,7 +527,11 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	if !r.json && r.isTTY {
 		fmt.Fprintln(ios.ErrOut)
 	}
+	form := req.Elicitation != nil
 	answers := question.Unanswered(req)
+	if !r.json && form {
+		fmt.Fprintf(ios.ErrOut, "%s\n  %s\n", question.Asker(req), sanitize.Line(req.Elicitation.Message))
+	}
 	var wait *lineWait
 	if r.questionPrompt != nil {
 		if r.ended[id] {
@@ -546,13 +550,30 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		if wait == nil {
 			continue
 		}
-		line, ok := wait.readLine(fmt.Sprintf("[1-%d] choose an option / type your own answer / [Enter] no answer: ", len(q.Options)))
+		prompt := fmt.Sprintf("[1-%d] choose an option / type your own answer / [Enter] no answer: ", len(q.Options))
+		switch {
+		case form && q.Input != nil:
+			prompt = "type the value / [Enter] leave it empty: "
+		case form:
+			prompt = fmt.Sprintf("[1-%d] choose an option / [d] decline: ", len(q.Options))
+		}
+		line, ok := wait.readLine(prompt)
 		if !ok {
 			return
 		}
-		answers[i] = question.Parse(q, line)
+		if form && q.Input == nil && strings.EqualFold(strings.TrimSpace(line), "d") {
+			answers = nil
+			break
+		}
+		answers[i] = question.Parse(q, line, form)
 	}
-	result, err := r.client.AnswerQuestions(r.ctx, id, models.QuestionAnswers{Answers: answers})
+	// A form that no one answers here, or that the user declined, is
+	// declined: the server takes no note in place of its values.
+	reply := models.QuestionAnswers{Answers: answers}
+	if form && (wait == nil || answers == nil) {
+		reply = models.QuestionAnswers{Decline: true}
+	}
+	result, err := r.client.AnswerQuestions(r.ctx, id, reply)
 	switch {
 	case r.ctx.Err() != nil:
 	case err == nil:
