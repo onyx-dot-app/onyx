@@ -200,6 +200,7 @@ from onyx.utils.middleware import (
     add_endpoint_context_middleware,
     request_id_middleware,
 )
+from onyx.utils.text_processing import escape_control_chars
 from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
@@ -269,11 +270,13 @@ def validation_exception_handler(request: Request, exc: Exception) -> JSONRespon
         raise exc
 
     exc_str = "Request validation failed."
+    # The route template, not the request path: the path is caller text.
+    route = request.scope.get("route")
     logger.warning(
         "%s %s %s %s",
         exc_str,
-        request.method,
-        request.scope.get("path", ""),
+        escape_control_chars(request.method),
+        route.path if isinstance(route, APIRoute) else "<unmatched route>",
         _describe_validation_errors(exc),
     )
     # message/status_code/data are kept for existing clients; error_code and
@@ -554,6 +557,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
                 logger.exception("Failed to close auth rate limiter on shutdown")
 
 
+def _format_exception_chain(exc: BaseException) -> str:
+    """Like traceback.format_exception, with each exception message escaped:
+    messages can repeat request text. The chain matters because Starlette
+    wraps an error raised after a streamed response began in a RuntimeError,
+    and the original error is only in __cause__/__context__."""
+    chain: list[BaseException] = []
+    current: BaseException | None = exc
+    while current is not None and all(current is not seen for seen in chain):
+        chain.append(current)
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    blocks = [
+        "Traceback (most recent call last):\n"
+        + "".join(traceback.format_tb(error.__traceback__))
+        + f"{type(error).__name__}: {escape_control_chars(str(error))}\n"
+        for error in reversed(chain)
+    ]
+    return "\nThe above exception led to the following exception:\n\n".join(blocks)
+
+
 def log_http_error(request: Request, exc: Exception) -> JSONResponse:
     status = getattr(exc, "status_code", None)  # ods: ignore[getattr]
     status_code = status if isinstance(status, int) else 500
@@ -568,11 +592,8 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
         logger.debug("404 error for /metrics endpoint: %s", str(exc))
 
     elif status_code >= 400:
-        # format_exception includes the __cause__/__context__ chain. Starlette
-        # wraps an error raised after a streamed response began in a
-        # RuntimeError, and the original error is only in that chain.
-        error_msg = f"{str(exc)}\n"
-        error_msg += "".join(traceback.format_exception(exc))
+        error_msg = f"{escape_control_chars(str(exc))}\n"
+        error_msg += _format_exception_chain(exc)
         logger.error(error_msg)
 
     if isinstance(exc, HTTPException):

@@ -30,6 +30,7 @@ _LEAKY_SQL = "INSERT INTO persona (display_priority) VALUES (%(p)s)"
 
 
 _STREAM_FAILURE = "LLM provider closed the stream"
+_FAKE_LOG_LINE = "ERROR fake log line"
 
 
 class _ClientConflictError(Exception):
@@ -77,6 +78,18 @@ def client() -> TestClient:
         def chunks() -> Iterator[str]:
             yield "first chunk"
             raise ValueError(_STREAM_FAILURE)
+
+        return StreamingResponse(chunks())
+
+    @app.get("/items/{item_id}")
+    def _item(item_id: int) -> None:  # noqa: ARG001
+        return None
+
+    @app.get("/stream-fails-with-newline")
+    def _stream_fails_with_newline() -> StreamingResponse:
+        def chunks() -> Iterator[str]:
+            yield "first chunk"
+            raise ValueError(f"bad input\n{_FAKE_LOG_LINE}")
 
         return StreamingResponse(chunks())
 
@@ -180,6 +193,15 @@ class TestErrorAfterResponseStarted:
         assert "response already started" in caplog.text
         assert f"ValueError: {_STREAM_FAILURE}" in caplog.text
 
+    def test_exception_messages_cannot_add_log_lines(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("ERROR"):
+            client.get("/stream-fails-with-newline")
+
+        assert f"ValueError: bad input\\n{_FAKE_LOG_LINE}" in caplog.text
+        assert f"\n{_FAKE_LOG_LINE}" not in caplog.text
+
 
 class TestValueErrorContract:
     def test_body_gains_a_code_and_keeps_message(self, client: TestClient) -> None:
@@ -214,3 +236,13 @@ class TestValidationErrorContract:
         assert "body.count" in caplog.text
         assert "int_parsing" in caplog.text
         assert "sk-secret-value" not in caplog.text
+
+    def test_log_names_the_route_not_the_caller_path(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING"):
+            response = client.get("/items/abc%0AERROR%20fake%20log%20line")
+
+        assert response.status_code == 422
+        assert "GET /items/{item_id}" in caplog.text
+        assert _FAKE_LOG_LINE not in caplog.text
