@@ -421,8 +421,8 @@ preference lock, then plugin rows in id order.
 a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
 (`is_valid` of the version the user runs not false), the built-in app skills
-the user gets ([[#built-in-app-skill-rule]]) and built-in availability
-(`_built_in_skill_select`). Every user gets each available built-in. These inputs stay independent. A
+the user gets ([[#built-in-app-skill-rule]]) and the built-in rows
+(`_built_in_skill_select`). Every user gets each built-in. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
@@ -1503,7 +1503,7 @@ the app from the same rule
   `load_user_plugin_states` (setting and choice), the skill names
   (`skills/naming.py:name_custom_skills`: another skill may keep the name,
   so this one has a 6-character suffix), `plugin_version.is_valid` of the
-  version the user runs (`version_user_runs`), and built-in availability.
+  version the user runs (`version_user_runs`).
   For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
   check that `skills/skill_files.py:build_chat_skill_files` returns files for
   it: a skill past the run-time caps loads nothing ([[#runtime-skill-limit]]).
