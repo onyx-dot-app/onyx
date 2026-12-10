@@ -3,7 +3,7 @@ import re
 import sys
 import traceback
 import warnings
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -236,9 +236,23 @@ setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 # Bounds the log line when a large body fails on many fields.
 _MAX_LOGGED_VALIDATION_ERRORS = 10
-# Schema field names are identifiers. Other location parts (dict keys, extra
-# keys) come from the request, so they are masked.
 _SAFE_LOC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _describe_location(loc: Sequence[int | str], error_type: str) -> str:
+    """Only the source and the top-level field name are logged. Deeper string
+    parts can be dict keys, and an extra_forbidden key, both chosen by the
+    caller even when they look like field names, so they are masked."""
+    shown: list[str] = []
+    for index, part in enumerate(loc):
+        is_caller_key = index == len(loc) - 1 and error_type == "extra_forbidden"
+        if isinstance(part, int):
+            shown.append(str(part))
+        elif index <= 1 and not is_caller_key and _SAFE_LOC_PART.fullmatch(part):
+            shown.append(part)
+        else:
+            shown.append("<key>")
+    return ".".join(shown)
 
 
 def _describe_validation_errors(exc: RequestValidationError) -> str:
@@ -247,12 +261,7 @@ def _describe_validation_errors(exc: RequestValidationError) -> str:
     errors = exc.errors()
     parts = [
         "{} ({})".format(
-            ".".join(
-                str(part)
-                if isinstance(part, int) or _SAFE_LOC_PART.fullmatch(str(part))
-                else "<key>"
-                for part in error.get("loc", ())
-            ),
+            _describe_location(error.get("loc", ()), error.get("type", "unknown")),
             error.get("type", "unknown"),
         )
         for error in errors[:_MAX_LOGGED_VALIDATION_ERRORS]

@@ -15,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from opensearchpy.exceptions import ConnectionTimeout
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import DataError
 
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -24,6 +24,16 @@ from onyx.main import log_http_error, validation_exception_handler, value_error_
 
 class _Body(BaseModel):
     count: int
+
+
+class _StrictBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+
+
+class _MapBody(BaseModel):
+    limits: dict[str, int]
 
 
 _LEAKY_SQL = "INSERT INTO persona (display_priority) VALUES (%(p)s)"
@@ -71,6 +81,14 @@ def client() -> TestClient:
 
     @app.post("/validated")
     def _validated(body: _Body) -> None:  # noqa: ARG001
+        return None
+
+    @app.post("/strict")
+    def _strict(body: _StrictBody) -> None:  # noqa: ARG001
+        return None
+
+    @app.post("/mapped")
+    def _mapped(body: _MapBody) -> None:  # noqa: ARG001
         return None
 
     @app.get("/stream-fails")
@@ -236,6 +254,29 @@ class TestValidationErrorContract:
         assert "body.count" in caplog.text
         assert "int_parsing" in caplog.text
         assert "sk-secret-value" not in caplog.text
+
+    @pytest.mark.parametrize(
+        ("path", "payload", "error_type"),
+        [
+            ("/strict", {"name": "a", "sk_live_abc123": "x"}, "extra_forbidden"),
+            ("/mapped", {"limits": {"sk_live_abc123": "x"}}, "int_parsing"),
+        ],
+    )
+    def test_log_masks_keys_the_caller_chose(
+        self,
+        client: TestClient,
+        caplog: pytest.LogCaptureFixture,
+        path: str,
+        payload: dict[str, Any],
+        error_type: str,
+    ) -> None:
+        with caplog.at_level("WARNING"):
+            response = client.post(path, json=payload)
+
+        assert response.status_code == 422
+        assert error_type in caplog.text
+        assert "<key>" in caplog.text
+        assert "sk_live_abc123" not in caplog.text
 
     def test_log_names_the_route_not_the_caller_path(
         self, client: TestClient, caplog: pytest.LogCaptureFixture
