@@ -21,6 +21,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import useScreenSize from "@/hooks/useScreenSize";
 import { cn, prefersReducedMotion } from "@opal/utils";
 import { useSWRConfig } from "swr";
+import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 export interface MultiModelResponseViewProps {
@@ -757,11 +758,13 @@ export default function MultiModelResponseView({
                 ref={(el) => setPanelEl(r.modelIndex, el)}
                 style={{ width: `${containerW}px`, flexShrink: 0 }}
               >
-                <MultiModelPanel
-                  {...buildPanelProps(r, false)}
-                  carouselPrev={isCurrent ? prevNav : undefined}
-                  carouselNext={isCurrent ? nextNav : undefined}
-                />
+                <div className={cn("mx-auto", CHAT_COLUMN_WIDTH)}>
+                  <MultiModelPanel
+                    {...buildPanelProps(r, false)}
+                    carouselPrev={isCurrent ? prevNav : undefined}
+                    carouselNext={isCurrent ? nextNav : undefined}
+                  />
+                </div>
               </div>
             );
           })}

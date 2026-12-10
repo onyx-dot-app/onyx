@@ -12199,6 +12199,11 @@
           "title": "検証エラー"
         }
       },
+      "navigation": {
+        "user": "ユーザーのメッセージ",
+        "assistant": "アシスタントの返信",
+        "actions": "メッセージの操作に移動"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "編集"
@@ -12231,9 +12236,21 @@
           "withAlt": "{alt} · 画像を表示できません"
         }
       },
+      "scrollableEquation": {
+        "label": "横にスクロールできる数式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "横にスクロールできる表"
+        },
         "copyButton": {
           "label": "表をコピー"
+        },
+        "expandButton": {
+          "label": "表を拡大"
+        },
+        "expandedDialog": {
+          "title": "拡大した表"
         }
       },
       "memoizedLink": {
@@ -13080,6 +13097,9 @@
         },
         "makePrivateErrorToast": {
           "message": "チャットを非公開にできませんでした"
+        },
+        "manualCopyToast": {
+          "message": "チャットを共有しました。リンクを選択して手動でコピーしてください。"
         },
         "nowPrivateToast": {
           "message": "チャットを非公開にしました"

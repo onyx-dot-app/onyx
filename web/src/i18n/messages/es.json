@@ -12199,6 +12199,11 @@
           "title": "Error de validación"
         }
       },
+      "navigation": {
+        "user": "Mensaje del usuario",
+        "assistant": "Respuesta del asistente",
+        "actions": "Ir a las acciones del mensaje"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Editar"
@@ -12231,9 +12236,21 @@
           "withAlt": "{alt} · Imagen no disponible"
         }
       },
+      "scrollableEquation": {
+        "label": "Ecuación con desplazamiento horizontal"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Tabla con desplazamiento horizontal"
+        },
         "copyButton": {
           "label": "Copiar tabla"
+        },
+        "expandButton": {
+          "label": "Ampliar tabla"
+        },
+        "expandedDialog": {
+          "title": "Tabla ampliada"
         }
       },
       "memoizedLink": {
@@ -13080,6 +13097,9 @@
         },
         "makePrivateErrorToast": {
           "message": "No se pudo hacer privado el chat"
+        },
+        "manualCopyToast": {
+          "message": "Chat compartido. Selecciona el enlace y cópialo manualmente."
         },
         "nowPrivateToast": {
           "message": "El chat ahora es privado"

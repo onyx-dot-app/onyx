@@ -83,7 +83,30 @@ export function collectChatFindRanges(
     ranges.set(key, scopeRanges);
 
     let text = "";
-    let nodes: { node: Node; start: number; end: number; map: number[] }[] = [];
+    let nodes: {
+      node: Node;
+      start: number;
+      end: number;
+      rawStart: number;
+      rawEnd: number;
+    }[] = [];
+    const append = (
+      node: Node,
+      value: string,
+      rawStart: number,
+      rawLength = value.length
+    ) => {
+      if (!value) return;
+      const start = text.length;
+      text += value;
+      nodes.push({
+        node,
+        start,
+        end: text.length,
+        rawStart,
+        rawEnd: rawStart + rawLength,
+      });
+    };
     const flush = () => {
       let startIndex = 0;
       let endIndex = 0;
@@ -105,37 +128,43 @@ export function collectChatFindRanges(
         const end = nodes[endIndex];
         if (!start || !end) continue;
         const range = document.createRange();
-        range.setStart(start.node, start.map[offset - start.start] ?? 0);
-        range.setEnd(end.node, end.map[offset + query.length - end.start] ?? 0);
+        range.setStart(start.node, start.rawStart + offset - start.start);
+        const rangeEnd = offset + query.length;
+        range.setEnd(
+          end.node,
+          rangeEnd === end.end
+            ? end.rawEnd
+            : end.rawStart + rangeEnd - end.start
+        );
         scopeRanges.push(range);
       }
       text = "";
       nodes = [];
     };
-    const visit = (node: Node) => {
+    const visit = (node: Node, inCode: boolean) => {
       if (node instanceof Element && node.matches(IGNORE_SELECTOR)) {
         flush();
         return;
       }
-      const block =
-        node instanceof Element && BLOCK_TAGS.has(node.tagName.toLowerCase());
+      const element = node instanceof Element ? node : null;
+      const block = element && BLOCK_TAGS.has(element.tagName.toLowerCase());
       if (block) flush();
       if (node.nodeType === Node.TEXT_NODE) {
         const raw = node.nodeValue ?? "";
-        const start = text.length;
-        const map: number[] = [];
-        for (let i = 0; i < raw.length; i++) {
-          map.push(i);
-          if (raw[i] === "\r" && raw[i + 1] === "\n") i++;
-          text += raw[i] === "\n" ? " " : raw[i];
+        let offset = 0;
+        for (const separator of raw.matchAll(/\r\n?|\n/g)) {
+          append(node, raw.slice(offset, separator.index), offset);
+          if (inCode) flush();
+          else append(node, " ", separator.index, separator[0].length);
+          offset = separator.index + separator[0].length;
         }
-        map.push(raw.length);
-        nodes.push({ node, start, end: text.length, map });
+        append(node, raw.slice(offset), offset);
       }
-      node.childNodes.forEach(visit);
+      const childInCode = inCode || element?.tagName === "PRE";
+      node.childNodes.forEach((child) => visit(child, childInCode));
       if (block) flush();
     };
-    visit(scope);
+    visit(scope, false);
     flush();
   }
   return ranges;

@@ -12199,6 +12199,11 @@
           "title": "Validation Error"
         }
       },
+      "navigation": {
+        "user": "User message",
+        "assistant": "Assistant reply",
+        "actions": "Jump to message actions"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Edit"
@@ -12231,9 +12236,21 @@
           "withAlt": "{alt} · Image unavailable"
         }
       },
+      "scrollableEquation": {
+        "label": "Scrollable equation"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Scrollable table"
+        },
         "copyButton": {
           "label": "Copy table"
+        },
+        "expandButton": {
+          "label": "Expand table"
+        },
+        "expandedDialog": {
+          "title": "Expanded Table"
         }
       },
       "memoizedLink": {
@@ -13080,6 +13097,9 @@
         },
         "makePrivateErrorToast": {
           "message": "Failed to make chat private"
+        },
+        "manualCopyToast": {
+          "message": "Chat shared. Select the link and copy it manually."
         },
         "nowPrivateToast": {
           "message": "Chat is now private"

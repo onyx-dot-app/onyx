@@ -12199,6 +12199,11 @@
           "title": "验证错误"
         }
       },
+      "navigation": {
+        "user": "用户消息",
+        "assistant": "助手回复",
+        "actions": "跳转到消息操作"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "编辑"
@@ -12231,9 +12236,21 @@
           "withAlt": "{alt} · 图片不可用"
         }
       },
+      "scrollableEquation": {
+        "label": "可滚动的公式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "可滚动的表格"
+        },
         "copyButton": {
           "label": "复制表格"
+        },
+        "expandButton": {
+          "label": "展开表格"
+        },
+        "expandedDialog": {
+          "title": "展开的表格"
         }
       },
       "memoizedLink": {
@@ -13080,6 +13097,9 @@
         },
         "makePrivateErrorToast": {
           "message": "将对话设为私有失败"
+        },
+        "manualCopyToast": {
+          "message": "聊天已共享。请选择链接并手动复制。"
         },
         "nowPrivateToast": {
           "message": "对话现在为私有"

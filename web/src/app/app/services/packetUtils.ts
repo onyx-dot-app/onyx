@@ -1,10 +1,4 @@
-import {
-  MessageDelta,
-  MessageStart,
-  PacketType,
-  StreamingCitation,
-} from "./streamingModels";
-import { Packet } from "@/app/app/services/streamingModels";
+import { Packet, PacketType, StreamingCitation } from "./streamingModels";
 
 export function isToolPacket(
   packet: Packet,
@@ -139,18 +133,17 @@ export function groupPacketsByTurnIndex(
   });
 }
 
-export function getTextContent(packets: Packet[]) {
-  return packets
-    .map((packet) => {
-      if (
-        packet.obj.type === PacketType.MESSAGE_START ||
-        packet.obj.type === PacketType.MESSAGE_DELTA
-      ) {
-        return (packet.obj as MessageStart | MessageDelta).content || "";
-      }
-      return "";
-    })
-    .join("");
+export function getTextContent(packets: Packet[]): string {
+  let text = "";
+  for (const { obj } of packets) {
+    if (
+      obj.type === PacketType.MESSAGE_START ||
+      obj.type === PacketType.MESSAGE_DELTA
+    ) {
+      text += obj.content ?? "";
+    }
+  }
+  return text;
 }
 
 export function getCitations(packets: Packet[]): StreamingCitation[] {

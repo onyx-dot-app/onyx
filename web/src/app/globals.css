@@ -55,6 +55,18 @@
 }
 
 @layer base {
+  :root {
+    /* Keep reading width continuous where the desktop sidebar folds. */
+    --chat-reading-width: clamp(
+      35rem,
+      calc(
+        100vw - var(--sidebar-width-expanded) - var(--sidebar-width-folded) -
+          3.625rem
+      ),
+      var(--width-chat-message-max)
+    );
+  }
+
   * {
     @apply border-border;
   }
@@ -132,6 +144,12 @@
   --font-content: var(--font-hanken-grotesk);
   --font-content-letter-spacing: 0em;
   --font-content-word-spacing: normal;
+}
+
+:root:is([data-interface-font="default"], [data-response-font="default"])
+  .response-text
+  :where(em) {
+  font-family: var(--font-system);
 }
 
 @layer utilities {
@@ -332,4 +350,18 @@
 
 .container {
   margin-bottom: 1rem;
+}
+
+@media (hover: none) {
+  .chat-message-actions button {
+    position: relative;
+    overflow: visible;
+    margin: 5px;
+  }
+
+  .chat-message-actions button::after {
+    position: absolute;
+    inset: -5px;
+    content: "";
+  }
 }
