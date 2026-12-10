@@ -58,8 +58,8 @@ type Row =
   | { integration: AdminIntegration; app?: never }
   | { app: McpApp; integration?: never };
 
-/** Where a row's Set up goes: the configuration of an integration, or the
- * setup page of an app. */
+/** Where a row's Needs setup goes: the configuration of an integration, or
+ * the setup page of an app. */
 function setUpHref(row: Row) {
   return row.integration
     ? integrationDetailHref(
@@ -93,7 +93,6 @@ export default function IntegrationsPage() {
   const [uninstalling, setUninstalling] = useState(false);
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const moreCopy = useTranslations("skills.bulk");
-  const setUpCopy = useTranslations("admin.integrations.mcpApps");
   const stateCopy = useIntegrationStateCopy();
   const kindBadge = useKindBadge("mcp_server");
   const { isMobile } = useScreenSize();
@@ -215,17 +214,13 @@ export default function IntegrationsPage() {
                     justifyContent="start"
                     height="auto"
                   >
+                    {/* The state is the one control: it opens the setup. */}
                     <Button
                       size="md"
                       prominence="tertiary"
-                      aria-label={setUpCopy("setUpLabel", {
-                        name: row.integration
-                          ? row.integration.name
-                          : row.app.name,
-                      })}
                       onClick={() => navigation.go(setUpHref(row))}
                     >
-                      {setUpCopy("setUp")}
+                      {stateCopy.adminLabel("needs_setup")}
                     </Button>
                   </Section>
                 ) : (

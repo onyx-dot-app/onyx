@@ -135,13 +135,13 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Opens the setup page of an app of the catalog from its Needs setup
-   * row. */
+  /** Opens the setup page of an app of the catalog from the Needs setup
+   * control of its row. */
   async openAppSetup(name: string): Promise<void> {
     await (
       await this.find(name)
     )
-      .getByRole("button", { name: `Set up ${name}`, exact: true })
+      .getByRole("button", { name: "Needs setup", exact: true })
       .click();
     await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?app=/);
   }
@@ -270,14 +270,14 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** A row that needs setup shows what the setup needs and only Set up in
-   * its State cell. */
+  /** A row that needs setup shows what the setup needs and only the Needs
+   * setup control, which opens the setup, in its State cell. */
   async expectNeedsSetup(name: string, reason: string): Promise<void> {
     const row = await this.find(name);
-    await expect(row.getByText("Needs setup", { exact: true })).toHaveCount(0);
+    await expect(row.getByText("Needs setup", { exact: true })).toHaveCount(1);
     await expect(row.getByText(reason, { exact: true })).toBeVisible();
     await expect(
-      row.getByRole("button", { name: `Set up ${name}`, exact: true })
+      row.getByRole("button", { name: "Needs setup", exact: true })
     ).toBeVisible();
   }
 

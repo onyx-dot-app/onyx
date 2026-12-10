@@ -17,7 +17,7 @@ Group or user restriction needs EE.
   Customize) has one table: the integrations from
   `GET /admin/integrations`, then each app of the catalog that the organization
   can set up and does not have yet (`GET /admin/integrations/mcp-apps`; a
-  scoped action manager sees it too), as a row with Set up: Name (the setup
+  scoped action manager sees it too), as a row with Needs setup: Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
   State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
@@ -30,8 +30,8 @@ Group or user restriction needs EE.
   whose tooltip says why; rows use `AdminNameCell`, and an integration with
   no brand logo gets its type icon tinted by
   `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
-  control: Set up (no badge) while the server reports a
-  `AdminIntegration.setup_reason` or for an app nobody set up, to the
+  control: Needs setup (a button, no badge) while the server reports a
+  `AdminIntegration.setup_reason` or for an app nobody set up, which opens the
   Configuration tab or the app's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
   (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or

@@ -125,7 +125,7 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-test("one table lists the integrations and the apps that can be set up, with Set up alone", async () => {
+test("one table lists the integrations and the apps that can be set up, with Needs setup alone", async () => {
   mockList({
     "/api/admin/integrations/mcp-apps": [
       NOTION_APP,
@@ -147,8 +147,11 @@ test("one table lists the integrations and the apps that can be set up, with Set
   );
   expect(notion.getByText(kindCopy.mcp_server)).toBeInTheDocument();
   expect(notion.getByText("Pages and databases")).toBeInTheDocument();
-  // Set up is the only control: no badge repeats it.
-  expect(notion.queryByText("Needs setup")).not.toBeInTheDocument();
+  // Needs setup is the one control of the state: no badge repeats it.
+  expect(notion.getAllByText("Needs setup")).toHaveLength(1);
+  expect(
+    notion.queryByRole("button", { name: "Set up Notion" })
+  ).not.toBeInTheDocument();
   expect(
     notion.queryByRole("button", { name: "More actions for Notion" })
   ).not.toBeInTheDocument();
@@ -156,7 +159,7 @@ test("one table lists the integrations and the apps that can be set up, with Set
     notion.getByRole("checkbox", { name: "Select Notion" })
   ).toHaveAccessibleDescription(copy.selectReason.notSetUp);
 
-  await user.click(notion.getByRole("button", { name: "Set up Notion" }));
+  await user.click(notion.getByRole("button", { name: "Needs setup" }));
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
       "/admin/integrations/new?app=notion"
@@ -231,6 +234,64 @@ test("a scoped manager sets up an app with no access for everyone, and the serve
   );
 });
 
+const GOOGLE_APP: McpApp = {
+  ...NOTION_APP,
+  key: "google_workspace",
+  name: "Google Workspace",
+  description: "Gmail, Docs and more",
+  needs_oauth_client: true,
+  setup_steps: [{ text: "Create an OAuth client.", url: null }],
+  products: [
+    {
+      key: "gmail",
+      name: "Gmail",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+    {
+      key: "docs",
+      name: "Docs",
+      url: "https://docsmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+  ],
+};
+
+test.each([
+  ["without Onyx's client, asks for the organization's client", false],
+  ["with Onyx's client, offers the own OAuth app under Advanced", true],
+])("an app that needs a client %s", async (_name, onyxClient) => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?app=google_workspace"
+  );
+  mockList({
+    "/api/admin/integrations/mcp-apps": [
+      { ...GOOGLE_APP, onyx_client_available: onyxClient },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Set up Google Workspace",
+  });
+  await setupUser().click(screen.getByText(appCopy.advanced));
+  expect(!!screen.queryByText(appCopy.steps.title)).toBe(!onyxClient);
+  expect(!!screen.queryByLabelText(appCopy.client.id)).toBe(!onyxClient);
+  expect(!!screen.queryByText(appCopy.ownClient.title)).toBe(onyxClient);
+  for (const product of ["Gmail", "Docs"]) {
+    const checkbox = screen.getByRole("checkbox", { name: product });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeEnabled();
+  }
+});
+
 test("shows each integration with its type and its state", async () => {
   mockList();
   render(<IntegrationsPage />);
@@ -257,9 +318,9 @@ test("shows each integration with its type and its state", async () => {
     reportsRow.getByText("Connect the organization account.")
   ).toBeInTheDocument();
   expect(reportsRow.queryByText("Weekly reports")).not.toBeInTheDocument();
-  expect(reportsRow.queryByText("Needs setup")).not.toBeInTheDocument();
+  expect(reportsRow.getAllByText("Needs setup")).toHaveLength(1);
   expect(
-    reportsRow.getByRole("button", { name: "Set up Reports API" })
+    reportsRow.getByRole("button", { name: "Needs setup" })
   ).toBeInTheDocument();
   expect(
     reportsRow.queryByRole("button", { name: "Access of Reports API" })
@@ -432,14 +493,15 @@ test("the Add menu has MCP server and Custom API", async () => {
   ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
 });
 
-test("Set up opens the configuration of an integration that needs setup", async () => {
+test("Needs setup opens the configuration of an integration that needs setup", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
 
-  await user.click(
-    await screen.findByRole("button", { name: "Set up Reports API" })
+  const reportsRow = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
   );
+  await user.click(reportsRow.getByRole("button", { name: "Needs setup" }));
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
       "/admin/integrations/2?tab=configuration"
@@ -447,7 +509,7 @@ test("Set up opens the configuration of an integration that needs setup", async 
   );
 });
 
-test("an integration that needs setup has no Set up for a user who cannot manage it", async () => {
+test("an integration that needs setup has only its state for a user who cannot manage it", async () => {
   mockList({
     "/api/admin/integrations": [{ ...reports, can_manage: false }],
   });
@@ -455,7 +517,7 @@ test("an integration that needs setup has no Set up for a user who cannot manage
 
   expect(await screen.findByText("Needs setup")).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Set up Reports API" })
+    screen.queryByRole("button", { name: "Needs setup" })
   ).not.toBeInTheDocument();
 });
 
