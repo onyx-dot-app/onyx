@@ -3,7 +3,9 @@ database: create of each kind, the permission rules, sign-in changes, the
 actions, the member choices, the agent integrations and the public tool aliases."""
 
 import json
+import logging
 from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -405,14 +407,16 @@ def test_the_chat_refresh_does_not_fill_the_description(
     integration = db_session.get(Integration, detail.id)
     assert integration is not None and integration.description is None
 
+    listing = McpServerActions(
+        actions=[], instructions="Answers questions about my account."
+    )
     with patch(
-        "onyx.integrations.service.fetch_mcp_actions",
-        return_value=McpServerActions(
-            actions=[], instructions="Answers questions about my account."
-        ),
+        "onyx.integrations.service.prepare_mcp_actions_fetch",
+        return_value=lambda: listing,
     ):
-        service._discover_and_sync(integration, scoped, db_session, keep_missing=True)
+        service._refresh_mcp_actions(integration.id)
 
+    db_session.refresh(integration)
     assert integration.description is None
 
 
@@ -439,7 +443,6 @@ def _described_spec(key: str, description: str) -> IntegrationActionSpec:
 )
 def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
     db_session: Session,
-    admin: User,
     created: Created,
     auth_mode: IntegrationAuthMode,
     expected_keys: list[str],
@@ -449,18 +452,20 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
         db_session, tools=("saved",), auth_mode=auth_mode
     )
     created.add(integration.id)
+    listing = McpServerActions(
+        actions=[
+            _described_spec("saved", "New description."),
+            _described_spec("member_only", "Only this member's account has it."),
+        ],
+        instructions=None,
+    )
     with patch(
-        "onyx.integrations.service.fetch_mcp_actions",
-        return_value=McpServerActions(
-            actions=[
-                _described_spec("saved", "New description."),
-                _described_spec("member_only", "Only this member's account has it."),
-            ],
-            instructions=None,
-        ),
+        "onyx.integrations.service.prepare_mcp_actions_fetch",
+        return_value=lambda: listing,
     ):
-        service._discover_and_sync(integration, admin, db_session, keep_missing=True)
+        service._refresh_mcp_actions(integration.id)
 
+    db_session.expire_all()
     actions = {
         action.key: action
         for action in list_integration_actions(integration.id, db_session)
@@ -507,6 +512,75 @@ def test_the_chat_refresh_sends_no_member_values(
     assert discover.called is discovers
     for call in discover.call_args_list:
         assert "X-User" not in (call.args[1] or {})
+
+
+def test_the_chat_refresh_holds_no_session_while_the_server_answers(
+    db_session: Session, created: Created
+) -> None:
+    integration, _ = make_mcp_integration(db_session, tools=("saved",))
+    created.add(integration.id)
+    open_sessions: list[Session] = []
+
+    @contextmanager
+    def tracked_session() -> Generator[Session, None, None]:
+        with get_session_with_current_tenant() as session:
+            open_sessions.append(session)
+            try:
+                yield session
+            finally:
+                open_sessions.remove(session)
+
+    def discover(*_args: Any, **_kwargs: Any) -> MCPToolListing:
+        assert open_sessions == []
+        return MCPToolListing(
+            tools=[MCPLibTool(name="added", inputSchema={"type": "object"})],
+            instructions=None,
+        )
+
+    with (
+        patch(
+            "onyx.integrations.service.get_session_with_current_tenant",
+            tracked_session,
+        ),
+        patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    db_session.expire_all()
+    assert sorted(
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ) == ["added", "saved"]
+
+
+@pytest.mark.parametrize(
+    ("status", "detail"),
+    [(429, "is limiting requests"), (500, "Could not reach")],
+)
+def test_the_chat_refresh_logs_a_failed_server_as_one_warning(
+    db_session: Session,
+    created: Created,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    detail: str,
+) -> None:
+    integration, _ = make_mcp_integration(db_session, tools=("saved",))
+    created.add(integration.id)
+    request = Request("POST", "https://mcp.example.test/mcp")
+    error = HTTPStatusError(
+        "failed", request=request, response=Response(status, request=request)
+    )
+
+    with (
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools", side_effect=error
+        ),
+        caplog.at_level(logging.INFO),
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert [(r.levelno, r.exc_info) for r in records] == [(logging.WARNING, None)]
+    assert detail in records[0].getMessage()
 
 
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(

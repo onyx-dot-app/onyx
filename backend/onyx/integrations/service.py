@@ -127,6 +127,7 @@ from onyx.integrations.kinds.mcp_server import (
     check_mcp_credential_fields,
     fetch_mcp_actions,
     mcp_action_specs,
+    prepare_mcp_actions_fetch,
 )
 from onyx.integrations.models import (
     EffectivePolicy,
@@ -185,7 +186,7 @@ from onyx.server.features.integrations.models import (
     PresetConfigView,
     PresetView,
 )
-from onyx.server.features.mcp.client import discover_mcp_tools
+from onyx.server.features.mcp.client import discover_mcp_tools, http_status
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
@@ -964,14 +965,21 @@ def _mcp_target(
 
 
 @contextmanager
-def _reaching(name: str) -> Iterator[None]:
-    """An error that is not an ``OnyxError`` becomes a 502."""
+def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
+    """An error that is not an ``OnyxError`` becomes a 502, except a 429
+    from the server."""
     try:
         yield
     except OnyxError:
         raise
     except Exception as error:
-        logger.exception("Could not reach %s", name)
+        if http_status(error) == 429:
+            raise OnyxError(
+                OnyxErrorCode.RATE_LIMITED,
+                f"{name} is limiting requests. Try again later.",
+            ) from error
+        if log_traceback:
+            logger.exception("Could not reach %s", name)
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, f"Could not reach {name}."
         ) from error
@@ -1034,36 +1042,33 @@ def _save_mcp_actions(
         )
 
 
-def _discover_and_sync(
-    integration: Integration,
-    user: User | None,
+def _save_mcp_listing__no_commit(
+    integration_id: int,
+    target: tuple[str, MCPTransport | None, dict[str, str] | None] | None,
+    listing: McpServerActions,
     db_session: Session,
     *,
     keep_missing: bool = False,
 ) -> None:
+    """Discovery calls the server, so it runs before the lock. Under the
+    lock, an update that changed the server meanwhile refuses the result."""
+    lock_integration__no_commit(integration_id, db_session)
+    if _mcp_target(integration_id, db_session) != target:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "The server settings changed while Onyx loaded the actions. "
+            "Refresh the actions again.",
+        )
+    _save_mcp_actions(integration_id, listing, db_session, keep_missing=keep_missing)
+
+
+def _discover_and_sync(
+    integration: Integration, user: User | None, db_session: Session
+) -> None:
     if integration.kind is IntegrationKind.MCP:
-        # Discovery calls the server, so it runs before the lock. Under the
-        # lock, an update that changed the server meanwhile refuses the result.
-        if keep_missing and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
-            # One member's credential can list tools, descriptions and
-            # argument choices that are about that member's account, and
-            # every member reads the catalog. Only an admin refresh changes it.
-            return
-        integration_id = integration.id
-        target = _mcp_target(integration_id, db_session)
-        listing = fetch_mcp_actions(
-            integration, user, db_session, reject_credentials=not keep_missing
-        )
-        lock_integration__no_commit(integration_id, db_session)
-        if _mcp_target(integration_id, db_session) != target:
-            raise OnyxError(
-                OnyxErrorCode.CONFLICT,
-                "The server settings changed while Onyx loaded the actions. "
-                "Refresh the actions again.",
-            )
-        _save_mcp_actions(
-            integration_id, listing, db_session, keep_missing=keep_missing
-        )
+        target = _mcp_target(integration.id, db_session)
+        listing = fetch_mcp_actions(integration, user, db_session)
+        _save_mcp_listing__no_commit(integration.id, target, listing, db_session)
         return
     sync_integration_actions__no_commit(integration, db_session)
 
@@ -2069,14 +2074,34 @@ def refresh_mcp_actions_in_background(integration_id: int) -> None:
 
 def _refresh_mcp_actions(integration_id: int) -> None:
     try:
+        # No session stays open while the server answers, which can take
+        # minutes.
         with get_session_with_current_tenant() as db_session:
             integration = get_integration_by_id(integration_id, db_session)
-            if integration is None:
+            if (
+                integration is None
+                or integration.kind is not IntegrationKind.MCP
+                # One member's credential can list tools, descriptions and
+                # argument choices that are about that member's account, and
+                # every member reads the catalog. Only an admin refresh
+                # changes it.
+                or integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+            ):
                 return
-            _discover_and_sync(integration, None, db_session, keep_missing=True)
+            name = integration.name
+            target = _mcp_target(integration_id, db_session)
+            fetch = prepare_mcp_actions_fetch(
+                integration, None, db_session, reject_credentials=False
+            )
+        with _reaching(name, log_traceback=False):
+            listing = fetch()
+        with get_session_with_current_tenant() as db_session:
+            _save_mcp_listing__no_commit(
+                integration_id, target, listing, db_session, keep_missing=True
+            )
             db_session.commit()
     except OnyxError as error:
-        logger.info(
+        logger.warning(
             "Integration %s: action refresh failed: %s", integration_id, error.detail
         )
     except Exception:
