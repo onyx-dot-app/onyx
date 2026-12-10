@@ -6787,7 +6787,8 @@
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisions"
+          "title": "Decisions",
+          "empty": "No decision models found. Set one up in the [AI Providers]({url}) page first before continuing."
         },
         "imageGeneration": {
           "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",

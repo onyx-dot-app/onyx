@@ -3,10 +3,11 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
-import { DropdownLoader } from "@opal/loaders";
-import { InputHorizontal, toast, useErrorToast } from "@opal/layouts";
+import { toast, useErrorToast } from "@opal/layouts";
+import { markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
-import { SimpleModelSelector } from "@/lib/languageModels/components";
+import { DefaultModelRow } from "@/lib/languageModels/components";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
@@ -81,6 +82,7 @@ interface TaskModelSettingProps {
 
 function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
+  const tModels = useTranslations("admin.languageModels");
   const settings = useSettings();
   const {
     llmProviders,
@@ -137,69 +139,72 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     },
   });
 
-  let control: React.ReactNode;
-  if (!llmProviders && !error) {
-    control = <DropdownLoader />;
-  } else {
-    control = (
-      <SimpleModelSelector
-        nullable
-        // Unset, a task runs on the chat's own model, and no model decides
-        // Auto calls.
-        globalDefault={
-          task === "autoApproval"
-            ? {
-                icon: SvgSlash,
-                label: t("taskModels.disableAutoApproval.label"),
-              }
-            : { label: t("taskModels.chatDefault.label") }
-        }
-        providers={
-          llmProviders
-            ? filterModelConfigurations(llmProviders, {
-                keep: modelConfigId,
-                capabilities,
-              })
-            : []
-        }
-        capabilities={capabilities}
-        value={modelConfigId}
-        disabled={disabled || !!error}
-        isError={error ? true : undefined}
-        grouped={!settings.hide_provider_grouping}
-        modelPaging={modelPaging}
-        onChange={(modelConfigurationId) => {
-          if (modelConfigurationId === null) return handleChange(null);
-          if (!llmProviders) return;
-          const provider = findProviderOwningModelConfig(
-            llmProviders,
-            modelConfigurationId
-          );
-          const model = provider?.model_configurations.find(
-            (configuration) => configuration.id === modelConfigurationId
-          );
-          if (!provider || !model) {
-            toast.error(t("toasts.providerResolveFailed"));
-            return;
-          }
-          return handleChange({
-            provider_id: provider.id,
-            model_name: model.name,
-          });
-        }}
-      />
-    );
-  }
+  const providers = llmProviders
+    ? filterModelConfigurations(llmProviders, {
+        keep: modelConfigId,
+        capabilities,
+      })
+    : [];
+  // A row with no model to pick says which kind of model it needs. While
+  // more models can exist, the select stays open so server search can find one.
+  const unavailable =
+    llmProviders !== undefined &&
+    providers.length === 0 &&
+    !modelPaging?.hasMore
+      ? markdown(
+          tModels(
+            capabilities.includes("chat")
+              ? "sections.chat.empty"
+              : "sections.decisions.empty",
+            { url: ADMIN_ROUTES.AI_PROVIDERS.path }
+          )
+        )
+      : undefined;
 
   return (
-    <InputHorizontal
+    <DefaultModelRow
+      nullable
       title={t(`${copy.section}.title`)}
       description={t(`${copy.section}.description`)}
-      withLabel
-      fillInput
-    >
-      {control}
-    </InputHorizontal>
+      loading={!llmProviders && !error}
+      unavailable={unavailable}
+      // Unset, a task runs on the chat's own model, and no model decides
+      // Auto calls.
+      globalDefault={
+        task === "autoApproval"
+          ? {
+              icon: SvgSlash,
+              label: t("taskModels.disableAutoApproval.label"),
+            }
+          : { label: t("taskModels.chatDefault.label") }
+      }
+      providers={providers}
+      capabilities={capabilities}
+      value={modelConfigId}
+      disabled={disabled || !!error}
+      isError={error ? true : undefined}
+      grouped={!settings.hide_provider_grouping}
+      modelPaging={modelPaging}
+      onChange={(modelConfigurationId) => {
+        if (modelConfigurationId === null) return handleChange(null);
+        if (!llmProviders) return;
+        const provider = findProviderOwningModelConfig(
+          llmProviders,
+          modelConfigurationId
+        );
+        const model = provider?.model_configurations.find(
+          (configuration) => configuration.id === modelConfigurationId
+        );
+        if (!provider || !model) {
+          toast.error(t("toasts.providerResolveFailed"));
+          return;
+        }
+        return handleChange({
+          provider_id: provider.id,
+          model_name: model.name,
+        });
+      }}
+    />
   );
 }
 

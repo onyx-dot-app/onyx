@@ -6787,7 +6787,8 @@
           "title": "Chat"
         },
         "decisions": {
-          "title": "Décisions"
+          "title": "Décisions",
+          "empty": "Aucun modèle de décision trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer."
         },
         "imageGeneration": {
           "empty": "Aucun modèle d'image trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
