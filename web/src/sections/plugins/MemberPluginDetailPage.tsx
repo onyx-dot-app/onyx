@@ -181,7 +181,7 @@ function HooksTab({ plugin, paused }: HooksTabProps) {
       {paused && plugin.hooks.some((hook) => hook.supported) && (
         <MessageCard variant="warning" title={t("pausedNotice")} />
       )}
-      <PluginHookList hooks={plugin.hooks} />
+      <PluginHookList hooks={plugin.hooks} paused={paused} />
     </Section>
   );
 }

@@ -17189,7 +17189,8 @@
       "presetArgument": "يعيّن {name} إلى {value}",
       "state": {
         "runs": "يعمل",
-        "skipped": "متخطّى"
+        "skipped": "متخطّى",
+        "paused": "متوقف مؤقتًا"
       }
     }
   },

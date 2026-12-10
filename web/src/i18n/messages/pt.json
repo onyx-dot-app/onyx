@@ -17189,7 +17189,8 @@
       "presetArgument": "Define {name} como {value}",
       "state": {
         "runs": "Executa",
-        "skipped": "Ignorado"
+        "skipped": "Ignorado",
+        "paused": "Pausado"
       }
     }
   },

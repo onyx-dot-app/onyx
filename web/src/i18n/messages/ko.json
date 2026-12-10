@@ -17189,7 +17189,8 @@
       "presetArgument": "{name}을(를) {value}(으)로 설정",
       "state": {
         "runs": "실행",
-        "skipped": "건너뜀"
+        "skipped": "건너뜀",
+        "paused": "일시 중지됨"
       }
     }
   },

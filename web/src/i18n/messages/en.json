@@ -17189,7 +17189,8 @@
       "presetArgument": "Sets {name} to {value}",
       "state": {
         "runs": "Runs",
-        "skipped": "Skipped"
+        "skipped": "Skipped",
+        "paused": "Paused"
       }
     }
   },

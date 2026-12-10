@@ -13,11 +13,16 @@ interface Row {
 
 interface PluginHookListProps {
   hooks: readonly PluginHook[];
+  /** The hooks are of a version that does not run for the user yet. */
+  paused?: boolean;
 }
 
 /** A plugin's hook entries: the event, the tools it matches, the command or
  * preset arguments, and whether Onyx runs it, with the reason when it does not. */
-export default function PluginHookList({ hooks }: PluginHookListProps) {
+export default function PluginHookList({
+  hooks,
+  paused = false,
+}: PluginHookListProps) {
   const t = useTranslations("plugins.hooks");
   const rows = useMemo(
     (): Row[] => hooks.map((hook, index) => ({ id: String(index), hook })),
@@ -95,15 +100,19 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
           <Text
             as="p"
             font="main-ui-body"
-            color={hook.supported ? "text-04" : "text-03"}
+            color={hook.supported && !paused ? "text-04" : "text-03"}
             maxLines={1}
           >
-            {hook.supported ? t("state.runs") : t("state.skipped")}
+            {!hook.supported
+              ? t("state.skipped")
+              : paused
+                ? t("state.paused")
+                : t("state.runs")}
           </Text>
         ),
       },
     ],
-    [t]
+    [t, paused]
   );
 
   return (
