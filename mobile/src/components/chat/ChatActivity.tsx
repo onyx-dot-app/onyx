@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatGoal, GoalAction } from "@onyx-ai/shared/contracts";
-import { latestChecklist } from "@onyx-ai/shared/utils";
+import { IDLE_GOAL_POLL_MS, latestChecklist } from "@onyx-ai/shared/utils";
 
 import { apiFetch } from "@/api/client";
 import {
@@ -25,7 +25,7 @@ const STATUS_LABELS = {
   active: "Active",
   paused: "Paused",
   blocked: "Blocked",
-  budget_limited: "Token budget reached",
+  budget_limited: "Work limit reached",
   complete: "Complete",
   cleared: "Cleared",
   pending: "Pending",
@@ -57,15 +57,16 @@ export function ChatActivity({
     queryFn: () => getChatSessionStatus(sessionId),
     enabled: !!serverUrl,
     refetchInterval: (query) =>
-      replying ||
-      query.state.data?.goal?.status === "paused" ||
-      query.state.data?.goal?.status === "blocked"
+      replying
         ? SESSION_POLL_INTERVAL_MS
-        : false,
+        : query.state.data?.goal?.status === "paused" ||
+            query.state.data?.goal?.status === "blocked"
+          ? IDLE_GOAL_POLL_MS
+          : false,
   });
   const goal = status?.goal?.status === "cleared" ? null : status?.goal;
   const steps = useMemo(
-    () => latestChecklist(messages, goal),
+    () => latestChecklist(messages.at(-1), goal),
     [messages, goal],
   );
 

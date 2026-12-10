@@ -3,12 +3,15 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { makeMessageStartPacket, makePacket } from "@/chat/__tests__/fixtures";
 import { type Packet } from "@/chat/streamingModels";
 
+import { FailedToolRenderer } from "../FailedToolRenderer";
+import { getToolName, hasToolError } from "@/chat/timeline/toolDisplay";
 import { findRenderer } from "../findRenderer";
 import { MessageTextRenderer } from "../MessageTextRenderer";
 import { ReasoningRenderer } from "../ReasoningRenderer";
 
 // findRenderer transitively imports StreamingMarkdown, whose react-native-streamdown (worklets) crashes
 // under jest. Stub the leaf; dispatch still returns the real renderers.
+jest.mock("expo-router", () => ({ router: {} }));
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: () => null,
 }));
@@ -20,6 +23,20 @@ describe("findRenderer", () => {
       makePacket({ type: "message_delta", content: "hello" }),
     ];
     expect(findRenderer(packets)).toBe(MessageTextRenderer);
+  });
+
+  it("keeps the failed tracking tool identity after its start is hidden", () => {
+    const packets = [
+      makePacket({
+        type: "custom_tool_delta",
+        tool_name: "update_plan",
+        response_type: "error",
+      }),
+      makePacket({ type: "section_end" }),
+    ];
+    expect(findRenderer(packets)).toBe(FailedToolRenderer);
+    expect(getToolName(packets)).toBe("update_plan");
+    expect(hasToolError(packets)).toBe(true);
   });
 
   it("prioritizes chat over reasoning when both are present", () => {

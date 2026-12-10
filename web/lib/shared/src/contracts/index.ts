@@ -4,4 +4,4 @@ export type {
   InteractiveContract,
 } from "./interactive";
 export type { TextColor, TextFont } from "./typography";
-export type { ChatGoal, GoalAction } from "./chatGoal";
+export type { ChatGoal, ChecklistStep, GoalAction } from "./chatGoal";

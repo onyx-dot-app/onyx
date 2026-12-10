@@ -23,6 +23,7 @@ from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
 from onyx.chat.prompt_utils import build_system_prompt, calculate_reserved_tokens
 from onyx.chat.renderer import tool_renderer
+from onyx.chat.tool_results import latest_checklist
 from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.models import StoredToolResult
@@ -997,11 +998,18 @@ def test_code_mode_names_preferred_tools_without_changing_definitions(
 
 
 @pytest.mark.parametrize("family", [ToolFamily.OPENAI, ToolFamily.CLAUDE])
-def test_root_finds_and_updates_checklist_inside_code_mode(family: ToolFamily) -> None:
+def test_root_finds_and_updates_checklist_inside_code_mode(
+    family: ToolFamily, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A busy cell has only the minimum text preview left for each additional call.
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.code_mode.cells.MAX_SAVED_EXECUTION_CHARS", 0
+    )
+    steps = [{"step": f"{i} " + "確認" * 110, "status": "pending"} for i in range(10)]
     shape = CODE_MODE_SHAPES[family]
     code = (
         f'print(await {shape.search_name}(query="update_plan"))\n'
-        'await tools.update_plan(plan=[{"step": "Verify totals", "status": "pending"}])'
+        f"await tools.update_plan(plan={steps!r})"
     )
     llm = ScriptedLLM(
         [
@@ -1038,9 +1046,14 @@ def test_root_finds_and_updates_checklist_inside_code_mode(family: ToolFamily) -
     assert isinstance(result.details, CodeModeExecutionResult)
     assert "update_plan" in result.details.stdout
     assert feature.checklist is not None
-    assert json.loads(feature.checklist)["plan"] == [
-        {"step": "Verify totals", "status": "pending"}
-    ]
+    assert feature.checklist.model_dump()["plan"] == steps
+    [call] = [c for c in result.details.all_calls() if c.tool_name == "update_plan"]
+    assert len(call.content) < len(feature.checklist.model_dump_json())
+    restored = CodeModeExecutionResult.model_validate_json(
+        result.details.model_dump_json()
+    )
+    [saved] = [c for c in restored.all_calls() if c.tool_name == "update_plan"]
+    assert latest_checklist([saved.as_result()]) == feature.checklist
 
 
 def test_code_mode_keeps_identical_tool_definitions_on_the_final_step() -> None:

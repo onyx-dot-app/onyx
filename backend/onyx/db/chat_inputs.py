@@ -68,6 +68,7 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.models import (
     ChatGoal,
+    ChatGoalTurn,
     ChatInput,
     ChatMessage,
     ChatResponseCheckpoint,
@@ -660,6 +661,14 @@ def agent_result_states(
             ChatInput.root_response_id.label("root_response_id"),
             ChatMessage.response_status.label("status"),
             ChatMessage.response_failure.label("failure"),
+            select(ChatGoalTurn.response_id)
+            .join(ChatGoal, ChatGoal.id == ChatGoalTurn.goal_id)
+            .where(
+                ChatGoalTurn.response_id == ChatInput.root_response_id,
+                ChatGoal.status != "active",
+            )
+            .exists()
+            .label("goal_stopped"),
             and_(
                 ChatMessage.response_status == RunStatus.SUSPENDED,
                 ChatResponseCheckpoint.chat_message_id.is_not(None),

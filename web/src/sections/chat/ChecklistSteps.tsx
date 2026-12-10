@@ -1,12 +1,8 @@
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
-import type { responseChecklist } from "@onyx-ai/shared/utils";
+import type { ChecklistStep } from "@onyx-ai/shared/contracts";
 
-export default function ChecklistSteps({
-  steps,
-}: {
-  steps: NonNullable<ReturnType<typeof responseChecklist>>;
-}) {
+export default function ChecklistSteps({ steps }: { steps: ChecklistStep[] }) {
   const t = useTranslations("chat.activity.checklist");
   return (
     <ol className="space-y-1">

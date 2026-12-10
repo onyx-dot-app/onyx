@@ -1,5 +1,4 @@
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.goal_models import WorkChecklist
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.tools.interface import (
     Tool,
@@ -10,6 +9,7 @@ from onyx.tools.models import (
     CodeModeExposure,
     CustomToolCallSummary,
     ToolContext,
+    WorkChecklist,
 )
 from onyx.tools.ordering import ToolRank
 
@@ -40,6 +40,6 @@ class UpdatePlanTool(Tool):
             details=CustomToolCallSummary(
                 tool_name=self.name,
                 response_type="checklist",
-                tool_result=checklist.model_dump(mode="json", exclude_none=True),
+                tool_result=checklist,
             ),
         )

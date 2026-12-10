@@ -162,8 +162,8 @@ regenerate is a send whose parent is the user row, so
 answer. Each row's `latest_child_message_id` marks the active child. Walking
 those pointers from the root gives the active conversation
 (`db/chat.py:create_chat_history_chain`). A branch switch moves one pointer
-(`db/chat.py:set_as_latest_chat_message`). A multi-model pick sets
-`preferred_response_id` and moves the same pointer (`db/chat.py:set_preferred_response`).
+(`db/chat.py:set_as_latest_chat_message__no_commit`). A multi-model pick sets
+`preferred_response_id` and moves the same pointer (`db/chat.py:set_preferred_response__no_commit`).
 The answers of a multi-model turn carry `is_multi_model_response`, set when one send
 reserves them together (`db/chat.py:reserve_chat_response_ids`). Regenerated answers
 also name their model but never carry it. The chat shows panels only when 2+ answers of a

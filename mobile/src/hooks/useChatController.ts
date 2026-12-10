@@ -1,3 +1,4 @@
+import { appendResponsePackets } from "@onyx-ai/shared/utils";
 // runChatStream is module-scope so the stream keeps writing by sessionId after the landing screen
 // unmounts navigating into /chat/[id].
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -143,7 +144,9 @@ function appendUserCancelledStop(sessionId: string, nodeId: number): void {
   if (!node || node.type !== "assistant") return;
   if (node.packets.some((p) => p.obj.type === PacketType.STOP)) return;
   store.patchNode(sessionId, nodeId, {
-    packets: [...node.packets, buildUserCancelledStopPacket(node.packets)],
+    packets: appendResponsePackets(node.packets, [
+      buildUserCancelledStopPacket(node.packets),
+    ]),
   });
 }
 
@@ -210,7 +213,10 @@ async function runChatStream(
       pending = [];
       return;
     }
-    const updatedNode = { ...node, packets: [...node.packets, ...pending] };
+    const updatedNode = {
+      ...node,
+      packets: appendResponsePackets(node.packets, pending),
+    };
     pending = [];
     store
       .getState()

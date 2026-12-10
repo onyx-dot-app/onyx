@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -7,12 +7,10 @@ from pydantic import (
     Field,
     StringConstraints,
     computed_field,
-    field_validator,
-    model_validator,
 )
 
 from onyx.llm.override_models import LLMOverride
-from onyx.tools.models import ToolOptions
+from onyx.tools.models import ToolOptions, WorkChecklist
 
 
 class GoalRunSettings(BaseModel):
@@ -36,24 +34,6 @@ GoalAction = Literal["pause", "resume", "clear"]
 GoalReportStatus = Literal["complete", "blocked", "paused"]
 
 
-class ChecklistItem(BaseModel):
-    step: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)
-    ]
-    status: Literal["pending", "in_progress", "completed"]
-
-
-class WorkChecklist(BaseModel):
-    plan: list[ChecklistItem] = Field(max_length=20)
-    explanation: str | None = Field(default=None, max_length=500)
-
-    @model_validator(mode="after")
-    def validate_active_step(self) -> Self:
-        if sum(item.status == "in_progress" for item in self.plan) > 1:
-            raise ValueError("At most one checklist step can be in progress")
-        return self
-
-
 class GoalView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -69,13 +49,6 @@ class GoalView(BaseModel):
     reason: str | None
     evidence: list[str]
     checklist: WorkChecklist | None = None
-
-    @field_validator("checklist", mode="before")
-    @classmethod
-    def read_saved_checklist(cls, value: object) -> object:
-        if isinstance(value, str):
-            return WorkChecklist.model_validate_json(value)
-        return value
 
     @computed_field
     @property

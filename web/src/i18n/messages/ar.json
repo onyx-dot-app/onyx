@@ -13689,7 +13689,7 @@
         "active": "نشط",
         "paused": "متوقف مؤقتًا",
         "blocked": "متعذر",
-        "budget_limited": "تم بلوغ حد الرموز",
+        "budget_limited": "تم بلوغ حد العمل",
         "complete": "مكتمل",
         "cleared": "تم مسحه",
         "usage": "تم استخدام {used, number} من أصل {budget, number} رمز",

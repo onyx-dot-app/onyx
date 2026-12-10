@@ -14,10 +14,6 @@ depends_on = None
 
 def upgrade() -> None:
     def create() -> None:
-        op.add_column(
-            "chat_message",
-            sa.Column("goal_settings", postgresql.JSONB(), nullable=True),
-        )
         op.create_table(
             "chat_goal",
             sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -31,14 +27,17 @@ def upgrade() -> None:
                 "origin_message_id",
                 sa.Integer(),
                 sa.ForeignKey("chat_message.id", ondelete="CASCADE"),
+                index=True,
                 nullable=False,
             ),
             sa.Column(
                 "tip_message_id",
                 sa.Integer(),
                 sa.ForeignKey("chat_message.id", ondelete="CASCADE"),
+                index=True,
                 nullable=False,
             ),
+            sa.Column("settings", postgresql.JSONB(), nullable=False),
             sa.Column("objective", sa.Text(), nullable=False),
             sa.Column("status", sa.String(), nullable=False),
             sa.Column("revision", sa.Integer(), nullable=False),
@@ -46,7 +45,7 @@ def upgrade() -> None:
             sa.Column("tokens_used", sa.BigInteger(), nullable=False),
             sa.Column("reason", sa.Text()),
             sa.Column("evidence", postgresql.JSONB(), nullable=False),
-            sa.Column("checklist", sa.Text()),
+            sa.Column("checklist", postgresql.JSONB()),
             sa.Column("resume_failed_tip", sa.Boolean(), nullable=False),
             sa.Column("timezone", sa.String(), nullable=False),
             sa.Column(
@@ -86,7 +85,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     def drop() -> None:
-        op.drop_column("chat_message", "goal_settings")
         op.drop_table("chat_goal_turn")
         op.drop_table("chat_goal")
 

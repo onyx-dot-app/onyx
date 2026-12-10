@@ -1,5 +1,10 @@
 export type GoalAction = "pause" | "resume" | "clear";
 
+export interface ChecklistStep {
+  step: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
 export interface ChatGoal {
   id: string;
   chat_session_id: string;
@@ -19,7 +24,7 @@ export interface ChatGoal {
   reason: string | null;
   evidence: string[];
   checklist?: {
-    plan: { step: string; status: "pending" | "in_progress" | "completed" }[];
+    plan: ChecklistStep[];
     explanation?: string | null;
   } | null;
 }

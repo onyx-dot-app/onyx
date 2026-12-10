@@ -221,6 +221,7 @@ def start_chat_turn(
     *,
     query_observation: QueryObservation | None = None,
     dispatch_pending_messages: DispatchPendingMessages | None = None,
+    wait_for_completion: bool = False,
 ) -> ChatStream:
     """Publish response identity and launch work that outlives its stream reader."""
     mode = setup.incognito_record_mode
@@ -300,7 +301,6 @@ def start_chat_turn(
             daemon=False,
         )
         control.add_done_callback(lambda _future: chat_turn_work.finished())
-        return turn.delivery.reader
     except BaseException as error:
         if query_observation is not None:
             query_observation.writer_owned = False
@@ -315,6 +315,10 @@ def start_chat_turn(
     finally:
         CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR.reset(session_token)
         CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.reset(mode_token)
+    if wait_for_completion:
+        turn.delivery.reader.close()
+        control.result()
+    return turn.delivery.reader
 
 
 def _name_new_chat_session(
@@ -1123,8 +1127,10 @@ def bind_run_store(
                 response_id=response_id,
             ),
             schedule_tools=_schedule_tools(setup, user),
-            goal_tool_factory=partial(make_goal_tools, setup.chat_session_id)
-            if setup.goal_tools
+            goal_tool_factory=partial(
+                make_goal_tools, setup.chat_session_id, settings=setup.goal_run_settings
+            )
+            if setup.goal_run_settings is not None
             else None,
             attach_tool_hooks=attach_tool_hooks,
             subagent_factory=lambda depth: chat_subagent_factory(
@@ -1500,8 +1506,9 @@ def create_chat_agent(
             setup.chat_session_id,
             setup.responses[response_index].message_id,
             setup.new_msg_req.timezone,
+            settings=setup.goal_run_settings,
         )
-        if setup.goal_tools
+        if setup.goal_run_settings is not None
         else None,
         additional_context=setup.additional_context,
         question_tool=partial(

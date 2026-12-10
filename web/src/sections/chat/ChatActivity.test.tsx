@@ -131,7 +131,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 // The app chrome's slot, where the card pins
-function renderActivity(showFiles?: boolean) {
+function renderActivity(showFiles?: boolean, incognito = false) {
   return render(
     <AppWorkspaceElementsContext.Provider
       value={{
@@ -141,7 +141,7 @@ function renderActivity(showFiles?: boolean) {
         activitySlot: document.body,
       }}
     >
-      <ChatActivity sessionId="s" showFiles={showFiles} />
+      <ChatActivity sessionId="s" showFiles={showFiles} incognito={incognito} />
     </AppWorkspaceElementsContext.Provider>
   );
 }
@@ -166,45 +166,49 @@ test("shows nothing for a chat without requests, agents or files", async () => {
   expect(view.container).toBeEmptyDOMElement();
 });
 
-test("shows the latest checklist even without other activity", async () => {
-  serve([]);
-  const update = (step: string, turnIndex: number): Packet => ({
-    placement: { turn_index: turnIndex, tab_index: 0 },
-    obj: {
-      type: PacketType.CUSTOM_TOOL_DELTA,
-      tool_name: "update_plan",
-      response_type: "checklist",
-      data: { plan: [{ step, status: "in_progress" }] },
-    },
-  });
-  showReply([update("Draft report", 1), update("Verify citations", 2)]);
-  renderActivity();
-  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
-  fireEvent.click(screen.getByText("Checklist · 0 of 1 complete"));
-  expect(
-    await screen.findByText("Verify citations · In progress")
-  ).toBeVisible();
-  expect(screen.queryByText(/Draft report/)).toBeNull();
-  act(() => {
-    const store = useChatSessionStore.getState();
-    const tree = new Map(store.sessions.get("s")!.messageTree);
-    tree.set(2, {
-      ...tree.get(2)!,
-      latestChildNodeId: 3,
-      childrenNodeIds: [3],
+test.each([false, true])(
+  "shows the latest checklist with incognito=%s",
+  async (incognito) => {
+    serve([]);
+    const update = (step: string, turnIndex: number): Packet => ({
+      placement: { turn_index: turnIndex, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "update_plan",
+        response_type: "checklist",
+        data: { plan: [{ step, status: "in_progress" }] },
+      },
     });
-    tree.set(3, {
-      ...tree.get(1)!,
-      nodeId: 3,
-      parentNodeId: 2,
-      latestChildNodeId: null,
-      childrenNodeIds: [],
-      message: "A different question",
+    showReply([update("Draft report", 1), update("Verify citations", 2)]);
+    renderActivity(undefined, incognito);
+    fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+    fireEvent.click(screen.getByText("Checklist · 0 of 1 complete"));
+    expect(
+      await screen.findByText("Verify citations · In progress")
+    ).toBeVisible();
+    expect(screen.queryByText(/Draft report/)).toBeNull();
+    if (incognito) expect(global.fetch).not.toHaveBeenCalled();
+    act(() => {
+      const store = useChatSessionStore.getState();
+      const tree = new Map(store.sessions.get("s")!.messageTree);
+      tree.set(2, {
+        ...tree.get(2)!,
+        latestChildNodeId: 3,
+        childrenNodeIds: [3],
+      });
+      tree.set(3, {
+        ...tree.get(1)!,
+        nodeId: 3,
+        parentNodeId: 2,
+        latestChildNodeId: null,
+        childrenNodeIds: [],
+        message: "A different question",
+      });
+      store.updateSessionMessageTree("s", tree);
     });
-    store.updateSessionMessageTree("s", tree);
-  });
-  expect(screen.queryByRole("button", { name: "Activity" })).toBeNull();
-});
+    expect(screen.queryByRole("button", { name: "Activity" })).toBeNull();
+  }
+);
 
 test("pauses, resumes and clears a goal from Activity", async () => {
   const initial: NonNullable<ChatSessionStatus["goal"]> = {

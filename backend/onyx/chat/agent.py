@@ -82,6 +82,7 @@ from onyx.tools.models import (
     MemorySeen,
     ToolContext,
     ToolPreference,
+    WorkChecklist,
 )
 from onyx.tools.ordering import tool_order
 from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
@@ -229,7 +230,7 @@ class ChatFeature(AgentFeature):
         self.session_files_message = (
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
-        self.checklist: str | None = None
+        self.checklist: WorkChecklist | None = None
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
@@ -693,7 +694,7 @@ class ChatFeature(AgentFeature):
         )
         request_context = self.additional_context or ""
         if self.checklist:
-            request_context += f"\nCurrent work checklist:\n{self.checklist}"
+            request_context += f"\nCurrent work checklist:\n{self.checklist.model_dump_json(exclude_none=True)}"
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
             input_messages.append(
@@ -752,18 +753,20 @@ class ChatFeature(AgentFeature):
         )
 
     def _after_step(self, result: StepResult) -> bool:
-        checklist = latest_checklist(result.tool_results)
+        parts = [
+            part for item in result.tool_results for part in tool_result_parts(item)
+        ]
+        checklist = latest_checklist(parts)
         if checklist is not None:
             self.checklist = checklist
         self.search_context = update_search_context(
             self.search_context,
-            [part for item in result.tool_results for part in tool_result_parts(item)],
+            parts,
         )
         self._update_tool_context(result.tool_results)
         tool_files = [
             file
-            for response in result.tool_results
-            for part in tool_result_parts(response)
+            for part in parts
             if isinstance(part.details, CustomToolCallSummary)
             for file in part.details.files or []
         ]

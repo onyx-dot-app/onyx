@@ -190,6 +190,7 @@ from onyx.tools.models import (
     MemoryResult,
     ToolExecutionError,
     ToolOptions,
+    WorkChecklist,
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
@@ -3620,11 +3621,12 @@ class ChatGoal(Base):
         ForeignKey("chat_session.id", ondelete="CASCADE")
     )
     origin_message_id: Mapped[int] = mapped_column(
-        ForeignKey("chat_message.id", ondelete="CASCADE")
+        ForeignKey("chat_message.id", ondelete="CASCADE"), index=True
     )
     tip_message_id: Mapped[int] = mapped_column(
-        ForeignKey("chat_message.id", ondelete="CASCADE")
+        ForeignKey("chat_message.id", ondelete="CASCADE"), index=True
     )
+    settings: Mapped[GoalRunSettings] = mapped_column(PydanticType(GoalRunSettings))
     objective: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String)
     revision: Mapped[int] = mapped_column(Integer)
@@ -3632,7 +3634,9 @@ class ChatGoal(Base):
     tokens_used: Mapped[int] = mapped_column(BigInteger)
     reason: Mapped[str | None] = mapped_column(Text)
     evidence: Mapped[list[str]] = mapped_column(PGJSONB)
-    checklist: Mapped[str | None] = mapped_column(Text)
+    checklist: Mapped[WorkChecklist | None] = mapped_column(
+        PydanticType(WorkChecklist, none_as_null=True)
+    )
     resume_failed_tip: Mapped[bool] = mapped_column(Boolean, default=False)
     timezone: Mapped[str] = mapped_column(String)
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -4017,10 +4021,6 @@ class ChatMessage(Base):
 
     # The display name of the model that generated this assistant message
     model_display_name: Mapped[str | None] = mapped_column(String, nullable=True)
-
-    goal_settings: Mapped[GoalRunSettings | None] = mapped_column(
-        PydanticType(GoalRunSettings, none_as_null=True), nullable=True, deferred=True
-    )
 
     # Requested reasoning effort plus the kwargs actually sent to the provider.
     request_params: Mapped[dict[str, JsonValue] | None] = mapped_column(

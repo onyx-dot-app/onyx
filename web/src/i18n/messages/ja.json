@@ -13689,7 +13689,7 @@
         "active": "進行中",
         "paused": "一時停止中",
         "blocked": "進行不可",
-        "budget_limited": "トークン上限に到達",
+        "budget_limited": "作業上限に到達",
         "complete": "完了",
         "cleared": "解除済み",
         "usage": "{budget, number} トークン中 {used, number} トークンを使用",

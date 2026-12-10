@@ -7,13 +7,13 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.agents.models import RunStatus
 from onyx.chat.goal_models import (
     DEFAULT_GOAL_TOKEN_BUDGET,
     EvidenceText,
     GoalAction,
     GoalBudget,
     GoalReportStatus,
+    GoalRunSettings,
     GoalText,
     GoalView,
 )
@@ -23,7 +23,11 @@ from onyx.db.chat import (
     reconcile_selected_goal__no_commit,
     visible_message_ids,
 )
-from onyx.db.chat_inputs import lock_agent
+from onyx.db.chat_inputs import (
+    active_agent_response_ids,
+    drop_agent_work__no_commit,
+    lock_agent,
+)
 from onyx.db.models import (
     ChatGoal,
     ChatGoalTurn,
@@ -74,18 +78,30 @@ def get_branch_goal(db_session: Session, branch: ChatBranch) -> GoalView | None:
     return GoalView.model_validate(goal) if goal is not None else None
 
 
-def automatic_goal_response_id(db_session: Session, goal_id: UUID) -> int | None:
-    return db_session.scalar(
-        select(ChatGoalTurn.response_id)
-        .join(ChatMessage, ChatGoalTurn.response_id == ChatMessage.id)
-        .where(
-            ChatGoalTurn.goal_id == goal_id,
-            ChatGoalTurn.automatic.is_(True),
-            ChatMessage.response_status.in_([RunStatus.RUNNING, RunStatus.SUSPENDED]),
+def stop_goal_work__no_commit(
+    db_session: Session, chat_session_id: UUID, goal_id: UUID
+) -> list[int]:
+    """Stop delegated work and unattended roots. Human-requested roots keep running."""
+    turns = db_session.execute(
+        select(
+            ChatGoalTurn.response_id,
+            ChatGoalTurn.automatic,
+            ChatMessage.response_status,
         )
-        .order_by(ChatGoalTurn.response_id.desc())
-        .limit(1)
+        .join(ChatMessage, ChatGoalTurn.response_id == ChatMessage.id)
+        .where(ChatGoalTurn.goal_id == goal_id)
+    ).all()
+    roots = [response_id for response_id, _, _ in turns]
+    stopped = [
+        response_id
+        for response_id, automatic, status in turns
+        if automatic and (status is None or not status.is_terminal)
+    ]
+    stopped.extend(active_agent_response_ids(db_session, roots))
+    drop_agent_work__no_commit(
+        db_session, ChatBranch(chat_session_id=chat_session_id, message_ids=roots)
     )
+    return stopped
 
 
 def get_goal(
@@ -97,7 +113,7 @@ def get_goal(
 
 def _goal_start_branch(
     db_session: Session, chat: ChatSession, message_id: int
-) -> tuple[ChatMessage, ChatBranch]:
+) -> ChatBranch:
     if (
         chat.deleted
         or chat.user_id is None
@@ -117,7 +133,7 @@ def _goal_start_branch(
         raise ValueError("Start the goal at the end of the selected conversation.")
     if tip.is_multi_model_response or tip.is_deep_research:
         raise ValueError("Goals require a single-model chat response.")
-    return tip, branch
+    return branch
 
 
 def create_goal(
@@ -127,6 +143,7 @@ def create_goal(
     objective: str,
     token_budget: int | None = None,
     *,
+    settings: GoalRunSettings,
     timezone: str = "UTC",
 ) -> GoalView:
     objective = TypeAdapter(GoalText).validate_python(objective)
@@ -139,12 +156,7 @@ def create_goal(
         raise ValueError("Unknown time zone.") from exc
 
     chat = lock_agent(db_session, str(chat_session_id))
-    tip, branch = _goal_start_branch(db_session, chat, message_id)
-    executing_origin = tip.response_status in {
-        None,
-        RunStatus.RUNNING,
-        RunStatus.SUSPENDED,
-    }
+    branch = _goal_start_branch(db_session, chat, message_id)
     existing = _latest_goal(db_session, branch, for_update=True)
     if existing is not None and existing.origin_message_id == message_id:
         if (
@@ -153,9 +165,10 @@ def create_goal(
             and existing.status == "active"
         ):
             return GoalView.model_validate(existing)
-    if executing_origin and db_session.get(ChatGoalTurn, message_id) is not None:
+    if db_session.get(ChatGoalTurn, message_id) is not None:
         raise ValueError("Start a new message for a different goal.")
-    if reconcile_selected_goal__no_commit(db_session, chat_session_id) is not None:
+    selected_goal = reconcile_selected_goal__no_commit(db_session, chat_session_id)
+    if selected_goal is not None and selected_goal.status == "active":
         raise ValueError("This chat already has an active goal.")
     goal = ChatGoal(
         chat_session_id=chat_session_id,
@@ -169,17 +182,15 @@ def create_goal(
         reason=None,
         evidence=[],
         timezone=timezone,
+        settings=settings,
     )
-    if tip.response_status in {RunStatus.CANCELLED, RunStatus.ERROR}:
-        goal.resume_failed_tip = True
     chat.queue_paused_at = None
     db_session.add(goal)
     db_session.flush()
-    if executing_origin:
-        db_session.add(
-            ChatGoalTurn(goal_id=goal.id, response_id=message_id, automatic=False)
-        )
-        db_session.flush()
+    db_session.add(
+        ChatGoalTurn(goal_id=goal.id, response_id=message_id, automatic=False)
+    )
+    db_session.flush()
     return GoalView.model_validate(goal)
 
 
@@ -192,7 +203,10 @@ def control_goal(
     action: GoalAction,
 ) -> GoalView:
     chat = lock_agent(db_session, str(chat_session_id))
-    goal = _branch_goal(db_session, chat_session_id, message_id, for_update=True)
+    _, branch = get_selected_branch(db_session, chat_session_id)
+    if message_id not in branch.message_ids:
+        raise ValueError("The selected chat branch changed.")
+    goal = _latest_goal(db_session, branch, for_update=True)
     if goal is None or goal.id != goal_id or goal.revision != revision:
         raise ValueError("The goal changed. Refresh its status.")
     if action == "resume":
@@ -202,7 +216,8 @@ def control_goal(
         ):
             raise ValueError("This goal cannot resume.")
         _goal_start_branch(db_session, chat, message_id)
-        if reconcile_selected_goal__no_commit(db_session, chat_session_id) is not None:
+        selected_goal = reconcile_selected_goal__no_commit(db_session, chat_session_id)
+        if selected_goal is not None and selected_goal.status == "active":
             raise ValueError("This chat already has an active goal.")
         chat.queue_paused_at = None
         goal.resume_failed_tip = True

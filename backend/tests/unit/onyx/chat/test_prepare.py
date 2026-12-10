@@ -434,6 +434,14 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.load_chat_files", lambda _inputs, **_kwargs: []
     )
     monkeypatch.setattr(
+        "onyx.chat.process_message.attach_goal_turn__no_commit",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.reconcile_selected_goal__no_commit",
+        lambda *_args: None,
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message.reserve_chat_response_ids", lambda **_kwargs: [3]
     )
 
@@ -880,7 +888,10 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     _mock_chat_preparation: None,
 ) -> None:
     """Its answer is reserved before the check, so it counts already."""
+    user = User(id=uuid4(), email="reader@example.com")
+    chat_session.user_id = user.id
     with (
+        patch("onyx.chat.process_message.attach_goal_turn__no_commit") as attach,
         patch(
             "onyx.chat.process_message._select_models",
             return_value=[(_research_model(), "Test")],
@@ -901,9 +912,12 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     ):
         setup = prepare_chat_turn(
             SendMessageRequest(
-                message="Queued", chat_session_id=chat_session.id, deep_research=True
+                message="Queued",
+                chat_session_id=chat_session.id,
+                deep_research=True,
+                accepts_follow_ups=True,
             ),
-            User(id=uuid4(), email="reader@example.com"),
+            user,
             llm_overrides=None,
             queued_turn=QueuedChatTurn(
                 parent_response_id=1,
@@ -917,6 +931,8 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
                 ),
             ),
         )
+    assert attach.call_args.kwargs["eligible"] is False
+    assert setup.goal_run_settings is None
     assert reserve.call_args.kwargs["deep_research"] is True
     research_check = next(
         call

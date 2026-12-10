@@ -2536,11 +2536,11 @@ def set_chat_session_tool_options__no_commit(
     return chat_session.tool_options
 
 
-def set_preferred_response(
+def set_preferred_response__no_commit(
     db_session: Session,
     user_message_id: int,
     preferred_assistant_message_id: int,
-) -> None:
+) -> ChatGoal | None:
     """Mark one assistant response as the user's preferred choice in a multi-model turn.
 
     Also advances ``latest_child_message_id`` so the preferred response becomes
@@ -2589,8 +2589,7 @@ def set_preferred_response(
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
     db_session.flush()
-    reconcile_selected_goal__no_commit(db_session, user_msg.chat_session_id)
-    db_session.commit()
+    return reconcile_selected_goal__no_commit(db_session, user_msg.chat_session_id)
 
 
 def create_new_chat_message(
@@ -2711,11 +2710,11 @@ def get_chat_session_user_files(
     )
 
 
-def set_as_latest_chat_message(
+def set_as_latest_chat_message__no_commit(
     chat_message: ChatMessage,
     user_id: UUID | None,
     db_session: Session,
-) -> None:
+) -> ChatGoal | None:
     parent_message_id = chat_message.parent_message_id
 
     if parent_message_id is None:
@@ -2729,8 +2728,7 @@ def set_as_latest_chat_message(
 
     parent_message.latest_child_message_id = chat_message.id
     db_session.flush()
-    reconcile_selected_goal__no_commit(db_session, chat_message.chat_session_id)
-    db_session.commit()
+    return reconcile_selected_goal__no_commit(db_session, chat_message.chat_session_id)
 
 
 def create_db_search_doc(
@@ -3380,7 +3378,10 @@ def get_selected_branch(
 def reconcile_selected_goal__no_commit(
     session: Session, chat_session_id: UUID
 ) -> ChatGoal | None:
-    """Pause unattended work when the selected branch has moved without it."""
+    """Return the active goal, pausing it if its branch changed.
+
+    A newly paused row identifies the work the caller must stop.
+    """
     goal = session.scalar(
         select(ChatGoal)
         .where(ChatGoal.chat_session_id == chat_session_id, ChatGoal.status == "active")
@@ -3396,7 +3397,7 @@ def reconcile_selected_goal__no_commit(
     goal.reason = "The selected conversation branch changed."
     goal.revision += 1
     session.flush()
-    return None
+    return goal
 
 
 def visible_message_ids(db_session: Session, message: ChatMessage) -> list[int]:

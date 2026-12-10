@@ -3,7 +3,14 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.goal_models import EvidenceText, GoalBudget, GoalReportStatus, GoalText
+from onyx.chat.goal_control import commit_goal_control
+from onyx.chat.goal_models import (
+    EvidenceText,
+    GoalBudget,
+    GoalReportStatus,
+    GoalRunSettings,
+    GoalText,
+)
 from onyx.db.chat_goal import create_goal, get_goal, report_goal
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -37,10 +44,17 @@ class GoalTool(Tool):
     code_mode_exposure = CodeModeExposure.DEFERRED
     arguments: type[BaseModel]
 
-    def __init__(self, chat_session_id: UUID, response_id: int, timezone: str) -> None:
+    def __init__(
+        self,
+        chat_session_id: UUID,
+        response_id: int,
+        timezone: str,
+        settings: GoalRunSettings,
+    ) -> None:
         self.chat_session_id = chat_session_id
         self.response_id = response_id
         self.timezone = timezone
+        self.settings = settings
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -59,6 +73,7 @@ class GoalTool(Tool):
                         args.objective,
                         args.token_budget,
                         timezone=self.timezone,
+                        settings=self.settings,
                     )
                 elif isinstance(args, UpdateGoalArguments):
                     goal = report_goal(
@@ -71,7 +86,10 @@ class GoalTool(Tool):
                     )
                 else:
                     goal = get_goal(db_session, self.chat_session_id, self.response_id)
-                db_session.commit()
+                if isinstance(args, UpdateGoalArguments) and args.status == "paused":
+                    commit_goal_control(db_session, goal)
+                else:
+                    db_session.commit()
         except ValueError as exc:
             raise ToolCallException(str(exc), str(exc)) from exc
         return ToolResult(
@@ -101,9 +119,9 @@ class UpdateGoalTool(GoalTool):
 
 
 def make_goal_tools(
-    chat_session_id: UUID, response_id: int, timezone: str
+    chat_session_id: UUID, response_id: int, timezone: str, settings: GoalRunSettings
 ) -> list[Tool]:
     return [
-        tool(chat_session_id, response_id, timezone)
+        tool(chat_session_id, response_id, timezone, settings)
         for tool in (CreateGoalTool, GetGoalTool, UpdateGoalTool)
     ]

@@ -1,3 +1,4 @@
+import { appendResponsePackets } from "@onyx-ai/shared/utils";
 import { useEffect } from "react";
 import {
   QueryClient,
@@ -147,7 +148,10 @@ export async function recoverChatSession(
             }
             const updated = replacing
               ? { ...latest, message: "", packets: pending }
-              : { ...latest, packets: [...latest.packets, ...pending] };
+              : {
+                  ...latest,
+                  packets: appendResponsePackets(latest.packets, pending),
+                };
             replacing = false;
             pending = [];
             store

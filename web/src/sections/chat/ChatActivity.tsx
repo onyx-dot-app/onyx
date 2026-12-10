@@ -47,7 +47,6 @@ import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import ChecklistSteps from "@/sections/chat/ChecklistSteps";
 import { latestChecklist } from "@onyx-ai/shared/utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
-import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   artifactKey,
   filesSharingALabel,
@@ -202,9 +201,8 @@ interface ChatActivityProps {
   // Lists the published files, each of which opens in the chat's output
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
+  incognito?: boolean;
 }
-
-const NO_FILES: PublishedFile[] = [];
 
 /**
  * The chat's activity card, toggled from its header: what waits for the user,
@@ -220,15 +218,25 @@ const NO_FILES: PublishedFile[] = [];
 export default function ChatActivity({
   sessionId,
   showFiles = true,
+  incognito: privateMode = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const tree = useCurrentMessageTree();
-  const { goal, controlGoal, saving } = useChatGoal(sessionId);
+  const privateSession = useChatSessionStore(
+    (store) => store.sessions.get(sessionId)?.incognito ?? false
+  );
+  const incognito = privateMode || privateSession;
+  const ownerSession = incognito ? null : sessionId;
+  const { goal, controlGoal, saving } = useChatGoal(ownerSession);
+  const branch = useMemo(
+    () => (tree ? getLatestMessageChain(tree) : []),
+    [tree]
+  );
   const checklist = useMemo(
-    () => latestChecklist(tree ? getLatestMessageChain(tree) : [], goal),
-    [tree, goal]
+    () => latestChecklist(branch.at(-1), goal),
+    [branch, goal]
   );
   // Requests that this client already decided or answered leave at once, as
   // their cards do, before the server's resolution arrives
@@ -236,18 +244,18 @@ export default function ChatActivity({
   const localAnswers = useToolRequestUi((state) => state.localAnswers);
   const waiting = useMemo(
     () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
+      (tree && !incognito ? readWaitingToolRequests(tree, branch) : []).filter(
+        (item) =>
+          item.kind === "approval"
+            ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
+              "pending"
+            : (localAnswers.get(item.request.question_request_id)?.kind ??
+                "pending") === "pending"
       ),
-    [tree, localStatuses, localAnswers]
+    [tree, branch, incognito, localStatuses, localAnswers]
   );
-  const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
-  const publishedFiles = usePublishedFiles("current");
-  const files = showFiles ? publishedFiles : NO_FILES;
+  const { agents, loaded, stopAgent } = useChatSubagents(ownerSession);
+  const files = usePublishedFiles(showFiles && !incognito ? "current" : null);
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
@@ -279,9 +287,6 @@ export default function ChatActivity({
   // The chat's use of the user's Chrome; a turn binds Chrome as it starts,
   // so the card reads it again while a reply runs
   // An incognito chat cannot use Chrome
-  const incognito = useChatSessionStore(
-    (store) => store.sessions.get(sessionId)?.incognito ?? false
-  );
   const chromeAvailable =
     (useSettings().chrome_browser_available ?? false) && !incognito;
   const replying = useCurrentChatState() !== "input";

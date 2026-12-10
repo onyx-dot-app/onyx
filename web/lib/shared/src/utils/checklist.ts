@@ -1,7 +1,6 @@
-type ChecklistStep = {
-  step: string;
-  status: "pending" | "in_progress" | "completed";
-};
+import type { ChatGoal, ChecklistStep } from "@onyx-ai/shared/contracts";
+
+export const IDLE_GOAL_POLL_MS = 60_000;
 
 interface ActivityPacket {
   tool_name?: string;
@@ -24,46 +23,68 @@ function isChecklistStep(value: unknown): value is ChecklistStep {
   );
 }
 
-/** The last accepted snapshot on a single response, including an explicit empty plan. */
+type ResponsePackets = readonly { obj: ActivityPacket }[];
+
+interface ChecklistRead {
+  count: number;
+  plan: ChecklistStep[] | null;
+}
+
+const reads = new WeakMap<ResponsePackets, ChecklistRead>();
+
+function snapshot(obj: ActivityPacket): ChecklistStep[] | null {
+  if (
+    obj.type !== "custom_tool_delta" ||
+    obj.tool_name !== "update_plan" ||
+    obj.response_type !== "checklist" ||
+    obj.error
+  )
+    return null;
+  const data = obj.data;
+  return data &&
+    typeof data === "object" &&
+    "plan" in data &&
+    Array.isArray(data.plan) &&
+    data.plan.every(isChecklistStep)
+    ? data.plan
+    : null;
+}
+
+/** A live stream appends packets. A replacement or replay starts a fresh array. */
 export function responseChecklist(
-  packets: readonly { obj: ActivityPacket }[]
+  packets: ResponsePackets
 ): ChecklistStep[] | null {
-  for (let j = packets.length - 1; j >= 0; j--) {
-    const obj = packets[j]?.obj;
-    if (
-      obj?.type !== "custom_tool_delta" ||
-      obj.tool_name !== "update_plan" ||
-      obj.response_type !== "checklist" ||
-      obj.error
-    )
-      continue;
-    const data = obj.data;
-    if (
-      data &&
-      typeof data === "object" &&
-      "plan" in data &&
-      Array.isArray(data.plan) &&
-      data.plan.every(isChecklistStep)
-    ) {
-      return data.plan;
-    }
+  const previous = reads.get(packets);
+  const read =
+    previous && previous.count <= packets.length
+      ? previous
+      : { count: 0, plan: null };
+  for (; read.count < packets.length; read.count++) {
+    read.plan = snapshot(packets[read.count]!.obj) ?? read.plan;
   }
-  return null;
+  reads.set(packets, read);
+  return read.plan;
+}
+
+/** Carry the processed prefix when publishing an immutable packet batch. */
+export function appendResponsePackets<T extends { obj: ActivityPacket }>(
+  previous: readonly T[],
+  batch: readonly T[]
+): T[] {
+  const next = [...previous, ...batch];
+  reads.set(next, {
+    count: previous.length,
+    plan: responseChecklist(previous),
+  });
+  return next;
 }
 
 export function latestChecklist(
-  messages: readonly {
-    messageId?: number;
-    nodeId?: number;
-    packets?: readonly { obj: ActivityPacket }[] | null;
-  }[],
-  goal?: {
-    tip_message_id: number;
-    status: string;
-    checklist?: { plan: ChecklistStep[] } | null;
-  } | null
+  tip:
+    | { messageId?: number; nodeId?: number; packets?: ResponsePackets | null }
+    | undefined,
+  goal?: Pick<ChatGoal, "tip_message_id" | "status" | "checklist"> | null
 ): ChecklistStep[] {
-  const tip = messages[messages.length - 1];
   const saved =
     goal &&
     (goal.status === "active" ||
@@ -80,10 +101,14 @@ const activityTools = new Set([
   "update_goal",
 ]);
 
+export const CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error";
+
 export function isFailedCustomToolDelta(packet: ActivityPacket): boolean {
   return (
     packet.type === "custom_tool_delta" &&
-    Boolean(packet.error || packet.response_type === "error")
+    Boolean(
+      packet.error || packet.response_type === CUSTOM_TOOL_ERROR_RESPONSE_TYPE
+    )
   );
 }
 
@@ -93,8 +118,6 @@ export function isActivityToolPacket(packet: ActivityPacket): boolean {
   return (
     packet.type === "custom_tool_start" ||
     packet.type === "custom_tool_args" ||
-    (packet.type === "custom_tool_delta" &&
-      !packet.error &&
-      packet.response_type !== "error")
+    (packet.type === "custom_tool_delta" && !isFailedCustomToolDelta(packet))
   );
 }

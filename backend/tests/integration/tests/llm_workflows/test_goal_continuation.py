@@ -95,6 +95,8 @@ def test_goal_continues_after_the_first_stream_ends(
     goal = GoalView.model_validate(response.json()["goal"])
     assert goal.status == "complete"
     assert goal.tokens_used > 0
+    assert goal.checklist is not None
+    assert goal.checklist.model_dump()["plan"] == [item]
     assert goal.objective == objective
     assert goal.evidence == [evidence]
     assert goal.tip_message_id != goal.origin_message_id

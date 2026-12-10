@@ -12,7 +12,7 @@ from onyx.browser_extension.models import (
     GrantTab,
     Installation,
 )
-from onyx.chat.goal_models import GoalAction, GoalBudget, GoalText, GoalView
+from onyx.chat.goal_models import GoalAction, GoalView
 from onyx.chat.mention_models import Mentions, RecordedMention
 from onyx.configs.constants import DocumentSource, MessageType, SessionType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
@@ -533,13 +533,6 @@ class ChatMessageDetail(BaseModel):
 class SetPreferredResponseRequest(BaseModel):
     user_message_id: int
     preferred_response_id: int
-
-
-class CreateChatGoalRequest(BaseModel):
-    message_id: int
-    objective: GoalText
-    token_budget: GoalBudget | None = None
-    timezone: str = "UTC"
 
 
 class ControlChatGoalRequest(BaseModel):

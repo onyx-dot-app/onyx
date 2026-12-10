@@ -13689,7 +13689,7 @@
         "active": "진행 중",
         "paused": "일시 중지됨",
         "blocked": "차단됨",
-        "budget_limited": "토큰 한도 도달",
+        "budget_limited": "작업 한도 도달",
         "complete": "완료",
         "cleared": "해제됨",
         "usage": "토큰 {budget, number}개 중 {used, number}개 사용",

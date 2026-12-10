@@ -74,7 +74,7 @@ from onyx.chat.stream_buffer import (
     read_stream_chunks,
 )
 from onyx.configs.constants import MessageType
-from onyx.db.chat import set_preferred_response
+from onyx.db.chat import set_preferred_response__no_commit
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import ChatMessage, ChatSession, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -246,7 +246,7 @@ class TestSetPreferredResponseValidation:
         db.get.return_value = None
 
         with pytest.raises(ValueError, match="not found"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=999, preferred_assistant_message_id=1
             )
 
@@ -259,7 +259,7 @@ class TestSetPreferredResponseValidation:
         db.get.return_value = user_msg
 
         with pytest.raises(ValueError, match="not a user message"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -275,7 +275,7 @@ class TestSetPreferredResponseValidation:
         db.get.side_effect = [user_msg, None]
 
         with pytest.raises(ValueError, match="not found"):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -314,7 +314,7 @@ class TestSetPreferredResponseValidation:
         db.get.side_effect = [user_msg, candidate]
 
         with pytest.raises(ValueError, match=error):
-            set_preferred_response(
+            set_preferred_response__no_commit(
                 db, user_message_id=1, preferred_assistant_message_id=2
             )
 
@@ -342,11 +342,13 @@ class TestSetPreferredResponseValidation:
         )
         db.get.side_effect = [user_msg, assistant_msg]
 
-        set_preferred_response(db, user_message_id=1, preferred_assistant_message_id=2)
+        set_preferred_response__no_commit(
+            db, user_message_id=1, preferred_assistant_message_id=2
+        )
 
         assert user_msg.preferred_response_id == 2
         assert user_msg.latest_child_message_id == 2
-        db.commit.assert_called_once_with()
+        db.commit.assert_not_called()
 
 
 class TestLLMOverrideDisplayName:
@@ -375,7 +377,7 @@ class TestLLMOverrideDisplayName:
 def _make_setup(n_models: int = 1) -> MagicMock:
     """Chat setup with concrete values required by response preparation."""
     setup = MagicMock()
-    setup.goal_tools = False
+    setup.goal_run_settings = None
     setup.goal_checklist = None
     setup.automatic_goal_id = None
     setup.responses = []
@@ -3932,3 +3934,33 @@ def test_an_agent_host_runs_its_agents_inside_a_trace() -> None:
         host_agent_work(setup, MagicMock(), MagicMock())
     assert traces and traces[0] is not None
     setup.admission.release.assert_called_once()
+
+
+def test_worker_owned_turn_waits_for_control_thread_to_finish() -> None:
+    observed = threading.Event()
+    control = Future[None]()
+    await_control = control.result
+
+    def wait_for_control() -> None:
+        observed.set()
+        await_control(timeout=5)
+
+    setup = _make_setup()
+    setup.auto_name = False
+    with (
+        patch("onyx.chat.execution.load_settings"),
+        patch("onyx.chat.execution.start_thread_future", return_value=control),
+        patch.object(control, "result", side_effect=wait_for_control),
+        ThreadPoolExecutor(max_workers=1) as worker,
+    ):
+        job = worker.submit(
+            start_chat_turn, setup, MagicMock(), wait_for_completion=True
+        )
+        # Either the task joins the control worker, or it returns prematurely.
+        job.add_done_callback(lambda _future: observed.set())
+        try:
+            assert observed.wait(timeout=5)
+            assert not job.done()
+        finally:
+            control.set_result(None)
+        job.result(timeout=5).close()

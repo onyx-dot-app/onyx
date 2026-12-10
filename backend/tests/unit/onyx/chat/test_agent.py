@@ -30,6 +30,7 @@ from onyx.agents.tool_execution import NO_TOOL_CAN_RUN_RESULT
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.agent import ChatFeature
 from onyx.chat.emitter import Emitter
+from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.models import (
     ChatMessageMetadata,
     ContextDocuments,
@@ -71,6 +72,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.llm.override_models import LLMOverride
 from onyx.prompts.chat_prompts import (
     IMAGE_GEN_REMINDER,
     OPEN_URL_REMINDER,
@@ -86,7 +88,7 @@ from onyx.server.query_and_chat.streaming_models import (
     Packet,
 )
 from onyx.tools.interface import Tool
-from onyx.tools.models import CapabilityEntry, ToolContext
+from onyx.tools.models import CapabilityEntry, ToolContext, ToolOptions
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.goals import make_goal_tools
@@ -1104,7 +1106,12 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
 @pytest.mark.parametrize("code_mode", [False, True])
 def test_root_tracking_tools_do_not_enter_child_restoration(code_mode: bool) -> None:
     llm = FakeModelClient(lambda _request, _signal: AssistantMessage(content=[]))
-    controls = make_goal_tools(uuid4(), 1, "UTC")
+    controls = make_goal_tools(
+        uuid4(),
+        1,
+        "UTC",
+        GoalRunSettings(model=LLMOverride(), tool_options=ToolOptions()),
+    )
     _, root = chat_agent(llm, [EchoTool()], code_mode=code_mode, goal_tools=controls)
     # bind_run_store passes this list to restored children as well as restored roots.
     _, child = chat_agent(

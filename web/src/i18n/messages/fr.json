@@ -13689,7 +13689,7 @@
         "active": "En cours",
         "paused": "En pause",
         "blocked": "Bloqué",
-        "budget_limited": "Limite de jetons atteinte",
+        "budget_limited": "Limite de travail atteinte",
         "complete": "Terminé",
         "cleared": "Effacé",
         "usage": "{used, number} jetons utilisés sur {budget, number}",

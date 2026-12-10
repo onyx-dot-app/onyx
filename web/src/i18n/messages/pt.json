@@ -13689,7 +13689,7 @@
         "active": "Ativo",
         "paused": "Em pausa",
         "blocked": "Bloqueado",
-        "budget_limited": "Limite de tokens atingido",
+        "budget_limited": "Limite de trabalho atingido",
         "complete": "Concluído",
         "cleared": "Removido",
         "usage": "{used, number} de {budget, number} tokens usados",

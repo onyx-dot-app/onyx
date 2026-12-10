@@ -70,6 +70,7 @@ from onyx.tools.models import (
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
+    WorkChecklist,
 )
 from onyx.tools.tool_implementations.api_app.openapi_parsing import REQUEST_BODY
 from onyx.tools.tool_implementations.code_mode.models import (
@@ -1170,6 +1171,8 @@ class ToolRenderer:
             data: JsonValue = None
             if spilled is not None:
                 data = _spilled_card_text(spilled)
+            elif isinstance(details.tool_result, WorkChecklist):
+                data = details.tool_result.model_dump(mode="json", exclude_none=True)
             elif not isinstance(details.tool_result, CustomToolUserFileSnapshot):
                 data = details.tool_result
             error = details.error

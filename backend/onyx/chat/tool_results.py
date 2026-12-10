@@ -17,7 +17,7 @@ from onyx.chat.models import (
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import ToolResultMessage
-from onyx.tools.models import ChatFile, CustomToolCallSummary
+from onyx.tools.models import ChatFile, CustomToolCallSummary, WorkChecklist
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
@@ -181,16 +181,14 @@ def tool_result_parts(result: ToolResultMessage) -> list[ToolResultMessage]:
     ]
 
 
-def latest_checklist(results: Iterable[ToolResultMessage]) -> str | None:
-    """The last accepted snapshot in execution order, including nested calls."""
+def latest_checklist(parts: Iterable[ToolResultMessage]) -> WorkChecklist | None:
+    """The last accepted checklist from the supplied execution-ordered results."""
     snapshot = None
-    for result in results:
-        for part in tool_result_parts(result):
-            if (
-                part.tool_name == "update_plan"
-                and isinstance(part.details, CustomToolCallSummary)
-                and part.details.response_type == "checklist"
-                and not part.is_error
-            ):
-                snapshot = part.content
+    for part in parts:
+        if (
+            isinstance(part.details, CustomToolCallSummary)
+            and isinstance(part.details.tool_result, WorkChecklist)
+            and not part.is_error
+        ):
+            snapshot = part.details.tool_result
     return snapshot

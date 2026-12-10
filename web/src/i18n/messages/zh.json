@@ -13689,7 +13689,7 @@
         "active": "进行中",
         "paused": "已暂停",
         "blocked": "受阻",
-        "budget_limited": "已达到词元上限",
+        "budget_limited": "已达到工作上限",
         "complete": "已完成",
         "cleared": "已清除",
         "usage": "已使用 {used, number} 个词元，共 {budget, number} 个",

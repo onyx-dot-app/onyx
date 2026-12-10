@@ -168,7 +168,10 @@ from onyx.tools.tool_implementations.subagents.shapes import (
 )
 from onyx.tools.tool_name import can_ask_to_connect
 from onyx.utils.logger import setup_logger
-from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.contextvars import (
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    get_current_tenant_id,
+)
 
 logger = setup_logger()
 LEASE_CACHE_TIMEOUT_S = 1.0
@@ -352,6 +355,27 @@ def stop_response(
         cancelled=True,
         failure=cancellation_failure(reason),
     )
+
+
+def commit_stopping_responses(
+    db_session: Session, stopped: list[int], *, reason: CancelReason = "user"
+) -> None:
+    if not stopped:
+        db_session.commit()
+        return
+    cache = get_cache_backend()
+    close_pending_approval_requests__no_commit(
+        db_session,
+        ApprovalDecision.REJECTED if reason == "user" else ApprovalDecision.EXPIRED,
+        ApprovalDecidedVia.USER if reason == "user" else None,
+        chat_message_ids=stopped,
+    )
+    # Spawns check Stop after taking the chat lock.
+    for response_id in stopped:
+        request_response_stop(cache, response_id, reason)
+    db_session.commit()
+    for response_id in stopped:
+        stop_response(cache, get_current_tenant_id(), response_id, reason)
 
 
 def agent_result_message(
@@ -849,9 +873,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 return True
 
     def record_compaction_usage(self, run_id: str, tokens: int) -> None:
+        with self._lock:
+            root_id = self._owned[int(run_id)].owner.root_message_id
         with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-            charge_goal_compaction__no_commit(session, int(run_id), tokens)
-            session.commit()
+            if charge_goal_compaction__no_commit(session, root_id, tokens):
+                session.commit()
 
     def has_unread_inputs(self, run: Run) -> bool:
         """Sends keep a run going; results keep it going only to finish a batch.

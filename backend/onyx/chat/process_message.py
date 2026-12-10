@@ -40,7 +40,12 @@ from onyx.chat.chat_utils import (
     is_last_assistant_message_clarification,
 )
 from onyx.chat.errors import chat_error
-from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
+from onyx.chat.execution import (
+    DispatchPendingMessages,
+    chat_turn_work,
+    host_agent_work,
+    start_chat_turn,
+)
 from onyx.chat.files import (
     build_session_files_prompt,
     collect_available_file_ids,
@@ -52,6 +57,7 @@ from onyx.chat.files import (
     place_chat_files,
     resolve_context_user_files,
 )
+from onyx.chat.goal_control import commit_goal_control
 from onyx.chat.goal_models import GoalRunSettings
 from onyx.chat.history_store import RedisChatHistoryStore
 from onyx.chat.incognito import (
@@ -100,6 +106,7 @@ from onyx.db.chat import (
     get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
+    reconcile_selected_goal__no_commit,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -129,10 +136,9 @@ from onyx.db.goal_dispatch import (
     attach_goal_turn__no_commit,
     automatic_goal_for_response,
     block_unstarted_goal__no_commit,
-    claim_goal_turn,
-    goal_continuation,
+    claim_automatic_turn,
     goal_run_settings,
-    save_goal_run_settings__no_commit,
+    next_root_turn,
 )
 from onyx.db.memory import get_memories, keep_chat_memory_prompt
 from onyx.db.models import ChatSession, User
@@ -542,11 +548,31 @@ def prepare_chat_turn(
                 stream_id = reserve_stream_id(db_session)
             accepted_text = None
             auto_name = False
+            owned_chat = (
+                not user.is_anonymous
+                and chat_session.user_id == user.id
+                and new_msg_req.origin
+                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+                and chat_session.incognito_record_mode is None
+                and not new_msg_req.deep_research
+            )
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
+            goal_chat = (
+                owned_chat
+                and chat_session.spawned_by_message_id is None
+                and not chat_session.onyxbot_flow
+                and not scheduled_run_chat
+                and not agent_host
+                and (new_msg_req.accepts_follow_ups or resumed_response_id is not None)
+            )
             if queued_turn is not None:
                 # Submitted input already passed the hook before entering the queue.
                 accepted_text = new_msg_req.message
-                if automatic_goal:
-                    claim_goal_turn(db_session, chat_session.id, queued_turn)
+                if results_turn:
+                    claim_automatic_turn(db_session, chat_session.id, queued_turn)
                 else:
                     accept_queued_turn__no_commit(
                         db_session, chat_session.id, queued_turn
@@ -576,14 +602,15 @@ def prepare_chat_turn(
                     deep_research=new_msg_req.deep_research,
                     commit=False,
                 )
-                attach_goal_turn__no_commit(
+                goal = attach_goal_turn__no_commit(
                     db_session,
                     chat_session.id,
                     parent_message.id,
                     response_ids[0],
                     automatic=automatic_goal,
+                    eligible=goal_chat,
                 )
-                db_session.commit()
+                commit_goal_control(db_session, goal)
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
                 if not has_global_permission(user, Permission.WRITE_CHAT):
@@ -696,15 +723,7 @@ def prepare_chat_turn(
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
-            owned_turn = (
-                not user.is_anonymous
-                and chat_session.user_id == user.id
-                and new_msg_req.origin
-                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
-                and chat_session.incognito_record_mode is None
-                and len(selected_models) == 1
-                and not new_msg_req.deep_research
-            )
+            owned_turn = owned_chat and len(selected_models) == 1
             # Last: with `auto` it reads the node registry (cached). A resumed
             # run skips the node check, so its saved sandbox calls keep their
             # tools.
@@ -882,10 +901,6 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
-            scheduled_run_chat = (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
-            )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
             # (chat/execution.py). The chat of a scheduled run gets none, so a
@@ -897,14 +912,25 @@ def prepare_chat_turn(
                 and not new_msg_req.deep_research
                 and not scheduled_run_chat
             )
-            goal_tools = (
-                owned_turn
-                and chat_session.spawned_by_message_id is None
-                and not chat_session.onyxbot_flow
-                and not scheduled_run_chat
-                and not agent_host
-                and (new_msg_req.accepts_follow_ups or resumed_response_id is not None)
-            )
+            goal_tools = goal_chat and len(selected_models) == 1
+            run_settings = None
+            if goal_tools:
+                llm, display_name = selected_models[0]
+                requested = (
+                    llm_overrides[0]
+                    if llm_overrides
+                    else new_msg_req.llm_override or chat_session.llm_override
+                )
+                run_settings = GoalRunSettings(
+                    model=LLMOverride(
+                        model_configuration_id=llm.config.model_configuration_id,
+                        model_provider=requested.model_provider if requested else None,
+                        model_version=llm.config.model_name,
+                        temperature=llm.config.temperature,
+                        display_name=display_name,
+                    ),
+                    tool_options=new_msg_req.tool_options or ToolOptions(),
+                )
             # The skill authoring tools change the user's skills: only the
             # owner's own turn gets them (as the sandbox tools), and the chat
             # of a scheduled run, which no person watches, does not. Chat
@@ -1028,15 +1054,15 @@ def prepare_chat_turn(
                     deep_research=new_msg_req.deep_research,
                     commit=False,
                 )
-                if goal_tools:
-                    attach_goal_turn__no_commit(
-                        db_session,
-                        chat_session.id,
-                        parent_message.id,
-                        response_ids[0],
-                        automatic=False,
-                    )
-                db_session.commit()
+                goal = attach_goal_turn__no_commit(
+                    db_session,
+                    chat_session.id,
+                    parent_message.id,
+                    response_ids[0],
+                    automatic=False,
+                    eligible=goal_tools,
+                )
+                commit_goal_control(db_session, goal)
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
                 if on_reserved is not None and keeps_content:
@@ -1325,6 +1351,11 @@ def prepare_chat_turn(
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=new_msg_req.deep_research,
+                    commit=False,
+                )
+                commit_goal_control(
+                    db_session,
+                    reconcile_selected_goal__no_commit(db_session, chat_session_id),
                 )
             request_context = additional_context or new_msg_req.additional_context
             goal_checklist = None
@@ -1338,24 +1369,6 @@ def prepare_chat_turn(
                     automatic_goal_id = resumed_goal.id
                     goal_revision = resumed_goal.revision
             if goal_tools:
-                if resumed_response_id is None and not request_rebuild:
-                    llm, display_name = selected_models[0]
-                    requested = new_msg_req.llm_override or LLMOverride()
-                    save_goal_run_settings__no_commit(
-                        db_session,
-                        response_ids[0],
-                        GoalRunSettings(
-                            model=LLMOverride(
-                                model_configuration_id=llm.config.model_configuration_id,
-                                model_provider=requested.model_provider,
-                                model_version=llm.config.model_name,
-                                temperature=llm.config.temperature,
-                                display_name=display_name,
-                            ),
-                            tool_options=new_msg_req.tool_options or ToolOptions(),
-                        ),
-                    )
-                    db_session.commit()
                 current_goal = active_response_goal(db_session, response_ids[0])
                 if current_goal is not None:
                     goal_context = (
@@ -1410,7 +1423,7 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
-            goal_tools=goal_tools,
+            goal_run_settings=run_settings,
             goal_checklist=goal_checklist,
             automatic_goal_id=automatic_goal_id,
             goal_revision=goal_revision,
@@ -1515,6 +1528,7 @@ def dispatch_pending_chat_messages(
     retry_resume: bool = False,
     resume_retries: int = 0,
     timezone: str = "UTC",
+    worker_successor: DispatchPendingMessages | None = None,
 ) -> None:
     """Start the chat's next queued work through chat admission.
 
@@ -1542,6 +1556,9 @@ def dispatch_pending_chat_messages(
     branch, or the branch of a parked run. Started work, and the work that it dispatches when it ends, uses the
     pass-through headers of the request that led to it, such as a decision's
     `mcp_headers`. Work that a status read starts has none.
+
+    A recovery worker owns one turn through execution and sends subsequent work
+    through its job queue with `worker_successor`.
 
     A queued turn uses `timezone`, the time zone of the turn that ends and
     dispatches it. A resumed response uses the zone saved with it. Work that
@@ -1578,20 +1595,32 @@ def dispatch_pending_chat_messages(
             and is_chat_session_processing(chat_session_id, cache)
         ):
             return
-        inbox = read_repaired_chat_inbox(chat_session_id, cache)
-        resumable = min(
-            (run.response_id for run in inbox.resumable_runs if run.is_root),
-            key=lambda response_id: response_id != decided_response_id,
-            default=None,
-        )
-        parked_agents = [run for run in inbox.resumable_runs if not run.is_root]
-        queued_turn = inbox.next_turn
-        if queued_turn is None and resumable is None:
+        while True:
+            inbox = read_repaired_chat_inbox(chat_session_id, cache)
+            resumable = min(
+                (run.response_id for run in inbox.resumable_runs if run.is_root),
+                key=lambda response_id: response_id != decided_response_id,
+                default=None,
+            )
+            queued_turn = inbox.next_turn
+            if resumable is not None or (
+                queued_turn is not None and queued_turn.message is not None
+            ):
+                break
             with get_session_with_current_tenant() as db_session:
-                queued_turn = goal_continuation(db_session, inbox)
-                if queued_turn is not None and queued_turn.goal_timezone is not None:
-                    timezone = queued_turn.goal_timezone
-                db_session.commit()
+                queued_turn, goal = next_root_turn(db_session, inbox)
+                refresh_inbox = goal is not None and (
+                    goal.status != "active"
+                    or not inbox.branch.message_ids
+                    or goal.tip_message_id != inbox.branch.message_ids[0]
+                )
+                commit_goal_control(db_session, goal)
+            if not refresh_inbox:
+                break
+            # A displaced or exhausted goal may have removed queued child work.
+        if queued_turn is not None and queued_turn.goal_timezone is not None:
+            timezone = queued_turn.goal_timezone
+        parked_agents = [run for run in inbox.resumable_runs if not run.is_root]
         if (
             resumable is None
             and queued_turn is None
@@ -1633,7 +1662,7 @@ def dispatch_pending_chat_messages(
                         OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                         "The owner of this chat is inactive.",
                     )
-                dispatch = partial(
+                dispatch = worker_successor or partial(
                     dispatch_pending_chat_messages,
                     chat_session_id,
                     user_id,
@@ -1686,7 +1715,10 @@ def dispatch_pending_chat_messages(
                             )
                         raise
                     start_chat_turn(
-                        setup, user, dispatch_pending_messages=dispatch
+                        setup,
+                        user,
+                        dispatch_pending_messages=dispatch,
+                        wait_for_completion=worker_successor is not None,
                     ).close()
                     return
                 if queued_turn is None:
@@ -1791,7 +1823,10 @@ def dispatch_pending_chat_messages(
                     handed_admission=admission,
                 )
                 stream = start_chat_turn(
-                    setup, user, dispatch_pending_messages=dispatch
+                    setup,
+                    user,
+                    dispatch_pending_messages=dispatch,
+                    wait_for_completion=worker_successor is not None,
                 )
                 # Delivery and persistence continue without a browser reader.
                 stream.close()
@@ -1817,7 +1852,9 @@ def dispatch_pending_chat_messages(
                 Scope.reset_current_span(span_token)
                 Scope.reset_current_trace(trace_token)
 
-        if resumable is not None and decided_response_id is not None:
+        if worker_successor is not None or (
+            resumable is not None and decided_response_id is not None
+        ):
             handed = None
             start_pending_work()
             return

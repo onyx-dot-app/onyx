@@ -5,7 +5,14 @@ from enum import Enum
 from typing import Annotated, Any, Callable, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    model_validator,
+)
 
 from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
@@ -456,6 +463,24 @@ class SearchToolUsage(str, Enum):
     AUTO = "auto"
 
 
+class ChecklistItem(BaseModel):
+    step: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)
+    ]
+    status: Literal["pending", "in_progress", "completed"]
+
+
+class WorkChecklist(BaseModel):
+    plan: list[ChecklistItem] = Field(max_length=20)
+    explanation: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_active_step(self) -> Self:
+        if sum(item.status == "in_progress" for item in self.plan) > 1:
+            raise ValueError("At most one checklist step can be in progress")
+        return self
+
+
 class CustomToolUserFileSnapshot(BaseModel):
     file_ids: list[str]  # References to saved images or CSVs
 
@@ -474,7 +499,7 @@ class CustomToolCallSummary(BaseModel):
     tool_name: str
     response_type: str  # e.g., 'json', 'image', 'csv', 'graph'
     # JSON field names alone cannot distinguish output from file references.
-    tool_result: JsonValue | CustomToolUserFileSnapshot = Field(
+    tool_result: JsonValue | CustomToolUserFileSnapshot | WorkChecklist = Field(
         union_mode="left_to_right"
     )
     error: CustomToolErrorInfo | None = None
@@ -491,15 +516,19 @@ class CustomToolCallSummary(BaseModel):
 
     @property
     def copies_output(self) -> bool:
-        """Whether `tool_result` holds the tool's output, not file references."""
-        return not isinstance(self.tool_result, CustomToolUserFileSnapshot)
+        """Whether the output preview can replace the saved result."""
+        return not isinstance(
+            self.tool_result, (CustomToolUserFileSnapshot, WorkChecklist)
+        )
 
     @model_validator(mode="after")
-    def restore_file_references(self) -> Self:
+    def restore_structured_result(self) -> Self:
         if self.response_type in {"image", "csv"}:
             self.tool_result = CustomToolUserFileSnapshot.model_validate(
                 self.tool_result
             )
+        elif self.response_type == "checklist" and self.tool_name == "update_plan":
+            self.tool_result = WorkChecklist.model_validate(self.tool_result)
         return self
 
 

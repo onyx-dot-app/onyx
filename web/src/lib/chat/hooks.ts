@@ -1,5 +1,6 @@
 "use client";
 
+import { IDLE_GOAL_POLL_MS } from "@onyx-ai/shared/utils";
 import {
   useKeptPageShown,
   useNavigation,
@@ -590,11 +591,11 @@ function statusPollInterval(
     requestWaits ||
     current?.has_startable_input ||
     current?.has_active_subagents ||
-    current?.goal?.status === "active" ||
-    current?.goal?.status === "paused" ||
-    current?.goal?.status === "blocked"
+    current?.goal?.status === "active"
     ? SERVER_WORK_POLL_MS
-    : 0;
+    : current?.goal?.status === "paused" || current?.goal?.status === "blocked"
+      ? IDLE_GOAL_POLL_MS
+      : 0;
 }
 
 /**
@@ -636,14 +637,14 @@ export function useChatSessionStatus(
   });
 }
 
-export function useChatGoal(sessionId: string) {
+export function useChatGoal(sessionId: string | null) {
   const { data: status, mutate } = useChatSessionStatus(sessionId);
   const t = useTranslations("chat.activity.goal");
   const goal = status?.goal?.status === "cleared" ? null : status?.goal;
   const [saving, setSaving] = useState(false);
 
   async function controlGoal(action: GoalAction) {
-    if (!goal || status?.latest_response_id == null) return;
+    if (!sessionId || !goal || status?.latest_response_id == null) return;
     setSaving(true);
     try {
       const updated = await errorHandlingFetchWith<ChatGoal>(
