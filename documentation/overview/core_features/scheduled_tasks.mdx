@@ -31,6 +31,8 @@ The run uses the current Onyx permissions and company knowledge access of the ta
 
 The run can use only the [integrations](/overview/core_features/plugins) that you turn on for the task.
 Tasks can use MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog.
+A command in a run can send a request to an API app. If the request's action uses **Ask**, Onyx refuses the request,
+because a run has no client that shows an approval card for a command.
 
 Each run starts in a new chat,
 so it does **not** inherit the messages or attachments of the chat where you tested the prompt.

@@ -62,20 +62,20 @@ Chats get the sandbox tools only where the deployment runs chat sandboxes.
 Each action has a policy of **Allow**, **Ask**, or **Blocked**.
 
 **Chat sandboxes**: run agent-generated code in a per-user sandbox.
-All sandbox traffic passes through the sandbox proxy, which controls where the traffic can go.
+All sandbox traffic passes through a proxy that injects credentials and enforces app policies.
 See [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 
 | Destination | Proxy behavior |
 | --- | --- |
 | **Onyx API** | Allows the configured API host and adds the sandbox's stored Onyx token if it has one. Chat sandboxes get no token, so the proxy refuses their requests. A token that Craft stored no longer authenticates. |
-| **Other public destination** | Forwards the request with its own headers. The proxy adds no credentials and applies no action policy or approval, also for the host of an integration. |
-| **Private or internal destination** | Blocks loopback, private networks, link-local addresses and cloud metadata. |
+| **Connected API app or MCP server** | Matches the request to the integration, applies its policy, then adds the organization or user credential. |
+| **Other public destination** | Forwards the request with its own headers. The proxy adds no credentials and applies no action policy or approval. On the host of a connected MCP server, the proxy blocks a path outside the server's endpoint. |
+| **Private or internal destination** | Blocks loopback, private networks, link-local addresses and cloud metadata. A private address of a connected MCP server is allowed when [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) is **Allow Private Network** or **Disabled**, and a loopback address only when it is **Disabled**. A private address of an API app stays blocked. Link-local addresses and cloud metadata stay blocked. |
 | **Any destination, large body** | Refuses a request with a body larger than 32 MiB, or a streamed body, before it matches the destination. |
 
 <Info>
-  The proxy is an egress control. It is not an allowlist of approved websites.
-  Sandbox code can reach public websites and package registries without approval.
-  Sandbox code gets no credentials of integrations, so it cannot act as the user in a connected app.
+  The proxy is an egress control and a credential boundary. It is not an allowlist of approved websites.
+  Sandbox code can reach public websites and package registries without an integration or approval.
 </Info>
 
 **Tracing** (optional): when an admin sets `BRAINTRUST_API_KEY` or the `LANGFUSE_*` variables,
