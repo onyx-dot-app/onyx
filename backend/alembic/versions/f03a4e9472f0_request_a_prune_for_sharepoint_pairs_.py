@@ -11,7 +11,8 @@ This revision requests a prune for each SharePoint pair that owns a folder in
 the old format. The prune stores the folders under the new ids, moves the
 documents to them, and deletes the old nodes. A folder is in the old format
 when no drive node of the pair is a prefix of its id, or when it holds a
-character that percent-encoding changes. A false match costs one prune.
+character that percent-encoding changes, such as a ``%`` that does not start
+an escape. A false match costs one prune.
 
 Revision ID: f03a4e9472f0
 Revises: 6472d205795d
@@ -49,6 +50,7 @@ def upgrade() -> None:
                   AND f.node_type = 'FOLDER'
                   AND (
                     f.raw_node_id ~ '[^A-Za-z0-9_.~/%:-]'
+                    OR f.raw_node_id ~ '%(?![0-9A-Fa-f]{2})'
                     OR NOT EXISTS (
                       SELECT 1
                       FROM hierarchy_node_by_connector_credential_pair AS dx

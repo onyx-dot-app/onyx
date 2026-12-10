@@ -84,11 +84,22 @@ def test_prune_requested_only_for_legacy_sharepoint_folders(
         legacy_name = _seed_pair(
             conn, "legacy-name", "SHAREPOINT", [f"{SITE}/Policies/General"]
         )
+        # Under the current drive prefix, but the encoder writes % as %25.
+        legacy_percent = _seed_pair(
+            conn,
+            "legacy-percent",
+            "SHAREPOINT",
+            [f"{DRIVE}/General", f"{DRIVE}/General/100%Growth"],
+        )
         current = _seed_pair(
             conn,
             "current",
             "SHAREPOINT",
-            [f"{DRIVE}/General", f"{DRIVE}/General/00%20-%20Roadmap"],
+            [
+                f"{DRIVE}/General",
+                f"{DRIVE}/General/00%20-%20Roadmap",
+                f"{DRIVE}/General/100%25Growth",
+            ],
         )
         other_source = _seed_pair(
             conn, "other-source", "GOOGLE_DRIVE", ["My Drive/Some Folder"]
@@ -104,6 +115,6 @@ def test_prune_requested_only_for_legacy_sharepoint_folders(
             ).tuples()
             if requested_at is not None
         }
-    assert requested == {legacy_space, legacy_name}
+    assert requested == {legacy_space, legacy_name, legacy_percent}
     assert current not in requested
     assert other_source not in requested
