@@ -15,6 +15,7 @@ import {
 } from "@/lib/chat/toolQuestions";
 import {
   PacketType,
+  type ConnectTarget,
   type ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -78,15 +79,25 @@ const request: ToolQuestionRequest = {
   ],
 };
 
-function Harness({ ended }: { ended?: ToolQuestionStatus }) {
+function Harness({
+  ended,
+  connect,
+}: {
+  ended?: ToolQuestionStatus;
+  connect?: ConnectTarget;
+}) {
   const status = useToolRequestUi((state) =>
     state.localAnswers.get(request.question_request_id)
   );
+  const [question] = request.questions;
   return (
     <ToolQuestionCard
       question={{
         turnIndex: 1,
-        request,
+        request:
+          connect && question
+            ? { ...request, questions: [{ ...question, connect }] }
+            : request,
         status: ended ?? status ?? PENDING_QUESTION,
       }}
     />
@@ -138,6 +149,21 @@ test("a connect request shows the connect card, not the agent's options", async 
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a request that only an admin can fix offers no sign-in", async () => {
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  // The status read that would show the sign-in button.
+  await act(async () => {});
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
 });
 
 /** The class that sets an Opal button's height. */

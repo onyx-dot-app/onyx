@@ -25,7 +25,7 @@ export default function TaskIntegrationAlert({
   return (
     <MessageCard
       variant="warning"
-      title={t(blocksRuns(problems) ? "title.skipped" : "title.without")}
+      title={t(blocksRuns(problems) ? "title.waits" : "title.without")}
       description={problems.map(text).join(" ")}
       rightChildren={
         <Button

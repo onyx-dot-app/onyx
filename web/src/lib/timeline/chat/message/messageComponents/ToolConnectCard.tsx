@@ -149,8 +149,12 @@ export default function ToolConnectCard({
       <MessageCard
         outerPadding={1}
         innerPadding={1}
-        title={t("card.title", { name })}
-        description={t("card.description")}
+        title={t(target.needs_admin ? "card.adminTitle" : "card.title", {
+          name,
+        })}
+        description={t(
+          target.needs_admin ? "card.adminDescription" : "card.description"
+        )}
         rightChildren={
           <Section flexDirection="row" gap={2} width="fit" height="auto">
             <Button
@@ -172,7 +176,7 @@ export default function ToolConnectCard({
               >
                 {t("continue.label")}
               </Button>
-            ) : !fresh ? null : integration ? (
+            ) : !fresh || target.needs_admin ? null : integration ? (
               // For a sign-in that only an admin makes, it says so.
               <IntegrationConnectButton
                 integration={integration}

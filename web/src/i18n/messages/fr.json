@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "Connectez {name} pour continuer",
-          "description": "La réponse reprend une fois la connexion établie."
+          "description": "La réponse reprend une fois la connexion établie.",
+          "adminTitle": "{name} nécessite un administrateur",
+          "adminDescription": "Un administrateur doit la reconnecter ou la rendre disponible pour vous. La réponse reprend dès qu'elle fonctionne, ou sélectionnez Pas maintenant."
         },
         "notNow": {
           "label": "Pas maintenant"
@@ -17486,7 +17488,7 @@
         "removed": "{name} a été supprimé."
       },
       "title": {
-        "skipped": "Les exécutions sont ignorées tant que ces intégrations ne fonctionnent pas",
+        "waits": "Une exécution qui utilise ces intégrations attend qu'elles fonctionnent",
         "without": "Les exécutions continuent sans ces intégrations"
       },
       "fix": "Corriger dans l’éditeur",

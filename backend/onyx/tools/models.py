@@ -649,7 +649,7 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+    ask_to_connect: Callable[[str, int, str, bool], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
 

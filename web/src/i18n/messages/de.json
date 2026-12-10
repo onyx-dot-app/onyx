@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "Verbinden Sie {name}, um fortzufahren",
-          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind."
+          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
+          "adminTitle": "{name} benötigt einen Administrator",
+          "adminDescription": "Ein Administrator muss die Verbindung erneuern oder die Integration für Sie verfügbar machen. Die Antwort wird fortgesetzt, sobald sie funktioniert, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -17486,7 +17488,7 @@
         "removed": "{name} wurde gelöscht."
       },
       "title": {
-        "skipped": "Ausführungen werden übersprungen, bis diese Integrationen funktionieren",
+        "waits": "Ein Lauf, der diese Integrationen verwendet, wartet, bis sie funktionieren",
         "without": "Ausführungen laufen ohne diese Integrationen weiter"
       },
       "fix": "Im Editor beheben",

@@ -2,7 +2,6 @@
 owner and the action keys, and the read gives the stored settings."""
 
 from collections.abc import Collection, Generator
-from functools import partial
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -11,16 +10,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import onyx.integrations.craft as craft
-from onyx.configs.constants import NotificationType
+from onyx.agents.tools import InputMode, PendingToolInput, ToolInvocation
+from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
+from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
-    IntegrationOAuthProviderMode,
     PluginInstallationPolicy,
-    ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
-    ScheduledTaskSkipReason,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.integration import (
@@ -29,7 +27,6 @@ from onyx.db.integration import (
 )
 from onyx.db.models import (
     Integration,
-    IntegrationOAuthClient,
     Notification,
     ScheduledTask,
     ScheduledTask__RemovedIntegration,
@@ -37,8 +34,6 @@ from onyx.db.models import (
 )
 from onyx.db.scheduled_task import (
     create_scheduled_task,
-    fail_queued_run__no_commit,
-    get_run,
     get_scheduled_task,
     insert_run,
     mark_run_status,
@@ -47,20 +42,26 @@ from onyx.db.scheduled_task import (
     update_scheduled_task,
 )
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.connection_models import IntegrationStatus
 from onyx.integrations.craft import (
     list_task_integration_views,
     task_integration_problems,
 )
-from onyx.integrations.models import ActionSettings, LinkValue
-from onyx.scheduled_tasks.executor import run_scheduled_task_logic
+from onyx.integrations.models import ActionSettings, ApprovalMode, LinkValue
+from onyx.llm.cancellation import CancellationSignal
 from onyx.scheduled_tasks.operations import remove_deleted_integration
 from onyx.server.features.scheduled_tasks.models import (
     TaskIntegrationProblem,
     TaskIntegrationProblemKind,
     TaskIntegrationView,
 )
-from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.models import (
+    IntegrationChatRequest,
+    IntegrationLinkConfiguration,
+    ToolContext,
+)
+from onyx.tools.tool_name import connect_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
@@ -68,14 +69,9 @@ from tests.external_dependency_unit.integration_helpers import (
     make_app_integration,
     make_mcp_integration,
 )
-from tests.external_dependency_unit.integrations.conftest import (
-    TOKEN_URL,
-    FakeTokenEndpoint,
-)
 
 INDIVIDUAL = IntegrationAuthMode.INDIVIDUAL
 SHARED = IntegrationAuthMode.SHARED
-SIGN_IN_NOTICE = NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
 REMOVED_NOTICE = NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED
 
 
@@ -324,104 +320,82 @@ def test_task_integration_problems_name_each_case(
 
 
 @pytest.mark.parametrize(
-    "auth_mode, detail",
-    [(INDIVIDUAL, "Sign in to {}."), (SHARED, "Ask an admin to reconnect {}.")],
+    "auth_mode, admin_change, needs_admin",
+    [
+        (INDIVIDUAL, None, False),
+        (SHARED, None, True),
+        (IntegrationAuthMode.NONE, "not_available", True),
+        (IntegrationAuthMode.NONE, "disabled", True),
+    ],
+    ids=["own sign-in", "shared sign-in", "not available", "turned off"],
 )
-def test_a_run_skips_while_an_integration_needs_sign_in_and_notifies_once(
+def test_a_run_waits_for_a_task_integration_it_cannot_use(
     db_session: Session,
     created: list[int],
     owner: User,
     auth_mode: IntegrationAuthMode,
-    detail: str,
+    admin_change: str | None,
+    needs_admin: bool,
 ) -> None:
     integration = _mcp(db_session, created, auth_mode=auth_mode)
     task_id = _create(db_session, owner, [_link(integration, {})])
-    insert = partial(insert_run, db_session=db_session, task_id=task_id)
-
-    def run_once(notices: int = 1) -> None:
-        run = insert(trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW)
-        db_session.commit()
-        run_scheduled_task_logic(run.id)
-        db_session.expire_all()
-        run = get_run(db_session=db_session, run_id=run.id)
-        assert (run.status, run.skip_reason, run.chat_session_id) == (
-            ScheduledTaskRunStatus.SKIPPED,
-            ScheduledTaskSkipReason.NEEDS_SIGN_IN,
-            None,
-        )
-        assert run.error_detail == detail.format(integration.name)
-        assert _notices(db_session, owner, SIGN_IN_NOTICE) == [str(task_id)] * notices
-
-    run_once()
-    run_once()
-    # Fires that did not check the sign-in: one missed while a run was in
-    # flight, and one that failed to dispatch.
-    insert(
-        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-        status=ScheduledTaskRunStatus.SKIPPED,
-        skip_reason=ScheduledTaskSkipReason.PRIOR_IN_FLIGHT,
-    )
-    failed = insert(trigger_source=ScheduledTaskTriggerSource.SCHEDULED)
-    fail_queued_run__no_commit(
-        db_session=db_session, run_id=failed.id, error_detail="Not started"
-    )
-    db_session.commit()
-    run_once()
-    # A run that passed the check and whose chat was deleted ends the outage.
-    deleted_chat = insert(trigger_source=ScheduledTaskTriggerSource.SCHEDULED)
-    mark_run_status(
-        db_session=db_session,
-        run_id=deleted_chat.id,
-        status=ScheduledTaskRunStatus.CANCELLED,
-        error_class=ScheduledTaskErrorClass.CHAT_DELETED,
-    )
-    db_session.commit()
-    run_once(notices=2)
-    # A run that passed the check and then hit the rate limit has no chat;
-    # it ends the outage too.
-    limited = insert(trigger_source=ScheduledTaskTriggerSource.SCHEDULED)
-    mark_run_status(
-        db_session=db_session,
-        run_id=limited.id,
-        status=ScheduledTaskRunStatus.FAILED,
-        error_class=ScheduledTaskErrorClass.RATE_LIMITED,
-    )
-    db_session.commit()
-    run_once(notices=3)
-
-
-def test_a_run_gets_a_new_client_credentials_token_before_it_skips(
-    db_session: Session, created: list[int], owner: User
-) -> None:
-    # The organization connection is gone, as after the service rejected it.
-    integration, _ = make_mcp_integration(
+    if admin_change == "not_available":
+        integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
+    elif admin_change == "disabled":
+        integration.enabled = False
+    chat = create_chat_session(
         db_session,
-        tools=("search",),
-        auth_mode=SHARED,
-        auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
-        oauth_client=IntegrationOAuthClient(
-            provider_mode=IntegrationOAuthProviderMode.MANUAL,
-            token_url=TOKEN_URL,
-            client_id="client-1",
-            client_secret="secret-1",
-            scopes=["mcp:tools"],
+        description="Report",
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task_id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.RUNNING,
+        chat_session_id=chat.id,
+    )
+    db_session.commit()
+
+    tools = build_integration_chat_tools(
+        db_session,
+        owner,
+        IntegrationChatRequest(
+            persona_id=DEFAULT_PERSONA_ID,
+            integration_links=[],
+            approval_mode=ApprovalMode.INTERACTIVE,
+            chat_session_id=chat.id,
         ),
     )
-    created.append(integration.id)
-    give_access(db_session, [integration], published=True)
-    task_id = _create(db_session, owner, [_link(integration, {})])
-    endpoint = FakeTokenEndpoint()
-    with patch("onyx.integrations.connections._send_token_request", endpoint.send):
-        listed = task_integration_problems(db_session, owner, [task_id])[task_id]
-        assert [problem.kind for problem in listed] == [
-            TaskIntegrationProblemKind.NEEDS_ADMIN
-        ]
-        assert endpoint.requests == []
 
-        assert task_integration_problems(
-            db_session, owner, [task_id], acquire=True
-        ) == {task_id: []}
-        assert len(endpoint.requests) == 1
+    [tool] = [tool for tool in tools if tool.name == connect_tool_name(integration.id)]
+    asked: list[tuple[int, bool]] = []
+    pending = PendingToolInput(
+        request_id="request", prompt="Connect", mode=InputMode.RESULT
+    )
+
+    def ask(
+        call_id: str,  # noqa: ARG001
+        integration_id: int,
+        name: str,  # noqa: ARG001
+        admin: bool,
+    ) -> PendingToolInput:
+        asked.append((integration_id, admin))
+        return pending
+
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+    assert tool.run(invocation, ToolContext(ask_to_connect=ask)) is pending
+    assert asked == [(integration.id, needs_admin)]
 
 
 def test_an_integration_deleted_during_the_check_does_not_block_the_run(

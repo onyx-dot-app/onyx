@@ -29,8 +29,14 @@ it.each<[string, TaskIntegrationProblem, string, string]>([
   [
     "sign-in",
     { integration_id: 4, name: "Linear", kind: "needs_sign_in" },
-    "Runs are skipped until these integrations work",
+    "A run that uses these integrations waits until they work",
     "Linear needs sign-in.",
+  ],
+  [
+    "no-access",
+    { integration_id: 5, name: "Notion", kind: "no_access" },
+    "A run that uses these integrations waits until they work",
+    "Notion is no longer available to you.",
   ],
   [
     "removed",

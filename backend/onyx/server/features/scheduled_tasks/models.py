@@ -35,12 +35,13 @@ class TaskIntegrationView(BaseModel):
 
 
 class TaskIntegrationProblemKind(str, Enum):
-    # Runs are skipped until the owner, or for NEEDS_ADMIN an admin, signs in.
+    # A call of the integration makes the run wait for the fix: the owner
+    # signs in, or an admin reconnects it, turns it on or gives access.
     NEEDS_SIGN_IN = "needs_sign_in"
     NEEDS_ADMIN = "needs_admin"
-    # Runs go on without the integration.
     DISABLED = "disabled"
     NO_ACCESS = "no_access"
+    # Runs go on without the integration.
     REMOVED = "removed"
 
 

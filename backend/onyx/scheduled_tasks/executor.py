@@ -1,8 +1,9 @@
 """Run one scheduled-task run as a chat turn of its owner, with nobody watching.
 
 The run's chat response decides the run status (`sync_chat_run__no_commit`).
-A response that waits for approval parks; the owner's approval resumes it on
-an API server, and the dispatcher brings the run status up to date.
+A response that waits for approval, or for the owner to connect an
+integration that a call needs, parks; the owner's answer resumes it on an API
+server, and the dispatcher brings the run status up to date.
 """
 
 from datetime import datetime, timezone
@@ -17,13 +18,11 @@ from onyx.db.enums import (
     Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
-    ScheduledTaskSkipReason,
 )
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
     get_run,
-    last_check_needed_sign_in,
     mark_run_status,
     notify_run_owner__no_commit,
     pause_scheduled_task__no_commit,
@@ -31,9 +30,7 @@ from onyx.db.scheduled_task import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.craft import task_integration_problems
 from onyx.integrations.models import ApprovalMode
-from onyx.server.features.scheduled_tasks.models import TaskIntegrationProblemKind
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.utils.logger import setup_logger
@@ -110,32 +107,6 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
             notify_run_owner__no_commit(
                 db_session, run, NotificationType.SCHEDULED_TASK_FAILED
             )
-            db_session.commit()
-            return None
-        problems = task_integration_problems(db_session, user, [task.id], acquire=True)[
-            task.id
-        ]
-        detail = " ".join(
-            f"{fix} {', '.join(names)}."
-            for fix, kind in (
-                ("Sign in to", TaskIntegrationProblemKind.NEEDS_SIGN_IN),
-                ("Ask an admin to reconnect", TaskIntegrationProblemKind.NEEDS_ADMIN),
-            )
-            if (names := [problem.name for problem in problems if problem.kind is kind])
-        )
-        if detail:
-            mark_run_status(
-                db_session=db_session,
-                run_id=run_id,
-                status=ScheduledTaskRunStatus.SKIPPED,
-                skip_reason=ScheduledTaskSkipReason.NEEDS_SIGN_IN,
-                error_detail=detail[:ERROR_DETAIL_MAX_CHARS],
-            )
-            # One notification per outage.
-            if not last_check_needed_sign_in(db_session, run):
-                notify_run_owner__no_commit(
-                    db_session, run, NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
-                )
             db_session.commit()
             return None
         check_token_rate_limits(user)

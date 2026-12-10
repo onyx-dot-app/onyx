@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "Conecta {name} para continuar",
-          "description": "La respuesta continúa cuando te conectas."
+          "description": "La respuesta continúa cuando te conectas.",
+          "adminTitle": "{name} necesita un administrador",
+          "adminDescription": "Un administrador debe volver a conectarla o ponerla a tu disposición. La respuesta continúa cuando funcione, o selecciona Ahora no."
         },
         "notNow": {
           "label": "Ahora no"
@@ -17486,7 +17488,7 @@
         "removed": "{name} se eliminó."
       },
       "title": {
-        "skipped": "Las ejecuciones se omiten hasta que estas integraciones funcionen",
+        "waits": "Una ejecución que usa estas integraciones espera hasta que funcionen",
         "without": "Las ejecuciones continúan sin estas integraciones"
       },
       "fix": "Corregir en el editor",

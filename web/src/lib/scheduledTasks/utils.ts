@@ -68,10 +68,8 @@ export function isRunUnviewed(run: {
   return (run.viewed_revision ?? 0) < run.revision;
 }
 
-/** Whether the problems skip the task's runs. */
+/** Whether a run that uses one of the integrations waits for its fix. A run
+ * goes on without a deleted integration. */
 export function blocksRuns(problems: readonly TaskIntegrationProblem[]) {
-  return problems.some(
-    (problem) =>
-      problem.kind === "needs_sign_in" || problem.kind === "needs_admin"
-  );
+  return problems.some((problem) => problem.kind !== "removed");
 }

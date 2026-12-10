@@ -65,11 +65,22 @@ marks the run viewed. "Mark all viewed" marks every run of the task.
 A failed run sends an INFO notification. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries.
 
-A run whose task links an integration that needs a sign-in (the owner's, or
-an organization key that only an admin can fix) is skipped before its chat
-exists, with the reason in the run's details. The task stays on, and the
-owner gets one notification for a series of such skips. A disabled, lost or
-deleted integration does not skip the run: the run goes on without it. The
+A run starts without a check of its integrations. When it calls an
+integration of the task that it cannot use (the owner must sign in, only an
+admin can fix the sign-in, or an admin turned it off or made it not
+available), the call waits at a connect card in the run's chat, as for an
+Ask: the run shows "Awaiting approval" and the owner gets one "waiting"
+notification. In a scheduled run, `AppConnectTool` waits also for a fix that
+only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
+only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
+gives a task integration that the owner lost a connect tool. While the run
+waits, each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
+and the wait is not cancelled. A sign-in continues the run; **Not now**
+continues it without the integration. A run that waits 7 days is cancelled
+(`INTEGRATION_WAIT_TIMEOUT`), the task pauses and the owner gets a "paused"
+notification. A run never calls an integration it does not need, so an unused
+disconnected integration does not stop it. A deleted integration does not
+stop the run: the run goes on without it. The
 sidebar row and the Scheduled page row of the task show a warning icon (in the
 sidebar, in place of the unviewed dot),
 and the task page a warning, for each of these problems; a deleted one stays
@@ -146,6 +157,9 @@ Beat (per tenant, hourly, primary queue)
   cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
+                                waits for an integration 7 days ->
+                                CANCELLED (integration_wait_timeout),
+                                task PAUSED
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
@@ -211,8 +225,8 @@ not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
 `integrations/craft.py:task_integration_problems` gives, for each task, the
 linked integrations that a run cannot use now (`TaskIntegrationProblemKind`):
-the task list and detail return them as `integration_problems`, and the
-executor skips a run on a sign-in kind (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`).
+the task list and detail return them as `integration_problems` for the
+warnings. Runs do not read them; a run waits at the call instead.
 Deleting an integration (`integrations/service.py`) first writes a
 `scheduled_task__removed_integration` row for each live task that links it
 and notifies each owner, because the link rows go with the integration. The

@@ -52,6 +52,7 @@ from onyx.db.models import (
     ChatMessage,
     IntegrationActionPolicy,
     Notification,
+    QuestionRequest,
     ScheduledTask,
     ScheduledTaskRun,
     User,
@@ -212,6 +213,27 @@ def _approval_request(
             display_name="Send email",
             arguments={},
             created_at=created_at,
+        )
+    )
+
+
+def _connect_request(db_session: Session, response: ChatMessage) -> None:
+    """The response waits for the owner to connect an integration."""
+    db_session.add(
+        QuestionRequest(
+            id=uuid4(),
+            chat_session_id=response.chat_session_id,
+            chat_message_id=response.id,
+            tool_call_id=f"call-{uuid4().hex}",
+            questions=[
+                {
+                    "id": "connect",
+                    "header": "Connect",
+                    "question": "Connect Linear to continue.",
+                    "options": [],
+                    "connect": {"integration_id": 1, "name": "Linear"},
+                }
+            ],
         )
     )
 
@@ -1245,3 +1267,90 @@ def test_the_latest_run_breaks_start_time_ties_like_the_run_history(
 
     latest = latest_runs_for_tasks(db_session, [task.id])[task.id]
     assert latest.id == max(run.id for run in runs)
+
+
+def test_a_fire_skips_while_a_run_waits_for_an_integration(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner, due=True)
+    waiting, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    _connect_request(db_session, response)
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, waiting)
+    db_session.commit()
+    assert _notifications(db_session, owner) == [
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    ]
+
+    sent = _dispatch_with_fake_broker()
+
+    db_session.expire_all()
+    assert sent == []
+    assert waiting.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    [skipped] = [run for run in _task_runs(db_session, task) if run.id != waiting.id]
+    assert (skipped.status, skipped.skip_reason) == (
+        ScheduledTaskRunStatus.SKIPPED,
+        ScheduledTaskSkipReason.NEEDS_SIGN_IN,
+    )
+    # The skipped fire does not notify again.
+    assert _notifications(db_session, owner) == [
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    ]
+
+
+def test_a_run_that_waits_7_days_for_an_integration_pauses_its_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    now = datetime.now(timezone.utc)
+    recent, recent_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    stale, stale_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    for response in (recent_response, stale_response):
+        _connect_request(db_session, response)
+    db_session.commit()
+    for run in (recent, stale):
+        sync_chat_run__no_commit(db_session, run)
+    # Past the approval limit, which does not apply to an integration wait.
+    recent.started_at = now - timedelta(days=2)
+    stale.started_at = now - timedelta(days=8)
+    db_session.commit()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.expire_all()
+    assert recent.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    assert stale.status == ScheduledTaskRunStatus.CANCELLED
+    assert stale.error_class == ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT
+    assert stale_response.response_status == RunStatus.CANCELLED
+    assert task.status == ScheduledTaskStatus.PAUSED
+    assert task.next_run_at is None
+    paused = [
+        (notification.additional_data or {})["run_id"]
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.notif_type == NotificationType.SCHEDULED_TASK_PAUSED,
+            )
+        )
+    ]
+    assert paused == [str(stale.id)]
+    # The wait notification of the cancelled run closes; the other stays.
+    open_notifications = {
+        (notification.notif_type, (notification.additional_data or {})["run_id"])
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.dismissed.is_(False),
+            )
+        )
+    }
+    assert open_notifications == {
+        (NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN, str(recent.id)),
+        (NotificationType.SCHEDULED_TASK_PAUSED, str(stale.id)),
+    }

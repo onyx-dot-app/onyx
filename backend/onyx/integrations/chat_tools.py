@@ -20,14 +20,20 @@ from onyx.db.enums import (
 from onyx.db.integration import (
     list_api_apps_by_integration,
     list_external_apps_by_integration,
+    list_integrations_by_ids,
     list_mcp_servers_by_integration,
 )
 from onyx.db.integration_connection import list_connections
-from onyx.db.integration_policy import list_policy_rows, list_session_granted_actions
+from onyx.db.integration_policy import (
+    list_chat_task_links,
+    list_policy_rows,
+    list_session_granted_actions,
+)
 from onyx.db.llm import fetch_role_model
 from onyx.db.models import Integration, IntegrationAction, IntegrationConnection, User
 from onyx.integrations.actions import integration_actions_by_id
 from onyx.integrations.call_credentials import resolve_call_credentials
+from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
@@ -77,11 +83,14 @@ def _integration_tools(
     config: IntegrationConfig | None = None,
     connect_only: bool = False,
     has_auto_approval_model: bool,
+    task_run: bool = False,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
     narrowed by the tool options. ``connect_only``: only the tool that asks
     the user to connect, and only when the user can connect from its card.
-    With no Auto Approve Model, Auto acts as Ask."""
+    With no Auto Approve Model, Auto acts as Ask. ``task_run``: the
+    integration is a link of the task of a scheduled run, whose calls wait for
+    each sign-in."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -135,6 +144,7 @@ def _integration_tools(
             problem=credentials,
             shared=integration.auth_mode is IntegrationAuthMode.SHARED,
             auth_method=integration.auth_method,
+            task_run=task_run,
         )
         return [] if connect_only and not connect.user_can_connect else [connect]
     if connect_only:
@@ -299,9 +309,45 @@ def build_integration_chat_tools(
                 config=config,
                 connect_only=integration_id in unchosen,
                 has_auto_approval_model=has_auto_approval_model,
+                task_run=agent_integration.task_link,
             )
         except Exception:
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )
-    return tools
+    return tools + _unavailable_task_integration_tools(db_session, request, selected)
+
+
+def _unavailable_task_integration_tools(
+    db_session: Session,
+    request: IntegrationChatRequest,
+    selected: Mapping[int, object],
+) -> list[Tool]:
+    """In the chat of a scheduled run, a tool for each integration of the task
+    that the owner cannot use now: an admin turned it off or made it not
+    available. Its call waits for the owner, as for a sign-in, so the run
+    does not go on without it."""
+    if request.chat_session_id is None:
+        return []
+    links = list_chat_task_links(db_session, request.chat_session_id)
+    allowed = request.allowed_integrations
+    missing = [
+        link.integration_id
+        for link in links or []
+        if link.integration_id not in selected
+        and (allowed is None or link.integration_id in allowed)
+    ]
+    return [
+        AppConnectTool(
+            integration_id=integration.id,
+            integration_name=integration.name,
+            problem=ConnectionProblem(
+                code=ConnectionState.NOT_SET_UP,
+                reason=f"{integration.name} is not available to you.",
+            ),
+            shared=True,
+            auth_method=None,
+            task_run=True,
+        )
+        for integration in list_integrations_by_ids(missing, db_session)
+    ]

@@ -32,9 +32,8 @@ from onyx.integrations.actions import integration_actions
 from onyx.integrations.connection_models import (
     ConnectionState,
     IntegrationStatus,
-    ResolvedConnection,
 )
-from onyx.integrations.connections import integration_statuses, resolve_connection
+from onyx.integrations.connections import integration_statuses
 from onyx.integrations.models import (
     ActionSettings,
     ApiShape,
@@ -214,12 +213,8 @@ def task_integration_problems(
     db_session: Session,
     user: User,
     task_ids: Sequence[UUID],
-    *,
-    acquire: bool = False,
 ) -> dict[UUID, list[TaskIntegrationProblem]]:
-    """The integrations of each task of ``user`` that a run cannot use now.
-    With ``acquire``, a run gets a new client-credentials token first, as a
-    chat call does after the service rejects the old one."""
+    """The integrations of each task of ``user`` that a run cannot use now."""
     links = list_task_integration_ids(db_session, task_ids)
     linked = {integration_id for _, integration_id in links}
     integrations = {i.id: i for i in list_integrations_by_ids(linked, db_session)}
@@ -235,19 +230,6 @@ def task_integration_problems(
         if i.id in accessible and _has_chat_tools(i, apps.get(i.id))
     ]
     statuses = integration_statuses(runnable, user, db_session)
-    if acquire:
-        for integration in runnable:
-            if (
-                integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
-                and statuses[integration.id].state is ConnectionState.NOT_SET_UP
-                and isinstance(
-                    resolve_connection(integration, user, db_session),
-                    ResolvedConnection,
-                )
-            ):
-                statuses[integration.id] = IntegrationStatus(
-                    state=ConnectionState.CONNECTED, reason=None
-                )
     # A delete that commits between the reads above can make a deleted
     # integration look signed out. Its removal record stands for it.
     unconnected = [

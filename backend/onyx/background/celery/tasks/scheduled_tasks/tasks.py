@@ -5,12 +5,15 @@
   due tasks with ``FOR UPDATE SKIP LOCKED``, advances ``next_run_at``, and
   writes a QUEUED run (enqueued after commit) or a SKIPPED run. A fire
   cancels a prior run that still waits for approval, and is skipped while a
-  prior run is QUEUED or RUNNING.
+  prior run is QUEUED or RUNNING, or waits for the owner to connect an
+  integration.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
 - ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): fails runs that
   stayed QUEUED, and cancels runs that waited for approval for 24 hours.
-  The wait counts from the latest approval request of the run's chat.
+  The wait counts from the latest approval request of the run's chat. A run
+  that waits for an integration is cancelled 7 days after it started, and
+  its task pauses.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
+    connect_wait_chat_ids,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -68,6 +72,7 @@ STUCK_QUEUED_OLDER_THAN = timedelta(seconds=SCHEDULED_RUN_QUEUE_RESIDENCY_SECOND
 # A started run makes its chat response within seconds; counted from the start.
 NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
+INTEGRATION_WAIT_LIMIT = timedelta(days=7)
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
@@ -76,6 +81,10 @@ _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
         message="The next scheduled run replaced this one.",
+    ),
+    ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT: RunFailure(
+        kind=RunFailureKind.APPROVAL_EXPIRED,
+        message="Nobody connected the integration in 7 days, so the task paused.",
     ),
 }
 
@@ -136,9 +145,9 @@ def _cancel_parked_runs(
     runs: list[ScheduledTaskRun],
     error_class: ScheduledTaskErrorClass,
 ) -> None:
-    """Cancel runs that wait for approval. An approval can resume a response
-    before its run status follows; such a run is synced instead, so it counts
-    as in flight."""
+    """Cancel runs that wait for approval or for an integration. An answer
+    can resume a response before its run status follows; such a run is synced
+    instead, so it counts as in flight."""
     cache = get_cache_backend()
     for run in runs:
         response = (
@@ -248,6 +257,13 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                         task_id=task.id,
                         status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
                     )
+                    # A run that waits for an integration keeps waiting, and
+                    # the fires skip until it ends.
+                    waits = connect_wait_chat_ids(
+                        db_session,
+                        [run.chat_session_id for run in parked if run.chat_session_id],
+                    )
+                    parked = [run for run in parked if run.chat_session_id not in waits]
                     _cancel_parked_runs(
                         db_session,
                         tenant_id,
@@ -256,7 +272,15 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                     )
                     # A parked run that did not cancel (its response is still
                     # parking) stays in flight; the next fire tries again.
-                    if has_in_flight_run_for_task(
+                    if waits:
+                        insert_run(
+                            db_session=db_session,
+                            task_id=task.id,
+                            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+                            status=ScheduledTaskRunStatus.SKIPPED,
+                            skip_reason=ScheduledTaskSkipReason.NEEDS_SIGN_IN,
+                        )
+                    elif has_in_flight_run_for_task(
                         db_session=db_session, task_id=task.id
                     ) or any(
                         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
@@ -379,15 +403,46 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
                 marked += 1
             except Exception:
                 task_logger.exception("Error marking stuck run %s as failed", run.id)
-        expired = list_chat_runs_in_flight(
-            db_session=db_session,
-            status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
-            parked_before=datetime.now(tz=timezone.utc) - APPROVAL_WAIT_LIMIT,
+        now = datetime.now(tz=timezone.utc)
+        parked = list_chat_runs_in_flight(
+            db_session=db_session, status=ScheduledTaskRunStatus.AWAITING_APPROVAL
         )
+        waits = connect_wait_chat_ids(
+            db_session, [run.chat_session_id for run in parked if run.chat_session_id]
+        )
+        expired = [
+            run
+            for run in list_chat_runs_in_flight(
+                db_session=db_session,
+                status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
+                parked_before=now - APPROVAL_WAIT_LIMIT,
+            )
+            if run.chat_session_id not in waits
+        ]
         _cancel_parked_runs(
             db_session, tenant_id, expired, ScheduledTaskErrorClass.APPROVAL_TIMEOUT
         )
-        marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in expired)
+        waited = [
+            run
+            for run in parked
+            if run.chat_session_id in waits
+            and run.started_at < now - INTEGRATION_WAIT_LIMIT
+        ]
+        _cancel_parked_runs(
+            db_session,
+            tenant_id,
+            waited,
+            ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT,
+        )
+        for run in waited:
+            if run.status == ScheduledTaskRunStatus.CANCELLED:
+                pause_scheduled_task__no_commit(db_session, run.task_id)
+                notify_run_owner__no_commit(
+                    db_session, run, NotificationType.SCHEDULED_TASK_PAUSED
+                )
+        marked += sum(
+            run.status == ScheduledTaskRunStatus.CANCELLED for run in expired + waited
+        )
         db_session.commit()
 
     if marked:

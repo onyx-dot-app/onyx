@@ -45,6 +45,7 @@ from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatSession,
+    QuestionRequest,
     ScheduledTask,
     ScheduledTask__Integration,
     ScheduledTask__RemovedIntegration,
@@ -64,6 +65,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.tool_implementations.question.models import CONNECT_QUESTION_ID
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -464,12 +466,13 @@ def mark_run_status(
         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
         and status != ScheduledTaskRunStatus.AWAITING_APPROVAL
     ):
-        dismiss_notifications_by_data_value(
+        for notif_type in (
             NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL,
-            "run_id",
-            str(run.id),
-            db_session,
-        )
+            NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN,
+        ):
+            dismiss_notifications_by_data_value(
+                notif_type, "run_id", str(run.id), db_session
+            )
     run.status = status
     if clear_chat_session:
         run.chat_session_id = None
@@ -599,36 +602,6 @@ def latest_runs_for_tasks(
         )
     )
     return {run.task_id: run for run in db_session.execute(stmt).scalars()}
-
-
-def last_check_needed_sign_in(db_session: Session, run: ScheduledTaskRun) -> bool:
-    """Whether the run of the task before ``run`` that checked its
-    integrations (skipped for a sign-in, hit the rate limit, or started its
-    chat, which a deleted chat cancels) was skipped for a sign-in. Other
-    skips and failed dispatches did not check them."""
-    last = db_session.scalars(
-        select(ScheduledTaskRun.skip_reason)
-        .where(
-            ScheduledTaskRun.task_id == run.task_id,
-            ScheduledTaskRun.id != run.id,
-            ScheduledTaskRun.started_at <= run.started_at,
-            or_(
-                ScheduledTaskRun.skip_reason
-                == ScheduledTaskSkipReason.NEEDS_SIGN_IN.value,
-                ScheduledTaskRun.chat_session_id.is_not(None),
-                # Only a run that passed the integration check reaches these.
-                ScheduledTaskRun.error_class.in_(
-                    [
-                        ScheduledTaskErrorClass.CHAT_DELETED.value,
-                        ScheduledTaskErrorClass.RATE_LIMITED.value,
-                    ]
-                ),
-            ),
-        )
-        .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
-        .limit(1)
-    ).first()
-    return last == ScheduledTaskSkipReason.NEEDS_SIGN_IN
 
 
 def unread_run_counts_for_user(
@@ -857,7 +830,8 @@ def notify_run_owner__no_commit(
     task = run.task
     title = f'Scheduled task "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
-        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "skipped a run: an integration is not connected",
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "is waiting: connect an integration",
+        NotificationType.SCHEDULED_TASK_PAUSED: "is paused: an integration was not connected for 7 days",
     }.get(notif_type, "needs approval")
     try:
         with db_session.begin_nested():
@@ -945,8 +919,30 @@ def sync_chat_run__no_commit(
         ),
     )
     if notif_type := _NOTIFICATION_BY_RUN_STATUS.get(status):
+        if run.chat_session_id in connect_wait_chat_ids(
+            db_session, [run.chat_session_id]
+        ):
+            notif_type = NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
+
+
+def connect_wait_chat_ids(
+    db_session: Session, chat_session_ids: Collection[UUID]
+) -> set[UUID]:
+    """The chats of ``chat_session_ids`` whose response waits for the user to
+    connect an integration."""
+    if not chat_session_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(QuestionRequest.chat_session_id).where(
+                QuestionRequest.chat_session_id.in_(chat_session_ids),
+                QuestionRequest.outcome.is_(None),
+                QuestionRequest.questions.contains([{"id": CONNECT_QUESTION_ID}]),
+            )
+        )
+    )
 
 
 def get_run_of_chat_session(

@@ -173,14 +173,23 @@ set it to **Allow** in the task, where your admin permits it.
 ### When an integration stops working
 
 The task page,
-the **Scheduled** page and the **Scheduled** sidebar show a warning when an integration of the task cannot be used:
+the **Scheduled** page and the **Scheduled** sidebar show a warning when an integration of the task cannot be used.
+A run checks an integration only when it uses it, so an integration that the run does not use does not stop the run.
 
-| Problem                                                          | What happens to runs                                                                                                                                 |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| You must sign in again, or an admin must reconnect a shared key | Each run is skipped, with the reason in **Runs**. The task stays on. You get one notification until a run can start. Sign in with **Connect** in the task form, or ask your admin to reconnect a shared key. To run without the integration, turn it off in the task form. |
-| An admin turned the integration off                              | Runs go on without it.                                                                                                                               |
-| The integration is no longer available to you                    | Runs go on without it. The task keeps its settings in case your access comes back.                                                                  |
-| The integration was deleted                                      | Runs go on without it. You get a notification. The task keeps the integration as a row until you select **Remove from task** in the task form.                                         |
+When a run uses an integration that does not work, the run stops with the **Awaiting approval** status.
+A card in the run chat names the integration, and you get one Onyx notification.
+
+- If you must sign in again, sign in from the card. The run continues.
+- If an admin must reconnect a shared key, turn the integration back on, or make it available to you again,
+  the card has no sign-in. Ask your admin. The run continues when the integration works.
+- Select **Not now** to continue the run without the integration.
+
+While the run waits, each scheduled run is skipped. If the run waits for 7 days, Onyx cancels it, pauses the task,
+and sends you a notification. Select **Resume** to start the task again. To run without the integration,
+turn it off in the task form.
+
+If the integration was deleted, runs go on without it. You get a notification.
+The task keeps the integration as a row until you select **Remove from task** in the task form.
 
 ### Approve a run that waits
 
@@ -212,11 +221,11 @@ not your normal integration settings.
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | **Queued**            | The run waits to start.                                                                                 |
 | **Running**           | The default agent works on the prompt in the run chat.                                                  |
-| **Awaiting approval** | The run reached an action set to **Ask** and waits for your approval in the run chat.                   |
+| **Awaiting approval** | The run reached an action set to **Ask**, or an integration that does not work, and waits for you in the run chat. |
 | **Succeeded**         | The run completed normally.                                                                             |
 | **Failed**            | The run had an error or reached the one-hour limit of a chat turn. Open its chat to investigate.        |
-| **Cancelled**         | You stopped the run, or nobody answered an approval in time.                                            |
-| **Skipped**           | The run did not start because the previous run of the task was still running.                           |
+| **Cancelled**         | You stopped the run, nobody answered an approval in time, or an integration did not work for 7 days.    |
+| **Skipped**           | The run did not start because the previous run of the task was still running or waited for an integration. |
 
 A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs.
 
@@ -254,7 +263,8 @@ The **Run on schedule** switch pauses and resumes the task. **Delete** is in the
   </Accordion>
 
   <Accordion title="A run was skipped">
-    The previous run of the task was still running when the next run was due. Make the prompt smaller,
+    The previous run of the task was still running, or waited for an integration, when the next run was due.
+    Open the previous run chat to see if it waits for an integration. Otherwise, make the prompt smaller,
     or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip.
     The queued run starts one time and uses the current prompt.
   </Accordion>
