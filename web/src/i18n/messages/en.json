@@ -16835,7 +16835,9 @@
           "ariaLabel": "Disconnect {name}"
         },
         "menuLabel": "More for {name}",
-        "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again."
+        "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again.",
+        "usedBy": "Used by {plugins}",
+        "usedByTooltip": "Uninstall {plugins} to disconnect this integration."
       },
       "credentials": {
         "title": "Connect {name}",

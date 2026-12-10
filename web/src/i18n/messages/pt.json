@@ -16835,7 +16835,9 @@
           "ariaLabel": "Desconectar {name}"
         },
         "menuLabel": "Mais para {name}",
-        "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente."
+        "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente.",
+        "usedBy": "Usada por {plugins}",
+        "usedByTooltip": "Desinstale {plugins} para desconectar esta integração."
       },
       "credentials": {
         "title": "Conectar {name}",

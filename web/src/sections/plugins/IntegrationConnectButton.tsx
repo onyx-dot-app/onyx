@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { Button, Text, type ButtonProps } from "@opal/components";
-import { toast } from "@opal/layouts";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button, IconTooltip, Text, type ButtonProps } from "@opal/components";
+import { Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
@@ -189,8 +189,9 @@ type IntegrationConnectButtonProps = ConnectTarget &
 
 /** The one member control of an integration or an app on every surface,
  * from its member state: Connect when it is not connected; Disconnect when
- * it is connected and not Required; else the reason line, or Set up for a
- * user who can set it up where a member would ask an admin. */
+ * it is connected and not Required, or "Used by" while an installed plugin
+ * needs it; else the reason line, or Set up for a user who can set it up
+ * where a member would ask an admin. */
 export default function IntegrationConnectButton({
   allowDisconnect = false,
   hideReason = false,
@@ -200,6 +201,7 @@ export default function IntegrationConnectButton({
   ...props
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
+  const format = useFormatter();
   const setUpCopy = useTranslations("admin.integrations.mcpApps");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
@@ -244,8 +246,36 @@ export default function IntegrationConnectButton({
       </Text>
     );
   }
-  if (access.state === "connected")
-    return allowDisconnect && !integration.access.required ? (
+  if (access.state === "connected") {
+    if (!allowDisconnect || integration.access.required) return null;
+    // An installed plugin that needs the integration keeps it connected:
+    // Disconnect comes back once no installed plugin needs it.
+    if (integration.used_by_plugins.length > 0) {
+      const plugins = format.list(integration.used_by_plugins);
+      return (
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          width="auto"
+          height="auto"
+          gap={0.25}
+        >
+          <Text
+            font="secondary-body"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {t("usedBy", { plugins })}
+          </Text>
+          <IconTooltip
+            tooltip={t("usedByTooltip", { plugins })}
+            aria-label={t("usedByTooltip", { plugins })}
+          />
+        </Section>
+      );
+    }
+    return (
       <Button
         size={size}
         variant="danger"
@@ -261,7 +291,8 @@ export default function IntegrationConnectButton({
       >
         {iconOnly ? undefined : t("disconnect.label")}
       </Button>
-    ) : null;
+    );
+  }
   return (
     <>
       <span ref={focusRef} className="contents">

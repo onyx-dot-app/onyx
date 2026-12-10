@@ -16835,7 +16835,9 @@
           "ariaLabel": "Déconnecter {name}"
         },
         "menuLabel": "Plus pour {name}",
-        "redirectRefused": "Votre navigateur a bloqué l’onglet de connexion à {name}. Autorisez les fenêtres pop-up pour ce site, puis réessayez."
+        "redirectRefused": "Votre navigateur a bloqué l’onglet de connexion à {name}. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
+        "usedBy": "Utilisée par {plugins}",
+        "usedByTooltip": "Désinstallez {plugins} pour déconnecter cette intégration."
       },
       "credentials": {
         "title": "Connecter {name}",

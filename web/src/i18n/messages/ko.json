@@ -16835,7 +16835,9 @@
           "ariaLabel": "{name} 연결 해제"
         },
         "menuLabel": "{name} 더 보기",
-        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요."
+        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요.",
+        "usedBy": "{plugins}에서 사용 중",
+        "usedByTooltip": "이 통합의 연결을 끊으려면 {plugins}을(를) 제거하세요."
       },
       "credentials": {
         "title": "{name} 연결",

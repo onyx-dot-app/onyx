@@ -17,6 +17,7 @@ from onyx.db.integration_access import (
 )
 from onyx.db.models import User
 from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
@@ -387,3 +388,34 @@ def unavailable_need_names(
             if view.state is not PluginNeedState.CONNECTED
         }
     )
+
+
+def with_plugin_users(
+    user: User, integrations: Sequence[MemberIntegration], db_session: Session
+) -> list[MemberIntegration]:
+    """The integrations, each with the names of the user's installed plugins
+    (turned on for the user, Required ones too) that need it. The user
+    disconnects such an integration only after uninstalling the plugins."""
+    plugins = [
+        state
+        for state in load_user_plugin_states([user.id], db_session)
+        if state.enabled
+    ]
+    needs = (
+        get_versions_needs({plugin.version_id for plugin in plugins}, db_session)
+        if plugins
+        else {}
+    )
+    users: dict[int, set[str]] = {}
+    for plugin in plugins:
+        for _server, integration_ids in need_integration_ids(
+            needs.get(plugin.version_id, []), integrations
+        ):
+            for integration_id in integration_ids:
+                users.setdefault(integration_id, set()).add(plugin.plugin_name)
+    return [
+        integration.model_copy(
+            update={"used_by_plugins": sorted(users.get(integration.id, set()))}
+        )
+        for integration in integrations
+    ]

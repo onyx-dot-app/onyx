@@ -16835,7 +16835,9 @@
           "ariaLabel": "{name} trennen"
         },
         "menuLabel": "Mehr für {name}",
-        "redirectRefused": "Ihr Browser hat den Anmelde-Tab für {name} blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut."
+        "redirectRefused": "Ihr Browser hat den Anmelde-Tab für {name} blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
+        "usedBy": "Verwendet von {plugins}",
+        "usedByTooltip": "Deinstallieren Sie {plugins}, um diese Integration zu trennen."
       },
       "credentials": {
         "title": "{name} verbinden",

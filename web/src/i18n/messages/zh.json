@@ -16835,7 +16835,9 @@
           "ariaLabel": "断开 {name}"
         },
         "menuLabel": "{name} 的更多操作",
-        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。"
+        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。",
+        "usedBy": "由 {plugins} 使用",
+        "usedByTooltip": "卸载 {plugins} 后即可断开此集成。"
       },
       "credentials": {
         "title": "连接 {name}",

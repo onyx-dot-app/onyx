@@ -215,7 +215,13 @@ Group or user restriction needs EE.
   the chat connect card, the required gate and plugin needs): Connect (the
   plus icon of the Skills and Plugins install action) when Not connected,
   Disconnect (their red remove icon) when Connected and not Required, else
-  the reason line; on a card both are icons named in a tooltip (`iconOnly`);
+  the reason line. While an installed plugin of the user needs a connected
+  integration that is not Required, "Used by {plugins}" (tooltip: uninstall
+  the plugin to disconnect it) takes Disconnect's place on the Integrations
+  card and page (`MemberIntegration.used_by_plugins`, which
+  `integrations/plugin_needs.py:with_plugin_users` fills for
+  `GET /integrations` and `GET /integrations/{id}`); uninstalling the plugin
+  does not disconnect; on a card both are icons named in a tooltip (`iconOnly`);
   where a member would read "Ask your admin to set this up", a user who can set
   it up gets Set up (the integration's configuration or the app's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the

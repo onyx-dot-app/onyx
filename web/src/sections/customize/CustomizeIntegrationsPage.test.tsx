@@ -442,3 +442,45 @@ test("a search with no match says so and can be cleared", async () => {
   await u.click(screen.getByRole("button", { name: "Clear search" }));
   expect(await findCard("Box")).toBeVisible();
 });
+
+test("an integration that an installed plugin needs says Used by and has no Disconnect", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 1,
+        name: "Asana",
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+        used_by_plugins: ["tracker"],
+      }),
+      makeMemberIntegration({
+        id: 2,
+        name: "Box",
+        status: connected,
+        access: makeAccess({
+          state: "connected",
+          reason: null,
+          required: true,
+        }),
+        used_by_plugins: ["tracker"],
+      }),
+    ],
+    "/api/integrations/mcp-apps": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const asana = within(await findCard("Asana"));
+  expect(asana.getByText("Used by tracker")).toBeInTheDocument();
+  expect(
+    asana.getByLabelText("Uninstall tracker to disconnect this integration.")
+  ).toBeInTheDocument();
+  expect(
+    asana.queryByRole("button", { name: "Disconnect Asana" })
+  ).not.toBeInTheDocument();
+  // Required keeps its own rule: its badge, and no Used by.
+  const box = within(await findCard("Box"));
+  expect(box.queryByText("Used by tracker")).not.toBeInTheDocument();
+  expect(
+    box.queryByRole("button", { name: "Disconnect Box" })
+  ).not.toBeInTheDocument();
+});

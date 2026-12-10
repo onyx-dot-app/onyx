@@ -16835,7 +16835,9 @@
           "ariaLabel": "Desconectar {name}"
         },
         "menuLabel": "Más para {name}",
-        "redirectRefused": "Tu navegador bloqueó la pestaña de inicio de sesión de {name}. Permite las ventanas emergentes para este sitio y vuelve a intentarlo."
+        "redirectRefused": "Tu navegador bloqueó la pestaña de inicio de sesión de {name}. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.",
+        "usedBy": "Usada por {plugins}",
+        "usedByTooltip": "Desinstala {plugins} para desconectar esta integración."
       },
       "credentials": {
         "title": "Conectar {name}",

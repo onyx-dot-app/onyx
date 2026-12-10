@@ -142,6 +142,9 @@ class MemberIntegration(BaseModel):
     products: list[MemberProductView] = []
     # The user added this integration.
     created_by_you: bool = False
+    # The names of the user's installed plugins that need this integration.
+    # Only the member list and page fill it (plugin_needs.with_plugin_users).
+    used_by_plugins: list[str] = []
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
     mcp_server_urls: list[str] = Field(default=[], exclude=True)

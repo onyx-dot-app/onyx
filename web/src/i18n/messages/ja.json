@@ -16835,7 +16835,9 @@
           "ariaLabel": "{name} の接続を解除"
         },
         "menuLabel": "{name} のその他の操作",
-        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。"
+        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
+        "usedBy": "{plugins} が使用中",
+        "usedByTooltip": "この連携を切断するには、{plugins} をアンインストールしてください。"
       },
       "credentials": {
         "title": "{name} を接続",

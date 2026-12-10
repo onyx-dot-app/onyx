@@ -8,6 +8,7 @@ from onyx.db.enums import (
     IntegrationKind,
     PluginInstallationPolicy,
 )
+from onyx.integrations import plugin_needs
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
 from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import IntegrationStateReason, PluginNeedState
@@ -286,3 +287,38 @@ def test_a_local_server_is_not_available_and_no_one_sets_it_up() -> None:
         IntegrationStateReason.NOT_SUPPORTED,
         False,
     )
+
+
+def test_an_integration_lists_the_installed_plugins_that_need_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    linear = _integration(1, IntegrationKind.MCP, "https://mcp.linear.app/mcp")
+    other = _integration(2, IntegrationKind.MCP, "https://other.example.com/mcp")
+    installed, uninstalled = uuid4(), uuid4()
+    states = [
+        MagicMock(enabled=True, version_id=installed, plugin_name="tracker"),
+        MagicMock(enabled=False, version_id=uninstalled, plugin_name="old"),
+    ]
+    needs = {
+        version: [
+            PluginNeed(
+                name="linear", url="https://mcp.linear.app/mcp", transport="http"
+            )
+        ]
+        for version in (installed, uninstalled)
+    }
+    monkeypatch.setattr(
+        plugin_needs, "load_user_plugin_states", lambda *_args, **_kwargs: states
+    )
+    monkeypatch.setattr(
+        plugin_needs,
+        "get_versions_needs",
+        lambda versions, _db_session: {version: needs[version] for version in versions},
+    )
+
+    views = plugin_needs.with_plugin_users(
+        MagicMock(id=uuid4()), [linear, other], MagicMock()
+    )
+
+    # An uninstalled plugin does not hold the integration.
+    assert [view.used_by_plugins for view in views] == [["tracker"], []]
