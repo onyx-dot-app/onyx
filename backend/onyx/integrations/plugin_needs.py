@@ -5,7 +5,8 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationKind
+from onyx.auth.permissions import has_permission
+from onyx.db.enums import IntegrationKind, Permission, PermissionAuthority
 from onyx.db.integration import (
     get_extra_server_urls,
     list_mcp_servers_by_integration,
@@ -19,6 +20,7 @@ from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
+    IntegrationStateReason,
     NeedCounts,
     PluginNeedState,
     PluginNeedView,
@@ -132,6 +134,99 @@ _CATALOG_KEY_BY_SERVER: dict[str, str] = {
 }
 
 
+def app_need_views(
+    needs: Iterable[PluginNeed],
+    integrations: Sequence[MemberIntegration],
+    can_set_up: bool,
+) -> list[PluginNeedView]:
+    """The need views that a user sees, each with the user's member state and
+    its reason: one for each integration, which signs in once for all of its
+    servers, and one for each app of the catalog that no integration serves
+    yet. The view takes the name of the integration or the app. A need on a
+    product that is off in its integration joins that integration's view
+    with the reason product_off. Other needs keep a view each, as Not
+    available. `can_set_up`: the user can add integrations."""
+    by_id = {integration.id: integration for integration in integrations}
+    off_server: dict[str, int] = {
+        key: integration.id
+        for integration in integrations
+        for url in integration.off_server_urls
+        if (key := mcp_server_match_key(url)) is not None
+    }
+    groups: dict[tuple[str, int | str], int] = {}
+    views: list[PluginNeedView] = []
+    for view in need_views(needs, integrations):
+        server = mcp_server_match_key(view.url) if view.url is not None else None
+        added = view.state is PluginNeedState.NOT_ADDED
+        product_off = added and server is not None and server in off_server
+        integration_id = (
+            off_server[server]
+            if product_off and server is not None
+            else view.integration_id
+        )
+        app = (
+            CATALOG.get(_CATALOG_KEY_BY_SERVER.get(server, ""))
+            if added and not product_off and server is not None
+            else None
+        )
+        integration = by_id.get(integration_id) if integration_id else None
+        if integration is not None:
+            group: tuple[str, int | str] = ("integration", integration.id)
+            update = {
+                "name": integration.name,
+                "integration_id": integration.id,
+                "state": PluginNeedState(integration.access.state.value),
+                "reason": integration.access.reason,
+                "can_set_up": integration.access.can_manage,
+            }
+        elif app is not None:
+            group = ("app", app.key)
+            # A member adds an app that registers its own client.
+            update = {
+                "name": app.name,
+                "mcp_app": app.key,
+                "state": PluginNeedState.NOT_AVAILABLE
+                if app.needs_oauth_client
+                else PluginNeedState.NOT_CONNECTED,
+                "reason": IntegrationStateReason.NOT_SET_UP
+                if app.needs_oauth_client
+                else IntegrationStateReason.NEVER_CONNECTED,
+                "can_set_up": can_set_up,
+            }
+        else:
+            views.append(
+                view.model_copy(
+                    update={
+                        "state": PluginNeedState.NOT_AVAILABLE,
+                        "reason": IntegrationStateReason.NOT_SUPPORTED
+                        if view.state is PluginNeedState.NOT_SUPPORTED
+                        else IntegrationStateReason.NOT_SET_UP,
+                        "can_set_up": can_set_up
+                        and view.state is PluginNeedState.NOT_ADDED,
+                    }
+                )
+            )
+            continue
+        if group in groups:
+            if product_off:
+                index = groups[group]
+                views[index] = views[index].model_copy(
+                    update={"reason": IntegrationStateReason.PRODUCT_OFF}
+                )
+            continue
+        if product_off:
+            update["reason"] = IntegrationStateReason.PRODUCT_OFF
+        groups[group] = len(views)
+        views.append(view.model_copy(update=update))
+    return views
+
+
+def can_set_up_integrations(user: User) -> bool:
+    return (
+        has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE
+    )
+
+
 def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegration]:
     """The member integrations, and a no-access row for each other
     integration, with the server URL of each no-access MCP integration for
@@ -142,7 +237,6 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
             integration.id
             for integration in integrations
             if integration.kind is IntegrationKind.MCP
-            and not integration.mcp_server_urls
         ],
         db_session,
     )
@@ -165,7 +259,12 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
                             server.server_url
                             for server in servers[integration.id]
                             if server.enabled
-                        ]
+                        ],
+                        "off_server_urls": [
+                            server.server_url
+                            for server in servers[integration.id]
+                            if not server.enabled
+                        ],
                     }
                     if integration.id in servers
                     else {}
@@ -248,7 +347,9 @@ def needs_of_versions(
         return {}
     integrations = integrations_for_needs(user, db_session)
     return {
-        version_id: need_views(version_needs, integrations)
+        version_id: app_need_views(
+            version_needs, integrations, can_set_up_integrations(user)
+        )
         for version_id, version_needs in needs.items()
     }
 

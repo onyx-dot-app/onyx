@@ -74,8 +74,9 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
+    app_need_views,
+    can_set_up_integrations,
     integrations_for_needs,
-    need_views,
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
@@ -720,7 +721,11 @@ def inspect_plugin_upload(
             )
             for skill in plugin_bundle.skills
         ],
-        needs=need_views(plugin_bundle.needs, integrations_for_needs(user, db_session)),
+        needs=app_need_views(
+            plugin_bundle.needs,
+            integrations_for_needs(user, db_session),
+            can_set_up_integrations(user),
+        ),
         hooks=plugin_bundle.hooks,
         warnings=plugin_bundle.warnings,
         target=target,

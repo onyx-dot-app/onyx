@@ -466,15 +466,23 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
 ) -> None:
     author, owner, _ = users
     available, _ = make_mcp_integration(
-        db_session, server_url="HTTPS://MCP.Plugin-Upload.test:443/mcp/"
+        db_session, server_url="HTTPS://MCP.Plugin-Upload.test:443/mcp/", name="Main"
     )
     give_access(db_session, [available])
-    twin_a, _ = make_mcp_integration(db_session, server_url="https://twin.test/mcp")
-    twin_b, _ = make_mcp_integration(db_session, server_url="https://twin.test/mcp/")
+    twin_a, _ = make_mcp_integration(
+        db_session, server_url="https://twin.test/mcp", name="Twin A"
+    )
+    twin_b, _ = make_mcp_integration(
+        db_session, server_url="https://twin.test/mcp/", name="Twin B"
+    )
     give_access(db_session, [twin_a, twin_b])
-    private, _ = make_mcp_integration(db_session, server_url="https://private.test/mcp")
+    private, _ = make_mcp_integration(
+        db_session, server_url="https://private.test/mcp", name="Private"
+    )
     give_access(db_session, [private], for_everyone=False, owner_user_id=owner.id)
-    gone, _ = make_mcp_integration(db_session, server_url="https://gone.test/mcp")
+    gone, _ = make_mcp_integration(
+        db_session, server_url="https://gone.test/mcp", name="Gone"
+    )
     give_access(db_session, [gone])
     integration_ids.extend([available.id, twin_a.id, twin_b.id, private.id, gone.id])
     available_id, gone_id, private_id = available.id, gone.id, private.id
@@ -496,16 +504,17 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     )
     plugin_id = saved.plugin.id
     states = _need_states(author, plugin_id, db_session)
-    # Two integrations share the twins URL: the need uses one that is on.
+    # A need row takes the name that the admin gave its integration. Two
+    # integrations share the twins URL: the need uses one that is on.
     twins = states.pop()
-    assert twins[:2] == ("twins", PluginNeedState.CONNECTED)
-    assert twins[2] in (twin_a.id, twin_b.id)
+    assert twins[1] is PluginNeedState.CONNECTED
+    assert (twins[0], twins[2]) in (("Twin A", twin_a.id), ("Twin B", twin_b.id))
     assert states == [
-        ("gone", PluginNeedState.CONNECTED, gone_id),
-        ("local", PluginNeedState.NOT_SUPPORTED, None),
-        ("main", PluginNeedState.CONNECTED, available_id),
-        # Off and given to someone else: added, with no access for the author.
-        ("private", PluginNeedState.NOT_AVAILABLE, private_id),
+        ("Gone", PluginNeedState.CONNECTED, gone_id),
+        ("local", PluginNeedState.NOT_AVAILABLE, None),
+        ("Main", PluginNeedState.CONNECTED, available_id),
+        # Off and given to someone else: no access for the author.
+        ("Private", PluginNeedState.NOT_AVAILABLE, private_id),
     ]
     assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(
@@ -516,7 +525,7 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     integration_ids.remove(gone_id)
     assert _need_states(author, plugin_id, db_session)[0] == (
         "gone",
-        PluginNeedState.NOT_ADDED,
+        PluginNeedState.NOT_AVAILABLE,
         None,
     )
 
@@ -528,7 +537,9 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
     integration_ids: list[int],
 ) -> None:
     author, _, _ = users
-    integration, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=MCP_URL, name="Tracker"
+    )
     give_access(db_session, [integration])
     integration_ids.append(integration.id)
     integration_id = integration.id
@@ -556,7 +567,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
 
     assert on.plugin is not None
     assert [(need.name, need.state) for need in on.plugin.needs] == [
-        ("main", PluginNeedState.CONNECTED)
+        ("Tracker", PluginNeedState.CONNECTED)
     ]
     assert (on.enabled, on.available_count, on.needed_count) == (True, 1, 1)
     listed = {
@@ -570,7 +581,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
         listed[plugin_id].available_count,
         listed[plugin_id].needed_count,
         [(need.name, need.state) for need in listed_detail.needs],
-    ) == ("plugin", 1, 1, [("main", PluginNeedState.CONNECTED)])
+    ) == ("plugin", 1, 1, [("Tracker", PluginNeedState.CONNECTED)])
     assert db_session.scalar(
         select(UserIntegrationPreference.enabled).where(
             UserIntegrationPreference.user_id == author.id,
@@ -667,7 +678,7 @@ def test_plugin_versions_preview_and_restore(
     assert preview.plugin is not None
     assert [skill.name for skill in preview.plugin.skills] == ["kept"]
     assert [(need.name, need.state) for need in preview.plugin.needs] == [
-        ("main", PluginNeedState.NOT_ADDED)
+        ("main", PluginNeedState.NOT_AVAILABLE)
     ]
     assert [file.path for file in preview.files] == [
         ".claude-plugin/plugin.json",
@@ -927,7 +938,9 @@ def test_a_group_limited_integration_is_no_access_without_its_url(
 ) -> None:
     author, _, _ = users
     limited_url = "https://limited.plugin-upload.test/mcp"
-    integration, _ = make_mcp_integration(db_session, server_url=limited_url)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=limited_url, name="Limited"
+    )
     integration_ids.append(integration.id)
     integration_id = integration.id
     group = make_group(db_session)
@@ -951,7 +964,7 @@ def test_a_group_limited_integration_is_no_access_without_its_url(
         ).plugin.id
 
         assert _need_states(author, plugin_id, db_session) == [
-            ("main", PluginNeedState.NOT_AVAILABLE, integration_id)
+            ("Limited", PluginNeedState.NOT_AVAILABLE, integration_id)
         ]
         rows = {row.id: row for row in list_member_integrations(author, db_session)}
         assert rows[integration_id].server_url is None
@@ -1468,7 +1481,9 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     integration_ids: list[int],
 ) -> None:
     author, _, _ = users
-    integration, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    integration, _ = make_mcp_integration(
+        db_session, server_url=MCP_URL, name="Tracker"
+    )
     give_access(db_session, [integration])
     integration_ids.append(integration.id)
     integration_id = integration.id
@@ -1487,7 +1502,7 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     assert preview.will_enable is True
     assert saved.enabled is True
     assert _need_states(author, plugin_id, db_session) == [
-        ("main", PluginNeedState.CONNECTED, integration_id)
+        ("Tracker", PluginNeedState.CONNECTED, integration_id)
     ]
 
 

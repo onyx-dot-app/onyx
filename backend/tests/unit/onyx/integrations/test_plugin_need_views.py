@@ -9,8 +9,9 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import ConnectionState, IntegrationStatus
-from onyx.integrations.models import PluginNeedState
-from onyx.integrations.plugin_needs import need_views
+from onyx.integrations.integration_catalog import CATALOG
+from onyx.integrations.models import IntegrationStateReason, PluginNeedState
+from onyx.integrations.plugin_needs import app_need_views, need_views
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -181,3 +182,107 @@ def test_every_integration_that_shares_a_need_url_gets_its_server_name(
     servers = hook_runtime.plugin_servers(MagicMock(), MagicMock(), [hook])
     assert servers.names == {7: {"linear"}, 8: {"linear"}}
     assert servers.by_version == {version_id: {"linear": {7, 8}, "local": frozenset()}}
+
+
+def test_the_servers_of_one_integration_are_one_view() -> None:
+    """An app such as Google Workspace has a server for each product and one
+    sign-in, so the user sees one row for it, with the user's state."""
+    integration = _integration(7, IntegrationKind.MCP, "https://mail.example.com/mcp")
+    integration = integration.model_copy(
+        update={
+            "mcp_server_urls": [
+                "https://mail.example.com/mcp",
+                "https://files.example.com/mcp",
+            ]
+        }
+    )
+    needs = [
+        PluginNeed(name="mail", url="https://mail.example.com/mcp", transport="http"),
+        PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
+        PluginNeed(name="other", url="https://other.example.com/mcp", transport="http"),
+    ]
+
+    views = app_need_views(needs, [integration], can_set_up=True)
+
+    assert [
+        (view.name, view.integration_id, view.state, view.reason, view.can_set_up)
+        for view in views
+    ] == [
+        ("integration-7", 7, PluginNeedState.CONNECTED, None, False),
+        (
+            "other",
+            None,
+            PluginNeedState.NOT_AVAILABLE,
+            IntegrationStateReason.NOT_SET_UP,
+            True,
+        ),
+    ]
+    # The hooks map each server name of a plugin to its integration.
+    assert [view.name for view in need_views(needs, [integration])] == [
+        "mail",
+        "files",
+        "other",
+    ]
+
+
+def test_a_need_on_a_product_that_is_off_joins_its_integration() -> None:
+    integration = _integration(7, IntegrationKind.MCP, "https://mail.example.com/mcp")
+    integration = integration.model_copy(
+        update={"off_server_urls": ["https://files.example.com/mcp"]}
+    )
+    needs = [
+        PluginNeed(name="mail", url="https://mail.example.com/mcp", transport="http"),
+        PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
+    ]
+
+    [view] = app_need_views(needs, [integration], can_set_up=False)
+
+    assert (view.integration_id, view.state, view.reason) == (
+        7,
+        PluginNeedState.CONNECTED,
+        IntegrationStateReason.PRODUCT_OFF,
+    )
+
+
+def test_the_servers_of_an_app_that_no_one_added_are_one_view() -> None:
+    app = CATALOG["google_workspace"]
+    needs = [
+        PluginNeed(name=product.key, url=product.url, transport="http")
+        for product in app.products[:2]
+    ]
+
+    [member] = app_need_views(needs, [], can_set_up=False)
+    [manager] = app_need_views(needs, [], can_set_up=True)
+
+    assert (member.name, member.mcp_app, member.state, member.reason) == (
+        app.name,
+        app.key,
+        PluginNeedState.NOT_AVAILABLE,
+        IntegrationStateReason.NOT_SET_UP,
+    )
+    assert (member.can_set_up, manager.can_set_up) == (False, True)
+
+
+def test_a_member_connects_an_app_that_needs_no_setup() -> None:
+    app = CATALOG["linear"]
+    need = PluginNeed(name="linear", url=app.products[0].url, transport="http")
+
+    [view] = app_need_views([need], [], can_set_up=False)
+
+    assert (view.mcp_app, view.state, view.reason) == (
+        "linear",
+        PluginNeedState.NOT_CONNECTED,
+        IntegrationStateReason.NEVER_CONNECTED,
+    )
+
+
+def test_a_local_server_is_not_available_and_no_one_sets_it_up() -> None:
+    need = PluginNeed(name="local", url=None, transport="stdio")
+
+    [view] = app_need_views([need], [], can_set_up=True)
+
+    assert (view.state, view.reason, view.can_set_up) == (
+        PluginNeedState.NOT_AVAILABLE,
+        IntegrationStateReason.NOT_SUPPORTED,
+        False,
+    )
