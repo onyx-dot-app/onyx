@@ -1464,7 +1464,10 @@ def put_llm_provider(
     if existing_provider and not llm_provider_upsert_request.api_secret_changed:
         llm_provider_upsert_request.api_secret = _stored_secret(existing_provider)
     if existing_provider and not llm_provider_upsert_request.custom_config_changed:
-        llm_provider_upsert_request.custom_config = existing_provider.custom_config
+        # Only preserve existing if caller didn't provide custom_config in this request.
+        # If custom_config was explicitly sent (even if same value), use the caller's value.
+        if llm_provider_upsert_request.custom_config is None:
+            llm_provider_upsert_request.custom_config = existing_provider.custom_config
 
     _validate_zoom_provider(
         provider=llm_provider_upsert_request.provider,
