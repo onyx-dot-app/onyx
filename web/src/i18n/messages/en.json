@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "Edit {name}",
-          "setup": "Setup {name}"
+          "setup": "Set Up {name}"
         },
         "update": {
           "failed": "Failed to update federated connector",
@@ -8062,9 +8062,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "Setup OnyxBot to automatically answer questions in certain channels."
+          "item": "Set up OnyxBot to automatically answer questions in certain channels."
         },
-        "description": "Setup Slack bots that connect to {appName}. Once setup, you will be able to ask questions to {appName} directly from Slack. Additionally, you can:",
+        "description": "Set up Slack bots that connect to {appName}. Once set up, you will be able to ask questions to {appName} directly from Slack. Additionally, you can:",
         "directMessage": {
           "item": "Directly message OnyxBot to search just as you would in the web UI."
         },
@@ -17046,9 +17046,9 @@
         "description": "Try another search or filter.",
         "clear": "Clear search"
       },
-      "adminSettings": "Manage skills for your organization",
+      "adminSettings": "Manage Skills",
       "description": "Instructions that teach the assistant how to do a specific task.",
-      "search": "Search skills",
+      "searchItem": "skills",
       "partlySupported": "Partly supported"
     },
     "integrations": {
@@ -17074,7 +17074,7 @@
           "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
         }
       },
-      "adminSettings": "Manage integrations for your organization",
+      "adminSettings": "Manage Integrations",
       "showAll": "Show all ({count})",
       "showLess": "Show less",
       "kind": {
@@ -17085,7 +17085,7 @@
         "custom": "App"
       },
       "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
-      "search": "Search integrations",
+      "searchItem": "integrations",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Search messages and post to channels in Slack.",
@@ -17113,9 +17113,9 @@
       },
       "integrations": "{available} of {needed} integrations available",
       "manageMarketplaces": "Manage marketplaces",
-      "adminSettings": "Manage plugins for your organization",
+      "adminSettings": "Manage Plugins",
       "description": "Bundles of skills and integrations that are installed together.",
-      "search": "Search plugins"
+      "searchItem": "plugins"
     },
     "detail": {
       "description": "Description",
@@ -17219,7 +17219,7 @@
       },
       "filters": {
         "discover": "Discover",
-        "mine": "Created by you"
+        "mine": "Created By You"
       },
       "showAll": "Show all ({count})",
       "showLess": "Show less",
@@ -17227,10 +17227,11 @@
       "pluginMatches": "{count, plural, one {# plugin has} other {# plugins have}} matching skills.",
       "mineEmpty": "You have not created any {tab, select, skills {skills} plugins {plugins} other {integrations}} yet.",
       "state": {
+        "install": "Install",
         "installLabel": "Install {name}",
         "required": "Required",
-        "setUp": "Set up",
-        "setUpLabel": "Set up {name}",
+        "setUp": "Add",
+        "setUpLabel": "Add {name}",
         "menuLabel": "More for {name}",
         "tryInChat": "Try in chat",
         "uninstall": "Uninstall",

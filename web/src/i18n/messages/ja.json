@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "{name}を編集",
-          "setup": "{name}をセットアップ"
+          "setup": "{name}を設定"
         },
         "update": {
           "failed": "フェデレーテッドコネクタの更新に失敗しました",
@@ -8062,9 +8062,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "特定のチャンネルで OnyxBot が自動的に質問に回答するように設定できます。"
+          "item": "特定のチャンネルの質問に自動で回答するよう OnyxBot を設定します。"
         },
-        "description": "{appName} に接続する Slack ボットを設定します。設定が完了すると、Slack から直接 {appName} に質問できます。さらに、次のことができます:",
+        "description": "{appName} に接続する Slack ボットを設定します。設定後は、Slack から直接 {appName} に質問できます。さらに、次のことができます:",
         "directMessage": {
           "item": "OnyxBot にダイレクトメッセージを送ると、Web UI と同じように検索できます。"
         },
@@ -17046,9 +17046,9 @@
         "description": "別の検索語またはフィルターを試してください。",
         "clear": "検索をクリア"
       },
-      "adminSettings": "組織のスキルを管理",
+      "adminSettings": "スキルを管理",
       "description": "アシスタントに特定のタスクのやり方を教える指示です。",
-      "search": "スキルを検索",
+      "searchItem": "スキル",
       "partlySupported": "一部対応"
     },
     "integrations": {
@@ -17074,7 +17074,7 @@
           "why": "{problem, select, expired {サインインの期限が切れた理由} other {サインインしていない理由}}"
         }
       },
-      "adminSettings": "組織の連携を管理",
+      "adminSettings": "連携を管理",
       "showAll": "すべて表示 ({count})",
       "showLess": "表示を減らす",
       "kind": {
@@ -17085,7 +17085,7 @@
         "custom": "アプリ"
       },
       "description": "MCP サーバーや API への接続で、アシスタントがほかのツールを使えるようにします。",
-      "search": "連携を検索",
+      "searchItem": "連携",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Slack のメッセージを検索し、チャンネルに投稿します。",
@@ -17113,9 +17113,9 @@
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
       "manageMarketplaces": "マーケットプレイスを管理",
-      "adminSettings": "組織のプラグインを管理",
+      "adminSettings": "プラグインを管理",
       "description": "一緒にインストールされるスキルと連携のセットです。",
-      "search": "プラグインを検索"
+      "searchItem": "プラグイン"
     },
     "detail": {
       "description": "説明",
@@ -17227,10 +17227,11 @@
       "pluginMatches": "{count, plural, other {一致するスキルを含むプラグインが # 件あります。}}",
       "mineEmpty": "まだ{tab, select, skills {スキル} plugins {プラグイン} other {連携}}を作成していません。",
       "state": {
+        "install": "インストール",
         "installLabel": "{name} をインストール",
         "required": "必須",
-        "setUp": "設定",
-        "setUpLabel": "{name} を設定",
+        "setUp": "追加",
+        "setUpLabel": "{name}を追加",
         "menuLabel": "{name} のその他の操作",
         "tryInChat": "チャットで試す",
         "uninstall": "アンインストール",

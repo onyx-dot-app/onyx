@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "{name} 편집",
-          "setup": "{name} 설정"
+          "setup": "{name} 설정하기"
         },
         "update": {
           "failed": "페더레이션 커넥터를 업데이트하지 못했습니다",
@@ -8062,9 +8062,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "특정 채널에서 질문에 자동으로 답변하도록 OnyxBot을 설정하세요."
+          "item": "OnyxBot을 설정해 특정 채널의 질문에 자동으로 답변하게 하세요."
         },
-        "description": "{appName}에 연결되는 Slack 봇을 설정하세요. 설정을 마치면 Slack에서 바로 {appName}에 질문할 수 있습니다. 또한 다음을 할 수 있습니다:",
+        "description": "{appName}에 연결되는 Slack 봇을 설정하세요. 설정이 끝나면 Slack에서 바로 {appName}에 질문할 수 있습니다. 또한 다음을 할 수 있습니다:",
         "directMessage": {
           "item": "웹 UI에서와 똑같이 OnyxBot에 다이렉트 메시지를 보내 검색하세요."
         },
@@ -17046,9 +17046,9 @@
         "description": "다른 검색어나 필터를 사용해 보세요.",
         "clear": "검색 지우기"
       },
-      "adminSettings": "조직의 스킬 관리",
+      "adminSettings": "스킬 관리",
       "description": "어시스턴트에게 특정 작업을 수행하는 방법을 알려 주는 지침입니다.",
-      "search": "스킬 검색",
+      "searchItem": "스킬",
       "partlySupported": "일부 지원"
     },
     "integrations": {
@@ -17074,7 +17074,7 @@
           "why": "{problem, select, expired {로그인이 만료된 이유} other {로그인하지 않은 이유}}"
         }
       },
-      "adminSettings": "조직의 통합 관리",
+      "adminSettings": "통합 관리",
       "showAll": "모두 보기 ({count})",
       "showLess": "간단히 보기",
       "kind": {
@@ -17085,7 +17085,7 @@
         "custom": "앱"
       },
       "description": "어시스턴트가 다른 도구를 사용할 수 있게 하는 MCP 서버 및 API 연결입니다.",
-      "search": "통합 검색",
+      "searchItem": "통합",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Slack 메시지를 검색하고 채널에 게시합니다.",
@@ -17113,9 +17113,9 @@
       },
       "integrations": "{needed}개 중 {available}개 통합 사용 가능",
       "manageMarketplaces": "마켓플레이스 관리",
-      "adminSettings": "조직의 플러그인 관리",
+      "adminSettings": "플러그인 관리",
       "description": "함께 설치되는 스킬과 통합의 묶음입니다.",
-      "search": "플러그인 검색"
+      "searchItem": "플러그인"
     },
     "detail": {
       "description": "설명",
@@ -17227,10 +17227,11 @@
       "pluginMatches": "{count, plural, other {일치하는 스킬이 있는 플러그인 #개}}",
       "mineEmpty": "아직 만든 {tab, select, skills {스킬이} plugins {플러그인이} other {통합이}} 없습니다.",
       "state": {
+        "install": "설치",
         "installLabel": "{name} 설치",
         "required": "필수",
-        "setUp": "설정",
-        "setUpLabel": "{name} 설정",
+        "setUp": "추가",
+        "setUpLabel": "{name} 추가",
         "menuLabel": "{name} 더보기",
         "tryInChat": "채팅에서 사용해 보기",
         "uninstall": "제거",

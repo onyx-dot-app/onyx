@@ -30,6 +30,7 @@ import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
@@ -69,6 +70,7 @@ export default function CustomizeIntegrationsPage() {
     Permission.MANAGE_ACTIONS
   );
   const canAdd = isGlobalHolder || isScopedManager;
+  const { isAdmin } = useUser();
   const [query, setQuery] = useCatalogQuery("integrations");
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
@@ -177,7 +179,7 @@ export default function CustomizeIntegrationsPage() {
       }
       loading={isLoading || catalog.loading}
       error={error || catalog.failed ? t("loadFailed") : false}
-      adminLink={canAdd}
+      adminLink={isAdmin}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
   );

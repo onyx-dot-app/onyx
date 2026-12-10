@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "Modifier {name}",
-          "setup": "Configurer {name}"
+          "setup": "Configurez {name}"
         },
         "update": {
           "failed": "Impossible de mettre à jour le connecteur fédéré",
@@ -8062,9 +8062,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "Configurer OnyxBot pour répondre automatiquement aux questions dans certains canaux."
+          "item": "Configurez OnyxBot pour qu'il réponde automatiquement aux questions dans certains canaux."
         },
-        "description": "Configurez des bots Slack connectés à {appName}. Une fois la configuration terminée, vous pourrez poser des questions à {appName} directement depuis Slack. Vous pouvez aussi :",
+        "description": "Configurez des bots Slack connectés à {appName}. Une fois configurés, vous pourrez poser des questions à {appName} directement depuis Slack. Vous pouvez aussi :",
         "directMessage": {
           "item": "Envoyer un message direct à OnyxBot pour faire une recherche, comme dans l'interface web."
         },
@@ -17046,9 +17046,9 @@
         "description": "Essayez une autre recherche ou un autre filtre.",
         "clear": "Effacer la recherche"
       },
-      "adminSettings": "Gérer les compétences de votre organisation",
+      "adminSettings": "Gérer les compétences",
       "description": "Des instructions qui apprennent à l’assistant à faire une tâche précise.",
-      "search": "Rechercher des compétences",
+      "searchItem": "compétences",
       "partlySupported": "Pris en charge en partie"
     },
     "integrations": {
@@ -17074,7 +17074,7 @@
           "why": "{problem, select, expired {Pourquoi la connexion a expiré} other {Pourquoi vous n’êtes pas connecté}}"
         }
       },
-      "adminSettings": "Gérer les intégrations de votre organisation",
+      "adminSettings": "Gérer les intégrations",
       "showAll": "Tout afficher ({count})",
       "showLess": "Afficher moins",
       "kind": {
@@ -17085,7 +17085,7 @@
         "custom": "Appli"
       },
       "description": "Connexions à des serveurs MCP et à des API qui permettent à l’assistant d’utiliser vos autres outils.",
-      "search": "Rechercher des intégrations",
+      "searchItem": "intégrations",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Recherchez des messages et publiez dans les canaux Slack.",
@@ -17113,9 +17113,9 @@
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
       "manageMarketplaces": "Gérer les marketplaces",
-      "adminSettings": "Gérer les plugins de votre organisation",
+      "adminSettings": "Gérer les plugins",
       "description": "Ensembles de compétences et d’intégrations installés ensemble.",
-      "search": "Rechercher des plugins"
+      "searchItem": "plugins"
     },
     "detail": {
       "description": "Description",
@@ -17227,10 +17227,11 @@
       "pluginMatches": "{count, plural, one {# plugin contient} other {# plugins contiennent}} des compétences correspondantes.",
       "mineEmpty": "Vous n’avez encore créé aucun{tab, select, skills {e compétence} plugins { plugin} other {e intégration}}.",
       "state": {
+        "install": "Installer",
         "installLabel": "Installer {name}",
         "required": "Obligatoire",
-        "setUp": "Configurer",
-        "setUpLabel": "Configurer {name}",
+        "setUp": "Ajouter",
+        "setUpLabel": "Ajouter {name}",
         "menuLabel": "Plus pour {name}",
         "tryInChat": "Essayer dans le chat",
         "uninstall": "Désinstaller",

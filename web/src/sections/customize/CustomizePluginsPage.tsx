@@ -9,7 +9,6 @@ import { SvgPackage, SvgUploadCloud } from "@opal/icons";
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { catalogShows, skillSection } from "@/lib/customize/skills";
@@ -197,7 +196,6 @@ export default function CustomizePluginsPage() {
     return (
       <CustomizeLayout
         tab="plugins"
-        icon={ADMIN_ROUTES.PLUGINS.icon}
         description={adminCopy("description")}
         controls={
           <>
