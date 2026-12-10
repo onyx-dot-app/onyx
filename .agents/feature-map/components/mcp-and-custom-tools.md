@@ -524,7 +524,11 @@ because they are the user's only way to make an agent's Allow stricter again.
   the acting user's credential; the refresh writes the result as
   `integration_action` rows. The create of a public server, a refresh, and an
   update that changes the server URL or the transport write MCP actions
-  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). If the changed server does not answer
+  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). A create,
+  refresh or reload also fills an empty integration description with the
+  first line of the server's `initialize` instructions; a description that
+  an admin wrote stays. The chat refresh does not: a member's credential can
+  return instructions about that member's account. If the changed server does not answer
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
@@ -801,16 +805,44 @@ default agent, is Blocked.
 5. `mcp-schema-from-db` **MCP tool schemas come from the database.**
    `tools/tool_constructor.py:_construct_tools_impl` builds each `MCPTool` from
    the stored `integration_action` rows. A change on the remote server
-   reaches the model only after a refresh
+   reaches the model after a refresh
    (`POST /admin/integrations/{id}/actions/refresh`, which calls
    `backend/onyx/integrations/kinds/mcp_server.py:fetch_mcp_actions`), a
    create of a public server, or an update of the server URL or the transport.
-   An update to a server that does not answer clears the actions. OpenAPI tools need no refresh. The refresh saves
+   An update to a server that does not answer clears the actions. Chat also
+   refreshes by itself: `integrations/chat_tools.py:build_integration_chat_tools`
+   calls `integrations/service.py:refresh_mcp_actions_in_background` for each
+   MCP integration that gave the turn tools, or that has no actions yet. A cache key
+   (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
+   allows one refresh for each integration in that time, in a thread, with
+   no acting user: no member's saved values or `{user_email}` reach the
+   server, and a server whose headers need them fails to resolve and is not
+   refreshed. That refresh passes `keep_missing=True` to
+   `replace_integration_actions__no_commit`: it adds actions and updates the
+   descriptions and schemas of existing ones. It removes no action and no
+   policy, also not a policy that a failed sync kept without its action, and
+   it keeps each existing action's read-only mark and default policy: one
+   user's credential can see fewer tools than the server has, a dropped
+   Blocked row falls back to the default, and a server must not raise a
+   tool's default to Allow without an admin refresh. The chat refresh never
+   removes tools; an admin refresh or a server change does. An
+   individual-auth integration gets no chat refresh at all
+   (`integrations/service.py:_discover_and_sync` returns first): one
+   member's credential can list tools, descriptions and argument choices
+   about that member's account, and every member sees the catalog. There,
+   only an admin refresh changes the tools. A refusal in that refresh does not mark the
+   credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
+   lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
+   admin default row ("Default for New Actions") or their own default, with no
+   admin review. Onyx does not handle `notifications/tools/list_changed`: each
+   call opens its own short session, so the server has no session to send it
+   on. OpenAPI tools need no refresh. The refresh saves
    the declared `outputSchema` and `annotations.readOnlyHint`, which sets the
-   default policy of the action. The refresh uses the organization connection
-   of a shared server and the acting admin's own connection of an individual
-   server. No usable connection, or a 401 or 403 from the server, gives a 400.
-   Other failures give a 502.
+   default policy of the action. The admin refresh uses the organization
+   connection of a shared server and the acting admin's own connection of an
+   individual server. There, no usable connection, or a 401 or 403 from the
+   server, gives a 400, and other failures give a 502; the chat refresh only
+   logs them.
 6. `sync-matches-by-name` **Sync matches actions by key.**
    `db/integration.py:replace_integration_actions__no_commit` treats a tool
    that the remote server renames as a new action, and the policy rows and
@@ -851,7 +883,8 @@ default agent, is Blocked.
 11. `expected-failure-tool-response` **An expected failure returns an error
     `ToolResult`.** `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run`
     preserves `CallToolResult.isError` as a failed result without marking
-    credentials for reauthentication. Text content takes precedence; a result
+    credentials for reauthentication. A code mode program gets that
+    CallToolResult and does not raise (see [[code-execution]]). Text content takes precedence; a result
     with only `structuredContent` is JSON-encoded, then parsed for the model.
     `server/features/mcp/client.py:process_mcp_result` uses image/audio omission
     notices only when neither readable content nor structured content exists.

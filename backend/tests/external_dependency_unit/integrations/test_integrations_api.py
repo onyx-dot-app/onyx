@@ -3,7 +3,9 @@ database: create of each kind, the permission rules, sign-in changes, the
 actions, the member choices, the agent integrations and the public tool aliases."""
 
 import json
+import logging
 from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -17,6 +19,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
@@ -57,6 +60,7 @@ from onyx.db.persona import upsert_persona
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+from onyx.integrations import service
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     ConnectionState,
@@ -69,6 +73,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.models import (
     IntegrationActionSpec,
+    McpServerActions,
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
@@ -90,6 +95,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     PresetConfigInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.features.persona import api as persona_api
 from onyx.server.features.tool import api as tool_api
@@ -282,7 +288,7 @@ def test_a_spec_with_no_server_url_does_not_break_the_admin_list(
 def test_create_mcp_discovers_tools_of_a_public_server(
     db_session: Session, scoped: User, created: Created
 ) -> None:
-    def discover(*_args: Any, **_kwargs: Any) -> list[MCPLibTool]:
+    def discover(*_args: Any, **_kwargs: Any) -> MCPToolListing:
         assert (
             db_session.scalar(
                 select(MCPServer.id).where(
@@ -291,13 +297,16 @@ def test_create_mcp_discovers_tools_of_a_public_server(
             )
             is None
         )
-        return [
-            MCPLibTool(
-                name="search",
-                inputSchema={"type": "object"},
-                annotations=ToolAnnotations(readOnlyHint=True),
-            )
-        ]
+        return MCPToolListing(
+            tools=[
+                MCPLibTool(
+                    name="search",
+                    inputSchema={"type": "object"},
+                    annotations=ToolAnnotations(readOnlyHint=True),
+                )
+            ],
+            instructions=None,
+        )
 
     plugin_rows = _plugin_rows(db_session)
     with patch(
@@ -330,6 +339,248 @@ def test_create_mcp_discovers_tools_of_a_public_server(
         db_session.scalar(select(Tool.id).where(Tool.mcp_server_id == server.id))
         is None
     )
+
+
+_INSTRUCTIONS = "\n  Answers questions about repositories.  \nUse search first."
+
+
+@pytest.mark.parametrize(
+    ("description", "instructions", "expected"),
+    [
+        (None, _INSTRUCTIONS, "Answers questions about repositories."),
+        ("Ours.", _INSTRUCTIONS, "Ours."),
+        # The description is plain text, so Markdown markers go.
+        (
+            None,
+            "# Everything Server – **Server** Instructions\nUse `echo`.",
+            "Everything Server – Server Instructions",
+        ),
+    ],
+)
+def test_server_instructions_fill_only_an_empty_description(
+    db_session: Session,
+    scoped: User,
+    created: Created,
+    description: str | None,
+    instructions: str,
+    expected: str,
+) -> None:
+    listing = MCPToolListing(
+        tools=[MCPLibTool(name="search", inputSchema={"type": "object"})],
+        instructions=instructions,
+    )
+    with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                description=description,
+                auth_mode=IntegrationAuthMode.NONE,
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            scoped,
+            db_session,
+        )
+    created.add(detail.id)
+
+    integration = db_session.get(Integration, detail.id)
+    assert integration is not None
+    assert integration.description == expected
+
+
+def test_the_chat_refresh_does_not_fill_the_description(
+    db_session: Session, scoped: User, created: Created
+) -> None:
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                auth_mode=IntegrationAuthMode.NONE,
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            scoped,
+            db_session,
+        )
+    created.add(detail.id)
+    integration = db_session.get(Integration, detail.id)
+    assert integration is not None and integration.description is None
+
+    listing = McpServerActions(
+        actions=[], instructions="Answers questions about my account."
+    )
+    with patch(
+        "onyx.integrations.service.prepare_mcp_actions_fetch",
+        return_value=lambda: listing,
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    db_session.refresh(integration)
+    assert integration.description is None
+
+
+def _described_spec(key: str, description: str) -> IntegrationActionSpec:
+    return IntegrationActionSpec(
+        key=key,
+        source=IntegrationActionSource.MCP,
+        display_name=key,
+        description=description,
+        read_only=None,
+        default_policy=IntegrationActionPolicyValue.ASK,
+    )
+
+
+@pytest.mark.parametrize(
+    ("auth_mode", "expected_keys", "expected_description"),
+    [
+        # One member's credential must not change what other members see:
+        # no new tools, and no descriptions about that member's account.
+        (IntegrationAuthMode.INDIVIDUAL, ["saved"], "The saved tool."),
+        (IntegrationAuthMode.SHARED, ["member_only", "saved"], "New description."),
+        (IntegrationAuthMode.NONE, ["member_only", "saved"], "New description."),
+    ],
+)
+def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
+    db_session: Session,
+    created: Created,
+    auth_mode: IntegrationAuthMode,
+    expected_keys: list[str],
+    expected_description: str,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session, tools=("saved",), auth_mode=auth_mode
+    )
+    created.add(integration.id)
+    listing = McpServerActions(
+        actions=[
+            _described_spec("saved", "New description."),
+            _described_spec("member_only", "Only this member's account has it."),
+        ],
+        instructions=None,
+    )
+    with patch(
+        "onyx.integrations.service.prepare_mcp_actions_fetch",
+        return_value=lambda: listing,
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    db_session.expire_all()
+    actions = {
+        action.key: action
+        for action in list_integration_actions(integration.id, db_session)
+    }
+    assert sorted(actions) == expected_keys
+    assert actions["saved"].description == expected_description
+
+
+@pytest.mark.parametrize(
+    ("header_template", "discovers"),
+    [
+        # A shared server whose headers need no member's value is refreshed.
+        (None, True),
+        # A header that needs the chatting member's email would put that
+        # member's view of the server into the catalog that every member reads.
+        ({"X-User": "{user_email}"}, False),
+    ],
+)
+def test_the_chat_refresh_sends_no_member_values(
+    db_session: Session,
+    created: Created,
+    header_template: dict[str, str] | None,
+    discovers: bool,
+    request: pytest.FixtureRequest,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session, tools=("saved",), header_template=header_template
+    )
+    created.add(integration.id)
+    # Integration IDs repeat across test databases, but the cache does not.
+    key = f"{service._MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration.id}"
+    get_cache_backend().delete(key)
+    request.addfinalizer(lambda: get_cache_backend().delete(key))
+    discover = MagicMock(return_value=MCPToolListing(tools=[], instructions=None))
+    with (
+        patch(
+            "onyx.integrations.service.start_thread_with_context",
+            side_effect=lambda target, args, **_: target(*args),
+        ),
+        patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
+    ):
+        service.refresh_mcp_actions_in_background(integration.id)
+
+    assert discover.called is discovers
+    for call in discover.call_args_list:
+        assert "X-User" not in (call.args[1] or {})
+
+
+def test_the_chat_refresh_holds_no_session_while_the_server_answers(
+    db_session: Session, created: Created
+) -> None:
+    integration, _ = make_mcp_integration(db_session, tools=("saved",))
+    created.add(integration.id)
+    open_sessions: list[Session] = []
+
+    @contextmanager
+    def tracked_session() -> Generator[Session, None, None]:
+        with get_session_with_current_tenant() as session:
+            open_sessions.append(session)
+            try:
+                yield session
+            finally:
+                open_sessions.remove(session)
+
+    def discover(*_args: Any, **_kwargs: Any) -> MCPToolListing:
+        assert open_sessions == []
+        return MCPToolListing(
+            tools=[MCPLibTool(name="added", inputSchema={"type": "object"})],
+            instructions=None,
+        )
+
+    with (
+        patch(
+            "onyx.integrations.service.get_session_with_current_tenant",
+            tracked_session,
+        ),
+        patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    db_session.expire_all()
+    assert sorted(
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ) == ["added", "saved"]
+
+
+@pytest.mark.parametrize(
+    ("status", "detail"),
+    [(429, "is limiting requests"), (500, "Could not reach")],
+)
+def test_the_chat_refresh_logs_a_failed_server_as_one_warning(
+    db_session: Session,
+    created: Created,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    detail: str,
+) -> None:
+    integration, _ = make_mcp_integration(db_session, tools=("saved",))
+    created.add(integration.id)
+    request = Request("POST", "https://mcp.example.test/mcp")
+    error = HTTPStatusError(
+        "failed", request=request, response=Response(status, request=request)
+    )
+
+    with (
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools", side_effect=error
+        ),
+        caplog.at_level(logging.INFO),
+    ):
+        service._refresh_mcp_actions(integration.id)
+
+    records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert [(r.levelno, r.exc_info) for r in records] == [(logging.WARNING, None)]
+    assert detail in records[0].getMessage()
 
 
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(
@@ -1103,7 +1354,10 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
-    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=[spec]):
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(actions=[spec], instructions=None),
+    ):
         refreshed = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
         )
@@ -1134,7 +1388,8 @@ def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
     with patch(
-        "onyx.integrations.service.fetch_mcp_actions", return_value=[spec]
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(actions=[spec], instructions=None),
     ) as fetch:
         load_unloaded_mcp_actions(integration.id, admin, db_session)
         # A server that has actions keeps them until a refresh.
@@ -1181,7 +1436,10 @@ def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
-    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=[spec]):
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(actions=[spec], instructions=None),
+    ):
         check_chat_can_use(integration.id, integration.name, admin, db_session)
     assert [
         action.key for action in list_integration_actions(integration.id, db_session)
@@ -1228,7 +1486,9 @@ def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(
 
     with patch(
         "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
-        return_value=[MCPLibTool(name="search", inputSchema={})],
+        return_value=MCPToolListing(
+            tools=[MCPLibTool(name="search", inputSchema={})], instructions=None
+        ),
     ):
         api.save_member_connection(
             integration.id,
@@ -1263,13 +1523,13 @@ def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_url_changes(*_: object) -> list[IntegrationActionSpec]:
+    def discover_while_the_url_changes(*_: object, **__: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other_server = other_session.get(MCPServer, server_id)
             assert other_server is not None
             other_server.server_url = "https://other.example.com/mcp"
             other_session.commit()
-        return [spec]
+        return McpServerActions(actions=[spec], instructions=None)
 
     with (
         patch(
@@ -1307,13 +1567,13 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_headers_change(*_: object) -> list[IntegrationActionSpec]:
+    def discover_while_the_headers_change(*_: object, **__: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other = other_session.get(Integration, integration_id)
             assert other is not None
             other.header_template = {"X-Team": "red"}
             other_session.commit()
-        return [spec]
+        return McpServerActions(actions=[spec], instructions=None)
 
     with (
         patch(
@@ -1418,7 +1678,8 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         integration = admin_api.create_integration(
             IntegrationCreate(
@@ -1458,7 +1719,8 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     db_session.rollback()
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         status = api.save_member_connection(
             integration.id,
@@ -1585,7 +1847,10 @@ def test_member_list_carries_the_craft_fields(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     custom_id = created.add(_custom_app(db_session, admin, for_organization=True))
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         mcp = admin_api.create_integration(
             IntegrationCreate(
                 for_organization=True,
@@ -2444,7 +2709,9 @@ def test_a_server_url_change_replaces_the_actions_of_the_old_server(
 
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=[_mcp_spec("new_tool")],
+        return_value=McpServerActions(
+            actions=[_mcp_spec("new_tool")], instructions=None
+        ),
     ):
         admin_api.update_integration(
             integration.id,
@@ -2494,7 +2761,10 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
     )
 
     for actions in ([], [_mcp_spec("tool")]):
-        with patch("onyx.integrations.service.fetch_mcp_actions", return_value=actions):
+        with patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            return_value=McpServerActions(actions=actions, instructions=None),
+        ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert (
@@ -2547,7 +2817,7 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
 
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=[_mcp_spec("tool")],
+        return_value=McpServerActions(actions=[_mcp_spec("tool")], instructions=None),
     ):
         actions = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
@@ -2630,7 +2900,10 @@ def test_a_refresh_without_an_action_drops_the_policy_that_a_failed_edit_kept(
         )
 
     for actions in ([_mcp_spec("other")], [_mcp_spec("other"), _mcp_spec("tool")]):
-        with patch("onyx.integrations.service.fetch_mcp_actions", return_value=actions):
+        with patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            return_value=McpServerActions(actions=actions, instructions=None),
+        ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert (
@@ -2764,7 +3037,8 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         integration = admin_api.create_integration(
             IntegrationCreate(
@@ -2792,7 +3066,8 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
         db_session.rollback()
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ) as discover:
         api.save_member_connection(
             integration.id,

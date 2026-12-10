@@ -24,7 +24,6 @@ from mcp.types import (
     ListResourcesResult,
     TextResourceContents,
 )
-from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel, JsonValue
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -32,6 +31,7 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -351,7 +351,12 @@ async def initialize_mcp_client(
     )
 
 
-async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
+# Code mode shows the first line, so a longer text is cut here, before it is
+# stored.
+MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
+
+
+async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     import time
 
     t1 = time.time()
@@ -361,7 +366,11 @@ async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)
-    return tools_response.tools
+    instructions = (init_result.instructions or "").strip()
+    return MCPToolListing(
+        tools=tools_response.tools,
+        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
+    )
 
 
 def _discovery_failure(error: Exception) -> MCPFailure:
@@ -377,7 +386,7 @@ def discover_mcp_tools(
     connection_headers: dict[str, str] | None = None,
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
-) -> list[MCPLibTool]:
+) -> MCPToolListing:
     """
     Synchronous wrapper for discovering MCP tools.
     """

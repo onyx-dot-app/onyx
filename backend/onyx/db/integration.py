@@ -75,6 +75,14 @@ def get_mcp_server_for_integration(
     )
 
 
+def set_integration_description_if_empty__no_commit(
+    integration_id: int, description: str, db_session: Session
+) -> None:
+    integration = get_integration_by_id(integration_id, db_session)
+    if integration is not None and not (integration.description or "").strip():
+        integration.description = description
+
+
 def get_external_app_for_integration(
     integration_id: int, db_session: Session
 ) -> ExternalApp | None:
@@ -415,6 +423,35 @@ def integration_action_from_spec(
     )
 
 
+_DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
+    IntegrationActionPolicyValue.ALLOW: 0,
+    IntegrationActionPolicyValue.AUTO: 1,
+    IntegrationActionPolicyValue.ASK: 2,
+    IntegrationActionPolicyValue.BLOCKED: 3,
+}
+
+
+def _default_policy_caution(
+    read_only: bool | None, default_policy: IntegrationActionPolicyValue | None
+) -> int:
+    if default_policy is None:
+        default_policy = (
+            IntegrationActionPolicyValue.ALLOW
+            if read_only
+            else IntegrationActionPolicyValue.ASK
+        )
+    return _DEFAULT_POLICY_CAUTION[default_policy]
+
+
+def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bool:
+    """The spec removes the read-only mark of the action or gives it a
+    stricter default policy."""
+    return (action.read_only is True and spec.read_only is not True) or (
+        _default_policy_caution(spec.read_only, spec.default_policy)
+        > _default_policy_caution(action.read_only, action.default_policy)
+    )
+
+
 def replace_integration_actions__no_commit(
     integration_id: int,
     source: IntegrationActionSource,
@@ -422,11 +459,16 @@ def replace_integration_actions__no_commit(
     db_session: Session,
     *,
     keep_policies: bool = False,
+    keep_missing: bool = False,
 ) -> None:
     """Locks the integration row, so two syncs of one integration run one at a
     time. If two specs have the same key, the first one wins. The policies of
     removed actions go too, unless ``keep_policies``: the specs are not the
-    server's list because the server did not answer."""
+    server's list because the server did not answer. With ``keep_missing``,
+    the specs may not be the server's whole list: actions that they leave out
+    stay, no policy goes, also not one that a failed sync kept without its
+    action, and existing actions keep their read-only mark and default
+    policy unless the spec is more cautious."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -442,9 +484,23 @@ def replace_integration_actions__no_commit(
         kept_keys.add(spec.key)
         existing = existing_by_key.get(spec.key)
         if existing is not None:
-            _apply_spec(existing, spec)
+            # The read-only mark sets the default policy. Only an
+            # authoritative listing may make it less cautious.
+            _apply_spec(
+                existing,
+                spec.model_copy(
+                    update={
+                        "read_only": existing.read_only,
+                        "default_policy": existing.default_policy,
+                    }
+                )
+                if keep_missing and not _more_cautious(spec, existing)
+                else spec,
+            )
             continue
         db_session.add(integration_action_from_spec(integration_id, spec))
+    if keep_missing:
+        kept_keys.update(existing_by_key)
 
     stale = {
         key: action.id
@@ -457,7 +513,7 @@ def replace_integration_actions__no_commit(
             .where(IntegrationAction.id.in_(stale.values()))
             .execution_options(synchronize_session="fetch")
         )
-    if not keep_policies:
+    if not keep_policies and not keep_missing:
         # A policy of a removed action must not come back with the action.
         removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
         if source is IntegrationActionSource.MCP:

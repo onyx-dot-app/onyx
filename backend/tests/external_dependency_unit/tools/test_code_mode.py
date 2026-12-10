@@ -326,7 +326,7 @@ def test_code_mode_program_calls_mcp_tool_in_parallel(
     program = (
         "import asyncio\n"
         f"a, b = await asyncio.gather(tools.{namespace}__hello(name='alpha'), tools.{namespace}__hello(name='beta'))\n"
-        "print(a['result'] + ' | ' + b['result'])\n"
+        "print(a['structuredContent']['result'] + ' | ' + b['structuredContent']['result'])\n"
     )
     llm = ChatLLM(
         [
@@ -410,7 +410,7 @@ def test_stored_values_reach_a_program_in_a_later_turn(
                     OPENAI_CODE_MODE,
                     "store",
                     f"greeting = await tools.{namespace}__hello(name='alpha')\n"
-                    "store('greeting', {'text': greeting['result']})\n"
+                    "store('greeting', {'text': greeting['structuredContent']['result']})\n"
                     "store('unused', None)\n"
                     "raise ValueError('after storing')\n",
                 ),
@@ -701,7 +701,7 @@ def test_wait_collects_the_result_of_a_yielded_cell(
                 OPENAI_CODE_MODE,
                 "start",
                 "print('started')\nyield_control()\n"
-                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['result'])\n"
+                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['structuredContent']['result'])\n"
                 "store('greeting', greeting)\n",
             ),
             wait_step(OPENAI_CODE_MODE, "wait", 1),
@@ -748,7 +748,11 @@ def test_wait_collects_the_result_of_a_yielded_cell(
 
     follow_up = ChatLLM(
         [
-            code_step(OPENAI_CODE_MODE, "load", "print(load('greeting')['result'])\n"),
+            code_step(
+                OPENAI_CODE_MODE,
+                "load",
+                "print(load('greeting')['structuredContent']['result'])\n",
+            ),
             Delta(content="Read."),
         ]
     )
@@ -785,7 +789,7 @@ def test_a_cell_running_at_the_answer_gets_a_closing_record(
                 OPENAI_CODE_MODE,
                 "start",
                 "yield_control()\n"
-                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['result'])\n"
+                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['structuredContent']['result'])\n"
                 f"await tools.{namespace}__slow(name='beta')\n",
             ),
             Delta(content="Answered early."),
@@ -996,10 +1000,9 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
             code_step(
                 OPENAI_CODE_MODE,
                 "code",
-                "try:\n"
-                f"    await tools.{namespace}__deny(name='onyx')\n"
-                "except Exception as error:\n"
-                "    print('caught', error)\n",
+                f"result = await tools.{namespace}__deny(name='onyx')\n"
+                "if result['isError']:\n"
+                "    print('caught', result['content'][0]['text'])\n",
             ),
             Delta(content="The server refused."),
         ]
@@ -1134,11 +1137,11 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
             code_step(
                 OPENAI_CODE_MODE,
                 "find",
-                "[match] = await tool_search('say hi', limit=1)\n"
+                "[match] = (await tool_search('say hi', limit=1))['tools']\n"
                 "print(match['name'])\n"
-                "print(match['stub'])\n"
+                "print(match['description'])\n"
                 f"greeting = await tools.{namespace}__hello(name='alpha')\n"
-                "print(greeting['result'])\n",
+                "print(greeting['structuredContent']['result'])\n",
             ),
             Delta(content="Found it."),
         ]
@@ -1185,7 +1188,8 @@ def test_a_program_receives_the_structured_result_of_an_mcp_tool(
     )
     program = (
         f"forecast = await tools.{namespace}__forecast(name='Oslo')\n"
-        "print(type(forecast).__name__, forecast['city'], forecast['high'] + 1)\n"
+        "content = forecast['structuredContent']\n"
+        "print(type(content).__name__, content['city'], content['high'] + 1)\n"
     )
     llm = ChatLLM(
         [code_step(OPENAI_CODE_MODE, "code", program), Delta(content="Forecasted.")]
@@ -1224,7 +1228,7 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
                 "start",
                 "yield_control()\n"
                 f"reply = await tools.{namespace}__slow(name='alpha')\n"
-                "print(reply['result'])\n",
+                "print(reply['structuredContent']['result'])\n",
             ),
             wait_step(OPENAI_CODE_MODE, "waited", 1),
             Delta(content="Done."),

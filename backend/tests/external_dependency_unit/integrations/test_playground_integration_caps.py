@@ -21,6 +21,7 @@ from onyx.db.models import User
 from onyx.db.usage import count_custom_apis, count_mcp_servers
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.models import McpServerActions
 from onyx.server import usage_limits
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
@@ -30,6 +31,7 @@ from onyx.server.features.integrations.models import (
     OAuthClientInput,
     OpenApiConfigInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import delete_integrations
@@ -56,7 +58,10 @@ def admin(make_test_user: MakeTestUser) -> User:
 @pytest.fixture(autouse=True)
 def _no_mcp_discovery() -> Iterator[None]:
     """An MCP server with no sign-in is discovered on add; nothing to reach."""
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         yield
 
 
@@ -170,7 +175,10 @@ def test_the_cap_is_checked_after_the_server_is_reached(
         ),
         patch(
             "onyx.integrations.service.fetch_mcp_actions",
-            side_effect=lambda *_: events.append("actions") or [],
+            side_effect=lambda *_: (
+                events.append("actions")
+                or McpServerActions(actions=[], instructions=None)
+            ),
         ),
         patch(
             "onyx.integrations.service.check_integration_cap",

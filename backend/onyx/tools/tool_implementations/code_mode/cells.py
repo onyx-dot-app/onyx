@@ -149,6 +149,10 @@ PARK_REFUSED_MESSAGE = (
     "program that keeps less data."
 )
 # The result of a parked program that another Monty version cannot load.
+# Bump when the values that programs get from the host change, so a program
+# parked before the change stops instead of reading the new values.
+_HOST_INTERFACE_VERSION = 2
+PROGRAM_VERSION = f"{pydantic_monty.__version__}+host{_HOST_INTERFACE_VERSION}"
 PROGRAM_VERSION_MESSAGE = (
     "The program that waited for approval could not continue after a server "
     "update, so it stopped and its calls that waited did not run. Run the "
@@ -218,12 +222,12 @@ def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
             durable = as_base(details, kind)
             if (
                 isinstance(durable, CustomToolCallSummary)
-                and durable.structured_result is not None
+                and durable.call_result is not None
             ):
                 # Saved results exclude it; cleared so that the cell's call records
                 # do not hold it for the rest of the run. A copy, since `as_base`
                 # can return the live details.
-                durable = durable.model_copy(update={"structured_result": None})
+                durable = durable.model_copy(update={"call_result": None})
             return cast(CodeModeCallDetails, durable)
     return None
 
@@ -1432,7 +1436,7 @@ class CodeCell:
             end: SandboxResult | ParkedProgram
             if parked is None:
                 end = self._execute(invocation, None)
-            elif parked.monty_version != pydantic_monty.__version__:
+            elif parked.monty_version != PROGRAM_VERSION:
                 end = SandboxResult(status="failed", error=PROGRAM_VERSION_MESSAGE)
             elif self._running_cells.acquire(self._tenant_id, wait=self._stopping):
                 with self._lock:
@@ -1476,6 +1480,7 @@ class CodeCell:
                 function_names=frozenset(program.stubs.functions),
                 plain_functions=store.functions,
                 async_functions=program.stubs.async_functions,
+                global_values=program.stubs.global_values,
                 handler=self._call,
                 cancellation=self._stopping,
                 limits=program.limits,
@@ -1532,7 +1537,7 @@ class CodeCell:
                             filename=f"code-cell-{self.id}.dump",
                             content=parked.snapshot,
                         ),
-                        monty_version=pydantic_monty.__version__,
+                        monty_version=PROGRAM_VERSION,
                         # The full schema: a saved call can carry overridden
                         # arguments that the model-facing schema omits.
                         parameters={

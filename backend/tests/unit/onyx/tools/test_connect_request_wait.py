@@ -323,7 +323,7 @@ def _mcp_tool(own_sign_in: bool) -> MCPTool:
     return MCPTool(
         integration_id=9,
         integration_name="GitHub",
-        integration_description=None,
+        namespace_description=None,
         server_url="https://mcp.example/mcp",
         transport=None,
         tool_name="get_me",
