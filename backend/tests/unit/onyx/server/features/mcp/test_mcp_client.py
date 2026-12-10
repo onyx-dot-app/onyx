@@ -292,5 +292,5 @@ def test_discover_mcp_tools_stops_on_repeated_cursor() -> None:
 
     tools = asyncio.run(client._discover_mcp_tools(session))
 
-    assert [tool.name for tool in tools] == ["a", "a"]
+    assert [tool.name for tool in tools] == ["a"]
     assert session.list_tools.await_count == 2

@@ -358,7 +358,8 @@ async def list_all_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
     The server picks the page size and returns `nextCursor` while more tools
     remain. An empty string is a valid cursor, so only a missing one ends the
     listing. A cursor the server already returned stops it too, so a broken
-    server cannot keep discovery looping.
+    server cannot keep discovery looping. A tool name that shows up on more
+    than one page is kept once.
     """
     response = await session.list_tools()
     tools = list(response.tools)
@@ -373,7 +374,10 @@ async def list_all_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
             params=PaginatedRequestParams(cursor=cursor)
         )
         tools.extend(response.tools)
-    return tools
+    unique_tools: dict[str, MCPLibTool] = {}
+    for tool in tools:
+        unique_tools.setdefault(tool.name, tool)
+    return list(unique_tools.values())
 
 
 async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
