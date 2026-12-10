@@ -66,6 +66,7 @@ _SEARCH_TO_CONTENT_SYNC: list[
     (WebSearchProviderType.EXA, "Exa", WebContentProviderType.EXA),
     (WebSearchProviderType.TAVILY, "Tavily", WebContentProviderType.TAVILY),
     (WebSearchProviderType.FIRECRAWL, "Firecrawl", WebContentProviderType.FIRECRAWL),
+    (WebSearchProviderType.TINYFISH, "TinyFish", WebContentProviderType.TINYFISH),
 ]
 _CONTENT_TO_SEARCH_SYNC: list[
     tuple[WebContentProviderType, str, WebSearchProviderType]
@@ -73,6 +74,7 @@ _CONTENT_TO_SEARCH_SYNC: list[
     (WebContentProviderType.EXA, "Exa", WebSearchProviderType.EXA),
     (WebContentProviderType.TAVILY, "Tavily", WebSearchProviderType.TAVILY),
     (WebContentProviderType.FIRECRAWL, "Firecrawl", WebSearchProviderType.FIRECRAWL),
+    (WebContentProviderType.TINYFISH, "TinyFish", WebSearchProviderType.TINYFISH),
 ]
 
 _FIRECRAWL_SCRAPE_PATH = "/v2/scrape"

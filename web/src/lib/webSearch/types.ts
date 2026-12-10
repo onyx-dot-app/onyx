@@ -14,13 +14,15 @@ export type WebSearchProviderType =
   | "brave"
   | "tavily"
   | "firecrawl"
-  | "parallel";
+  | "parallel"
+  | "tinyfish";
 
 export type WebContentProviderType =
   | "firecrawl"
   | "onyx_web_crawler"
   | "exa"
   | "tavily"
+  | "tinyfish"
   | (string & {});
 
 /** Which web-search provider category we are configuring. */

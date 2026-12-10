@@ -9407,6 +9407,9 @@
         },
         "tavily": {
           "subtitle": "Tavily AI"
+        },
+        "tinyfish": {
+          "subtitle": "يعرض كل صفحة في متصفح، لذا يقرأ صفحات JavaScript."
         }
       },
       "configFields": {
