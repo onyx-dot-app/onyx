@@ -315,7 +315,7 @@
   built-in plugin is one chat skill, and a chat loads each skill into its own
   folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
   `skill` row id, with `built_in_skill_id` set.
-  In the chat input, `@` at the start of a word opens a picker of these
+  In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
   segment. A row with a source prefix also shows the source. In an incognito, multi-model or
@@ -329,18 +329,18 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `@` through the caret to the next whitespace.
+  is the whole word, from the `/` through the caret to the next whitespace.
   Only typing or deleting opens the picker or changes its query. A paste, a
   drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
-  `@`. A pick replaces the whole word with a mention tile that reads `@name`
+  `/`. A pick replaces the whole word with a mention tile that reads `/name`
   (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
-  mentions a skill, so typed or pasted `@name` text does not. Removing a tile
+  mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
   against other text such as `(` or a word typed after it, and leave typed
-  `@name` text as text. Voice auto-send sends only the mentions whose
-  `@name` is still in the sent text. A message with picks that the user sends while a
+  `/name` text as text. Voice auto-send sends only the mentions whose
+  `/name` is still in the sent text. A message with picks that the user sends while a
   response runs carries its mentions like any pending input: a send applies
   them in the running response when the response accepts the message, and a
   queued or interrupting message applies them in its own turn. In the owner's chat
@@ -440,7 +440,7 @@ stays. Built-ins are on.
 
 **Skill names.** `skills/naming.py` is the one owner of skill names. For the
 skills a user can run it gives each one a `SkillAddress`: the name that the
-catalog, the skill tools, `load_skill`, `@` mentions and `GET
+catalog, the skill tools, `load_skill`, `/` mentions and `GET
 /api/plugins/chat-skills` use, and the sandbox folder. A built-in is
 `onyx:<name>`, a skill of a built-in plugin is `onyx:<built-in>:<skill>`, a
 skill of a plugin version (`skills/<x>/SKILL.md`) is
@@ -494,7 +494,7 @@ order and a version that is not invalid), with the name, description,
 VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
-mid-run message with picks. The `@` picker reads it through
+mid-run message with picks. The `/` picker reads it through
 `server/features/skill/api.py:list_chat_skills_for_current_user`, which
 returns `description` and `short_description`. `skills/models.py:ChatSkill`
 makes each description one line (runs of whitespace become one space), and a
@@ -511,13 +511,22 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog message for chat, Deep Research and
 research agents. A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type`, and a skill (`SkillMention`, `{type: "skill",
-name}`) is its only kind. Later kinds, such as plugins and MCP servers, join
-the union; the request rejects a kind it does not know. The client sends the
+discriminated union on `type` with two kinds: a skill (`SkillMention`,
+`{type: "skill", name}`) and an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
 the pending message. The server never parses message text. A message's
-picks are accepted once, by `skills/chat.py:accept_picked_skills`, against a
+picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
+An integration pick is kept when the integration is one that chat tool
+construction gives the user for the agent
+(`integrations/access.py:mentionable_integrations`, read only when a message
+picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind).
+It stores no message: `chat/models.py:mention_messages` builds its
+`<integration>` message (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`,
+the integration's name and its tool name prefixes, such as `mcp__<id>__`)
+from the record each time history loads. Skill picks are accepted against a
 skill list: it resolves each skill in that list and reads the SKILL.md of all
 picks in one batched read with the user's current access
 (`skills/content.py:read_versions_skill_md`). The read gives the whole
@@ -529,7 +538,7 @@ recorded. The result (`AcceptedPicks`) keeps two lists: the records
 record, the `<skill>` message it gives the model (`PickedSkillMessage`:
 version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
-version id and path (`chat/models.py:picked_skill_messages`).
+version id and path (`chat/models.py:mention_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
@@ -540,7 +549,8 @@ shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response
 is accepted when the run accepts it
 (`chat/run_store.py:ChatRunStore.receive_inputs`), against the user's
-current chat skills, and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
+current chat skills and the integrations of the store's agent
+(`persona_id`), and its picks apply in that response. The accepted input (`ChatResponseItem.inputs`,
 `AcceptedChatInput`) stores its `mentions` and `skill_messages`. Loading a
 chat for display reads this column, so it parses the skill text of sends with
 picks and drops it; that is accepted because such sends are rare. EE query
@@ -555,7 +565,7 @@ The composer (`sections/input/AppInputBar.tsx`) holds the mentions as
 mention tiles in its input (`hooks/useContentEditable.ts`), so undo, cut and
 code that replaces the text change them with the text. A send reads the text
 and the tiles as one `lib/chat/types.ts:ComposedMessage`: one mention per
-tile, each with `index`, where its `@name` starts in the text
+tile, each with `index`, where its `/name` starts in the text
 (`lib/contentEditable.ts:readContent`). The server gets each mention once,
 without `index`, and at most 20 of them
 (`lib/chat/mentions.ts:requestMentions`). The draft, a failed
@@ -563,11 +573,17 @@ send's restore and voice transcription keep the indexes, so
 `useContentEditable`'s `setMessage` puts each tile back at its index. Only
 server data has no index: a withdrawn queued message, an edited question and
 the chips of a sent question place each recorded mention on the first
-`@name` of its skill that no other tile holds, longer names first
+`/name` of its skill that no other tile holds, longer names first
 (`lib/chat/mentions.ts:placeMentions`). Older drafts, plain text or mentions
-without an index, restore by that rule too. The `@` menu uses
-the Craft picker's `PickerSections`: chat fills only `skills`, and a new kind
-adds its section and maps its picker entry to a mention. The picker opens at
+without an index, restore by that rule too. Placement also takes `@name`,
+because messages sent before the `/` trigger hold their mentions that way;
+the composer writes only `/name`. A mention is identified by
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
+integration's `/name` is its display name and can hold spaces. The `/` menu
+(`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
+connected integrations (`useAgentChatIntegrations`), each matched by a word
+of its name. A click on a row of the input bar's Integrations menu
+(`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to
@@ -1051,7 +1067,7 @@ the app from the same rule
     as `plugin_sharing`.
 19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
-    `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
+    `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all
     read it, and the web client does not decide which skills chat gets (the
     composer only limits a message to 20 picks). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
@@ -1060,7 +1076,7 @@ the app from the same rule
     names it in one line
     (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
     mention is accepted only once, when its message is accepted
-    (`skills/chat.py:accept_picked_skills`), and stored as a record (type,
+    (`skills/chat.py:accept_picks`), and stored as a record (type,
     name, version id, path) and a `<skill>` message with the cut SKILL.md and its
     token count (`chat_message.mentions` and the deferred
     `chat_message.skill_messages`, or the accepted input). Never parse message text for mentions, and do not resolve or read

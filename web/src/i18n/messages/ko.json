@@ -11848,26 +11848,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "앱"
-        },
-        "connectAction": {
-          "label": "연결"
-        },
-        "connectedRow": {
-          "description": "연결됨"
-        },
-        "connectionRequiredRow": {
-          "description": "연결 필요"
-        },
         "content": {
           "ariaLabel": "스킬 선택기"
         },
-        "mcpServersGroup": {
-          "label": "MCP 서버"
-        },
         "skillsGroup": {
           "label": "스킬"
+        },
+        "integrationsGroup": {
+          "label": "통합"
         },
         "manageSkills": {
           "label": "스킬 관리"
@@ -16567,9 +16555,6 @@
         "browse": {
           "label": "통합 둘러보기"
         },
-        "toggle": {
-          "label": "이 에이전트에서 {name} 사용"
-        },
         "search": {
           "placeholder": "통합 검색"
         }
@@ -16936,9 +16921,6 @@
       "turned_off": {
         "label": "꺼짐",
         "reason": "관리자가 껐습니다."
-      },
-      "switch": {
-        "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다."
       }
     },
     "menu": {

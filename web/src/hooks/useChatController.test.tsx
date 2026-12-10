@@ -136,7 +136,6 @@ const toolConfiguration: ToolConfigurationHandle = {
   preferredAction: null,
   disabledToolIds: [],
   isIntegrationEnabled: jest.fn(() => true),
-  setIntegrationEnabled: jest.fn(),
   allowed: null,
   approvalMode: "default",
   setApprovalMode: jest.fn(),

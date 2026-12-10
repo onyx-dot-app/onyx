@@ -28,6 +28,7 @@ import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
   ComposedMessage,
+  Mention,
   MessageEdit,
   PendingChatMessage,
   UnsentMessage,
@@ -49,8 +50,11 @@ import type { CaretText } from "@/lib/contentEditable";
 import {
   filterMentionEntries,
   MENTION_TRIGGER,
+  mentionKey,
   placeMentions,
 } from "@/lib/chat/mentions";
+import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -133,7 +137,7 @@ export type ComposerSubmission = ComposedMessage & {
 
 export interface AppInputBarProps {
   /** What a link puts in a new chat's composer: a message and the skills it
-   * picks, as from the `@` menu. It fills the composer once the composer
+   * picks, as from the `/` menu. It fills the composer once the composer
    * takes input and the menu offers each picked skill, unless the user typed
    * first. It never loads or saves the chat's draft. */
   initialContent?: ComposedMessage | null;
@@ -287,6 +291,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     clearMessage,
     insertMentionTile,
+    appendMentionTile,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,
@@ -308,7 +313,7 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
   });
 
-  // Something is mentioned only when picked from the `@` menu, which puts a
+  // Something is mentioned only when picked from the `/` menu, which puts a
   // mention tile in the input. The tiles are the mentions: undo, cut and
   // code that replaces the text all change them with the text.
   const composed = useMemo(
@@ -319,26 +324,59 @@ const AppInputBar = React.memo(function AppInputBar({
   const chatSkills = useChatSkills({
     builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
   });
-  // At the limit of distinct mentions, the `@` menu offers only the skills
+  // The `/` menu offers the agent's connected integrations after the skills.
+  const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
+  // At the limit of distinct mentions, the `/` menu offers only what is
   // already picked; a menu with no match stays closed.
   const mentionEntries = useMemo(() => {
-    const picked = new Set(mentions.map((mention) => mention.name));
-    return picked.size < MAX_MENTIONS_PER_MESSAGE
-      ? chatSkills.entries
-      : {
-          ...chatSkills.entries,
-          skills: chatSkills.entries.skills.filter((skill) =>
-            picked.has(skill.name)
-          ),
-        };
-  }, [chatSkills.entries, mentions]);
+    const integrations = integrationCatalog.integrations
+      .filter((integration) => integration.status.state === "connected")
+      .map((integration) => ({ kind: "integration" as const, integration }));
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
+      return { skills: chatSkills.entries.skills, integrations };
+    return {
+      skills: chatSkills.entries.skills.filter((skill) =>
+        picked.has(`skill:${skill.name}`)
+      ),
+      integrations: integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind; chat mentions skills.
-      if (entry.kind === "skill")
-        insertMentionTile({ type: "skill", name: entry.name }, token);
+      // Each mention kind maps its picker entry kind.
+      insertMentionTile(
+        entry.kind === "skill"
+          ? { type: "skill", name: entry.name }
+          : {
+              type: "integration",
+              integration_id: entry.integration.id,
+              name: entry.integration.name,
+            },
+        token
+      );
     },
     [insertMentionTile]
+  );
+  // A pick from the Integrations menu goes after the text, as `/name `.
+  const appendIntegrationMention = useCallback(
+    (integration: MemberIntegration) => {
+      const mention: Mention = {
+        type: "integration",
+        integration_id: integration.id,
+        name: integration.name,
+      };
+      const picked = new Set(mentions.map(mentionKey));
+      if (
+        !picked.has(mentionKey(mention)) &&
+        picked.size >= MAX_MENTIONS_PER_MESSAGE
+      )
+        return;
+      appendMentionTile(mention);
+    },
+    [mentions, appendMentionTile]
   );
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
@@ -482,7 +520,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles([]);
   }, [editorScope, clearMessage, setCurrentMessageFiles]);
 
-  // A link's content fills the composer once it takes input and the `@`
+  // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
   // after the scope reset above, so a composer that stays mounted fills
   // for the new chat. Text the user typed while it waited stays, and the
@@ -501,8 +539,10 @@ const AppInputBar = React.memo(function AppInputBar({
       seededContent.current = key;
       return;
     }
-    const offered = initialContent.mentions.every((mention) =>
-      chatSkills.entries.skills.some((skill) => skill.name === mention.name)
+    const offered = initialContent.mentions.every(
+      (mention) =>
+        mention.type !== "skill" ||
+        chatSkills.entries.skills.some((skill) => skill.name === mention.name)
     );
     if (!offered) return;
     seededContent.current = key;
@@ -1101,6 +1141,7 @@ const AppInputBar = React.memo(function AppInputBar({
               agent={activeAgent}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
+              onPickIntegration={appendIntegrationMention}
             />
           )}
           {onToggleTabReading ? (
@@ -1276,7 +1317,7 @@ const AppInputBar = React.memo(function AppInputBar({
                 stopRecordingRef={stopRecordingRef}
                 currentMessage={message}
                 onRecordingStart={() => {}}
-                // Like `setMessage`, keep only the mentions whose `@name`
+                // Like `setMessage`, keep only the mentions whose `/name`
                 // is still in the text.
                 onAutoSend={(text) =>
                   submitMessage({

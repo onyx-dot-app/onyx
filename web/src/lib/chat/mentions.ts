@@ -7,20 +7,26 @@ import {
 import type { PickerSections } from "@/lib/skills/picker";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
-/** Opens the chat's `@` menu; a picked mention shows as `@name` in the text. */
-export const MENTION_TRIGGER = "@";
+/** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
+export const MENTION_TRIGGER = "/";
 
-/** The `@` menu's match: the skills whose full name or last `:` segment
- * starts with the query, ignoring case. A plugin command's segment also
- * matches without its `command-` prefix. `@rev` and `@review-kit:` both find
- * `review-kit:review`, and `@rev` finds `kit:command-review`. */
+/** Messages sent before `/` hold their mentions as `@name`, so placement
+ * accepts both. The composer writes only `MENTION_TRIGGER`. */
+const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
+
+const WORD_OPENERS = `([{"'“‘`;
+
+/** The `/` menu's match, ignoring case: the skills whose full name or last
+ * `:` segment starts with the query, and the integrations with a word of the
+ * name that does. A plugin command's segment also matches without its
+ * `command-` prefix. `/rev` and `/review-kit:` both find `review-kit:review`,
+ * `/rev` finds `kit:command-review`, and `/cal` finds Google Calendar. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
 ): PickerSections {
   const prefix = query.toLowerCase();
   return {
-    ...entries,
     skills: entries.skills.filter((skill) => {
       const name = skill.name.toLowerCase();
       const segment = name.slice(name.lastIndexOf(":") + 1);
@@ -30,15 +36,48 @@ export function filterMentionEntries(
         segment.replace(/^command-/, "").startsWith(prefix)
       );
     }),
+    integrations: entries.integrations.filter(({ integration }) =>
+      integration.name
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => word.startsWith(prefix))
+    ),
   };
 }
 
+/** What a mention names: a skill by its name, an integration by its id. */
+export function mentionKey(mention: Mention): string {
+  return mention.type === "skill"
+    ? `skill:${mention.name}`
+    : `integration:${mention.integration_id}`;
+}
+
+/** A mention without the fields a record or a tile adds. */
+export function bareMention(mention: Mention): Mention {
+  return mention.type === "skill"
+    ? { type: "skill", name: mention.name }
+    : {
+        type: "integration",
+        integration_id: mention.integration_id,
+        name: mention.name,
+      };
+}
+
+function hasToken(text: string, name: string, index: number): boolean {
+  return (
+    PLACEABLE_TRIGGERS.includes(text.charAt(index)) &&
+    text.startsWith(name, index + 1)
+  );
+}
+
 /** Where each mention's tile goes in `text`, in text order. A mention with
- * an `index` stays there when `text` has its `@name` there. Any other mention
- * takes the first `@name` that no other tile holds, wherever it is in a word,
- * so a recorded mention keeps its tile beside `(` or a word typed against it.
- * Longer names go first, so `@code` never takes the start of `@code-review`.
- * Each mention gets at most one tile, and one whose `@name` is gone gets
+ * an `index` stays there when `text` has its `/name` there. Any other mention
+ * takes the first `/name` that no other tile holds and that starts a word
+ * (only opening brackets or quotes before it in its word), so a URL path or an email
+ * address keeps its text. With none, it takes the first free one inside a
+ * word, so a recorded mention keeps its tile beside a word typed against it.
+ * Longer names go first, so `/code` never takes the start of `/code-review`.
+ * Each mention gets at most one tile, and one whose `/name` is gone gets
  * none. Text never mentions anything; this only places picked mentions. */
 export function placeMentions(
   text: string,
@@ -53,27 +92,48 @@ export function placeMentions(
     );
   const unplaced: ComposedMention[] = [];
   for (const mention of mentions) {
-    const token = `${MENTION_TRIGGER}${mention.name}`;
+    // A mention with no text to hold, such as a pending one saved without
+    // its name, gets no tile.
+    if (!mention.name) continue;
+    const length = MENTION_TRIGGER.length + mention.name.length;
     if (
       mention.index !== undefined &&
-      text.startsWith(token, mention.index) &&
-      isFree(mention.index, token.length)
+      hasToken(text, mention.name, mention.index) &&
+      isFree(mention.index, length)
     )
-      placed.push({
-        type: mention.type,
-        name: mention.name,
-        index: mention.index,
-      });
+      placed.push({ ...bareMention(mention), index: mention.index });
     else unplaced.push(mention);
   }
   unplaced.sort((a, b) => b.name.length - a.name.length);
+  // A word start has only opening brackets or quotes between it and the
+  // whitespace before it, so a URL path or an email address is not one.
+  const startsWord = (at: number) => {
+    let start = at;
+    while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
+    return start === 0 || /\s/.test(text.charAt(start - 1));
+  };
+  const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
   for (const mention of unplaced) {
-    const token = `${MENTION_TRIGGER}${mention.name}`;
-    let index = text.indexOf(token);
-    while (index !== -1 && !isFree(index, token.length))
-      index = text.indexOf(token, index + 1);
-    if (index !== -1)
-      placed.push({ type: mention.type, name: mention.name, index });
+    const length = MENTION_TRIGGER.length + mention.name.length;
+    const free: number[] = [];
+    for (const trigger of PLACEABLE_TRIGGERS) {
+      const token = trigger + mention.name;
+      for (
+        let at = text.indexOf(token);
+        at !== -1;
+        at = text.indexOf(token, at + 1)
+      )
+        if (isFree(at, length)) free.push(at);
+    }
+    free.sort((a, b) => a - b);
+    // A word start before the inside of a word, and `/name` before an old
+    // message's `@name`.
+    const index =
+      free.find((at) => slash(at) && startsWord(at)) ??
+      free.find(startsWord) ??
+      free.find(slash) ??
+      free[0];
+    if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);
 }
@@ -85,17 +145,17 @@ export function requestMentions(
   mentions: readonly ComposedMention[]
 ): Mention[] {
   const unique = new Map<string, Mention>();
-  for (const { type, name } of mentions) {
+  for (const mention of mentions) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
-    if (!unique.has(`${type}:${name}`))
-      unique.set(`${type}:${name}`, { type, name });
+    const key = mentionKey(mention);
+    if (!unique.has(key)) unique.set(key, bareMention(mention));
   }
   return [...unique.values()];
 }
 
 /** A new chat whose composer starts with the skill picked as a mention.
  * `name` is the skill's mention name (`skill`, `plugin:skill`, `onyx:pptx`);
- * the composer drops a name its `@` menu does not offer. */
+ * the composer drops a name its `/` menu does not offer. */
 export function skillChatHref(name: string): `/app?${string}` {
   return `/app?${new URLSearchParams({ [SEARCH_PARAM_NAMES.SKILL]: name }).toString()}`;
 }

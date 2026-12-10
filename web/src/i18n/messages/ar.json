@@ -11848,26 +11848,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "التطبيقات"
-        },
-        "connectAction": {
-          "label": "ربط"
-        },
-        "connectedRow": {
-          "description": "متصل"
-        },
-        "connectionRequiredRow": {
-          "description": "الاتصال مطلوب"
-        },
         "content": {
           "ariaLabel": "منتقي المهارات"
         },
-        "mcpServersGroup": {
-          "label": "خوادم MCP"
-        },
         "skillsGroup": {
           "label": "المهارات"
+        },
+        "integrationsGroup": {
+          "label": "التكاملات"
         },
         "manageSkills": {
           "label": "إدارة المهارات"
@@ -16567,9 +16555,6 @@
         "browse": {
           "label": "تصفح التكاملات"
         },
-        "toggle": {
-          "label": "استخدام {name} مع هذا الوكيل"
-        },
         "search": {
           "placeholder": "ابحث في التكاملات"
         }
@@ -16936,9 +16921,6 @@
       "turned_off": {
         "label": "متوقف",
         "reason": "أوقفه أحد المسؤولين."
-      },
-      "switch": {
-        "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."
       }
     },
     "menu": {

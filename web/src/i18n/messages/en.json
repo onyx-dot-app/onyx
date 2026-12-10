@@ -11848,26 +11848,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "Apps"
-        },
-        "connectAction": {
-          "label": "Connect"
-        },
-        "connectedRow": {
-          "description": "Connected"
-        },
-        "connectionRequiredRow": {
-          "description": "Connection required"
-        },
         "content": {
           "ariaLabel": "Skill picker"
         },
-        "mcpServersGroup": {
-          "label": "MCP servers"
-        },
         "skillsGroup": {
           "label": "Skills"
+        },
+        "integrationsGroup": {
+          "label": "Integrations"
         },
         "manageSkills": {
           "label": "Manage skills"
@@ -16567,9 +16555,6 @@
         "browse": {
           "label": "Browse integrations"
         },
-        "toggle": {
-          "label": "Use {name} with this agent"
-        },
         "search": {
           "placeholder": "Search integrations"
         }
@@ -16936,9 +16921,6 @@
       "turned_off": {
         "label": "Turned off",
         "reason": "Turned off by an admin."
-      },
-      "switch": {
-        "required": "Your admin made this integration required. You cannot turn it off."
       }
     },
     "menu": {

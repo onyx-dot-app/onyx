@@ -11848,26 +11848,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "アプリ"
-        },
-        "connectAction": {
-          "label": "接続"
-        },
-        "connectedRow": {
-          "description": "接続済み"
-        },
-        "connectionRequiredRow": {
-          "description": "接続が必要"
-        },
         "content": {
           "ariaLabel": "スキル選択"
         },
-        "mcpServersGroup": {
-          "label": "MCP サーバー"
-        },
         "skillsGroup": {
           "label": "スキル"
+        },
+        "integrationsGroup": {
+          "label": "統合"
         },
         "manageSkills": {
           "label": "スキルを管理"
@@ -16567,9 +16555,6 @@
         "browse": {
           "label": "統合を参照"
         },
-        "toggle": {
-          "label": "このエージェントで {name} を使用"
-        },
         "search": {
           "placeholder": "統合を検索"
         }
@@ -16936,9 +16921,6 @@
       "turned_off": {
         "label": "オフ",
         "reason": "管理者がオフにしました。"
-      },
-      "switch": {
-        "required": "管理者がこの統合を必須にしました。オフにすることはできません。"
       }
     },
     "menu": {

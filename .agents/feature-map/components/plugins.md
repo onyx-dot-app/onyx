@@ -112,7 +112,7 @@ Group or user restriction needs EE.
   its install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
-  user can turn it off (Try in chat opens the `@` name of the chat skill with
+  user can turn it off (Try in chat opens the `/` name of the chat skill with
   the same plugin id and skill path,
   `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
   in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
@@ -266,8 +266,10 @@ Group or user restriction needs EE.
   Allow (saved as Always allow). A member with manage:actions adds a private integration
   ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's connected integrations
-  (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
-  choice is saved for the agent. The approvals menu of the composer
+  (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
+  own. The default agent uses each integration that is on for the user (Customize). A custom
+  agent uses each linked integration the user can access, whatever the Customize choice
+  (`integrations/policy.py`). The approvals menu of the composer
   (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
   mode in `tool_options.approval_mode`: Default or Auto. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
@@ -428,22 +430,20 @@ keeps one that another client saved, and pinning a built-in tool releases it.
 **Tool options of an existing chat.** The server owns them.
 `lib/tools/hooks.ts:useToolConfiguration` reads them from the chat-session detail
 (`tool_options`, held in the chat session store). The composer keeps built-in
-tool states by tool id and integration states by integration id. The
+tool states by tool id, and every integration of the agent is on. The
 integrations are the agent's (`lib/integrations/hooks.ts:useAgentIntegrationIds`):
 `GET /integrations/agents/{id}`
 (`integrations/access.py:agent_integration_ids_for_user`) returns the integrations that
 chat tool construction reads (`integrations/policy.py:agent_link_settings_by_integration`). A failed read
 leaves the list null, not empty, so the composer never sends an allow-list
 that leaves out every integration. The agent viewer passes its own agent id,
-and the composer reads and saves that agent's integrations. A switch in
-`ChatIntegrationsPopover` calls `setIntegrationEnabled`, which also saves the
-agent's `disabled_integration_ids`
-(`lib/integrations/hooks.ts:useAgentIntegrationPreferences`,
-`PATCH /user/assistant/{id}/preferences`); a chat that does not exist yet
-starts from them, and so does an existing chat whose `allowed` is null. When something is off, `allowed` names each built-in tool
-that is on and each integration of the agent that is on (`{type: "integration",
-integration_id}`), because the server leaves out each integration that the
-list does not name.
+and the composer reads that agent's integrations. The web neither reads nor
+writes `disabled_integration_ids`; only the mobile app uses it. A chat whose
+saved `allowed` leaves an integration out (saved by the old per-chat switch)
+gets it back on the next save or send. When a built-in tool is off, `allowed`
+names each built-in tool that is on and every integration of the agent
+(`{type: "integration", integration_id}`), because the server leaves out each
+integration that the list does not name.
 `sections/plugins/IntegrationConnectPrompt.tsx` is the chat connect prompt. It
 reads the integration statuses again when the user opens it. A tool sign-in
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.

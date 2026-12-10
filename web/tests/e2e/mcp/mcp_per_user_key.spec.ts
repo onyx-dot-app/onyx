@@ -151,6 +151,5 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
 
     const popover = new ChatIntegrationsPopover(page);
     await popover.expectConnected(serverName);
-    await popover.expectIntegrationEnabled(serverName, true);
   });
 });

@@ -71,7 +71,7 @@ export default function CustomizeSkillsPage() {
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const skillName = useSkillName();
   const { entries: pluginEntries } = usePluginEntries("customize");
-  // Try in chat links to the `@` menu's name for a skill it offers: a
+  // Try in chat links to the `/` menu's name for a skill it offers: a
   // built-in by its id, a skill by its plugin id, and a plugin's skill by
   // the plugin id and the skill's path. The menu's names can carry a source
   // prefix or a suffix, so the links read them and never build them.

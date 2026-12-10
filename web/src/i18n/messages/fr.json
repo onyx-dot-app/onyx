@@ -11848,26 +11848,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "Applications"
-        },
-        "connectAction": {
-          "label": "Connecter"
-        },
-        "connectedRow": {
-          "description": "Connecté"
-        },
-        "connectionRequiredRow": {
-          "description": "Connexion requise"
-        },
         "content": {
           "ariaLabel": "Sélecteur de compétences"
         },
-        "mcpServersGroup": {
-          "label": "Serveurs MCP"
-        },
         "skillsGroup": {
           "label": "Compétences"
+        },
+        "integrationsGroup": {
+          "label": "Intégrations"
         },
         "manageSkills": {
           "label": "Gérer les compétences"
@@ -16567,9 +16555,6 @@
         "browse": {
           "label": "Parcourir les intégrations"
         },
-        "toggle": {
-          "label": "Utiliser {name} avec cet agent"
-        },
         "search": {
           "placeholder": "Rechercher des intégrations"
         }
@@ -16936,9 +16921,6 @@
       "turned_off": {
         "label": "Désactivée",
         "reason": "Désactivée par un administrateur."
-      },
-      "switch": {
-        "required": "Votre administrateur a rendu cette intégration obligatoire. Vous ne pouvez pas la désactiver."
       }
     },
     "menu": {

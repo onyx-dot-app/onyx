@@ -4,27 +4,21 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
-  InputSwitch,
   InputTypeIn,
   LineItemButton,
   Popover,
   Text,
 } from "@opal/components";
-import { SvgChevronRight, SvgPlug } from "@opal/icons";
+import { SvgChevronRight, SvgLink } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useFocusOnMount, useHoverPopover } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import {
-  useAgentIntegrationPreferences,
-  type AgentChatIntegrations,
-} from "@/lib/integrations/hooks";
+import type { AgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { useUser } from "@/providers/UserProvider";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { customizeTabHref } from "@/lib/customize/paths";
-import { isIntegrationOnInChat } from "@/lib/integrations/chat";
 
 export interface ChatIntegrationsPopoverProps {
   agentId: number;
@@ -33,25 +27,23 @@ export interface ChatIntegrationsPopoverProps {
   catalog: AgentChatIntegrations;
   disabled?: boolean;
   onBrowse: () => void;
+  /** A click on a row: mentions the integration in the message. */
+  onPick: (integration: MemberIntegration) => void;
 }
 
-/** One switch for each integration of the agent. The switch saves the
- * integrations that the user turned off for this agent. */
+/** The connected integrations that a chat of the agent uses. A click
+ * mentions one in the message. Customize turns an integration on or off; a
+ * chat has no switch of its own. */
 export default function ChatIntegrationsPopover({
   agentId,
   toolConfiguration,
   catalog,
   disabled = false,
   onBrowse,
+  onPick,
 }: ChatIntegrationsPopoverProps) {
   const t = useTranslations("plugins.chat.popover");
-  const stateCopy = useTranslations("integrations.memberState");
-  const { integrations, isLoading, refresh } = catalog;
-  const { user } = useUser();
-  const preferences = useAgentIntegrationPreferences(
-    user !== null && !user.is_anonymous_user
-  );
-  const error = catalog.error ?? preferences.error;
+  const { integrations, isLoading, error, refresh } = catalog;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
   const { open, changeOpen, focusSearch, triggerProps, contentProps } =
@@ -76,33 +68,20 @@ export default function ChatIntegrationsPopover({
   }
 
   function row(integration: MemberIntegration) {
-    const required = integration.access.installation_policy === "REQUIRED";
-    const enabled = isIntegrationOnInChat(
-      integration,
-      toolConfiguration.isIntegrationEnabled
-    );
     return (
       <LineItemButton
         font="main-ui-action"
         key={integration.id}
         title={integration.name}
         titleMaxLines={1}
-        description={required ? stateCopy("switch.required") : undefined}
-        descriptionMaxLines={1}
-        icon={SvgPlug}
+        icon={SvgLink}
         padding={0}
         rounding={2}
-        presentational
-        rightChildren={
-          <InputSwitch
-            checked={enabled}
-            disabled={disabled || required || !toolConfiguration.ready}
-            aria-label={t("toggle.label", { name: integration.name })}
-            onCheckedChange={(checked) =>
-              toolConfiguration.setIntegrationEnabled([integration.id], checked)
-            }
-          />
-        }
+        disabled={disabled}
+        onClick={() => {
+          changeOpen(false);
+          onPick(integration);
+        }}
       />
     );
   }
@@ -114,7 +93,7 @@ export default function ChatIntegrationsPopover({
           font="main-ui-action"
           {...triggerProps}
           disabled={disabled}
-          icon={SvgPlug}
+          icon={SvgLink}
           title={t("trigger.label")}
           rounding={2}
           interaction={open ? "hover" : "rest"}
@@ -146,7 +125,7 @@ export default function ChatIntegrationsPopover({
             <LineItemButton
               font="main-ui-action"
               title={t("browse.label")}
-              icon={SvgPlug}
+              icon={SvgLink}
               href={browseLink.href}
               onClick={handleBrowse}
               padding={0}
@@ -196,10 +175,7 @@ export default function ChatIntegrationsPopover({
                 <Button
                   size="sm"
                   prominence="secondary"
-                  onClick={() => {
-                    void refresh();
-                    void preferences.retry();
-                  }}
+                  onClick={() => void refresh()}
                 >
                   {t("retry.label")}
                 </Button>

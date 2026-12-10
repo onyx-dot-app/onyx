@@ -62,7 +62,7 @@ from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     CheckpointBinding,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
@@ -1712,7 +1712,7 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
         token_count=0,
         files=[],
         is_clarification=False,
-        skill_messages=picked_skill_messages(
+        skill_messages=mention_messages(
             "chat:1",
             [RecordedSkillMention(name="triage", version_id=version_id)],
             [
