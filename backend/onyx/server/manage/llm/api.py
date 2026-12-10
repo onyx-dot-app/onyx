@@ -1996,6 +1996,10 @@ def list_llm_provider_basics(
         providers=accessible_providers,
         default_text=DefaultModel.from_model_config(default_text_model),
         default_vision=DefaultModel.from_model_config(default_vision_model),
+        # The composer offers the Auto approval mode only when this is set.
+        default_auto_approval=DefaultModel.from_model_config(
+            fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
+        ),
     )
     cache_provider_listing(
         persona_id=None,

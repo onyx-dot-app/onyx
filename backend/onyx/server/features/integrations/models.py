@@ -84,35 +84,6 @@ class MemberAction(IntegrationActionView):
     user_policy: EffectivePolicy | None
 
 
-class ChatActionPolicyView(BaseModel):
-    """One action of an integration in one chat."""
-
-    key: str
-    display_name: str
-    description: str | None
-    # The policy of the action with no pick for this chat.
-    policy: EffectivePolicy
-    # The user's pick for this chat; None follows `policy`.
-    chat_policy: EffectivePolicy | None
-    # The policy that applies in this chat: the pick, limited as any pick is.
-    effective_policy: EffectivePolicy
-    # The values that the user can pick for this chat.
-    choices: list[EffectivePolicy]
-    # "Approve for this chat" runs the action with no question; a pick of Ask
-    # or Auto does not end that grant.
-    approved_for_chat: bool = False
-
-
-class ChatIntegrationActionPolicies(BaseModel):
-    integration_id: int
-    name: str
-    actions: list[ChatActionPolicyView]
-
-
-class ChatActionPoliciesResponse(BaseModel):
-    integrations: list[ChatIntegrationActionPolicies]
-
-
 class MemberIntegration(BaseModel):
     id: int
     kind: IntegrationKind

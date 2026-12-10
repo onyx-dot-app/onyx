@@ -11971,6 +11971,21 @@
           "label": "Cancel",
           "ariaLabel": "Cancel editing message"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Approvals: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "A model approves safe actions. You approve the others.",
+            "noModel": "An admin must set an Auto Approval Model first.",
+            "noModelLink": "No Auto Approval Model found. Set one up in the [Default Models]({url}) page first before continuing."
+          },
+          "default": {
+            "title": "Default",
+            "description": "Each action follows its policy."
+          }
+        }
       }
     },
     "messages": {
@@ -12834,12 +12849,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}",
-        "autoForChat": {
-          "label": "Auto for this chat",
-          "failed": "Could not turn on Auto for this chat.",
-          "notSafe": "The Auto Approval Model did not approve this call. It still waits for you."
-        }
+        "autoApprovedReason": "Auto Approve Model: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16582,27 +16592,6 @@
         },
         "search": {
           "placeholder": "Search integrations"
-        },
-        "actions": {
-          "open": {
-            "label": "Set actions for this chat",
-            "ariaLabel": "Set the actions of {name} for this chat"
-          },
-          "back": {
-            "label": "Back to integrations"
-          },
-          "loadError": "Could not load the actions.",
-          "empty": "This integration has no actions.",
-          "changed": "Changed for this chat",
-          "approvedForChat": "Approved for this chat",
-          "reset": {
-            "label": "Use the default policy",
-            "ariaLabel": "Use the default policy for {name}"
-          },
-          "choice": "Policy of {name} in this chat",
-          "defaults": {
-            "label": "Change defaults in Integrations"
-          }
         }
       },
       "connectPrompt": {

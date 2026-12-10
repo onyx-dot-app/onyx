@@ -1210,9 +1210,6 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
-    # An Auto Approve Model is set and the integration lets users loosen its
-    # actions; the card also checks that the action does not always ask.
-    can_auto_for_chat: bool = False
 
 
 class SavedToolQuestion(BaseModel):

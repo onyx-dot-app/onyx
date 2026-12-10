@@ -708,10 +708,6 @@ def replay_response(
                             and not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
-                            can_auto_for_chat=approval.can_auto_for_chat
-                            and not always_asks(
-                                approval.integration_kind, approval.action_id
-                            ),
                             agent_name=agent_name,
                             app_name=approval.app_name,
                             reason=approval.reason,

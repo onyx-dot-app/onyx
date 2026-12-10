@@ -11971,6 +11971,21 @@
           "label": "Cancelar",
           "ariaLabel": "Cancelar a edição da mensagem"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Aprovações: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "Um modelo aprova as ações seguras. Você aprova as outras.",
+            "noModel": "Um administrador deve definir primeiro um modelo de aprovação automática.",
+            "noModelLink": "Nenhum modelo de aprovação automática encontrado. Configure um na página [Modelos padrão]({url}) antes de continuar."
+          },
+          "default": {
+            "title": "Padrão",
+            "description": "Cada ação segue a sua política."
+          }
+        }
       }
     },
     "messages": {
@@ -12834,12 +12849,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} quer executar {tool}",
-        "autoApprovedReason": "Modelo de aprovação automática: {reason}",
-        "autoForChat": {
-          "label": "Auto para este chat",
-          "failed": "Não foi possível ativar o Auto para este chat.",
-          "notSafe": "O modelo de aprovação automática não aprovou esta chamada. Ela ainda aguarda sua decisão."
-        }
+        "autoApprovedReason": "Modelo de aprovação automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16582,27 +16592,6 @@
         },
         "search": {
           "placeholder": "Pesquisar integrações"
-        },
-        "actions": {
-          "open": {
-            "label": "Definir ações para este chat",
-            "ariaLabel": "Definir as ações de {name} para este chat"
-          },
-          "back": {
-            "label": "Voltar para as integrações"
-          },
-          "loadError": "Não foi possível carregar as ações.",
-          "empty": "Esta integração não tem ações.",
-          "changed": "Alterado para este chat",
-          "approvedForChat": "Aprovado para este chat",
-          "reset": {
-            "label": "Usar a política padrão",
-            "ariaLabel": "Usar a política padrão para {name}"
-          },
-          "choice": "Política de {name} neste chat",
-          "defaults": {
-            "label": "Alterar os padrões em Integrações"
-          }
         }
       },
       "connectPrompt": {

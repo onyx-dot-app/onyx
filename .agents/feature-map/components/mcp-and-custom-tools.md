@@ -724,10 +724,11 @@ link setting of the agent or task: Blocked blocks; Ask asks unless the admin
 blocks; Auto and Allow replace the admin value unless locked, and when locked
 only make it stricter; Inherit keeps the admin value. (4) The user's Ask or
 Auto makes a less strict value stricter; the user's Allow or Auto replaces Ask
-or Auto unless locked (Ask -> Auto is a loosening). A chat's pick
-(`ToolOptions.action_policies`, passed as `chat_value`) takes the place of the
-user's saved value for that chat under the same rules; a task link takes none
-(`integrations/policy.py:with_chat_policies`). (5) A chat grant turns
+or Auto unless locked (Ask -> Auto is a loosening). A chat has an approval
+mode (`ToolOptions.approval_mode`). In the auto mode (`chat_auto`), each
+action that would ask takes Auto in place of the user's saved value, so the
+lock and the always-ask actions still hold. A task link does not take it
+(`integrations/policy.py:with_chat_auto`). (5) A chat grant turns
 Ask or Auto into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked
 and keeps Auto (a call that is not safe is refused at call time);
 `RUN_WITHOUT_ASKING` turns Ask and Auto into Allow, so evals never ask the

@@ -33,9 +33,8 @@ function handle(disabled: number[] = []): ToolConfigurationHandle {
     isIntegrationEnabled: (id) => !disabled.includes(id),
     setIntegrationEnabled: jest.fn(),
     allowed: null,
-    chatPolicyOf: () => null,
-    setChatPolicy: jest.fn(),
-    actionPolicies: null,
+    approvalMode: "default",
+    setApprovalMode: jest.fn(),
     ready: true,
     optionsLoaded: true,
     filters: {

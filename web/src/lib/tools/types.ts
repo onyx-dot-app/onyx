@@ -1,6 +1,5 @@
 import type { ActionPolicy } from "@/lib/integrations/registry";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
-import type { PolicyValue } from "@/lib/integrations/types";
 import type {
   SearchFiltersRequest,
   TagSelection,
@@ -96,12 +95,12 @@ export type ToolPreference =
  * it. */
 export type ActionPreference = Extract<ToolPreference, { type: "action" }>;
 
-/** The policy that the user picked for one action in one chat. */
-export interface ChatActionPolicy {
-  integration_id: number;
-  action: string;
-  policy: PolicyValue;
-}
+/**
+ * How a chat decides the actions that need approval: each action follows its
+ * policy (`default`), or the Auto Approve Model decides each action that would
+ * ask (`auto`).
+ */
+export type ChatApprovalMode = "default" | "auto";
 
 /**
  * The tools, integrations and search filters of a chat. A send carries them, and
@@ -113,7 +112,6 @@ export interface ChatToolOptions {
   allowed: ToolOptionsEntry[] | null;
   preferred: ToolPreference | null;
   internal_search_filters: SearchFiltersRequest | null;
-  /** The actions whose policy the user changed for this chat; each other
-   * action follows its global policy. */
-  action_policies?: ChatActionPolicy[] | null;
+  /** Null is `default`. */
+  approval_mode?: ChatApprovalMode | null;
 }

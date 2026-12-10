@@ -136,10 +136,8 @@ def record_approval_decision__no_commit(
     approval: ApprovalRequest,
     decision: ApprovalDecision,
     decided_via: ApprovalDecidedVia,
-    reason: str | None = None,
 ) -> None:
-    """Decide a pending request; `reason` is the Auto Approve Model's reason
-    for an AUTO_MODEL decision. A session grant also approves the action's
+    """Decide a pending request. A session grant also approves the action's
     other pending requests in the chat that no plugin hook asked about, and
     turns the user's earlier approval of this request into a grant. A request
     that is no longer pending stays as it is. A grant of a deleted
@@ -157,12 +155,7 @@ def record_approval_decision__no_commit(
     decided = db_session.scalar(
         update(ApprovalRequest)
         .where(ApprovalRequest.id == approval.id, decidable)
-        .values(
-            decision=decision,
-            decided_via=decided_via,
-            decided_at=func.now(),
-            decision_reason=sanitize_string(reason) if reason is not None else None,
-        )
+        .values(decision=decision, decided_via=decided_via, decided_at=func.now())
         .returning(ApprovalRequest.id)
     )
     if decided is not None and decided_via == ApprovalDecidedVia.SESSION_GRANT:

@@ -1139,7 +1139,7 @@ export default function useChatController({
             allowed: activeAgent ? toolConfiguration.allowed : null,
             preferred: effectivePreference,
             internal_search_filters: searchFilters,
-            action_policies: toolConfiguration.actionPolicies,
+            approval_mode: toolConfiguration.approvalMode,
           },
           modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
           modelVersion: isMultiModel

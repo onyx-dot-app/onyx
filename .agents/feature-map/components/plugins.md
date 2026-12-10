@@ -267,11 +267,9 @@ Group or user restriction needs EE.
   ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's connected integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
-  choice is saved for the agent. In an existing chat, each integration that is
-  on opens its actions (`sections/plugins/ChatActionPolicyList.tsx`) with the policy
-  that applies there (`GET /chat/chat-session/{id}/action-policies`); a change
-  is saved for that chat only, in `tool_options.action_policies`. The approval
-  card offers Auto for this chat (`POST /chat/approvals/{id}/auto-for-chat`). An "integrations need sign-in" prompt lists
+  choice is saved for the agent. The approvals menu of the composer
+  (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
+  mode in `tool_options.approval_mode`: Default or Auto. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 

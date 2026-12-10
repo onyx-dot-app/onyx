@@ -1,19 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  adoptSavedChatActionPicks,
-  useAvailableTools,
-  type ToolConfigurationHandle,
-} from "@/lib/tools/hooks";
-import { POLICY_ORDER } from "@/lib/integrations/utils";
+import { useAvailableTools } from "@/lib/tools/hooks";
 import type {
-  ChatActionPolicies,
-  PolicyValue,
   RequestedServer,
   AdminIntegration,
   AdminIntegrationDetail,
@@ -119,128 +112,6 @@ export function useMemberActionPolicies(id: number | null) {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-}
-
-/** One action's row in the chat's tools menu. */
-export interface ChatActionRow {
-  key: string;
-  displayName: string;
-  description: string | null;
-  /** The policy that applies in this chat. */
-  value: PolicyValue;
-  /** The user changed the policy for this chat. */
-  changed: boolean;
-  /** "Approve for this chat" runs the action with no question. */
-  approvedForChat: boolean;
-  /** The values that the user cannot pick for this chat. */
-  disabledValues: PolicyValue[];
-}
-
-/**
- * The actions of one integration in a chat, with the policy that applies
- * there. A pick equal to the global policy is not kept, so the action
- * follows its global policy again. Null `chatSessionId` (a chat that does
- * not exist yet) loads nothing.
- */
-export function useChatActionRows(
-  chatSessionId: string | null,
-  integrationId: number | null,
-  toolConfiguration: ToolConfigurationHandle
-) {
-  const { data, error, isLoading, mutate } = useSWR<ChatActionPolicies, Error>(
-    chatSessionId === null || integrationId === null
-      ? null
-      : SWR_KEYS.chatActionPolicies(chatSessionId),
-    errorHandlingFetcher,
-    { onErrorRetry: skipRetryOnAuthError }
-  );
-  const { chatPolicyOf, setChatPolicy } = toolConfiguration;
-  // A fresh read can carry a pick that another tab saved.
-  useEffect(() => {
-    if (chatSessionId === null || data === undefined) return;
-    adoptSavedChatActionPicks(
-      chatSessionId,
-      data.integrations.map((integration) => integration.integration_id),
-      data.integrations.flatMap((integration) =>
-        integration.actions.flatMap((action) =>
-          action.chat_policy === null
-            ? []
-            : [
-                {
-                  integration_id: integration.integration_id,
-                  action: action.key,
-                  policy: action.chat_policy,
-                },
-              ]
-        )
-      )
-    );
-  }, [chatSessionId, data]);
-  const views = useMemo(
-    () =>
-      data?.integrations.find(
-        (integration) => integration.integration_id === integrationId
-      )?.actions ?? [],
-    [data, integrationId]
-  );
-  const rows = useMemo(
-    (): ChatActionRow[] =>
-      integrationId === null
-        ? []
-        : views.map((view) => {
-            const picked = chatPolicyOf(integrationId, view.key);
-            // A pick that the lock or the agent no longer allows shows the
-            // policy that applies; it stays marked so the user can reset it.
-            const value =
-              picked === null
-                ? view.policy
-                : view.choices.includes(picked)
-                  ? picked
-                  : view.effective_policy;
-            return {
-              key: view.key,
-              displayName: view.display_name,
-              description: view.description,
-              value,
-              changed: picked !== null,
-              approvedForChat: view.approved_for_chat,
-              disabledValues: POLICY_ORDER.filter(
-                (policy) => policy !== value && !view.choices.includes(policy)
-              ),
-            };
-          }),
-    [views, integrationId, chatPolicyOf]
-  );
-  const policyOf = useCallback(
-    (action: string): PolicyValue | null =>
-      views.find((view) => view.key === action)?.policy ?? null,
-    [views]
-  );
-  const pick = useCallback(
-    (action: string, policy: PolicyValue) => {
-      if (integrationId === null) return;
-      setChatPolicy(
-        integrationId,
-        action,
-        policy === policyOf(action) ? null : policy
-      );
-    },
-    [integrationId, setChatPolicy, policyOf]
-  );
-  const reset = useCallback(
-    (action: string) => {
-      if (integrationId !== null) setChatPolicy(integrationId, action, null);
-    },
-    [integrationId, setChatPolicy]
-  );
-  return {
-    rows,
-    isLoading,
-    error,
-    retry: () => void mutate(),
-    pick,
-    reset,
-  };
 }
 
 export function useIntegrationPresets(enabled: boolean) {

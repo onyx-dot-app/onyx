@@ -13,7 +13,6 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
-    IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationKind,
     ModelRole,
@@ -46,7 +45,7 @@ from onyx.integrations.policy import (
     apply_tool_options,
     chat_integrations,
     resolve_action_policies,
-    with_chat_policies,
+    with_chat_auto,
 )
 from onyx.integrations.registry import get_kind_handler
 from onyx.tools.argument_overrides import render_override_templates
@@ -73,7 +72,7 @@ def _integration_tools(
     connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
     policy_rows: PolicyRows | None = None,
     granted_actions: set[str] | None = None,
-    chat_policies: Mapping[str, IntegrationActionPolicyValue] | None = None,
+    chat_auto: bool = False,
     config: IntegrationConfig | None = None,
     has_auto_approval_model: bool,
 ) -> list[Tool]:
@@ -94,7 +93,7 @@ def _integration_tools(
         chat_session_id=request.chat_session_id,
         policy_rows=policy_rows,
         granted_actions=granted_actions,
-        chat_policies=chat_policies,
+        chat_auto=chat_auto,
     )
     if not has_auto_approval_model:
         policies = {
@@ -203,7 +202,7 @@ def build_integration_chat_tools(
     carries its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
-    held = with_chat_policies(
+    held = with_chat_auto(
         apply_tool_options(
             chat_integrations(
                 db_session,
@@ -219,7 +218,7 @@ def build_integration_chat_tools(
             request.allowed_integrations,
             keep_required=not user.is_anonymous,
         ),
-        request.chat_action_policies,
+        request.chat_auto,
     )
     selected = {
         integration_id: agent_integration
@@ -271,7 +270,7 @@ def build_integration_chat_tools(
                     else policies[integration_id]
                 ),
                 granted_actions=grants[integration_id],
-                chat_policies=agent_integration.chat_policies,
+                chat_auto=agent_integration.chat_auto,
                 config=config,
                 has_auto_approval_model=has_auto_approval_model,
             )

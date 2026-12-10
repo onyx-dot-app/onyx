@@ -812,8 +812,6 @@ export interface ToolApprovalRequest extends BaseObj {
   arguments: Record<string, unknown>;
   /** False when the card must not offer "approve for this chat". */
   can_approve_for_chat?: boolean;
-  /** Whether the card offers "Auto for this chat". */
-  can_auto_for_chat?: boolean;
   /** The background subagent that made the request; null for the reply's own
    * calls. Such a request waits on its own: no stop of the reply closes it. */
   agent_name: string | null;

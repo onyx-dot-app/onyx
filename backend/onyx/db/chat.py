@@ -2458,7 +2458,6 @@ def set_chat_session_tool_options__no_commit(
     filters = tool_options.internal_search_filters
     item_lists = [
         tool_options.allowed,
-        tool_options.action_policies,
         *(
             entry.actions
             for entry in tool_options.allowed or []

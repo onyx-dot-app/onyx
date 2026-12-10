@@ -174,8 +174,9 @@ capability, also one that can chat. The admin sets and clears it in the
 Decisions section of Default Models
 (`views/admin/ChatTaskModelSettings.tsx:AutoApprovalModelSetting`; unset reads
 "Disable Auto Approval" with `SvgSlash`, not Chat Default) through
-`POST`/`DELETE /admin/llm/default-auto-approval`, and the provider listing
-returns it as `default_auto_approval`. It is not an optional role in the
+`POST`/`DELETE /admin/llm/default-auto-approval`, and the admin listing and
+the member listing (`GET /llm/provider`) return it as `default_auto_approval`;
+the composer's approvals menu reads the member one. It is not an optional role in the
 provider modal's default changes: one remaining decision model takes it over,
 two or more also offer "Disable Auto Approval", and with none the role clears
 and Auto acts as Ask. The chat run store builds its `DecisionClient` with

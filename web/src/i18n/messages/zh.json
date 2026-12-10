@@ -11971,6 +11971,21 @@
           "label": "取消",
           "ariaLabel": "取消编辑消息"
         }
+      },
+      "approvalMode": {
+        "tooltip": "审批：{mode}",
+        "modes": {
+          "auto": {
+            "title": "自动",
+            "description": "模型批准安全的操作，其余操作由您批准。",
+            "noModel": "管理员必须先设置自动审批模型。",
+            "noModelLink": "未找到自动审批模型。请先在 [默认模型]({url}) 页面中设置一个，然后再继续。"
+          },
+          "default": {
+            "title": "默认",
+            "description": "每个操作遵循其策略。"
+          }
+        }
       }
     },
     "messages": {
@@ -12834,12 +12849,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} 想要运行 {tool}",
-        "autoApprovedReason": "自动批准模型：{reason}",
-        "autoForChat": {
-          "label": "此聊天自动",
-          "failed": "无法为此聊天开启自动。",
-          "notSafe": "自动批准模型未批准此调用。它仍在等待您的决定。"
-        }
+        "autoApprovedReason": "自动批准模型：{reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16582,27 +16592,6 @@
         },
         "search": {
           "placeholder": "搜索集成"
-        },
-        "actions": {
-          "open": {
-            "label": "为此聊天设置操作",
-            "ariaLabel": "为此聊天设置 {name} 的操作"
-          },
-          "back": {
-            "label": "返回集成"
-          },
-          "loadError": "无法加载操作。",
-          "empty": "此集成没有操作。",
-          "changed": "已为此聊天更改",
-          "approvedForChat": "已为此聊天批准",
-          "reset": {
-            "label": "使用默认策略",
-            "ariaLabel": "为 {name} 使用默认策略"
-          },
-          "choice": "{name} 在此聊天中的策略",
-          "defaults": {
-            "label": "在集成中更改默认值"
-          }
         }
       },
       "connectPrompt": {
