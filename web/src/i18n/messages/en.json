@@ -15428,6 +15428,7 @@
         "placeholder": "Select a width"
       },
       "responseFont": {
+        "serif": "Serif (IBM Plex Serif)",
         "default": "Default",
         "match": "Match interface",
         "title": "Response Font",

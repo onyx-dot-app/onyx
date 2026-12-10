@@ -15428,6 +15428,7 @@
         "placeholder": "选择宽度"
       },
       "responseFont": {
+        "serif": "衬线体（IBM Plex Serif）",
         "default": "默认",
         "match": "与界面一致",
         "title": "回复字体",

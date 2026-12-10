@@ -15428,6 +15428,7 @@
         "placeholder": "幅を選択"
       },
       "responseFont": {
+        "serif": "セリフ体（IBM Plex Serif）",
         "default": "デフォルト",
         "match": "インターフェースに合わせる",
         "title": "回答のフォント",

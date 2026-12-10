@@ -15428,6 +15428,7 @@
         "placeholder": "너비 선택"
       },
       "responseFont": {
+        "serif": "세리프 (IBM Plex Serif)",
         "default": "기본값",
         "match": "인터페이스와 동일",
         "title": "응답 글꼴",

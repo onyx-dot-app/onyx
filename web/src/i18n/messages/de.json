@@ -15428,6 +15428,7 @@
         "placeholder": "Breite auswählen"
       },
       "responseFont": {
+        "serif": "Serifenschrift (IBM Plex Serif)",
         "default": "Standard",
         "match": "Wie Oberfläche",
         "title": "Schriftart der Antworten",

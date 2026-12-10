@@ -16,6 +16,7 @@ import {
   Atkinson_Hyperlegible_Next,
   DM_Mono,
   Hanken_Grotesk,
+  IBM_Plex_Serif,
 } from "next/font/google";
 import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
@@ -53,6 +54,13 @@ const hankenGrotesk = Hanken_Grotesk({
   style: ["normal", "italic"],
   subsets: ["latin"],
   display: "swap",
+});
+
+const ibmPlexSerif = IBM_Plex_Serif({
+  weight: ["400", "600"],
+  style: ["normal", "italic"],
+  display: "swap",
+  preload: false,
 });
 
 // Interface font options (src/lib/appearance/preferences.ts). Not preloaded: a browser
@@ -162,6 +170,7 @@ export default async function Layout({ children }: LayoutProps) {
       style={
         {
           "--font-hanken-grotesk": `${hankenGrotesk.style.fontFamily}, ${SANS_FALLBACK}`,
+          "--font-ibm-plex-serif": `${ibmPlexSerif.style.fontFamily}, Georgia, serif`,
           "--font-atkinson-hyperlegible-next": `${atkinsonHyperlegibleNext.style.fontFamily}, ${SANS_FALLBACK}`,
           "--font-opendyslexic": `${openDyslexic.style.fontFamily}, ${SANS_FALLBACK}`,
           // The "system" interface font (globals.css).

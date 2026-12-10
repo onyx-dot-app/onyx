@@ -15428,6 +15428,7 @@
         "placeholder": "Selecione uma largura"
       },
       "responseFont": {
+        "serif": "Com serifa (IBM Plex Serif)",
         "default": "Padrão",
         "match": "Igual à interface",
         "title": "Fonte das respostas",

@@ -142,11 +142,22 @@
 
 :root[data-response-font="default"] .response-text {
   --font-content: var(--font-hanken-grotesk);
+}
+
+:root[data-response-font="serif"] .response-text {
+  --font-content: var(--font-ibm-plex-serif);
+}
+
+:root:is([data-response-font="default"], [data-response-font="serif"])
+  .response-text {
   --font-content-letter-spacing: 0em;
   --font-content-word-spacing: normal;
 }
 
-:root:is([data-interface-font="default"], [data-response-font="default"])
+:root:is(
+    [data-interface-font="default"][data-response-font="match"],
+    [data-response-font="default"]
+  )
   .response-text
   :where(em) {
   font-family: var(--font-system);
