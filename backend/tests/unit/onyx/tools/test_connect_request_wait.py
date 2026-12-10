@@ -72,9 +72,11 @@ REQUEST = PendingToolInput(
 )
 
 
-def _asks(asked: list[tuple[str, int, str]]) -> ToolContext:
-    def ask(call_id: str, integration_id: int, name: str) -> PendingToolInput:
-        asked.append((call_id, integration_id, name))
+def _asks(asked: list[tuple[str, int, str, bool]]) -> ToolContext:
+    def ask(
+        call_id: str, integration_id: int, name: str, needs_admin: bool
+    ) -> PendingToolInput:
+        asked.append((call_id, integration_id, name, needs_admin))
         return REQUEST
 
     return ToolContext(ask_to_connect=ask)
@@ -90,7 +92,7 @@ def _invocation() -> ToolInvocation:
 
 
 def test_a_call_waits_for_the_user_to_connect() -> None:
-    asked: list[tuple[str, int, str]] = []
+    asked: list[tuple[str, int, str, bool]] = []
     outcome = ask_to_connect_or(
         FAILURE,
         context=_asks(asked),
@@ -100,7 +102,7 @@ def test_a_call_waits_for_the_user_to_connect() -> None:
         user_can_connect=True,
     )
     assert outcome is REQUEST
-    assert asked == [("call", 9, "GitHub")]
+    assert asked == [("call", 9, "GitHub", False)]
 
 
 @pytest.mark.parametrize(
@@ -130,6 +132,7 @@ def _connect_tool(
     code: ConnectionState,
     shared: bool = False,
     auth_method: IntegrationAuthMethod = IntegrationAuthMethod.API_KEY,
+    task_run: bool = False,
 ) -> AppConnectTool:
     return AppConnectTool(
         integration_id=9,
@@ -137,11 +140,12 @@ def _connect_tool(
         problem=ConnectionProblem(code=code, reason="Sign in to GitHub."),
         shared=shared,
         auth_method=auth_method,
+        task_run=task_run,
     )
 
 
 def test_the_connect_tool_fails_for_a_sign_in_the_card_cannot_make() -> None:
-    asked: list[tuple[str, int, str]] = []
+    asked: list[tuple[str, int, str, bool]] = []
     tool = _connect_tool(
         ConnectionState.NEEDS_RECONNECT, auth_method=IntegrationAuthMethod.ONYX_LOGIN
     )
@@ -154,18 +158,43 @@ def test_the_connect_tool_fails_for_a_sign_in_the_card_cannot_make() -> None:
 
 
 def test_the_connect_tool_waits_for_a_sign_in_the_user_can_make() -> None:
-    asked: list[tuple[str, int, str]] = []
+    asked: list[tuple[str, int, str, bool]] = []
     tool = _connect_tool(ConnectionState.NOT_CONNECTED)
     assert tool.run(_invocation(), _asks(asked)) is REQUEST
-    assert asked == [("call", 9, "GitHub")]
+    assert asked == [("call", 9, "GitHub", False)]
 
 
 def test_the_connect_tool_fails_for_a_sign_in_only_an_admin_can_fix() -> None:
-    asked: list[tuple[str, int, str]] = []
+    asked: list[tuple[str, int, str, bool]] = []
     tool = _connect_tool(ConnectionState.NOT_CONNECTED, shared=True)
     outcome = tool.run(_invocation(), _asks(asked))
     assert isinstance(outcome, ToolResult) and outcome.is_error
     assert asked == []
+
+
+@pytest.mark.parametrize(
+    "code, shared, auth_method, needs_admin",
+    [
+        (ConnectionState.NOT_CONNECTED, False, IntegrationAuthMethod.API_KEY, False),
+        (ConnectionState.NOT_CONNECTED, True, IntegrationAuthMethod.API_KEY, True),
+        (ConnectionState.NOT_SET_UP, False, IntegrationAuthMethod.API_KEY, True),
+    ],
+    ids=[
+        "the owner can connect",
+        "a shared sign-in",
+        "not set up",
+    ],
+)
+def test_a_scheduled_run_waits_also_for_a_fix_only_an_admin_can_make(
+    code: ConnectionState,
+    shared: bool,
+    auth_method: IntegrationAuthMethod,
+    needs_admin: bool,
+) -> None:
+    asked: list[tuple[str, int, str, bool]] = []
+    tool = _connect_tool(code, shared=shared, auth_method=auth_method, task_run=True)
+    assert tool.run(_invocation(), _asks(asked)) is REQUEST
+    assert asked == [("call", 9, "GitHub", needs_admin)]
 
 
 def test_code_mode_offers_a_connect_tool_that_can_wait_as_the_models_own_call() -> None:
@@ -339,7 +368,7 @@ def _rejected(status: int) -> httpx.HTTPStatusError:
 def test_an_mcp_call_waits_only_for_a_sign_in_the_user_can_renew(
     status: int, own_sign_in: bool, marked: bool, waits: bool
 ) -> None:
-    asked: list[tuple[str, int, str]] = []
+    asked: list[tuple[str, int, str, bool]] = []
     with (
         patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(status)),
         patch(f"{MCP_MODULE}.mark_credential_rejected", return_value=marked),
@@ -347,7 +376,7 @@ def test_an_mcp_call_waits_only_for_a_sign_in_the_user_can_renew(
     ):
         outcome = _mcp_tool(own_sign_in).run(_invocation(), _asks(asked))
     assert (outcome is REQUEST) is waits
-    assert asked == ([("call", 9, "GitHub")] if waits else [])
+    assert asked == ([("call", 9, "GitHub", False)] if waits else [])
 
 
 def test_an_mcp_call_after_a_wait_reads_the_new_sign_in() -> None:
@@ -416,3 +445,17 @@ def test_a_live_run_does_not_take_the_answer_of_a_connect_request() -> None:
     assert not _is_connect_request(question)
     approval = REQUEST.model_copy(update={"approval": True})
     assert not _is_connect_request(approval)
+
+
+def test_a_scheduled_run_does_not_wait_for_a_sign_in_the_card_cannot_make() -> None:
+    asked: list[tuple[str, int, str, bool]] = []
+    tool = _connect_tool(
+        ConnectionState.NEEDS_RECONNECT,
+        auth_method=IntegrationAuthMethod.ONYX_LOGIN,
+        task_run=True,
+    )
+    outcome = tool.run(_invocation(), _asks(asked))
+    assert isinstance(outcome, ToolResult) and outcome.is_error
+    assert asked == []
+    # The model reads how the user repairs it.
+    assert "Sign in to GitHub." in outcome.text

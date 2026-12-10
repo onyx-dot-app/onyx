@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "계속하려면 {name}을(를) 연결하세요",
-          "description": "연결하면 응답이 계속됩니다."
+          "description": "연결하면 응답이 계속됩니다.",
+          "adminTitle": "{name}에 관리자 조치가 필요합니다",
+          "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
           "label": "나중에"
@@ -12855,7 +12857,9 @@
         "step": {
           "waiting": "{name} 연결을 기다리는 중",
           "connected": "{name} 연결됨",
-          "notConnected": "{name}이(가) 연결되지 않았습니다"
+          "notConnected": "{name}이(가) 연결되지 않았습니다",
+          "adminWaiting": "관리자가 {name}을(를) 고치기를 기다리는 중",
+          "adminConnected": "{name}이(가) 이제 작동합니다"
         }
       },
       "toolQuestion": {
@@ -16494,7 +16498,8 @@
         "disconnect": {
           "label": "연결 해제",
           "ariaLabel": "{name} 연결 해제"
-        }
+        },
+        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요."
       },
       "credentials": {
         "title": "{name} 연결",
@@ -17261,7 +17266,8 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 누군가 승인에 응답하기 전에 다음 실행이 시작되었습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} other {실패: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 작업을 일시 중지했습니다.} other {실패: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
       "retiredDetail": "더 이상 사용할 수 없음",
       "errorDetail": "실패: {detail}",
       "columns": {
@@ -17284,8 +17290,8 @@
       }
     },
     "detail": {
-      "title": "예약된 작업",
-      "back": "예약된 작업",
+      "title": "작업",
+      "back": "예약됨",
       "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
       "tabs": {
         "runs": "실행",
@@ -17301,18 +17307,14 @@
         "lastRun": "마지막 실행",
         "never": "없음"
       },
-      "switch": {
-        "title": "일정에 따라 실행",
-        "label": "일정에 따라 {name} 실행"
-      },
       "menu": "추가 작업",
       "notFound": "이 예약 작업은 삭제되었거나 다른 사용자의 작업입니다."
     },
     "editor": {
-      "newTitle": "새 예약된 작업",
-      "editTitle": "예약된 작업 편집",
+      "newTitle": "새 작업",
+      "userLoadFailed": "계정을 불러올 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
+      "editTitle": "작업 편집",
       "description": "각 실행은 기본 에이전트와 함께 새 채팅으로 프롬프트를 보냅니다.",
-      "back": "뒤로",
       "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
@@ -17349,13 +17351,23 @@
     },
     "banner": {
       "title": "{task}의 예약 실행",
-      "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 승인을 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "작업 보기"
     },
     "home": {
-      "title": "작업 예약",
-      "description": "일정에 따라 프롬프트를 실행합니다. 시작된 실행은 읽고 이어 갈 수 있는 채팅으로 열립니다.",
+      "title": "예약됨",
+      "explore": "작업 둘러보기",
+      "search": "작업 검색",
+      "empty": "작업",
+      "sections": {
+        "mine": "내 작업",
+        "suggested": "추천"
+      },
+      "row": {
+        "nextRun": "{schedule} · 다음 실행 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "작업",
       "noTasks": "예약된 작업이 없습니다",
       "loadFailed": "작업을 불러올 수 없습니다.",
@@ -17394,25 +17406,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "시간은 {timeZone} 시간대를 사용합니다.",
       "dailyWeekly": {
         "atLabel": "시간",
-        "daysLabel": "요일",
-        "runsEveryDay": "매일 실행됩니다",
-        "runsOn": "{days}에 실행됩니다"
+        "daysLabel": "요일"
       },
       "interval": {
-        "everyLabel": "반복 간격"
+        "everyLabel": "반복 간격",
+        "unitLabel": "단위"
       },
       "intervalUnits": {
         "days": "일",
         "hours": "시간",
         "minutes": "분"
-      },
-      "tabs": {
-        "dailyWeekly": "매일 / 매주",
-        "interval": "간격",
-        "advanced": "고급"
       },
       "weekdays": {
         "fri": "금",
@@ -17425,7 +17430,6 @@
       },
       "advanced": {
         "cronLabel": "Cron 표현식",
-        "hint": "다섯 개의 필드: 분, 시, 일, 월, 요일. 표현식은 {timeZone} 시간대로 실행됩니다.",
         "placeholder": "예: 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17439,19 @@
         "weekdayOutOfRange": "요일 값은 0-6(일..토)이어야 합니다.",
         "cronRequired": "Cron 표현식을 입력하세요.",
         "cronFieldCount": "Cron에는 정확히 5개의 필드(분 시 일 월 요일)가 있어야 합니다."
-      }
+      },
+      "frequency": {
+        "label": "빈도",
+        "options": {
+          "hourly": "매시간",
+          "daily": "매일",
+          "weekdays": "평일마다",
+          "weekly": "선택한 요일",
+          "interval": "사용자 지정 간격",
+          "cron": "Cron 표현식"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17463,8 @@
       "integrations": {
         "count": "{count, plural, one {통합 #개} other {통합 #개}}",
         "countNeedsSignIn": "{count, plural, =1 {통합 #개, 로그인 필요} other {통합 #개, 일부 로그인 필요}}",
-        "loadFailed": "통합을 불러올 수 없습니다"
+        "loadFailed": "통합을 불러올 수 없습니다",
+        "removeHint": "{count, plural, other {이 작업은 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 작업 페이지에서 제거하세요."
       },
       "skills": {
         "count": "{count, plural, one {스킬 #개} other {스킬 #개}}",
@@ -17464,6 +17481,39 @@
         }
       },
       "openTask": "작업 열기"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name}에 로그인해야 합니다.",
+        "needs_admin": "{name}은(는) 관리자가 다시 연결해야 합니다.",
+        "disabled": "관리자가 {name}을(를) 껐습니다.",
+        "no_access": "{name}을(를) 더 이상 사용할 수 없습니다.",
+        "removed": "{name}이(가) 삭제되었습니다."
+      },
+      "title": {
+        "waits": "이 통합을 사용하는 실행은 작동할 때까지 기다립니다",
+        "without": "이 통합 없이 실행이 계속됩니다"
+      },
+      "fix": "편집기에서 수정",
+      "removeFromTask": "작업에서 제거",
+      "removeLabel": "이 작업에서 {name} 제거",
+      "removeFailed": "제거할 수 없습니다. 다시 시도하세요."
+    },
+    "connectIntegrations": {
+      "title": "통합 연결",
+      "description": "통합을 켜거나 로그인하세요. 이 작업에 추가되며 편집 내용은 유지됩니다.",
+      "loading": "통합을 불러오는 중…",
+      "empty": "연결할 수 있는 다른 통합이 없습니다.",
+      "browse": "사용자 지정에서 모두 보기",
+      "done": "완료",
+      "turnOn": "켜기",
+      "turnOnLabel": "{name} 켜기",
+      "turnOnFailed": "{name}을(를) 켤 수 없습니다.",
+      "askAdmin": "관리자에게 문의하세요",
+      "state": {
+        "off": "사용자 지정에서 꺼짐",
+        "signIn": "로그인 필요"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17562,7 @@
   "actionPolicies": {
     "appTitle": "{name} 승인 설정",
     "title": "승인 설정",
-    "taskDescription": "이 작업에서 사용할 수 있는 통합을 선택한 다음 자동으로 실행되는 작업을 관리하세요. 변경 사항은 이 작업에만 적용됩니다.",
+    "taskDescription": "이 작업에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 작업에만 적용됩니다.",
     "userManagement": "사용자가 승인 설정을 관리하도록 허용",
     "userManagementDescription": "사용자는 사용 가능한 작업의 승인 설정을 변경할 수 있습니다.",
     "loading": "승인 설정 로드 중…",
@@ -17522,37 +17572,37 @@
     "cancel": "취소",
     "emptyActions": "알려진 작업이 없습니다. 알 수 없는 작업은 승인이 필요합니다.",
     "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 다시 실행하세요.",
-    "enableForTask": "이 작업에서 활성화",
     "enableAppForTask": "이 작업에서 {app} 활성화",
-    "enabledForTask": "이 작업에서 활성화됨",
     "disabledForTask": "이 작업에서 비활성화됨",
     "taskAppsTitle": "통합",
     "taskAccessTitle": "통합 액세스",
     "noEnabledApps": "이 작업에 켜진 통합이 없습니다.",
     "actionPolicies": "승인 설정",
-    "manageActions": "작업 관리",
     "taskModalDescription": "변경 사항은 예약 작업을 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
     "searchActions": "작업 검색",
     "setPermissions": "권한 설정",
     "applyMatching": "일치하는 편집 가능한 작업 {count}개",
     "close": "닫기",
     "saveChanges": "변경 사항 저장",
-    "resetDefaults": "모두 기본값으로 재설정",
-    "resetAll": "모두 워크스페이스 기본값으로 재설정",
+    "resetDefaults": "통합 설정으로 재설정",
     "needsSignIn": "{name}에 로그인해야 합니다.",
     "taskPolicyCounts": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked}",
     "actionSetting": "{action} 설정",
     "lockedAllow": "이 작업에는 워크스페이스 설정이 적용되므로 허용은 효과가 없습니다.",
     "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
-    "value": {
-      "inherit": "통합 설정 사용 ({policy})",
-      "allow": "허용",
-      "auto": "자동",
-      "ask": "확인",
-      "blocked": "차단됨"
+    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
+    "emptyIntegrations": "연결된 통합이 없습니다.",
+    "notRunnable": "{name}은(는) 지금 실행할 수 없습니다. 이를 사용하는 실행은 작동할 때까지 기다립니다.",
+    "moreIntegrations": {
+      "prompt": "다른 통합이 필요하신가요?",
+      "link": "연결하기"
     },
-    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 통합을 켜세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
-    "emptyIntegrations": "사용할 수 있는 통합이 없습니다.",
-    "notRunnable": "{name}을(를) 지금 실행할 수 없으므로 작업에서 건너뜁니다."
+    "setAll": "모두 설정",
+    "groups": {
+      "read": "읽기",
+      "write": "쓰기"
+    },
+    "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
+    "taskPolicyCountsOffInChats": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
   }
 }

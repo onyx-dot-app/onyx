@@ -1,11 +1,27 @@
-import { useState, type ReactElement } from "react";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
-import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
+import { useState } from "react";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import TaskActionPolicies, {
+  type RestoredIntegrations,
+} from "@/sections/scheduledTasks/TaskActionPolicies";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
+  TaskActionSettings,
   TaskIntegrationLink,
+  TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -14,6 +30,8 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
   usePathname: () => "/app/scheduled-tasks",
 }));
+
+const INHERIT: TaskActionSettings = { default: "inherit", actions: {} };
 
 const LINEAR_MCP: TaskIntegrationView = {
   id: 7,
@@ -26,6 +44,7 @@ const LINEAR_MCP: TaskIntegrationView = {
       key: "search",
       display_name: "Search issues",
       description: "Find issues",
+      read_only: true,
       integration_policy: "allow",
       locked: false,
     },
@@ -33,12 +52,13 @@ const LINEAR_MCP: TaskIntegrationView = {
       key: "create",
       display_name: "Create issue",
       description: null,
+      read_only: false,
       integration_policy: "ask",
       locked: false,
     },
   ],
   enabled: true,
-  action_settings: { default: "inherit", actions: {} },
+  action_settings: INHERIT,
   runnable: true,
 };
 
@@ -48,11 +68,34 @@ function integrationView(
   return { ...LINEAR_MCP, ...overrides };
 }
 
+function lockedActions(keys: string[]) {
+  return LINEAR_MCP.actions.map((action) => ({
+    ...action,
+    locked: keys.includes(action.key),
+  }));
+}
+
+function link(
+  integration_id: number,
+  action_settings: TaskActionSettings = INHERIT
+): TaskIntegrationLink {
+  return { integration_id, action_settings };
+}
+
 let mockData: TaskIntegrationView[] = [integrationView()];
+let mockMembers: MemberIntegration[] = [];
 const mockSave = jest.fn();
 let fetchSpy: jest.SpyInstance;
 
-function Form({ taskId = null }: { taskId?: string | null }) {
+function Form({
+  taskId = null,
+  problems,
+  restored,
+}: {
+  taskId?: string | null;
+  problems?: TaskIntegrationProblem[];
+  restored?: RestoredIntegrations;
+}) {
   const [value, setValue] = useState<TaskIntegrationLink[] | null>(null);
   return (
     <>
@@ -65,6 +108,8 @@ function Form({ taskId = null }: { taskId?: string | null }) {
             ? SWR_KEYS.chatScheduledTaskActionPolicies(taskId)
             : SWR_KEYS.chatScheduledTaskCatalog
         }
+        problems={problems}
+        restored={restored}
       />
       <button disabled={value === null} onClick={() => mockSave(value)}>
         Save task
@@ -73,17 +118,51 @@ function Form({ taskId = null }: { taskId?: string | null }) {
   );
 }
 
-async function renderLoaded(ui: ReactElement) {
-  render(ui);
+type User = ReturnType<typeof setupUser>;
+
+const enableSwitch = (name: string) =>
+  screen.getByRole("switch", { name: `Enable ${name} for this task` });
+const setting = (action: string) =>
+  within(screen.getByRole("group", { name: `Setting for ${action}` }));
+const openSettings = (user: User) =>
+  user.click(screen.getByRole("button", { name: "Linear Approval settings" }));
+const saveChanges = (user: User) =>
+  user.click(screen.getByRole("button", { name: "Save changes" }));
+
+async function expectSaved(user: User, ...links: TaskIntegrationLink[]) {
+  await user.click(screen.getByRole("button", { name: "Save task" }));
+  expect(mockSave).toHaveBeenLastCalledWith(links);
+}
+
+async function renderLoaded(props: Parameters<typeof Form>[0] = {}) {
+  render(<Form {...props} />, { swrConfig: { focusThrottleInterval: 0 } });
   await screen.findByRole("switch", { name: "Enable Linear for this task" });
+}
+
+function refetch(data: TaskIntegrationView[]) {
+  mockData = data;
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
 }
 
 beforeEach(() => {
   mockData = [integrationView()];
+  mockMembers = [];
   mockSave.mockClear();
-  fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockImplementation(async () => new Response(JSON.stringify(mockData)));
+  fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === "/api/integrations")
+      return new Response(JSON.stringify(mockMembers));
+    if (url.startsWith("/api/integrations/")) {
+      mockMembers = mockMembers.map((member) => ({
+        ...member,
+        access: { ...member.access, state: "on" as const },
+      }));
+      return new Response(JSON.stringify(mockMembers[0]));
+    }
+    return new Response(JSON.stringify(mockData));
+  });
 });
 
 afterEach(() => {
@@ -92,188 +171,383 @@ afterEach(() => {
 
 it("starts a new task with each integration on and turns one off", async () => {
   const user = setupUser();
-  await renderLoaded(<Form />);
+  await renderLoaded();
   expect(
     screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
   ).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([
-    {
-      integration_id: 7,
-      action_settings: { default: "inherit", actions: {} },
-    },
-  ]);
+  await expectSaved(user, link(7));
 
-  await user.click(
-    screen.getByRole("switch", { name: "Enable Linear for this task" })
-  );
+  await user.click(enableSwitch("Linear"));
   expect(screen.getByText("Disabled for this task")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([]);
+  await expectSaved(user);
 });
 
-it("keeps the stored settings of an existing task", async () => {
+it("keeps the stored settings of an existing task across turning it off and on", async () => {
   const user = setupUser();
-  mockData = [
-    integrationView({
-      enabled: true,
-      action_settings: { default: "ask", actions: { search: "allow" } },
-    }),
-  ];
-  await renderLoaded(<Form taskId="task-1" />);
+  const stored: TaskActionSettings = {
+    default: "ask",
+    actions: { search: "allow" },
+  };
+  mockData = [integrationView({ action_settings: stored })];
+  await renderLoaded({ taskId: "task-1" });
   expect(fetchSpy).toHaveBeenCalledWith(
     "/api/scheduled-tasks/task-1/action-policies"
   );
   expect(
     screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
   ).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([
-    {
-      integration_id: 7,
-      action_settings: { default: "ask", actions: { search: "allow" } },
-    },
-  ]);
-});
+  await expectSaved(user, link(7, stored));
 
-it("turning an integration off and on again keeps its action settings", async () => {
-  const user = setupUser();
-  mockData = [
-    integrationView({
-      enabled: true,
-      action_settings: { default: "ask", actions: { search: "allow" } },
-    }),
-  ];
-  await renderLoaded(<Form taskId="task-1" />);
-  const toggle = screen.getByRole("switch", {
-    name: "Enable Linear for this task",
-  });
-  await user.click(toggle);
-  await user.click(toggle);
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([
-    {
-      integration_id: 7,
-      action_settings: { default: "ask", actions: { search: "allow" } },
-    },
-  ]);
+  await user.click(enableSwitch("Linear"));
+  await user.click(enableSwitch("Linear"));
+  await expectSaved(user, link(7, stored));
 });
 
 it("editing an integration that was turned off keeps its other settings", async () => {
   const user = setupUser();
   mockData = [
     integrationView({
-      enabled: true,
       action_settings: { default: "ask", actions: { search: "blocked" } },
     }),
   ];
-  await renderLoaded(<Form taskId="task-1" />);
+  await renderLoaded({ taskId: "task-1" });
+  await user.click(enableSwitch("Linear"));
+  await openSettings(user);
   await user.click(
-    screen.getByRole("switch", { name: "Enable Linear for this task" })
+    setting("Create issue").getByRole("button", { name: "Blocked" })
   );
-  await user.click(screen.getByRole("button", { name: "Manage actions" }));
-  await user.click(
-    screen.getByRole("combobox", { name: "Setting for Create issue" })
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, {
+      default: "ask",
+      actions: { search: "blocked", create: "blocked" },
+    })
   );
-  await user.keyboard(
-    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
-  );
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([
-    {
-      integration_id: 7,
-      action_settings: {
-        default: "ask",
-        actions: { search: "blocked", create: "blocked" },
-      },
-    },
-  ]);
 });
 
-it("does not offer Allow for a locked action", async () => {
+it("disables Allow for a locked action but lets it go back to an inherited Allow", async () => {
   const user = setupUser();
   mockData = [
-    integrationView({
-      actions: LINEAR_MCP.actions.map((action) => ({
-        ...action,
-        locked: action.key === "create",
-      })),
-    }),
+    integrationView({ actions: lockedActions(["search", "create"]) }),
   ];
-  await renderLoaded(<Form />);
-  await user.click(screen.getByRole("button", { name: "Manage actions" }));
-  await user.click(
-    screen.getByRole("combobox", { name: "Setting for Create issue" })
-  );
-  expect(screen.getByRole("option", { name: "Allow" })).toHaveAttribute(
-    "aria-disabled",
+  await renderLoaded();
+  await openSettings(user);
+  expect(
+    setting("Create issue").getByRole("button", { name: "Allow" })
+  ).toBeDisabled();
+
+  const search = setting("Search issues");
+  await user.click(search.getByRole("button", { name: "Ask" }));
+  await user.click(search.getByRole("button", { name: "Allow" }));
+  expect(search.getByRole("button", { name: "Allow" })).toHaveAttribute(
+    "aria-pressed",
     "true"
+  );
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { search: "inherit" } })
+  );
+});
+
+it("keeps Auto on a locked action whose integration setting is Allow", async () => {
+  const user = setupUser();
+  mockData = [integrationView({ actions: lockedActions(["search"]) })];
+  await renderLoaded();
+  await openSettings(user);
+  await user.click(
+    setting("Search issues").getByRole("button", { name: "Auto" })
+  );
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { search: "auto" } })
   );
 });
 
 it("counts a locked task Allow with the integration policy", async () => {
   mockData = [
     integrationView({
-      enabled: true,
       action_settings: { default: "allow", actions: {} },
-      actions: LINEAR_MCP.actions.map((action) => ({
-        ...action,
-        locked: action.key === "create",
-      })),
+      actions: lockedActions(["create"]),
     }),
   ];
-  await renderLoaded(<Form taskId="task-1" />);
+  await renderLoaded({ taskId: "task-1" });
   expect(
     screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
   ).toBeInTheDocument();
 });
 
-it("sets an action to Allow, Auto, Ask, Blocked or the integration setting", async () => {
+it("sets an action, sets all actions and resets to the integration settings", async () => {
   const user = setupUser();
-  await renderLoaded(<Form />);
-  await user.click(screen.getByRole("button", { name: "Manage actions" }));
+  await renderLoaded();
+  await openSettings(user);
+  expect(
+    setting("Search issues").getByRole("button", { name: "Allow" })
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Read")).toBeInTheDocument();
+  expect(screen.getByText("Write")).toBeInTheDocument();
   await user.click(
-    screen.getByRole("combobox", { name: "Setting for Create issue" })
+    setting("Create issue").getByRole("button", { name: "Blocked" })
   );
-  for (const label of [
-    "Use integration setting (Ask)",
-    "Allow",
-    "Auto",
-    "Ask",
-    "Blocked",
-  ])
-    expect(screen.getByRole("option", { name: label })).toBeInTheDocument();
-  await user.keyboard(
-    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
-  );
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
-
+  await saveChanges(user);
   expect(
     screen.getByText("1 allow · 0 auto · 0 ask · 1 blocked")
   ).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([
-    {
-      integration_id: 7,
-      action_settings: { default: "inherit", actions: { create: "blocked" } },
-    },
-  ]);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { create: "blocked" } })
+  );
+
+  await openSettings(user);
+  await user.click(
+    within(screen.getByRole("group", { name: "Set all" })).getByRole("button", {
+      name: "Ask",
+    })
+  );
+  await saveChanges(user);
+  expect(
+    screen.getByText("0 allow · 0 auto · 2 ask · 0 blocked")
+  ).toBeInTheDocument();
+
+  await openSettings(user);
+  await user.click(
+    screen.getByRole("button", { name: "Reset to integration settings" })
+  );
+  await saveChanges(user);
+  await expectSaved(user, link(7));
 });
 
-it("shows the sign-in reason of an integration that is not connected", async () => {
-  mockData = [
+it("turns on an integration from the connect modal and adds it to the task", async () => {
+  const user = setupUser();
+  mockMembers = [
+    makeMemberIntegration({
+      id: 9,
+      name: "Jira",
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turn_on" }),
+    }),
+  ];
+  await renderLoaded();
+
+  await user.click(screen.getByRole("button", { name: "Connect one" }));
+  expect(
+    screen.getByRole("link", { name: "Browse all in Customize" })
+  ).toHaveAttribute("href", "/app/customize/integrations");
+  mockData = [integrationView(), integrationView({ id: 9, name: "Jira" })];
+  await user.click(screen.getByRole("button", { name: "Turn on Jira" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Turn on Jira" })
+    ).not.toBeInTheDocument()
+  );
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("switch", { name: "Enable Jira for this task" });
+  await expectSaved(user, link(7), link(9));
+});
+
+it("does not add an integration whose turn-on ends after the user turned it off", async () => {
+  const user = setupUser();
+  mockMembers = [
+    makeMemberIntegration({
+      id: 9,
+      name: "Jira",
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turn_on" }),
+    }),
+  ];
+  await renderLoaded();
+  let finishTurnOn: () => void = () => {};
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    String(input).endsWith("/enabled")
+      ? new Promise<Response>((resolve) => {
+          finishTurnOn = () => resolve(serve(input, init));
+        })
+      : serve(input, init)
+  );
+
+  await user.click(screen.getByRole("button", { name: "Connect one" }));
+  await user.click(screen.getByRole("button", { name: "Turn on Jira" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  refetch([integrationView(), integrationView({ id: 9, name: "Jira" })]);
+  await user.click(
+    await screen.findByRole("switch", { name: "Enable Jira for this task" })
+  );
+  await user.click(enableSwitch("Jira"));
+  const catalogFetches = () =>
+    fetchSpy.mock.calls.filter(
+      ([input]) => String(input) === SWR_KEYS.chatScheduledTaskCatalog
+    ).length;
+  const before = catalogFetches();
+  await act(async () => finishTurnOn());
+  await waitFor(() => expect(catalogFetches()).toBeGreaterThan(before));
+
+  expect(enableSwitch("Jira")).not.toBeChecked();
+  await expectSaved(user, link(7));
+});
+
+it("drops a stored action that a refetch no longer lists", async () => {
+  const user = setupUser();
+  const stored: TaskActionSettings = {
+    default: "inherit",
+    actions: { search: "allow", create: "blocked" },
+  };
+  mockData = [integrationView({ action_settings: stored })];
+  await renderLoaded({ taskId: "task-1" });
+  await expectSaved(user, link(7, stored));
+
+  refetch([
     integrationView({
+      action_settings: stored,
+      actions: LINEAR_MCP.actions.filter((action) => action.key !== "create"),
+    }),
+  ]);
+  const trimmed = { default: "inherit", actions: { search: "allow" } } as const;
+  await waitFor(() =>
+    expect(
+      screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
+    ).toBeInTheDocument()
+  );
+  await expectSaved(user, link(7, trimmed));
+
+  await user.click(enableSwitch("Linear"));
+  await user.click(enableSwitch("Linear"));
+  await expectSaved(user, link(7, trimmed));
+});
+
+it("does not add a readied integration that the user turns off before the list returns", async () => {
+  const user = setupUser();
+  mockMembers = [
+    makeMemberIntegration({
+      id: 9,
+      name: "Jira",
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turn_on" }),
+    }),
+  ];
+  const held: Array<() => void> = [];
+  const hold = (input: RequestInfo | URL) =>
+    String(input) === SWR_KEYS.chatScheduledTaskCatalog ||
+    String(input).endsWith("/enabled");
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    hold(input)
+      ? new Promise<Response>((resolve) => {
+          held.push(() => resolve(serve(input, init)));
+        })
+      : serve(input, init)
+  );
+  const release = async (count: number) => {
+    await waitFor(() => expect(held.length).toBeGreaterThanOrEqual(count));
+    await act(async () => held.splice(0, count).forEach((go) => go()));
+  };
+  render(<Form />);
+  // The first list is still loading when the turn-on starts.
+  await user.click(screen.getByRole("button", { name: "Connect one" }));
+  await user.click(await screen.findByRole("button", { name: "Turn on Jira" }));
+  mockData = [integrationView(), integrationView({ id: 9, name: "Jira" })];
+  await release(2);
+  // The modal hides the list from the accessibility tree.
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this task",
+    hidden: true,
+  });
+  // The turn-on ends and waits for the next list, which the user beats.
+  await waitFor(() => expect(held.length).toBe(1));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(enableSwitch("Jira"));
+  await release(1);
+
+  expect(enableSwitch("Jira")).not.toBeChecked();
+  await expectSaved(user, link(7));
+});
+
+it("drops an action that leaves the integration while its approval settings are open", async () => {
+  const user = setupUser();
+  const stored: TaskActionSettings = {
+    default: "inherit",
+    actions: { search: "allow", create: "blocked" },
+  };
+  mockData = [integrationView({ action_settings: stored })];
+  await renderLoaded({ taskId: "task-1" });
+
+  await openSettings(user);
+  refetch([
+    integrationView({
+      action_settings: stored,
+      actions: LINEAR_MCP.actions.filter((action) => action.key !== "create"),
+    }),
+  ]);
+  await user.click(
+    setting("Search issues").getByRole("button", { name: "Ask" })
+  );
+  await saveChanges(user);
+  await expectSaved(
+    user,
+    link(7, { default: "inherit", actions: { search: "ask" } })
+  );
+});
+
+it("offers to connect one when no integration is connected", async () => {
+  mockData = [];
+  render(<Form />);
+  expect(
+    await screen.findByText("You have no connected integrations.")
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Connect one" })).toBeVisible();
+});
+
+it("shows lost and removed integrations as rows and removes a deleted one", async () => {
+  const user = setupUser();
+  render(
+    <Form
+      taskId="task-1"
+      problems={[
+        { integration_id: 3, name: "Linear", kind: "no_access" },
+        {
+          integration_id: null,
+          name: "Notion",
+          kind: "removed",
+          removed_id: 5,
+        },
+      ]}
+    />
+  );
+  expect(
+    await screen.findByText("Linear is no longer available to you.")
+  ).toBeVisible();
+  expect(screen.getByText("Notion was deleted.")).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: "Remove Notion from this task" })
+  );
+  expect(fetchSpy).toHaveBeenCalledWith(
+    "/api/scheduled-tasks/task-1/removed-integrations/5",
+    expect.objectContaining({ method: "DELETE" })
+  );
+});
+
+it.each([
+  [
+    "shows the sign-in reason of an integration that is not connected",
+    {
       status: {
         state: "not_connected",
         reason: "Connect your Linear account to use it.",
       },
-    }),
-  ];
-  await renderLoaded(<Form />);
-  expect(
-    screen.getByText("Connect your Linear account to use it.")
-  ).toBeInTheDocument();
+    },
+    "Connect your Linear account to use it.",
+  ],
+  [
+    "warns when a linked integration cannot run",
+    { runnable: false },
+    "Linear cannot run now. A run that uses it waits until it works.",
+  ],
+] as const)("%s", async (_, overrides, text) => {
+  mockData = [integrationView(overrides as Partial<TaskIntegrationView>)];
+  render(<Form taskId="task-1" />);
+  expect(await screen.findByText(text)).toBeVisible();
 });
 
 it("reports a load failure without enabling the parent save", async () => {
@@ -288,10 +562,138 @@ it("reports a load failure without enabling the parent save", async () => {
   expect(screen.getByRole("button", { name: "Save task" })).toBeDisabled();
 });
 
-it("warns when a linked integration cannot run", async () => {
-  mockData = [integrationView({ enabled: true, runnable: false })];
-  await renderLoaded(<Form taskId="task-1" />);
+it("drops a link that leaves the list and brings it back without lost actions", async () => {
+  const user = setupUser();
+  const github = integrationView({
+    id: 8,
+    name: "GitHub",
+    action_settings: {
+      default: "ask",
+      actions: { search: "allow", create: "blocked" },
+    },
+  });
+  mockData = [integrationView(), github];
+  await renderLoaded({ taskId: "task-1" });
+  await screen.findByRole("switch", { name: "Enable GitHub for this task" });
+
+  refetch([integrationView()]);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("switch", { name: "Enable GitHub for this task" })
+    ).not.toBeInTheDocument()
+  );
+  await expectSaved(user, link(7));
+
+  refetch([
+    integrationView(),
+    {
+      ...github,
+      action_settings: null,
+      actions: LINEAR_MCP.actions.slice(0, 1),
+    },
+  ]);
+  await screen.findByRole("switch", { name: "Enable GitHub for this task" });
+  await expectSaved(
+    user,
+    link(7),
+    link(8, { default: "ask", actions: { search: "allow" } })
+  );
+});
+
+it.each<[string, RestoredIntegrations, TaskIntegrationLink[]]>([
+  [
+    "restores only links the list still has, without actions it lost, and turns on the one that connected",
+    {
+      links: [
+        link(7, {
+          default: "ask",
+          actions: { search: "allow", removed: "blocked" },
+        }),
+        link(99),
+      ],
+      connectingId: 9,
+    },
+    [link(7, { default: "ask", actions: { search: "allow" } }), link(9)],
+  ],
+  [
+    "starts from the list after a redirect that left before it loaded",
+    { links: null, connectingId: 9 },
+    [link(7), link(9)],
+  ],
+  [
+    "does not add the integration of a sign-in that failed",
+    { links: [], connectingId: 10 },
+    [],
+  ],
+])("%s", async (_, restored, expected) => {
+  const user = setupUser();
+  mockData = [
+    integrationView(),
+    integrationView({ id: 9, name: "Jira", enabled: false }),
+    integrationView({
+      id: 10,
+      name: "Notion",
+      enabled: false,
+      status: { state: "needs_reconnect", reason: "Expired" },
+    }),
+  ];
+  await renderLoaded({ restored });
+  await expectSaved(user, ...expected);
+});
+
+it("offers Connect and the task switch on a row whose integration needs sign-in", async () => {
+  const user = setupUser();
+  const signedOut = { state: "not_connected", reason: null } as const;
+  mockMembers = [
+    makeMemberIntegration({
+      id: 7,
+      status: signedOut,
+      access: makeAccess({ state: "sign_in" }),
+    }),
+  ];
+  mockData = [integrationView({ status: signedOut })];
+  render(<Form taskId="task-1" />);
+
   expect(
-    screen.getByText("The task skips Linear because it cannot run now.")
+    await screen.findByRole("button", { name: "Connect Linear" })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Linear Approval settings" })
+  ).not.toBeInTheDocument();
+  // The owner can take an integration that cannot run off the task.
+  await user.click(enableSwitch("Linear"));
+  await expectSaved(user);
+});
+
+it("offers a retry on a signed-out row when the member data fails to load", async () => {
+  const user = setupUser();
+  const serve = fetchSpy.getMockImplementation()!;
+  let membersFail = true;
+  fetchSpy.mockImplementation((input, init) =>
+    membersFail && String(input) === "/api/integrations"
+      ? Promise.resolve(new Response("{}", { status: 500 }))
+      : serve(input, init)
+  );
+  const signedOut = { state: "not_connected", reason: null } as const;
+  mockData = [integrationView({ status: signedOut })];
+  render(<Form taskId="task-1" />);
+
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(
+    screen.queryByRole("button", { name: "Linear Approval settings" })
+  ).not.toBeInTheDocument();
+  expect(enableSwitch("Linear")).toBeChecked();
+
+  membersFail = false;
+  mockMembers = [
+    makeMemberIntegration({
+      id: 7,
+      status: signedOut,
+      access: makeAccess({ state: "sign_in" }),
+    }),
+  ];
+  await user.click(retry);
+  expect(
+    await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
 });

@@ -5,7 +5,10 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -15,6 +18,7 @@ import {
 } from "@/lib/chat/toolQuestions";
 import {
   PacketType,
+  type ConnectTarget,
   type ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -78,15 +82,25 @@ const request: ToolQuestionRequest = {
   ],
 };
 
-function Harness({ ended }: { ended?: ToolQuestionStatus }) {
+function Harness({
+  ended,
+  connect,
+}: {
+  ended?: ToolQuestionStatus;
+  connect?: ConnectTarget;
+}) {
   const status = useToolRequestUi((state) =>
     state.localAnswers.get(request.question_request_id)
   );
+  const [question] = request.questions;
   return (
     <ToolQuestionCard
       question={{
         turnIndex: 1,
-        request,
+        request:
+          connect && question
+            ? { ...request, questions: [{ ...question, connect }] }
+            : request,
         status: ended ?? status ?? PENDING_QUESTION,
       }}
     />
@@ -138,6 +152,55 @@ test("a connect request shows the connect card, not the agent's options", async 
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a request that only an admin can fix offers no sign-in", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({ access: makeAccess({ state: "turned_off" }) }),
+  ];
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  // The status read that would show the sign-in button.
+  await act(async () => {});
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an admin card offers the sign-in once the integration needs only the user's", async () => {
+  // An admin turned it on again; the user's own sign-in is missing.
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: "Connect Linear" })
+  ).toBeInTheDocument();
+});
+
+test("a turned-off integration offers no Continue, though its sign-in works", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turned_off" }),
+    }),
+  ];
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Continue" })
+  ).not.toBeInTheDocument();
 });
 
 /** The class that sets an Opal button's height. */

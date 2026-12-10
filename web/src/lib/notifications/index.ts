@@ -39,6 +39,9 @@ export function getNotificationIcon(
     case NotificationType.LICENSE_EXPIRY_WARNING:
     case NotificationType.SCHEDULED_TASK_FAILED:
     case NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL:
+    case NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN:
+    case NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED:
+    case NotificationType.SCHEDULED_TASK_PAUSED:
     case NotificationType.OPENSEARCH_CLUSTER_ISSUE:
       return SvgAlertTriangle;
 

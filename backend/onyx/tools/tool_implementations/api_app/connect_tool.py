@@ -24,13 +24,25 @@ def ask_to_connect_or(
     integration_id: int,
     integration_name: str,
     user_can_connect: bool,
+    task_run: bool = False,
+    needs_admin: bool = False,
 ) -> ToolResult | PendingToolInput:
     """Make the call wait for the user to connect the integration, or give
     `failure` where no user can answer: a run with no person, a subagent, or
-    a program's call, which cannot wait on a card."""
-    if not user_can_connect or context.ask_to_connect is None or context.program_call:
+    a program's call, which cannot wait on a card. A scheduled run also
+    waits for a fix that only an admin can make, so its later fires skip
+    instead of running without the integration. A sign-in of the user's own
+    that the card cannot make, such as an expired Onyx login, fails with its
+    repair instruction."""
+    if (
+        not (user_can_connect or (task_run and needs_admin))
+        or context.ask_to_connect is None
+        or context.program_call
+    ):
         return failure
-    return context.ask_to_connect(call_id, integration_id, integration_name)
+    return context.ask_to_connect(
+        call_id, integration_id, integration_name, needs_admin
+    )
 
 
 def card_can_connect(auth_method: IntegrationAuthMethod | None) -> bool:
@@ -54,7 +66,9 @@ class AppConnectTool(Tool):
         problem: ConnectionProblem,
         shared: bool,
         auth_method: IntegrationAuthMethod | None,
+        task_run: bool = False,
     ) -> None:
+        self._task_run = task_run
         self._integration_id = integration_id
         self._integration_name = integration_name
         # Only an admin can fix a shared sign-in.
@@ -78,7 +92,7 @@ class AppConnectTool(Tool):
         # user to connect is the model's own.
         return (
             CodeModeExposure.DIRECT
-            if self._user_can_connect
+            if self._user_can_connect or self._task_run
             else CodeModeExposure.DEFERRED
         )
 
@@ -133,4 +147,6 @@ class AppConnectTool(Tool):
             integration_id=self._integration_id,
             integration_name=self._integration_name,
             user_can_connect=self._user_can_connect,
+            task_run=self._task_run,
+            needs_admin=self._needs_admin,
         )

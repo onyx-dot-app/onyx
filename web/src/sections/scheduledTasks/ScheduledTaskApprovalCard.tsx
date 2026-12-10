@@ -11,7 +11,7 @@ import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   ApprovalStatus,
   ApprovalSubmitDecision,
@@ -20,6 +20,7 @@ import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import { skillIcon } from "@/sections/customize/skillIcon";
+import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 
 // The prompt shows this many lines until the user asks for all of it.
 const PROMPT_PREVIEW_LINES = 2;
@@ -115,14 +116,15 @@ export default function ScheduledTaskApprovalCard({
   // controls.
   const timeZone = stripBidiControls(task.timezone);
   const schedule = stripBidiControls(task.schedule);
+  const members = useMemberIntegrations().data;
   const integrations = useMemo(
     () =>
       task.integrations?.map((integration) => ({
         ...integration,
         name: stripBidiControls(integration.name),
-        logo: getAppTypeLogo(appType(integration.app_type)),
+        logo: taskIntegrationLogo(integration, members),
       })) ?? null,
-    [task.integrations]
+    [task.integrations, members]
   );
   const skills = useMemo(
     () =>
@@ -334,6 +336,14 @@ export default function ScheduledTaskApprovalCard({
             </Text>
           )}
           <div className="py-1">{prompt}</div>
+          {status === "pending" &&
+            action === "create" &&
+            integrations !== null &&
+            integrations.length > 0 && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("integrations.removeHint", { count: integrations.length })}
+              </Text>
+            )}
           {status !== "pending" && metaParts && (
             <Section
               flexDirection="row"

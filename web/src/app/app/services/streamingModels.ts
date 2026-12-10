@@ -858,6 +858,8 @@ export interface ToolQuestionOption {
 export interface ConnectTarget {
   integration_id: number;
   name: string;
+  /** Only an admin can make the integration usable: no sign-in button. */
+  needs_admin?: boolean;
 }
 
 export interface ToolQuestion {

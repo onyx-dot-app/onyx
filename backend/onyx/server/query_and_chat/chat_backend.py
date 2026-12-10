@@ -167,6 +167,8 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
+from onyx.db.integration_access import load_user_integration_states
+from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -2573,7 +2575,21 @@ def answer_questions(
         target = connect_target(saved.questions)
         if target is not None and saved.outcome is None and connected(answers):
             # The card says that the user connected. The run continues only
-            # when it then gets the integration's tools.
+            # when it then gets the integration's tools, which the chat of a
+            # task run gets only while its task links the integration and the
+            # owner has access to it.
+            task_links = list_chat_task_links(db_session, chat_session.id)
+            if task_links is not None and (
+                target.integration_id
+                not in {link.integration_id for link in task_links}
+                or not load_user_integration_states(
+                    [user.id], db_session, [target.integration_id]
+                )
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    f"{target.name} is not available to this task",
+                )
             check_chat_can_use(target.integration_id, target.name, user, db_session)
             turn_on_after_connect__no_commit(
                 user,

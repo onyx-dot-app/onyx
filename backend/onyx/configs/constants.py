@@ -406,6 +406,9 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
+    SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in"
+    SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed"
+    SCHEDULED_TASK_PAUSED = "scheduled_task_paused"
     # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
     # An admin denied the user's request to publish a skill version.

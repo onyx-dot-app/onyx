@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "连接 {name} 以继续",
-          "description": "连接后回复将继续。"
+          "description": "连接后回复将继续。",
+          "adminTitle": "{name} 需要管理员处理",
+          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -12855,7 +12857,9 @@
         "step": {
           "waiting": "正在等待你连接 {name}",
           "connected": "已连接 {name}",
-          "notConnected": "未连接 {name}"
+          "notConnected": "未连接 {name}",
+          "adminWaiting": "正在等待管理员修复 {name}",
+          "adminConnected": "{name} 现在可用"
         }
       },
       "toolQuestion": {
@@ -16494,7 +16498,8 @@
         "disconnect": {
           "label": "断开连接",
           "ariaLabel": "断开 {name}"
-        }
+        },
+        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。"
       },
       "credentials": {
         "title": "连接 {name}",
@@ -17261,7 +17266,8 @@
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
       "trigger": "{source, select, MANUAL_RUN_NOW {运行一次} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：在有人回应批准之前，下一次运行已开始。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此任务已暂停。} rate_limited {失败：已达到使用上限。} other {失败：{errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：下一次计划运行取代了此运行。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此任务已暂停。} rate_limited {失败：已达到使用上限。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此任务已被暂停。} other {失败：{errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成。} prior_in_flight {已跳过：上一次运行仍在进行中。} other {已跳过。}}",
       "retiredDetail": "已不可用",
       "errorDetail": "失败：{detail}",
       "columns": {
@@ -17284,8 +17290,8 @@
       }
     },
     "detail": {
-      "title": "计划任务",
-      "back": "计划任务",
+      "title": "任务",
+      "back": "已计划",
       "loadFailed": "无法加载此计划任务。",
       "tabs": {
         "runs": "运行",
@@ -17301,18 +17307,14 @@
         "lastRun": "上次运行",
         "never": "从未"
       },
-      "switch": {
-        "title": "按计划运行",
-        "label": "按计划运行 {name}"
-      },
       "menu": "更多操作",
       "notFound": "此计划任务已被删除，或属于其他用户。"
     },
     "editor": {
-      "newTitle": "新建计划任务",
-      "editTitle": "编辑计划任务",
+      "newTitle": "新建任务",
+      "userLoadFailed": "无法加载您的账户。请重新加载页面后重试。",
+      "editTitle": "编辑任务",
       "description": "每次运行都会将提示词发送到使用默认智能体的新聊天。",
-      "back": "返回",
       "loadFailed": "无法加载此计划任务。",
       "save": "保存",
       "saveAndRun": "保存并立即运行",
@@ -17349,13 +17351,23 @@
     },
     "banner": {
       "title": "{task} 的计划运行",
-      "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在等待您在下方批准。} other {此运行正在进行中。}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在下方等待您。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看任务"
     },
     "home": {
-      "title": "安排任务",
-      "description": "按计划运行提示词。已开始的运行会以聊天的形式打开，你可以阅读并继续。",
+      "title": "已计划",
+      "explore": "探索任务",
+      "search": "搜索任务",
+      "empty": "任务",
+      "sections": {
+        "mine": "你的任务",
+        "suggested": "推荐"
+      },
+      "row": {
+        "nextRun": "{schedule} · 下次运行 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "任务",
       "noTasks": "没有定时任务",
       "loadFailed": "无法加载你的任务。",
@@ -17394,25 +17406,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "时间使用 {timeZone} 时区。",
       "dailyWeekly": {
         "atLabel": "运行时间",
-        "daysLabel": "日期",
-        "runsEveryDay": "每天运行",
-        "runsOn": "在{days}运行"
+        "daysLabel": "日期"
       },
       "interval": {
-        "everyLabel": "重复间隔"
+        "everyLabel": "重复间隔",
+        "unitLabel": "单位"
       },
       "intervalUnits": {
         "days": "天",
         "hours": "小时",
         "minutes": "分钟"
-      },
-      "tabs": {
-        "dailyWeekly": "每日 / 每周",
-        "interval": "间隔",
-        "advanced": "高级"
       },
       "weekdays": {
         "fri": "周五",
@@ -17425,7 +17430,6 @@
       },
       "advanced": {
         "cronLabel": "Cron 表达式",
-        "hint": "五个字段：分钟、小时、日、月、星期。表达式按 {timeZone} 时区运行。",
         "placeholder": "例如 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17439,19 @@
         "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
-      }
+      },
+      "frequency": {
+        "label": "频率",
+        "options": {
+          "hourly": "每小时",
+          "daily": "每天",
+          "weekdays": "每个工作日",
+          "weekly": "在所选星期几",
+          "interval": "自定义间隔",
+          "cron": "Cron 表达式"
+        }
+      },
+      "summary": "{schedule}（{timeZone}）"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17463,8 @@
       "integrations": {
         "count": "{count, plural, one {# 个集成} other {# 个集成}}",
         "countNeedsSignIn": "{count, plural, =1 {# 个集成，需要登录} other {# 个集成，部分需要登录}}",
-        "loadFailed": "无法加载集成"
+        "loadFailed": "无法加载集成",
+        "removeHint": "{count, plural, other {此任务可以使用 # 个集成。}} 请在任务页面移除不需要的集成。"
       },
       "skills": {
         "count": "{count, plural, one {# 个技能} other {# 个技能}}",
@@ -17464,6 +17481,39 @@
         }
       },
       "openTask": "打开任务"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} 需要登录。",
+        "needs_admin": "{name} 需要管理员重新连接。",
+        "disabled": "管理员已关闭 {name}。",
+        "no_access": "{name} 已不再对您可用。",
+        "removed": "{name} 已被删除。"
+      },
+      "title": {
+        "waits": "使用这些集成的运行会等待，直到它们可用",
+        "without": "运行将在没有这些集成的情况下继续"
+      },
+      "fix": "在编辑器中修复",
+      "removeFromTask": "从任务中移除",
+      "removeLabel": "从此任务中移除 {name}",
+      "removeFailed": "无法移除。请重试。"
+    },
+    "connectIntegrations": {
+      "title": "连接集成",
+      "description": "打开集成或登录。它会添加到此任务，您的编辑会保留。",
+      "loading": "正在加载集成…",
+      "empty": "没有其他可连接的集成。",
+      "browse": "在自定义中浏览全部",
+      "done": "完成",
+      "turnOn": "打开",
+      "turnOnLabel": "打开 {name}",
+      "turnOnFailed": "无法打开 {name}。",
+      "askAdmin": "请联系管理员",
+      "state": {
+        "off": "在自定义中已关闭",
+        "signIn": "需要登录"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17562,7 @@
   "actionPolicies": {
     "appTitle": "{name} 审批设置",
     "title": "审批设置",
-    "taskDescription": "选择此任务可以使用的集成，然后管理哪些操作自动运行。更改仅适用于此任务。",
+    "taskDescription": "选择此任务可以使用的集成以及每个操作的运行方式。更改仅适用于此任务。",
     "userManagement": "允许用户管理审批设置",
     "userManagementDescription": "用户可以更改可用操作的审批设置。",
     "loading": "正在加载审批设置…",
@@ -17522,37 +17572,37 @@
     "cancel": "取消",
     "emptyActions": "没有已知操作。未知操作需要审批。",
     "agentPermissionRequired": "某项操作需要审批，因此本次运行已停止。请检查权限，然后重新运行任务。",
-    "enableForTask": "为此任务启用",
     "enableAppForTask": "为此任务启用 {app}",
-    "enabledForTask": "已为此任务启用",
     "disabledForTask": "已为此任务禁用",
     "taskAppsTitle": "集成",
     "taskAccessTitle": "集成访问",
     "noEnabledApps": "此任务未开启任何集成。",
     "actionPolicies": "审批设置",
-    "manageActions": "管理操作",
     "taskModalDescription": "更改将在保存任务时生效。工作区限制始终适用。",
     "searchActions": "搜索操作",
     "setPermissions": "设置权限",
     "applyMatching": "{count} 个匹配的可编辑操作",
     "close": "关闭",
     "saveChanges": "保存更改",
-    "resetDefaults": "全部重置为默认值",
-    "resetAll": "全部重置为工作区默认值",
+    "resetDefaults": "重置为集成设置",
     "needsSignIn": "{name} 需要登录。",
     "taskPolicyCounts": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked}",
     "actionSetting": "{action} 的设置",
     "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
     "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
-    "value": {
-      "inherit": "使用集成设置（{policy}）",
-      "allow": "允许",
-      "auto": "自动",
-      "ask": "询问",
-      "blocked": "已阻止"
+    "newTaskIntegrationsDescription": "选择此任务可以使用的已连接集成。在您更改之前，每个操作都使用集成的设置。",
+    "emptyIntegrations": "您没有已连接的集成。",
+    "notRunnable": "{name} 现在无法运行。使用它的运行会等待，直到它可用。",
+    "moreIntegrations": {
+      "prompt": "需要其他集成？",
+      "link": "连接一个"
     },
-    "newTaskIntegrationsDescription": "开启此任务可以使用的集成。在你更改之前，每个操作都使用其集成的设置。",
-    "emptyIntegrations": "没有可用的集成。",
-    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。"
+    "setAll": "全部设置",
+    "groups": {
+      "read": "读取",
+      "write": "写入"
+    },
+    "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
+    "taskPolicyCountsOffInChats": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
   }
 }

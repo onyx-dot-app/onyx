@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "続行するには {name} を接続してください",
-          "description": "接続すると応答が続行されます。"
+          "description": "接続すると応答が続行されます。",
+          "adminTitle": "{name} には管理者の対応が必要です",
+          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -12855,7 +12857,9 @@
         "step": {
           "waiting": "{name} の接続を待っています",
           "connected": "{name} を接続しました",
-          "notConnected": "{name} は接続されませんでした"
+          "notConnected": "{name} は接続されませんでした",
+          "adminWaiting": "管理者が {name} を修正するのを待っています",
+          "adminConnected": "{name} が使えるようになりました"
         }
       },
       "toolQuestion": {
@@ -16494,7 +16498,8 @@
         "disconnect": {
           "label": "接続を解除",
           "ariaLabel": "{name} の接続を解除"
-        }
+        },
+        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。"
       },
       "credentials": {
         "title": "{name} を接続",
@@ -17261,7 +17266,8 @@
       "markAllViewed": "すべて既読にする",
       "markAllViewedFailed": "実行を既読にできませんでした。もう一度お試しください。",
       "trigger": "{source, select, MANUAL_RUN_NOW {1回実行} other {スケジュール}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 承認に誰も応答する前に次の実行が開始されました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、タスクは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} other {失敗: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、タスクは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、タスクは一時停止されました。} other {失敗: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携を待っています。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。} other {スキップしました。}}",
       "retiredDetail": "利用できなくなりました",
       "errorDetail": "失敗: {detail}",
       "columns": {
@@ -17284,8 +17290,8 @@
       }
     },
     "detail": {
-      "title": "スケジュールされたタスク",
-      "back": "スケジュールされたタスク",
+      "title": "タスク",
+      "back": "スケジュール",
       "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
       "tabs": {
         "runs": "実行",
@@ -17301,18 +17307,14 @@
         "lastRun": "前回の実行",
         "never": "なし"
       },
-      "switch": {
-        "title": "スケジュールどおりに実行",
-        "label": "{name} をスケジュールどおりに実行"
-      },
       "menu": "その他の操作",
       "notFound": "このスケジュールタスクは削除されたか、別のユーザーのタスクです。"
     },
     "editor": {
-      "newTitle": "新しいスケジュールされたタスク",
-      "editTitle": "スケジュールされたタスクを編集",
+      "newTitle": "新しいタスク",
+      "userLoadFailed": "アカウントを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
+      "editTitle": "タスクを編集",
       "description": "各実行は、デフォルトのエージェントを使用する新しいチャットにプロンプトを送信します。",
-      "back": "戻る",
       "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
       "save": "保存",
       "saveAndRun": "保存して今すぐ実行",
@@ -17349,13 +17351,23 @@
     },
     "banner": {
       "title": "{task} のスケジュール実行",
-      "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたの承認を待っています。} other {この実行は進行中です。}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたを待っています。} other {この実行は進行中です。}}",
       "startedAt": "{time} に開始",
       "viewTask": "タスクを表示"
     },
     "home": {
-      "title": "タスクをスケジュール",
-      "description": "プロンプトをスケジュールに沿って実行します。開始された実行はチャットとして開き、内容を読んで続けられます。",
+      "title": "スケジュール",
+      "explore": "タスクを探す",
+      "search": "タスクを検索",
+      "empty": "タスク",
+      "sections": {
+        "mine": "あなたのタスク",
+        "suggested": "おすすめ"
+      },
+      "row": {
+        "nextRun": "{schedule} · 次回実行 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "タスク",
       "noTasks": "スケジュール済みのタスクはありません",
       "loadFailed": "タスクを読み込めませんでした。",
@@ -17394,25 +17406,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "時刻にはタイムゾーン {timeZone} を使用します。",
       "dailyWeekly": {
         "atLabel": "時刻",
-        "daysLabel": "曜日",
-        "runsEveryDay": "毎日実行されます",
-        "runsOn": "{days} に実行されます"
+        "daysLabel": "曜日"
       },
       "interval": {
-        "everyLabel": "繰り返し間隔"
+        "everyLabel": "繰り返し間隔",
+        "unitLabel": "単位"
       },
       "intervalUnits": {
         "days": "日",
         "hours": "時間",
         "minutes": "分"
-      },
-      "tabs": {
-        "dailyWeekly": "毎日 / 毎週",
-        "interval": "間隔",
-        "advanced": "詳細"
       },
       "weekdays": {
         "fri": "金",
@@ -17425,7 +17430,6 @@
       },
       "advanced": {
         "cronLabel": "cron 式",
-        "hint": "5 つのフィールド: 分、時、日、月、曜日。式はタイムゾーン {timeZone} で実行されます。",
         "placeholder": "例: 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17439,19 @@
         "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",
         "cronRequired": "cron 式を入力してください。",
         "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
-      }
+      },
+      "frequency": {
+        "label": "頻度",
+        "options": {
+          "hourly": "1時間ごと",
+          "daily": "毎日",
+          "weekdays": "平日",
+          "weekly": "選択した曜日",
+          "interval": "カスタム間隔",
+          "cron": "Cron式"
+        }
+      },
+      "summary": "{schedule}（{timeZone}）"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17463,8 @@
       "integrations": {
         "count": "{count, plural, one {# 件の連携} other {# 件の連携}}",
         "countNeedsSignIn": "{count, plural, =1 {# 件の連携（サインインが必要）} other {# 件の連携（一部サインインが必要）}}",
-        "loadFailed": "連携を読み込めませんでした"
+        "loadFailed": "連携を読み込めませんでした",
+        "removeHint": "{count, plural, other {このタスクは#件の連携を使用できます。}} 不要なものはタスクページで削除してください。"
       },
       "skills": {
         "count": "{count, plural, one {# 件のスキル} other {# 件のスキル}}",
@@ -17464,6 +17481,39 @@
         }
       },
       "openTask": "タスクを開く"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name}にはサインインが必要です。",
+        "needs_admin": "{name}は管理者による再接続が必要です。",
+        "disabled": "管理者が{name}をオフにしました。",
+        "no_access": "{name}は利用できなくなりました。",
+        "removed": "{name}は削除されました。"
+      },
+      "title": {
+        "waits": "これらの連携を使う実行は、使えるようになるまで待機します",
+        "without": "これらの連携なしで実行が続きます"
+      },
+      "fix": "エディタで修正",
+      "removeFromTask": "タスクから削除",
+      "removeLabel": "{name}をこのタスクから削除",
+      "removeFailed": "削除できませんでした。もう一度お試しください。"
+    },
+    "connectIntegrations": {
+      "title": "連携を接続",
+      "description": "連携をオンにするか、サインインします。このタスクに追加され、編集内容は保持されます。",
+      "loading": "連携を読み込み中…",
+      "empty": "接続できる連携は他にありません。",
+      "browse": "カスタマイズですべて表示",
+      "done": "完了",
+      "turnOn": "オンにする",
+      "turnOnLabel": "{name}をオンにする",
+      "turnOnFailed": "{name}をオンにできませんでした。",
+      "askAdmin": "管理者に依頼してください",
+      "state": {
+        "off": "カスタマイズでオフ",
+        "signIn": "サインインが必要"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17562,7 @@
   "actionPolicies": {
     "appTitle": "{name} の承認設定",
     "title": "承認設定",
-    "taskDescription": "このタスクで使える統合を選び、自動で実行するアクションを管理します。変更はこのタスクにのみ適用されます。",
+    "taskDescription": "このタスクで使用できる連携と、各アクションの実行方法を選択します。変更はこのタスクにのみ適用されます。",
     "userManagement": "ユーザーによる承認設定の管理を許可",
     "userManagementDescription": "ユーザーは利用可能なアクションの承認設定を変更できます。",
     "loading": "承認設定を読み込み中…",
@@ -17522,37 +17572,37 @@
     "cancel": "キャンセル",
     "emptyActions": "既知のアクションがありません。不明なアクションには承認が必要です。",
     "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してタスクを再実行してください。",
-    "enableForTask": "このタスクで有効にする",
     "enableAppForTask": "このタスクで{app}を有効にする",
-    "enabledForTask": "このタスクで有効",
     "disabledForTask": "このタスクで無効",
     "taskAppsTitle": "統合",
     "taskAccessTitle": "統合へのアクセス",
     "noEnabledApps": "このタスクでオンになっている統合はありません。",
     "actionPolicies": "承認設定",
-    "manageActions": "アクションを管理",
     "taskModalDescription": "変更はタスクの保存時に適用されます。ワークスペースの制限は常に適用されます。",
     "searchActions": "アクションを検索",
     "setPermissions": "権限を設定",
     "applyMatching": "一致する編集可能なアクション {count} 件",
     "close": "閉じる",
     "saveChanges": "変更を保存",
-    "resetDefaults": "すべて既定値に戻す",
-    "resetAll": "すべてワークスペースの既定値に戻す",
+    "resetDefaults": "連携の設定にリセット",
     "needsSignIn": "{name} にはサインインが必要です。",
     "taskPolicyCounts": "許可 {allow} · 自動 {auto} · 確認 {ask} · ブロック {blocked}",
     "actionSetting": "{action} の設定",
     "lockedAllow": "このアクションにはワークスペースの設定が適用されるため、許可は効果がありません。",
     "lockedAuto": "このアクションにはワークスペースの設定が適用されるため、自動は効果がありません。",
-    "value": {
-      "inherit": "連携の設定を使用 ({policy})",
-      "allow": "許可",
-      "auto": "自動",
-      "ask": "確認",
-      "blocked": "ブロック"
+    "newTaskIntegrationsDescription": "このタスクで使用できる接続済みの連携を選択します。変更するまで、各アクションは連携の設定を使用します。",
+    "emptyIntegrations": "接続済みの連携はありません。",
+    "notRunnable": "{name} は現在実行できません。これを使う実行は、使えるようになるまで待機します。",
+    "moreIntegrations": {
+      "prompt": "別の連携が必要ですか？",
+      "link": "接続する"
     },
-    "newTaskIntegrationsDescription": "このタスクで使える統合をオンにします。変更するまで、各アクションは統合の設定を使います。",
-    "emptyIntegrations": "利用できる統合はありません。",
-    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。"
+    "setAll": "すべて設定",
+    "groups": {
+      "read": "読み取り",
+      "write": "書き込み"
+    },
+    "adminBlocked": "{count, plural, other {#件のアクションが管理者によってブロックされています。}}",
+    "taskPolicyCountsOffInChats": "許可 {allow} · 自動 {auto} · 確認 {ask} · ブロック {blocked} · チャットではオフ"
   }
 }

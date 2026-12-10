@@ -18,7 +18,10 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.integration_policy import list_task_integration_links
+from onyx.db.integration_policy import (
+    delete_removed_integration__no_commit,
+    list_task_integration_links,
+)
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     clip_summary,
@@ -37,7 +40,10 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionState
-from onyx.integrations.craft import list_task_integration_views
+from onyx.integrations.craft import (
+    list_task_integration_views,
+    task_integration_problems,
+)
 from onyx.integrations.models import ActionSettings
 from onyx.integrations.policy import parse_action_settings
 from onyx.microvm.availability import sandbox_tools_available
@@ -115,6 +121,9 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
     next_run: datetime | None = fields["next_run_at"]
     return ScheduledTaskDetail(
         **fields,
+        integration_problems=task_integration_problems(
+            db_session, task.user, [task.id]
+        )[task.id],
         next_runs=[
             next_run,
             *next_fires(
@@ -190,10 +199,13 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     """The tasks of `user`, newest first, each with its latest run."""
     tasks = list_scheduled_tasks_for_user(db_session=db_session, user_id=user.id)
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
-    last_runs = latest_runs_for_tasks(db_session, [task.id for task in tasks])
+    task_ids = [task.id for task in tasks]
+    last_runs = latest_runs_for_tasks(db_session, task_ids)
+    problems = task_integration_problems(db_session, user, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
+            integration_problems=problems[task.id],
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks
@@ -272,6 +284,15 @@ def update_task(
     )
     db_session.commit()
     db_session.refresh(task)
+    return _detail(db_session, task)
+
+
+def remove_deleted_integration(
+    db_session: Session, user: User, task_id: UUID, removed_id: int
+) -> ScheduledTaskDetail:
+    task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
+    delete_removed_integration__no_commit(db_session, task.id, removed_id)
+    db_session.commit()
     return _detail(db_session, task)
 
 

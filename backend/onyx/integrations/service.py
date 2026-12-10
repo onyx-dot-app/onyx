@@ -78,6 +78,7 @@ from onyx.db.models import (
     IntegrationOAuthClient,
     User,
 )
+from onyx.db.scheduled_task import record_removed_task_integration__no_commit
 from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1500,6 +1501,9 @@ def delete_integration_for_user__no_commit(
     _refuse_onyx_managed(
         _preset_or_400(preset_id) if preset_id is not None else None, "delete"
     )
+    record_removed_task_integration__no_commit(
+        db_session, integration.id, integration.name
+    )
     delete_integration__no_commit(integration, db_session)
 
 
@@ -2038,8 +2042,13 @@ def check_chat_can_use(
     loads them first, as after a sign-in, so a load that failed then gets
     another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if integration is None or isinstance(
-        resolve_call_credentials(integration, user, db_session), ConnectionProblem
+    if (
+        integration is None
+        # An admin turned it off: no chat gets its tools, whatever its sign-in.
+        or not integration.enabled
+        or isinstance(
+            resolve_call_credentials(integration, user, db_session), ConnectionProblem
+        )
     ):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:

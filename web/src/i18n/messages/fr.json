@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "Connectez {name} pour continuer",
-          "description": "La réponse reprend une fois la connexion établie."
+          "description": "La réponse reprend une fois la connexion établie.",
+          "adminTitle": "{name} nécessite un administrateur",
+          "adminDescription": "Un administrateur doit la configurer, l'activer ou vous donner accès. Continuez ensuite ici, ou sélectionnez Pas maintenant."
         },
         "notNow": {
           "label": "Pas maintenant"
@@ -12855,7 +12857,9 @@
         "step": {
           "waiting": "En attente de votre connexion à {name}",
           "connected": "{name} connecté",
-          "notConnected": "{name} n’a pas été connecté"
+          "notConnected": "{name} n’a pas été connecté",
+          "adminWaiting": "En attente qu'un administrateur corrige {name}",
+          "adminConnected": "{name} fonctionne maintenant"
         }
       },
       "toolQuestion": {
@@ -16494,7 +16498,8 @@
         "disconnect": {
           "label": "Déconnecter",
           "ariaLabel": "Déconnecter {name}"
-        }
+        },
+        "redirectRefused": "Votre navigateur a bloqué l’onglet de connexion à {name}. Autorisez les fenêtres pop-up pour ce site, puis réessayez."
       },
       "credentials": {
         "title": "Connecter {name}",
@@ -17261,7 +17266,8 @@
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution suivante a démarré avant que quiconque réponde à l'approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, la tâche est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} other {Échouée : {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, la tâche est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, la tâche a donc été mise en pause.} other {Échouée : {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
       "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",
       "columns": {
@@ -17284,8 +17290,8 @@
       }
     },
     "detail": {
-      "title": "Tâche planifiée",
-      "back": "Tâches planifiées",
+      "title": "Tâche",
+      "back": "Planifiées",
       "loadFailed": "Impossible de charger cette tâche planifiée.",
       "tabs": {
         "runs": "Exécutions",
@@ -17301,18 +17307,14 @@
         "lastRun": "Dernière exécution",
         "never": "Jamais"
       },
-      "switch": {
-        "title": "Exécuter selon la planification",
-        "label": "Exécuter {name} selon la planification"
-      },
       "menu": "Plus d’actions",
       "notFound": "Cette tâche planifiée a été supprimée ou appartient à un autre utilisateur."
     },
     "editor": {
-      "newTitle": "Nouvelle tâche planifiée",
-      "editTitle": "Modifier la tâche planifiée",
+      "newTitle": "Nouvelle tâche",
+      "userLoadFailed": "Impossible de charger votre compte. Rechargez la page pour réessayer.",
+      "editTitle": "Modifier la tâche",
       "description": "Chaque exécution envoie le prompt à un nouveau chat avec l'agent par défaut.",
-      "back": "Retour",
       "loadFailed": "Impossible de charger cette tâche planifiée.",
       "save": "Enregistrer",
       "saveAndRun": "Enregistrer et exécuter maintenant",
@@ -17349,13 +17351,23 @@
     },
     "banner": {
       "title": "Exécution planifiée de {task}",
-      "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution attend votre approbation ci-dessous.} other {Cette exécution est en cours.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution vous attend ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir la tâche"
     },
     "home": {
-      "title": "Planifier une tâche",
-      "description": "Exécutez un prompt selon un calendrier. Une exécution qui démarre s’ouvre dans un chat que vous pouvez lire et poursuivre.",
+      "title": "Planifiées",
+      "explore": "Explorer les tâches",
+      "search": "Rechercher des tâches",
+      "empty": "tâches",
+      "sections": {
+        "mine": "Vos tâches",
+        "suggested": "Suggestions"
+      },
+      "row": {
+        "nextRun": "{schedule} · Prochaine exécution {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "Tâches",
       "noTasks": "Aucune tâche planifiée",
       "loadFailed": "Impossible de charger vos tâches.",
@@ -17394,25 +17406,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "Les heures utilisent le fuseau horaire {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Heure",
-        "daysLabel": "Jours",
-        "runsEveryDay": "S'exécute tous les jours",
-        "runsOn": "S'exécute le {days}"
+        "daysLabel": "Jours"
       },
       "interval": {
-        "everyLabel": "Répéter toutes les"
+        "everyLabel": "Répéter toutes les",
+        "unitLabel": "Unité"
       },
       "intervalUnits": {
         "days": "jours",
         "hours": "heures",
         "minutes": "minutes"
-      },
-      "tabs": {
-        "dailyWeekly": "Quotidien / Hebdomadaire",
-        "interval": "Intervalle",
-        "advanced": "Avancé"
       },
       "weekdays": {
         "fri": "Ven",
@@ -17425,7 +17430,6 @@
       },
       "advanced": {
         "cronLabel": "Expression cron",
-        "hint": "Cinq champs : minute, heure, jour, mois, jour de la semaine. L'expression s'exécute dans le fuseau horaire {timeZone}.",
         "placeholder": "Par exemple, 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17439,19 @@
         "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",
         "cronRequired": "Saisissez une expression cron.",
         "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
-      }
+      },
+      "frequency": {
+        "label": "Fréquence",
+        "options": {
+          "hourly": "Toutes les heures",
+          "daily": "Tous les jours",
+          "weekdays": "Tous les jours ouvrés",
+          "weekly": "Les jours choisis",
+          "interval": "Intervalle personnalisé",
+          "cron": "Expression cron"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17463,8 @@
       "integrations": {
         "count": "{count, plural, one {# intégration} other {# intégrations}}",
         "countNeedsSignIn": "{count, plural, one {# intégration, connexion requise} other {# intégrations, connexion requise pour certaines}}",
-        "loadFailed": "Impossible de charger les intégrations"
+        "loadFailed": "Impossible de charger les intégrations",
+        "removeHint": "{count, plural, one {Cette tâche peut utiliser # intégration.} other {Cette tâche peut utiliser # intégrations.}} Retirez celles qui ne servent pas depuis la page de la tâche."
       },
       "skills": {
         "count": "{count, plural, one {# compétence} other {# compétences}}",
@@ -17464,6 +17481,39 @@
         }
       },
       "openTask": "Ouvrir la tâche"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} nécessite une connexion.",
+        "needs_admin": "{name} doit être reconnecté par un administrateur.",
+        "disabled": "Un administrateur a désactivé {name}.",
+        "no_access": "{name} n’est plus disponible pour vous.",
+        "removed": "{name} a été supprimé."
+      },
+      "title": {
+        "waits": "Une exécution qui utilise ces intégrations attend qu'elles fonctionnent",
+        "without": "Les exécutions continuent sans ces intégrations"
+      },
+      "fix": "Corriger dans l’éditeur",
+      "removeFromTask": "Retirer de la tâche",
+      "removeLabel": "Retirer {name} de cette tâche",
+      "removeFailed": "Impossible de retirer. Réessayez."
+    },
+    "connectIntegrations": {
+      "title": "Connecter une intégration",
+      "description": "Activez une intégration ou connectez-vous. Elle est ajoutée à cette tâche, et vos modifications sont conservées.",
+      "loading": "Chargement des intégrations…",
+      "empty": "Aucune autre intégration à connecter.",
+      "browse": "Tout parcourir dans Personnaliser",
+      "done": "Terminé",
+      "turnOn": "Activer",
+      "turnOnLabel": "Activer {name}",
+      "turnOnFailed": "Impossible d’activer {name}.",
+      "askAdmin": "Demandez à votre administrateur",
+      "state": {
+        "off": "Désactivée dans Personnaliser",
+        "signIn": "Connexion requise"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17562,7 @@
   "actionPolicies": {
     "appTitle": "Paramètres d’approbation de {name}",
     "title": "Paramètres d’approbation",
-    "taskDescription": "Choisissez les intégrations que cette tâche peut utiliser, puis gérez les actions exécutées automatiquement. Les modifications s'appliquent uniquement à cette tâche.",
+    "taskDescription": "Choisissez les intégrations que cette tâche peut utiliser et le mode d’exécution de chaque action. Les modifications s’appliquent uniquement à cette tâche.",
     "userManagement": "Autoriser les utilisateurs à gérer les paramètres d’approbation",
     "userManagementDescription": "Les utilisateurs peuvent modifier les approbations des actions disponibles.",
     "loading": "Chargement des paramètres d’approbation…",
@@ -17522,37 +17572,37 @@
     "cancel": "Annuler",
     "emptyActions": "Aucune action connue. Les actions inconnues nécessitent une approbation.",
     "agentPermissionRequired": "Cette exécution s’est arrêtée car une action nécessitait une approbation. Vérifiez les autorisations, puis relancez la tâche.",
-    "enableForTask": "Activer pour cette tâche",
     "enableAppForTask": "Activer {app} pour cette tâche",
-    "enabledForTask": "Activée pour cette tâche",
     "disabledForTask": "Désactivée pour cette tâche",
     "taskAppsTitle": "Intégrations",
     "taskAccessTitle": "Accès aux Intégrations",
     "noEnabledApps": "Aucune intégration n'est activée pour cette tâche.",
     "actionPolicies": "Paramètres d’approbation",
-    "manageActions": "Gérer les actions",
     "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez la tâche. Les restrictions de l’espace de travail s’appliquent toujours.",
     "searchActions": "Rechercher des actions",
     "setPermissions": "Définir les autorisations",
     "applyMatching": "{count} actions modifiables correspondantes",
     "close": "Fermer",
     "saveChanges": "Enregistrer",
-    "resetDefaults": "Tout rétablir par défaut",
-    "resetAll": "Tout réinitialiser aux valeurs de l’espace de travail",
+    "resetDefaults": "Rétablir les paramètres de l’intégration",
     "needsSignIn": "{name} nécessite une connexion.",
     "taskPolicyCounts": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées",
     "actionSetting": "Paramètre pour {action}",
     "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
     "lockedAuto": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Automatique n'a aucun effet.",
-    "value": {
-      "inherit": "Utiliser le paramètre de l'intégration ({policy})",
-      "allow": "Autoriser",
-      "auto": "Automatique",
-      "ask": "Demander",
-      "blocked": "Bloquée"
+    "newTaskIntegrationsDescription": "Choisissez les intégrations connectées que cette tâche peut utiliser. Chaque action utilise votre paramètre d’intégration jusqu’à ce que vous le modifiiez.",
+    "emptyIntegrations": "Vous n’avez aucune intégration connectée.",
+    "notRunnable": "{name} ne peut pas s'exécuter pour le moment. Une exécution qui l'utilise attend qu'il fonctionne.",
+    "moreIntegrations": {
+      "prompt": "Vous voulez une autre intégration ?",
+      "link": "En connecter une"
     },
-    "newTaskIntegrationsDescription": "Activez les intégrations que cette tâche peut utiliser. Chaque action utilise le paramètre de son intégration jusqu'à ce que vous le modifiiez.",
-    "emptyIntegrations": "Aucune intégration disponible.",
-    "notRunnable": "La tâche ignore {name}, car il ne peut pas s’exécuter pour le moment."
+    "setAll": "Tout définir",
+    "groups": {
+      "read": "Lecture",
+      "write": "Écriture"
+    },
+    "adminBlocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}",
+    "taskPolicyCountsOffInChats": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées · désactivée dans vos chats"
   }
 }

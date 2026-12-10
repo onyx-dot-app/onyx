@@ -70,11 +70,13 @@ function constructCustomToolState(
   const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
 
   let connectName: string | null = null;
+  let connectNeedsAdmin = false;
   let connected: boolean | null = null;
   for (const entry of readToolQuestions(packets).entries) {
     const target = connectTarget(entry.request);
     if (target === null) continue;
     connectName = target.name;
+    connectNeedsAdmin = target.needs_admin ?? false;
     connected =
       entry.resolution === null
         ? null
@@ -92,6 +94,7 @@ function constructCustomToolState(
     integrationId,
     qualifiedName,
     connectName,
+    connectNeedsAdmin,
     connected,
     toolArgs,
     responseType,
@@ -151,6 +154,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     integrationId,
     qualifiedName,
     connectName,
+    connectNeedsAdmin,
     connected,
     toolArgs,
     responseType,
@@ -203,17 +207,29 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     if (connectName === null) return null;
     const name = `**${escapeMarkdown(stripBidiControls(connectName))}**`;
     return {
-      waiting: markdown(t("toolConnect.step.waiting", { name })),
+      waiting: markdown(
+        t(
+          connectNeedsAdmin
+            ? "toolConnect.step.adminWaiting"
+            : "toolConnect.step.waiting",
+          { name }
+        )
+      ),
       ended:
         connected === null
           ? null
           : markdown(
               connected
-                ? t("toolConnect.step.connected", { name })
+                ? t(
+                    connectNeedsAdmin
+                      ? "toolConnect.step.adminConnected"
+                      : "toolConnect.step.connected",
+                    { name }
+                  )
                 : t("toolConnect.step.notConnected", { name })
             ),
     };
-  }, [connectName, connected, t]);
+  }, [connectName, connectNeedsAdmin, connected, t]);
   const doneStatus = useMemo(() => {
     if (!isComplete) return null;
     if (notRun)

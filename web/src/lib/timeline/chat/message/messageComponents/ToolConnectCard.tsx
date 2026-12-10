@@ -125,7 +125,13 @@ export default function ToolConnectCard({
   // The response continues by itself only after this card saw the integration
   // not connected and then connected. A sign-in that already works when the
   // card shows gets a Continue button, so a call that keeps failing cannot loop.
-  const state = fresh ? (integration?.status.state ?? null) : null;
+  // An integration that an admin turned off, or that the user cannot reach,
+  // does not work even with a sign-in.
+  const usable =
+    integration !== null &&
+    integration.access.state !== "turned_off" &&
+    integration.access.state !== "no_access";
+  const state = fresh ? (usable ? integration.status.state : "unusable") : null;
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
   useEffect(() => {
@@ -149,8 +155,12 @@ export default function ToolConnectCard({
       <MessageCard
         outerPadding={1}
         innerPadding={1}
-        title={t("card.title", { name })}
-        description={t("card.description")}
+        title={t(target.needs_admin ? "card.adminTitle" : "card.title", {
+          name,
+        })}
+        description={t(
+          target.needs_admin ? "card.adminDescription" : "card.description"
+        )}
         rightChildren={
           <Section flexDirection="row" gap={2} width="fit" height="auto">
             <Button
@@ -173,15 +183,19 @@ export default function ToolConnectCard({
                 {t("continue.label")}
               </Button>
             ) : !fresh ? null : integration ? (
-              // For a sign-in that only an admin makes, it says so.
-              <IntegrationConnectButton
-                integration={integration}
-                returnPath={locationKey(pathname, searchParams.toString())}
-                // The look of Continue and Try again, which take its place.
-                size="lg"
-                prominence="primary"
-              />
-            ) : (
+              // The current state decides, not the card's saved one: an
+              // integration an admin turned on again can need the user's
+              // sign-in. For a sign-in that only an admin makes, it says so.
+              usable ? (
+                <IntegrationConnectButton
+                  integration={integration}
+                  returnPath={locationKey(pathname, searchParams.toString())}
+                  // The look of Continue and Try again, which take its place.
+                  size="lg"
+                  prominence="primary"
+                />
+              ) : null
+            ) : target.needs_admin ? null : (
               // The integration left the user's list, so only its page can
               // say why. The response continues when the status shows as
               // connected.

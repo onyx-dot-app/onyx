@@ -12847,7 +12847,9 @@
         },
         "card": {
           "title": "Verbinden Sie {name}, um fortzufahren",
-          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind."
+          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
+          "adminTitle": "{name} benötigt einen Administrator",
+          "adminDescription": "Ein Administrator muss die Integration einrichten, einschalten oder Ihnen Zugriff geben. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -12855,7 +12857,9 @@
         "step": {
           "waiting": "Warten auf Ihre Verbindung mit {name}",
           "connected": "{name} verbunden",
-          "notConnected": "{name} wurde nicht verbunden"
+          "notConnected": "{name} wurde nicht verbunden",
+          "adminWaiting": "Warten, bis ein Administrator {name} behebt",
+          "adminConnected": "{name} funktioniert jetzt"
         }
       },
       "toolQuestion": {
@@ -16494,7 +16498,8 @@
         "disconnect": {
           "label": "Trennen",
           "ariaLabel": "{name} trennen"
-        }
+        },
+        "redirectRefused": "Ihr Browser hat den Anmelde-Tab für {name} blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut."
       },
       "credentials": {
         "title": "{name} verbinden",
@@ -17261,7 +17266,8 @@
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Einmal ausführen} other {Zeitplan}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste Ausführung begann, bevor jemand die Genehmigung beantwortet hat.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Aufgabe pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} other {Fehlgeschlagen: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Aufgabe pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Aufgabe pausiert.} other {Fehlgeschlagen: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartet auf eine Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch.} other {Übersprungen.}}",
       "retiredDetail": "Nicht mehr verfügbar",
       "errorDetail": "Fehlgeschlagen: {detail}",
       "columns": {
@@ -17284,8 +17290,8 @@
       }
     },
     "detail": {
-      "title": "Geplante Aufgabe",
-      "back": "Geplante Aufgaben",
+      "title": "Aufgabe",
+      "back": "Geplant",
       "loadFailed": "Diese geplante Aufgabe konnte nicht geladen werden.",
       "tabs": {
         "runs": "Ausführungen",
@@ -17301,18 +17307,14 @@
         "lastRun": "Letzte Ausführung",
         "never": "Nie"
       },
-      "switch": {
-        "title": "Nach Zeitplan ausführen",
-        "label": "{name} nach Zeitplan ausführen"
-      },
       "menu": "Weitere Aktionen",
       "notFound": "Diese geplante Aufgabe wurde gelöscht oder gehört einem anderen Benutzer."
     },
     "editor": {
-      "newTitle": "Neue geplante Aufgabe",
-      "editTitle": "Geplante Aufgabe bearbeiten",
+      "newTitle": "Neue Aufgabe",
+      "userLoadFailed": "Ihr Konto konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen.",
+      "editTitle": "Aufgabe bearbeiten",
       "description": "Jede Ausführung sendet den Prompt an einen neuen Chat mit dem Standard-Agenten.",
-      "back": "Zurück",
       "loadFailed": "Diese geplante Aufgabe konnte nicht geladen werden.",
       "save": "Speichern",
       "saveAndRun": "Speichern und jetzt ausführen",
@@ -17349,13 +17351,23 @@
     },
     "banner": {
       "title": "Geplante Ausführung von {task}",
-      "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Ihre Genehmigung.} other {Diese Ausführung läuft.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Aufgabe anzeigen"
     },
     "home": {
-      "title": "Aufgabe planen",
-      "description": "Führe einen Prompt nach Zeitplan aus. Eine gestartete Ausführung öffnet sich als Chat, den du lesen und fortsetzen kannst.",
+      "title": "Geplant",
+      "explore": "Aufgaben entdecken",
+      "search": "Aufgaben suchen",
+      "empty": "Aufgaben",
+      "sections": {
+        "mine": "Deine Aufgaben",
+        "suggested": "Vorschläge"
+      },
+      "row": {
+        "nextRun": "{schedule} · Nächste Ausführung {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "Aufgaben",
       "noTasks": "Keine geplanten Aufgaben",
       "loadFailed": "Deine Aufgaben konnten nicht geladen werden.",
@@ -17394,25 +17406,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "Zeiten verwenden die Zeitzone {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Uhrzeit",
-        "daysLabel": "Tage",
-        "runsEveryDay": "Läuft jeden Tag",
-        "runsOn": "Läuft am {days}"
+        "daysLabel": "Tage"
       },
       "interval": {
-        "everyLabel": "Wiederholen alle"
+        "everyLabel": "Wiederholen alle",
+        "unitLabel": "Einheit"
       },
       "intervalUnits": {
         "days": "Tage",
         "hours": "Stunden",
         "minutes": "Minuten"
-      },
-      "tabs": {
-        "dailyWeekly": "Täglich / Wöchentlich",
-        "interval": "Intervall",
-        "advanced": "Erweitert"
       },
       "weekdays": {
         "fri": "Fr",
@@ -17425,7 +17430,6 @@
       },
       "advanced": {
         "cronLabel": "Cron-Ausdruck",
-        "hint": "Fünf Felder: Minute, Stunde, Tag, Monat, Wochentag. Der Ausdruck läuft in der Zeitzone {timeZone}.",
         "placeholder": "Zum Beispiel 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17439,19 @@
         "weekdayOutOfRange": "Wochentagswerte müssen zwischen 0 und 6 liegen (So..Sa).",
         "cronRequired": "Geben Sie einen Cron-Ausdruck ein.",
         "cronFieldCount": "Cron muss genau 5 Felder haben (Minute Stunde Tag Monat Wochentag)."
-      }
+      },
+      "frequency": {
+        "label": "Häufigkeit",
+        "options": {
+          "hourly": "Jede Stunde",
+          "daily": "Jeden Tag",
+          "weekdays": "Montag bis Freitag",
+          "weekly": "An ausgewählten Tagen",
+          "interval": "Eigenes Intervall",
+          "cron": "Cron-Ausdruck"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17463,8 @@
       "integrations": {
         "count": "{count, plural, one {# Integration} other {# Integrationen}}",
         "countNeedsSignIn": "{count, plural, one {# Integration, Anmeldung nötig} other {# Integrationen, teils Anmeldung nötig}}",
-        "loadFailed": "Die Integrationen konnten nicht geladen werden"
+        "loadFailed": "Die Integrationen konnten nicht geladen werden",
+        "removeHint": "{count, plural, one {Diese Aufgabe kann # Integration verwenden.} other {Diese Aufgabe kann # Integrationen verwenden.}} Entfernen Sie nicht benötigte auf der Aufgabenseite."
       },
       "skills": {
         "count": "{count, plural, one {# Skill} other {# Skills}}",
@@ -17464,6 +17481,39 @@
         }
       },
       "openTask": "Aufgabe öffnen"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} erfordert eine Anmeldung.",
+        "needs_admin": "{name} muss von einem Administrator neu verbunden werden.",
+        "disabled": "Ein Administrator hat {name} ausgeschaltet.",
+        "no_access": "{name} ist für Sie nicht mehr verfügbar.",
+        "removed": "{name} wurde gelöscht."
+      },
+      "title": {
+        "waits": "Ein Lauf, der diese Integrationen verwendet, wartet, bis sie funktionieren",
+        "without": "Ausführungen laufen ohne diese Integrationen weiter"
+      },
+      "fix": "Im Editor beheben",
+      "removeFromTask": "Aus Aufgabe entfernen",
+      "removeLabel": "{name} aus dieser Aufgabe entfernen",
+      "removeFailed": "Entfernen nicht möglich. Versuchen Sie es erneut."
+    },
+    "connectIntegrations": {
+      "title": "Integration verbinden",
+      "description": "Schalten Sie eine Integration ein oder melden Sie sich an. Sie wird dieser Aufgabe hinzugefügt, und Ihre Änderungen bleiben erhalten.",
+      "loading": "Integrationen werden geladen…",
+      "empty": "Keine weiteren Integrationen zum Verbinden verfügbar.",
+      "browse": "Alle in Anpassen ansehen",
+      "done": "Fertig",
+      "turnOn": "Einschalten",
+      "turnOnLabel": "{name} einschalten",
+      "turnOnFailed": "{name} konnte nicht eingeschaltet werden.",
+      "askAdmin": "Fragen Sie Ihren Administrator",
+      "state": {
+        "off": "In Anpassen ausgeschaltet",
+        "signIn": "Anmeldung erforderlich"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17562,7 @@
   "actionPolicies": {
     "appTitle": "{name} Genehmigungseinstellungen",
     "title": "Genehmigungseinstellungen",
-    "taskDescription": "Wählen Sie die Integrationen, die diese Aufgabe verwenden kann, und legen Sie dann fest, welche Aktionen automatisch ausgeführt werden. Änderungen gelten nur für diese Aufgabe.",
+    "taskDescription": "Wählen Sie die Integrationen, die diese Aufgabe verwenden kann, und wie jede Aktion ausgeführt wird. Änderungen gelten nur für diese Aufgabe.",
     "userManagement": "Nutzer dürfen Genehmigungseinstellungen verwalten",
     "userManagementDescription": "Benutzer können Genehmigungseinstellungen für verfügbare Aktionen ändern.",
     "loading": "Genehmigungseinstellungen werden geladen…",
@@ -17522,37 +17572,37 @@
     "cancel": "Abbrechen",
     "emptyActions": "Keine bekannten Aktionen. Unbekannte Aktionen erfordern eine Genehmigung.",
     "agentPermissionRequired": "Dieser Lauf wurde gestoppt, weil eine Aktion eine Genehmigung benötigte. Prüfen Sie die Berechtigungen und starten Sie erneut.",
-    "enableForTask": "Für diese Aufgabe aktivieren",
     "enableAppForTask": "{app} für diese Aufgabe aktivieren",
-    "enabledForTask": "Für diese Aufgabe aktiviert",
     "disabledForTask": "Für diese Aufgabe deaktiviert",
     "taskAppsTitle": "Integrationen",
     "taskAccessTitle": "Integrationszugriff",
     "noEnabledApps": "Für diese Aufgabe sind keine Integrationen aktiviert.",
     "actionPolicies": "Genehmigungseinstellungen",
-    "manageActions": "Aktionen verwalten",
     "taskModalDescription": "Änderungen gelten, wenn Sie die Aufgabe speichern. Workspace-Einschränkungen gelten immer.",
     "searchActions": "Aktionen suchen",
     "setPermissions": "Berechtigungen festlegen",
     "applyMatching": "{count} passende bearbeitbare Aktionen",
     "close": "Schließen",
     "saveChanges": "Änderungen speichern",
-    "resetDefaults": "Alle auf Standardwerte zurücksetzen",
-    "resetAll": "Alle auf Workspace-Standardwerte zurücksetzen",
+    "resetDefaults": "Auf Integrationseinstellungen zurücksetzen",
     "needsSignIn": "{name} erfordert eine Anmeldung.",
     "taskPolicyCounts": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert",
     "actionSetting": "Einstellung für {action}",
     "lockedAllow": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Erlauben keine Wirkung.",
     "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
-    "value": {
-      "inherit": "Integrationseinstellung verwenden ({policy})",
-      "allow": "Erlauben",
-      "auto": "Automatisch",
-      "ask": "Fragen",
-      "blocked": "Blockiert"
+    "newTaskIntegrationsDescription": "Wählen Sie die verbundenen Integrationen, die diese Aufgabe verwenden kann. Jede Aktion verwendet Ihre Integrationseinstellung, bis Sie sie ändern.",
+    "emptyIntegrations": "Sie haben keine verbundenen Integrationen.",
+    "notRunnable": "{name} kann gerade nicht ausgeführt werden. Eine Ausführung, die es verwendet, wartet, bis es funktioniert.",
+    "moreIntegrations": {
+      "prompt": "Möchten Sie eine weitere Integration?",
+      "link": "Eine verbinden"
     },
-    "newTaskIntegrationsDescription": "Aktivieren Sie die Integrationen, die diese Aufgabe verwenden kann. Jede Aktion verwendet ihre Integrationseinstellung, bis Sie sie ändern.",
-    "emptyIntegrations": "Keine Integrationen verfügbar.",
-    "notRunnable": "Die Aufgabe überspringt {name}, weil es gerade nicht ausgeführt werden kann."
+    "setAll": "Alle festlegen",
+    "groups": {
+      "read": "Lesen",
+      "write": "Schreiben"
+    },
+    "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
+    "taskPolicyCountsOffInChats": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
   }
 }
