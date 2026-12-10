@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/onyx-dot-app/onyx/microvm/internal/archivecrypt"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
@@ -228,6 +229,72 @@ func TestSaveCaptureUploadRestore(t *testing.T) {
 	_, err = c.RestoreSession(ctx, e.restoreReq(saveSession2, "missing", cr.GetSizeBytes(), cr.GetSha256()))
 	if _, r := errInfo(err); r != "TRANSFER_FAILED" {
 		t.Fatalf("missing object: %v", err)
+	}
+}
+
+func TestSaveEncrypted(t *testing.T) {
+	e := newSaveEnv(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	e.put(t, saveSession, "attachments/report.md", "# report")
+	e.put(t, saveSession, "attachments/a.pdf", strings.Repeat("pdf", 100000))
+	c := e.client()
+	key := bytes.Repeat([]byte{7}, archivecrypt.KeySize)
+
+	req := e.captureReq(saveSession)
+	req.DataKey = key[:16]
+	if _, err := c.CaptureSession(ctx, req); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("short key: %v", err)
+	}
+	req.DataKey = key
+	cr, err := c.CaptureSession(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spool, err := os.ReadFile(filepath.Join(e.a.saves.Dir, cr.GetCaptureId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := sha256.Sum256(spool); hex.EncodeToString(s[:]) != cr.GetSha256() || int64(len(spool)) != cr.GetSizeBytes() {
+		t.Fatal("spool does not match the returned size and sha256")
+	}
+	if cr.GetSizeBytes() != archivecrypt.SealedSize(cr.GetPlainSizeBytes()) || cr.GetSha256() == cr.GetPlainSha256() {
+		t.Fatalf("capture = %v", cr)
+	}
+	r, err := archivecrypt.NewReader(bytes.NewReader(spool), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := sha256.Sum256(plain); hex.EncodeToString(s[:]) != cr.GetPlainSha256() || int64(len(plain)) != cr.GetPlainSizeBytes() {
+		t.Fatal("the decrypted spool does not match the plaintext size and sha256")
+	}
+
+	if _, err := c.UploadCapture(ctx, &pb.UploadCaptureRequest{CaptureId: cr.GetCaptureId(),
+		Request: e.presignPut("enc", cr.GetSizeBytes(), cr.GetSha256())}); err != nil {
+		t.Fatal(err)
+	}
+	restore := func(k []byte) error {
+		rq := e.restoreReq(saveSession2, "enc", cr.GetSizeBytes(), cr.GetSha256())
+		rq.DataKey, rq.PlainSizeBytes, rq.PlainSha256 = k, cr.GetPlainSizeBytes(), cr.GetPlainSha256()
+		_, err := c.RestoreSession(ctx, rq)
+		return err
+	}
+	e.put(t, saveSession2, "attachments/marker", "keep")
+	if _, r := errInfo(restore(bytes.Repeat([]byte{8}, archivecrypt.KeySize))); r != "ARCHIVE_MISMATCH" {
+		t.Fatalf("wrong key: %v", r)
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.sessions, saveSession2, "attachments/marker")); string(b) != "keep" {
+		t.Fatal("a refused restore changed the session")
+	}
+	if err := restore(key); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.sessions, saveSession2, "attachments/report.md")); string(b) != "# report" {
+		t.Fatalf("restored report %q", b)
 	}
 }
 

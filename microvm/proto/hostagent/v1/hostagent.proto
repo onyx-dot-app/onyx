@@ -393,11 +393,16 @@ message CaptureSessionRequest {
   repeated string roots = 6;
   repeated string exclude_names = 7;
   ArchiveLimits limits = 8;
+  // Secret: a 32-byte AES-256 data key. The agent encrypts the archive with
+  // it before it spools it (see the Session saves section of the README).
+  // Empty: the agent spools the plaintext archive.
+  bytes data_key = 9;
 }
 
 message CaptureSessionResponse {
   string capture_id = 1;
-  // Archive size and hex SHA-256, as the agent received and spooled it.
+  // Size and hex SHA-256 of the spooled object (encrypted if data_key is
+  // set), for presign_upload.
   int64 size_bytes = 2;
   string sha256 = 3;
   // The guest daemon's summary of the archive.
@@ -411,6 +416,9 @@ message CaptureSessionResponse {
   uint64 capture_ms = 11;
   // The agent deletes the spool after this time.
   google.protobuf.Timestamp expires_at = 12;
+  // Size and hex SHA-256 of the plaintext archive, for RestoreSession.
+  int64 plain_size_bytes = 13;
+  string plain_sha256 = 14;
 }
 
 message UploadCaptureRequest {
@@ -444,11 +452,18 @@ message RestoreSessionRequest {
   string sandboxd_key = 4;
   string session_id = 5;
   PresignedRequest request = 6;
-  // Exact archive size and hex SHA-256 (from CaptureSessionResponse).
+  // Exact object size and hex SHA-256 (from CaptureSessionResponse).
   int64 size_bytes = 7;
   string sha256 = 8;
   repeated string roots = 9;
   ArchiveLimits limits = 10;
+  // Secret: the data key of the capture. Empty: the object is not
+  // encrypted.
+  bytes data_key = 11;
+  // Plaintext size and hex SHA-256 (from CaptureSessionResponse). Required
+  // with data_key.
+  int64 plain_size_bytes = 12;
+  string plain_sha256 = 13;
 }
 
 message RestoreSessionResponse {

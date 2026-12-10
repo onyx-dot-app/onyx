@@ -162,16 +162,29 @@ func (s *savesEnv) run(v *savesVM, script string) string {
 func (s *savesEnv) capture(ctx context.Context, v *savesVM, session string) *pb.CaptureSessionResponse {
 	s.t.Helper()
 	cr, err := s.ha.CaptureSession(ctx, &pb.CaptureSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
-		SandboxdKey: v.key, SessionId: session})
+		SandboxdKey: v.key, SessionId: session, DataKey: savesDataKey})
 	if err != nil {
 		s.t.Fatalf("capture: %v", err)
 	}
 	return cr
 }
 
+var savesDataKey = bytes.Repeat([]byte{7}, 32)
+
+func (s *savesEnv) restoreReq(v *savesVM, session, key string, size int64, sha string) *pb.RestoreSessionRequest {
+	return &pb.RestoreSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
+		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha}
+}
+
 func (s *savesEnv) restore(ctx context.Context, v *savesVM, session, key string, size int64, sha string) (*pb.RestoreSessionResponse, error) {
-	return s.ha.RestoreSession(ctx, &pb.RestoreSessionRequest{SandboxId: v.id, Attempt: 1, Generation: v.vm.GetGeneration(),
-		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha})
+	return s.ha.RestoreSession(ctx, s.restoreReq(v, session, key, size, sha))
+}
+
+// restoreCapture restores an encrypted capture.
+func (s *savesEnv) restoreCapture(ctx context.Context, v *savesVM, session, key string, cr *pb.CaptureSessionResponse) (*pb.RestoreSessionResponse, error) {
+	r := s.restoreReq(v, session, key, cr.GetSizeBytes(), cr.GetSha256())
+	r.DataKey, r.PlainSizeBytes, r.PlainSha256 = savesDataKey, cr.GetPlainSizeBytes(), cr.GetPlainSha256()
+	return s.ha.RestoreSession(ctx, r)
 }
 
 const manifestScript = `cd /home/onyx/workspaces/%s && P='( -name node_modules -o -name .venv -o -name .next ) -prune -o' && \
@@ -318,7 +331,7 @@ func TestSavesKVM(t *testing.T) {
 				t0 := time.Now()
 				b, steps := s.newVM(ctx, variant.session)
 				t1 := time.Now()
-				rr, err := s.restore(ctx, b, variant.session, key, cr.GetSizeBytes(), cr.GetSha256())
+				rr, err := s.restoreCapture(ctx, b, variant.session, key, cr)
 				if err != nil {
 					t.Fatalf("restore %d: %v", i, err)
 				}
@@ -333,7 +346,7 @@ func TestSavesKVM(t *testing.T) {
 					// Again into the same VM: its guest memory is now backed on
 					// the host, so this shows the cost of first-touch page faults.
 					t2 := time.Now()
-					if _, err := s.restore(ctx, b, variant.session, key, cr.GetSizeBytes(), cr.GetSha256()); err != nil {
+					if _, err := s.restoreCapture(ctx, b, variant.session, key, cr); err != nil {
 						t.Fatalf("second restore: %v", err)
 					}
 					t.Logf("BENCH %s restore_again_same_vm_ms=%d", variant.name, time.Since(t2).Milliseconds())
