@@ -35,7 +35,7 @@ covers new files that match it.
 | `backend/onyx/chat/README.md` | core-chat-loop, context-assembly |
 | `backend/onyx/chat/models.py` | core-chat-loop, streaming-protocol |
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |
-| `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
+| `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/chat/tool_images.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
 | `backend/onyx/chat/chat_utils.py` | context-assembly, chat-persistence |
 | `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
 | `backend/onyx/background/celery/tasks/memory_dreaming/`, `backend/onyx/secondary_llm_flows/memory_dreaming.py`, `backend/onyx/secondary_llm_flows/models.py`, `backend/onyx/prompts/memory_dreaming.py` | chat-preferences, background-jobs |

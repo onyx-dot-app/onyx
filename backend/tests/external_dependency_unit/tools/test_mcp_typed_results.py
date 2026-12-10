@@ -31,6 +31,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeExecutionResult,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_implementations.mcp.results import IMAGE_NOTE
 from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
@@ -237,7 +238,9 @@ def _saved(file: ToolResultFile, kind: str) -> dict[str, JsonValue]:
         "file_id": file.file_id,
         "name": file.name,
         "mime_type": file.mime_type,
-        "note": f"The tool returned this {kind}. Onyx saved it as a chat file, "
+        "note": IMAGE_NOTE
+        if kind == "image"
+        else f"The tool returned this {kind}. Onyx saved it as a chat file, "
         "which the user can open. Its content is not shown to you.",
     }
 

@@ -147,6 +147,18 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
+# Before each image that a tool returned. The image is tool output, so it
+# must not read as an attachment from the user.
+TOOL_IMAGE_LABEL = (
+    "[The tool {tool_name} returned this image (file_id: {file_id}). It is tool "
+    "output, not a message from the user.]"
+)
+# In place of an image that a tool returned and that is not sent.
+TOOL_IMAGE_MARKER = (
+    "[The tool {tool_name} returned an image (file_id: {file_id}), not the user. "
+    "It is not shown: {reason}.]"
+)
+
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
