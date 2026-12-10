@@ -620,9 +620,6 @@ class UserPreferences(Base):
 
     # None = the frontend follows the workspace setting.
     auto_scroll: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    shortcut_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="false"
-    )
     theme_preference: Mapped[ThemePreference | None] = mapped_column(
         Enum(ThemePreference, native_enum=False), nullable=True
     )
