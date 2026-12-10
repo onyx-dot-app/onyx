@@ -683,7 +683,7 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         database work: None -> run; else the card's headline and payload
         (default: the tool's display name and the call's arguments); a
         details action_id replaces the scope's key for this call, so its
-        session grant covers only that key (the Chrome site approvals)
+        session grant covers only that key (the browser site approvals)
      -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
         decision model's DecisionClient answers one predicate, safe at a

@@ -682,7 +682,7 @@ def test_only_vm_browser_results_carry_the_file_status(target: BrowserTarget) ->
     Chrome copies no files."""
     turn = _sandbox_turn(ToolFamily.OPENAI, chat_files=True)
     backend = (
-        SandboxBrowser(turn)
+        SandboxBrowser(turn, response_id=1)
         if target is BrowserTarget.SANDBOX
         else ChromeBrowser(
             tenant_id="t", user_id=uuid4(), chat_session_id=uuid4(), response_id=1
@@ -742,7 +742,7 @@ def test_the_token_estimate_covers_a_sandbox_turn(
     tools: list[Tool] = [
         *(tool for tool, _ in _guided_tools(family)),
         *(tool(turn) for tool in SANDBOX_TOOLS[family].tools),
-        *(build_browser_tools(SandboxBrowser(turn)) if browser else []),
+        *(build_browser_tools(SandboxBrowser(turn, response_id=1)) if browser else []),
     ]
     actual = len(
         build_system_prompt(
