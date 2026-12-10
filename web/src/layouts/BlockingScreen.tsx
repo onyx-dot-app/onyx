@@ -5,13 +5,12 @@ import { AuthLayouts } from "@opal/layouts";
 
 interface BlockingScreenProps {
   children: React.ReactNode;
-  contentRef?: React.Ref<HTMLDivElement>;
 }
 
 /** A full-screen dialog over the app that Escape and outside clicks cannot
  * close: the app waits until its content is done. Name it with
  * `BlockingScreenTitle`. */
-export function BlockingScreen({ children, contentRef }: BlockingScreenProps) {
+export function BlockingScreen({ children }: BlockingScreenProps) {
   return (
     <Dialog.Root open modal>
       <Dialog.Portal>
@@ -20,7 +19,6 @@ export function BlockingScreen({ children, contentRef }: BlockingScreenProps) {
           onEscapeKeyDown={(event) => event.preventDefault()}
           onPointerDownOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          ref={contentRef}
           className="fixed inset-0 z-(--z-modal-overlay) overflow-y-auto bg-background focus:outline-hidden"
         >
           <AuthLayouts.Root>{children}</AuthLayouts.Root>
