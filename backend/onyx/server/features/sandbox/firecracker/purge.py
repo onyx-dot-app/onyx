@@ -13,6 +13,8 @@ enabled.
   with it), and every save archive and record of the sandbox goes.
 - Chat retention: each saved session that retention no longer keeps is
   purged as on session delete.
+- Browser profile TTL: a profile whose last save is older than
+  `SANDBOX_BROWSER_PROFILE_TTL_DAYS` is cleared as on "clear browser data".
 """
 
 import random
@@ -168,6 +170,53 @@ def purge_expired_harness_sessions(limit: int, deadline: float) -> None:
         except Exception:
             logger.exception(
                 "sandbox_fc_purge_mark_clear_failed session=%s", session_id
+            )
+
+
+def purge_expired_browser_profiles(ttl_days: int, deadline: float) -> None:
+    """Clear each browser profile (the session named by the sandbox ID)
+    whose last save is older than `ttl_days`, until `deadline` (monotonic).
+    0 days keeps every profile."""
+    if not HARNESS_SANDBOX_CONFIGURED or ttl_days <= 0:
+        return
+    tenant_id = get_current_tenant_id()
+    try:
+        from onyx.cache.factory import get_cache_backend
+        from onyx.db.engine.sql_engine import get_session_with_current_tenant
+        from onyx.db.sandbox import get_all_sandbox_ids
+        from onyx.server.features.sandbox.firecracker.harness_state import (
+            get_session_save,
+        )
+        from onyx.server.features.sandbox.harness_factory import (
+            get_harness_sandbox,
+        )
+        from onyx.server.features.sandbox.models import HarnessSandboxRef
+
+        tenant_cache = get_cache_backend(tenant_id=tenant_id)
+        with get_session_with_current_tenant() as db_session:
+            sandbox_ids = get_all_sandbox_ids(db_session)
+        sandbox = get_harness_sandbox()
+    except Exception:
+        logger.exception("sandbox_fc_profile_ttl_purge_failed")
+        return
+    cutoff = time.time() - ttl_days * 24 * 60 * 60
+    random.shuffle(sandbox_ids)
+    for sandbox_id in sandbox_ids:
+        if time.monotonic() >= deadline:
+            return
+        try:
+            save = get_session_save(tenant_cache, sandbox_id)
+            if save is None or save.file_id is None or save.saved_at >= cutoff:
+                continue
+            sandbox.clear_browser_data(
+                HarnessSandboxRef(
+                    tenant_id=tenant_id, sandbox_id=sandbox_id, session_id=sandbox_id
+                )
+            )
+            logger.info("sandbox_fc_profile_expired sandbox=%s", sandbox_id)
+        except Exception:
+            logger.exception(
+                "sandbox_fc_profile_ttl_purge_failed sandbox=%s", sandbox_id
             )
 
 

@@ -3,13 +3,15 @@
 import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import (
     ChatSession,
     Sandbox,
+    SandboxArchiveCleanup,
     User,
 )
 from onyx.server.features.sandbox.snapshot_manager import sandbox_blob_prefix
@@ -120,3 +122,44 @@ def get_retained_session_ids(db_session: Session, session_ids: list[UUID]) -> se
         select(ChatSession.id).where(ChatSession.id.in_(session_ids))
     ).all()
     return {*chats, *profiles}
+
+
+def schedule_archive_deletes__no_commit(
+    db_session: Session, file_ids: list[str], delete_after: datetime.datetime
+) -> None:
+    """Record archives for the cleanup task. A file ID that has a row keeps
+    the earlier time."""
+    if not file_ids:
+        return
+    stmt = pg_insert(SandboxArchiveCleanup).values(
+        [{"file_id": f, "delete_after": delete_after} for f in set(file_ids)]
+    )
+    db_session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[SandboxArchiveCleanup.file_id],
+            set_={
+                "delete_after": func.least(
+                    SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
+                )
+            },
+        )
+    )
+
+
+def remove_archive_cleanup__no_commit(db_session: Session, file_id: str) -> None:
+    db_session.execute(
+        delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    )
+
+
+def get_due_archive_cleanups(
+    db_session: Session, now: datetime.datetime, limit: int
+) -> list[str]:
+    return list(
+        db_session.scalars(
+            select(SandboxArchiveCleanup.file_id)
+            .where(SandboxArchiveCleanup.delete_after <= now)
+            .order_by(SandboxArchiveCleanup.delete_after)
+            .limit(limit)
+        ).all()
+    )

@@ -62,6 +62,11 @@ from onyx.microvm.registry import (
     get_sandbox_daemon_key,
     get_sandbox_placement,
 )
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    delete_archive,
+    forget_archive,
+    schedule_archive_deletes,
+)
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
     SESSION_SAVE_LOCK_PREFIX,
@@ -137,6 +142,8 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
     "Crashpad",
 )
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
+# An upload whose save has not committed by then is orphaned.
+UPLOAD_CLEANUP_DELAY_SECONDS = 2 * SESSION_SAVE_MAX_SECONDS
 ARCHIVE_FILE_TYPE = "application/zstd"
 ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
 
@@ -242,6 +249,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
             size=size,
             sha256=sha256,
         )
+        schedule_archive_deletes(
+            [upload.file_id], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS
+        )
         return upload.pending_upload_id, _agent_request(upload.request)
 
     def finalize(self, pending_upload_id: str) -> str:
@@ -251,7 +261,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
         return _agent_request(self._store.presign_download(file_id))
 
     def delete(self, file_id: str) -> None:
-        self._store.delete_file(file_id, error_on_missing=False)
+        delete_archive(
+            lambda f: self._store.delete_file(f, error_on_missing=False), file_id
+        )
 
 
 def default_archive_store() -> SessionArchiveStore | None:
@@ -453,7 +465,14 @@ def save_session(
                 "plain_sha256": captured.plain_sha256,
             }
         )
-    set_session_save(cache, session_id, save)
+    if save.file_id is not None:
+        forget_archive(save.file_id)
+    try:
+        set_session_save(cache, session_id, save)
+    except Exception:
+        if save.file_id is not None:
+            schedule_archive_deletes([save.file_id])
+        raise
     try:
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
@@ -491,8 +510,9 @@ def _drop_purged_save(
             store.delete(candidate.file_id)
         except Exception:
             logger.warning(
-                "sandbox_fc_archive_delete_failed session=%s",
+                "sandbox_fc_archive_delete_failed session=%s file=%s",
                 session_id,
+                candidate.file_id,
                 exc_info=True,
             )
             kept = candidate
@@ -514,9 +534,12 @@ def _delete_archive(store: ArchiveStorage, file_id: str, session_id: UUID) -> No
     try:
         store.delete(file_id)
     except Exception:
-        # An orphaned archive costs storage only.
+        # The cleanup task deletes it later.
         logger.warning(
-            "sandbox_fc_archive_delete_failed session=%s", session_id, exc_info=True
+            "sandbox_fc_archive_delete_failed session=%s file=%s",
+            session_id,
+            file_id,
+            exc_info=True,
         )
 
 

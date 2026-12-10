@@ -2033,6 +2033,9 @@ configMap:
   # ONYX_SERVER_URL: "https://onyx.example/api"
   SANDBOX_PROXY_CA_SECRET: "sandbox-proxy-ca"
   SANDBOX_PROXY_CA_CONFIGMAP: "sandbox-proxy-ca-bundle"
+  # Days a saved browser profile (sign-ins, cookies) is kept after its last save.
+  # "0" keeps it until the user clears it or is deleted. Empty: 30.
+  SANDBOX_BROWSER_PROFILE_TTL_DAYS: ""
 # -- Sandbox settings (Firecracker and harness sandbox pods).
 craft:
   # Extra SAs (release ns) to also grant sandbox RBAC, e.g. a separate worker SA.
