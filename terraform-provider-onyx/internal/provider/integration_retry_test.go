@@ -33,7 +33,7 @@ func (f *fakeIntegrationServer) ServeHTTP(w http.ResponseWriter, r *http.Request
 	switch {
 	case r.Method == http.MethodPost && path == "/admin/integrations":
 		f.integration = map[string]any{
-			"id": 1, "kind": "mcp", "enabled": true, "installation_policy": "AVAILABLE",
+			"id": 1, "kind": "mcp", "installation_policy": "AVAILABLE",
 			"name": body["name"], "auth_mode": body["auth_mode"], "auth_method": body["auth_method"],
 			"header_template": body["header_template"], "config": body["config"],
 			"organization_status": map[string]any{"state": "not_set_up"},
