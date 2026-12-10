@@ -45,7 +45,8 @@ The Python environment is `/opt/onyx/python`, on `PATH`.
 Lucide and Tabler SVGs and license files are under `/opt/onyx/assets/icons/`.
 Their npm packages do not ship in the final image.
 New harness skill scripts must read these asset paths directly.
-The `sandbox` user, UID 1000, supplies the browser home and Chromium NSS database.
+In the container image, the `sandbox` user, UID 1000, supplies the browser home and Chromium NSS database.
+In a VM, the rootfs converter adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`, mode 0700): the browser service and Chrome run as that user, apart from the commands.
 Agent commands run as root. The default container command is Bash.
 
 ## Container image (no KVM)
@@ -214,8 +215,9 @@ This image does not install skill bundles.
 
 The rootfs converter owns scratch overlays for `/etc`, `/home`, `/root`, `/opt`, `/srv`, `/usr`, `/var`, and `/workspace`.
 The template boot makes `/tmp/onyx/tool-results` and `/tmp/onyx/artifacts` on the `/tmp` tmpfs, owned by the sandbox user; the template snapshot keeps them.
-It makes the sandbox user's empty NSS database. The guest daemon adds the proxy CA to it at `Init`.
+It makes the `onyx-browser` user's empty NSS database. The guest daemon adds the proxy CA to it at `Init`.
 Browser management and file/session APIs are separate guest-daemon features; this image does not implement them.
+The browser service (`/opt/onyx/browser-service`) launches Chrome with Playwright over a pipe, so Chrome opens no DevTools port. In a VM, Chrome runs with its sandbox. In a container, the daemon adds `--no-sandbox`, because a container has no user namespaces.
 
 ## Harness-owned operations
 

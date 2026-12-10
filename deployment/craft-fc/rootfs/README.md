@@ -116,9 +116,12 @@ needs the network at boot.
   static busybox to `/craft-fc/bin/busybox` and removes the `busybox-static`
   package again.
 - Checks that `libreoffice-writer` is installed (it is, from v5.1).
+- Adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`,
+  mode 0700). The guest daemon runs the browser service and Chrome as this
+  user, so no command can read the browser profile.
 - Makes `/etc/ssl/sandbox/ca-bundle.crt`, a link to the system bundle (the
-  same path as the pod runtime), and the sandbox user's empty Chromium NSS
-  database (`/home/sandbox/.pki/nssdb`, owned by the sandbox user).
+  same path as the pod runtime), and the browser user's empty Chromium NSS
+  database (`/home/onyx-browser/.pki/nssdb`, owned by `onyx-browser`).
 - Only with `--ca`, adds the egress CA:
   `/usr/local/share/ca-certificates/craft-egress-ca.crt`, then
   `update-ca-certificates`, and the NSS database.

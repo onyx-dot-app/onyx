@@ -342,6 +342,30 @@ func (s *Store) SessionDir(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
+// OwnSession gives the session directory and everything in it to uid:gid
+// and closes the directory to all other users (mode 0700). It changes each
+// entry itself, never a link's target, and makes a missing directory.
+func (s *Store) OwnSession(id string, uid, gid int) error {
+	root, err := s.openSession(id, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	err = fs.WalkDir(root.FS(), ".", func(p string, _ fs.DirEntry, err error) error {
+		if err == nil {
+			err = root.Lchown(p, uid, gid)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return fsErr(err)
+	}
+	return fsErr(root.Chmod(".", 0o700))
+}
+
 func vmPath(p string) (string, error) {
 	if strings.ContainsRune(p, 0) || !utf8.ValidString(p) || len(p) > maxPathBytes {
 		return "", fmt.Errorf("%w: bad path %q", ErrInvalid, p)

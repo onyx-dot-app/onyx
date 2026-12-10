@@ -28,8 +28,11 @@ type CAPaths struct {
 	Anchor string
 	// Bundle is the system bundle (/etc/ssl/sandbox/ca-bundle.crt links to it).
 	Bundle string
-	// NSSDB is the sandbox user's Chromium NSS database. Empty: skipped.
+	// NSSDB is the browser user's Chromium NSS database. Empty: skipped.
 	NSSDB string
+	// NSSOwner is the uid that must own NSSDB: the browser user. certutil
+	// runs as this user.
+	NSSOwner uint32
 	// Certutil is the NSS tool. Empty: /usr/bin/certutil.
 	Certutil string
 	// Nickname is the NSS name of the CA.
@@ -41,7 +44,7 @@ type CAPaths struct {
 var DefaultCAPaths = CAPaths{
 	Anchor:   "/usr/local/share/ca-certificates/craft-egress-ca.crt",
 	Bundle:   "/etc/ssl/certs/ca-certificates.crt",
-	NSSDB:    "/home/sandbox/.pki/nssdb",
+	NSSDB:    "/home/onyx-browser/.pki/nssdb",
 	Certutil: "/usr/bin/certutil",
 	Nickname: "craft-egress-ca",
 }
@@ -176,9 +179,10 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 
 // installNSS replaces the CA in the NSS database. certutil runs as the
 // owner of the database, never as root: certutil is under the writable /usr
-// overlay, and files it makes must stay readable by the browser user.
+// overlay, and files it makes must stay readable by the browser user. The
+// database must be a directory, not a link, that NSSOwner owns.
 func installNSS(p CAPaths, certFile string) error {
-	st, err := os.Stat(p.NSSDB)
+	st, err := os.Lstat(p.NSSDB)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -191,6 +195,9 @@ func installNSS(p CAPaths, certFile string) error {
 	}
 	if sys.Uid == 0 {
 		return fmt.Errorf("%s is owned by root; certutil does not run as root", p.NSSDB)
+	}
+	if sys.Uid != p.NSSOwner {
+		return fmt.Errorf("%s is owned by uid %d, not the browser user %d", p.NSSDB, sys.Uid, p.NSSOwner)
 	}
 	tool := p.Certutil
 	if tool == "" {

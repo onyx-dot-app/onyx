@@ -21,7 +21,7 @@ Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `interna
 |---|---|
 | Binary | `/craft-fc/bin/guest-daemon` (static, `CGO_ENABLED=0`, read-only root) |
 | vsock port | **52** (the node agent's default `--daemon-port` for the gRPC pass-through; `Dial` always refuses it). **3011** relays to the browser service (the node agent's `Dial` allows it). |
-| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of that user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. The browser and the browser service run as the same user, with the same env and no command env. |
+| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of that user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. The browser service and Chrome run as `--browser-user` (default `900:900`, `onyx-browser`), with that user's `HOME`, `USER` and `LOGNAME` and no command env. |
 | Supervisor | `craft-init` (PID 1) starts the daemon and restarts it when it exits. The daemon is not PID 1. |
 | cgroup v2 | Mounted at `/sys/fs/cgroup` by init. The daemon mounts it if it is missing, and makes `/sys/fs/cgroup/guestd/` (commands) and `/sys/fs/cgroup/guestd-browser/` (the browser). |
 | Drives | Init runs `/craft-fc/lib/attach` (scratch on `/mnt/scratch`, overlays, read-only managed drives). It does nothing if init already attached them. |
@@ -30,7 +30,7 @@ Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `interna
 | Egress relay | Init sends SIGHUP to the PID in `/run/craft-fc/egress-relay.pid`. |
 | Scratch disk | ext4 on `/mnt/scratch`. Init grows it to the device size, and fails if the device is still smaller than `scratch_bytes` after about 1 s. |
 | Init state | `/run/craft-fc/guest-daemon-init.json` (mode 0600, tmpfs). A restarted daemon keeps its key, egress CA, env and session list. |
-| Egress CA | `SetKey` can carry the deployment egress CA (`egress_ca_pem`). `Init` installs it after attach: `--ca-anchor`, `--ca-bundle` (old egress CA removed, new one added) and `--ca-nssdb` (`certutil` as the database owner, never root; a failure is only logged). |
+| Egress CA | `SetKey` can carry the deployment egress CA (`egress_ca_pem`). `Init` installs it after attach: `--ca-anchor`, `--ca-bundle` (old egress CA removed, new one added) and `--ca-nssdb` (the browser user's database: `certutil` as the browser user, never root; the daemon refuses a link or a database that another user owns; a failure is only logged). |
 | Logs | stderr, text. |
 
 Flags (defaults in brackets): `--port` (52), `--attach-cmd` (`/craft-fc/lib/attach`; empty to skip),
@@ -41,9 +41,10 @@ executions), `--max-running` (64), `--max-tracked` (64 records, running and ende
 (`name=/mount/point:/dev/slotA:/dev/slotB`, comma-separated; the three mounts above; empty turns the
 managed calls off), `--ca-anchor`
 (`/usr/local/share/ca-certificates/craft-egress-ca.crt`), `--ca-bundle` (`/etc/ssl/certs/ca-certificates.crt`;
-empty turns the CA install off), `--ca-nssdb` (`/home/sandbox/.pki/nssdb`; empty to skip), `--certutil`
+empty turns the CA install off), `--ca-nssdb` (`/home/onyx-browser/.pki/nssdb`; empty to skip), `--certutil`
 (`/usr/bin/certutil`), `--browser-binary` (`/opt/chrome/chrome`; empty turns the browser calls, the browser service and its
-relay off), the file flags (`--sessions-root`, `--onyx-root`, `--skills-root`,
+relay off), `--browser-user` (`900:900`; empty runs the browser as the daemon user; a daemon that is not
+root refuses a browser user), `--browser-no-sandbox` (false), the file flags (`--sessions-root`, `--onyx-root`, `--skills-root`,
 `--read-link-roots`, `--max-file-bytes`, `--max-zip-bytes`, `--capture-dirs`, `--capture-exclude`,
 `--capture-max-stored-bytes`, `--capture-max-expanded-bytes`, `--capture-max-entries`,
 `--capture-zstd-level`, `--file-owner`; see Files), `--command-user` (`1000:1000`; empty runs commands as
@@ -83,8 +84,8 @@ and the reverse.
 
 `--container` changes these defaults (a flag on the command line still wins): `--attach-cmd`,
 `--relay-pidfile`, `--grow-fs`, `--managed-mounts`, `--ca-bundle` (the CA install), `--cgroup-root`,
-`--state-file`, `--command-user` and `--file-owner` are empty, `--page-reporting-order` is -1 and
-`--reclaim-idle` is 0.
+`--state-file`, `--command-user`, `--file-owner` and `--browser-user` are empty,
+`--browser-no-sandbox` is true, `--page-reporting-order` is -1 and `--reclaim-idle` is 0.
 
 Gaps against a VM:
 
@@ -135,7 +136,7 @@ agent, every call also carries `x-sandbox-id`.
 | `StatFiles` | Up to 1,000 session paths (1 MiB of path bytes) in one call, through `os.Root`: each path's own entry (exists, type, mode, link target) and its target through the links inside the session (type, mode, device and inode), or why there is none (missing, escapes the session, loop, other). `os.Root` follows at most 8 links per path. Reads no content. Always needs a session ID. |
 | `CaptureSession`, `RestoreSession` | Session saves as tar + zstd (see Session saves). |
 | `InstallSkill` | Puts one skill in `--skills-root` (default `/var/lib/onyx/skills`), as root. See Skills. |
-| `BrowserStart`, `BrowserStop` | The one headless Chrome of the VM and its browser service (see Browser). `BrowserStart(profile_session_id)` returns when Chrome and the service run, with `service_protocol` 1 (0 when there is no service or no relay, as with `--listen`). `BrowserStop` stops the service, closes Chrome cleanly and returns `stopped`. |
+| `BrowserStart`, `BrowserStop` | The browser service of the VM and the one headless Chrome that it launches (see Browser). `BrowserStart(profile_session_id)` returns when the service accepts connections, with `service_protocol` 1 (0 when there is no relay, as with `--listen`). `BrowserStop` stops the service, which closes Chrome cleanly, and returns `stopped`. |
 | `ManagedStatus(mount)` | The slot on the mount point (by the mount's device number) and, per slot, the device, size, ext4 UUID (read with `O_DIRECT`) and whether it is in use (an exclusive open fails with `EBUSY` while a mount holds it, also a detached one with open files). The node agent calls it. |
 | `MountManaged(mount, slot, size_bytes, fs_uuid)` | Makes the slot the drive on the mount point, in this order: refuse a slot in use (`MANAGED_SLOT_BUSY`); wait up to 5 s for the device size (Firecracker's config change after `PATCH /drives`); `BLKFLSBUF`; check the ext4 UUID (`MANAGED_DEVICE_MISMATCH`); `fsopen`/`fsmount` (`ro`, `noload`; `nodev`, `nosuid`, `noexec`, private) and `move_mount(MOVE_MOUNT_BENEATH)` beneath the current mount; `umount2(MNT_DETACH)` of the old top mount. Open files on the old drive keep working. The same slot with the same UUID is a no-op (`changed` false). A slot in use that is mounted beneath the top mount with the requested UUID is a swap that stopped before its detach: the call detaches the old top mount and finishes it. The node agent calls it during `SwapManaged`. |
 
@@ -174,61 +175,53 @@ Commands:
 
 Browser (`internal/guestd/browser`):
 
-- The daemon owns one headless Chrome (`--browser-binary`) per VM. Clients attach to it over CDP on
-  `http://127.0.0.1:<cdp_port>`. Commands end, but the browser stays up.
-- Chrome picks a free DevTools port (`--remote-debugging-port=0`) and writes it to
-  `DevToolsActivePort` in the profile. The daemon reads the port from that file, so a process that
-  holds some fixed port cannot pass for the browser. Each start can get a different port.
-- Chrome runs as `--command-user` in its own cgroup `/sys/fs/cgroup/guestd-browser/chrome-<n>` (one per launch), outside the
-  command cgroups. It is not an execution: `List` does not show it and `running_executions` does not
-  count it.
-- Its env is the command env with no command env of its own. Chrome ignores `HTTP(S)_PROXY`, so the
-  daemon gives it `--proxy-server` from `HTTPS_PROXY` (else `HTTP_PROXY`).
+- The daemon owns one browser service per VM: `/usr/local/bin/node /opt/onyx/browser-service/main.ts`
+  (Node runs the `.ts` entry). The service launches the one headless Chrome (`--browser-binary`) with
+  Playwright `launchPersistentContext` and drives it over a pipe (`--remote-debugging-pipe`). Chrome
+  opens no DevTools port, so no local process can attach to it over TCP. Commands end, but the browser
+  stays up.
+- The service and Chrome run as `--browser-user` (default `900:900`, the `onyx-browser` user of the
+  root drive, home `/home/onyx-browser`, mode 0700), not as a command user. They run in their own cgroup
+  `/sys/fs/cgroup/guestd-browser/browser-<n>` (one per launch), outside the command cgroups. The
+  browser is not an execution: `List` does not show it and `running_executions` does not count it.
+- Its env is the command env with no command env of its own, then the `HOME`, `USER` and `LOGNAME` of
+  the browser user, then `ONYX_BROWSER_BINARY`, `ONYX_BROWSER_PROFILE`, `ONYX_BROWSER_ARGS` (a JSON
+  list of Chrome arguments), `ONYX_BROWSER_SOCKET=/run/onyx-browser/service.sock` and
+  `ONYX_SESSIONS_ROOT=<--sessions-root>`. Chrome ignores `HTTP(S)_PROXY`, so the daemon puts
+  `--proxy-server` from `HTTPS_PROXY` (else `HTTP_PROXY`) in the arguments.
+- Chrome runs with its sandbox: the guest kernel has user namespaces. `--browser-no-sandbox` adds
+  `--no-sandbox`, for a container with no user namespaces (`--container` sets it).
 - The profile is `<sessions root>/<profile_session_id>/chrome`. The daemon checks the ID and makes the
-  session directory as for the file calls (`INVALID_ARGUMENT` for a bad or empty ID). Chrome makes the
-  profile dir (mode 0700, owned by the command user). It stays after `BrowserStop` and after a daemon
-  restart. The caller names the session that holds the profile. A session save of that session
-  keeps the profile only when its capture roots include `chrome`. The default roots
-  (`attachments`) do not. Call `BrowserStop` before the save, so Chrome writes its cookies.
-- When Chrome runs with another profile dir, `BrowserStart` stops it (service first) and starts it again
-  with the requested one.
-- The daemon holds the write end of Chrome's `--remote-debugging-pipe`. `BrowserStop` closes it, and
-  Chrome exits cleanly and writes its cookies to the profile. After 5 s the daemon kills the cgroup. A
-  kill loses the cookies that Chrome has not written yet.
-- `BrowserStart` keeps Chrome when it runs and `/json/version` answers. Else it
-  kills a leftover Chrome and starts a new one. It waits up to 20 s for the endpoint. If Chrome exits
-  first or does not answer in time, the call fails with `BROWSER_START_FAILED`, with the end of Chrome's
-  stderr. Two calls at the same time start one Chrome.
-- Chrome runs with `--no-sandbox`: the guest kernel has no user namespaces.
-
-Browser service:
-
-- After Chrome answers, `BrowserStart` runs `/usr/local/bin/node /opt/onyx/browser-service/main.ts`
-  (Node runs the `.ts` entry) in Chrome's cgroup, as `--command-user`, in its own process group. Its env is Chrome's env plus
-  `ONYX_BROWSER_CDP_URL=http://127.0.0.1:<cdp port>`, `ONYX_BROWSER_SOCKET=/run/onyx-browser/service.sock`
-  and `ONYX_SESSIONS_ROOT=<--sessions-root>`.
-- The daemon makes `/run/onyx-browser` (mode 0700, owned by the command user) and removes a stale socket
-  before the start. `BrowserStart` returns only when the socket accepts a connection, at most 20 s.
+  session directory as for the file calls (`INVALID_ARGUMENT` for a bad or empty ID). Before each launch,
+  the daemon (root) gives that session directory and everything in it to the browser user, without
+  following links, and sets the directory to mode 0700. So a restore can write the profile with other
+  owners, and no command can read it. The profile stays after `BrowserStop` and after a daemon
+  restart. A session save of that session keeps the profile only when its capture roots include
+  `chrome`. The default roots (`attachments`) do not. Call `BrowserStop` before the save, so Chrome
+  writes its cookies.
+- `BrowserStart` keeps the service when it runs with the same profile dir and its socket accepts a
+  connection. Else it stops the service and starts a new one, which launches a new Chrome. It first
+  logs the PID and the end of the stderr of a service that exited. It waits up to 20 s for the socket.
   If the service exits first or does not accept in time, the call fails with `BROWSER_START_FAILED`,
-  with the end of its stderr. Chrome stays up.
-- If the service exits, or its socket stops accepting connections, while Chrome still answers, the next
-  `BrowserStart` starts the service again and keeps Chrome. It first logs the PID and the end of the stderr
-  of a service that exited.
-- `BrowserStop` kills the service process group, then closes Chrome.
+  with the end of its stderr. Two calls at the same time start one service.
+- `BrowserStop` sends SIGTERM to the service. The service closes Chrome, which writes its cookies to the
+  profile, and exits. After 10 s the daemon kills the cgroup. A kill loses the cookies that Chrome has
+  not written yet.
+- The daemon makes `/run/onyx-browser` (mode 0700, owned by the browser user) and removes a stale socket
+  before the start. Command users cannot open the directory.
 - The daemon listens on vsock 3011 and relays each connection to the socket, with
   the egress relay code (`internal/egressrelay`) and no idle timeout: a viewer can get no bytes for
   minutes. If no service runs, the connection closes. There is no relay with `--listen`.
-- The daemon uses the socket only when its listener runs as the command user (`SO_PEERCRED`). The command
-  user owns `/run/onyx-browser`, so a command can replace the socket with a link to another socket.
-- The per-chat tabs of the service are not a security boundary. Commands run as the same user as Chrome
-  and the service, so a command can connect to the socket or to Chrome's DevTools port and use the tabs of
-  every chat. All chats in the VM belong to one user and share one profile.
+- The daemon uses the socket only when its listener runs as the browser user (`SO_PEERCRED`).
+- All chats in the VM belong to one user and share one profile. The service keeps the tabs of each chat
+  apart.
 - The wire format (length-prefixed JSON and JPEG frames) is the service's: see
   `deployment/craft-runtime/browser-service/`.
 - A VM stop kills the VM, so Chrome gets no clean close and loses the cookies it has not written yet.
   A caller that must keep the profile (for example a profile save) calls `BrowserStop` first.
-- When the daemon exits, the pipe closes and Chrome exits cleanly. Daemon start-up kills every process
-  left in `guestd-browser`. The next `BrowserStart` starts Chrome again.
+- A daemon that stops on SIGTERM stops the browser first. Daemon start-up kills every process left in
+  `guestd-browser`. The next `BrowserStart` starts the browser again.
+- In container mode the daemon is not root: the browser runs as the daemon user, with `--no-sandbox`.
 
 Files (`internal/guestd/files`):
 

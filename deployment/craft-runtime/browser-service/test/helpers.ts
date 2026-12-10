@@ -1,12 +1,12 @@
-import * as NodeChild from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { chromium } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { encodeJson, FrameDecoder, KIND_JPEG } from "../src/framing.ts";
+import { launchContext } from "../src/launch.ts";
 import { BrowserService } from "../src/service.ts";
 
 const findChrome = (): string => {
@@ -25,82 +25,40 @@ const findChrome = (): string => {
   throw new Error("No Chromium found. Set ONYX_TEST_CHROME.");
 };
 
-export type Chrome = { readonly cdpUrl: string; readonly stop: () => Promise<void> };
+// Chrome refuses its sandbox as root, for example in the CI container.
+export const chromeArgs = [
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-dev-shm-usage",
+  "--disable-gpu",
+  ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+];
 
-export const launchChrome = async (): Promise<Chrome> => {
-  const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-profile-"));
-  const child = NodeChild.spawn(
-    "/bin/sh",
-    [
-      "-c",
-      'ulimit -c 0; exec "$0" "$@"',
-      findChrome(),
-      "--headless",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--no-sandbox",
-      "about:blank",
-    ],
-    { stdio: "ignore", detached: true },
-  );
-  // Chrome's helper processes share its process group; kill them all on stop.
-  const killAll = () => {
-    try {
-      if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
-  };
-  const portFile = NodePath.join(profile, "DevToolsActivePort");
-  const deadline = Date.now() + 20_000;
-  let port = "";
-  while (Date.now() < deadline) {
-    const text = await NodeFSP.readFile(portFile, "utf8").catch(() => "");
-    port = text.split("\n")[0] ?? "";
-    if (port) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!port) {
-    killAll();
-    await NodeFSP.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    throw new Error("Chrome did not write DevToolsActivePort.");
-  }
-  return {
-    cdpUrl: `http://127.0.0.1:${port}`,
-    stop: async () => {
-      const exited =
-        child.exitCode === null && child.signalCode === null
-          ? new Promise((resolve) => child.once("exit", resolve))
-          : Promise.resolve();
-      killAll();
-      await exited;
-      await NodeFSP.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    },
-  };
-};
+export const launchTestContext = async (dir: string): Promise<BrowserContext> =>
+  launchContext({ binary: findChrome(), profile: NodePath.join(dir, "profile"), args: chromeArgs });
 
 export type Service = {
   readonly socketPath: string;
   readonly sessionsRoot: string;
+  readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
   readonly stop: () => Promise<void>;
 };
 
-export const startService = async (cdpUrl: string, existingDir?: string): Promise<Service> => {
-  const dir = existingDir ?? (await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-")));
+/** Starts a service on its own Chrome, or on context, in dir (default: a new temp dir). */
+export const startService = async (options: { dir?: string; context?: BrowserContext } = {}): Promise<Service> => {
+  const dir = options.dir ?? (await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-")));
   const socketPath = NodePath.join(dir, "service.sock");
   const sessionsRoot = NodePath.join(dir, "sessions");
+  const downloadDir = NodePath.join(dir, "downloads");
   await NodeFSP.mkdir(sessionsRoot, { recursive: true });
-  const browser = await chromium.connectOverCDP(cdpUrl);
-  const context = browser.contexts()[0];
-  if (!context) throw new Error("No default context.");
+  await NodeFSP.mkdir(downloadDir, { recursive: true });
+  const context = options.context ?? (await launchTestContext(dir));
   const events: Service["events"] = [];
   const service = new BrowserService({
     context,
     sessionsRoot,
-    downloadDir: NodePath.join(dir, "downloads"),
+    downloadDir,
     log: (event, fields) => events.push({ event, chat: fields?.chat }),
   });
   await service.start();
@@ -109,15 +67,17 @@ export const startService = async (cdpUrl: string, existingDir?: string): Promis
   return {
     socketPath,
     sessionsRoot,
+    context,
     events,
     stop: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      for (const page of context.pages()) await page.close().catch(() => {});
-      await browser.close().catch(() => {});
-      await NodeFSP.rm(dir, { recursive: true, force: true });
+      await context.close().catch(() => {});
+      await NodeFSP.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 };
+
+export { findChrome };
 
 type CallReply =
   | { readonly ok: true; readonly result: Record<string, unknown> }

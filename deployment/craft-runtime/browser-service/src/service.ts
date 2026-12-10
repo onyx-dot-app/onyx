@@ -320,8 +320,8 @@ export class BrowserService {
     const leftover = this.context.pages();
     await Promise.all(leftover.map((page) => page.close()));
     if (leftover.length > 0) this.log("leftover_tabs_closed", { count: leftover.length });
-    await NodeFSP.rm(this.downloadDir, { recursive: true, force: true });
-    await NodeFSP.mkdir(this.downloadDir, { recursive: true, mode: 0o700 });
+    for (const name of await NodeFSP.readdir(this.downloadDir))
+      await NodeFSP.rm(NodePath.join(this.downloadDir, name), { recursive: true, force: true });
     const session = await browser.newBrowserCDPSession();
     this.browserSession = session;
     session.on("Target.targetCreated", ({ targetInfo }) => {

@@ -74,8 +74,9 @@ const (
 	// Run or Start: the daemon already keeps the most executions (64) and all
 	// of them run, so no ended one can be dropped. Cancel one, or wait.
 	ErrorReason_EXECUTION_CAP_REACHED ErrorReason = 20
-	// BrowserStart: Chrome did not start, or its DevTools endpoint did not
-	// answer in time. The message has the end of Chrome's stderr.
+	// BrowserStart: the browser service or its Chrome did not start, or the
+	// service did not accept connections in time. The message has the end of
+	// the service's stderr.
 	ErrorReason_BROWSER_START_FAILED ErrorReason = 21
 )
 
@@ -4485,7 +4486,8 @@ type BrowserStartRequest struct {
 	// Session whose directory holds the Chrome profile:
 	// <sessions root>/<profile_session_id>/chrome. The daemon checks the ID
 	// and creates the directory as for the file calls (INVALID_ARGUMENT for a
-	// bad or empty ID).
+	// bad or empty ID). Before a launch the browser user gets that session
+	// directory (mode 0700) and all in it.
 	ProfileSessionId string `protobuf:"bytes,1,opt,name=profile_session_id,json=profileSessionId,proto3" json:"profile_session_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

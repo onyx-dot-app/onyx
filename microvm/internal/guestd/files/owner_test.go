@@ -257,3 +257,48 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 		t.Fatalf("parent left behind: %v", err)
 	}
 }
+
+// OwnSession changes the entries of the session, never what a link in it
+// points to. It needs root to give files to another user.
+func TestOwnSessionDoesNotFollowLinks(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	dir := t.TempDir()
+	outside := filepath.Join(dir, "outside")
+	if err := os.WriteFile(outside, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := s.SessionDir("sbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(sd, "chrome"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(sd, "chrome", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{sd, filepath.Join(sd, "chrome"), filepath.Join(sd, "chrome", "link")} {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 {
+			t.Fatalf("%s owner %d:%d", p, st.Uid, st.Gid)
+		}
+	}
+	if fi, _ := os.Stat(outside); fi.Sys().(*syscall.Stat_t).Uid != 0 {
+		t.Fatal("OwnSession followed a link out of the session")
+	}
+	if fi, _ := os.Stat(sd); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("session dir mode %v", fi.Mode().Perm())
+	}
+}

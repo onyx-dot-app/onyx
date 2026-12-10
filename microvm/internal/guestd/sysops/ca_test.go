@@ -118,13 +118,13 @@ func TestInstallEgressCANSS(t *testing.T) {
 	if err := os.WriteFile(tool, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	db := filepath.Join(dir, "home/sandbox/.pki/nssdb")
+	db := filepath.Join(dir, "home/onyx-browser/.pki/nssdb")
 	if err := os.MkdirAll(db, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	p := CAPaths{
 		Anchor: filepath.Join(dir, "anchor.crt"), Bundle: filepath.Join(dir, "bundle.crt"),
-		NSSDB: db, Certutil: tool, Nickname: "craft-egress-ca",
+		NSSDB: db, NSSOwner: uint32(os.Getuid()), Certutil: tool, Nickname: "craft-egress-ca",
 	}
 	if err := InstallEgressCA(p, newTestCA(t, "egress").PEM); err != nil {
 		t.Fatal(err)
@@ -151,6 +151,32 @@ func TestInstallEgressCANSS(t *testing.T) {
 	p.NSSDB = filepath.Join(dir, "none")
 	if err := InstallEgressCA(p, newTestCA(t, "egress three").PEM); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A command user can put a link where the browser user's database was, or
+// the database can belong to another user: certutil must not run on either.
+func TestInstallNSSRefusesALinkAndAnotherOwner(t *testing.T) {
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "certutil")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "nssdb")
+	if err := os.Mkdir(db, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(db, link); err != nil {
+		t.Fatal(err)
+	}
+	p := CAPaths{NSSDB: link, NSSOwner: uint32(os.Getuid()), Certutil: tool}
+	if err := installNSS(p, "ca.crt"); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("link: %v", err)
+	}
+	p.NSSDB, p.NSSOwner = db, uint32(os.Getuid())+1
+	if err := installNSS(p, "ca.crt"); err == nil || !strings.Contains(err.Error(), "not the browser user") {
+		t.Fatalf("another owner: %v", err)
 	}
 }
 
