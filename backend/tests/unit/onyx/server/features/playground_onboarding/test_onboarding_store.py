@@ -14,6 +14,7 @@ from onyx.server.features.playground_onboarding.models import (
     OnboardingRole,
     OnboardingStep,
     OnboardingUpdate,
+    PlaygroundOnboarding,
     TeamSize,
 )
 from onyx.server.features.suggested_questions import store as suggested_store
@@ -135,3 +136,24 @@ def test_use_case_comes_from_onboarding() -> None:
     store.update_onboarding(OnboardingUpdate(use_case=UseCase.SUPPORT))
 
     assert suggested_store.use_case_for(person) == UseCase.SUPPORT
+
+
+@pytest.mark.usefixtures("kv")
+def test_hiding_the_checklist_is_kept() -> None:
+    store.seed_onboarding(uuid4())
+    store.update_onboarding(OnboardingUpdate(checklist_hidden=True))
+
+    record = store.update_onboarding(OnboardingUpdate(step=OnboardingStep.DONE))
+
+    assert record.checklist_hidden is True
+
+
+def test_a_record_saved_before_the_checklist_loads(kv: _FakeKvStore) -> None:
+    kv.data[KV_PLAYGROUND_ONBOARDING_KEY] = PlaygroundOnboarding(
+        owner_user_id=uuid4()
+    ).model_dump(mode="json", exclude={"checklist_hidden"})
+
+    record = store.load_onboarding()
+
+    assert record is not None
+    assert record.checklist_hidden is False

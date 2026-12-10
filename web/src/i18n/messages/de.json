@@ -15049,6 +15049,26 @@
             "title": "Teammitglied einladen",
             "hint": "Kollegen mit einer @{domain}-E-Mail-Adresse"
           }
+        },
+        "agentName": {
+          "hr": "HR-Assistent",
+          "engineering": "Engineering-Assistent",
+          "support": "Support-Assistent",
+          "sales": "Deal-Assistent",
+          "other": "Wissensassistent"
+        },
+        "indexing": {
+          "note": "Die Indexierung läuft noch. Erstellen Sie währenddessen Ihren {agent}.",
+          "build": {
+            "label": "{agent} erstellen"
+          }
+        },
+        "done": {
+          "title": "Sie sind startklar",
+          "description": "Sie kennen jetzt den Kern von Onyx. Sprechen Sie mit uns, wenn Sie es für Ihr Unternehmen möchten.",
+          "hide": {
+            "label": "Ausblenden"
+          }
         }
       }
     },

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { act, render, screen, waitFor } from "@tests/setup/test-utils";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import { useGettingStarted } from "@/lib/playground-onboarding/hooks";
 import type {
   ChecklistStatus,
@@ -38,6 +38,7 @@ function record(
     step: "done",
     source_skipped: false,
     completed_at: null,
+    checklist_hidden: false,
     ...fields,
   };
 }
@@ -52,23 +53,43 @@ const STATUS: ChecklistStatus = {
     invite: false,
   },
   sandbox_available: false,
+  still_indexing: false,
 };
 
 function Probe() {
   const progress = useGettingStarted();
   return (
-    <p data-testid="progress">
-      {progress
-        ? `${progress.useCase} ${progress.done}/${progress.total} ${progress.current}`
-        : "none"}
-    </p>
+    <>
+      <p data-testid="progress">
+        {progress
+          ? `${progress.useCase} ${progress.done}/${progress.total} ${progress.current}`
+          : "none"}
+      </p>
+      {progress && <button onClick={() => void progress.hide()}>Hide</button>}
+    </>
   );
 }
 
-function serve(stored: PlaygroundOnboarding) {
+const ALL_DONE: ChecklistStatus = {
+  ...STATUS,
+  steps: {
+    source: true,
+    question: true,
+    file: true,
+    agent: true,
+    scheduled_task: true,
+    invite: true,
+  },
+};
+
+function serve(
+  stored: PlaygroundOnboarding,
+  status: ChecklistStatus | (() => ChecklistStatus) = STATUS
+) {
   return mockFetch({
     [`GET ${ONBOARDING_URL}`]: stored,
-    [`GET ${CHECKLIST_URL}`]: STATUS,
+    [`GET ${CHECKLIST_URL}`]: status,
+    [`PATCH ${ONBOARDING_URL}`]: { ...stored, checklist_hidden: true },
   });
 }
 
@@ -117,6 +138,7 @@ describe("useGettingStarted", () => {
   test.each([
     ["another admin", () => (mockUserId = "someone-else"), record()],
     ["onboarding is not done", () => undefined, record({ step: "indexing" })],
+    ["a hidden checklist", () => undefined, record({ checklist_hidden: true })],
   ])("asks nothing for %s", async (_why, arrange, stored) => {
     arrange();
     const fetchMock = serve(stored);
@@ -134,5 +156,36 @@ describe("useGettingStarted", () => {
 
     expect(screen.getByTestId("progress")).toHaveTextContent("none");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("hiding saves it for good and drops the checklist", async () => {
+    const fetchMock = serve(record(), ALL_DONE);
+    render(<Probe />);
+
+    (await screen.findByRole("button", { name: "Hide" })).click();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("progress")).toHaveTextContent("none")
+    );
+    expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+      checklist_hidden: true,
+    });
+  });
+
+  test("hiding keeps the card when a step un-ticked since the last poll", async () => {
+    const answers = [ALL_DONE, STATUS];
+    const fetchMock = serve(record(), () => answers.shift() ?? STATUS);
+    render(<Probe />);
+
+    (await screen.findByRole("button", { name: "Hide" })).click();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("progress")).toHaveTextContent(
+        "engineering 1/5 question"
+      )
+    );
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+    ).toBe(false);
   });
 });

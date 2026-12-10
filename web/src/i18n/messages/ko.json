@@ -15049,6 +15049,26 @@
             "title": "팀원 초대",
             "hint": "@{domain} 이메일을 쓰는 동료"
           }
+        },
+        "agentName": {
+          "hr": "HR 도우미",
+          "engineering": "엔지니어링 도우미",
+          "support": "고객 지원 도우미",
+          "sales": "영업 딜 도우미",
+          "other": "지식 도우미"
+        },
+        "indexing": {
+          "note": "아직 색인 중입니다. 기다리는 동안 {agent}를 만들어 보세요.",
+          "build": {
+            "label": "{agent} 만들기"
+          }
+        },
+        "done": {
+          "title": "모든 준비가 끝났습니다",
+          "description": "Onyx의 핵심을 모두 살펴보셨습니다. 회사에서 사용하고 싶으시면 문의해 주세요.",
+          "hide": {
+            "label": "숨기기"
+          }
         }
       }
     },

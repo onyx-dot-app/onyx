@@ -23,6 +23,7 @@ function status(
       ...steps,
     },
     sandbox_available,
+    still_indexing: false,
   };
 }
 

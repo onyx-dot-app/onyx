@@ -15049,6 +15049,26 @@
             "title": "Invite a teammate",
             "hint": "Colleagues with an @{domain} email"
           }
+        },
+        "agentName": {
+          "hr": "HR helper",
+          "engineering": "Engineering helper",
+          "support": "Support helper",
+          "sales": "Deal assistant",
+          "other": "Knowledge assistant"
+        },
+        "indexing": {
+          "note": "Still indexing. Build your {agent} while you wait.",
+          "build": {
+            "label": "Build {agent}"
+          }
+        },
+        "done": {
+          "title": "You are all set",
+          "description": "You have seen the core of Onyx. Talk to us when you want it for your company.",
+          "hide": {
+            "label": "Hide"
+          }
         }
       }
     },

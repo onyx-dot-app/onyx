@@ -47,6 +47,7 @@ export interface ChecklistProgress {
   total: number;
   /** The first step not done; null once all are. */
   current: ChecklistStepId | null;
+  stillIndexing: boolean;
 }
 
 /** The steps this workspace has, with what is done. Without chat sandboxes the
@@ -61,5 +62,6 @@ export function checklistProgress(status: ChecklistStatus): ChecklistProgress {
     done,
     total: steps.length,
     current: steps.find((step) => !step.done)?.id ?? null,
+    stillIndexing: status.still_indexing,
   };
 }

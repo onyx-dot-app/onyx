@@ -4,6 +4,7 @@ workspace-wide steps (source, agent, teammate) depend on every row in the
 shared test database, so the playground Playwright spec checks them on a new
 workspace."""
 
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -21,7 +22,11 @@ from onyx.db.chat import (
     delete_chat_session,
     get_or_create_root_message,
 )
-from onyx.db.connector_credential_pair import has_added_cc_pairs
+from onyx.db.connector_credential_pair import (
+    has_added_cc_pairs,
+    has_first_index_pending_cc_pairs,
+    has_indexed_added_cc_pairs,
+)
 from onyx.db.enums import (
     AccessType,
     ConnectorCredentialPairStatus,
@@ -182,7 +187,7 @@ def test_an_agent_someone_made_ticks_the_agent_step(
     assert has_custom_personas(db_session)
 
 
-def test_a_connector_ticks_the_source_step(db_session: Session) -> None:
+def test_an_indexed_connector_ticks_the_source_step(db_session: Session) -> None:
     connector = Connector(
         name=f"checklist-{uuid4().hex[:8]}",
         source=DocumentSource.FILE,
@@ -196,13 +201,18 @@ def test_a_connector_ticks_the_source_step(db_session: Session) -> None:
         connector_id=connector.id,
         credential_id=credential.id,
         name=connector.name,
-        status=ConnectorCredentialPairStatus.PAUSED,
+        status=ConnectorCredentialPairStatus.ACTIVE,
         access_type=AccessType.PUBLIC,
     )
     db_session.add(pair)
     db_session.commit()
     try:
         assert has_added_cc_pairs(db_session)
+        assert has_first_index_pending_cc_pairs(db_session)
+
+        pair.last_successful_index_time = datetime.now(timezone.utc)
+        db_session.commit()
+        assert has_indexed_added_cc_pairs(db_session)
     finally:
         for row in (pair, connector, credential):
             db_session.delete(row)

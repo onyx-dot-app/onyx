@@ -7,7 +7,7 @@ import pytest
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.playground_onboarding import api
+from onyx.server.features.playground_onboarding import api, checklist
 from onyx.server.features.playground_onboarding.models import (
     ChecklistStatus,
     ChecklistSteps,
@@ -107,6 +107,7 @@ def test_the_checklist_reads_the_creators_steps(
             invite=False,
         ),
         sandbox_available=True,
+        still_indexing=False,
     )
     asked: list[tuple[object, object]] = []
 
@@ -119,3 +120,39 @@ def test_the_checklist_reads_the_creators_steps(
 
     assert api.get_checklist(CREATOR, db_session) == status
     assert asked == [(db_session, CREATOR.id)]
+
+
+@pytest.mark.parametrize(
+    ("pending", "indexed", "asked", "still_indexing"),
+    [
+        (True, False, False, True),
+        # A paused first connector waits for someone, not for indexing.
+        (False, False, False, False),
+        (True, True, False, False),
+        (True, False, True, False),
+    ],
+)
+def test_still_indexing(
+    monkeypatch: pytest.MonkeyPatch,
+    pending: bool,
+    indexed: bool,
+    asked: bool,
+    still_indexing: bool,
+) -> None:
+    monkeypatch.setattr(checklist, "has_added_cc_pairs", lambda _s: True)
+    monkeypatch.setattr(checklist, "has_federated_connectors", lambda _s: False)
+    monkeypatch.setattr(
+        checklist, "has_first_index_pending_cc_pairs", lambda _s: pending
+    )
+    monkeypatch.setattr(checklist, "has_indexed_added_cc_pairs", lambda _s: indexed)
+    monkeypatch.setattr(checklist, "has_asked_question", lambda _s, _u: asked)
+    monkeypatch.setattr(checklist, "has_published_file", lambda _s, _u: False)
+    monkeypatch.setattr(checklist, "has_custom_personas", lambda _s: False)
+    monkeypatch.setattr(checklist, "has_scheduled_task", lambda _s, _u: False)
+    monkeypatch.setattr(checklist, "get_invited_users", list)
+    monkeypatch.setattr(checklist, "has_teammate", lambda _s: False)
+    monkeypatch.setattr(checklist, "sandbox_tools_available", lambda: False)
+
+    status = checklist.checklist_status(MagicMock(), CREATOR.id)
+
+    assert status.still_indexing is still_indexing

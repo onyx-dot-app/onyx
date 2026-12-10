@@ -16,8 +16,9 @@ import {
   SvgChevronDown,
   SvgChevronUp,
   SvgCircle,
+  SvgSparkle,
 } from "@opal/icons";
-import { Content, Section } from "@opal/layouts";
+import { Content, ContentIndent, Section, toast } from "@opal/layouts";
 import { type LinkProps, useNavigation } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -59,12 +60,17 @@ export default function GettingStartedCard({
   progress,
 }: GettingStartedCardProps) {
   const t = useTranslations("onboarding.playground.checklist");
+  const tOnboarding = useTranslations("onboarding.playground");
   const navigation = useNavigation();
   const homes = useWindowHomes();
   const newSessionLink = useNewSessionLink();
   const { user } = useUser();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const { useCase } = progress;
+
+  function hide() {
+    progress.hide().catch(() => toast.error(tOnboarding("saveFailed.error")));
+  }
 
   function toggle() {
     writeCollapsed(!collapsed);
@@ -109,7 +115,7 @@ export default function GettingStartedCard({
       );
     }
     const current = step.id === progress.current;
-    return (
+    const button = (
       <LineItemButton
         key={step.id}
         {...links[step.id]}
@@ -124,7 +130,59 @@ export default function GettingStartedCard({
         }
       />
     );
+    if (step.id !== "question" || !progress.stillIndexing) return button;
+    // While the first source indexes, an agent can be made already.
+    const agent = t(`agentName.${useCase}`);
+    return (
+      <Section key={step.id} gap={0.25} alignItems="stretch" height="auto">
+        {button}
+        {/* The row's own inset, then its icon's. */}
+        <div className="ms-2">
+          <ContentIndent font="main-ui-body">
+            <Section gap={0.5} alignItems="start" height="auto">
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("indexing.note", { agent })}
+              </Text>
+              <Button
+                size="sm"
+                prominence="secondary"
+                icon={SvgSparkle}
+                {...homes.agents}
+              >
+                {t("indexing.build.label", { agent })}
+              </Button>
+            </Section>
+          </ContentIndent>
+        </div>
+      </Section>
+    );
   }
+
+  const allDone = (
+    <Section gap={0.5} alignItems="stretch" height="auto">
+      <Content
+        font="main-ui-action"
+        icon={SvgCheckCircle}
+        color="success"
+        titleColor="text-05"
+        title={t("done.title")}
+        description={t("done.description")}
+      />
+      <Section alignItems="end" height="auto">
+        <Button size="sm" prominence="tertiary" onClick={hide}>
+          {t("done.hide.label")}
+        </Button>
+      </Section>
+    </Section>
+  );
+  // Capped, so a short window keeps room for the chat list.
+  const steps = (
+    <ShadowDiv variant="mask" className="max-h-[40vh]">
+      <Section gap={0.25} alignItems="stretch" height="auto">
+        {progress.steps.map(row)}
+      </Section>
+    </ShadowDiv>
+  );
 
   return (
     <Card rounding={3} padding={2} border="solid" data-testid="GettingStarted">
@@ -169,14 +227,7 @@ export default function GettingStartedCard({
             onClick={toggle}
           />
         </Section>
-        {/* Capped, so a short window keeps room for the chat list. */}
-        {!collapsed && (
-          <ShadowDiv variant="mask" className="max-h-[40vh]">
-            <Section gap={0.25} alignItems="stretch" height="auto">
-              {progress.steps.map(row)}
-            </Section>
-          </ShadowDiv>
-        )}
+        {!collapsed && (progress.current === null ? allDone : steps)}
       </Section>
     </Card>
   );
