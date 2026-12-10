@@ -4,8 +4,10 @@
 package question
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/onyx-dot-app/onyx/cli/internal/models"
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
@@ -38,9 +40,11 @@ func Option(option models.ToolQuestionOption) string {
 }
 
 // Parse reads a line typed at a prompt as the answer to q: the number of an
-// option chooses it, other text is a note, and an empty line is NoAnswer. In
-// an MCP server's form (form), a field takes the text as its Value, and a
-// question has no note, so other text and an empty line leave it empty.
+// option chooses it, numbers such as "1,3" or "1 3" choose several options
+// of a multi-select question, other text is a note, and an empty line is
+// NoAnswer. In an MCP server's form (form), a field takes the text as its
+// Value, and a question has no note, so other text and an empty line leave
+// it empty.
 func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAnswer {
 	line = strings.TrimSpace(line)
 	answer := models.ToolQuestionAnswer{QuestionID: q.ID}
@@ -48,9 +52,23 @@ func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAns
 		answer.Value = line
 		return answer
 	}
-	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(q.Options) {
-		answer.OptionLabels = []string{q.Options[n-1].Label}
-		return answer
+	numbers := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	if len(numbers) == 1 || (q.MultiSelect && len(numbers) > 1) {
+		var labels []string
+		for _, number := range numbers {
+			n, err := strconv.Atoi(number)
+			if err != nil || n < 1 || n > len(q.Options) {
+				labels = nil
+				break
+			}
+			if label := q.Options[n-1].Label; !slices.Contains(labels, label) {
+				labels = append(labels, label)
+			}
+		}
+		if labels != nil {
+			answer.OptionLabels = labels
+			return answer
+		}
 	}
 	if form {
 		return answer
@@ -60,6 +78,19 @@ func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAns
 	}
 	answer.UserNote = line
 	return answer
+}
+
+// Expected describes the text that a typed form field takes, after "type".
+// The value goes to the server as typed, so a date or date-time field shows
+// the format that the server expects.
+func Expected(input models.ToolQuestionInput) string {
+	switch input.Format {
+	case "date":
+		return "a date as YYYY-MM-DD, such as 2026-12-10"
+	case "date-time":
+		return "a date and time in RFC 3339 with an offset, such as 2026-12-10T15:00:00-08:00"
+	}
+	return "the value"
 }
 
 // Asker names who asks the request: the MCP server of a form, or the agent.

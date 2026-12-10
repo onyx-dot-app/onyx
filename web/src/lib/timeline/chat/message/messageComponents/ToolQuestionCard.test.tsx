@@ -683,3 +683,162 @@ test("Decline declines the form and the record says so", async () => {
     decline: true,
   });
 });
+
+// Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+const meetingForm: ToolQuestionRequest = {
+  ...form,
+  question_request_id: "form-2",
+  questions: [
+    {
+      id: "start",
+      header: "Start",
+      question: "Start",
+      options: [],
+      multi_select: false,
+      input: { type: "string", format: "date-time" },
+      defaults: ["2026-12-10T22:30:45Z"],
+    },
+  ],
+};
+
+test("a date-time field shows its default in local time and sends a timestamp with a time zone", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  const field = screen.getByLabelText("Start", { selector: "input" });
+  expect(field).toHaveValue("2026-12-10T14:30");
+  fireEvent.change(field, { target: { value: "2026-12-11T09:05" } });
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "start",
+        option_labels: [],
+        user_note: null,
+        value: "2026-12-11T17:05:00.000Z",
+      },
+    ],
+  });
+});
+
+test("an unchanged date-time default goes back as the server sent it", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-2",
+    continuation,
+  });
+  const user = setupUser();
+  render(<Harness questions={meetingForm} />);
+
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "start",
+        option_labels: [],
+        user_note: null,
+        value: "2026-12-10T22:30:45Z",
+      },
+    ],
+  });
+});
+
+test("a date-time default that is not a time leaves the field empty and unanswered", () => {
+  render(
+    <Harness
+      questions={{
+        ...meetingForm,
+        questions: [{ ...meetingForm.questions[0]!, defaults: ["next week"] }],
+      }}
+    />
+  );
+
+  expect(screen.getByLabelText("Start", { selector: "input" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+});
+
+test("the record of a date-time field shows its value in local time", async () => {
+  const user = setupUser();
+  render(
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request: meetingForm,
+        status: {
+          kind: "answered",
+          answers: [
+            {
+              question_id: "start",
+              option_labels: [],
+              user_note: null,
+              value: "2026-12-10T22:30:45Z",
+            },
+          ],
+          message: null,
+        },
+      }}
+    />
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: "Expand Answered 1 question" })
+  );
+  expect(screen.getByText("2026-12-10 14:30")).toBeVisible();
+});
+
+test("the record of a form shows and counts the text of its fields", async () => {
+  const user = setupUser();
+  render(
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request: { ...form, questions: [form.questions[1]!] },
+        status: {
+          kind: "answered",
+          answers: [
+            {
+              question_id: "note",
+              option_labels: [],
+              user_note: null,
+              value: "Thanks",
+            },
+          ],
+          message: null,
+        },
+      }}
+    />
+  );
+
+  expect(screen.getByRole("status")).toHaveTextContent("Answered 1 question");
+  await user.click(
+    screen.getByRole("button", { name: "Expand Answered 1 question" })
+  );
+  expect(screen.getByText("Thanks")).toBeVisible();
+});
+
+test("a required field is marked required", async () => {
+  const user = setupUser();
+  render(
+    <Harness
+      questions={{
+        ...form,
+        question_request_id: "form-3",
+        questions: [
+          { ...form.questions[1]!, optional: false },
+          form.questions[1]!,
+        ],
+      }}
+    />
+  );
+
+  expect(screen.getByRole("textbox", { name: "Note" })).toBeRequired();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("textbox", { name: "Note" })).not.toBeRequired();
+});

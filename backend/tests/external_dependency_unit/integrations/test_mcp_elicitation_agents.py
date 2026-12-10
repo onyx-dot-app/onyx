@@ -287,6 +287,14 @@ def test_a_stop_ends_a_waiting_form_and_sends_nothing(
     )
     owned_runs.append(owned)
     until(lambda: len(_rows(chat)) == 1)
+    [opened] = _rows(chat)
+    # The row is saved before the run shows its request.
+    until(
+        lambda: (
+            str(opened.id)
+            in {request.request_id for request in owned.run.pending_inputs}
+        )
+    )
 
     owner.reject_waiting_inputs()
 

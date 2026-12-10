@@ -776,6 +776,7 @@ def replay_response(
                         layout,
                         tool_placement,
                         approvals=approvals,
+                        questions=questions,
                         open_calls=open_calls,
                         run_documents=run_documents,
                     )

@@ -168,6 +168,10 @@ const sharedConfig = {
   restoreMocks: false,
 };
 
+// A fixed zone that is not UTC, so that tests of local time fail on a wrong
+// conversion on every machine. Workers inherit it.
+process.env.TZ = "America/Los_Angeles";
+
 module.exports = {
   // The per-file table is in the uploaded HTML report; the console gets totals.
   coverageReporters: ["clover", "json", "lcov", "text-summary"],

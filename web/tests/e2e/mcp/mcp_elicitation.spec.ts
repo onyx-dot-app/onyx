@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
   startMockMcpVendor,
@@ -20,7 +21,8 @@ const TOOL_NAME = "send_message";
  * An MCP server that confirms its actions with a form (MCP elicitation): the
  * chat shows the form as a question card that names the server and shows
  * its Markdown message. Allow runs the action once; Decline gives the
- * server's denial and leaves a Declined record.
+ * server's denial and leaves a Declined record. The chats run as a worker
+ * user; the admin only sets up the server and the agent.
  */
 test.describe("MCP server forms in chat @code-mode", () => {
   test.describe.configure({ mode: "serial" });
@@ -31,6 +33,7 @@ test.describe("MCP server forms in chat @code-mode", () => {
   let agentId: number;
   let agentName: string;
   let qualifiedToolName: string;
+  const chatSessionIds: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
     vendor = await startMockMcpVendor();
@@ -66,13 +69,27 @@ test.describe("MCP server forms in chat @code-mode", () => {
       TOOL_NAME
     );
     agentName = `PW Form Agent ${Date.now()}`;
-    agentId = await adminClient.createAgentWithIntegrations(agentName, [
-      integrationId,
-    ]);
+    agentId = await adminClient.createAgentWithIntegrations(
+      agentName,
+      [integrationId],
+      { isPublic: true }
+    );
     await adminContext.close();
   });
 
-  test.afterAll(async ({ browser }) => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    await page.context().clearCookies();
+    await loginAsWorkerUser(page, testInfo.workerIndex);
+  });
+
+  test.afterAll(async ({ browser }, workerInfo) => {
+    const workerContext = await browser.newContext();
+    const workerPage = await workerContext.newPage();
+    await loginAsWorkerUser(workerPage, workerInfo.workerIndex);
+    const workerClient = new OnyxApiClient(workerPage.request);
+    for (const id of chatSessionIds) await workerClient.deleteChatSession(id);
+    await workerContext.close();
+
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
     });
@@ -83,7 +100,11 @@ test.describe("MCP server forms in chat @code-mode", () => {
     await vendor?.stop();
   });
 
-  async function askToSend(page: Page): Promise<string> {
+  /** Starts a chat whose agent calls the tool with a new nonce as the
+   * message body; the reply that follows the tool's result is `answer`. */
+  async function askToSend(
+    page: Page
+  ): Promise<{ chat: ChatPage; nonce: string; answer: string }> {
     const nonce = mockLlmNonce();
     const callId = `call-${nonce}`;
     const answer = `Finished ${nonce}`;
@@ -105,16 +126,23 @@ test.describe("MCP server forms in chat @code-mode", () => {
     await chat.gotoAgent(agentId, agentName);
     await chat.inputBar.fill(`Email Ann ${nonce}`);
     await chat.inputBar.send();
-    return answer;
+    await page.waitForURL(/chatId=/);
+    chatSessionIds.push(chat.currentSessionId());
+    return { chat, nonce, answer };
   }
 
-  async function confirmRounds(page: Page): Promise<{ ran: boolean }[]> {
+  /** How many requests of this test's tool call ran the action. */
+  async function runsOf(page: Page, nonce: string): Promise<number> {
     const response = await page.request.get(`${vendorUrl}/test/status`);
-    return (await response.json()).confirm_rounds;
+    const rounds: { arguments: { body: string }; ran: boolean }[] = (
+      await response.json()
+    ).confirm_rounds;
+    return rounds.filter((round) => round.arguments.body === nonce && round.ran)
+      .length;
   }
 
   test("Allow once runs the action", async ({ page }) => {
-    const answer = await askToSend(page);
+    const { chat, nonce, answer } = await askToSend(page);
     const card = new ToolQuestionCard(page);
     await card.expectForm(SERVER_NAME, "Send a message");
     await card.expectOptions(["Allow once", "Deny"]);
@@ -122,32 +150,21 @@ test.describe("MCP server forms in chat @code-mode", () => {
     await card.choose("Allow once");
     await card.submit();
 
-    await expect(page.getByText(answer, { exact: true })).toBeVisible({
-      timeout: 60_000,
-    });
-    await expect
-      .poll(async () => (await confirmRounds(page)).some((round) => round.ran))
-      .toBe(true);
+    await expect(chat.answerText(answer)).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => runsOf(page, nonce)).toBe(1);
   });
 
   test("Decline leaves a Declined record and the action does not run", async ({
     page,
   }) => {
-    const before = (await confirmRounds(page)).filter(
-      (round) => round.ran
-    ).length;
-    const answer = await askToSend(page);
+    const { chat, nonce, answer } = await askToSend(page);
     const card = new ToolQuestionCard(page);
     await card.expectForm(SERVER_NAME, "Send a message");
 
     await card.decline();
 
     await card.expectRecord("Declined", 60_000);
-    await expect(page.getByText(answer, { exact: true })).toBeVisible({
-      timeout: 60_000,
-    });
-    expect(
-      (await confirmRounds(page)).filter((round) => round.ran)
-    ).toHaveLength(before);
+    await expect(chat.answerText(answer)).toBeVisible({ timeout: 60_000 });
+    expect(await runsOf(page, nonce)).toBe(0);
   });
 });

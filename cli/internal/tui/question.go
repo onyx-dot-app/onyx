@@ -72,19 +72,25 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	if len(questions) > 1 {
 		title = "● Question " + strconv.Itoa(step+1) + " of " + strconv.Itoa(len(questions)) + ": " + sanitize.Line(heading)
 	}
-	lines := []string{warnStyle.Render(title)}
-	if form {
-		lines = append([]string{warnStyle.Render("● " + question.Asker(card.request))}, "    "+sanitize.Line(card.request.Elicitation.Message))
-		lines = append(lines, warnStyle.Render(title))
+	var lines []string
+	addText := func(text string) {
+		for _, row := range strings.Split(ansi.Wrap(sanitize.Line(text), max(width-5, 16), ""), "\n") {
+			lines = append(lines, "    "+row)
+		}
 	}
+	if form {
+		lines = append(lines, warnStyle.Render("● "+question.Asker(card.request)))
+		addText(card.request.Elicitation.Message)
+	}
+	lines = append(lines, warnStyle.Render(title))
 	if answered := question.Answered(card.request, card.answers); answered != "" {
 		lines = append(lines, dimInfoStyle.Render("    "+answered))
 	}
-	wrapAt := max(width-5, 16)
 	if body != "" {
-		for _, row := range strings.Split(ansi.Wrap(sanitize.Line(body), wrapAt, ""), "\n") {
-			lines = append(lines, "    "+row)
-		}
+		addText(body)
+	}
+	if form && current.Input != nil {
+		addText("Type " + question.Expected(*current.Input))
 	}
 	rows := make([]string, 0, len(current.Options)+1)
 	for i, option := range current.Options {
@@ -93,8 +99,12 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	switch {
 	case !form:
 		rows = append(rows, "Other: type your own answer")
-	case current.Input != nil && current.Optional:
+	case current.Optional:
 		rows = append(rows, "Skip", "Decline")
+	case current.Input != nil:
+		// Decline is not the first row, so Enter with no value does not
+		// decline the form.
+		rows = append(rows, "Value: type it and press enter", "Decline")
 	default:
 		rows = append(rows, "Decline")
 	}
@@ -137,6 +147,12 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 			}
 		}
 		hint := "    ↑↓ or a number • enter confirm • or type a reply"
+		switch {
+		case form && current.Input != nil:
+			hint = "    ↑↓ choose • enter confirm"
+		case current.MultiSelect:
+			hint = "    ↑↓ or numbers such as 1,3 • enter confirm • or type a reply"
+		}
 		if stoppable {
 			hint += " • esc stop the response"
 		}
@@ -149,9 +165,10 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 }
 
 // lastRow is the index of the last row of a question: Other, or Decline in
-// an MCP server's form, after the options and a field's Skip.
+// an MCP server's form, after the options and an optional field's Skip or a
+// required typed field's Value.
 func lastRow(req models.ToolQuestionRequestEvent, q models.ToolQuestion) int {
-	if req.Elicitation != nil && q.Input != nil && q.Optional {
+	if req.Elicitation != nil && (q.Optional || q.Input != nil) {
 		return len(q.Options) + 1
 	}
 	return len(q.Options)
@@ -255,12 +272,17 @@ func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, te
 	}
 }
 
-// takesOwnAnswer reports whether the active question takes an answer after
-// Other. The draft is then the answer as typed, also when it starts with a
-// slash, so no command menu opens and no approval shortcut applies.
+// takesOwnAnswer reports whether the active question takes typed text as its
+// answer: after Other, or at a typed field of an MCP server's form. The draft
+// is then the answer as typed, also when it starts with a slash, so no
+// command menu opens and no approval shortcut applies.
 func (m Model) takesOwnAnswer() bool {
 	index := m.activeQuestion()
-	return index >= 0 && m.questions[index].noting
+	if index < 0 {
+		return false
+	}
+	card := m.questions[index]
+	return card.noting || (card.step < len(card.request.Questions) && card.request.Questions[card.step].Input != nil)
 }
 
 func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea.Cmd) {
@@ -350,7 +372,7 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		m.renderCards()
 		return m, nil, true
 	case "enter":
-		if strings.HasPrefix(draft, "/") && !card.noting {
+		if strings.HasPrefix(draft, "/") && !m.takesOwnAnswer() {
 			return m, nil, false
 		}
 		form := card.request.Elicitation != nil
@@ -362,10 +384,13 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		case form && draft == "" && card.selected == lastRow(card.request, current):
 			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
 			return m, cmd, true
-		case form && draft == "" && current.Input != nil:
+		case form && draft == "" && card.selected == len(current.Options) && current.Optional:
 			// The Skip row of an optional field.
 			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
 			return m, cmd, true
+		case form && draft == "" && current.Input != nil:
+			// The Value row of a required typed field waits for its value.
+			return m, nil, true
 		case draft != "":
 			m.input.textInput.SetValue("")
 			if card.noting {

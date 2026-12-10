@@ -37,6 +37,27 @@ func TestAnsweredListsEveryChosenOption(t *testing.T) {
 	}
 }
 
+func TestParseChoosesSeveralOptionsOnlyForAMultiSelectQuestion(t *testing.T) {
+	options := []models.ToolQuestionOption{{Label: "bug"}, {Label: "ui"}, {Label: "docs"}}
+	multi := models.ToolQuestion{ID: "labels", MultiSelect: true, Options: options}
+	single := models.ToolQuestion{ID: "labels", Options: options}
+	for _, tc := range []struct {
+		q    models.ToolQuestion
+		line string
+		want models.ToolQuestionAnswer
+	}{
+		{multi, "1,3", models.ToolQuestionAnswer{QuestionID: "labels", OptionLabels: []string{"bug", "docs"}}},
+		{multi, " 3 1 3 ", models.ToolQuestionAnswer{QuestionID: "labels", OptionLabels: []string{"docs", "bug"}}},
+		{multi, "1, 4", models.ToolQuestionAnswer{QuestionID: "labels", UserNote: "1, 4"}},
+		{single, "1,3", models.ToolQuestionAnswer{QuestionID: "labels", UserNote: "1,3"}},
+		{single, "2", models.ToolQuestionAnswer{QuestionID: "labels", OptionLabels: []string{"ui"}}},
+	} {
+		if got := Parse(tc.q, tc.line, false); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Parse(multi=%v, %q) = %+v, want %+v", tc.q.MultiSelect, tc.line, got, tc.want)
+		}
+	}
+}
+
 func TestParseInAFormTakesNoNote(t *testing.T) {
 	choice := models.ToolQuestion{ID: "approval_choice", Options: []models.ToolQuestionOption{{Label: "Allow once"}, {Label: "Deny"}}}
 	field := models.ToolQuestion{ID: "note", Input: &models.ToolQuestionInput{Type: "string"}}

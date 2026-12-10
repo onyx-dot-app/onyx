@@ -6,13 +6,19 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
+from mcp.types import (
+    ElicitRequest,
+    ElicitRequestFormParams,
+    InputRequiredResult,
+    ToolAnnotations,
+)
 from mcp.types import Tool as MCPLibTool
-from mcp.types import ToolAnnotations
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from onyx.agents.tools import (
     InputKind,
     InputMode,
+    InputRequests,
     NestedInputAnswer,
     NestedInputRequest,
     PendingToolInput,
@@ -25,8 +31,9 @@ from onyx.db.enums import (
     QuestionAnsweredVia,
     QuestionOutcome,
 )
+from onyx.db.models import MCPServer
 from onyx.integrations.call_credentials import CallCredentials
-from onyx.integrations.integration_catalog import CATALOG
+from onyx.integrations.integration_catalog import CATALOG, mcp_server_config
 from onyx.integrations.kinds.mcp_server import mcp_action_specs
 from onyx.integrations.models import McpEndpoint
 from onyx.llm.cancellation import CancellationSignal
@@ -188,6 +195,14 @@ def test_answers_give_the_values_of_the_form() -> None:
             _answer("count", value="2"),
             _answer("labels", "red", "blue", "green"),
         ],
+        *(
+            [
+                _answer("approval_choice", "Deny"),
+                _answer("count", value="2"),
+                _answer("ratio", value=text),
+            ]
+            for text in ("NaN", "inf", "-Infinity", "1e999")
+        ),
     ],
     ids=[
         "required_missing",
@@ -197,6 +212,10 @@ def test_answers_give_the_values_of_the_form() -> None:
         "not_an_integer",
         "bad_format",
         "too_many_items",
+        "nan",
+        "infinity",
+        "negative_infinity",
+        "overflow",
     ],
 )
 def test_values_that_the_form_does_not_allow_are_refused(
@@ -233,6 +252,40 @@ def test_a_server_that_confirms_its_actions_gives_its_tools_allow(
     )
 
 
+@pytest.mark.parametrize(
+    ("url", "confirms"),
+    [
+        ("https://gmailmcp.googleapis.com/mcp/v1", True),
+        ("https://gmailmcp.googleapis.com/mcp/v1/", True),
+        ("https://GmailMCP.googleapis.com:443/mcp/v1", True),
+        ("https://gmailmcp.googleapis.com/mcp/v1self", False),
+        ("https://gmail.example.com/mcp/v1", False),
+    ],
+    ids=[
+        "catalog endpoint",
+        "trailing slash",
+        "host case and default port",
+        "older endpoint",
+        "other url",
+    ],
+)
+def test_only_the_catalog_endpoint_of_a_product_confirms_its_actions(
+    url: str, confirms: bool
+) -> None:
+    server = MCPServer(
+        id=1,
+        product_key="gmail",
+        server_url=url,
+        transport=None,
+        sends_chat_file_ids=False,
+        enabled=True,
+    )
+
+    [endpoint] = mcp_server_config([server], CATALOG["google_workspace"]).endpoints
+
+    assert endpoint.confirms_actions is confirms
+
+
 def test_the_google_products_confirm_their_actions_on_mcp_v1() -> None:
     for product in CATALOG["google_workspace"].products:
         assert product.confirms_actions
@@ -264,6 +317,90 @@ def _saved(
     )
 
 
+def _gmail_tool() -> MCPTool:
+    return MCPTool(
+        integration_id=1,
+        integration_name="Google Workspace",
+        namespace_description=None,
+        server_url="https://gmailmcp.googleapis.com/mcp/v1",
+        transport=None,
+        action_key="gmail__send_message",
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={"type": "object"},
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=1,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        server_name="Google Workspace · Gmail",
+    )
+
+
+class _Asks(InputRequests):
+    """Records the requests that a call opens."""
+
+    def __init__(self) -> None:
+        self.asked: list[BaseModel] = []
+
+    def ask(
+        self,
+        request: BaseModel,
+        *,
+        nested_call: ToolCall | None = None,  # noqa: ARG002
+        arguments_prepared: bool = False,  # noqa: ARG002
+    ) -> NestedInputRequest | ToolResult:
+        self.asked.append(request)
+        return ToolResult(content="asked")
+
+    def withdraw(self, request: NestedInputRequest) -> None:  # noqa: ARG002
+        raise AssertionError("Nothing withdraws")
+
+
+def test_a_form_without_fields_fails_the_call_and_opens_no_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def form_without_fields(*_args: object, **_kwargs: object) -> InputRequiredResult:
+        return InputRequiredResult(
+            input_requests={
+                "approval": ElicitRequest(
+                    params=ElicitRequestFormParams(
+                        message="Send?",
+                        requested_schema={"type": "object", "properties": {}},
+                    )
+                )
+            }
+        )
+
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
+        form_without_fields,
+    )
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.record_mcp_client_tool_outcome",
+        lambda *_args, **_kwargs: None,
+    )
+    asks = _Asks()
+
+    result = _gmail_tool().run(
+        ToolInvocation(
+            call_id="call",
+            arguments={},
+            cancellation=CancellationSignal(),
+            update=lambda _: None,
+            input_requests=asks,
+        ),
+        ToolContext(),
+    )
+
+    assert isinstance(result, ToolResult) and result.is_error
+    assert "no fields" in result.text and "did not run" in result.text
+    assert asks.asked == []
+
+
 @pytest.mark.parametrize(
     ("outcome", "via", "text"),
     [
@@ -284,26 +421,7 @@ def test_a_stop_or_a_message_sends_nothing_to_the_server(
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool", no_call
     )
-    tool = MCPTool(
-        integration_id=1,
-        integration_name="Google Workspace",
-        namespace_description=None,
-        server_url="https://gmailmcp.googleapis.com/mcp/v1",
-        transport=None,
-        action_key="gmail__send_message",
-        tool_name="send_message",
-        tool_description="",
-        tool_definition={"type": "object"},
-        acting_user_id=None,
-        credentials=CallCredentials(
-            integration_id=1,
-            auth_method=None,
-            connection_id=None,
-            connection_user_id=None,
-            headers={},
-        ),
-        server_name="Google Workspace · Gmail",
-    )
+    tool = _gmail_tool()
     saved = _saved(outcome, via)
     call = ToolCall(id="call", name=tool.name, arguments={})
     invocation = ToolInvocation(

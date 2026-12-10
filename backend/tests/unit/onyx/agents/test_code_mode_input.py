@@ -37,6 +37,7 @@ from onyx.agents.tools import (
     HumanToolAnswer,
     InputDecision,
     InputMode,
+    NestedInputAnswer,
     NestedInputWait,
     PendingToolInput,
     ToolInvocation,
@@ -1690,3 +1691,112 @@ def _card_placement(packets: list[Packet], code: str) -> Placement:
         if isinstance(packet.obj, CodeModeStart) and packet.obj.code == code
     ]
     return placement
+
+
+class _Form(BaseModel):
+    title: str = "Fill"
+
+
+class _FormApprovals:
+    """Opens each form that a call asks for as `form-1`, `form-2`, ..."""
+
+    def __init__(self) -> None:
+        self.opened = 0
+
+    def request_input(
+        self,
+        _run: Run,
+        _tool_call: ToolCall,
+        _nested_call: ToolCall | None,
+        _request: BaseModel,
+    ) -> PendingToolInput:
+        self.opened += 1
+        return PendingToolInput(
+            request_id=f"form-{self.opened}", prompt="Fill", mode=InputMode.RESULT
+        )
+
+    def withdraw_approval(self, _request_id: str) -> None:
+        pass
+
+
+def test_a_background_cell_asks_for_a_second_form_after_its_first_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The call of a background cell continues with the first form's answer
+    and opens a second form at the place of the cell's call."""
+    approvals = _FormApprovals()
+    monkeypatch.setattr(Run, "approvals", property(lambda _self: approvals))
+
+    def ask(invocation: ToolInvocation) -> ToolOutcome:
+        if invocation.input_requests is None:
+            return ToolResult(content="no one can answer", is_error=True)
+        opened = invocation.input_requests.ask(_Form())
+        if isinstance(opened, ToolResult):
+            return opened
+        return NestedInputWait(requests=[opened])
+
+    def resume(
+        invocation: ToolInvocation,
+        _context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        if answers[0].request.request.request_id == "form-1":
+            return ask(invocation)
+        return ToolResult(content="filled")
+
+    fill = FakeTool("fill", lambda invocation, _context: ask(invocation))
+    fill.resume_with_input = resume
+    reply = _one_call_per_step(
+        _execute(
+            "background",
+            'yield_control()\nr = await tools.fill(value="a")\nprint(r)',
+        ),
+        _execute("program", PROGRAM),
+        _read_cell(1),
+    )
+    agents = Agents(reply=reply)
+    cells = CodeCells(OPENAI_CODE_MODE)
+    execute = CodeModeTool(
+        [fill, FakeTool("send", agents.send)], cells=cells, limits=agents.limits
+    )
+    run = Agent(
+        FakeModelClient(reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        agent_id="agent",
+        tools=[
+            execute.bind(ToolContext),
+            WaitCodeTool(cells, execute.program).bind(ToolContext),
+        ],
+        feature=CellsFeature(cells, before_tool_call=_ask_for_send),
+    ).start(max_steps=5, messages=[UserMessage(content="Fill")])
+    try:
+        _suspended(run)
+        run.submit(
+            HumanToolAnswer(
+                request_id="form-1",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="a"),
+            )
+        )
+        until(
+            lambda: (
+                approvals.opened == 2
+                or _closing(run.snapshot(), "background") is not None
+            )
+        )
+        saved = _suspended(run)
+
+        assert _closing(saved, "background") is None
+        assert saved.progress is not None
+        [second] = saved.progress.open_inputs.values()
+        assert (second.request.request_id, second.tool_call.id) == (
+            "form-2",
+            "background",
+        )
+        assert (second.message_id, second.step_index) == (
+            saved.steps[0].message.id,
+            0,
+        )
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)

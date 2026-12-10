@@ -7,6 +7,7 @@ from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
+from pydantic import TypeAdapter
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,10 @@ from onyx.db.models import (
     QuestionRequest,
     ToolCall,
 )
-from onyx.tools.tool_implementations.question.models import QuestionToolDetails
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    ToolQuestionAnswer,
+)
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "c14c2689b392"
@@ -176,16 +180,14 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         with Session(engine) as session:
             question = session.get(QuestionRequest, question_request_id)
             assert question is not None
-            saved = SavedToolQuestion.model_validate(question)
-            assert [
-                answer.model_dump() for answer in saved.answers or []
-            ] == NEW_ANSWERS
+            new_answers = TypeAdapter(list[ToolQuestionAnswer]).validate_python(
+                NEW_ANSWERS
+            )
+            assert SavedToolQuestion.model_validate(question).answers == new_answers
             call = session.get(ToolCall, call_id)
             assert call is not None and call.result is not None
             assert isinstance(call.result.details, QuestionToolDetails)
-            assert [
-                answer.model_dump() for answer in call.result.details.answers or []
-            ] == NEW_ANSWERS
+            assert call.result.details.answers == new_answers
             checkpoint = session.get(ChatResponseCheckpoint, message_id)
             assert checkpoint is not None
             assert checkpoint.state == {

@@ -542,7 +542,14 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	}
 	for i, q := range req.Questions {
 		if !r.json {
-			fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Header), sanitize.Line(q.Question))
+			switch {
+			case !form:
+				fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Header), sanitize.Line(q.Question))
+			case q.Description != nil:
+				fmt.Fprintf(ios.ErrOut, "Question: %s\n  %s\n", sanitize.Line(q.Question), sanitize.Line(*q.Description))
+			default:
+				fmt.Fprintf(ios.ErrOut, "Question: %s\n", sanitize.Line(q.Question))
+			}
 			for n, option := range q.Options {
 				fmt.Fprintf(ios.ErrOut, "  %d. %s\n", n+1, question.Option(option))
 			}
@@ -550,27 +557,36 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		if wait == nil {
 			continue
 		}
-		prompt := fmt.Sprintf("[1-%d] choose an option / type your own answer / [Enter] no answer: ", len(q.Options))
+		choose := "choose an option"
+		if q.MultiSelect {
+			choose = "choose one or more options, such as 1,3"
+		}
+		prompt := fmt.Sprintf("[1-%d] %s / type your own answer / [Enter] no answer: ", len(q.Options), choose)
 		switch {
 		case form && q.Input != nil:
-			prompt = "type the value / [Enter] leave it empty: "
+			prompt = "type " + question.Expected(*q.Input) + " / [Enter] leave it empty: "
 		case form:
-			prompt = fmt.Sprintf("[1-%d] choose an option / [d] decline: ", len(q.Options))
+			prompt = fmt.Sprintf("[1-%d] %s / [Enter] leave it empty: ", len(q.Options), choose)
 		}
 		line, ok := wait.readLine(prompt)
 		if !ok {
 			return
 		}
-		if form && q.Input == nil && strings.EqualFold(strings.TrimSpace(line), "d") {
-			answers = nil
-			break
-		}
 		answers[i] = question.Parse(q, line, form)
 	}
 	// A form that no one answers here, or that the user declined, is
-	// declined: the server takes no note in place of its values.
+	// declined: the server takes no note in place of its values. The user
+	// declines at a prompt of its own, so no value of a field declines.
 	reply := models.QuestionAnswers{Answers: answers}
-	if form && (wait == nil || answers == nil) {
+	declined := form && wait == nil
+	if form && wait != nil {
+		line, ok := wait.readLine("[Enter] send the form / [d] decline: ")
+		if !ok {
+			return
+		}
+		declined = strings.EqualFold(strings.TrimSpace(line), "d")
+	}
+	if declined {
 		reply = models.QuestionAnswers{Decline: true}
 	}
 	result, err := r.client.AnswerQuestions(r.ctx, id, reply)

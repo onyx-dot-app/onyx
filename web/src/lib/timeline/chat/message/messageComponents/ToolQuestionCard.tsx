@@ -42,13 +42,27 @@ const FORM_MESSAGE = {
   img: () => null,
 };
 
+/** A timestamp as a local date-time control shows it: local time to the
+ * minute, with no time zone. Text that is not a time gives "". */
+function localDateTime(timestamp: string): string {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime())
+    ? ""
+    : new Date(time.getTime() - time.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 16);
+}
+
 /** The choice that the card fills first: a question's default options, or
  * the default text of its field. */
 function defaultChoice(question: ToolQuestion): Choice {
   const defaults = question.defaults ?? [];
-  return question.input
-    ? { optionLabels: [], note: defaults[0] ?? "" }
-    : { optionLabels: defaults, note: "" };
+  if (!question.input) return { optionLabels: defaults, note: "" };
+  const note = defaults[0] ?? "";
+  return {
+    optionLabels: [],
+    note: question.input.format === "date-time" ? localDateTime(note) : note,
+  };
 }
 
 /** The native input type of a form field. */
@@ -65,15 +79,26 @@ function inputType(question: ToolQuestion): string {
 /** The card's answer to one question: its chosen options, a note, or both. */
 function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
   const note = choice.note.trim();
+  const fallback = question.defaults?.[0];
   return {
     question_id: question.id,
     // A saved question can repeat a label; each label counts once.
     option_labels: [
       ...new Set(question.options.map((option) => option.label)),
     ].filter((label) => choice.optionLabels.includes(label)),
-    // A field's text goes to the server as typed; a note goes to the agent.
+    // A field's text goes to the server as typed, a local time as a UTC
+    // timestamp; a note goes to the agent. The control holds only minutes,
+    // so an unchanged default goes back as the server sent it.
     ...(question.input
-      ? { user_note: null, value: note || null }
+      ? {
+          user_note: null,
+          value:
+            note && question.input.format === "date-time"
+              ? fallback && note === localDateTime(fallback)
+                ? fallback
+                : new Date(note).toISOString()
+              : note || null,
+        }
       : { user_note: note || null }),
   };
 }
@@ -250,6 +275,7 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                         type={inputType(item)}
                         value={choice.note}
                         aria-label={item.question}
+                        aria-required={!item.optional}
                         maxLength={item.input.max_length ?? undefined}
                         min={item.input.minimum ?? undefined}
                         max={item.input.maximum ?? undefined}
@@ -515,7 +541,12 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
     const option = answer?.option_labels.length
       ? format.list(answer.option_labels)
       : null;
-    const note = answer?.user_note ?? null;
+    // A form field's answer is its value; a time shows in local time.
+    const time =
+      item.input?.format === "date-time" && answer?.value
+        ? localDateTime(answer.value).replace("T", " ")
+        : "";
+    const note = answer?.user_note ?? (time || answer?.value) ?? null;
     return {
       id: item.id,
       question: item.question,

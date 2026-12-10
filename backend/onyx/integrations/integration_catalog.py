@@ -28,6 +28,7 @@ from onyx.configs.app_configs import (
 from onyx.db.integration import list_mcp_servers
 from onyx.db.models import Integration, MCPServer
 from onyx.integrations.models import MCP_PRODUCT_SEPARATOR, McpEndpoint, McpServerConfig
+from onyx.utils.url import normalize_mcp_server_url
 from shared_configs.configs import MULTI_TENANT
 
 
@@ -213,7 +214,11 @@ def mcp_server_config(
                 enabled=server.enabled,
                 product=server.product_key,
                 product_name=product.name if product is not None else None,
-                confirms_actions=product is not None and product.confirms_actions,
+                # Only the product's own endpoint confirms actions with forms.
+                confirms_actions=product is not None
+                and product.confirms_actions
+                and normalize_mcp_server_url(server.server_url)
+                == normalize_mcp_server_url(product.url),
             )
             for server in servers
             for product in [

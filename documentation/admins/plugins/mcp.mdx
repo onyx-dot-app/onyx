@@ -193,6 +193,8 @@ The **Actions** tab also sets the approval policy for each tool. The policy appl
 
 Each tool starts at **Ask**. A tool that the server marks as read-only (`readOnlyHint`) starts at **Allow**.
 Onyx cannot confirm that a tool is read-only. If you do not trust the server, set its tools to **Ask**.
+The tools of the Google servers that you add from the catalog start at **Allow**,
+because these servers ask the user to confirm sensitive actions with a form. See [Forms in Chat](#forms-in-chat).
 Onyx reads the marks when it loads the tools. To read them again now, click **Refresh**.
 Onyx saves a setting only when it is different from the tool's default.
 If a tool keeps its default and a refresh changes the default, the tool uses the new default. After a refresh,
@@ -285,6 +287,19 @@ and the agent gets an error that explains why:
 In these chats, a call of a tool with the **Auto** policy runs when the Auto Approval Model finds it safe.
 In a **Usage Only** incognito chat, Onyx saves no record of that approval. When the model does not find the call safe,
 the call does not run.
+
+### Forms in Chat
+
+During a tool call, an MCP server can ask the user for more data with a form.
+The Google servers in the catalog use forms to confirm sensitive actions. The answer pauses,
+and a card shows the server name, the server's message, and the fields of the form.
+The user fills in the fields and clicks **Submit**, or clicks **Decline**.
+The server gets the answer and continues the call. After the answer, the card becomes a record of the answer,
+or shows **Declined**.
+
+As an approval request, a form has no time limit. If the user reloads the page or opens the chat again,
+the card shows again. If the user stops the answer, or sends a message in place of the form, the action does not run.
+In a chat that cannot show a form, the call fails, and the agent gets an error.
 
 ### Tool results
 

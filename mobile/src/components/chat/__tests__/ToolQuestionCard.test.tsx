@@ -682,3 +682,108 @@ describe("ToolQuestionCard with an MCP server's form", () => {
     expect(view.getByText("Declined")).toBeTruthy();
   });
 });
+
+// Jest runs in America/Los_Angeles, eight hours behind UTC in December.
+describe("ToolQuestionCard with a date-time field", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useToolQuestionUi.setState({ localStatuses: new Map() });
+    openPausedResponse();
+  });
+
+  function startCard(
+    defaults: string[],
+    resolution: QuestionResolution | null = null,
+  ) {
+    const value: ToolQuestion = {
+      turnIndex: 0,
+      request: {
+        ...form,
+        question_request_id: "f2",
+        questions: [
+          {
+            id: "start",
+            header: "Start",
+            question: "Start",
+            options: [],
+            multi_select: false,
+            input: { type: "string", format: "date-time" },
+            defaults,
+          },
+        ],
+      },
+      resolution,
+    };
+    return <ToolQuestionCard question={value} showsTypedAnswer />;
+  }
+
+  it("shows its default in local time and sends a timestamp with a time zone", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      continuation: null,
+    });
+    const view = render(startCard(["2026-12-10T22:30:45Z"]));
+
+    const field = view.getByPlaceholderText("YYYY-MM-DD HH:MM");
+    expect(field.props.accessibilityLabel).toBe("Start");
+    expect(field.props.value).toBe("2026-12-10 14:30");
+    fireEvent.changeText(field, "2026-12-11 09:05");
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-12-11T17:05:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("sends an unchanged default as the server sent it", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f2",
+      continuation: null,
+    });
+    const view = render(startCard(["2026-12-10T22:30:45Z"]));
+
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        {
+          question_id: "start",
+          option_labels: [],
+          value: "2026-12-10T22:30:45Z",
+        },
+      ],
+    });
+  });
+
+  it("leaves the field empty when its default is not a time", () => {
+    const view = render(startCard(["next week"]));
+
+    expect(view.getByPlaceholderText("YYYY-MM-DD HH:MM").props.value).toBe("");
+  });
+
+  it("records its value in local time", () => {
+    const view = render(
+      startCard(["2026-12-10T22:30:45Z"], {
+        outcome: "answered",
+        answered_via: "card",
+        answers: [
+          {
+            question_id: "start",
+            option_labels: [],
+            value: "2026-12-10T22:30:45Z",
+          },
+        ],
+      }),
+    );
+
+    expect(view.getByText("Start: 2026-12-10 14:30")).toBeTruthy();
+  });
+});

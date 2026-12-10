@@ -262,6 +262,8 @@ type ToolQuestion struct {
 	Header   string               `json:"header"`
 	Question string               `json:"question"`
 	Options  []ToolQuestionOption `json:"options"`
+	// MultiSelect lets the user choose several options; otherwise one.
+	MultiSelect bool `json:"multi_select,omitempty"`
 	// Input is set on a typed field of an MCP server's form; its text is
 	// the answer's Value.
 	Input    *ToolQuestionInput `json:"input,omitempty"`
@@ -271,9 +273,11 @@ type ToolQuestion struct {
 	Description *string `json:"description,omitempty"`
 }
 
-// ToolQuestionInput is the type of a form field: string, number or integer.
+// ToolQuestionInput is the type of a form field: string, number or integer,
+// and the format of a string: email, uri, date or date-time.
 type ToolQuestionInput struct {
-	Type string `json:"type"`
+	Type   string `json:"type"`
+	Format string `json:"format,omitempty"`
 }
 
 // ElicitationPrompt names the MCP server that asks with its form, and the

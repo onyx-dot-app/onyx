@@ -418,6 +418,9 @@ class ToolBatch:
                     self, call, opened.message_id, opened.step_index
                 ),
                 run_work=self.run.work,
+                input_requests=_InputRequests(
+                    self, call, opened.message_id, opened.step_index
+                ),
             )
             try:
                 taken = tool.continue_open_input(invocation, answered)
@@ -629,7 +632,7 @@ class ToolBatch:
             or self.run.config.approval_required
             else None,
             run_work=self.run.work,
-            input_requests=_InputRequests(self, call),
+            input_requests=_InputRequests(self, call, self.message_id, self.step.index),
         )
         try:
             if children is not None:
@@ -676,11 +679,16 @@ class ToolBatch:
 
 class _InputRequests(InputRequests):
     """Opens the requests that one direct call, or a call that it makes for
-    the model, opens while it runs. They show at the place of the call."""
+    the model, opens while it runs. They show at `message_id` and
+    `step_index`, the place of the call."""
 
-    def __init__(self, batch: ToolBatch, call: ToolCall) -> None:
+    def __init__(
+        self, batch: ToolBatch, call: ToolCall, message_id: str, step_index: int
+    ) -> None:
         self._batch = batch
         self._call = call
+        self._message_id = message_id
+        self._step_index = step_index
 
     def ask(
         self,
@@ -701,8 +709,8 @@ class _InputRequests(InputRequests):
         if isinstance(outcome, ToolResult):
             return outcome
         nested = NestedInputRequest(
-            message_id=batch.message_id,
-            step_index=batch.step.index,
+            message_id=self._message_id,
+            step_index=self._step_index,
             tool_call=self._call,
             nested_call=nested_call,
             request=outcome.model_copy(

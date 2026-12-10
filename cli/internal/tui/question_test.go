@@ -571,3 +571,116 @@ func TestAFormFieldShowsItsDescriptionUnderItsTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestAFormMultiSelectFieldTakesSeveralOptions(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	request := formRequest("f1")
+	request.Questions = []models.ToolQuestion{{ID: "labels", Header: "Labels", Question: "Labels", MultiSelect: true, Options: []models.ToolQuestionOption{{Label: "bug"}, {Label: "ui"}, {Label: "docs"}}}}
+	m = receive(t, m, ch, request)
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "numbers such as 1,3") {
+		t.Fatalf("the card does not say that it takes several options:\n%s", card)
+	}
+	m.input.textInput.SetValue("1,3")
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "labels", OptionLabels: []string{"bug", "docs"}}}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAnOptionalFormChoiceCanBeSkipped(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	request := formRequest("f1")
+	request.Questions = []models.ToolQuestion{{ID: "priority", Header: "Priority", Question: "Priority", Optional: true, Options: []models.ToolQuestionOption{{Label: "High"}, {Label: "Low"}}}}
+	m = receive(t, m, ch, request)
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "Skip") {
+		t.Fatalf("an optional choice offers no Skip:\n%s", card)
+	}
+	for range 2 {
+		m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	}
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "priority"}}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestATypedFormFieldOwnsTheDraft(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m = receive(t, m, ch, agentRequest("b1"))
+	request := formRequest("f1")
+	request.Questions = request.Questions[1:]
+	m = receive(t, m, ch, request)
+	m.splashShown = true
+	m.input.textInput.Focus()
+
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if cmd != nil {
+		decide(t, m, cmd)
+	}
+	if len(client.decisions) != 0 || m.approvals[0].sending != "" {
+		t.Fatalf("typing a value decided the background request: %v", client.decisions)
+	}
+	m.input.textInput.SetValue("")
+	m, _ = press(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
+	if m.input.menuVisible {
+		t.Fatal("the command menu opened for a value")
+	}
+	m.input.textInput.SetValue("/quit")
+	m, cmd = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "note", Value: "/quit"}}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAFormMessageWraps(t *testing.T) {
+	m, ch := streamingModel(&decidingClient{})
+	m.viewport.setWidth(30)
+	request := formRequest("f1")
+	request.Elicitation.Message = "Send a message to Ann about the quarterly report draft"
+	m = receive(t, m, ch, request)
+	card := cardEntry(t, m, "f1")
+	if !strings.Contains(card, "report draft") {
+		t.Fatalf("the message is cut:\n%s", card)
+	}
+}
+
+func TestARequiredTypedFormFieldShowsItsFormatAndDeclinesOnlyFromDecline(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	request := formRequest("f1")
+	m.viewport.setWidth(120)
+	request.Questions = []models.ToolQuestion{
+		{ID: "due", Header: "Due", Question: "Due", Input: &models.ToolQuestionInput{Type: "string", Format: "date"}},
+		{ID: "start", Header: "Start", Question: "Start", Input: &models.ToolQuestionInput{Type: "string", Format: "date-time"}},
+	}
+	m = receive(t, m, ch, request)
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "YYYY-MM-DD, such as 2026-12-10") {
+		t.Fatalf("the card does not show the date format:\n%s", card)
+	}
+
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd != nil || len(client.answers) != 0 || len(m.questions) != 1 || m.questions[0].step != 0 {
+		t.Fatalf("enter with no value answered or declined the form: %+v", client.answers)
+	}
+
+	m.input.textInput.SetValue("2026-12-10")
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "RFC 3339 with an offset, such as 2026-12-10T15:00:00-08:00") {
+		t.Fatalf("the card does not show the date-time format:\n%s", card)
+	}
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, cmd = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}

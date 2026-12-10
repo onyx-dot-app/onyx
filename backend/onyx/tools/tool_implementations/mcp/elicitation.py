@@ -8,6 +8,8 @@ field. The answers route checks the values against the schema before it
 saves them.
 """
 
+import math
+
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
@@ -144,6 +146,8 @@ def elicitation_questions(form: dict[str, JsonValue]) -> list[ToolQuestion]:
                 defaults=defaults,
             )
         )
+    if not questions:
+        raise ValueError("The form has no fields")
     return questions
 
 
@@ -179,7 +183,7 @@ def elicitation_content(
             continue
         kind = schema.get("type")
         try:
-            content[key] = (
+            value = (
                 int(text)
                 if kind == "integer"
                 else float(text)
@@ -188,6 +192,10 @@ def elicitation_content(
             )
         except ValueError as error:
             raise ValueError(f"Answer {key!r} with a {kind}") from error
+        # float() reads "nan" and "inf", which JSON cannot carry.
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"Answer {key!r} with a finite number")
+        content[key] = value
     validator = Draft202012Validator(
         form.requested_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
     )

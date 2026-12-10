@@ -1290,8 +1290,8 @@ class ChatApprovals(BaseModel):
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
     agent_names: dict[int, str] = Field(default_factory=dict)
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
-    # The questions of the responses, by response, in the order they were
-    # asked. Only root responses ask.
+    # The questions of the responses and of the runs that they started, by
+    # response, in the order they were asked.
     questions: dict[int, list[SavedToolQuestion]] = Field(default_factory=dict)
 
 

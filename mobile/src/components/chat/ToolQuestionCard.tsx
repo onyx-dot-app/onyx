@@ -57,8 +57,31 @@ function announce(message: string): void {
     AccessibilityInfo.announceForAccessibility(message);
 }
 
-function answerText(answer: ToolQuestionAnswer): string {
-  return [answer.option_labels.join(", "), answer.user_note, answer.value]
+// A timestamp as the user reads and types it: local time to the minute, "YYYY-MM-DD HH:MM". Text
+// that is not a time gives "".
+function localDateTime(timestamp: string): string {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime())
+    ? ""
+    : new Date(time.getTime() - time.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 16)
+        .replace("T", " ");
+}
+
+function answerText(
+  question: ToolQuestionItem,
+  answer: ToolQuestionAnswer,
+): string {
+  const time =
+    question.input?.format === "date-time" && answer.value
+      ? localDateTime(answer.value)
+      : "";
+  return [
+    answer.option_labels.join(", "),
+    answer.user_note,
+    time || answer.value,
+  ]
     .filter((part): part is string => !!part)
     .join(" · ");
 }
@@ -79,8 +102,21 @@ function questionAnswer(
   note: string | undefined,
 ): ToolQuestionAnswer | null {
   if (question.input) {
-    const value = note?.trim();
-    if (!value && !question.optional) return null;
+    const text = note?.trim();
+    if (!text && !question.optional) return null;
+    // A local date and time goes to the server as a UTC timestamp. The field holds only minutes, so
+    // an unchanged default goes back as the server sent it.
+    const fallback = question.defaults?.[0];
+    const time =
+      text && question.input.format === "date-time"
+        ? new Date(text.replace(" ", "T"))
+        : null;
+    const value =
+      time && fallback && text === localDateTime(fallback)
+        ? fallback
+        : time && !Number.isNaN(time.getTime())
+          ? time.toISOString()
+          : text;
     return value
       ? { question_id: question.id, option_labels: [], value }
       : { question_id: question.id, option_labels: [] };
@@ -175,7 +211,7 @@ function QuestionRecord({
   const lines = question.request.questions.flatMap((item) => {
     const answer = answers.get(item.id);
     return answer
-      ? [{ id: item.id, text: `${item.header}: ${answerText(answer)}` }]
+      ? [{ id: item.id, text: `${item.header}: ${answerText(item, answer)}` }]
       : [];
   });
   return (
@@ -247,9 +283,14 @@ function ToolQuestionCardComponent({
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(
     () =>
       new Map(
-        request.questions.flatMap((item) =>
-          item.input && item.defaults?.[0] ? [[item.id, item.defaults[0]]] : [],
-        ),
+        request.questions.flatMap((item): [string, string][] => {
+          const value = item.input ? item.defaults?.[0] : undefined;
+          const text =
+            value && item.input?.format === "date-time"
+              ? localDateTime(value)
+              : value;
+          return text ? [[item.id, text]] : [];
+        }),
       ),
   );
   const [page, setPage] = useState(0);
@@ -404,8 +445,11 @@ function ToolQuestionCardComponent({
         ) : null}
         <View
           key={item.id}
-          accessibilityRole={item.multi_select ? undefined : "radiogroup"}
-          accessibilityLabel={item.question}
+          // A field's input carries its label.
+          accessibilityRole={
+            item.input || item.multi_select ? undefined : "radiogroup"
+          }
+          accessibilityLabel={item.input ? undefined : item.question}
           className="gap-6"
         >
           {/* A form field shows its title, and its description only when it says more. */}
@@ -441,7 +485,15 @@ function ToolQuestionCardComponent({
                   : "numeric"
               }
               maxLength={item.input.max_length ?? undefined}
-              placeholder={item.optional ? "Optional" : "Your answer"}
+              placeholder={
+                item.input.format === "date-time"
+                  ? "YYYY-MM-DD HH:MM"
+                  : item.input.format === "date"
+                    ? "YYYY-MM-DD"
+                    : item.optional
+                      ? "Optional"
+                      : "Your answer"
+              }
               accessibilityLabel={item.question}
             />
           ) : null}
