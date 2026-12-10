@@ -451,9 +451,9 @@ def model_is_reasoning_model(model_name: str, model_provider: str) -> bool:
             )
 
         full_model_name = (
-            f"{model_provider}/{model_name}"
-            if model_provider not in model_name
-            else model_name
+            model_name
+            if model_name.startswith(f"{model_provider}/")
+            else f"{model_provider}/{model_name}"
         )
         return _probe_supports_reasoning(full_model_name)
 
