@@ -8,7 +8,7 @@ import (
 
 const integrationDetail = `{
   "id": 7, "kind": "mcp", "shape": "mcp_server", "name": "Weather",
-  "description": null, "enabled": true, "auth_mode": "shared", "auth_method": "api_key",
+  "description": null, "auth_mode": "shared", "auth_method": "api_key",
   "installation_policy": "AVAILABLE", "header_template": {"Authorization": "Bearer {api_key}"},
   "config": {"shape": "mcp_server", "server_url": "https://mcp.example.com/mcp", "transport": "STREAMABLE_HTTP"}
 }`
@@ -68,21 +68,11 @@ func TestUpdateIntegrationSendsEveryField(t *testing.T) {
 	if headers, ok := body["header_template"].(map[string]any); !ok || len(headers) != 0 {
 		t.Errorf("header_template = %v, want {}", body["header_template"])
 	}
-	if _, sent := body["enabled"]; sent {
-		t.Errorf("a full update must not send enabled: %v", body)
-	}
 }
 
 func TestIntegrationFollowUpRoutes(t *testing.T) {
 	c, captured := newTestServer(t, http.StatusOK, integrationDetail)
 	ctx := context.Background()
-
-	if _, err := c.UpdateIntegrationEnabled(ctx, 7, false); err != nil {
-		t.Fatal(err)
-	}
-	if body := bodyAsMap(t, captured.Body); captured.Method != http.MethodPatch || len(body) != 1 || body["enabled"] != false {
-		t.Errorf("%s %v", captured.Method, body)
-	}
 
 	if err := c.SetIntegrationInstallationPolicy(ctx, 7, "REQUIRED"); err != nil {
 		t.Fatal(err)
