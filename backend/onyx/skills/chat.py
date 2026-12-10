@@ -192,7 +192,17 @@ def accept_picks(
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
         message = AcceptedPicks()
-        for mention in dict.fromkeys(mentions):
+        seen: set[str | int] = set()
+        for mention in mentions:
+            # An integration is the same pick whatever name the client sent.
+            key = (
+                mention.integration_id
+                if isinstance(mention, IntegrationMention)
+                else mention.name
+            )
+            if key in seen:
+                continue
+            seen.add(key)
             if isinstance(mention, IntegrationMention):
                 record = integrations.get(mention.integration_id)
                 if record is not None:

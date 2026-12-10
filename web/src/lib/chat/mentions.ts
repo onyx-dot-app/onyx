@@ -14,6 +14,8 @@ export const MENTION_TRIGGER = "/";
  * accepts both. The composer writes only `MENTION_TRIGGER`. */
 const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
 
+const WORD_OPENERS = `([{"'“‘`;
+
 /** The `/` menu's match, ignoring case: the skills whose full name or last
  * `:` segment starts with the query, and the integrations with a word of the
  * name that does. A plugin command's segment also matches without its
@@ -103,19 +105,29 @@ export function placeMentions(
     else unplaced.push(mention);
   }
   unplaced.sort((a, b) => b.name.length - a.name.length);
+  // A word start has only opening brackets or quotes between it and the
+  // whitespace before it, so a URL path or an email address is not one.
+  const startsWord = (at: number) => {
+    let start = at;
+    while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
+    return start === 0 || /\s/.test(text.charAt(start - 1));
+  };
+  const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
   for (const mention of unplaced) {
     const length = MENTION_TRIGGER.length + mention.name.length;
-    const free = Array.from(
-      { length: text.length },
-      (_, index) => index
-    ).filter(
-      (index) => hasToken(text, mention.name, index) && isFree(index, length)
-    );
-    // A word start before the inside of a word, such as a URL path, and
-    // `/name` before an old message's `@name`.
-    const startsWord = (at: number) =>
-      /^[([{"'“‘]*$/.test(text.slice(0, at).split(/\s/).pop() ?? "");
-    const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
+    const free: number[] = [];
+    for (const trigger of PLACEABLE_TRIGGERS) {
+      const token = trigger + mention.name;
+      for (
+        let at = text.indexOf(token);
+        at !== -1;
+        at = text.indexOf(token, at + 1)
+      )
+        if (isFree(at, length)) free.push(at);
+    }
+    free.sort((a, b) => a - b);
+    // A word start before the inside of a word, and `/name` before an old
+    // message's `@name`.
     const index =
       free.find((at) => slash(at) && startsWord(at)) ??
       free.find(startsWord) ??

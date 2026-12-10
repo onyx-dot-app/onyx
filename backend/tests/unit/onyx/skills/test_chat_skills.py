@@ -373,7 +373,8 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
                     SkillMention(name="review"),
                     IntegrationMention(integration_id=9),
                     IntegrationMention(integration_id=8),
-                    IntegrationMention(integration_id=7),
+                    # The same integration with a name: still one pick.
+                    IntegrationMention(integration_id=7, name="GitHub"),
                 ]
             ],
             [review],
