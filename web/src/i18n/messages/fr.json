@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "Bien démarrer",
         "progressShort": "{done}/{total}",
+        "stepDone": "Terminé",
         "collapse": {
           "ariaLabel": "Replier la liste"
         },
@@ -15069,6 +15070,9 @@
           "hide": {
             "label": "Masquer"
           }
+        },
+        "rail": {
+          "label": "Bien démarrer : {done} sur {total}"
         }
       }
     },

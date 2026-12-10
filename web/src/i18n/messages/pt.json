@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "Primeiros passos",
         "progressShort": "{done}/{total}",
+        "stepDone": "Concluído",
         "collapse": {
           "ariaLabel": "Recolher a lista"
         },
@@ -15069,6 +15070,9 @@
           "hide": {
             "label": "Ocultar"
           }
+        },
+        "rail": {
+          "label": "Primeiros passos: {done} de {total}"
         }
       }
     },

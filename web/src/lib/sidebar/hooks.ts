@@ -75,13 +75,9 @@ function windowOfUrl(url: string): SidebarWindow {
   return sidebarWindow(pathname);
 }
 
-/**
- * Each window's home: where its rail tab goes while the window is shown, and
- * where the sidebar's logo and the New Session tab go. Chats' home is a new
- * session; on a new session, it clears the query shown.
- */
 /** A link to a fresh new session, optionally with its input filled in. A
- * click clears the session being left, as the New Session tab does. */
+ * click clears the session being left, as the New Session tab does; a link
+ * with an input leaves the composer in Chat mode. */
 export function useNewSessionLink(): (userPrompt?: string) => LinkProps {
   const appPosition = useAppPosition();
   const resetNewSession = useResetNewSession();
@@ -92,12 +88,19 @@ export function useNewSessionLink(): (userPrompt?: string) => LinkProps {
       onClick: (event) => {
         const handledBefore = event.defaultPrevented;
         newSession.onClick(event);
-        if (!handledBefore && event.defaultPrevented) resetNewSession();
+        if (!handledBefore && event.defaultPrevented) {
+          resetNewSession(userPrompt === undefined ? undefined : "chat");
+        }
       },
     };
   };
 }
 
+/**
+ * Each window's home: where its rail tab goes while the window is shown, and
+ * where the sidebar's logo and the New Session tab go. Chats' home is a new
+ * session; on a new session, it clears the query shown.
+ */
 export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   const navigation = useNavigation();
   const newSessionLink = useNewSessionLink();

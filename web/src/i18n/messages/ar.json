@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "ابدأ هنا",
         "progressShort": "{done}/{total}",
+        "stepDone": "تم",
         "collapse": {
           "ariaLabel": "طي القائمة"
         },
@@ -15069,6 +15070,9 @@
           "hide": {
             "label": "إخفاء"
           }
+        },
+        "rail": {
+          "label": "ابدأ هنا: {done} من {total}"
         }
       }
     },

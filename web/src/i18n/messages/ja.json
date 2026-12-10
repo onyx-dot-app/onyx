@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "はじめに",
         "progressShort": "{done}/{total}",
+        "stepDone": "完了",
         "collapse": {
           "ariaLabel": "チェックリストを折りたたむ"
         },
@@ -15069,6 +15070,9 @@
           "hide": {
             "label": "非表示"
           }
+        },
+        "rail": {
+          "label": "はじめに：{total} 件中 {done} 件"
         }
       }
     },

@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "快速入门",
         "progressShort": "{done}/{total}",
+        "stepDone": "已完成",
         "collapse": {
           "ariaLabel": "收起清单"
         },
@@ -15069,6 +15070,9 @@
           "hide": {
             "label": "隐藏"
           }
+        },
+        "rail": {
+          "label": "快速入门：{done}/{total}"
         }
       }
     },
