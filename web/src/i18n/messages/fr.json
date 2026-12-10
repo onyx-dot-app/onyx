@@ -13090,6 +13090,9 @@
         "makePrivateErrorToast": {
           "message": "Impossible de rendre la discussion privée"
         },
+        "manualCopyToast": {
+          "message": "Discussion partagée. Sélectionnez le lien et copiez-le manuellement."
+        },
         "nowPrivateToast": {
           "message": "La discussion est maintenant privée"
         },

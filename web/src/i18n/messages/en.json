@@ -13090,6 +13090,9 @@
         "makePrivateErrorToast": {
           "message": "Failed to make chat private"
         },
+        "manualCopyToast": {
+          "message": "Chat shared. Select the link and copy it manually."
+        },
         "nowPrivateToast": {
           "message": "Chat is now private"
         },

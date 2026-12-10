@@ -13090,6 +13090,9 @@
         "makePrivateErrorToast": {
           "message": "채팅을 비공개로 전환하지 못했습니다"
         },
+        "manualCopyToast": {
+          "message": "채팅을 공유했습니다. 링크를 선택하여 직접 복사하세요."
+        },
         "nowPrivateToast": {
           "message": "채팅이 비공개로 전환되었습니다"
         },

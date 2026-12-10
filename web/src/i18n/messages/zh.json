@@ -13090,6 +13090,9 @@
         "makePrivateErrorToast": {
           "message": "将对话设为私有失败"
         },
+        "manualCopyToast": {
+          "message": "聊天已共享。请选择链接并手动复制。"
+        },
         "nowPrivateToast": {
           "message": "对话现在为私有"
         },

@@ -12,6 +12,7 @@ import {
   expect,
 } from "@playwright/test";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import { ShareChatDialog } from "@tests/e2e/pages/ShareChatDialog";
 import { InputBar } from "@tests/e2e/chat/InputBar";
 
 /** Set on an element to tell later whether React kept it or mounted a new one. */
@@ -78,7 +79,7 @@ export class ChatPage {
 
   readonly shareMenuButton: Locator;
   readonly shareMenu: Locator;
-  readonly shareDialog: Locator;
+  readonly shareDialog: ShareChatDialog;
 
   constructor(page: Page) {
     this.page = page;
@@ -129,7 +130,7 @@ export class ChatPage {
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
     this.shareMenu = page.getByRole("menu", { name: "Share or export" });
-    this.shareDialog = page.getByRole("dialog");
+    this.shareDialog = new ShareChatDialog(page);
   }
 
   humanMessage(index = 0): Locator {
@@ -1090,7 +1091,7 @@ export class ChatPage {
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
     await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
-    await expect(this.shareDialog).toBeVisible();
+    await expect(this.shareDialog.dialog).toBeVisible();
   }
 
   /** Picks an export row of the share menu and returns the download. */
