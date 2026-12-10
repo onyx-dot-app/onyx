@@ -2,7 +2,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
@@ -3806,16 +3806,22 @@ def _sent_tool_call_ids(llm: LitellmLLM) -> tuple[list[str], list[str]]:
     return call_ids, result_ids
 
 
+# Factories, not instances: building an LLM at collection time warms model
+# map caches that other test modules rely on being cold.
 @pytest.mark.parametrize(
-    "llm",
+    "make_llm",
     [
-        _azure_llm("mistral-large-3", api_version="2025-03-01-preview"),
-        _openai_compatible_llm("mistralai/Mistral-Small-3.2-24B-Instruct"),
+        lambda: _azure_llm("mistral-large-3", api_version="2025-03-01-preview"),
+        lambda: _openai_compatible_llm("mistralai/Mistral-Small-3.2-24B-Instruct"),
     ],
+    ids=["azure", "openai_compatible"],
 )
-def test_mistral_gets_valid_paired_tool_call_ids(llm: LitellmLLM) -> None:
+def test_mistral_gets_valid_paired_tool_call_ids(
+    make_llm: Callable[[], LitellmLLM],
+) -> None:
     """Mistral accepts only 9-character alphanumeric tool call IDs, so IDs
     from other providers are mapped and stay paired with their results."""
+    llm = make_llm()
     call_ids, result_ids = _sent_tool_call_ids(llm)
 
     assert all(re.fullmatch(r"[a-zA-Z0-9]{9}", call_id) for call_id in call_ids)
