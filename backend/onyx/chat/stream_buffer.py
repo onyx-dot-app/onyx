@@ -200,9 +200,14 @@ class StreamBufferWriter:
                     self._stream_id,
                 )
 
-    def end_replay(self) -> None:
-        """End a chunk at the end of the replayed saved output and record it, so
-        a reader can tell the replay from the output that follows it."""
+    def end_replay(self, line: str) -> None:
+        """Append the `ReplayEnd` line, end its chunk and record that chunk as
+        the end of the replay in the same metadata write, so a reader that gets
+        the chunk also gets the end of the replay."""
+        if self._meta.truncated or self._meta.done:
+            return
+        self._pending.append(line)
+        self._pending_bytes += len(line)
         self._replay_ends = True
         self.flush()
 
@@ -398,8 +403,8 @@ class ChatDelivery:
         self.reader = ChatStream()
         self.finished: Future[None] = Future()
         self._buffer = buffer
-        # None marks the end of a replayed response's saved output.
-        self._pending_replay: list[str | None] = []
+        # Each line with whether it ends a replayed response's saved output.
+        self._pending_replay: list[tuple[str, bool]] = []
         self._pending_replay_bytes = 0
         self._finished = threading.Event()
         self._closing = False
@@ -438,9 +443,9 @@ class ChatDelivery:
                 self._pending_replay.clear()
                 self._pending_replay_bytes = 0
                 return
-            self._pending_replay.append(line)
-            if isinstance(item, Packet) and isinstance(item.obj, ReplayEnd):
-                self._pending_replay.append(None)
+            self._pending_replay.append(
+                (line, isinstance(item, Packet) and isinstance(item.obj, ReplayEnd))
+            )
             self._pending_replay_bytes = pending_bytes
             flush_replay = pending_bytes >= _FLUSH_THRESHOLD_BYTES
         # Control publishers must not wait for cache I/O.
@@ -502,11 +507,11 @@ class ChatDelivery:
         buffer = self._buffer
         try:
             if buffer is not None:
-                for line in lines:
+                for line, ends_replay in lines:
                     if self._replay_unavailable.is_set():
                         break
-                    if line is None:
-                        buffer.end_replay()
+                    if ends_replay:
+                        buffer.end_replay(line)
                     else:
                         buffer.append_line(line)
                 if self._replay_unavailable.is_set() and not buffer.truncated:

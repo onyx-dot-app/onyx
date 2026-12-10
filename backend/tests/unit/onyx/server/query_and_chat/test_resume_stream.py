@@ -299,8 +299,7 @@ def test_a_resumed_stream_completes_its_replay_only_at_the_replay_end() -> None:
         if reads == 2:
             writer.append_line('{"content":"saved"}\n')
             writer.flush()
-            writer.append_line('{"content":"replay end"}\n')
-            writer.end_replay()
+            writer.end_replay('{"content":"replay end"}\n')
             writer.append_line('{"content":"live"}\n')
             writer.flush()
         elif reads == 4:
@@ -413,8 +412,7 @@ def test_a_reader_that_reattaches_in_the_replay_reads_to_its_end_first() -> None
     writer = StreamBufferWriter(cache, session_id, 42)
     writer.append_line('{"content":"saved a"}\n')
     writer.flush()
-    writer.append_line('{"content":"saved b"}\n')
-    writer.end_replay()
+    writer.end_replay('{"content":"saved b"}\n')
     writer.append_line('{"content":"live"}\n')
     writer.mark_done()
     app = FastAPI()
