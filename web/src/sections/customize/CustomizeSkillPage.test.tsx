@@ -1170,41 +1170,6 @@ test("Publish update publishes the version on show, not a newer one in the list"
   );
 });
 
-test("a built-in the deployment turned off shows why, not Always on", async () => {
-  const id = "999586e6-4424-4466-ae16-872be3c8b42b";
-  window.history.replaceState(null, "", `/app/customize/skills/${id}`);
-  mockFetch({
-    "/api/plugins": {
-      builtins: [
-        builtinFixture({
-          id,
-          name: "pptx",
-          is_available: false,
-          unavailable_reason: "Browser runtime is not enabled.",
-        }),
-      ],
-      customs: [],
-    },
-    [`/api/plugins/${id}/preview`]: {
-      source: "builtin",
-      id,
-      name: "pptx",
-      description: "Build PowerPoint decks.",
-      author_email: null,
-      instructions_markdown: "# pptx",
-      files: [],
-    },
-  });
-  render(<CustomizeSkillPage skillId={id} />);
-
-  expect(
-    await screen.findByText("Browser runtime is not enabled.")
-  ).toBeVisible();
-  expect(
-    screen.queryByText(messages.customize.catalog.state.alwaysOn)
-  ).not.toBeInTheDocument();
-});
-
 test("a current version waiting for review says so beside the picker", async () => {
   open(
     detail({

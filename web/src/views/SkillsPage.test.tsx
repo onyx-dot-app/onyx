@@ -93,8 +93,6 @@ function customSkill(id: string, name: string): CustomSkill {
     id,
     name,
     description: `${name} description`,
-    is_available: null,
-    unavailable_reason: null,
     is_valid: true,
     is_personal: false,
     enabled: false,
@@ -137,7 +135,6 @@ function builtinSkill(): SkillsList["builtins"][number] {
     ...customSkill("builtin-browser", "Browser"),
     source: "builtin",
     can_toggle: false,
-    is_available: true,
     is_personal: false,
   };
 }

@@ -20,17 +20,14 @@ or external app is a single ``_REGISTRY`` entry plus its on-disk
 ``builtin/<skill_id>/`` directory.
 """
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from functools import cache
 from pathlib import Path
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
-from sqlalchemy.orm import Session
 
-from onyx.configs.sandbox_configs import ENABLE_BROWSER
 from onyx.db.enums import ExternalAppType
-from onyx.image_gen.generation import is_image_generation_configured
 from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
 from onyx.skills.models import SkillName, SkillUsage
 
@@ -50,10 +47,6 @@ def iter_builtin_skill_files(source_dir: Path) -> Iterator[Path]:
         ):
             continue
         yield path
-
-
-def _always_available(_: Session) -> bool:
-    return True
 
 
 class BuiltInPluginSkill(BaseModel):
@@ -113,8 +106,6 @@ class BuiltInSkillDefinition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     built_in_skill_id: SkillName
-    is_available: Callable[[Session], bool] = _always_available
-    unavailable_reason: str | None = None
 
     @computed_field
     @property
@@ -139,17 +130,11 @@ class BuiltInProvider(BaseModel):
 
     kind: str
     skill_id: SkillName
-    is_available: Callable[[Session], bool] = _always_available
-    unavailable_reason: str | None = None
 
     def to_definition(self) -> BuiltInSkillDefinition:
         # source_dir is derived by the definition from built_in_skill_id; the
         # declaration deliberately stays disk-layout-agnostic.
-        return BuiltInSkillDefinition(
-            built_in_skill_id=self.skill_id,
-            is_available=self.is_available,
-            unavailable_reason=self.unavailable_reason,
-        )
+        return BuiltInSkillDefinition(built_in_skill_id=self.skill_id)
 
 
 class SeededBuiltInProvider(BuiltInProvider):
@@ -224,20 +209,6 @@ class BuiltInSkillRegistry:
 _REGISTRY: Final = BuiltInSkillRegistry(
     providers=(
         SeededBuiltInProvider(skill_id="pptx"),
-        SeededBuiltInProvider(
-            skill_id="image-generation",
-            is_available=is_image_generation_configured,
-            unavailable_reason=(
-                "No image generation provider is configured — an admin can set "
-                "one up at /admin/configuration/image-generation."
-            ),
-        ),
-        SeededBuiltInProvider(skill_id="company-search"),
-        SeededBuiltInProvider(
-            skill_id="browser",
-            is_available=lambda _: ENABLE_BROWSER,
-            unavailable_reason="Browser runtime is not enabled for this deployment.",
-        ),
         ExternalAppBuiltInProvider(skill_id="slack", app_type=ExternalAppType.SLACK),
         ExternalAppBuiltInProvider(skill_id="linear", app_type=ExternalAppType.LINEAR),
         ExternalAppBuiltInProvider(
@@ -293,8 +264,7 @@ RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentat
 
 
 # Each must run in the chat VM without Onyx API access and have no template:
-# every chat VM gets the same files. Chats browse with the browser tools
-# (browser_tools.py), not the browser skill.
+# every chat VM gets the same files.
 CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
 
 
