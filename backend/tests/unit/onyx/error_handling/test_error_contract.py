@@ -6,11 +6,13 @@ fields each handler returned before are kept, so existing readers of "detail"
 and "message" are unaffected.
 """
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from opensearchpy.exceptions import ConnectionTimeout
 from pydantic import BaseModel
@@ -25,6 +27,9 @@ class _Body(BaseModel):
 
 
 _LEAKY_SQL = "INSERT INTO persona (display_priority) VALUES (%(p)s)"
+
+
+_STREAM_FAILURE = "LLM provider closed the stream"
 
 
 class _ClientConflictError(Exception):
@@ -66,6 +71,14 @@ def client() -> TestClient:
     @app.post("/validated")
     def _validated(body: _Body) -> None:  # noqa: ARG001
         return None
+
+    @app.get("/stream-fails")
+    def _stream_fails() -> StreamingResponse:
+        def chunks() -> Iterator[str]:
+            yield "first chunk"
+            raise ValueError(_STREAM_FAILURE)
+
+        return StreamingResponse(chunks())
 
     return TestClient(app, raise_server_exceptions=False)
 
@@ -155,6 +168,19 @@ class TestUnhandledExceptionContract:
         }
 
 
+class TestErrorAfterResponseStarted:
+    def test_original_exception_is_logged(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Starlette wraps an error raised mid-stream in a RuntimeError. The
+        log must still name the original error."""
+        with caplog.at_level("ERROR"):
+            client.get("/stream-fails")
+
+        assert "response already started" in caplog.text
+        assert f"ValueError: {_STREAM_FAILURE}" in caplog.text
+
+
 class TestValueErrorContract:
     def test_body_gains_a_code_and_keeps_message(self, client: TestClient) -> None:
         response = client.get("/value-error")
@@ -177,3 +203,14 @@ class TestValidationErrorContract:
         assert body["message"]
         assert body["error_code"] == "VALIDATION_ERROR"
         assert body["detail"] == body["message"]
+
+    def test_log_names_the_failed_fields_but_not_their_values(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING"):
+            client.post("/validated", json={"count": "sk-secret-value"})
+
+        assert "POST /validated" in caplog.text
+        assert "body.count" in caplog.text
+        assert "int_parsing" in caplog.text
+        assert "sk-secret-value" not in caplog.text

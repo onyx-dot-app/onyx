@@ -1,4 +1,5 @@
 import logging
+import re
 import sys
 import traceback
 import warnings
@@ -232,7 +233,35 @@ file_handlers = [
 setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 
-def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+# Bounds the log line when a large body fails on many fields.
+_MAX_LOGGED_VALIDATION_ERRORS = 10
+# Schema field names are identifiers. Other location parts (dict keys, extra
+# keys) come from the request, so they are masked.
+_SAFE_LOC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _describe_validation_errors(exc: RequestValidationError) -> str:
+    """Location and error type of each failure. The message is left out: a
+    custom validator's message can repeat the input, which can be a secret."""
+    errors = exc.errors()
+    parts = [
+        "{} ({})".format(
+            ".".join(
+                str(part)
+                if isinstance(part, int) or _SAFE_LOC_PART.fullmatch(str(part))
+                else "<key>"
+                for part in error.get("loc", ())
+            ),
+            error.get("type", "unknown"),
+        )
+        for error in errors[:_MAX_LOGGED_VALIDATION_ERRORS]
+    ]
+    if len(errors) > _MAX_LOGGED_VALIDATION_ERRORS:
+        parts.append(f"and {len(errors) - _MAX_LOGGED_VALIDATION_ERRORS} more")
+    return "; ".join(parts)
+
+
+def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         logger.error(
             "Unexpected exception type in validation_exception_handler - %s", type(exc)
@@ -240,7 +269,13 @@ def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         raise exc
 
     exc_str = "Request validation failed."
-    logger.warning(exc_str)
+    logger.warning(
+        "%s %s %s %s",
+        exc_str,
+        request.method,
+        request.scope.get("path", ""),
+        _describe_validation_errors(exc),
+    )
     # message/status_code/data are kept for existing clients; error_code and
     # detail make the body match every other error the API returns.
     content = {
@@ -533,8 +568,11 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
         logger.debug("404 error for /metrics endpoint: %s", str(exc))
 
     elif status_code >= 400:
+        # format_exception includes the __cause__/__context__ chain. Starlette
+        # wraps an error raised after a streamed response began in a
+        # RuntimeError, and the original error is only in that chain.
         error_msg = f"{str(exc)}\n"
-        error_msg += "".join(traceback.format_tb(exc.__traceback__))
+        error_msg += "".join(traceback.format_exception(exc))
         logger.error(error_msg)
 
     if isinstance(exc, HTTPException):
