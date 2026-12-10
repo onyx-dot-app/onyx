@@ -21,7 +21,7 @@ from onyx.tools.models import (
     CodeModeResultSpec,
     CustomToolCallSummary,
 )
-from onyx.tools.ordering import tool_order
+from onyx.tools.ordering import ToolRank, tool_order
 from onyx.tools.tool_implementations.code_mode.models import (
     SchemaRefBudget,
     SchemaType,
@@ -69,6 +69,12 @@ MAX_SCHEMA_DEPTH = 8
 # JSON bytes of the arguments of one tool call; the host keeps them for the
 # call's life.
 MAX_TOOL_ARGUMENT_BYTES = 256 * 1024
+# The run tool's description also lists the DEFERRED functions of integrations
+# when they are at most this many and their stubs, with the result types, take
+# at most these bytes. A few integrations of 5 to 15 small tools fit; a large
+# one does not.
+MAX_LISTED_DEFERRED_FUNCTIONS = 48
+MAX_LISTED_DEFERRED_STUB_BYTES = 32 * 1024
 
 ANY = "Any"
 
@@ -128,9 +134,14 @@ class ToolFunction(BaseModel):
     parameters: SkipValidation[dict[str, JsonValue]]
     stub: str
     declarations: tuple[str, ...]
+    # The run tool's description lists the function. False: the model finds
+    # it with the search. `build_tool_stubs` sets it for DEFERRED tools.
+    listed: bool = True
 
     @property
     def deferred(self) -> bool:
+        """The tool's own declaration; `listed` says where the model finds
+        the function."""
         return self.tool.code_mode_exposure is CodeModeExposure.DEFERRED
 
     @property
@@ -154,15 +165,17 @@ class ToolStubs(BaseModel):
     shape: CodeModeShape
     header: str
     listed_text: str
-    # The search over the deferred functions; None when there are none.
+    # The search over the DEFERRED functions, also those that the description
+    # lists, so a program of an earlier turn can still call it; None when
+    # there are none.
     tool_index: ToolIndex | None
 
     def program_text(self, code: str) -> str:
         """The stub module that types one program: the listed functions, the
-        deferred functions whose names `code` uses, and the names of the
+        other functions whose names `code` uses, and the names of the
         modules that every program imports.
 
-        So the module does not grow with the deferred functions that a
+        So the module does not grow with the unlisted functions that a
         program does not name. Every function stays callable; one that the
         code reaches without its name runs without types.
         """
@@ -172,7 +185,7 @@ class ToolStubs(BaseModel):
             (
                 function
                 for name, function in self.functions.items()
-                if not function.deferred or name in names
+                if function.listed or name in names
             ),
         )
 
@@ -207,7 +220,7 @@ class ToolStubs(BaseModel):
                 "Functions list"
                 + (
                     f" or from {self.shape.search.name}(query)"
-                    if self.tool_index is not None
+                    if self.has_unlisted_functions
                     else ""
                 )
                 + "."
@@ -219,22 +232,26 @@ class ToolStubs(BaseModel):
         }
 
     @property
+    def has_unlisted_functions(self) -> bool:
+        return any(not function.listed for function in self.functions.values())
+
+    @property
     def deferred_namespaces(self) -> dict[str, str | None]:
-        """Each namespace of the deferred functions and its description, in
+        """Each namespace of the unlisted functions and its description, in
         the order of the functions: by tool rank, then by name, so built-in
         namespaces come before those of integrations (MCP servers). The tools
         of one namespace share its owner's description."""
         namespaces: dict[str, str | None] = {}
         for function in self.functions.values():
             name = function.tool.code_mode_function_name
-            if function.deferred and name.namespace is not None:
+            if not function.listed and name.namespace is not None:
                 namespaces.setdefault(name.namespace, name.namespace_description)
         return namespaces
 
     @property
     def has_deferred_functions_without_namespace(self) -> bool:
         return any(
-            function.deferred
+            not function.listed
             and function.tool.code_mode_function_name.namespace is None
             for function in self.functions.values()
         )
@@ -853,6 +870,26 @@ def _module(header: str, functions: Iterable[ToolFunction]) -> str:
     return "\n\n\n".join([header, *declarations, tools_class]) + "\n"
 
 
+def _header(shape: CodeModeShape, *, search: bool) -> str:
+    search_stubs = [
+        function.stub
+        for function in (shape.search if search else None, shape.describe)
+        if function is not None
+    ]
+    return "\n\n\n".join(
+        [_STUB_HEADER, *([TOOL_MATCH_STUB, *search_stubs] if search_stubs else [])]
+    )
+
+
+def _fits_the_description(functions: Sequence[ToolFunction]) -> bool:
+    """The functions are few and small enough for the run tool's description
+    to list them all."""
+    return (
+        len(functions) <= MAX_LISTED_DEFERRED_FUNCTIONS
+        and len(_module("", functions).encode()) <= MAX_LISTED_DEFERRED_STUB_BYTES
+    )
+
+
 def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
     """Build the function map and the stub modules for a set of tools, with
     the search and describe functions of `shape`."""
@@ -892,22 +929,34 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
             lambda tool_name: called_names.get(tool_name, tool_name),
         )
     deferred = [function for function in functions.values() if function.deferred]
-    search_stubs = [
-        function.stub
-        for function in (shape.search if deferred else None, shape.describe)
-        if function is not None
+    # A built-in DEFERRED tool stays out of the description by its own
+    # choice. An integration's tools are DEFERRED only for their size.
+    integration = [
+        function for function in deferred if function.tool.rank is ToolRank.INTEGRATION
     ]
-    header = "\n\n\n".join(
-        [_STUB_HEADER, *([TOOL_MATCH_STUB, *search_stubs] if search_stubs else [])]
-    )
+    list_integrations = _fits_the_description(integration)
+    functions = {
+        name: function.model_copy(
+            update={
+                "listed": list_integrations
+                and function.tool.rank is ToolRank.INTEGRATION
+            }
+        )
+        if function.deferred
+        else function
+        for name, function in functions.items()
+    }
+    unlisted = any(not function.listed for function in functions.values())
     return ToolStubs(
         functions=functions,
         called_names=called_names,
         shape=shape,
-        header=header,
+        # Programs have the search with any DEFERRED function. The
+        # description declares it only when it does not list them all.
+        header=_header(shape, search=bool(deferred)),
         listed_text=_module(
-            header,
-            (function for function in functions.values() if not function.deferred),
+            _header(shape, search=unlisted),
+            (function for function in functions.values() if function.listed),
         ),
         tool_index=ToolIndex([_searchable(function) for function in deferred])
         if deferred

@@ -190,9 +190,14 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         Tool.code_mode_function_name (MCP: server), as
                                         methods of `class tools` (programs call
                                         `await tools.<name>(...)`);
-                                        `listed_text` (no DEFERRED ones, in the description);
+                                        `listed_text` (in the description: the IMMEDIATE
+                                        functions, and the DEFERRED functions of
+                                        integrations when they fit
+                                        MAX_LISTED_DEFERRED_FUNCTIONS and
+                                        MAX_LISTED_DEFERRED_STUB_BYTES;
+                                        ToolFunction.listed records it);
                                         `program_text(code)` types one program: the listed
-                                        functions, the DEFERRED ones whose names the code
+                                        functions, the unlisted ones whose names the code
                                         uses, and the imported modules; the shape's search
                                         function (tool_search.py, BM25) only when some are
                                         DEFERRED, and its describe function, if any,
@@ -1214,7 +1219,15 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `IMMEDIATE` (a function whose stub the description lists: the built-in
     tools) or `DEFERRED` (a callable function that the description omits; the
     model finds it with `tool_search(query)` (`search_tools` for Claude models): MCP and OpenAPI tools, and the
-    sandbox library tools in the group `library`). A tool
+    sandbox library tools in the group `library`). The description also
+    lists the `DEFERRED` functions of integrations (rank `INTEGRATION`), all
+    or none, when they are at most `MAX_LISTED_DEFERRED_FUNCTIONS` (48) and
+    their stubs take at most `MAX_LISTED_DEFERRED_STUB_BYTES` (32 KiB)
+    (`tools/tool_implementations/code_mode/stubs.py:build_tool_stubs`), so
+    the model calls a small MCP server without a search. A built-in
+    `DEFERRED` function is never listed. Programs keep the search for every
+    `DEFERRED` function, listed or not; the description declares the search
+    only when some function is not listed. A tool
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are

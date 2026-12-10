@@ -104,14 +104,14 @@ class CodeModeTool(Tool):
 
     @property
     def has_search(self) -> bool:
-        """Programs have the shape's search function: some functions are
-        deferred."""
+        """Programs have the shape's search function: some tools are
+        DEFERRED."""
         return self._stubs.tool_index is not None
 
     def operation_names(self, preference: ToolPreference) -> list[str]:
         return [
             program_function_operation(
-                function.called_name, self.shape, deferred=function.deferred
+                function.called_name, self.shape, deferred=not function.listed
             )
             for function in self._stubs.functions.values()
             if function.tool.matches(preference)

@@ -36,7 +36,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations import utils as tool_utils
-from onyx.tools.tool_implementations.code_mode import cells
+from onyx.tools.tool_implementations.code_mode import cells, stubs
 from onyx.tools.tool_implementations.code_mode.cells import (
     CELL_SPAN_NAME,
     MAX_SAVED_CALL_CHARS,
@@ -682,17 +682,33 @@ _TICKET_PARAMETERS: dict[str, JsonValue] = {
 }
 
 
-def test_preferences_name_a_tool_as_its_program_function() -> None:
-    tool = CodeModeTool(
-        [FakeTool("list-issues", echo, exposure=CodeModeExposure.DEFERRED)],
-        cells=CodeCells(OPENAI_CODE_MODE),
-        limits=LIMITS,
-    )
-    assert tool.operation_names(CapabilityEntry(tool_id=7)) == [
+@pytest.fixture
+def integrations_unlisted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The description lists no DEFERRED function, so a test of the search
+    and of the namespace lines can use a few small tools."""
+    monkeypatch.setattr(stubs, "MAX_LISTED_DEFERRED_FUNCTIONS", 0)
+
+
+def test_preferences_name_a_tool_as_its_program_function(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def operation_names() -> list[str]:
+        tool = CodeModeTool(
+            [FakeTool("list-issues", echo, exposure=CodeModeExposure.DEFERRED)],
+            cells=CodeCells(OPENAI_CODE_MODE),
+            limits=LIMITS,
+        )
+        assert tool.operation_names(CapabilityEntry(tool_id=8)) == []
+        return tool.operation_names(CapabilityEntry(tool_id=7))
+
+    assert operation_names() == [
+        "tools.list_issues (a function in `execute_code` programs)"
+    ]
+    monkeypatch.setattr(stubs, "MAX_LISTED_DEFERRED_FUNCTIONS", 0)
+    assert operation_names() == [
         "tools.list_issues (a function in `execute_code` programs; find its stub with "
         "`await tool_search(query)`)"
     ]
-    assert tool.operation_names(CapabilityEntry(tool_id=8)) == []
 
 
 _DEFERRED_HEADING = (
@@ -735,6 +751,7 @@ def _deferred(
     )
 
 
+@pytest.mark.usefixtures("integrations_unlisted")
 def test_description_lists_each_deferred_namespace_with_its_description() -> None:
     lines = _deferred_lines(
         _deferred("refund", "billing", "Refund and bill customers.\nMore text."),
@@ -757,6 +774,7 @@ def test_description_lists_each_deferred_namespace_with_its_description() -> Non
     ]
 
 
+@pytest.mark.usefixtures("integrations_unlisted")
 def test_deferred_namespace_names_take_the_budget_before_descriptions() -> None:
     # 40 names fit the budget; 250 characters of description each do not.
     lines = _deferred_lines(
@@ -773,6 +791,7 @@ def test_deferred_namespace_names_take_the_budget_before_descriptions() -> None:
     assert 4 * 1024 - 8 < _block_bytes(lines)
 
 
+@pytest.mark.usefixtures("integrations_unlisted")
 def test_built_in_namespaces_come_first_and_keep_their_descriptions() -> None:
     lines = _deferred_lines(
         FakeMCPTool("hello", echo, {"type": "object"}, server_description="m" * 200),
@@ -798,6 +817,7 @@ def test_deferred_namespaces_beyond_the_budget_are_counted() -> None:
     assert _block_bytes(lines) <= 4 * 1024
 
 
+@pytest.mark.usefixtures("integrations_unlisted")
 def test_names_past_the_first_that_does_not_fit_are_omitted() -> None:
     long_name = "a" * 5_000
     assert _deferred_lines(_deferred("f", long_name)) == [
@@ -808,6 +828,75 @@ def test_names_past_the_first_that_does_not_fit_are_omitted() -> None:
     assert _deferred_lines(
         _deferred("f", long_name), _deferred("f", "b"), _deferred("f", "c")
     ) == [_DEFERRED_HEADING, "  ... 3 additional namespaces omitted."]
+
+
+def _ticket_tools(count: int, *, description_chars: int = 0) -> list[FakeMCPTool]:
+    tools = [
+        FakeMCPTool(f"list-tickets-{n}", _list_tickets, _TICKET_PARAMETERS)
+        for n in range(count)
+    ]
+    for tool in tools:
+        tool._description += "x" * description_chars
+    return tools
+
+
+def test_a_small_set_of_integration_functions_is_listed_and_called_without_a_search() -> (
+    None
+):
+    tool = _make_tool(*_ticket_tools(15))
+    description = tool.tool_definition().description
+    functions = description[description.index("\n\nFunctions (") :]
+    for n in range(15):
+        assert f"async def mcp__1__acme__list_tickets_{n}(" in functions
+    assert "MCP tool list-tickets-0." in functions
+    # Nothing is left to find, so the description does not offer the search.
+    assert "More functions are available" not in description
+    assert "Deferred tool namespaces" not in description
+    assert "tool_search" not in description
+    _, called, _ = _run(
+        tool,
+        "print((await tools.mcp__1__acme__list_tickets_3(service='a'))['tickets'][0])\n",
+    )
+    assert called.stdout == "{'id': 1, 'service': 'a'}\n", called
+    assert called.tool_call_count == 1
+    # A program of an earlier turn can still search.
+    _, found, _ = _run(tool, "print((await tool_search('tickets 7'))[0]['name'])\n")
+    assert found.stdout == "mcp__1__acme__list_tickets_7\n", found
+
+
+@pytest.mark.parametrize(
+    ("count", "description_chars"),
+    [
+        (stubs.MAX_LISTED_DEFERRED_FUNCTIONS + 1, 0),
+        # Few functions whose stubs are over the byte budget.
+        (20, stubs.MAX_TOOL_DESCRIPTION_CHARS),
+    ],
+)
+def test_a_set_of_integration_functions_over_the_budget_stays_deferred(
+    count: int, description_chars: int
+) -> None:
+    tool = _make_tool(*_ticket_tools(count, description_chars=description_chars))
+    description = tool.tool_definition().description
+    assert "list_tickets" not in description
+    assert _deferred_lines(
+        *_ticket_tools(count, description_chars=description_chars)
+    ) == [
+        _DEFERRED_HEADING,
+        "  - mcp__1__acme",
+    ]
+    assert "\nasync def tool_search(" in description
+    _, found, _ = _run(tool, "print((await tool_search('tickets 7'))[0]['name'])\n")
+    assert found.stdout == "mcp__1__acme__list_tickets_7\n", found
+
+
+def test_a_built_in_deferred_function_stays_deferred_beside_listed_integrations() -> (
+    None
+):
+    tools = [*_ticket_tools(2), _deferred("find", "library", "Files.", built_in=True)]
+    description = _make_tool(*tools).tool_definition().description
+    assert "async def mcp__1__acme__list_tickets_1(" in description
+    assert "library__find" not in description
+    assert _deferred_lines(*tools) == [_DEFERRED_HEADING, "  - library: Files."]
 
 
 def test_without_deferred_functions_there_is_no_tool_search() -> None:

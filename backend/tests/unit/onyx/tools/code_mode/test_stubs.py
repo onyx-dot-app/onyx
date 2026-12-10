@@ -120,7 +120,7 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
     code = "print(await mcp__1__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
-    assert text == _with_deferred(10).program_text(code)
+    assert text == _with_deferred(100).program_text(code)
     assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text

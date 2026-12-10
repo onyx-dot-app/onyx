@@ -132,7 +132,7 @@ def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
     and limits."""
     shape = stubs.shape
     run = shape.run_name
-    deferred_note = _deferred_note(stubs) if stubs.tool_index is not None else ""
+    deferred_note = _deferred_note(stubs) if stubs.has_unlisted_functions else ""
     describe_note = (
         ""
         if shape.describe is None
