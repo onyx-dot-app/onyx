@@ -79,8 +79,6 @@ target_metadata = [Base.metadata, ResultModelBase.metadata]
 # Without this filter, autogenerate proposes to drop them.
 _TABLES_KEPT_WITHOUT_MODEL = frozenset(
     {
-        "external_app__skill",
-        "external_app_user_credential",
         "mcp_server__user",
         "mcp_server_user_preference",
         "oauth_user_token",

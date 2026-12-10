@@ -658,7 +658,7 @@ class SandboxStatus(str, PyEnum):
 
 class ActionPolicy(str, PyEnum):
     """What the egress layer does with an outbound request once it has been
-    matched to an action of a connected external app."""
+    matched to an action of a connected integration."""
 
     ALWAYS = "ALWAYS"  # auto-approve: the call proceeds without prompting
     ASK = "ASK"  # require approval: the user accepts or denies in-session
