@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "Joindre des fichiers"
         },
-        "createPromptItem": {
-          "title": "Créer un nouveau prompt"
-        },
         "deepResearchButton": {
           "disabledTooltip": "La recherche approfondie est désactivée en mode multi-modèle",
           "incognitoTooltip": "La recherche approfondie n'est pas disponible en mode incognito",
@@ -15448,24 +15445,6 @@
         "description": "{appName} utilise ce nom lorsqu’il s’adresse à vous.",
         "placeholder": "Ajoutez un nom",
         "title": "Surnom"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "Fournissez un résumé concis en 1 à 2 phrases de ce qui suit :",
-        "promptPlaceholder": "Résumer",
-        "publicTooltip": "Impossible de supprimer les raccourcis d'invite de l'organisation.",
-        "removeAriaLabel": "Supprimer le raccourci"
-      },
-      "toasts": {
-        "bothRequired": "Le raccourci et l'expansion sont tous deux requis",
-        "deleteFailed": "Échec de la suppression du raccourci",
-        "loadFailed": "Échec du chargement des raccourcis",
-        "saveFailed": "Échec de l'enregistrement du raccourci"
-      },
-      "toggle": {
-        "description": "Activez les raccourcis pour insérer rapidement des invites courantes.",
-        "title": "Utiliser les raccourcis d'invite"
       }
     },
     "usage": {

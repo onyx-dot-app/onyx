@@ -69,10 +69,7 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: {
-  id: string;
-  preferences: { shortcut_enabled: boolean };
-} | null = null;
+let mockUser: { id: string; preferences: object } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -183,10 +180,6 @@ jest.mock("@/lib/projects/hooks", () => ({
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
 }));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
-}));
 jest.mock("@/refresh-components/popovers/FilePickerPopover", () => ({
   __esModule: true,
   default: () => null,
@@ -267,7 +260,7 @@ function Composer({
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  mockUser = { id: "test-user", preferences: { shortcut_enabled: false } };
+  mockUser = { id: "test-user", preferences: {} };
   mockChatSkills = NO_SKILLS;
   mockIncognitoEnabled = false;
   mockSearchResults = false;
@@ -401,7 +394,7 @@ test("a different account cannot restore the previous account's draft", async ()
   await setupUser().type(screen.getByRole("textbox"), "account A draft");
   first.unmount();
 
-  mockUser = { id: "another-user", preferences: { shortcut_enabled: false } };
+  mockUser = { id: "another-user", preferences: {} };
   render(<Composer />);
   expect(screen.getByRole("textbox")).not.toHaveTextContent("account A draft");
 });
@@ -503,7 +496,7 @@ describe("edit a sent message in the composer", () => {
     act(() => useChatSessionStore.getState().setCurrentSession(null));
   });
 
-  test("Escape ends the edit when the text starts with / and shortcuts are off", async () => {
+  test("Escape ends the edit when the text starts with /", async () => {
     const { inputBarRef } = startEdit([]);
     act(() => inputBarRef.current?.editMessage(edit));
     const user = setupUser();
@@ -932,7 +925,7 @@ describe("`@` skill mentions", () => {
   });
 
   beforeEach(() => {
-    mockUser = { id: "test-user", preferences: { shortcut_enabled: true } };
+    mockUser = { id: "test-user", preferences: {} };
     mockChatSkills = {
       ...NO_SKILLS,
       skills: [
@@ -1499,17 +1492,13 @@ describe("`@` skill mentions", () => {
     expect(skillTiles()).toHaveLength(0);
   });
 
-  test("hides the `/` prompt shortcuts while it is open", async () => {
-    render(<Composer />);
-    const user = setupUser();
-    const input = screen.getByRole("textbox");
+  test("Enter sends a message that starts with /", async () => {
+    const onSubmit = jest.fn();
+    render(<Composer onSubmit={onSubmit} />);
 
-    await user.type(input, "/foo");
-    expect(await screen.findByText("Create New Prompt")).toBeVisible();
+    await setupUser().type(screen.getByRole("textbox"), "/help{Enter}");
 
-    await user.type(input, " @co");
-    expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
-    expect(screen.queryByText("Create New Prompt")).toBeNull();
+    expect(onSubmit).toHaveBeenCalledWith({ message: "/help", mentions: [] });
   });
 
   test("a pick becomes a tile that sends its skill with the message", async () => {

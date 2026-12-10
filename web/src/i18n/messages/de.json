@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "Dateien anhängen"
         },
-        "createPromptItem": {
-          "title": "Neuen Prompt erstellen"
-        },
         "deepResearchButton": {
           "disabledTooltip": "Deep Research ist im Multi-Modell-Modus deaktiviert",
           "incognitoTooltip": "Deep Research ist im Inkognito-Modus nicht verfügbar",
@@ -15448,24 +15445,6 @@
         "description": "{appName} verwendet diesen Namen, wenn es mit Ihnen spricht.",
         "placeholder": "Namen hinzufügen",
         "title": "Spitzname"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "Geben Sie eine kurze Zusammenfassung des Folgenden in 1–2 Sätzen an:",
-        "promptPlaceholder": "Zusammenfassen",
-        "publicTooltip": "Organisationsweite Prompt-Shortcuts können nicht gelöscht werden.",
-        "removeAriaLabel": "Shortcut entfernen"
-      },
-      "toasts": {
-        "bothRequired": "Shortcut und Erweiterung sind beide erforderlich",
-        "deleteFailed": "Shortcut konnte nicht gelöscht werden",
-        "loadFailed": "Shortcuts konnten nicht geladen werden",
-        "saveFailed": "Shortcut konnte nicht gespeichert werden"
-      },
-      "toggle": {
-        "description": "Aktivieren Sie Shortcuts, um häufig verwendete Prompts schnell einzufügen.",
-        "title": "Prompt-Shortcuts verwenden"
       }
     },
     "usage": {

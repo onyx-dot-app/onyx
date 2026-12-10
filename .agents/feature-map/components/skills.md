@@ -343,7 +343,7 @@
   `@name` is still in the sent text. A message with picks that the user sends while a
   response runs carries its mentions like any pending input: a send applies
   them in the running response when the response accepts the message, and a
-  queued or interrupting message applies them in its own turn. While the picker is open, the `/` prompt shortcuts stay closed. In the owner's chat
+  queued or interrupting message applies them in its own turn. In the owner's chat
   view, a sent question shows each skill it mentioned as a chip, first from
   the picks and then from the recorded mentions. A message accepted during a
   response shows the mentions of its `user_message` packet, live and after

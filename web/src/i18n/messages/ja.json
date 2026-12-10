@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "ファイルを添付"
         },
-        "createPromptItem": {
-          "title": "新しいプロンプトを作成"
-        },
         "deepResearchButton": {
           "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
           "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
@@ -15448,24 +15445,6 @@
         "description": "{appName} はこの名前であなたに話しかけます。",
         "placeholder": "名前を入力",
         "title": "ニックネーム"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "以下の内容を 1〜2 文で簡潔に要約してください：",
-        "promptPlaceholder": "要約",
-        "publicTooltip": "組織全体のプロンプトショートカットは削除できません。",
-        "removeAriaLabel": "ショートカットを削除"
-      },
-      "toasts": {
-        "bothRequired": "ショートカットと展開後のテキストの両方が必要です",
-        "deleteFailed": "ショートカットを削除できませんでした",
-        "loadFailed": "ショートカットを読み込めませんでした",
-        "saveFailed": "ショートカットを保存できませんでした"
-      },
-      "toggle": {
-        "description": "ショートカットを有効にすると、よく使うプロンプトをすばやく挿入できます。",
-        "title": "プロンプトショートカットを使用"
       }
     },
     "usage": {

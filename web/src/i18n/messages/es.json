@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "Adjuntar archivos"
         },
-        "createPromptItem": {
-          "title": "Crear nuevo prompt"
-        },
         "deepResearchButton": {
           "disabledTooltip": "La investigación profunda está deshabilitada en el modo multimodelo",
           "incognitoTooltip": "La investigación profunda no está disponible en modo incógnito",
@@ -15448,24 +15445,6 @@
         "description": "{appName} usa este nombre cuando habla contigo.",
         "placeholder": "Añade un nombre",
         "title": "Apodo"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "Proporciona un resumen breve de 1 a 2 oraciones de lo siguiente:",
-        "promptPlaceholder": "Resumir",
-        "publicTooltip": "No se pueden eliminar los atajos de prompt de toda la organización.",
-        "removeAriaLabel": "Quitar atajo"
-      },
-      "toasts": {
-        "bothRequired": "Se requieren tanto el atajo como la expansión",
-        "deleteFailed": "No se pudo eliminar el atajo",
-        "loadFailed": "No se pudieron cargar los atajos",
-        "saveFailed": "No se pudo guardar el atajo"
-      },
-      "toggle": {
-        "description": "Activa los atajos para insertar rápidamente prompts comunes.",
-        "title": "Usar atajos de prompt"
       }
     },
     "usage": {

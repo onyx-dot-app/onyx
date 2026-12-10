@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "إرفاق ملفات"
         },
-        "createPromptItem": {
-          "title": "إنشاء مطالبة جديدة"
-        },
         "deepResearchButton": {
           "disabledTooltip": "البحث المعمق معطّل في وضع النماذج المتعددة",
           "incognitoTooltip": "البحث المعمق غير متاح في وضع التخفي",
@@ -15448,24 +15445,6 @@
         "description": "يستخدم {appName} هذا الاسم عندما يتحدث إليك.",
         "placeholder": "أضف اسمًا",
         "title": "اللقب"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "قدّم ملخصًا موجزًا من جملة إلى جملتين لما يلي:",
-        "promptPlaceholder": "لخّص",
-        "publicTooltip": "لا يمكن حذف اختصارات المطالبات على مستوى المؤسسة.",
-        "removeAriaLabel": "إزالة الاختصار"
-      },
-      "toasts": {
-        "bothRequired": "الاختصار والنص الموسّع كلاهما مطلوبان",
-        "deleteFailed": "فشل حذف الاختصار",
-        "loadFailed": "فشل تحميل الاختصارات",
-        "saveFailed": "فشل حفظ الاختصار"
-      },
-      "toggle": {
-        "description": "فعّل الاختصارات لإدراج المطالبات الشائعة بسرعة.",
-        "title": "استخدام اختصارات المطالبات"
       }
     },
     "usage": {

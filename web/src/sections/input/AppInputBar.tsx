@@ -15,11 +15,8 @@ import React, {
 } from "react";
 import { useTranslations } from "next-intl";
 import { MinimalAgent } from "@/lib/agents/types";
-import { InputPrompt } from "@/app/app/types";
 import { LlmManager } from "@/lib/hooks";
-import usePromptShortcuts from "@/hooks/usePromptShortcuts";
 import { useContentEditable } from "@/hooks/useContentEditable";
-import useFilter from "@/hooks/useFilter";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ChatState } from "@/app/app/types";
@@ -95,20 +92,12 @@ import {
   SvgHourglass,
   SvgMicrophone,
   SvgPaperclip,
-  SvgPlus,
   SvgSearch,
   SvgStop,
   SvgX,
   SvgRefreshCw,
 } from "@opal/icons";
-import {
-  Button,
-  LineItemButton,
-  Popover,
-  SelectButton,
-  Spacer,
-  Text,
-} from "@opal/components";
+import { Button, SelectButton, Spacer, Text } from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -1006,7 +995,6 @@ const AppInputBar = React.memo(function AppInputBar({
     [setCurrentMessageFiles]
   );
 
-  const { activePromptShortcuts } = usePromptShortcuts();
   // The list itself belongs to ToolsPopover, which reads it directly; only
   // the loading flag is wanted here, to hold the controls back.
   const { isLoading: sourcesLoading } = useAvailableSources();
@@ -1014,52 +1002,12 @@ const AppInputBar = React.memo(function AppInputBar({
   // Bottom controls are hidden until all data is loaded
   const controlsLoading =
     sourcesLoading || !activeAgent || llmManager.isLoadingProviders;
-  const [showPrompts, setShowPrompts] = useState(false);
-  const promptMenuOpen = Boolean(
-    user?.preferences?.shortcut_enabled && showPrompts && !mentionPicker.open
-  );
-
-  const [tabbingIconIndex, setTabbingIconIndex] = useState(0);
-
-  const hidePrompts = useCallback(() => {
-    setTimeout(() => {
-      setShowPrompts(false);
-    }, 50);
-    setTabbingIconIndex(0);
-  }, []);
-
-  function updateInputPrompt(prompt: InputPrompt) {
-    hidePrompts();
-    setMessage(prompt.content);
-  }
-
-  const { filtered: filteredPrompts, setQuery: setPromptFilterQuery } =
-    useFilter(activePromptShortcuts, (prompt) => prompt.prompt);
-
-  // Memoize sorted prompts to avoid re-sorting on every render
-  const sortedFilteredPrompts = useMemo(
-    () => [...filteredPrompts].sort((a, b) => a.id - b.id),
-    [filteredPrompts]
-  );
-
-  // Reset tabbingIconIndex when filtered prompts change to avoid out-of-bounds
-  useEffect(() => {
-    setTabbingIconIndex(0);
-  }, [filteredPrompts]);
-
   const handleContentEditableInput = useCallback(
     (event: React.SyntheticEvent<HTMLDivElement>) => {
-      const text = handleInput(event);
+      handleInput(event);
       mentionPicker.onInput(event);
-      if (text.startsWith("/")) {
-        setShowPrompts(true);
-        setPromptFilterQuery(text.slice(1));
-      } else {
-        hidePrompts();
-        setPromptFilterQuery("");
-      }
     },
-    [handleInput, mentionPicker.onInput, hidePrompts, setPromptFilterQuery]
+    [handleInput, mentionPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1092,45 +1040,6 @@ const AppInputBar = React.memo(function AppInputBar({
     activeProject,
     isLoadingProjects,
   ]);
-
-  function handleKeyDownForPromptShortcuts(
-    e: React.KeyboardEvent<HTMLDivElement>
-  ) {
-    if (
-      !user?.preferences?.shortcut_enabled ||
-      !showPrompts ||
-      mentionPicker.open
-    )
-      return;
-
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (tabbingIconIndex === sortedFilteredPrompts.length) {
-        window.open("/app/settings/chat-preferences", "_self");
-      } else {
-        const selectedPrompt = sortedFilteredPrompts[tabbingIconIndex];
-        if (selectedPrompt) {
-          updateInputPrompt(selectedPrompt);
-        }
-      }
-    } else if (e.key === "Tab" && e.shiftKey) {
-      e.preventDefault();
-      setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) =>
-        Math.min(prev + 1, sortedFilteredPrompts.length)
-      );
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) =>
-        Math.min(prev + 1, sortedFilteredPrompts.length)
-      );
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
-    }
-  }
 
   const chatControls = (
     <div
@@ -1595,145 +1504,85 @@ const AppInputBar = React.memo(function AppInputBar({
           </div>
 
           <div className="flex flex-row items-center w-full">
-            <Popover open={promptMenuOpen} onOpenChange={setShowPrompts}>
-              <Popover.Anchor asChild>
-                <div
-                  ref={inputWrapperRef}
-                  className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
-                >
-                  <div
-                    ref={inputRef}
-                    id="onyx-chat-input-textbox"
-                    role="textbox"
-                    aria-label={t("appInputBar.input.ariaLabel")}
-                    contentEditable={!disabled && !withdrawingForEdit}
-                    // Direction follows what the user types. While empty
-                    // it follows the placeholder so its punctuation sits
-                    // on the correct side in every locale.
-                    dir={
-                      message
-                        ? "auto"
-                        : (firstStrongTextDir(activePlaceholder) ?? "auto")
+            <div
+              ref={inputWrapperRef}
+              className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
+            >
+              <div
+                ref={inputRef}
+                id="onyx-chat-input-textbox"
+                role="textbox"
+                aria-label={t("appInputBar.input.ariaLabel")}
+                contentEditable={!disabled && !withdrawingForEdit}
+                // Direction follows what the user types. While empty
+                // it follows the placeholder so its punctuation sits
+                // on the correct side in every locale.
+                dir={
+                  message
+                    ? "auto"
+                    : (firstStrongTextDir(activePlaceholder) ?? "auto")
+                }
+                suppressContentEditableWarning
+                onPaste={handlePaste}
+                onCopy={handleCopy}
+                onCut={handleCut}
+                onMouseDown={handleTileMouseDown}
+                onClick={handleTileClick}
+                onFocus={chatSkills.onInputFocus}
+                onBlur={() => queueNav.setHighlightedId(null)}
+                onInput={handleContentEditableInput}
+                onCompositionStart={handleCompositionStart}
+                onCompositionEnd={handleCompositionEnd}
+                className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                tabIndex={disabled ? -1 : 0}
+                style={{
+                  scrollbarWidth: "thin",
+                  scrollbarColor: "var(--border-02) transparent",
+                }}
+                aria-multiline={true}
+                aria-disabled={disabled}
+                aria-placeholder={t("appInputBar.input.placeholder")}
+                data-placeholder={activePlaceholder}
+                data-empty={!message ? "" : undefined}
+                onKeyDown={(event) => {
+                  if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                    return;
+
+                  if (
+                    event.key === "Escape" &&
+                    editing &&
+                    !mentionPicker.open &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    endEdit(editing.stash);
+                    return;
+                  }
+
+                  // Enter to submit or queue (Shift+Enter falls through
+                  // to browser default: inserts <br>).
+                  if (
+                    event.key === "Enter" &&
+                    !mentionPicker.open &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    if (questionWaits && !editing) {
+                      submitMessage(composed);
+                    } else if (chatState === "input") {
+                      if (message && acceptsSend) {
+                        submitMessage(composed);
+                      }
+                    } else if (canSubmitPending) {
+                      void submitPendingMessage(
+                        event.ctrlKey || event.metaKey ? "queue" : sendDelivery
+                      );
                     }
-                    suppressContentEditableWarning
-                    onPaste={handlePaste}
-                    onCopy={handleCopy}
-                    onCut={handleCut}
-                    onMouseDown={handleTileMouseDown}
-                    onClick={handleTileClick}
-                    onFocus={chatSkills.onInputFocus}
-                    onBlur={() => queueNav.setHighlightedId(null)}
-                    onKeyDownCapture={handleKeyDownForPromptShortcuts}
-                    onInput={handleContentEditableInput}
-                    onCompositionStart={handleCompositionStart}
-                    onCompositionEnd={handleCompositionEnd}
-                    className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
-                    tabIndex={disabled ? -1 : 0}
-                    style={{
-                      scrollbarWidth: "thin",
-                      scrollbarColor: "var(--border-02) transparent",
-                    }}
-                    aria-multiline={true}
-                    aria-disabled={disabled}
-                    aria-placeholder={t("appInputBar.input.placeholder")}
-                    data-placeholder={activePlaceholder}
-                    data-empty={!message ? "" : undefined}
-                    onKeyDown={(event) => {
-                      if (
-                        handleInputNavKeys(event, queueNav, handleTileKeyDown)
-                      )
-                        return;
-
-                      if (
-                        event.key === "Escape" &&
-                        editing &&
-                        !promptMenuOpen &&
-                        !mentionPicker.open &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        endEdit(editing.stash);
-                        return;
-                      }
-
-                      // Enter to submit or queue (Shift+Enter falls through
-                      // to browser default: inserts <br>).
-                      if (
-                        event.key === "Enter" &&
-                        !showPrompts &&
-                        !mentionPicker.open &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        if (questionWaits && !editing) {
-                          submitMessage(composed);
-                        } else if (chatState === "input") {
-                          if (message && acceptsSend) {
-                            submitMessage(composed);
-                          }
-                        } else if (canSubmitPending) {
-                          void submitPendingMessage(
-                            event.ctrlKey || event.metaKey
-                              ? "queue"
-                              : sendDelivery
-                          );
-                        }
-                      }
-                    }}
-                  />
-                </div>
-              </Popover.Anchor>
-
-              <Popover.Content
-                side="top"
-                align="start"
-                onOpenAutoFocus={(e) => e.preventDefault()}
-                width={70}
-              >
-                <Popover.Menu>
-                  {[
-                    ...sortedFilteredPrompts.map((prompt, index) => (
-                      <LineItemButton
-                        font="main-ui-action"
-                        rounding={2}
-                        key={prompt.id}
-                        state={
-                          tabbingIconIndex === index ? "selected" : "empty"
-                        }
-                        selectVariant={
-                          tabbingIconIndex === index
-                            ? "select-heavy"
-                            : "select-light"
-                        }
-                        description={prompt.content?.trim()}
-                        onClick={() => updateInputPrompt(prompt)}
-                        title={prompt.prompt}
-                      />
-                    )),
-                    sortedFilteredPrompts.length > 0 ? null : undefined,
-                    <LineItemButton
-                      font="main-ui-action"
-                      rounding={2}
-                      key="create-new"
-                      {...navigation.linkTo("/app/settings/chat-preferences")}
-                      icon={SvgPlus}
-                      state={
-                        tabbingIconIndex === sortedFilteredPrompts.length
-                          ? "selected"
-                          : "empty"
-                      }
-                      selectVariant={
-                        tabbingIconIndex === sortedFilteredPrompts.length
-                          ? "select-heavy"
-                          : "select-light"
-                      }
-                      title={t("appInputBar.createPromptItem.title")}
-                    />,
-                  ]}
-                </Popover.Menu>
-              </Popover.Content>
-            </Popover>
+                  }
+                }}
+              />
+            </div>
 
             {isSearchMode && (
               <Section flexDirection="row" width="fit" gap={0}>

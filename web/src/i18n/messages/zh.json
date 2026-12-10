@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "附加文件"
         },
-        "createPromptItem": {
-          "title": "创建新提示词"
-        },
         "deepResearchButton": {
           "disabledTooltip": "多模型模式下无法使用深度研究",
           "incognitoTooltip": "无痕模式下无法使用深度研究",
@@ -15448,24 +15445,6 @@
         "description": "{appName} 与您交流时会使用这个名字。",
         "placeholder": "添加名字",
         "title": "昵称"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "请用 1–2 句话对以下内容做简明总结：",
-        "promptPlaceholder": "总结",
-        "publicTooltip": "无法删除组织范围的提示词快捷方式。",
-        "removeAriaLabel": "移除快捷方式"
-      },
-      "toasts": {
-        "bothRequired": "快捷方式和展开内容都必须填写",
-        "deleteFailed": "删除快捷方式失败",
-        "loadFailed": "加载快捷方式失败",
-        "saveFailed": "保存快捷方式失败"
-      },
-      "toggle": {
-        "description": "启用快捷方式以快速插入常用提示词。",
-        "title": "使用提示词快捷方式"
       }
     },
     "usage": {

@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
-        "createPromptItem": {
-          "title": "새 프롬프트 만들기"
-        },
         "deepResearchButton": {
           "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
           "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
@@ -15448,24 +15445,6 @@
         "description": "{appName}이(가) 대화할 때 이 이름을 사용합니다.",
         "placeholder": "이름 추가",
         "title": "닉네임"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "다음 내용을 1~2문장으로 간결하게 요약하세요:",
-        "promptPlaceholder": "요약",
-        "publicTooltip": "조직 전체 프롬프트 단축어는 삭제할 수 없습니다.",
-        "removeAriaLabel": "단축어 제거"
-      },
-      "toasts": {
-        "bothRequired": "단축어와 확장 내용을 모두 입력해야 합니다",
-        "deleteFailed": "단축어를 삭제하지 못했습니다",
-        "loadFailed": "단축어를 불러오지 못했습니다",
-        "saveFailed": "단축어를 저장하지 못했습니다"
-      },
-      "toggle": {
-        "description": "단축어를 활성화하면 자주 쓰는 프롬프트를 빠르게 넣을 수 있습니다.",
-        "title": "프롬프트 단축어 사용"
       }
     },
     "usage": {

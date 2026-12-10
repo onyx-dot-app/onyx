@@ -11774,9 +11774,6 @@
         "attachFilesButton": {
           "tooltip": "Attach Files"
         },
-        "createPromptItem": {
-          "title": "Create New Prompt"
-        },
         "deepResearchButton": {
           "disabledTooltip": "Deep Research is disabled in multi-model mode",
           "incognitoTooltip": "Deep Research isn't available in incognito mode",
@@ -15448,24 +15445,6 @@
         "description": "{appName} uses this name when it talks to you.",
         "placeholder": "Add a name",
         "title": "Nickname"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "Provide a concise 1–2 sentence summary of the following:",
-        "promptPlaceholder": "Summarize",
-        "publicTooltip": "Cannot delete organization-wide prompt shortcuts.",
-        "removeAriaLabel": "Remove shortcut"
-      },
-      "toasts": {
-        "bothRequired": "Both shortcut and expansion are required",
-        "deleteFailed": "Failed to delete shortcut",
-        "loadFailed": "Failed to load shortcuts",
-        "saveFailed": "Failed to save shortcut"
-      },
-      "toggle": {
-        "description": "Enable shortcuts to quickly insert common prompts.",
-        "title": "Use Prompt Shortcuts"
       }
     },
     "usage": {
