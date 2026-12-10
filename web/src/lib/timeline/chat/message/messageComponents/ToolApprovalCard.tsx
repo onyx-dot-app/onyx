@@ -12,6 +12,7 @@ import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import PayloadView from "@/sections/approvals/PayloadView";
 import ScheduledTaskApprovalCard from "@/sections/scheduledTasks/ScheduledTaskApprovalCard";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 interface ToolApprovalCardProps {
   approval: ToolApproval;
@@ -69,8 +70,14 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ApprovalCard
             actions={[{ id: request.tool_name, name: request.display_name }]}
             appName={request.app_name ?? undefined}
-            subtitle={request.reason ?? undefined}
             body={<PayloadView payload={request.arguments} />}
+            subtitle={
+              approval.status === "autoApproved" && approval.reason
+                ? t("autoApprovedReason", {
+                    reason: stripBidiControls(approval.reason),
+                  })
+                : (request.reason ?? undefined)
+            }
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}
             canApproveForSession={
@@ -93,6 +100,7 @@ export default memo(
   (prev, next) =>
     prev.approval.request === next.approval.request &&
     prev.approval.status === next.approval.status &&
+    prev.approval.reason === next.approval.reason &&
     prev.model?.displayName === next.model?.displayName &&
     prev.model?.provider === next.model?.provider &&
     prev.model?.modelName === next.model?.modelName

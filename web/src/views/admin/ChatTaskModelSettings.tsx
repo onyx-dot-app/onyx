@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { SvgSlash } from "@opal/icons";
 import { DropdownLoader } from "@opal/loaders";
 import { InputHorizontal, toast, useErrorToast } from "@opal/layouts";
 import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
@@ -12,9 +13,11 @@ import { useSettings } from "@/lib/settings/hooks";
 import type { DefaultModel } from "@/lib/languageModels/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
+  deleteDefaultAutoApprovalModel,
   deleteDefaultChatNamingModel,
   deleteDefaultMemoryDreamingModel,
   deleteDefaultSearchSelectionModel,
+  setDefaultAutoApprovalModel,
   setDefaultChatNamingModel,
   setDefaultMemoryDreamingModel,
   setDefaultSearchSelectionModel,
@@ -22,7 +25,11 @@ import {
 
 // Background tasks with their own language model. Each row reads and writes
 // one designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming" | "searchSelection" | "memoryDreaming";
+type TaskModel =
+  | "chatNaming"
+  | "searchSelection"
+  | "memoryDreaming"
+  | "autoApproval";
 
 const TASK_COPY = {
   chatNaming: {
@@ -33,6 +40,10 @@ const TASK_COPY = {
     section: "searchDecisionModel",
     updateFailed: "toasts.searchDecisionUpdateFailed",
   },
+  autoApproval: {
+    section: "autoApprovalModel",
+    updateFailed: "toasts.autoApprovalUpdateFailed",
+  },
   memoryDreaming: {
     section: "memoryDreamingModel",
     updateFailed: "toasts.memoryDreamingModelUpdateFailed",
@@ -40,23 +51,26 @@ const TASK_COPY = {
 } as const;
 
 // The models each task can run on: search selection takes a decision model
-// as well as a chat model.
+// as well as a chat model, and auto approval only a decision model.
 const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
   chatNaming: ["chat"],
   searchSelection: ["chat", "decision"],
   memoryDreaming: ["chat"],
+  autoApproval: ["decision"],
 };
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
   searchSelection: setDefaultSearchSelectionModel,
   memoryDreaming: setDefaultMemoryDreamingModel,
+  autoApproval: setDefaultAutoApprovalModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
   searchSelection: deleteDefaultSearchSelectionModel,
   memoryDreaming: deleteDefaultMemoryDreamingModel,
+  autoApproval: deleteDefaultAutoApprovalModel,
 } as const;
 
 interface TaskModelSettingProps {
@@ -73,6 +87,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     defaultChatNaming,
     defaultSearchSelection,
     defaultMemoryDreaming,
+    defaultAutoApproval,
     modelPaging,
     refetch,
     error,
@@ -83,6 +98,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     chatNaming: defaultChatNaming,
     searchSelection: defaultSearchSelection,
     memoryDreaming: defaultMemoryDreaming,
+    autoApproval: defaultAutoApproval,
   }[task];
 
   const modelConfigId = useMemo(() => {
@@ -128,7 +144,16 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     control = (
       <SimpleModelSelector
         nullable
-        globalDefault={{ label: t("taskModels.chatDefault.label") }}
+        // Unset, a task runs on the chat's own model, and no model decides
+        // Auto calls.
+        globalDefault={
+          task === "autoApproval"
+            ? {
+                icon: SvgSlash,
+                label: t("taskModels.disableAutoApproval.label"),
+              }
+            : { label: t("taskModels.chatDefault.label") }
+        }
         providers={
           llmProviders
             ? filterModelConfigurations(llmProviders, {
@@ -200,4 +225,14 @@ export function SearchSelectionModelSetting({
   disabled,
 }: Pick<TaskModelSettingProps, "disabled">) {
   return <TaskModelSetting task="searchSelection" disabled={disabled} />;
+}
+
+/**
+ * Model that decides whether a call of an Auto action runs without asking.
+ * Unset, no model decides and each Auto call asks the user.
+ */
+export function AutoApprovalModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="autoApproval" disabled={disabled} />;
 }

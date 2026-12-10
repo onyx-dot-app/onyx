@@ -181,6 +181,9 @@
       "always": {
         "label": "سماح"
       },
+      "auto": {
+        "label": "تلقائي"
+      },
       "ask": {
         "label": "سؤال"
       },
@@ -1285,6 +1288,10 @@
         "description": "يختار المستندات المسترجعة التي تستخدمها الإجابة، ومقدار السياق الذي يُضاف. نموذج القرار فعّال من حيث التكلفة ويُنصح به هنا.",
         "title": "نموذج قرار البحث"
       },
+      "autoApprovalModel": {
+        "description": "يقرّر ما إذا كان يمكن تشغيل استدعاء إجراء بسياسة «تلقائي» دون سؤال المستخدم.",
+        "title": "نموذج الموافقة التلقائية"
+      },
       "taskModels": {
         "loadFailed": "تعذر تحميل نماذج المهام",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "الافتراضي للمحادثة"
+        },
+        "disableAutoApproval": {
+          "label": "تعطيل الموافقة التلقائية"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "اسم الفريق"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "تعذّر تحديث نموذج الموافقة التلقائية",
         "chatNamingUpdateFailed": "تعذر تحديث نموذج تسمية المحادثة",
         "providerResolveFailed": "تعذّر تحديد الموفر",
         "searchDecisionUpdateFailed": "تعذّر تحديث نموذج اختيار البحث",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "يحتوي هذا المزوّد على نماذج افتراضية. اختر نموذجًا بديلًا لكل منها.",
         "confirm": "متابعة",
         "flows": {
+          "autoApproval": {
+            "lost": "لم يتم تحديد نموذج قرار آخر. سيطلب كل استدعاء تلقائي موافقة المستخدم."
+          },
           "chat": {
             "lost": "لا يوجد نموذج دردشة آخر محدد. تتوقف الدردشة."
           },
@@ -10794,7 +10808,7 @@
           "title": "الافتراضي للإجراءات الأخرى"
         },
         "description": "امنح الوكيل تكاملات. يستخدم كل إجراء إعداد التكامل ما لم تختر إعدادًا آخر.",
-        "effective": "{policy, select, allow {يسمح} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
+        "effective": "{policy, select, allow {يسمح} auto {يوافق تلقائيًا على الاستدعاءات الآمنة} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
         "empty": "لا تتوفر لك أي تكاملات.",
         "loadFailed": "تعذر تحميل التكاملات.",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "يريد {agent} تشغيل {tool}"
+        "agentRequest": "يريد {agent} تشغيل {tool}",
+        "autoApprovedReason": "نموذج الموافقة التلقائية: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "معالجة الصور الافتراضية",
         "chatNaming": "تسمية الدردشة الافتراضية",
         "searchSelection": "قرار البحث الافتراضي",
+        "autoApproval": "الموافقة التلقائية الافتراضية",
         "stt": "تحويل الكلام إلى نص الافتراضي",
         "memoryDreaming": "الذاكرة الافتراضية",
         "tts": "تحويل النص إلى كلام الافتراضي"
@@ -14508,7 +14524,8 @@
         "rejected": "لم تتم الموافقة: {headline}",
         "approvedForChat": "تمت الموافقة لهذه المحادثة: {headline}",
         "approvedForCommand": "تمت الموافقة لهذا الأمر: {headline}",
-        "approvedForSession": "تمت الموافقة لهذه الجلسة: {headline}"
+        "approvedForSession": "تمت الموافقة لهذه الجلسة: {headline}",
+        "autoApproved": "تمت الموافقة تلقائيًا: {headline}"
       },
       "submitError": "تعذر إرسال قرارك. حاول مرة أخرى.",
       "actionWithDescription": "{action}: {description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "إعادة تعيين الكل إلى الإعدادات الافتراضية",
     "resetAll": "إعادة تعيين الكل إلى إعدادات مساحة العمل الافتراضية",
     "needsSignIn": "يتطلب {name} تسجيل الدخول.",
-    "taskPolicyCounts": "{allow} سماح · {ask} سؤال · {blocked} محظور",
+    "taskPolicyCounts": "{allow} سماح · {auto} تلقائي · {ask} سؤال · {blocked} محظور",
     "actionSetting": "إعداد {action}",
     "lockedAllow": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للسماح أي تأثير.",
+    "lockedAuto": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للوضع التلقائي أي تأثير.",
     "value": {
       "inherit": "استخدام إعداد التكامل ({policy})",
       "allow": "سماح",
+      "auto": "تلقائي",
       "ask": "سؤال",
       "blocked": "محظور"
     },

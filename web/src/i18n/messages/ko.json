@@ -181,6 +181,9 @@
       "always": {
         "label": "허용"
       },
+      "auto": {
+        "label": "자동"
+      },
       "ask": {
         "label": "확인 요청"
       },
@@ -1285,6 +1288,10 @@
         "description": "답변에 사용할 검색된 문서와 추가할 컨텍스트의 양을 선택합니다. 결정 모델은 비용 효율적이며 여기에 권장됩니다.",
         "title": "검색 결정 모델"
       },
+      "autoApprovalModel": {
+        "description": "자동 정책이 있는 작업 호출을 사용자에게 묻지 않고 실행할 수 있는지 결정합니다.",
+        "title": "자동 승인 모델"
+      },
       "taskModels": {
         "loadFailed": "작업 모델을 불러오지 못했습니다",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "채팅 기본값"
+        },
+        "disableAutoApproval": {
+          "label": "자동 승인 사용 안 함"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "팀 이름"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "자동 승인 모델을 업데이트하지 못했습니다",
         "chatNamingUpdateFailed": "채팅 이름 생성 모델을 업데이트하지 못했습니다",
         "providerResolveFailed": "제공자를 확인할 수 없습니다",
         "searchDecisionUpdateFailed": "검색 선택 모델을 업데이트하지 못했습니다",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "이 제공자에 기본값인 모델이 있습니다. 각각을 대신할 모델을 선택하세요.",
         "confirm": "계속",
         "flows": {
+          "autoApproval": {
+            "lost": "선택된 다른 결정 모델이 없습니다. 각 자동 호출이 사용자에게 승인을 요청합니다."
+          },
           "chat": {
             "lost": "선택된 다른 채팅 모델이 없습니다. 채팅이 꺼집니다."
           },
@@ -10794,7 +10808,7 @@
           "title": "기타 작업의 기본값"
         },
         "description": "에이전트에 통합을 추가합니다. 다른 설정을 고르지 않으면 각 작업은 통합 설정을 사용합니다.",
-        "effective": "{policy, select, allow {허용} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
+        "effective": "{policy, select, allow {허용} auto {안전한 호출을 자동 승인} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
         "empty": "사용할 수 있는 통합이 없습니다.",
         "loadFailed": "통합을 불러오지 못했습니다.",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다"
+        "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다",
+        "autoApprovedReason": "자동 승인 모델: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
         "searchSelection": "기본 검색 결정",
+        "autoApproval": "기본 자동 승인",
         "stt": "기본 STT",
         "memoryDreaming": "기본 메모리",
         "tts": "기본 TTS"
@@ -14508,7 +14524,8 @@
         "rejected": "승인되지 않음: {headline}",
         "approvedForChat": "이 채팅에서 승인됨: {headline}",
         "approvedForCommand": "이 명령에 대해 승인됨: {headline}",
-        "approvedForSession": "이 세션에서 승인됨: {headline}"
+        "approvedForSession": "이 세션에서 승인됨: {headline}",
+        "autoApproved": "자동 승인됨: {headline}"
       },
       "submitError": "결정을 제출할 수 없습니다. 다시 시도하세요.",
       "actionWithDescription": "{action}: {description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "모두 기본값으로 재설정",
     "resetAll": "모두 워크스페이스 기본값으로 재설정",
     "needsSignIn": "{name}에 로그인해야 합니다.",
-    "taskPolicyCounts": "허용 {allow} · 확인 {ask} · 차단 {blocked}",
+    "taskPolicyCounts": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked}",
     "actionSetting": "{action} 설정",
     "lockedAllow": "이 작업에는 워크스페이스 설정이 적용되므로 허용은 효과가 없습니다.",
+    "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
     "value": {
       "inherit": "통합 설정 사용 ({policy})",
       "allow": "허용",
+      "auto": "자동",
       "ask": "확인",
       "blocked": "차단됨"
     },

@@ -181,6 +181,9 @@
       "always": {
         "label": "Erlauben"
       },
+      "auto": {
+        "label": "Automatisch"
+      },
       "ask": {
         "label": "Nachfragen"
       },
@@ -1285,6 +1288,10 @@
         "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt. Ein Entscheidungsmodell ist kostengünstig und wird hier empfohlen.",
         "title": "Suchentscheidungsmodell"
       },
+      "autoApprovalModel": {
+        "description": "Entscheidet, ob ein Aufruf einer Aktion mit der Richtlinie „Auto“ ohne Rückfrage beim Benutzer ausgeführt werden kann.",
+        "title": "Modell für automatische Freigabe"
+      },
       "taskModels": {
         "loadFailed": "Aufgabenmodelle konnten nicht geladen werden",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Chat-Standard"
+        },
+        "disableAutoApproval": {
+          "label": "Automatische Freigabe deaktivieren"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "Teamname"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Modell für automatische Freigabe konnte nicht aktualisiert werden",
         "chatNamingUpdateFailed": "Modell zur Chat-Benennung konnte nicht aktualisiert werden",
         "providerResolveFailed": "Der Anbieter konnte nicht aufgelöst werden",
         "searchDecisionUpdateFailed": "Suchauswahlmodell konnte nicht aktualisiert werden",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "Dieser Anbieter hält Standards. Wählen Sie für jeden ein Ersatzmodell.",
         "confirm": "Weiter",
         "flows": {
+          "autoApproval": {
+            "lost": "Kein anderes Entscheidungsmodell ist ausgewählt. Jeder Auto-Aufruf fragt den Benutzer."
+          },
           "chat": {
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."
           },
@@ -10794,7 +10808,7 @@
           "title": "Standard für andere Aktionen"
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
-        "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
+        "effective": "{policy, select, allow {Erlaubt} auto {Gibt sichere Aufrufe automatisch frei} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
         "empty": "Für Sie sind keine Integrationen verfügbar.",
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} möchte {tool} ausführen"
+        "agentRequest": "{agent} möchte {tool} ausführen",
+        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
         "searchSelection": "Standard-Suchentscheidung",
+        "autoApproval": "Standard-Automatikfreigabe",
         "stt": "Standard-STT",
         "memoryDreaming": "Standard-Gedächtnis",
         "tts": "Standard-TTS"
@@ -14508,7 +14524,8 @@
         "rejected": "Nicht freigegeben: {headline}",
         "approvedForChat": "Für diesen Chat freigegeben: {headline}",
         "approvedForCommand": "Für diesen Befehl freigegeben: {headline}",
-        "approvedForSession": "Für diese Sitzung freigegeben: {headline}"
+        "approvedForSession": "Für diese Sitzung freigegeben: {headline}",
+        "autoApproved": "Automatisch freigegeben: {headline}"
       },
       "submitError": "Ihre Entscheidung konnte nicht gesendet werden. Versuchen Sie es erneut.",
       "actionWithDescription": "{action}: {description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "Alle auf Standardwerte zurücksetzen",
     "resetAll": "Alle auf Workspace-Standardwerte zurücksetzen",
     "needsSignIn": "{name} erfordert eine Anmeldung.",
-    "taskPolicyCounts": "{allow} erlauben · {ask} fragen · {blocked} blockiert",
+    "taskPolicyCounts": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert",
     "actionSetting": "Einstellung für {action}",
     "lockedAllow": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Erlauben keine Wirkung.",
+    "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
     "value": {
       "inherit": "Integrationseinstellung verwenden ({policy})",
       "allow": "Erlauben",
+      "auto": "Automatisch",
       "ask": "Fragen",
       "blocked": "Blockiert"
     },

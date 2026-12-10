@@ -181,6 +181,9 @@
       "always": {
         "label": "允许"
       },
+      "auto": {
+        "label": "自动"
+      },
       "ask": {
         "label": "询问"
       },
@@ -1285,6 +1288,10 @@
         "description": "选择回答使用的检索文档，以及要添加多少上下文。决策模型成本较低，推荐在此使用。",
         "title": "搜索决策模型"
       },
+      "autoApprovalModel": {
+        "description": "决定是否可以在不询问用户的情况下运行使用“自动”策略的操作调用。",
+        "title": "自动批准模型"
+      },
       "taskModels": {
         "loadFailed": "无法加载任务模型",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "聊天默认"
+        },
+        "disableAutoApproval": {
+          "label": "停用自动批准"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "团队名称"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "无法更新自动批准模型",
         "chatNamingUpdateFailed": "更新会话命名模型失败",
         "providerResolveFailed": "无法解析提供商",
         "searchDecisionUpdateFailed": "无法更新搜索选择模型",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "此提供商包含默认模型。请为每项选择一个替代模型。",
         "confirm": "继续",
         "flows": {
+          "autoApproval": {
+            "lost": "未选择其他决策模型。每个自动调用都会询问用户。"
+          },
           "chat": {
             "lost": "没有选中其他聊天模型。聊天将关闭。"
           },
@@ -10794,7 +10808,7 @@
           "title": "其他操作的默认设置"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
-        "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
+        "effective": "{policy, select, allow {允许} auto {自动批准安全的调用} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
         "empty": "没有可供你使用的集成。",
         "loadFailed": "无法加载集成。",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} 想要运行 {tool}"
+        "agentRequest": "{agent} 想要运行 {tool}",
+        "autoApprovedReason": "自动批准模型：{reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
         "searchSelection": "默认搜索决策",
+        "autoApproval": "默认自动批准",
         "stt": "默认 STT",
         "memoryDreaming": "默认记忆",
         "tts": "默认 TTS"
@@ -14508,7 +14524,8 @@
         "rejected": "未批准：{headline}",
         "approvedForChat": "已在此聊天中批准：{headline}",
         "approvedForCommand": "已为此命令批准：{headline}",
-        "approvedForSession": "已在此会话中批准：{headline}"
+        "approvedForSession": "已在此会话中批准：{headline}",
+        "autoApproved": "已自动批准：{headline}"
       },
       "submitError": "无法提交你的决定。请重试。",
       "actionWithDescription": "{action}：{description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "全部重置为默认值",
     "resetAll": "全部重置为工作区默认值",
     "needsSignIn": "{name} 需要登录。",
-    "taskPolicyCounts": "允许 {allow} · 询问 {ask} · 已阻止 {blocked}",
+    "taskPolicyCounts": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked}",
     "actionSetting": "{action} 的设置",
     "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
+    "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
     "value": {
       "inherit": "使用集成设置（{policy}）",
       "allow": "允许",
+      "auto": "自动",
       "ask": "询问",
       "blocked": "已阻止"
     },

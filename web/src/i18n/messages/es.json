@@ -181,6 +181,9 @@
       "always": {
         "label": "Permitir"
       },
+      "auto": {
+        "label": "Automático"
+      },
       "ask": {
         "label": "Preguntar"
       },
@@ -1285,6 +1288,10 @@
         "description": "Selecciona los documentos recuperados que usa una respuesta y cuánto contexto añadir. Un modelo de decisión es rentable y se recomienda aquí.",
         "title": "Modelo de decisión de búsqueda"
       },
+      "autoApprovalModel": {
+        "description": "Decide si una llamada a una acción con la política Auto puede ejecutarse sin preguntar al usuario.",
+        "title": "Modelo de aprobación automática"
+      },
       "taskModels": {
         "loadFailed": "No se pudieron cargar los modelos de tareas",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Predeterminado del chat"
+        },
+        "disableAutoApproval": {
+          "label": "Desactivar aprobación automática"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "Nombre del equipo"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "No se pudo actualizar el modelo de aprobación automática",
         "chatNamingUpdateFailed": "No se pudo actualizar el modelo para nombrar chats",
         "providerResolveFailed": "No se pudo resolver el proveedor",
         "searchDecisionUpdateFailed": "No se pudo actualizar el modelo de selección de búsqueda",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "Este proveedor tiene modelos predeterminados. Elige un modelo que sustituya a cada uno.",
         "confirm": "Continuar",
         "flows": {
+          "autoApproval": {
+            "lost": "No hay otro modelo de decisión seleccionado. Cada llamada Auto pregunta al usuario."
+          },
           "chat": {
             "lost": "No hay otro modelo de chat seleccionado. El chat se desactiva."
           },
@@ -10794,7 +10808,7 @@
           "title": "Predeterminado para Otras Acciones"
         },
         "description": "Dale integraciones al agente. Cada acción usa la configuración de la integración, salvo que elijas otra.",
-        "effective": "{policy, select, allow {Permite} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
+        "effective": "{policy, select, allow {Permite} auto {Aprueba automáticamente las llamadas seguras} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
         "empty": "No tienes integraciones disponibles.",
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} quiere ejecutar {tool}"
+        "agentRequest": "{agent} quiere ejecutar {tool}",
+        "autoApprovedReason": "Modelo de aprobación automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
         "searchSelection": "Decisión de búsqueda predeterminada",
+        "autoApproval": "Aprobación automática predeterminada",
         "stt": "STT predeterminado",
         "memoryDreaming": "Memoria predeterminada",
         "tts": "TTS predeterminado"
@@ -14508,7 +14524,8 @@
         "rejected": "No aprobado: {headline}",
         "approvedForChat": "Aprobado para este chat: {headline}",
         "approvedForCommand": "Aprobado para este comando: {headline}",
-        "approvedForSession": "Aprobado para esta sesión: {headline}"
+        "approvedForSession": "Aprobado para esta sesión: {headline}",
+        "autoApproved": "Aprobado automáticamente: {headline}"
       },
       "submitError": "No se pudo enviar tu decisión. Inténtalo de nuevo.",
       "actionWithDescription": "{action}: {description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "Restablecer todos los valores predeterminados",
     "resetAll": "Restablecer todo a los valores del espacio de trabajo",
     "needsSignIn": "{name} requiere iniciar sesión.",
-    "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas",
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
+    "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
     "value": {
       "inherit": "Usar la configuración de la integración ({policy})",
       "allow": "Permitir",
+      "auto": "Automático",
       "ask": "Preguntar",
       "blocked": "Bloqueada"
     },

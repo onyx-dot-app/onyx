@@ -181,6 +181,9 @@
       "always": {
         "label": "Autoriser"
       },
+      "auto": {
+        "label": "Automatique"
+      },
       "ask": {
         "label": "Demander"
       },
@@ -1285,6 +1288,10 @@
         "description": "Sélectionne les documents récupérés qu'une réponse utilise et la quantité de contexte à ajouter. Un modèle de décision est économique et recommandé ici.",
         "title": "Modèle de décision de recherche"
       },
+      "autoApprovalModel": {
+        "description": "Décide si un appel d'une action avec la politique Auto peut s'exécuter sans demander à l'utilisateur.",
+        "title": "Modèle d'approbation automatique"
+      },
       "taskModels": {
         "loadFailed": "Impossible de charger les modèles de tâches",
         "retry": {
@@ -1292,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Par défaut du chat"
+        },
+        "disableAutoApproval": {
+          "label": "Désactiver l'approbation automatique"
         }
       },
       "advanced": {
@@ -1413,6 +1423,7 @@
         "title": "Nom de l'équipe"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Impossible de mettre à jour le modèle d'approbation automatique",
         "chatNamingUpdateFailed": "Échec de la mise à jour du modèle de nommage des discussions",
         "providerResolveFailed": "Impossible de résoudre le fournisseur",
         "searchDecisionUpdateFailed": "Impossible de mettre à jour le modèle de sélection de recherche",
@@ -6747,6 +6758,9 @@
         "deleteDescription": "Ce fournisseur porte des modèles par défaut. Choisissez un modèle pour remplacer chacun.",
         "confirm": "Continuer",
         "flows": {
+          "autoApproval": {
+            "lost": "Aucun autre modèle de décision n'est sélectionné. Chaque appel Auto demande à l'utilisateur."
+          },
           "chat": {
             "lost": "Aucun autre modèle de chat n'est sélectionné. Le chat est désactivé."
           },
@@ -10794,7 +10808,7 @@
           "title": "Par Défaut pour les Autres Actions"
         },
         "description": "Donnez des intégrations à l'agent. Chaque action utilise le paramètre de l'intégration, sauf si vous en choisissez un autre.",
-        "effective": "{policy, select, allow {Autorise} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
+        "effective": "{policy, select, allow {Autorise} auto {Approuve automatiquement les appels sûrs} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
         "empty": "Aucune intégration ne vous est disponible.",
         "loadFailed": "Impossible de charger les intégrations.",
         "lock": {
@@ -12819,7 +12833,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} veut exécuter {tool}"
+        "agentRequest": "{agent} veut exécuter {tool}",
+        "autoApprovedReason": "Modèle d'approbation automatique : {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14446,6 +14461,7 @@
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Décision de recherche par défaut",
+        "autoApproval": "Approbation automatique par défaut",
         "stt": "STT par défaut",
         "memoryDreaming": "Mémoire par défaut",
         "tts": "TTS par défaut"
@@ -14508,7 +14524,8 @@
         "rejected": "Non approuvé : {headline}",
         "approvedForChat": "Approuvé pour ce chat : {headline}",
         "approvedForCommand": "Approuvé pour cette commande : {headline}",
-        "approvedForSession": "Approuvé pour cette session : {headline}"
+        "approvedForSession": "Approuvé pour cette session : {headline}",
+        "autoApproved": "Approuvé automatiquement : {headline}"
       },
       "submitError": "Impossible d'envoyer votre décision. Réessayez.",
       "actionWithDescription": "{action} : {description}"
@@ -17546,12 +17563,14 @@
     "resetDefaults": "Tout rétablir par défaut",
     "resetAll": "Tout réinitialiser aux valeurs de l’espace de travail",
     "needsSignIn": "{name} nécessite une connexion.",
-    "taskPolicyCounts": "{allow} autoriser · {ask} demander · {blocked} bloquées",
+    "taskPolicyCounts": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées",
     "actionSetting": "Paramètre pour {action}",
     "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
+    "lockedAuto": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Automatique n'a aucun effet.",
     "value": {
       "inherit": "Utiliser le paramètre de l'intégration ({policy})",
       "allow": "Autoriser",
+      "auto": "Automatique",
       "ask": "Demander",
       "blocked": "Bloquée"
     },

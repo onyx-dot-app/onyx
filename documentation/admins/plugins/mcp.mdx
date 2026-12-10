@@ -160,6 +160,7 @@ The **Actions** tab also sets the approval policy for each tool. The policy appl
 | Policy | Effect in Chat and custom agents |
 | --- | --- |
 | **Allow** | The tool runs without a prompt. |
+| **Auto** | The Auto Approval Model decides each call. A safe call runs. Each other call pauses the answer as **Ask** does. See [Approvals](/admins/plugins/overview#approvals). |
 | **Ask** | The answer pauses until the user approves the call. See [Approvals in Chat](#approvals-in-chat). |
 | **Blocked** | The agent does not get the tool. |
 
@@ -186,6 +187,10 @@ The user selects one of these options:
 | **Approve once** | The call runs with the arguments that the card shows. |
 | **Approve for this chat** | The call runs. Later calls of the same tool in the same chat run without a card. |
 | **Reject** | The call does not run. The agent is told that the user rejected the call. |
+
+A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe.
+The answer shows the record **Auto-approved**, and Onyx saves the approval. When the model does not find the call safe,
+the card shows as for **Ask**.
 
 After the decision, the card becomes a one-line record: **Approved**, **Approved for this chat**, **Not approved**,
 **Disabled**, or **No longer waiting**. The record shows in the answer, at the tool call.
@@ -246,6 +251,10 @@ and the agent gets an error that explains why:
 - incognito chats when **Incognito Chat Records** is **Usage Only**
 - users who are not signed in
 
+In these chats, a call of a tool with the **Auto** policy runs when the Auto Approval Model finds it safe.
+In a **Usage Only** incognito chat, Onyx saves no record of that approval. When the model does not find the call safe,
+the call does not run.
+
 ## Configuration tab
 
 <img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>
@@ -254,7 +263,7 @@ and the agent gets an error that explains why:
 | --- | --- |
 | **Server URL** | The URL of the MCP server. |
 | **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
-| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow**. Users can still set an action to **Ask** or **Blocked** for themselves. |
+| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow** or **Auto**. Users can still set an action to **Ask** or **Blocked** for themselves. |
 | **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. |
 
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
