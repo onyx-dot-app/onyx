@@ -14859,6 +14859,64 @@
       },
       "title": "连接您的 LLM 模型"
     },
+    "playground": {
+      "back": {
+        "label": "返回"
+      },
+      "progress": {
+        "text": "第 {step} 步，共 {total} 步"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT、工程或知识管理负责人",
+          "manager_or_team_lead": "经理或团队负责人",
+          "individual_contributor": "个人贡献者",
+          "other": "其他"
+        },
+        "description": "以便为你展示相关的内容。",
+        "title": "你的角色是什么？"
+      },
+      "saveFailed": {
+        "error": "无法保存你的回答，请重试。"
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "只有我",
+          "two_to_ten": "2 到 10 人",
+          "eleven_to_fifty": "11 到 50 人",
+          "fifty_one_to_two_hundred": "51 到 200 人",
+          "more_than_two_hundred": "超过 200 人"
+        },
+        "description": "会和你一起使用 Onyx 的人数。",
+        "title": "你的团队有多大？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“我们的育儿假政策是什么？”",
+            "title": "政策与人事"
+          },
+          "engineering": {
+            "example": "“计费服务如何重试？”",
+            "title": "工程文档"
+          },
+          "support": {
+            "example": "“我们如何处理 Globex 的退款？”",
+            "title": "客户支持"
+          },
+          "sales": {
+            "example": "“我们在价格上向 Initech 承诺了什么？”",
+            "title": "销售"
+          },
+          "other": {
+            "example": "从任意来源开始。",
+            "title": "其他"
+          }
+        },
+        "description": "我们会据此设置你的第一个来源。之后可以添加任何内容。",
+        "title": "你希望 Onyx 回答什么？"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "连接一个模型即可开始聊天。"

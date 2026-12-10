@@ -14859,6 +14859,64 @@
       },
       "title": "Connectez vos modèles LLM"
     },
+    "playground": {
+      "back": {
+        "label": "Retour"
+      },
+      "progress": {
+        "text": "Étape {step} sur {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Responsable IT, ingénierie ou gestion des connaissances",
+          "manager_or_team_lead": "Manager ou chef d'équipe",
+          "individual_contributor": "Contributeur individuel",
+          "other": "Autre chose"
+        },
+        "description": "Pour vous montrer ce qui compte pour vous.",
+        "title": "Quel est votre rôle ?"
+      },
+      "saveFailed": {
+        "error": "Impossible d'enregistrer votre réponse. Réessayez."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Juste moi",
+          "two_to_ten": "2 à 10",
+          "eleven_to_fifty": "11 à 50",
+          "fifty_one_to_two_hundred": "51 à 200",
+          "more_than_two_hundred": "Plus de 200"
+        },
+        "description": "Les personnes qui utiliseraient Onyx avec vous.",
+        "title": "Quelle est la taille de votre équipe ?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "« Quelle est notre politique de congé parental ? »",
+            "title": "Politiques et RH"
+          },
+          "engineering": {
+            "example": "« Comment le service de facturation réessaie-t-il ? »",
+            "title": "Documentation technique"
+          },
+          "support": {
+            "example": "« Comment avons-nous géré les remboursements pour Globex ? »",
+            "title": "Support client"
+          },
+          "sales": {
+            "example": "« Qu'avons-nous promis à Initech sur les prix ? »",
+            "title": "Ventes"
+          },
+          "other": {
+            "example": "Commencer avec n'importe quelle source.",
+            "title": "Autre chose"
+          }
+        },
+        "description": "Nous configurons votre première source pour cela. Vous pourrez tout ajouter plus tard.",
+        "title": "À quoi voulez-vous qu'Onyx réponde ?"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Connectez un modèle pour commencer à discuter."

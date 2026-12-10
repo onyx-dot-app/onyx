@@ -325,6 +325,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `web/src/sections/modals/NewTeamModal.tsx`, `web/src/sections/modals/NewTenantModal.tsx` | multi-tenancy |
+| `web/src/lib/playground-onboarding/`, `web/src/sections/playground-onboarding/` | multi-tenancy |
 | `web/src/app/admin/connector/`, `web/src/app/admin/connectors/`, `web/src/app/admin/indexing-status/` | cc-pairs-and-creds |
 | `web/src/app/admin/document-processing/` | file-store-and-user-files |
 | `web/src/lib/connectors/`, `web/src/views/admin/connectors/`, `web/src/lib/connector.ts`, `web/src/lib/fileConnector.ts`, `web/src/lib/googleDrive.ts`, `web/src/lib/gmail.ts` | connectors, cc-pairs-and-creds |

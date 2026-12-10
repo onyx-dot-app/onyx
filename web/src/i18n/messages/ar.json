@@ -14859,6 +14859,64 @@
       },
       "title": "اربط نماذج LLM الخاصة بك"
     },
+    "playground": {
+      "back": {
+        "label": "رجوع"
+      },
+      "progress": {
+        "text": "الخطوة {step} من {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "رئيس تقنية المعلومات أو الهندسة أو المعرفة",
+          "manager_or_team_lead": "مدير أو قائد فريق",
+          "individual_contributor": "مساهم فردي",
+          "other": "شيء آخر"
+        },
+        "description": "لنعرض لك ما يهمك.",
+        "title": "ما دورك؟"
+      },
+      "saveFailed": {
+        "error": "تعذّر حفظ إجابتك. حاول مرة أخرى."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "أنا فقط",
+          "two_to_ten": "من 2 إلى 10",
+          "eleven_to_fifty": "من 11 إلى 50",
+          "fifty_one_to_two_hundred": "من 51 إلى 200",
+          "more_than_two_hundred": "أكثر من 200"
+        },
+        "description": "الأشخاص الذين سيستخدمون Onyx معك.",
+        "title": "ما حجم فريقك؟"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "«ما سياستنا بشأن إجازة الوالدين؟»",
+            "title": "السياسات والموارد البشرية"
+          },
+          "engineering": {
+            "example": "«كيف تعيد خدمة الفوترة المحاولة؟»",
+            "title": "وثائق الهندسة"
+          },
+          "support": {
+            "example": "«كيف تعاملنا مع المبالغ المستردة لـ Globex؟»",
+            "title": "دعم العملاء"
+          },
+          "sales": {
+            "example": "«ماذا وعدنا Initech بشأن السعر؟»",
+            "title": "المبيعات"
+          },
+          "other": {
+            "example": "ابدأ من أي مصدر.",
+            "title": "شيء آخر"
+          }
+        },
+        "description": "سنُعدّ مصدرك الأول لهذا الغرض. يمكنك إضافة أي شيء لاحقًا.",
+        "title": "ما الذي تريد أن يجيب عنه Onyx؟"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "اربط نموذجًا لبدء المحادثة."
