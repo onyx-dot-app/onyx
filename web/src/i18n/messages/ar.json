@@ -15417,7 +15417,7 @@
         "placeholder": "اختر عرضًا"
       },
       "responseFont": {
-        "serif": "خط مُذيّل (Spectral)",
+        "serif": "خط مُذيّل (IBM Plex Serif)",
         "default": "افتراضي",
         "match": "مطابقة الواجهة",
         "title": "خط الردود",

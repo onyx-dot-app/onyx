@@ -145,7 +145,7 @@
 }
 
 :root[data-response-font="serif"] .response-text {
-  --font-content: var(--font-spectral);
+  --font-content: var(--font-ibm-plex-serif);
 }
 
 :root:is([data-response-font="default"], [data-response-font="serif"])

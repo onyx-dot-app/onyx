@@ -15417,7 +15417,7 @@
         "placeholder": "Sélectionnez une largeur"
       },
       "responseFont": {
-        "serif": "Avec empattements (Spectral)",
+        "serif": "Avec empattements (IBM Plex Serif)",
         "default": "Par défaut",
         "match": "Identique à l'interface",
         "title": "Police des réponses",
