@@ -1,7 +1,7 @@
 import time
 import uuid
 
-import httpx
+import httpx2
 
 from onyx.background.celery.tasks.docprocessing.utils import (
     NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
@@ -25,7 +25,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def test_repeated_error_state_detection_and_recovery(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:

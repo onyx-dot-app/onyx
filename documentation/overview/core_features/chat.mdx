@@ -45,17 +45,18 @@ It uses them to run Python for calculations, data analysis, charts, and file con
 The sandbox has common data libraries, for example pandas, NumPy, Matplotlib, and openpyxl.
 These sandbox tools are not in the actions menu. Chats without a sandbox cannot run code.
 
-Select **Integrations** in the same menu to turn connected MCP servers and OpenAPI apps on or off for the chat.
-See [Plugins](/overview/core_features/plugins).
+Select **Integrations** in the same menu to see the connected MCP servers and OpenAPI apps that the chat uses.
+To turn an integration on or off for the default agent, go to **Customize → Integrations**.
+A custom agent uses every integration linked to it that you can access. See [Plugins](/overview/core_features/plugins).
 
 ### Skills
 
 Onyx can use your custom [Skills](/overview/core_features/skills) in chat. When your request matches a skill,
-Onyx follows its instructions. To use a specific skill, type **@** in the input and pick the skill.
+Onyx follows its instructions. To use a specific skill, type **/** in the input and pick the skill.
 A skill of a plugin shows as `plugin:skill`, for example `review-kit:review`, and a built-in skill as `onyx:pptx`.
 When two plugins that you have on have the same name, their skills also start with the source,
 for example `acme-tools:review-kit:review`. You can type the start of the full name or of the skill name. To create,
-edit, or turn off your skills, select **Manage skills** in the **@** menu,
+edit, or turn off your skills, select **Manage skills** in the **/** menu,
 or open **Customize → Skills** in the sidebar. You can also ask the agent to create a skill or change one you can edit;
 see [Create or edit a Skill in chat](/overview/core_features/skills#create-or-edit-a-skill-in-chat).
 

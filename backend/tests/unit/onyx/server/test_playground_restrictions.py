@@ -10,7 +10,7 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from ee.onyx.server.enterprise_settings import api as enterprise_settings_api
 from ee.onyx.server.features.hooks import api as hooks_api

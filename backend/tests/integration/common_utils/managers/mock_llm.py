@@ -1,7 +1,7 @@
 import re
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 from tenacity import (
     RetryError,
@@ -107,7 +107,7 @@ class MockLLMScript:
     ) -> None:
         self._url = f"{base_url}/scripts/{script_id}"
         self.api_base = f"{self._url}/v1"
-        self._client = httpx.Client()
+        self._client = httpx2.Client()
         script_json = (script or Script()).model_dump(mode="json")
         self._client.put(self._url, json=script_json).raise_for_status()
 

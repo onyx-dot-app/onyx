@@ -191,12 +191,13 @@ class ApprovalChat(BaseModel):
         return MCPTool(
             integration_id=self.integration_id,
             integration_name="approvals",
-            integration_description=None,
+            namespace_description=None,
             server_url="https://example.com/mcp",
             transport=None,
             tool_name=ACTION,
             tool_description="",
-            tool_definition={"displayName": "Send email"},
+            tool_definition={},
+            display_name="Send email",
             acting_user_id=self.user.id,
             credentials=CallCredentials(
                 integration_id=self.integration_id,
@@ -383,6 +384,7 @@ def _store(chat: ApprovalChat, gated: Sequence[ChatTool]) -> ChatRunStore:
         cache=get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
         follow_up_steps=2,
         user=chat.user,
+        persona_id=0,
         tools=gated,
     )
 

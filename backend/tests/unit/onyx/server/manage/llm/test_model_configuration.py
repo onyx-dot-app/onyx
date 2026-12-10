@@ -725,3 +725,24 @@ def test_aliased_claude_deployment_takes_its_base_model_identity() -> None:
     )
     assert view.supports_reasoning is True
     assert view.supports_image_input is True
+
+
+# ModelConfigurationView.from_model: catalog-owned capabilities
+
+
+def test_view_marks_a_catalog_model_on_a_custom_provider() -> None:
+    """A custom provider row whose type and name the catalog knows takes its
+    capabilities from the catalog, so the view says so."""
+    mc = _make_model_config(name="claude-sonnet-4-5", display_name=None)
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
+
+    assert view.capabilities_from_catalog is True
+
+
+def test_view_does_not_mark_a_model_the_catalog_does_not_know() -> None:
+    mc = _make_model_config(name="my-private-finetune", display_name=None)
+
+    view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
+
+    assert view.capabilities_from_catalog is False

@@ -101,6 +101,10 @@ not know (discovery results, an admin's choices), else the type's default
 matches decision and voice capabilities by catalog name and the rest by stored
 flow. `ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
 view reads flows in one query per batch of models, not one per model.
+`ModelConfigurationView.capabilities_from_catalog` tells clients when the catalog
+decides a model's capabilities. The Custom Models form reads the same fact for
+typed names from `GET /admin/llm/catalog-capabilities` and locks the input type
+of a known model to the catalog's value.
 `llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
 (session, then model default, then user default, then `GEN_AI_TEMPERATURE`). It

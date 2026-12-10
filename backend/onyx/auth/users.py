@@ -181,6 +181,7 @@ from onyx.redis.redis_pool import (
     retrieve_auth_token_data,
     retrieve_ws_token_data,
 )
+from onyx.server.features.playground_onboarding.store import seed_onboarding
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes,
 )
@@ -218,6 +219,7 @@ from onyx.utils.timing import log_function_time
 from onyx.utils.url import add_url_params, sanitize_next_url
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import (
+    IS_PLAYGROUND,
     MULTI_TENANT,
     POSTGRES_DEFAULT_SCHEMA,
     async_return_default_schema,
@@ -1560,6 +1562,14 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     db_session, user, is_admin=is_admin
                 )
                 db_session.commit()
+
+            # The workspace creator answers the playground's onboarding. A
+            # failure costs the onboarding, not the sign-up.
+            if IS_PLAYGROUND and user_count == 1:
+                try:
+                    seed_onboarding(user.id)
+                except Exception:
+                    logger.exception("Could not start the playground onboarding")
 
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

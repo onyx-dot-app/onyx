@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "表示名",
             "inputTypePlaceholder": "入力タイプ",
+            "inputTypeCatalog": {
+              "tooltip": "既知のモデルの入力タイプは Onyx のモデル一覧で設定されます。"
+            },
             "maxTokensPlaceholder": "デフォルト",
             "namePlaceholder": "モデル名",
             "textImage": {
@@ -11404,6 +11407,61 @@
         "label": "大文字を含む。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "会社のデータから出典付きで回答"
+          },
+          "models": {
+            "text": "モデル込み、設定は不要"
+          },
+          "people": {
+            "text": "社内の最大5人まで"
+          },
+          "trial": {
+            "text": "14日間のトライアル、カード不要"
+          }
+        },
+        "heading": {
+          "title": "Playgroundでできること"
+        },
+        "limits": {
+          "text": "Playgroundには制限があり、トライアル終了後は7日間読み取り専用になります。長期的なワークスペースにはできませんが、必要であれば数日延長できます。"
+        }
+      },
+      "factsLine": {
+        "text": "14日間のトライアル · カード不要 · 最大5人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "BusinessまたはEnterprise、お問い合わせください",
+          "title": "会社でOnyxを使う"
+        },
+        "compare": {
+          "text": "[エディションを比較]({url})"
+        },
+        "heading": {
+          "title": "Onyxを長期的に使いたい場合"
+        },
+        "note": {
+          "text": "Playgroundはトライアル後に終了し、長期的なワークスペースにはできません。"
+        },
+        "selfHost": {
+          "description": "Community Edition、無料のオープンソース",
+          "title": "セルフホストする"
+        }
+      },
+      "subtitle": {
+        "text": "職場のメールアドレスでサインインして、14日間のトライアルを始めましょう。"
+      },
+      "terms": {
+        "text": "Googleまたはメールで続行すると、[Playground利用規約]({url})に同意したことになります。ワークスペースとそのデータは登録から21日後に削除されます。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[ログインに戻る](/auth/login)"
@@ -11773,9 +11831,6 @@
         "attachFilesButton": {
           "tooltip": "ファイルを添付"
         },
-        "createPromptItem": {
-          "title": "新しいプロンプトを作成"
-        },
         "deepResearchButton": {
           "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
           "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
@@ -11850,26 +11905,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "アプリ"
-        },
-        "connectAction": {
-          "label": "接続"
-        },
-        "connectedRow": {
-          "description": "接続済み"
-        },
-        "connectionRequiredRow": {
-          "description": "接続が必要"
-        },
         "content": {
           "ariaLabel": "スキル選択"
         },
-        "mcpServersGroup": {
-          "label": "MCP サーバー"
-        },
         "skillsGroup": {
           "label": "スキル"
+        },
+        "integrationsGroup": {
+          "label": "統合"
         },
         "manageSkills": {
           "label": "スキルを管理"
@@ -12068,6 +12111,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} が失敗しました"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {# 個のファイルは保存されませんでした}}: {notes}"
         }
       },
       "customToolAuth": {
@@ -12861,7 +12907,9 @@
         },
         "card": {
           "title": "続行するには {name} を接続してください",
-          "description": "接続すると応答が続行されます。"
+          "description": "接続すると応答が続行されます。",
+          "adminTitle": "{name} には管理者の対応が必要です",
+          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -12869,7 +12917,9 @@
         "step": {
           "waiting": "{name} の接続を待っています",
           "connected": "{name} を接続しました",
-          "notConnected": "{name} は接続されませんでした"
+          "notConnected": "{name} は接続されませんでした",
+          "adminWaiting": "管理者が {name} を修正するのを待っています",
+          "adminConnected": "{name} が使えるようになりました"
         }
       },
       "toolQuestion": {
@@ -14808,6 +14858,223 @@
       },
       "title": "LLM モデルを接続"
     },
+    "playground": {
+      "back": {
+        "label": "戻る"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "別のソースを追加"
+        },
+        "description": "今すぐチャットできます。ドキュメントが増えるほど回答は良くなります。",
+        "done": "最初のソースのインデックスが完了しました。",
+        "goToChat": {
+          "label": "チャットへ"
+        },
+        "inProgress": "最初のソースをインデックス中…",
+        "title": "インデックス作成を開始しました"
+      },
+      "industry": {
+        "choices": {
+          "software": "ソフトウェア",
+          "financial_services": "金融サービス",
+          "healthcare": "ヘルスケア",
+          "manufacturing": "製造",
+          "retail": "小売",
+          "education": "教育",
+          "professional_services": "専門サービス",
+          "other": "その他"
+        },
+        "confirm": {
+          "description": "メールのドメインから見つけました。",
+          "detail": "{industry} · {size}人",
+          "no": "いいえ、自分で選びます",
+          "size": "{size}人",
+          "title": "これはあなたの会社ですか？",
+          "yes": "はい、合っています"
+        },
+        "lookingUp": "メールのドメインから会社を探しています…",
+        "notFoundDescription": "メールのドメインから見つかりませんでした。",
+        "pickDescription": "最も近いものを選んでください。",
+        "title": "会社の業種は？"
+      },
+      "progress": {
+        "text": "ステップ {step} / {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT・エンジニアリング・ナレッジの責任者",
+          "manager_or_team_lead": "マネージャーまたはチームリーダー",
+          "individual_contributor": "個人担当者",
+          "other": "その他"
+        },
+        "description": "あなたに関係のある部分をお見せするためです。",
+        "title": "あなたの役割は？"
+      },
+      "saveFailed": {
+        "error": "回答を保存できませんでした。もう一度お試しください。"
+      },
+      "source": {
+        "allConnectors": {
+          "label": "50 以上のコネクタをすべて見る"
+        },
+        "continue": {
+          "label": "続ける"
+        },
+        "description": {
+          "engineering": "Onyx は接続したものから回答します。エンジニアリング文書なら、保管場所から始めましょう。",
+          "hr": "Onyx は接続したものから回答します。ポリシーと人事なら、まず就業規則から始めましょう。",
+          "other": "Onyx は接続したものから回答します。まず 1 つのソースから始め、あとで追加しましょう。",
+          "sales": "Onyx は接続したものから回答します。営業なら、CRM から始めましょう。",
+          "support": "Onyx は接続したものから回答します。サポートなら、ヘルプデスクから始めましょう。"
+        },
+        "fastest": {
+          "label": "最速"
+        },
+        "skip": {
+          "label": "あとで行う"
+        },
+        "title": "最初のソースを接続",
+        "upload": {
+          "connectorName": "アップロードしたファイル",
+          "files": {
+            "label": "ファイル"
+          },
+          "start": {
+            "label": "インデックス作成を開始"
+          },
+          "title": "ファイルをアップロード"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "自分だけ",
+          "two_to_ten": "2〜10人",
+          "eleven_to_fifty": "11〜50人",
+          "fifty_one_to_two_hundred": "51〜200人",
+          "more_than_two_hundred": "200人超"
+        },
+        "description": "あなたと一緒に Onyx を使う人数です。",
+        "title": "チームの規模は？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "「育児休暇の規定は？」",
+            "title": "ポリシーと人事"
+          },
+          "engineering": {
+            "example": "「請求サービスはどう再試行する？」",
+            "title": "エンジニアリング文書"
+          },
+          "support": {
+            "example": "「Globex の返金はどう対応した？」",
+            "title": "カスタマーサポート"
+          },
+          "sales": {
+            "example": "「Initech に価格で何を約束した？」",
+            "title": "営業"
+          },
+          "other": {
+            "example": "任意のソースから始めます。",
+            "title": "その他"
+          }
+        },
+        "description": "これに合わせて最初のソースを設定します。あとから何でも追加できます。",
+        "title": "Onyx に何を答えてほしいですか？"
+      },
+      "checklist": {
+        "title": "はじめに",
+        "progressShort": "{done}/{total}",
+        "stepDone": "完了",
+        "collapse": {
+          "ariaLabel": "チェックリストを折りたたむ"
+        },
+        "expand": {
+          "ariaLabel": "チェックリストを展開する"
+        },
+        "steps": {
+          "source": {
+            "title": "ソースを接続",
+            "hint": "ファイルをアップロードするか、ツールを接続します"
+          },
+          "question": {
+            "title": "質問する",
+            "hint": {
+              "hr": "例：育児休業の規定は？",
+              "engineering": "例：テストをローカルで実行するには？",
+              "support": "例：お客様がパスワードをリセットするには？",
+              "sales": "例：最新のお客様に何を約束しましたか？",
+              "other": "例：これらのドキュメントは何についてのものですか？"
+            }
+          },
+          "file": {
+            "title": "ドキュメントからファイルを作成",
+            "hint": {
+              "hr": "休暇規定の1ページのPDF",
+              "engineering": "1ページのアーキテクチャ概要",
+              "support": "ヘルプ記事から作る1ページのFAQ",
+              "sales": "最大の取引先についての1ページの概要",
+              "other": "ドキュメントの1ページの要約"
+            },
+            "prompt": {
+              "hr": "ハンドブックをもとに、休暇規定の1ページのPDFを作成してください。",
+              "engineering": "技術ドキュメントをもとに、アーキテクチャ概要の1ページのPDFを作成してください。",
+              "support": "よく使われるヘルプ記事をもとに、1ページのFAQのPDFを作成してください。",
+              "sales": "メモをもとに、最大の取引先についての1ページのPDF概要を作成してください。",
+              "other": "私のドキュメントの主なトピックを要約した1ページのPDFを作成してください。"
+            }
+          },
+          "agent": {
+            "title": "エージェントを作成",
+            "hint": {
+              "hr": "ハンドブックから回答する人事アシスタント",
+              "engineering": "ドキュメントから回答するエンジニアリングアシスタント",
+              "support": "ヘルプ記事から回答するサポートアシスタント",
+              "sales": "アカウントメモから回答する商談アシスタント",
+              "other": "ドキュメントから回答するナレッジアシスタント"
+            }
+          },
+          "scheduledTask": {
+            "title": "毎週のタスクをスケジュール",
+            "hint": {
+              "hr": "チームの成果をまとめる金曜日のアップデート",
+              "engineering": "リリース内容をまとめる金曜日のアップデート",
+              "support": "顧客フィードバックをまとめる金曜日のダイジェスト",
+              "sales": "チームの成果をまとめる金曜日のアップデート",
+              "other": "チームの成果をまとめる金曜日のアップデート"
+            }
+          },
+          "invite": {
+            "title": "チームメンバーを招待",
+            "hint": "@{domain} のメールアドレスを持つ同僚"
+          }
+        },
+        "agentName": {
+          "hr": "人事アシスタント",
+          "engineering": "エンジニアリングアシスタント",
+          "support": "サポートアシスタント",
+          "sales": "商談アシスタント",
+          "other": "ナレッジアシスタント"
+        },
+        "indexing": {
+          "note": "まだインデックス作成中です。待つ間に{agent}を作成しましょう。",
+          "build": {
+            "label": "{agent}を作成"
+          }
+        },
+        "done": {
+          "title": "準備が整いました",
+          "description": "Onyx の主要な機能をひと通り体験しました。会社で使いたいときはご相談ください。",
+          "hide": {
+            "label": "非表示"
+          }
+        },
+        "rail": {
+          "label": "はじめに：{total} 件中 {done} 件"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "モデルを接続してチャットを始めましょう。"
@@ -15447,24 +15714,6 @@
         "description": "{appName} はこの名前であなたに話しかけます。",
         "placeholder": "名前を入力",
         "title": "ニックネーム"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "以下の内容を 1〜2 文で簡潔に要約してください：",
-        "promptPlaceholder": "要約",
-        "publicTooltip": "組織全体のプロンプトショートカットは削除できません。",
-        "removeAriaLabel": "ショートカットを削除"
-      },
-      "toasts": {
-        "bothRequired": "ショートカットと展開後のテキストの両方が必要です",
-        "deleteFailed": "ショートカットを削除できませんでした",
-        "loadFailed": "ショートカットを読み込めませんでした",
-        "saveFailed": "ショートカットを保存できませんでした"
-      },
-      "toggle": {
-        "description": "ショートカットを有効にすると、よく使うプロンプトをすばやく挿入できます。",
-        "title": "プロンプトショートカットを使用"
       }
     },
     "usage": {
@@ -16526,7 +16775,8 @@
         "disconnect": {
           "label": "接続を解除",
           "ariaLabel": "{name} の接続を解除"
-        }
+        },
+        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。"
       },
       "credentials": {
         "title": "{name} を接続",
@@ -16586,9 +16836,6 @@
         },
         "browse": {
           "label": "統合を参照"
-        },
-        "toggle": {
-          "label": "このエージェントで {name} を使用"
         },
         "search": {
           "placeholder": "統合を検索"
@@ -16951,9 +17198,6 @@
         "label": "アクセス権なし",
         "reason": "アクセス権なし: この統合はあなたと共有されていません。",
         "reasonOwner": "アクセス権なし: {owner}はあなたと共有していません。"
-      },
-      "switch": {
-        "required": "管理者がこの統合を必須にしました。オフにすることはできません。"
       }
     },
     "menu": {
@@ -17293,7 +17537,8 @@
       "markAllViewed": "すべて既読にする",
       "markAllViewedFailed": "実行を既読にできませんでした。もう一度お試しください。",
       "trigger": "{source, select, MANUAL_RUN_NOW {1回実行} other {スケジュール}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 承認に誰も応答する前に次の実行が開始されました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、タスクは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} other {失敗: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、タスクは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、タスクは一時停止されました。} other {失敗: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携を待っています。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。} other {スキップしました。}}",
       "retiredDetail": "利用できなくなりました",
       "errorDetail": "失敗: {detail}",
       "columns": {
@@ -17316,8 +17561,8 @@
       }
     },
     "detail": {
-      "title": "スケジュールされたタスク",
-      "back": "スケジュールされたタスク",
+      "title": "タスク",
+      "back": "スケジュール",
       "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
       "tabs": {
         "runs": "実行",
@@ -17333,18 +17578,14 @@
         "lastRun": "前回の実行",
         "never": "なし"
       },
-      "switch": {
-        "title": "スケジュールどおりに実行",
-        "label": "{name} をスケジュールどおりに実行"
-      },
       "menu": "その他の操作",
       "notFound": "このスケジュールタスクは削除されたか、別のユーザーのタスクです。"
     },
     "editor": {
-      "newTitle": "新しいスケジュールされたタスク",
-      "editTitle": "スケジュールされたタスクを編集",
+      "newTitle": "新しいタスク",
+      "userLoadFailed": "アカウントを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
+      "editTitle": "タスクを編集",
       "description": "各実行は、デフォルトのエージェントを使用する新しいチャットにプロンプトを送信します。",
-      "back": "戻る",
       "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
       "save": "保存",
       "saveAndRun": "保存して今すぐ実行",
@@ -17381,13 +17622,23 @@
     },
     "banner": {
       "title": "{task} のスケジュール実行",
-      "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたの承認を待っています。} other {この実行は進行中です。}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたを待っています。} other {この実行は進行中です。}}",
       "startedAt": "{time} に開始",
       "viewTask": "タスクを表示"
     },
     "home": {
-      "title": "タスクをスケジュール",
-      "description": "プロンプトをスケジュールに沿って実行します。開始された実行はチャットとして開き、内容を読んで続けられます。",
+      "title": "スケジュール",
+      "explore": "タスクを探す",
+      "search": "タスクを検索",
+      "empty": "タスク",
+      "sections": {
+        "mine": "あなたのタスク",
+        "suggested": "おすすめ"
+      },
+      "row": {
+        "nextRun": "{schedule} · 次回実行 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "タスク",
       "noTasks": "スケジュール済みのタスクはありません",
       "loadFailed": "タスクを読み込めませんでした。",
@@ -17426,25 +17677,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "時刻にはタイムゾーン {timeZone} を使用します。",
       "dailyWeekly": {
         "atLabel": "時刻",
-        "daysLabel": "曜日",
-        "runsEveryDay": "毎日実行されます",
-        "runsOn": "{days} に実行されます"
+        "daysLabel": "曜日"
       },
       "interval": {
-        "everyLabel": "繰り返し間隔"
+        "everyLabel": "繰り返し間隔",
+        "unitLabel": "単位"
       },
       "intervalUnits": {
         "days": "日",
         "hours": "時間",
         "minutes": "分"
-      },
-      "tabs": {
-        "dailyWeekly": "毎日 / 毎週",
-        "interval": "間隔",
-        "advanced": "詳細"
       },
       "weekdays": {
         "fri": "金",
@@ -17457,7 +17701,6 @@
       },
       "advanced": {
         "cronLabel": "cron 式",
-        "hint": "5 つのフィールド: 分、時、日、月、曜日。式はタイムゾーン {timeZone} で実行されます。",
         "placeholder": "例: 0 9 * * 1-5"
       },
       "errors": {
@@ -17467,7 +17710,19 @@
         "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",
         "cronRequired": "cron 式を入力してください。",
         "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
-      }
+      },
+      "frequency": {
+        "label": "頻度",
+        "options": {
+          "hourly": "1時間ごと",
+          "daily": "毎日",
+          "weekdays": "平日",
+          "weekly": "選択した曜日",
+          "interval": "カスタム間隔",
+          "cron": "Cron式"
+        }
+      },
+      "summary": "{schedule}（{timeZone}）"
     },
     "approval": {
       "headline": {
@@ -17479,7 +17734,8 @@
       "integrations": {
         "count": "{count, plural, one {# 件の連携} other {# 件の連携}}",
         "countNeedsSignIn": "{count, plural, =1 {# 件の連携（サインインが必要）} other {# 件の連携（一部サインインが必要）}}",
-        "loadFailed": "連携を読み込めませんでした"
+        "loadFailed": "連携を読み込めませんでした",
+        "removeHint": "{count, plural, other {このタスクは#件の連携を使用できます。}} 不要なものはタスクページで削除してください。"
       },
       "skills": {
         "count": "{count, plural, one {# 件のスキル} other {# 件のスキル}}",
@@ -17496,6 +17752,38 @@
         }
       },
       "openTask": "タスクを開く"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name}にはサインインが必要です。",
+        "needs_admin": "{name}は管理者による再接続が必要です。",
+        "no_access": "{name}は利用できなくなりました。",
+        "removed": "{name}は削除されました。"
+      },
+      "title": {
+        "waits": "これらの連携を使う実行は、使えるようになるまで待機します",
+        "without": "これらの連携なしで実行が続きます"
+      },
+      "fix": "エディタで修正",
+      "removeFromTask": "タスクから削除",
+      "removeLabel": "{name}をこのタスクから削除",
+      "removeFailed": "削除できませんでした。もう一度お試しください。"
+    },
+    "connectIntegrations": {
+      "title": "連携を接続",
+      "description": "連携をオンにするか、サインインします。このタスクに追加され、編集内容は保持されます。",
+      "loading": "連携を読み込み中…",
+      "empty": "接続できる連携は他にありません。",
+      "browse": "カスタマイズですべて表示",
+      "done": "完了",
+      "turnOn": "オンにする",
+      "turnOnLabel": "{name}をオンにする",
+      "turnOnFailed": "{name}をオンにできませんでした。",
+      "askAdmin": "管理者に依頼してください",
+      "state": {
+        "off": "カスタマイズでオフ",
+        "signIn": "サインインが必要"
+      }
     }
   },
   "profile": {
@@ -17544,7 +17832,7 @@
   "actionPolicies": {
     "appTitle": "{name} の承認設定",
     "title": "承認設定",
-    "taskDescription": "このタスクで使える統合を選び、自動で実行するアクションを管理します。変更はこのタスクにのみ適用されます。",
+    "taskDescription": "このタスクで使用できる連携と、各アクションの実行方法を選択します。変更はこのタスクにのみ適用されます。",
     "userManagement": "ユーザーによる承認設定の管理を許可",
     "userManagementDescription": "ユーザーは利用可能なアクションの承認設定を変更できます。",
     "loading": "承認設定を読み込み中…",
@@ -17554,37 +17842,37 @@
     "cancel": "キャンセル",
     "emptyActions": "既知のアクションがありません。不明なアクションには承認が必要です。",
     "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してタスクを再実行してください。",
-    "enableForTask": "このタスクで有効にする",
     "enableAppForTask": "このタスクで{app}を有効にする",
-    "enabledForTask": "このタスクで有効",
     "disabledForTask": "このタスクで無効",
     "taskAppsTitle": "統合",
     "taskAccessTitle": "統合へのアクセス",
     "noEnabledApps": "このタスクでオンになっている統合はありません。",
     "actionPolicies": "承認設定",
-    "manageActions": "アクションを管理",
     "taskModalDescription": "変更はタスクの保存時に適用されます。ワークスペースの制限は常に適用されます。",
     "searchActions": "アクションを検索",
     "setPermissions": "権限を設定",
     "applyMatching": "一致する編集可能なアクション {count} 件",
     "close": "閉じる",
     "saveChanges": "変更を保存",
-    "resetDefaults": "すべて既定値に戻す",
-    "resetAll": "すべてワークスペースの既定値に戻す",
+    "resetDefaults": "連携の設定にリセット",
     "needsSignIn": "{name} にはサインインが必要です。",
     "taskPolicyCounts": "許可 {allow} · 自動 {auto} · 確認 {ask} · ブロック {blocked}",
     "actionSetting": "{action} の設定",
     "lockedAllow": "このアクションにはワークスペースの設定が適用されるため、許可は効果がありません。",
     "lockedAuto": "このアクションにはワークスペースの設定が適用されるため、自動は効果がありません。",
-    "value": {
-      "inherit": "連携の設定を使用 ({policy})",
-      "allow": "許可",
-      "auto": "自動",
-      "ask": "確認",
-      "blocked": "ブロック"
+    "newTaskIntegrationsDescription": "このタスクで使用できる接続済みの連携を選択します。変更するまで、各アクションは連携の設定を使用します。",
+    "emptyIntegrations": "接続済みの連携はありません。",
+    "notRunnable": "{name} は現在実行できません。これを使う実行は、使えるようになるまで待機します。",
+    "moreIntegrations": {
+      "prompt": "別の連携が必要ですか？",
+      "link": "接続する"
     },
-    "newTaskIntegrationsDescription": "このタスクで使える統合をオンにします。変更するまで、各アクションは統合の設定を使います。",
-    "emptyIntegrations": "利用できる統合はありません。",
-    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。"
+    "setAll": "すべて設定",
+    "groups": {
+      "read": "読み取り",
+      "write": "書き込み"
+    },
+    "adminBlocked": "{count, plural, other {#件のアクションが管理者によってブロックされています。}}",
+    "taskPolicyCountsOffInChats": "許可 {allow} · 自動 {auto} · 確認 {ask} · ブロック {blocked} · チャットではオフ"
   }
 }

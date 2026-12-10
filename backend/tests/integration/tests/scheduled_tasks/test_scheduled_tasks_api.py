@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import delete, select
 
@@ -60,7 +60,7 @@ def _create_task(
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
     timezone: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
         "prompt": prompt,
@@ -86,7 +86,7 @@ def _create_task(
 
 def _patch_task(
     user: DATestUser, task_id: UUID, body: dict[str, Any]
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         _url(str(task_id)),
         json=body,
@@ -95,7 +95,7 @@ def _patch_task(
     )
 
 
-def _delete_task(user: DATestUser, task_id: UUID) -> httpx.Response:
+def _delete_task(user: DATestUser, task_id: UUID) -> httpx2.Response:
     return client.delete(
         _url(str(task_id)),
         headers=user.headers,
@@ -103,7 +103,7 @@ def _delete_task(user: DATestUser, task_id: UUID) -> httpx.Response:
     )
 
 
-def _run_now(user: DATestUser, task_id: UUID) -> httpx.Response:
+def _run_now(user: DATestUser, task_id: UUID) -> httpx2.Response:
     return client.post(
         _url(str(task_id), "run-now"),
         headers=user.headers,
@@ -118,7 +118,7 @@ def _list_runs(
     cursor: str | None = None,
     limit: int | None = None,
     unviewed: bool = False,
-) -> httpx.Response:
+) -> httpx2.Response:
     params: dict[str, Any] = {}
     if unviewed:
         params["unviewed"] = True
@@ -652,7 +652,7 @@ def _set_run_status(run_id: UUID, status: ScheduledTaskRunStatus) -> None:
 
 def _view_run(
     user: DATestUser, task_id: UUID, run_id: UUID, revision: int
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         _url(str(task_id), "runs", "viewed"),
         json={"revisions": {str(run_id): revision}},

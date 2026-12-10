@@ -112,8 +112,8 @@ It turns a failure in setup or start into one `StreamingError` line.
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.
 The two ID lines also carry `mentions`, what the saved question tagged with
-`@` as its turn recorded it ([[skills]]). Each mention has a `type`; `skill`
-is the only kind. A queued or interrupting turn sends them in the first line
+`/` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`
+or `integration`. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
 details and on replayed `user_message` packets. Packets and ID lines carry

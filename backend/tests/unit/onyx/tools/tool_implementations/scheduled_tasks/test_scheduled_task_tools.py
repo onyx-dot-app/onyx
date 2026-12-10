@@ -54,6 +54,7 @@ def _task(run_status: ScheduledTaskRunStatus | None) -> ScheduledTaskListItem:
         editor_state=None,
         status=ScheduledTaskStatus.ACTIVE,
         next_run_at=NOW,
+        integration_problems=[],
         last_run=None
         if run_status is None
         else RunSummary(

@@ -49,6 +49,8 @@ export interface AuthTypeMetadata {
   // "Get a link by email" is on, mail is configured and SSO is not the only
   // way in. On multi-tenant it takes the password form's place.
   magicLinkEnabled: boolean;
+  // The playground deployment: login shows the trial sign-in card.
+  isPlayground: boolean;
   // Enabled DB-backed SSO providers, one login button each. Empty on cloud
   // and when no provider rows exist.
   ssoProviders?: SSOProviderOption[];

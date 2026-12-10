@@ -12,17 +12,25 @@
 ## User experience
 
 A user opens the Scheduled window of the app rail (`/app/scheduled-tasks`,
-`ScheduledTasksSidebarContent` lists the tasks), selects New Task or one of the
+`ScheduledTasksSidebarContent` lists the tasks under Explore Tasks;
+`ScheduledTasksPage` lists them with search), selects New Task or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
-chooses which integrations the task may use. New tasks start with each
-available integration on, each action inherited. For each enabled integration the user can set Allow, Auto, Ask,
-Blocked or Inherit per action, within the limits the admin set. "Run once"
-fires the task at once, even when it is paused. The "Run on schedule" switch
-on the task page (Pause or Resume in the list row menu) stops and starts the
-fires; Resume schedules the next fire from the time of resume, so missed fires
+chooses which integrations the task may use. The list shows only the
+integrations that are on for the user and connected, plus any integration the
+task already uses (one that needs sign-in shows a Connect button and keeps its
+switch, so the owner can take it off the task). Below the list, **Connect one**
+opens the connect modal in the form, and **Browse all in Customize** opens
+Customize → Integrations. New tasks start with each
+listed integration on, each action inherited. For each enabled integration the
+user sets Allow, Auto, Ask or Blocked per action, or for all actions at once, with
+the same toggles as Customize (Read and Write groups when the integration marks
+read-only actions), or resets them to the integration settings, within the
+limits the admin set. "Run once"
+fires the task at once, even when it is paused. Pause or Resume in the task
+actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
 COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
 or rescheduled. Delete hides the task but keeps its runs. A run that is still
@@ -56,6 +64,41 @@ marks the run viewed. "Mark all viewed" marks every run of the task.
 
 A failed run sends an INFO notification. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries.
+
+A run starts without a check of its integrations. When it calls an
+integration of the task that it cannot use (the owner must sign in, only an
+admin can fix the sign-in, or an admin turned it off or made it not
+available), the call waits at a connect card in the run's chat, as for an
+Ask: the run shows "Awaiting approval" and the owner gets one "waiting"
+notification. In a scheduled run, `AppConnectTool` waits also for a fix that
+only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
+only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
+gives a task integration that the owner lost a connect tool (none for a link
+that blocks each action). A run asks once per integration: after any answer
+the resumed turn gets no connect tool for it
+(`db/question_request.py:answered_connect_integration_ids`). The answer
+endpoint accepts **Connect** only when the integration is on, the user has
+access, the run's task still links it and its sign-in resolves. While the
+run waits, and only while the integration still does not work for the task
+(`background/celery/tasks/scheduled_tasks/tasks.py:_integration_waits`, from `integrations/craft.py:broken_task_integration_ids`),
+each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
+and the wait is not cancelled. A wait whose integration works again (fixed
+from Customize), was deleted, or whose task was deleted or owner deactivated
+follows the approval rules: the next fire replaces it. A sign-in continues
+the run; **Not now** continues it without the integration. An MCP call whose
+shared sign-in the server rejects during the call does not wait
+(`tools/tool_implementations/mcp/mcp_tool.py:_sign_in_failed` has no task-run flag): it fails, and the next
+run waits at the needs-admin card. A run that still waits 7 days after its
+`started_at` (an earlier approval wait counts) is cancelled
+(`INTEGRATION_WAIT_TIMEOUT`); an active task pauses and the owner gets a
+"paused" notification. A run never calls an integration it does not need, so an unused
+disconnected integration does not stop it. A deleted integration does not
+stop the run: the run goes on without it. The
+sidebar row and the Scheduled page row of the task show a warning icon (in the
+sidebar, in place of the unviewed dot),
+and the task page a warning, for each of these problems; a deleted one stays
+as a row that the owner removes from the task. The task form's **Connect one** opens a modal that turns on or
+signs in to an integration and adds it to the task without leaving the form.
 
 Runs from before the move to chat have no chat and do not open.
 
@@ -127,6 +170,9 @@ Beat (per tenant, hourly, primary queue)
   cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
+                                waits for an integration 7 days ->
+                                CANCELLED (integration_wait_timeout),
+                                task PAUSED
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
@@ -187,7 +233,20 @@ sandbox proxy all read it. The
 catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
 integrations and built-in apps, not URL-pattern apps, which have no chat
-tools.
+tools. It leaves out an integration whose connection state for the user is
+not `connected`, unless the task already links it, so a new task, from the
+editor or from an agent tool, never gets an integration that it cannot call.
+`integrations/craft.py:task_integration_problems` gives, for each task, the
+linked integrations that a run cannot use now (`TaskIntegrationProblemKind`):
+the task list and detail return them as `integration_problems` for the
+warnings. Runs do not read them; a run waits at the call instead.
+Deleting an integration (`integrations/service.py`) first writes a
+`scheduled_task__removed_integration` row for each live task that links it
+and notifies each owner, because the link rows go with the integration. The
+row is the task's record of the loss until the owner selects **Remove from
+task** (`DELETE /scheduled-tasks/{id}/removed-integrations/{removed_id}`);
+reading the notification does not clear it. The table has no foreign key and
+the hook locks no task row, so a delete cannot deadlock with a task save.
 
 **Agent tools.** `tools/tool_implementations/scheduled_tasks/` gives the
 root chat agent one tool per operation in the shape of its tool family

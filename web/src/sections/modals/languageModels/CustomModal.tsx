@@ -29,7 +29,11 @@ import {
 import { ModelsCard } from "@/lib/languageModels/components";
 import { Hoverable } from "@opal/core";
 import { ModelSettingsPopover } from "@/sections/modals/languageModels/ModelSettingsPopover";
-import { useCustomProviderNames } from "@/lib/languageModels/hooks";
+import {
+  useCatalogModelCapabilities,
+  useCustomProviderNames,
+} from "@/lib/languageModels/hooks";
+import { useDebouncedValue } from "@opal/hooks";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import {
   InputKeyValue as KeyValueInput,
@@ -50,6 +54,8 @@ import {
   toast,
   Section,
 } from "@opal/layouts";
+
+const CATALOG_LOOKUP_DEBOUNCE_MS = 300;
 
 const MODEL_GRID_COLS =
   "grid-cols-[2fr_2fr_minmax(10rem,1fr)_1fr_2.25rem_2.25rem]";
@@ -73,6 +79,9 @@ type CustomModelConfiguration = Pick<
 
 interface ModelConfigurationItemProps {
   model: CustomModelConfiguration;
+  /** Set when Onyx's model catalog knows the model: the catalog's image
+   *  input value, which wins over the admin's choice. */
+  catalogImageInput?: boolean;
   onChange: (next: CustomModelConfiguration) => void;
   onRemove: () => void;
   canRemove: boolean;
@@ -82,6 +91,7 @@ interface ModelConfigurationItemProps {
 
 function ModelConfigurationItem({
   model,
+  catalogImageInput,
   onChange,
   onRemove,
   canRemove,
@@ -112,9 +122,19 @@ function ModelConfigurationItem({
           onBlur={() => onEditingChange(false)}
         />
         <InputSingleSelect
-          value={model.supports_image_input ? "text-image" : "text-only"}
+          value={
+            (catalogImageInput ?? model.supports_image_input)
+              ? "text-image"
+              : "text-only"
+          }
           onValueChange={(value) =>
             onChange({ ...model, supports_image_input: value === "text-image" })
+          }
+          disabled={catalogImageInput !== undefined}
+          tooltip={
+            catalogImageInput !== undefined
+              ? t("custom.modelRow.inputTypeCatalog.tooltip")
+              : undefined
           }
           defaultOption="text-only"
           placeholder={t("custom.modelRow.inputTypePlaceholder")}
@@ -162,9 +182,28 @@ function ModelConfigurationList() {
   const [query, setQuery] = useState("");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const formikProps = useFormikContext<{
+    provider: string;
     model_configurations: CustomModelConfiguration[];
   }>();
   const models = formikProps.values.model_configurations;
+  const provider = formikProps.values.provider;
+  // A string, so the debounce sees an equal value between renders.
+  const lookupKey = useDebouncedValue(
+    JSON.stringify([provider, ...models.map((model) => model.name.trim())]),
+    CATALOG_LOOKUP_DEBOUNCE_MS
+  );
+  const [lookupProvider = "", ...lookupNames] = JSON.parse(
+    lookupKey
+  ) as string[];
+  const catalog = useCatalogModelCapabilities(lookupProvider, lookupNames);
+  function catalogImageInput(name: string): boolean | undefined {
+    // The answer is for an older provider until the debounce catches up.
+    const entry =
+      lookupProvider === provider ? catalog.get(name.trim()) : undefined;
+    return entry?.capabilities_from_catalog
+      ? (entry.supports_image_input ?? false)
+      : undefined;
+  }
   // Keeps each row's index, which its edits address.
   const shown = models
     .map((model, index) => ({ model, index }))
@@ -236,6 +275,7 @@ function ModelConfigurationList() {
         <ModelConfigurationItem
           key={index}
           model={model}
+          catalogImageInput={catalogImageInput(model.name)}
           onChange={(next) => handleChange(index, next)}
           onRemove={() => handleRemove(index)}
           canRemove={models.length > 1}

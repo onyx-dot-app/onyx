@@ -35,7 +35,7 @@ from onyx.chat.models import (
     IncognitoAgentResponse,
     IncognitoState,
     SavedAgentContext,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.presentation import project_response
 from onyx.chat.restoration import restore_subagent
@@ -385,6 +385,7 @@ def test_agent_lookup_uses_its_tenant_and_restores_the_callers_context(
             cache=cache,
             follow_up_steps=4,
             user=User(),
+            persona_id=0,
             control_cache=cache,
         )
         CURRENT_TENANT_ID_CONTEXTVAR.set("caller-tenant")
@@ -456,7 +457,7 @@ def test_incognito_regeneration_preserves_results_before_selected_question() -> 
 
 def _skill_message(question_id: str) -> UserMessage:
     version_id = uuid4()
-    return picked_skill_messages(
+    return mention_messages(
         question_id,
         [RecordedSkillMention(name="triage", version_id=version_id)],
         [

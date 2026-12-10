@@ -39,7 +39,7 @@
   time; text sent meanwhile stays in the input. Editing withdraws the pending
   message before its text returns to the input; accepted messages cannot be
   withdrawn. Stop and failed responses pause the queue; a step limit does not.
-  A pending message carries the skills picked in it with `@`
+  A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
@@ -94,7 +94,7 @@
   the first click.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
-  draft holds the text, its `@` picks and the uploaded files, and survives
+  draft holds the text, its `/` picks and the uploaded files, and survives
   reload and browser closure. A send or an emptied input clears it, and
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
@@ -1293,7 +1293,8 @@ snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is t
 load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
-`MEMBER_STEPS` (intro, name, finish). Unless it was finished or dismissed, a
+`MEMBER_STEPS` (intro, name, finish). On the playground an admin gets the member
+steps too, since models come set up (`onboardingSteps`). Unless it was finished or dismissed, a
 user without a name always gets onboarding; otherwise, an admin with saved
 progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped
@@ -1325,7 +1326,7 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens

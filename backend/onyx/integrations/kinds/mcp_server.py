@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from mcp.types import Tool as MCPLibTool
 from mitmproxy import http
@@ -37,6 +37,7 @@ from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
+    McpServerActions,
     McpServerConfig,
     RequestMatch,
 )
@@ -74,7 +75,7 @@ def mcp_action_default_policy(read_only: bool | None) -> IntegrationActionPolicy
 
 def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
     annotations = tool.annotations
-    read_only = annotations.readOnlyHint if annotations is not None else None
+    read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
         key=tool.name,
         source=IntegrationActionSource.MCP,
@@ -84,18 +85,39 @@ def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
         description=tool.description,
         read_only=read_only,
         default_policy=mcp_action_default_policy(read_only),
-        input_schema=tool.inputSchema,
-        output_schema=tool.outputSchema,
+        input_schema=tool.input_schema,
+        output_schema=tool.output_schema,
     )
 
 
 def fetch_mcp_actions(
-    integration: Integration, acting_user: User | None, db_session: Session
-) -> list[IntegrationActionSpec]:
+    integration: Integration,
+    acting_user: User | None,
+    db_session: Session,
+    *,
+    reject_credentials: bool = True,
+) -> McpServerActions:
     """Ask the MCP server for its tools with the credential of
     ``acting_user``: the organization connection of a shared server, or the
     connection of ``acting_user`` on an individual server. Raises a 400 when
-    there is no usable credential or the server refuses it."""
+    there is no usable credential or the server refuses it. Without
+    ``reject_credentials``, a refusal does not mark the credential rejected:
+    the listing lacks the headers that a chat request can add."""
+    return prepare_mcp_actions_fetch(
+        integration, acting_user, db_session, reject_credentials=reject_credentials
+    )()
+
+
+def prepare_mcp_actions_fetch(
+    integration: Integration,
+    acting_user: User | None,
+    db_session: Session,
+    *,
+    reject_credentials: bool = True,
+) -> Callable[[], McpServerActions]:
+    """``fetch_mcp_actions`` in two steps: this call reads the database, and
+    the call that it returns asks the server and does not use
+    ``db_session``."""
     server = get_mcp_server_for_integration(integration.id, db_session)
     if server is None:
         raise OnyxError(
@@ -108,37 +130,50 @@ def fetch_mcp_actions(
             OnyxErrorCode.INVALID_INPUT,
             f"Connect {integration.name} first to load its actions.",
         )
+    name = integration.name
+    server_url = server.server_url
     transport = server.transport or MCPTransport.STREAMABLE_HTTP
     oauth_server = mcp_oauth_server(integration, credentials, transport, db_session)
-    try:
-        tools = discover_mcp_tools(
-            server.server_url,
-            credentials.headers,
-            transport=transport,
-            auth=(
-                mcp_oauth_provider(oauth_server, credentials)
-                if oauth_server is not None
-                else None
-            ),
-        )
-    except Exception as error:
-        reauthentication = isinstance(error, MCPReauthenticationRequired)
-        rejected_token_fingerprint = (
-            error.rejected_token_fingerprint
-            if isinstance(error, MCPReauthenticationRequired)
-            else None
-        )
-        if rejected_token_fingerprint is not None or has_unauthorized_response(error):
-            mark_credential_rejected(
-                credentials, rejected_token_fingerprint=rejected_token_fingerprint
+
+    def fetch() -> McpServerActions:
+        try:
+            listing = discover_mcp_tools(
+                server_url,
+                credentials.headers,
+                transport=transport,
+                auth=(
+                    mcp_oauth_provider(oauth_server, credentials)
+                    if oauth_server is not None
+                    else None
+                ),
             )
-        if reauthentication or has_auth_rejection_response(error):
-            raise OnyxError(
-                OnyxErrorCode.CREDENTIAL_INVALID,
-                f"{integration.name} refused the credential. Reconnect it and try again.",
-            ) from error
-        raise
-    return mcp_action_specs(tools)
+        except Exception as error:
+            reauthentication = isinstance(error, MCPReauthenticationRequired)
+            rejected_token_fingerprint = (
+                error.rejected_token_fingerprint
+                if isinstance(error, MCPReauthenticationRequired)
+                else None
+            )
+            if reject_credentials and (
+                rejected_token_fingerprint is not None
+                or has_unauthorized_response(error)
+            ):
+                mark_credential_rejected(
+                    credentials, rejected_token_fingerprint=rejected_token_fingerprint
+                )
+            if reauthentication or has_auth_rejection_response(error):
+                raise OnyxError(
+                    OnyxErrorCode.CREDENTIAL_INVALID,
+                    f"{name} refused the credential. Reconnect it and try again.",
+                ) from error
+            raise
+        return McpServerActions(
+            actions=mcp_action_specs(listing.tools),
+            instructions=listing.instructions,
+            refresh_ttl_seconds=listing.refresh_ttl_seconds,
+        )
+
+    return fetch
 
 
 def check_mcp_credential_fields(
@@ -267,10 +302,11 @@ class McpServerKindHandler(IntegrationKindHandler):
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
-                integration_description=integration.description,
+                namespace_description=integration.description,
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,
+                display_name=action.display_name,
                 tool_description=action.description or "",
                 tool_definition=action.input_schema or {},
                 output_schema=action.output_schema,
@@ -279,6 +315,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 oauth_server=oauth_server,
                 additional_headers=ctx.mcp_headers,
                 approval=ctx.approval_for(action.key),
+                chat_session_id=ctx.chat_session_id,
                 chat_meta=chat_meta,
             )
             for action in actions

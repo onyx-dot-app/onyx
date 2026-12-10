@@ -77,6 +77,12 @@ Use this option for a provider that is not OpenAI-compatible but that LiteLLM su
     In the **Models** table, click **Add Model** for each model you want to make available.
     Enter the **Model Name** as LiteLLM expects it. Optionally, set a **Display Name**,
     the **Input Type** (**Text Only** or **Text & Image**), and **Max Tokens**.
+
+    If Onyx's model list knows the provider and model, it sets the **Input Type**.
+    The field then shows the value from the list, and you cannot change it.
+    Put the pointer on the field to see why it is locked.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/custom_models_input_type.webp" alt="Models table with a locked Input Type field for a known model and its hint"/>
   </Step>
 
   <Step title="Set Models Access">
