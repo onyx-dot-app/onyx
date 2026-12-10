@@ -195,6 +195,10 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.skills,
                 *family.skill_authoring,
                 *family.agents,
+                "create_goal",
+                "get_goal",
+                "update_goal",
+                "update_plan",
                 family.question,
                 *family.scheduled_tasks,
             ]

@@ -10,6 +10,7 @@ import pytest
 
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import MessageType
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
@@ -604,18 +605,35 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
     link_persona(persona.id, integration_id, {})
+    replies = []
+    for index, (prompt, answer) in enumerate(
+        (
+            (nonce, "Answer without the tool."),
+            (enabled, "Answer with the tool."),
+            (blocked, "Answer without the tool again."),
+        )
+    ):
+        conditions = RequestConditions(prompt_contains=[prompt])
+        if CODE_MODE_ENABLED:
+            call_id = f"available-{index}"
+            replies.append(
+                Reply(
+                    tool_calls=[
+                        ToolCall(
+                            id=call_id,
+                            name="execute_code",
+                            arguments={
+                                "code": f'print("Ping available:", {tool_name!r} in [tool["name"] for tool in ALL_TOOLS])'
+                            },
+                        )
+                    ],
+                    conditions=conditions,
+                )
+            )
+            conditions = RequestConditions(has_results_for=[call_id])
+        replies.append(Reply(text=answer, conditions=conditions))
     mock_llm.conversation(
-        nonce,
-        Reply(text="Answer without the tool."),
-        Reply(
-            text="Answer with the tool.",
-            conditions=RequestConditions(prompt_contains=[enabled]),
-        ),
-        Reply(
-            text="Answer without the tool again.",
-            conditions=RequestConditions(prompt_contains=[blocked]),
-        ),
-        conditions=RequestConditions(prompt_contains=[nonce]),
+        nonce, *replies, conditions=RequestConditions(prompt_contains=[nonce])
     )
     options_url = f"{API_SERVER_URL}/chat/chat-session/{{}}/tool-options"
     try:
@@ -661,11 +679,18 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     finally:
         assert PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
-    assert [
-        tool_name in request.tools
-        or "tool_search(" in json.dumps(request.body.get("tools", []))
-        for request in mock_llm.requests_in(nonce)
-    ] == [False, True, False]
+    requests = mock_llm.requests_in(nonce)
+    if CODE_MODE_ENABLED:
+        assert len(requests) == 6
+        for index, expected in enumerate([False, True, False]):
+            result = requests[2 * index + 1].tool_result(f"available-{index}")
+            assert result is not None and f"Ping available: {expected}" in result
+    else:
+        assert [tool_name in request.tools for request in requests] == [
+            False,
+            True,
+            False,
+        ]
 
 
 @pytest.fixture

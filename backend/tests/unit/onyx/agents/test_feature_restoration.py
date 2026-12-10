@@ -153,7 +153,10 @@ def test_chat_json_restores_tool_context_from_feature_state() -> None:
     assert saved.progress is not None
     assert saved.progress.feature_state is not None
     restored.restore_state(saved.progress.feature_state)
-    restored.bind().tools[0].execute(
+    bound_tool = next(
+        candidate for candidate in restored.bind().tools if candidate.name == tool.name
+    )
+    bound_tool.execute(
         ToolInvocation(
             call_id="call",
             arguments={},

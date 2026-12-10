@@ -391,6 +391,7 @@
   "PATCH /admin/sso/provider/{provider_id}": "admin",
   "PATCH /auto-scroll": "basic",
   "PATCH /chat/chat-session/{session_id}": "basic",
+  "PATCH /chat/chat-session/{session_id}/goal": "write:chat",
   "PATCH /chat/chat-session/{session_id}/tool-options": "write:chat",
   "PATCH /interrupt-on-send": "basic",
   "PATCH /manage/admin/activate-user": "admin",
