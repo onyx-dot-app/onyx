@@ -144,7 +144,7 @@ pendingTest(
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
       await chatPage.inputBar.submitPending("Discard this");
-      await chatPage.inputBar.typeText(`Edit this @${name.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`Edit this /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
       await chatPage.inputBar.queue();
       await expect(chatPage.inputBar.textbox).toHaveText("");
@@ -181,7 +181,7 @@ pendingTest(
       // The composer fetched the user's skills before this one existed.
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
-      await chatPage.inputBar.typeText(`Follow up using @${name.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`Follow up using /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
       await expect(chatPage.inputBar.pendingMessageHint).toHaveText(
         /Send.*Queue/

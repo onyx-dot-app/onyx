@@ -607,7 +607,7 @@ export class ChatPage {
   }
 
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
   async goto(sessionId?: string, { skills = false } = {}): Promise<void> {
     await this.page.goto(sessionId ? `/app?chatId=${sessionId}` : "/app");
     await this.inputBar.textbox.waitFor({ state: "visible", timeout: 15000 });
@@ -624,7 +624,7 @@ export class ChatPage {
   }
 
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
   /** Stops one live agent, by its name, from the activity card. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
@@ -639,13 +639,18 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
-  /** The picker reads the skills only on input, so `@` is typed again until
-   * it opens. The input is left empty. */
+  /** The picker reads the skills only on input, so `/` is typed again until
+   * it shows a skill. Integrations alone can open it first. The input is left
+   * empty. */
   private async waitForChatSkills(): Promise<void> {
     await expect(async () => {
       await this.inputBar.clear();
-      await this.inputBar.typeText("@");
-      await expect(this.inputBar.skillPicker).toBeVisible({ timeout: 1000 });
+      await this.inputBar.typeText("/");
+      await expect(
+        this.inputBar.skillPicker
+          .locator('[data-testid^="skill-picker-row-"]')
+          .first()
+      ).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15000 });
     await this.inputBar.clear();
     await expect(this.inputBar.skillPicker).toBeHidden();

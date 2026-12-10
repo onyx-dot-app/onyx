@@ -3,26 +3,33 @@
 import isEqual from "lodash/isEqual";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, InputSingleSelect, Modal, Text } from "@opal/components";
+import { Button, Card, Modal, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type {
   TaskActionSettings,
+  TaskActionView,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
-import type { LinkValue } from "@/lib/integrations/types";
+import type { PolicyValue } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
+import { INHERIT_ALL, taskActionPolicy } from "@/lib/scheduledTasks/utils";
+import PolicyToggle from "@/sections/actions/PolicyToggle";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { UnsavedChangesModalContent } from "@/sections/modals/UnsavedChangesModal";
 
-function isLinkValue(value: string): value is LinkValue {
+const LOOSE_VALUES: readonly PolicyValue[] = ["allow", "auto"];
+
+/** A locked action can only be as strict as its integration setting or
+ * stricter. */
+function canUse(action: TaskActionView, value: PolicyValue): boolean {
   return (
-    value === "inherit" ||
-    value === "allow" ||
-    value === "auto" ||
-    value === "ask" ||
-    value === "blocked"
+    !action.locked || stricterPolicy(action.integration_policy, value) === value
   );
+}
+
+function lockedValues(action: TaskActionView): PolicyValue[] {
+  return LOOSE_VALUES.filter((value) => !canUse(action, value));
 }
 
 interface TaskAppActionsModalProps {
@@ -51,6 +58,53 @@ export default function TaskAppActionsModal({
     event.preventDefault();
     if (!alreadyPrevented) requestClose();
   }
+
+  // An admin Blocked is final, so those actions have no choice to show.
+  const runnable = integration.actions.filter(
+    (action) => action.integration_policy !== "blocked"
+  );
+  const adminBlocked = integration.actions.length - runnable.length;
+  const currents = new Set(
+    runnable.map((action) => taskActionPolicy(settings, action))
+  );
+  const overall = currents.size === 1 ? ([...currents][0] ?? null) : null;
+  const reads = runnable.filter((action) => action.read_only === true);
+  const groups =
+    reads.length > 0 && reads.length < runnable.length
+      ? ([
+          { id: "read", actions: reads },
+          {
+            id: "write",
+            actions: runnable.filter((action) => !reads.includes(action)),
+          },
+        ] as const)
+      : ([{ id: "other", actions: runnable }] as const);
+  const customized = !isEqual(settings, INHERIT_ALL);
+
+  function choose(actions: readonly TaskActionView[], value: PolicyValue) {
+    setSettings((current) => ({
+      ...current,
+      actions: {
+        ...current.actions,
+        ...Object.fromEntries(
+          actions
+            .filter((action) => canUse(action, value))
+            // A locked Allow or Auto that equals the integration setting
+            // runs as it, so it inherits. A stricter value, such as Auto
+            // under an integration Allow, stays.
+            .map((action) => [
+              action.key,
+              action.locked &&
+              LOOSE_VALUES.includes(value) &&
+              value === action.integration_policy
+                ? "inherit"
+                : value,
+            ])
+        ),
+      },
+    }));
+  }
+
   return (
     <Modal
       open
@@ -78,97 +132,83 @@ export default function TaskAppActionsModal({
             onClose={requestClose}
           />
           <Modal.Body>
-            <Section height="auto" alignItems="stretch" gap={4}>
-              {integration.actions.length === 0 && (
-                <Text font="secondary-body" color="text-03">
+            <Section height="auto" alignItems="stretch" gap={3}>
+              {runnable.length === 0 ? (
+                <Text as="p" font="secondary-body" color="text-03">
                   {t("emptyActions")}
                 </Text>
-              )}
-              {integration.actions.map((action) => {
-                // Auto applies only when it is not less strict than the
-                // integration policy.
-                const autoLocked =
-                  action.locked &&
-                  stricterPolicy(action.integration_policy, "auto") !== "auto";
-                return (
+              ) : (
+                // Inset like the rows of the card, so the toggles line up.
+                <div className="pe-[calc(0.5rem+1px)]">
                   <Section
-                    key={action.key}
-                    height="auto"
                     flexDirection="row"
-                    justifyContent="between"
-                    gap={3}
+                    justifyContent="end"
+                    alignItems="center"
+                    height="auto"
+                    gap={2}
                   >
+                    <Text font="secondary-body" color="text-03">
+                      {t("setAll")}
+                    </Text>
+                    <PolicyToggle
+                      label={t("setAll")}
+                      value={overall}
+                      disabledValues={LOOSE_VALUES.filter(
+                        (value) =>
+                          !runnable.some((action) => canUse(action, value))
+                      )}
+                      onChange={(value) => choose(runnable, value)}
+                    />
+                  </Section>
+                </div>
+              )}
+              {groups.map(
+                (group) =>
+                  group.actions.length > 0 && (
                     <Section
+                      key={group.id}
+                      gap={1}
+                      alignItems="stretch"
                       height="auto"
-                      alignItems="start"
-                      gap={0}
-                      className="min-w-0 flex-1"
                     >
-                      <Text font="main-ui-action" wordWrap="wrap-anywhere">
-                        {action.display_name}
-                      </Text>
-                      {action.description && (
-                        <Text
-                          font="secondary-body"
-                          color="text-03"
-                          wordWrap="wrap-anywhere"
-                        >
-                          {action.description}
+                      {group.id !== "other" && (
+                        <Text as="p" font="secondary-body" color="text-03">
+                          {t(`groups.${group.id}`)}
                         </Text>
                       )}
+                      <Card
+                        padding={0}
+                        rounding={4}
+                        border="solid"
+                        color="background-tint-01"
+                      >
+                        {group.actions.map((action) => (
+                          <ActionRow
+                            key={action.key}
+                            action={action}
+                            value={taskActionPolicy(settings, action)}
+                            onChange={(value) => choose([action], value)}
+                          />
+                        ))}
+                      </Card>
                     </Section>
-                    <div className="w-56 shrink-0">
-                      <InputSingleSelect
-                        aria-label={t("actionSetting", {
-                          action: action.display_name,
-                        })}
-                        placeholder={t("actionSetting", {
-                          action: action.display_name,
-                        })}
-                        value={settings.actions[action.key] ?? settings.default}
-                        options={[
-                          {
-                            value: "inherit",
-                            title: t("value.inherit", {
-                              policy: t(`value.${action.integration_policy}`),
-                            }),
-                          },
-                          {
-                            value: "allow",
-                            title: t("value.allow"),
-                            // The run keeps the integration policy.
-                            disabled: action.locked,
-                            tooltip: action.locked
-                              ? t("lockedAllow")
-                              : undefined,
-                          },
-                          {
-                            value: "auto",
-                            title: t("value.auto"),
-                            disabled: autoLocked,
-                            tooltip: autoLocked ? t("lockedAuto") : undefined,
-                          },
-                          { value: "ask", title: t("value.ask") },
-                          { value: "blocked", title: t("value.blocked") },
-                        ]}
-                        onValueChange={(value) => {
-                          if (!isLinkValue(value)) return;
-                          setSettings((current) => ({
-                            ...current,
-                            actions: {
-                              ...current.actions,
-                              [action.key]: value,
-                            },
-                          }));
-                        }}
-                      />
-                    </div>
-                  </Section>
-                );
-              })}
+                  )
+              )}
+              {adminBlocked > 0 && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("adminBlocked", { count: adminBlocked })}
+                </Text>
+              )}
             </Section>
           </Modal.Body>
           <Modal.Footer>
+            <Button
+              prominence="tertiary"
+              disabled={!customized}
+              onClick={() => setSettings(INHERIT_ALL)}
+            >
+              {t("resetDefaults")}
+            </Button>
             <Button prominence="secondary" onClick={requestClose}>
               {t("cancel")}
             </Button>
@@ -179,5 +219,49 @@ export default function TaskAppActionsModal({
         </div>
       </PluginModalContent>
     </Modal>
+  );
+}
+
+interface ActionRowProps {
+  action: TaskActionView;
+  value: PolicyValue;
+  onChange: (value: PolicyValue) => void;
+}
+
+function ActionRow({ action, value, onChange }: ActionRowProps) {
+  const t = useTranslations("actionPolicies");
+  const locked = lockedValues(action);
+  const tooltip = locked.includes("allow")
+    ? t(locked.includes("auto") ? "lockedAuto" : "lockedAllow")
+    : action.description && action.description !== action.display_name
+      ? action.description
+      : undefined;
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="between"
+      alignItems="center"
+      height="auto"
+      gap={2}
+      padding={2}
+    >
+      <Section alignItems="start" height="auto" grow={1} basis={0}>
+        <Text
+          as="p"
+          font="main-ui-body"
+          color="text-04"
+          wordWrap="wrap-anywhere"
+          tooltip={tooltip}
+        >
+          {action.display_name}
+        </Text>
+      </Section>
+      <PolicyToggle
+        label={t("actionSetting", { action: action.display_name })}
+        value={value}
+        disabledValues={locked}
+        onChange={onChange}
+      />
+    </Section>
   );
 }

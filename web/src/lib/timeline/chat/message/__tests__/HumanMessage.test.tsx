@@ -55,7 +55,7 @@ test("an attached text file opens its preview through the chat's opener, not a d
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("copying selected text keeps each mention's @, as the Copy button does, while the chip shows the bare name", () => {
+test("copying selected text keeps each mention's trigger, as the Copy button does, while the chip shows the bare name", () => {
   render(
     <HumanMessage
       content="use @code-review now"

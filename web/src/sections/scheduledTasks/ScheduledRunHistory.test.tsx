@@ -248,3 +248,35 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
     ).toEqual(["newest run", "second run", "first run done", "oldest run"])
   );
 });
+
+it("names why a run was skipped or waited too long for an integration", async () => {
+  serverRuns = [
+    run("waited", {
+      status: "CANCELLED",
+      error_class: "integration_wait_timeout",
+    }),
+    run("waiting", {
+      status: "SKIPPED",
+      chat_session_id: null,
+      skip_reason: "needs_sign_in",
+    }),
+    run("busy", {
+      status: "SKIPPED",
+      chat_session_id: null,
+      skip_reason: "prior_in_flight",
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(
+    await screen.findByText(
+      "Cancelled: an integration did not work for 7 days, so the task was paused."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Skipped: an earlier run waits for an integration.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Skipped: the previous run was still running.")
+  ).toBeInTheDocument();
+});

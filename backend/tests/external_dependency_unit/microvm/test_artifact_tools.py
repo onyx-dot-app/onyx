@@ -1465,7 +1465,7 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
                 OPENAI_CODE_MODE,
                 "code",
                 "matches = await tool_search('copy a published file')\n"
-                "print([match['name'] for match in matches])\n"
+                "print([match['name'] for match in matches['tools']])\n"
                 "r = await tools.library__prepare_materialize(\n"
                 f"    items=[{{'file_id': '{file_id}'}}]\n"
                 ")\n"
@@ -1504,7 +1504,7 @@ def test_a_program_finds_the_publish_tool_with_tool_search(
                 OPENAI_CODE_MODE,
                 "code",
                 "matches = await tool_search('publish a file for the user')\n"
-                "print([match['name'] for match in matches][:3])\n",
+                "print([match['name'] for match in matches['tools']][:3])\n",
             ),
             Delta(content="Done."),
         ]

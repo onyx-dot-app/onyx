@@ -134,6 +134,156 @@ function stepIcon(): unknown {
 }
 
 describe("CustomToolRenderer", () => {
+  test.each([
+    [null, "null"],
+    ["", '""'],
+  ])("shows a structured %p result as %s", (value, shown) => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "mcp__4__reports__lookup",
+          display_name: "lookup",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "mcp__4__reports__lookup",
+          response_type: "json",
+          data: { structured_content: value },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  test("shows the files of a result next to its data, with images inline", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          response_type: "json",
+          data: { tool_result: "Q2 sales" },
+          file_ids: ["img-1", "pdf-1", "svg-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+            { file_id: "pdf-1", name: "q2.pdf", mime_type: "application/pdf" },
+            { file_id: "svg-1", name: "logo.svg", mime_type: "image/svg+xml" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Q2 sales")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "chart.png" })).toHaveAttribute(
+      "src",
+      expect.stringContaining("img-1")
+    );
+    expect(
+      screen.queryByRole("img", { name: "q2.pdf" })
+    ).not.toBeInTheDocument();
+    // The file endpoint downloads an SVG, so it shows no preview.
+    expect(
+      screen.queryByRole("img", { name: "logo.svg" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(3);
+  });
+
+  test("puts the controls of a result's only file in the Response row", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          response_type: "json",
+          data: { tool_result: "Here is the chart." },
+          file_ids: ["img-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    const header = screen
+      .getByText("Response")
+      .closest(".opal-code-panel-header");
+    expect(header).toHaveTextContent("chart.png");
+    const [open] = screen.getAllByRole("button", { name: "Open" });
+    expect(header).toContainElement(open!);
+    expect(header).toContainElement(
+      screen.getByRole("button", { name: "Download" })
+    );
+    // Icon buttons: the labels are tooltips, not text in the row.
+    expect(header).not.toHaveTextContent("Open");
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "chart.png" })).toBeInTheDocument();
+    expect(screen.getByText("Here is the chart.")).toBeInTheDocument();
+  });
+
+  test("cuts a long file name in the Response row and keeps its buttons", () => {
+    const name = `${"quarterly-revenue-report-".repeat(6)}final.pdf`;
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "report",
+          display_name: "report",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "report",
+          response_type: "json",
+          data: { tool_result: "Here is the report." },
+          file_ids: ["pdf-1"],
+          files: [{ file_id: "pdf-1", name, mime_type: "application/pdf" }],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    const label = screen.getByText(name);
+    expect(label).toHaveClass("truncate");
+    expect(label.parentElement).toHaveStyle({ width: "0rem" });
+    expect(
+      screen.getByRole("button", { name: "Open" }).parentElement
+    ).toHaveClass("shrink-0");
+    expect(
+      screen.getByText("Response").closest(".opal-code-panel-title")
+    ).not.toHaveClass("flex-1");
+  });
+
   afterEach(() => {
     mockIntegration.current = null;
   });
@@ -184,6 +334,51 @@ describe("CustomToolRenderer", () => {
     );
     expect(screen.getByText("Issue 3 is locked")).toBeInTheDocument();
     expect(screen.queryByText("error:")).not.toBeInTheDocument();
+  });
+
+  test("a failed call keeps its saved files", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Partial chart" }).map(
+        (packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: {
+                  ...packet.obj,
+                  file_ids: ["pdf-1"],
+                  files: [
+                    {
+                      file_id: "pdf-1",
+                      name: "q2.pdf",
+                      mime_type: "application/pdf",
+                    },
+                  ],
+                },
+              } as CustomToolPacket)
+            : packet
+      )
+    );
+    expect(screen.getByText("Partial chart")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+  });
+
+  test("names the media that the backend did not save, not the saved ones", () => {
+    renderPackets(
+      withData("json", {
+        tool_result: "Two charts.",
+        media: [
+          "image image/png saved as the file 'chart-1.png', which the user can open",
+          "image image/png omitted: the server sent invalid base64",
+        ],
+      })
+    );
+    expect(screen.getByText("Two charts.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 file was not saved: image image/png omitted: the server sent invalid base64"
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chart-1\.png/)).not.toBeInTheDocument();
   });
 
   function connectPackets(labels: string[] | null): CustomToolPacket[] {

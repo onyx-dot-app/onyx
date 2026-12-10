@@ -1,4 +1,5 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { draftKey } from "@/hooks/useDraft";
 import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
 import {
   createScheduledTask,
@@ -26,12 +27,21 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     next_runs: [],
     last_run: null,
     integrations: [],
+    integration_problems: [],
     human_readable_schedule: "Every hour at minute 0",
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     ...fields,
   };
 }
+
+let mockUserResolution = "resolved";
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () =>
+    mockUserResolution === "resolved"
+      ? { user: { id: "user-1", tenant_id: null }, userResolution: "resolved" }
+      : { user: null, userResolution: mockUserResolution },
+}));
 
 // The task that the editor loads; undefined for a new task.
 let mockTask: ScheduledTaskDetail | undefined;
@@ -61,19 +71,15 @@ jest.mock("swr", () => ({
   }),
   mutate: jest.fn().mockResolvedValue(undefined),
 }));
-// Switches modes as the real editor does: the mode first, then a default
-// payload for the new mode.
 jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
   __esModule: true,
   default: function MockScheduleEditor({
     payload,
-    onModeChange,
-    onPayloadChange,
+    onChange,
     timeZone,
   }: {
     payload: unknown;
-    onModeChange: (mode: string) => void;
-    onPayloadChange: (payload: unknown) => void;
+    onChange: (mode: string, payload: unknown) => void;
     timeZone: string;
   }) {
     return (
@@ -82,43 +88,33 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
           {JSON.stringify(payload)}
         </output>
         <output data-testid="schedule-editor-time-zone">{timeZone}</output>
-        <button onClick={() => onPayloadChange({ unit: "minutes", every: 15 })}>
+        <button
+          onClick={() => onChange("interval", { unit: "minutes", every: 15 })}
+        >
           every 15 minutes
-        </button>
-        <button
-          onClick={() => {
-            onModeChange("daily_weekly");
-            onPayloadChange({ weekdays: [1], time: "09:00" });
-          }}
-        >
-          daily
-        </button>
-        <button
-          onClick={() => {
-            onModeChange("interval");
-            onPayloadChange({ unit: "hours", every: 1 });
-          }}
-        >
-          interval
         </button>
       </>
     );
   },
 }));
 const mockPolicyUrls: string[] = [];
+let mockRedirect: ((integrationId: number) => boolean | void) | undefined;
 jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   __esModule: true,
   default: function MockPolicies({
     onChange,
+    onRedirect,
     url,
   }: {
     onChange: (value: unknown[]) => void;
+    onRedirect?: (integrationId: number) => boolean | void;
     url: string;
   }) {
     const { useEffect } = jest.requireActual("react");
     mockPolicyUrls.push(url);
+    mockRedirect = onRedirect;
     useEffect(() => onChange([]), [onChange]);
-    return null;
+    return <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>;
   },
 }));
 
@@ -157,22 +153,6 @@ it("creates a task in the browser time zone and runs it", async () => {
   expect(mockPolicyUrls).toContain("/api/scheduled-tasks/action-policies");
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/scheduled-tasks/task")
-  );
-});
-
-it("keeps a mode's schedule when the user switches modes and back", async () => {
-  const user = setupUser();
-  render(<ScheduledTaskEditor />);
-
-  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
-  await user.click(screen.getByRole("button", { name: "daily" }));
-  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
-    JSON.stringify({ weekdays: [1], time: "09:00" })
-  );
-  await user.click(screen.getByRole("button", { name: "interval" }));
-
-  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
-    JSON.stringify({ unit: "minutes", every: 15 })
   );
 });
 
@@ -362,4 +342,102 @@ it("shows the schedule of a completed task without an editor", async () => {
       integrations: [],
     })
   );
+});
+
+const DRAFT_KEY = draftKey("scheduledTask", ":user-1:new");
+const DRAFT = {
+  name: "",
+  prompt: "",
+  mode: "interval",
+  payload: { unit: "minutes", every: 15 },
+  integrations: { links: [], connectingId: 9 },
+};
+
+function leaveIsBlocked() {
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  return unload.defaultPrevented;
+}
+
+it("restores the form that a sign-in redirect saved, once", () => {
+  sessionStorage.setItem(
+    DRAFT_KEY,
+    JSON.stringify({ ...DRAFT, name: "Kept name", prompt: "Kept prompt" })
+  );
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue("Kept name");
+  expect(screen.getByTestId("scheduled-task-prompt")).toHaveValue(
+    "Kept prompt"
+  );
+  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
+    JSON.stringify(DRAFT.payload)
+  );
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+});
+
+it("restores the sign-in draft once the user loads after the return", () => {
+  sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...DRAFT, name: "Kept" }));
+  mockUserResolution = "loading";
+  const { rerender } = render(<ScheduledTaskEditor />);
+  expect(screen.queryByTestId("scheduled-task-name")).not.toBeInTheDocument();
+
+  mockUserResolution = "resolved";
+  rerender(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue("Kept");
+});
+
+it("keeps the sign-in draft while the user cannot be loaded", () => {
+  sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...DRAFT, name: "Kept" }));
+  mockUserResolution = "unavailable";
+  const { rerender } = render(<ScheduledTaskEditor />);
+  expect(
+    screen.getByText(
+      "Could not load your account. Reload the page to try again."
+    )
+  ).toBeInTheDocument();
+  expect(screen.queryByTestId("scheduled-task-name")).not.toBeInTheDocument();
+
+  mockUserResolution = "resolved";
+  rerender(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue("Kept");
+});
+
+it("refuses a late sign-in redirect after a save started or the form closed", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockReturnValue(new Promise(() => {}));
+  const { unmount } = render(<ScheduledTaskEditor />);
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(mockRedirect?.(9)).toBe(false);
+  const redirect = mockRedirect;
+  unmount();
+  expect(redirect?.(9)).toBe(false);
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+});
+
+it("saves the form before a sign-in leaves the page, without a leave warning", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  await user.click(screen.getByRole("button", { name: "sign in in this tab" }));
+
+  expect(JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "")).toEqual({
+    ...DRAFT,
+    name: "Digest",
+  });
+  expect(leaveIsBlocked()).toBe(false);
+  sessionStorage.clear();
+});
+
+it("warns before leaving a restored draft even when only its integrations changed", () => {
+  sessionStorage.setItem(
+    DRAFT_KEY,
+    JSON.stringify({ ...DRAFT, payload: { unit: "hours", every: 1 } })
+  );
+  render(<ScheduledTaskEditor />);
+  expect(leaveIsBlocked()).toBe(true);
 });

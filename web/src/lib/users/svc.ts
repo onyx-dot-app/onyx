@@ -59,6 +59,7 @@ export async function logout(): Promise<Response> {
     removeStorageKeys("session", [
       "onyx:craft:",
       draftKey("craft", ""),
+      draftKey("scheduledTask", ""),
       CHAT_PANEL_STORAGE_PREFIX,
     ]);
     useChatSessionStore.getState().suppressRunMarkers();

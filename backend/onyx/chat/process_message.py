@@ -70,7 +70,7 @@ from onyx.chat.models import (
     QueuedChatTurn,
     ReservedChatResponse,
     ToolCallResponse,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
@@ -142,6 +142,7 @@ from onyx.hooks.points.query_processing import (
     QueryProcessingPayload,
     QueryProcessingResponse,
 )
+from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -189,7 +190,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.chat import accept_picked_skills, render_skills_catalog
+from onyx.skills.chat import accept_picks, render_skills_catalog
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
     SEARCH_TOOL_ID,
@@ -872,9 +873,15 @@ def prepare_chat_turn(
                 and parent_message.message_type != MessageType.USER
             )
             picks = (
-                accept_picked_skills(
+                accept_picks(
                     [new_msg_req.mentions],
                     chat_skills,
+                    mentionable_integrations(
+                        user,
+                        chat_session.persona_id,
+                        [new_msg_req.mentions],
+                        db_session,
+                    ),
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
@@ -1151,7 +1158,7 @@ def prepare_chat_turn(
             if accepted_text is not None and not record_mode_persists_content(
                 incognito_record_mode
             ):
-                captured_history[-1].skill_messages = picked_skill_messages(
+                captured_history[-1].skill_messages = mention_messages(
                     f"chat:{response_parent_id}", picks.mentions, picks.skill_messages
                 )
                 descriptors.update(

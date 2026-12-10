@@ -6,7 +6,7 @@ from collections.abc import Generator
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import PluginInstallationPolicy
@@ -29,7 +29,7 @@ from tests.integration.tests.skills.conftest import (
 _DEFAULT_ACCESS = f"{API_SERVER_URL}/plugins/organization-library/default-access"
 
 
-def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
+def _set_default(admin: DATestUser, policy: str) -> httpx2.Response:
     return client.put(
         _DEFAULT_ACCESS, json={"installation_policy": policy}, headers=admin.headers
     )

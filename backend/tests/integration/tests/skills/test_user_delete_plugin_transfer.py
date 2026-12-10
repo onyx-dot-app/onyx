@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import SkillAccessLevel, SkillSharePermission
@@ -15,7 +15,7 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def _delete_user(user: DATestUser, admin: DATestUser) -> httpx.Response:
+def _delete_user(user: DATestUser, admin: DATestUser) -> httpx2.Response:
     return client.request(
         "DELETE",
         f"{API_SERVER_URL}/manage/admin/delete-user",
@@ -26,7 +26,7 @@ def _delete_user(user: DATestUser, admin: DATestUser) -> httpx.Response:
 
 def _transfer_all(
     user: DATestUser, new_owner: DATestUser, actor: DATestUser
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/manage/admin/transfer-private-plugins",
         json={"user_email": user.email, "new_owner_user_id": new_owner.id},
@@ -102,5 +102,5 @@ def test_user_with_no_plugins_is_deleted(admin_user: DATestUser) -> None:
 
     _delete_user(owner, admin_user).raise_for_status()
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         UserManager.set_status(owner, True, admin_user)

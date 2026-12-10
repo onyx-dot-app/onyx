@@ -22,6 +22,7 @@ import {
   useSidebarWindow,
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
+import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
@@ -74,6 +75,7 @@ export default function AppRail() {
       logo={<SidebarLogoMark size={RAIL_LOGO_SIZE_PX} />}
       footer={
         <>
+          <GettingStartedRailTab chatLink={tab("chat")} />
           {hasAdminAccess && (
             <div data-testid="AppRail/admin">
               <SidebarTab

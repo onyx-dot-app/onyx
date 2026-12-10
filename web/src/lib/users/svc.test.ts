@@ -22,6 +22,7 @@ beforeEach(() => {
   sessionStorage.setItem("onyx:draft:craft:new", "legacy draft");
   sessionStorage.setItem("onyx:draft:craft:user:new", "welcome draft");
   sessionStorage.setItem("onyx:draft:craft:user:session", "session draft");
+  sessionStorage.setItem("onyx:draft:scheduledTask::user:new", "task draft");
   sessionStorage.setItem(
     "onyx:craft:directories:v1:user:session",
     "private names"

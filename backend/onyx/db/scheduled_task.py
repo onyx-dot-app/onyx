@@ -17,7 +17,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, case, desc, exists, func, literal, or_, select, update
+from sqlalchemy import (
+    and_,
+    case,
+    delete,
+    desc,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
@@ -34,7 +45,11 @@ from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatSession,
+    Notification,
+    QuestionRequest,
     ScheduledTask,
+    ScheduledTask__Integration,
+    ScheduledTask__RemovedIntegration,
     ScheduledTaskRun,
     User,
 )
@@ -269,6 +284,11 @@ def soft_delete_scheduled_task(
         return
     task.deleted = True
     task.next_run_at = None
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.scheduled_task_id == task_id
+        )
+    )
     db_session.flush()
 
 
@@ -280,6 +300,7 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
         .where(
             ScheduledTask.id == task_id,
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+            ScheduledTask.deleted.is_(False),
         )
         .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
         .execution_options(synchronize_session="fetch")
@@ -446,12 +467,13 @@ def mark_run_status(
         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
         and status != ScheduledTaskRunStatus.AWAITING_APPROVAL
     ):
-        dismiss_notifications_by_data_value(
+        for notif_type in (
             NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL,
-            "run_id",
-            str(run.id),
-            db_session,
-        )
+            NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN,
+        ):
+            dismiss_notifications_by_data_value(
+                notif_type, "run_id", str(run.id), db_session
+            )
     run.status = status
     if clear_chat_session:
         run.chat_session_id = None
@@ -760,16 +782,58 @@ def clip_summary(text: str) -> str:
     return clipped.rstrip() + "…"
 
 
+def record_removed_task_integration__no_commit(
+    db_session: Session, integration_id: int, name: str
+) -> None:
+    """Record a deleted integration on each live task that uses it, and tell
+    each owner. The record has no foreign key, so a delete locks no task row
+    and cannot deadlock with a task save."""
+    for task in db_session.scalars(
+        select(ScheduledTask)
+        .join(ScheduledTask__Integration)
+        .where(
+            ScheduledTask__Integration.integration_id == integration_id,
+            ScheduledTask.deleted.is_(False),
+        )
+    ):
+        db_session.add(
+            ScheduledTask__RemovedIntegration(
+                scheduled_task_id=task.id, integration_name=name
+            )
+        )
+        try:
+            with db_session.begin_nested():
+                create_notification(
+                    user_id=task.user_id,
+                    notif_type=NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED,
+                    db_session=db_session,
+                    title=(
+                        f'{name} was removed, so scheduled task "{task.name}" '
+                        "no longer uses it"
+                    ),
+                    additional_data={
+                        "task_id": str(task.id),
+                        "integration_id": integration_id,
+                        "link": f"/app/scheduled-tasks/{task.id}",
+                    },
+                    autocommit=False,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to create scheduled-task notification (task=%s)", task.id
+            )
+
+
 def notify_run_owner__no_commit(
     db_session: Session, run: ScheduledTaskRun, notif_type: NotificationType
 ) -> None:
     """Best effort: a notification error must not undo the status change."""
     task = run.task
-    title = (
-        f'Scheduled task "{task.name}" failed'
-        if notif_type == NotificationType.SCHEDULED_TASK_FAILED
-        else f'Scheduled task "{task.name}" needs approval'
-    )
+    title = f'Scheduled task "{task.name}" ' + {
+        NotificationType.SCHEDULED_TASK_FAILED: "failed",
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "is waiting for an integration",
+        NotificationType.SCHEDULED_TASK_PAUSED: "is paused: an integration did not work for 7 days",
+    }.get(notif_type, "needs approval")
     try:
         with db_session.begin_nested():
             notification = create_notification(
@@ -830,6 +894,8 @@ def sync_chat_run__no_commit(
         else _RUN_STATUS_BY_RESPONSE_STATUS[response.response_status]
     )
     if status == run.status:
+        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
+            _follow_wait_notice__no_commit(db_session, run)
         return None
     mark_run_status(
         db_session=db_session,
@@ -856,8 +922,85 @@ def sync_chat_run__no_commit(
         ),
     )
     if notif_type := _NOTIFICATION_BY_RUN_STATUS.get(status):
+        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
+            notif_type = _wait_notice(db_session, run)
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
+
+
+def _wait_notice(db_session: Session, run: ScheduledTaskRun) -> NotificationType:
+    """The notification of what the waiting run waits for now."""
+    if run.chat_session_id in connect_wait_chat_ids(
+        db_session, [run.chat_session_id] if run.chat_session_id else []
+    ):
+        return NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    return NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
+
+
+def _follow_wait_notice__no_commit(db_session: Session, run: ScheduledTaskRun) -> None:
+    """A run can move from an approval wait to a connect wait, or back, with
+    no sync in between, so its status stays the same. Its open notification
+    then names the other wait, or the owner dismissed it; send the current
+    one."""
+    current = _wait_notice(db_session, run)
+    stale = (
+        NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
+        if current is NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+        else NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    )
+
+    def notice_exists(notif_type: NotificationType, *, open_only: bool) -> bool:
+        conditions = [
+            Notification.notif_type == notif_type,
+            Notification.additional_data["run_id"].astext == str(run.id),
+        ]
+        if open_only:
+            conditions.append(Notification.dismissed.is_(False))
+        return bool(db_session.scalar(select(exists().where(*conditions))))
+
+    # The wait changed when the run has no notice of it yet, or still shows
+    # the other one. A notice of the current wait that the owner dismissed
+    # stays dismissed.
+    if notice_exists(current, open_only=False) and not notice_exists(
+        stale, open_only=True
+    ):
+        return
+    dismiss_notifications_by_data_value(stale, "run_id", str(run.id), db_session)
+    notify_run_owner__no_commit(db_session, run, current)
+
+
+def connect_wait_chat_ids(
+    db_session: Session, chat_session_ids: Collection[UUID]
+) -> set[UUID]:
+    """The chats of ``chat_session_ids`` whose response waits for the user to
+    connect an integration."""
+    return set(connect_wait_targets(db_session, chat_session_ids))
+
+
+def connect_wait_targets(
+    db_session: Session, chat_session_ids: Collection[UUID]
+) -> dict[UUID, set[int]]:
+    """The integrations that each chat of ``chat_session_ids`` waits for the
+    user to connect, for the chats that wait on one."""
+    if not chat_session_ids:
+        return {}
+    targets: dict[UUID, set[int]] = {}
+    for chat_session_id, questions in db_session.execute(
+        select(QuestionRequest.chat_session_id, QuestionRequest.questions).where(
+            QuestionRequest.chat_session_id.in_(chat_session_ids),
+            QuestionRequest.outcome.is_(None),
+            # Only a connect request has a connect target; the model's own
+            # questions can use any id.
+            QuestionRequest.questions.contains([{"connect": {}}]),
+        )
+    ):
+        for question in questions:
+            connect = question.get("connect")
+            if isinstance(connect, dict) and isinstance(
+                integration_id := connect.get("integration_id"), int
+            ):
+                targets.setdefault(chat_session_id, set()).add(integration_id)
+    return targets
 
 
 def get_run_of_chat_session(

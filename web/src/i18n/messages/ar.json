@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "اسم العرض",
             "inputTypePlaceholder": "نوع الإدخال",
+            "inputTypeCatalog": {
+              "tooltip": "تحدد قائمة نماذج Onyx نوع الإدخال للنماذج المعروفة."
+            },
             "maxTokensPlaceholder": "الافتراضي",
             "namePlaceholder": "اسم النموذج",
             "textImage": {
@@ -11403,6 +11406,61 @@
         "label": "يحتوي على حرف كبير."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "إجابات موثقة بالمصادر من بيانات شركتك"
+          },
+          "models": {
+            "text": "النماذج مضمّنة، لا شيء لإعداده"
+          },
+          "people": {
+            "text": "حتى 5 أشخاص من شركتك"
+          },
+          "trial": {
+            "text": "تجربة لمدة 14 يومًا، لا حاجة لبطاقة"
+          }
+        },
+        "heading": {
+          "title": "ما الذي يقدمه Playground"
+        },
+        "limits": {
+          "text": "لـ Playground حدود وينتهي بعد التجربة، ثم يبقى للقراءة فقط لمدة 7 أيام. لا يمكن أن يصبح مساحة عملك الدائمة، لكن يمكننا إضافة بضعة أيام إذا احتجت إليها."
+        }
+      },
+      "factsLine": {
+        "text": "تجربة لمدة 14 يومًا · لا حاجة لبطاقة · حتى 5 أشخاص"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business أو Enterprise، تحدّث إلينا",
+          "title": "Onyx لشركتك"
+        },
+        "compare": {
+          "text": "[قارن الإصدارات]({url})"
+        },
+        "heading": {
+          "title": "هل تحتاج إلى Onyx على المدى الطويل؟"
+        },
+        "note": {
+          "text": "ينتهي Playground بعد التجربة ولا يمكن أن يصبح مساحة عملك الدائمة."
+        },
+        "selfHost": {
+          "description": "Community Edition، مجاني ومفتوح المصدر",
+          "title": "استضفه بنفسك"
+        }
+      },
+      "subtitle": {
+        "text": "سجّل الدخول ببريد العمل لبدء تجربتك لمدة 14 يومًا."
+      },
+      "terms": {
+        "text": "بالمتابعة باستخدام Google أو البريد الإلكتروني، فإنك توافق على [شروط Playground]({url}). تُحذف مساحة العمل وبياناتها بعد 21 يومًا من التسجيل."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[العودة إلى تسجيل الدخول](/auth/login)"
@@ -11772,9 +11830,6 @@
         "attachFilesButton": {
           "tooltip": "إرفاق ملفات"
         },
-        "createPromptItem": {
-          "title": "إنشاء مطالبة جديدة"
-        },
         "deepResearchButton": {
           "disabledTooltip": "البحث المعمق معطّل في وضع النماذج المتعددة",
           "incognitoTooltip": "البحث المعمق غير متاح في وضع التخفي",
@@ -11849,26 +11904,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "التطبيقات"
-        },
-        "connectAction": {
-          "label": "ربط"
-        },
-        "connectedRow": {
-          "description": "متصل"
-        },
-        "connectionRequiredRow": {
-          "description": "الاتصال مطلوب"
-        },
         "content": {
           "ariaLabel": "منتقي المهارات"
         },
-        "mcpServersGroup": {
-          "label": "خوادم MCP"
-        },
         "skillsGroup": {
           "label": "المهارات"
+        },
+        "integrationsGroup": {
+          "label": "التكاملات"
         },
         "manageSkills": {
           "label": "إدارة المهارات"
@@ -12067,6 +12110,9 @@
         },
         "callFailedStatus": {
           "text": "فشل {toolName}"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, zero {لم يُحفظ أي ملف} one {لم يُحفظ ملف واحد} two {لم يُحفظ ملفان} few {لم تُحفظ # ملفات} many {لم يُحفظ # ملفًا} other {لم يُحفظ # ملف}}: {notes}"
         }
       },
       "customToolAuth": {
@@ -12860,7 +12906,9 @@
         },
         "card": {
           "title": "اربط {name} للمتابعة",
-          "description": "تستمر الإجابة عند الربط."
+          "description": "تستمر الإجابة عند الربط.",
+          "adminTitle": "يحتاج {name} إلى مسؤول",
+          "adminDescription": "يجب على المسؤول إعداده أو تشغيله أو منحك حق الوصول. ثم تابع هنا، أو اختر ليس الآن."
         },
         "notNow": {
           "label": "ليس الآن"
@@ -12868,7 +12916,9 @@
         "step": {
           "waiting": "في انتظار ربطك {name}",
           "connected": "تم ربط {name}",
-          "notConnected": "لم يتم ربط {name}"
+          "notConnected": "لم يتم ربط {name}",
+          "adminWaiting": "بانتظار أن يصلح المسؤول {name}",
+          "adminConnected": "{name} يعمل الآن"
         }
       },
       "toolQuestion": {
@@ -14807,6 +14857,223 @@
       },
       "title": "اربط نماذج LLM الخاصة بك"
     },
+    "playground": {
+      "back": {
+        "label": "رجوع"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "إضافة مصدر آخر"
+        },
+        "description": "يمكنك الدردشة الآن. تتحسن الإجابات كلما وصلت مستندات أكثر.",
+        "done": "تمت فهرسة مصدرك الأول.",
+        "goToChat": {
+          "label": "الانتقال إلى الدردشة"
+        },
+        "inProgress": "جارٍ فهرسة مصدرك الأول…",
+        "title": "بدأت الفهرسة"
+      },
+      "industry": {
+        "choices": {
+          "software": "البرمجيات",
+          "financial_services": "الخدمات المالية",
+          "healthcare": "الرعاية الصحية",
+          "manufacturing": "التصنيع",
+          "retail": "التجزئة",
+          "education": "التعليم",
+          "professional_services": "الخدمات المهنية",
+          "other": "شيء آخر"
+        },
+        "confirm": {
+          "description": "عثرنا عليها من نطاق بريدك الإلكتروني.",
+          "detail": "{industry} · {size} شخص",
+          "no": "لا، سأختار بنفسي",
+          "size": "{size} شخص",
+          "title": "هل هذه شركتك؟",
+          "yes": "نعم، هذا صحيح"
+        },
+        "lookingUp": "نبحث عن شركتك من نطاق بريدك الإلكتروني…",
+        "notFoundDescription": "لم نعثر عليها من نطاق بريدك الإلكتروني.",
+        "pickDescription": "اختر الأقرب إلى شركتك.",
+        "title": "ما مجال عمل شركتك؟"
+      },
+      "progress": {
+        "text": "الخطوة {step} من {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "رئيس تقنية المعلومات أو الهندسة أو المعرفة",
+          "manager_or_team_lead": "مدير أو قائد فريق",
+          "individual_contributor": "مساهم فردي",
+          "other": "شيء آخر"
+        },
+        "description": "لنعرض لك ما يهمك.",
+        "title": "ما دورك؟"
+      },
+      "saveFailed": {
+        "error": "تعذّر حفظ إجابتك. حاول مرة أخرى."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "عرض جميع الموصلات (أكثر من 50)"
+        },
+        "continue": {
+          "label": "متابعة"
+        },
+        "description": {
+          "engineering": "يجيب Onyx مما تربطه. لوثائق الهندسة، ابدأ من مكان وجودها.",
+          "hr": "يجيب Onyx مما تربطه. للسياسات والموارد البشرية، ابدأ بدليل الموظفين.",
+          "other": "يجيب Onyx مما تربطه. ابدأ بمصدر واحد، وأضف المزيد لاحقًا.",
+          "sales": "يجيب Onyx مما تربطه. للمبيعات، ابدأ بنظام CRM.",
+          "support": "يجيب Onyx مما تربطه. للدعم، ابدأ بنظام مكتب المساعدة."
+        },
+        "fastest": {
+          "label": "الأسرع"
+        },
+        "skip": {
+          "label": "سأفعل ذلك لاحقًا"
+        },
+        "title": "اربط مصدرك الأول",
+        "upload": {
+          "connectorName": "الملفات المرفوعة",
+          "files": {
+            "label": "الملفات"
+          },
+          "start": {
+            "label": "بدء الفهرسة"
+          },
+          "title": "رفع الملفات"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "أنا فقط",
+          "two_to_ten": "من 2 إلى 10",
+          "eleven_to_fifty": "من 11 إلى 50",
+          "fifty_one_to_two_hundred": "من 51 إلى 200",
+          "more_than_two_hundred": "أكثر من 200"
+        },
+        "description": "الأشخاص الذين سيستخدمون Onyx معك.",
+        "title": "ما حجم فريقك؟"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "«ما سياستنا بشأن إجازة الوالدين؟»",
+            "title": "السياسات والموارد البشرية"
+          },
+          "engineering": {
+            "example": "«كيف تعيد خدمة الفوترة المحاولة؟»",
+            "title": "وثائق الهندسة"
+          },
+          "support": {
+            "example": "«كيف تعاملنا مع المبالغ المستردة لـ Globex؟»",
+            "title": "دعم العملاء"
+          },
+          "sales": {
+            "example": "«ماذا وعدنا Initech بشأن السعر؟»",
+            "title": "المبيعات"
+          },
+          "other": {
+            "example": "ابدأ من أي مصدر.",
+            "title": "شيء آخر"
+          }
+        },
+        "description": "سنُعدّ مصدرك الأول لهذا الغرض. يمكنك إضافة أي شيء لاحقًا.",
+        "title": "ما الذي تريد أن يجيب عنه Onyx؟"
+      },
+      "checklist": {
+        "title": "ابدأ هنا",
+        "progressShort": "{done}/{total}",
+        "stepDone": "تم",
+        "collapse": {
+          "ariaLabel": "طي القائمة"
+        },
+        "expand": {
+          "ariaLabel": "توسيع القائمة"
+        },
+        "steps": {
+          "source": {
+            "title": "ربط مصدر",
+            "hint": "ارفع ملفًا أو اربط أداة"
+          },
+          "question": {
+            "title": "اطرح سؤالًا",
+            "hint": {
+              "hr": "جرّب: ما سياسة إجازة الوالدين لدينا؟",
+              "engineering": "جرّب: كيف أشغّل الاختبارات محليًا؟",
+              "support": "جرّب: كيف يعيد العميل تعيين كلمة المرور؟",
+              "sales": "جرّب: ما الذي وعدنا به أحدث عملائنا؟",
+              "other": "جرّب: عمّ تتحدث هذه المستندات؟"
+            }
+          },
+          "file": {
+            "title": "أنشئ ملفًا من مستنداتك",
+            "hint": {
+              "hr": "ملف PDF من صفحة واحدة عن سياسة الإجازات",
+              "engineering": "نظرة عامة على البنية في صفحة واحدة",
+              "support": "أسئلة شائعة في صفحة واحدة من مقالات المساعدة",
+              "sales": "موجز من صفحة واحدة عن أكبر عملائك",
+              "other": "ملخص من صفحة واحدة لمستنداتك"
+            },
+            "prompt": {
+              "hr": "أنشئ ملف PDF من صفحة واحدة عن سياسة الإجازات لدينا من دليل الموظفين.",
+              "engineering": "أنشئ ملف PDF من صفحة واحدة يعرض نظرة عامة على بنيتنا من وثائق الهندسة.",
+              "support": "أنشئ ملف PDF من صفحة واحدة للأسئلة الشائعة من أكثر مقالات المساعدة استخدامًا.",
+              "sales": "أنشئ موجزًا بصيغة PDF من صفحة واحدة عن أكبر عملائنا من الملاحظات.",
+              "other": "أنشئ ملف PDF من صفحة واحدة يلخّص الموضوعات الرئيسية في مستنداتي."
+            }
+          },
+          "agent": {
+            "title": "أنشئ وكيلًا",
+            "hint": {
+              "hr": "مساعد الموارد البشرية يجيب من دليل الموظفين",
+              "engineering": "مساعد الهندسة يجيب من وثائقك",
+              "support": "مساعد الدعم يجيب من مقالات المساعدة",
+              "sales": "مساعد الصفقات يجيب من ملاحظات الحسابات",
+              "other": "مساعد المعرفة يجيب من مستنداتك"
+            }
+          },
+          "scheduledTask": {
+            "title": "جدولة مهمة أسبوعية",
+            "hint": {
+              "hr": "تحديث يوم الجمعة عمّا أنجزه الفريق",
+              "engineering": "تحديث يوم الجمعة عمّا تم إطلاقه",
+              "support": "ملخص يوم الجمعة لملاحظات العملاء",
+              "sales": "تحديث يوم الجمعة عمّا أنجزه الفريق",
+              "other": "تحديث يوم الجمعة عمّا أنجزه الفريق"
+            }
+          },
+          "invite": {
+            "title": "دعوة زميل",
+            "hint": "زملاء لديهم بريد @{domain}"
+          }
+        },
+        "agentName": {
+          "hr": "مساعد الموارد البشرية",
+          "engineering": "مساعد الهندسة",
+          "support": "مساعد الدعم",
+          "sales": "مساعد الصفقات",
+          "other": "مساعد المعرفة"
+        },
+        "indexing": {
+          "note": "ما زالت الفهرسة جارية. أنشئ {agent} أثناء الانتظار.",
+          "build": {
+            "label": "إنشاء {agent}"
+          }
+        },
+        "done": {
+          "title": "أصبحت جاهزًا",
+          "description": "لقد اطّلعت على أساسيات Onyx. تواصل معنا عندما تريده لشركتك.",
+          "hide": {
+            "label": "إخفاء"
+          }
+        },
+        "rail": {
+          "label": "ابدأ هنا: {done} من {total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "اربط نموذجًا لبدء المحادثة."
@@ -15446,24 +15713,6 @@
         "description": "يستخدم {appName} هذا الاسم عندما يتحدث إليك.",
         "placeholder": "أضف اسمًا",
         "title": "اللقب"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "قدّم ملخصًا موجزًا من جملة إلى جملتين لما يلي:",
-        "promptPlaceholder": "لخّص",
-        "publicTooltip": "لا يمكن حذف اختصارات المطالبات على مستوى المؤسسة.",
-        "removeAriaLabel": "إزالة الاختصار"
-      },
-      "toasts": {
-        "bothRequired": "الاختصار والنص الموسّع كلاهما مطلوبان",
-        "deleteFailed": "فشل حذف الاختصار",
-        "loadFailed": "فشل تحميل الاختصارات",
-        "saveFailed": "فشل حفظ الاختصار"
-      },
-      "toggle": {
-        "description": "فعّل الاختصارات لإدراج المطالبات الشائعة بسرعة.",
-        "title": "استخدام اختصارات المطالبات"
       }
     },
     "usage": {
@@ -16525,7 +16774,8 @@
         "disconnect": {
           "label": "قطع الاتصال",
           "ariaLabel": "قطع اتصال {name}"
-        }
+        },
+        "redirectRefused": "حظر المتصفح علامة تبويب تسجيل الدخول إلى {name}. اسمح بالنوافذ المنبثقة لهذا الموقع، ثم حاول مرة أخرى."
       },
       "credentials": {
         "title": "اتصال {name}",
@@ -16585,9 +16835,6 @@
         },
         "browse": {
           "label": "تصفح التكاملات"
-        },
-        "toggle": {
-          "label": "استخدام {name} مع هذا الوكيل"
         },
         "search": {
           "placeholder": "ابحث في التكاملات"
@@ -16950,9 +17197,6 @@
         "label": "لا يوجد وصول",
         "reason": "لا يوجد وصول: لم تتم مشاركة هذا التكامل معك.",
         "reasonOwner": "لا يوجد وصول: لم يشاركه {owner} معك."
-      },
-      "switch": {
-        "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."
       }
     },
     "menu": {
@@ -17292,7 +17536,8 @@
       "markAllViewed": "وضع علامة مقروء على الكل",
       "markAllViewedFailed": "تعذّر وضع علامة مقروء على عمليات التشغيل. حاول مرة أخرى.",
       "trigger": "{source, select, MANUAL_RUN_NOW {تشغيل مرة واحدة} other {الجدول الزمني}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: بدأ التشغيل التالي قبل أن يرد أحد على طلب الموافقة.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة.} agent_exception {فشل: حدث خطأ أثناء التشغيل.} stuck {فشل: لم يبدأ التشغيل في الوقت المحدد.} timeout {فشل: وصل التشغيل إلى حد الساعة الواحدة.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة، لذا تم إيقاف المهمة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام.} other {فشل: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: حلّ التشغيل المجدول التالي محل هذا التشغيل.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة.} agent_exception {فشل: حدث خطأ أثناء التشغيل.} stuck {فشل: لم يبدأ التشغيل في الوقت المحدد.} timeout {فشل: وصل التشغيل إلى حد الساعة الواحدة.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة، لذا تم إيقاف المهمة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام.} integration_wait_timeout {أُلغي: لم يعمل أحد التكاملات لمدة 7 أيام، لذلك تم إيقاف المهمة مؤقتًا.} other {فشل: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {تم التخطي: تشغيل سابق ينتظر أحد التكاملات.} prior_in_flight {تم التخطي: كان التشغيل السابق لا يزال قيد التنفيذ.} other {تم التخطي.}}",
       "retiredDetail": "لم تعد متاحة",
       "errorDetail": "فشل: {detail}",
       "columns": {
@@ -17315,8 +17560,8 @@
       }
     },
     "detail": {
-      "title": "مهمة مجدولة",
-      "back": "المهام المجدولة",
+      "title": "مهمة",
+      "back": "المجدولة",
       "loadFailed": "تعذّر تحميل هذه المهمة المجدولة.",
       "tabs": {
         "runs": "عمليات التشغيل",
@@ -17332,18 +17577,14 @@
         "lastRun": "آخر تشغيل",
         "never": "أبدًا"
       },
-      "switch": {
-        "title": "التشغيل وفق الجدول",
-        "label": "تشغيل {name} وفق الجدول"
-      },
       "menu": "إجراءات أخرى",
       "notFound": "تم حذف هذه المهمة المجدولة أو أنها تخص مستخدمًا آخر."
     },
     "editor": {
-      "newTitle": "مهمة مجدولة جديدة",
-      "editTitle": "تعديل المهمة المجدولة",
+      "newTitle": "مهمة جديدة",
+      "userLoadFailed": "تعذر تحميل حسابك. أعد تحميل الصفحة للمحاولة مرة أخرى.",
+      "editTitle": "تعديل المهمة",
       "description": "يرسل كل تشغيل الموجّه إلى محادثة جديدة مع الوكيل الافتراضي.",
-      "back": "رجوع",
       "loadFailed": "تعذّر تحميل هذه المهمة المجدولة.",
       "save": "حفظ",
       "saveAndRun": "حفظ وتشغيل الآن",
@@ -17380,13 +17621,23 @@
     },
     "banner": {
       "title": "تشغيل مجدول لـ {task}",
-      "inFlight": "{status, select, AWAITING_APPROVAL {ينتظر هذا التشغيل موافقتك أدناه.} other {هذا التشغيل قيد التنفيذ.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {ينتظرك هذا التشغيل أدناه.} other {هذا التشغيل قيد التنفيذ.}}",
       "startedAt": "بدأ {time}",
       "viewTask": "عرض المهمة"
     },
     "home": {
-      "title": "جدولة مهمة",
-      "description": "شغّل موجّهًا وفق جدول زمني. يُفتح التشغيل الذي يبدأ كمحادثة يمكنك قراءتها ومتابعتها.",
+      "title": "المجدولة",
+      "explore": "استكشاف المهام",
+      "search": "البحث في المهام",
+      "empty": "المهام",
+      "sections": {
+        "mine": "مهامك",
+        "suggested": "مقترحة"
+      },
+      "row": {
+        "nextRun": "{schedule} · التشغيل التالي {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "المهام",
       "noTasks": "لا توجد مهام مجدولة",
       "loadFailed": "تعذر تحميل مهامك.",
@@ -17425,25 +17676,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "تستخدم الأوقات المنطقة الزمنية {timeZone}.",
       "dailyWeekly": {
         "atLabel": "الوقت",
-        "daysLabel": "الأيام",
-        "runsEveryDay": "يعمل كل يوم",
-        "runsOn": "يعمل أيام {days}"
+        "daysLabel": "الأيام"
       },
       "interval": {
-        "everyLabel": "التكرار كل"
+        "everyLabel": "التكرار كل",
+        "unitLabel": "الوحدة"
       },
       "intervalUnits": {
         "days": "أيام",
         "hours": "ساعات",
         "minutes": "دقائق"
-      },
-      "tabs": {
-        "dailyWeekly": "يومي / أسبوعي",
-        "interval": "الفاصل الزمني",
-        "advanced": "متقدم"
       },
       "weekdays": {
         "fri": "الجمعة",
@@ -17456,7 +17700,6 @@
       },
       "advanced": {
         "cronLabel": "تعبير cron",
-        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بالمنطقة الزمنية {timeZone}.",
         "placeholder": "على سبيل المثال، 0 9 * * 1-5"
       },
       "errors": {
@@ -17466,7 +17709,19 @@
         "weekdayOutOfRange": "يجب أن تكون قيم أيام الأسبوع بين 0 و6 (الأحد..السبت).",
         "cronRequired": "أدخل تعبير cron.",
         "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
-      }
+      },
+      "frequency": {
+        "label": "التكرار",
+        "options": {
+          "hourly": "كل ساعة",
+          "daily": "كل يوم",
+          "weekdays": "كل يوم عمل",
+          "weekly": "في الأيام المختارة",
+          "interval": "فاصل زمني مخصص",
+          "cron": "تعبير Cron"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17478,7 +17733,8 @@
       "integrations": {
         "count": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
         "countNeedsSignIn": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد، يتطلب تسجيل الدخول} two {تكاملان، بعضها يتطلب تسجيل الدخول} few {# تكاملات، بعضها يتطلب تسجيل الدخول} many {# تكاملًا، بعضها يتطلب تسجيل الدخول} other {# تكامل، بعضها يتطلب تسجيل الدخول}}",
-        "loadFailed": "تعذّر تحميل التكاملات"
+        "loadFailed": "تعذّر تحميل التكاملات",
+        "removeHint": "{count, plural, one {يمكن لهذه المهمة استخدام تكامل واحد.} other {يمكن لهذه المهمة استخدام # من عمليات التكامل.}} أزل ما لا تحتاجه من صفحة المهمة."
       },
       "skills": {
         "count": "{count, plural, zero {لا توجد مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
@@ -17495,6 +17751,38 @@
         }
       },
       "openTask": "فتح المهمة"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "يحتاج {name} إلى تسجيل الدخول.",
+        "needs_admin": "يحتاج {name} إلى أن يعيد المسؤول توصيله.",
+        "no_access": "لم يعد {name} متاحًا لك.",
+        "removed": "تم حذف {name}."
+      },
+      "title": {
+        "waits": "ينتظر التشغيل الذي يستخدم هذه التكاملات حتى تعمل",
+        "without": "تستمر عمليات التشغيل بدون عمليات التكامل هذه"
+      },
+      "fix": "الإصلاح في المحرر",
+      "removeFromTask": "إزالة من المهمة",
+      "removeLabel": "إزالة {name} من هذه المهمة",
+      "removeFailed": "تعذرت الإزالة. حاول مرة أخرى."
+    },
+    "connectIntegrations": {
+      "title": "توصيل تكامل",
+      "description": "شغّل تكاملًا أو سجّل الدخول إليه. تتم إضافته إلى هذه المهمة، وتبقى تعديلاتك.",
+      "loading": "جارٍ تحميل عمليات التكامل…",
+      "empty": "لا توجد عمليات تكامل أخرى متاحة للتوصيل.",
+      "browse": "تصفح الكل في التخصيص",
+      "done": "تم",
+      "turnOn": "تشغيل",
+      "turnOnLabel": "تشغيل {name}",
+      "turnOnFailed": "تعذر تشغيل {name}.",
+      "askAdmin": "اسأل المسؤول",
+      "state": {
+        "off": "متوقف في التخصيص",
+        "signIn": "يحتاج إلى تسجيل الدخول"
+      }
     }
   },
   "profile": {
@@ -17543,7 +17831,7 @@
   "actionPolicies": {
     "appTitle": "إعدادات الموافقة لـ {name}",
     "title": "إعدادات الموافقة",
-    "taskDescription": "اختر التكاملات التي يمكن لهذه المهمة استخدامها، ثم حدد الإجراءات التي تعمل تلقائيًا. تنطبق التغييرات على هذه المهمة فقط.",
+    "taskDescription": "اختر عمليات التكامل التي يمكن لهذه المهمة استخدامها وكيفية تشغيل كل إجراء. تنطبق التغييرات على هذه المهمة فقط.",
     "userManagement": "السماح للمستخدمين بإدارة إعدادات الموافقة",
     "userManagementDescription": "يمكن للمستخدمين تغيير إعدادات الموافقة للإجراءات المتاحة.",
     "loading": "جارٍ تحميل إعدادات الموافقة…",
@@ -17553,37 +17841,37 @@
     "cancel": "إلغاء",
     "emptyActions": "لا توجد إجراءات معروفة. تتطلب الإجراءات غير المعروفة الموافقة.",
     "agentPermissionRequired": "توقف هذا التشغيل لأن إجراءً احتاج إلى موافقة. راجع الأذونات ثم شغّل المهمة مجددًا.",
-    "enableForTask": "تفعيل لهذه المهمة",
     "enableAppForTask": "تفعيل {app} لهذه المهمة",
-    "enabledForTask": "مفعّل لهذه المهمة",
     "disabledForTask": "معطّل لهذه المهمة",
     "taskAppsTitle": "التكاملات",
     "taskAccessTitle": "الوصول إلى التكاملات",
     "noEnabledApps": "لا توجد تكاملات مفعّلة لهذه المهمة.",
     "actionPolicies": "إعدادات الموافقة",
-    "manageActions": "إدارة الإجراءات",
     "taskModalDescription": "تُطبّق التغييرات عند حفظ المهمة. تسري قيود مساحة العمل دائمًا.",
     "searchActions": "البحث عن إجراءات",
     "setPermissions": "تعيين الأذونات",
     "applyMatching": "{count} من الإجراءات المطابقة القابلة للتعديل",
     "close": "إغلاق",
     "saveChanges": "حفظ التغييرات",
-    "resetDefaults": "إعادة تعيين الكل إلى الإعدادات الافتراضية",
-    "resetAll": "إعادة تعيين الكل إلى إعدادات مساحة العمل الافتراضية",
+    "resetDefaults": "إعادة التعيين إلى إعدادات التكامل",
     "needsSignIn": "يتطلب {name} تسجيل الدخول.",
     "taskPolicyCounts": "{allow} سماح · {auto} تلقائي · {ask} سؤال · {blocked} محظور",
     "actionSetting": "إعداد {action}",
     "lockedAllow": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للسماح أي تأثير.",
     "lockedAuto": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للوضع التلقائي أي تأثير.",
-    "value": {
-      "inherit": "استخدام إعداد التكامل ({policy})",
-      "allow": "سماح",
-      "auto": "تلقائي",
-      "ask": "سؤال",
-      "blocked": "محظور"
+    "newTaskIntegrationsDescription": "اختر عمليات التكامل المتصلة التي يمكن لهذه المهمة استخدامها. يستخدم كل إجراء إعداد التكامل حتى تغيّره.",
+    "emptyIntegrations": "ليست لديك عمليات تكامل متصلة.",
+    "notRunnable": "لا يمكن تشغيل {name} الآن. ينتظر التشغيل الذي يستخدمه حتى يعمل.",
+    "moreIntegrations": {
+      "prompt": "هل تريد تكاملًا آخر؟",
+      "link": "توصيل واحد"
     },
-    "newTaskIntegrationsDescription": "فعّل التكاملات التي يمكن لهذه المهمة استخدامها. يستخدم كل إجراء إعداد التكامل حتى تغيره.",
-    "emptyIntegrations": "لا تتوفر أي تكاملات.",
-    "notRunnable": "تتخطى المهمة {name} لأنه لا يمكن تشغيله الآن."
+    "setAll": "تعيين الكل",
+    "groups": {
+      "read": "قراءة",
+      "write": "كتابة"
+    },
+    "adminBlocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # من الإجراءات.}}",
+    "taskPolicyCountsOffInChats": "{allow} سماح · {auto} تلقائي · {ask} سؤال · {blocked} محظور · متوقف في محادثاتك"
   }
 }

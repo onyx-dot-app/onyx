@@ -935,6 +935,8 @@ op.alter_column('user_project', 'created_at',
            nullable=False,
            existing_server_default=sa.text('now()'))
 
+op.drop_column('user_preferences', 'shortcut_enabled')
+
 op.alter_column('user_project', 'instructions',
            existing_type=sa.VARCHAR(),
            nullable=False)

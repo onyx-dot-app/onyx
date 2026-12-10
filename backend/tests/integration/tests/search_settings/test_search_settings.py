@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
+import httpx2
 
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -41,7 +41,7 @@ def _set_new_search_settings(
     current_settings: dict,
     enable_contextual_rag: bool = False,
     contextual_rag_model_configuration_id: int | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """POST to set-new-search-settings, deriving the payload from current settings."""
     payload = {
         "model_name": current_settings["model_name"],
