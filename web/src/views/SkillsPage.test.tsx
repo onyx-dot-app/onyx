@@ -120,6 +120,8 @@ function customSkill(id: string, name: string): CustomSkill {
     current_version_number: null,
     published_version_number: null,
     pending_version_number: null,
+    denied_review: null,
+    publish_action: "publish",
     kind: "skill",
     available_count: 0,
     needed_count: 0,
@@ -154,6 +156,7 @@ describe("admin SkillsPage", () => {
     fetchMock = mockFetch({ [SWR_KEYS.shareableUsers(true)]: [] });
     mockIsManager = false;
     skillsData = {
+      publish_action: "publish",
       builtins: [],
       customs: [
         customSkill("first-id", "first-skill"),
@@ -232,6 +235,40 @@ describe("admin SkillsPage", () => {
         "/admin/plugins/kit-id?skill=skills%2Freview"
       )
     );
+  });
+
+  it("matches a plugin's skill by its plugin, not by its sibling skills", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/plan", name: "plan", description: "Plan work." },
+            {
+              path: "skills/review",
+              name: "review",
+              description: "Review code.",
+            },
+          ],
+        },
+      },
+    ];
+    render(<SkillsPage />);
+    const user = setupUser();
+    const search = screen.getByPlaceholderText("Search skills...");
+
+    await user.type(search, "review");
+    expect(screen.getByRole("row", { name: "Open review" })).toBeVisible();
+    expect(screen.queryByRole("row", { name: "Open plan" })).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "agent-teams");
+    expect(screen.getByRole("row", { name: "Open review" })).toBeVisible();
+    expect(screen.getByRole("row", { name: "Open plan" })).toBeVisible();
   });
 
   it("says why a plugin's skill or a skill the user cannot edit cannot be selected", async () => {

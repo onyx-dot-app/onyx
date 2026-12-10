@@ -2,12 +2,12 @@
 
 The MCP SDK builds its own URLs from server responses (WWW-Authenticate, OAuth
 metadata, redirects, dynamic client registration), so validating the stored
-``server_url`` alone is insufficient. The SDK gets an SSRF-guarded httpx
+``server_url`` alone is insufficient. The SDK gets an SSRF-guarded httpx2
 client, so every request it makes — each redirect hop, discovery,
 registration, and token request — connects only to an allowed address.
 """
 
-import httpx
+import httpx2
 
 from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -17,10 +17,9 @@ from onyx.server.security.store import get_security_settings
 from onyx.utils.url import (
     OutboundSSRFParams,
     SSRFException,
-    SSRFGuardAsyncClient,
-    SSRFGuardAsyncTransport,
     validate_outbound_http_url,
 )
+from onyx.utils.url_httpx2 import SSRFGuardAsyncClient, SSRFGuardAsyncTransport
 
 _MCP_DEFAULT_TIMEOUT = 30.0
 _MCP_DEFAULT_SSE_READ_TIMEOUT = 300.0
@@ -42,20 +41,20 @@ def validate_mcp_outbound_url(url: str, *, resolve_dns: bool = True) -> str:
     )
 
 
-class _OAuthChallengeTransport(httpx.AsyncBaseTransport):
+class _OAuthChallengeTransport(httpx2.AsyncBaseTransport):
     """Drive OAuth with a local challenge and authenticated completion response."""
 
     def __init__(self, server_url: str, metadata_url: str) -> None:
-        self._server_url = httpx.URL(server_url)
+        self._server_url = httpx2.URL(server_url)
         self._metadata_url = metadata_url
         self._challenged = False
         self._delegate = SSRFGuardAsyncTransport(_mcp_ssrf_params())
 
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url == self._server_url:
             if not self._challenged:
                 self._challenged = True
-                return httpx.Response(
+                return httpx2.Response(
                     status_code=401,
                     headers={
                         "WWW-Authenticate": (
@@ -66,7 +65,7 @@ class _OAuthChallengeTransport(httpx.AsyncBaseTransport):
                 )
             # The SDK retries the original request after storing the token. The
             # OAuth connection is complete; no MCP request is needed here.
-            return httpx.Response(status_code=204, request=request)
+            return httpx2.Response(status_code=204, request=request)
 
         return await self._delegate.handle_async_request(request)
 
@@ -76,9 +75,9 @@ class _OAuthChallengeTransport(httpx.AsyncBaseTransport):
 
 def mcp_ssrf_httpx_client_factory(
     headers: dict[str, str] | None = None,
-    timeout: httpx.Timeout | None = None,
-    auth: httpx.Auth | None = None,
-) -> httpx.AsyncClient:
+    timeout: httpx2.Timeout | None = None,
+    auth: httpx2.Auth | None = None,
+) -> httpx2.AsyncClient:
     """Drop-in replacement for the MCP SDK's default client factory that
     returns an SSRF-guarded client. Signature matches ``McpHttpClientFactory``."""
     return SSRFGuardAsyncClient(
@@ -87,17 +86,17 @@ def mcp_ssrf_httpx_client_factory(
         follow_redirects=True,
         headers=headers,
         timeout=timeout
-        or httpx.Timeout(_MCP_DEFAULT_TIMEOUT, read=_MCP_DEFAULT_SSE_READ_TIMEOUT),
+        or httpx2.Timeout(_MCP_DEFAULT_TIMEOUT, read=_MCP_DEFAULT_SSE_READ_TIMEOUT),
     )
 
 
 def mcp_oauth_challenge_httpx_client_factory(
     server_url: str,
     metadata_url: str,
-    auth: httpx.Auth,
-    timeout: httpx.Timeout,
-) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    auth: httpx2.Auth,
+    timeout: httpx2.Timeout,
+) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
         auth=auth,
         follow_redirects=True,
         timeout=timeout,

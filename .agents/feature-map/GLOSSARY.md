@@ -116,6 +116,12 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
 
+**"Auto"** means four things.
+- Auto mode: a router model picks the chat model ([[llm-providers]]).
+- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command ([[craft-external-apps]]).
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides Auto actions ([[llm-providers]]).
+- `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
+
 **"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
   programs, with no files or network. See [[code-execution]].
@@ -201,7 +207,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Term | Meaning |
 |---|---|
 | Timeline entry | One item on the shared timeline rail (`web/src/lib/timeline/types.ts:TimelineEntry`): a chat packet group. It is not a step or a section. See [[chat-frontend]]. |
-| Step / cycle | One model generation and the tool calls it requests. A chat response has up to `MAX_LLM_CYCLES` of them (default 30; when code mode applies, `CODE_MODE_MAX_LLM_CYCLES`, a safety cap of 100 or `MAX_LLM_CYCLES` when higher); the last one offers no tools, so the model must answer. See [[agent-runtime]] and [[core-chat-loop]]. |
+| Step / cycle | One model generation and the tool calls it requests. A chat response has up to `MAX_LLM_CYCLES` of them (default 100 in both modes); the last one offers no tools, so the model must answer. See [[agent-runtime]] and [[core-chat-loop]]. |
 | Cell / observation (code mode) | A cell is one running code mode program; it can outlive the tool call that started it, but not its response. An observation is one run or wait call on a cell (`execute_code`, then `wait`, or `poll` for Claude models): it reports what the cell did in one time window and saves one `CodeModeExecutionResult` (`cell_id`, `observation` 0, 1, ...). See [[code-execution]]. |
 | Run | One execution of an agent on the shared runtime (`agents/runtime.py:Run`). Its `RunState` records the input, steps, outcome and child runs. In a session that keeps content, a chat response's root run ID is its assistant `ChatMessage` ID. A content-free incognito run uses generated IDs. See [[agent-runtime#run-id-is-message-id]]. |
 | Stream ID | The key that the processing fence, the stop fence and the stream buffer share. See [[core-chat-loop]]. |

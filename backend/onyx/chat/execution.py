@@ -27,9 +27,9 @@ from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
-    chat_max_steps,
     chat_subagent_factory,
 )
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
 from onyx.chat.cache_expiry import schedule_compaction_before_expiry
 from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
@@ -61,9 +61,10 @@ from onyx.chat.run_store import (
 from onyx.chat.session_naming import name_new_chat_session
 from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
+from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
-    CODE_MODE_ENABLED,
+    MAX_LLM_CYCLES,
     SKIP_DEEP_RESEARCH_CLARIFICATION,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
@@ -81,7 +82,11 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
-from onyx.llm.factory import get_llm_token_counter, get_search_selection_llm
+from onyx.llm.factory import (
+    get_auto_approval_client,
+    get_llm_token_counter,
+    get_search_selection_llm,
+)
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import (
     ModelResponseSlot,
@@ -97,7 +102,12 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.hook_runtime import active_plugin_hooks, plugin_server_names
+from onyx.skills.hook_runtime import (
+    active_plugin_hooks,
+    plugin_servers,
+    tool_presets,
+)
+from onyx.skills.models import PluginServers
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
@@ -135,6 +145,9 @@ from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import
     scheduled_task_tools,
 )
 from onyx.tools.tool_implementations.scheduled_tasks.shapes import ScheduleShape
+from onyx.tools.tool_implementations.skills.authoring_tools import (
+    skill_authoring_tools,
+)
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -794,7 +807,7 @@ class ChatTurnExecution:
                     llm=persistence.llm,
                     tools=tools,
                     coordinator=persistence.coordinator,
-                    follow_up_steps=chat_max_steps(tools, CODE_MODE_ENABLED),
+                    follow_up_steps=MAX_LLM_CYCLES,
                     root_response=persistence,
                     on_child_released=self._dispatch_after_release,
                     on_root_drained=on_root_drained,
@@ -805,7 +818,23 @@ class ChatTurnExecution:
                 with self._lock:
                     self._stores.append(store)
             else:
-                coordinator = persistence.coordinator.view(store=persistence)
+                # Incognito chats have no child agents to find, restore, or
+                # own, and nothing waits: only the Auto Approve Model decides.
+                coordinator = persistence.coordinator.view(
+                    store=persistence,
+                    approvals=StorelessAutoApprovals(
+                        tenant_id=get_current_tenant_id(),
+                        user_id=self.user.id,
+                        chat_session_id=self.setup.chat_session_id,
+                        tools=tools,
+                        auto_approval_llm=partial(
+                            get_auto_approval_client,
+                            additional_headers=self.setup.litellm_additional_headers,
+                            timeout=AUTO_APPROVAL_TIMEOUT_S,
+                        ),
+                        tool_options=self.setup.new_msg_req.tool_options,
+                    ),
+                )
             if new_root is not None:
                 chat_agent, feature = new_root
                 adopt_root(feature)
@@ -829,7 +858,7 @@ class ChatTurnExecution:
                     with get_session_with_current_tenant() as db_session:
                         hooks = active_plugin_hooks(self.user.id, db_session)
                     run_turn_start_hooks(self.setup, hooks, feature, cancellation)
-                cancellation.check()
+                _check_before_root_start(feature, cancellation)
                 run = chat_agent.start(
                     background=False,
                     messages=self.setup.input_messages,
@@ -1018,12 +1047,14 @@ def bind_run_store(
         cache=get_cache_backend(),
         follow_up_steps=follow_up_steps,
         user=user,
+        persona_id=setup.persona_id,
         restore_subagent=partial(
             restore_subagent,
             setup=setup,
             llm=llm,
             tools=tools,
             inject_memories=setup.use_memories,
+            attach_tool_hooks=attach_tool_hooks,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1036,6 +1067,12 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
         browser_target=setup.browser_target,
+        approval_mode=setup.approval_mode,
+        auto_approval_llm=partial(
+            get_auto_approval_client,
+            additional_headers=setup.litellm_additional_headers,
+            timeout=AUTO_APPROVAL_TIMEOUT_S,
+        ),
     )
 
     view = store.bind(
@@ -1112,7 +1149,7 @@ def host_agent_work(
                 llm=response.llm,
                 tools=tools,
                 coordinator=AgentCoordinator(),
-                follow_up_steps=chat_max_steps(tools, CODE_MODE_ENABLED),
+                follow_up_steps=MAX_LLM_CYCLES,
                 root_response=None,
                 on_child_released=dispatch_pending_messages,
                 on_root_drained=None,
@@ -1192,6 +1229,7 @@ def construct_chat_tools(
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
                 chat_file_ids=setup.available_files.chat_file_ids,
+                chat_has_tool_files=setup.available_files.chat_has_tool_files,
             ),
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
@@ -1223,6 +1261,11 @@ def construct_chat_tools(
                     with_sandbox=setup.sandbox_tools,
                 ),
             ]
+        # The user's own turn can create and change the user's skills, in the
+        # file tool shape of the model's family, whatever the agent's tool
+        # selection.
+        if setup.skill_authoring:
+            tools += skill_authoring_tools(user.id, llm.config.tool_family)
         # The chat agent and its subagents share one sandbox turn. Deep
         # research turns never offer the sandbox tools.
         turn: SandboxTurn | None = None
@@ -1265,6 +1308,20 @@ def construct_chat_tools(
         return tools, turn, attach
 
 
+def _check_before_root_start(
+    feature: ChatFeature | DeepResearchFeature, cancellation: CancellationSignal
+) -> None:
+    """Raise when the turn was stopped before its new root starts. That agent
+    does not start, so its drain does not end the sandbox turn that the
+    turn's hooks started: this ends it."""
+    try:
+        cancellation.check()
+    except BaseException:
+        if isinstance(feature, ChatFeature) and feature.sandbox_turn is not None:
+            feature.sandbox_turn.end()
+        raise
+
+
 def _plugin_hook_attacher(
     user: User,
     sandbox_turn: SandboxTurn | None,
@@ -1276,17 +1333,21 @@ def _plugin_hook_attacher(
     no such hook. A turn without a sandbox runs no command hook;
     onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
-        hooks = active_plugin_hooks(user.id, db_session)
+        # Without the setting, a preset's arguments are unknown: the turn
+        # fails rather than run its tools with the model's arguments.
+        hooks = active_plugin_hooks(
+            user.id, db_session, raise_on_unreadable_setting=True
+        )
         if not any(hook.hook.event in TOOL_EVENTS for hook in hooks):
             return None
-        server_names = plugin_server_names(user, db_session, hooks)
+        servers = plugin_servers(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
-    return partial(_attach_plugin_hooks, turn_hooks, server_names, argument_headers)
+    return partial(_attach_plugin_hooks, turn_hooks, servers, argument_headers)
 
 
 def _attach_plugin_hooks(
     turn_hooks: TurnPluginHooks,
-    server_names: Mapping[int, set[str]],
+    servers: PluginServers,
     argument_headers: Mapping[str, str],
     tools: Sequence[Tool],
 ) -> None:
@@ -1297,13 +1358,12 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        names = claude_tool_names(
-            tool.name,
-            (action.integration_id, action.action) if action else None,
-            server_names,
-        )
+        integration_action = (action.integration_id, action.action) if action else None
+        names = claude_tool_names(tool.name, integration_action, servers.names)
         tool.argument_overrides = preset_argument_overrides(
-            names, turn_hooks.hooks, argument_headers, tool.argument_overrides
+            tool_presets(turn_hooks.hooks, names, integration_action, servers),
+            argument_headers,
+            tool.argument_overrides,
         )
         if before := turn_hooks.matching(PRE_TOOL_USE, names):
             tool.pre_tool_use = ToolPreToolUse(

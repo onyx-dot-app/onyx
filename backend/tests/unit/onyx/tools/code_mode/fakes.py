@@ -15,6 +15,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
     CodeModeFunctionName,
+    CustomToolCallSummary,
     IntegrationActionRef,
     ToolContext,
 )
@@ -200,7 +201,7 @@ class FakeMCPTool(MCPTool):
         self.integration_action = IntegrationActionRef(integration_id=1, action=name)
         self._integration_id = 1
         self._integration_name = server
-        self._integration_description = server_description
+        self._namespace_description = server_description
         self._mcp_tool_name = name
         self._output_schema = output_schema
         self._name = name
@@ -210,9 +211,30 @@ class FakeMCPTool(MCPTool):
         self._run_function = run
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        """A `{"tool_result": value}` result gets the CallToolResult that
+        MCPTool attaches: the value as text, and as structured content when
+        it is an object."""
         outcome = self._run_function(invocation, context)
         assert isinstance(outcome, ToolResult)
-        return outcome
+        if outcome.is_error or outcome.details is not None:
+            return outcome
+        value = json.loads(outcome.content)["tool_result"]
+        call_result: dict[str, JsonValue] = {
+            "content": [{"type": "text", "text": json.dumps(value)}],
+            "isError": False,
+        }
+        if isinstance(value, dict):
+            call_result["structuredContent"] = value
+        return outcome.model_copy(
+            update={
+                "details": CustomToolCallSummary(
+                    tool_name=self._name,
+                    response_type="json",
+                    tool_result={"tool_result": value},
+                    call_result=call_result,
+                )
+            }
+        )
 
 
 def echo(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:

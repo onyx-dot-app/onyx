@@ -37,10 +37,11 @@ type AppPositionType =
   // Chat ids are opaque; agent and project ids are rows.
   | { location: "chat"; id: string; scheduledTaskId?: string }
   | { location: "agent" | "project"; id: number }
+  // A prompt fills the new session's input without sending it.
+  | { location: "new-session"; userPrompt?: string }
   | {
       location:
         | "more-agents"
-        | "new-session"
         | "user-settings"
         | "shared-chat"
         | "customize"
@@ -84,8 +85,13 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/scheduled-tasks";
     case "user-settings":
       return "/app/settings";
-    case "shared-chat":
     case "new-session":
+      return value.userPrompt === undefined
+        ? "/app"
+        : routeWithQuery("/app", {
+            [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
+          });
+    case "shared-chat":
       return "/app";
   }
 }
@@ -160,8 +166,8 @@ class AppPosition {
     return this.linkTo({ location: "project", id: projectId });
   }
 
-  linkToNewSession(): AppLinkProps {
-    const link = this.linkTo({ location: "new-session" });
+  linkToNewSession(userPrompt?: string): AppLinkProps {
+    const link = this.linkTo({ location: "new-session", userPrompt });
     return {
       href: link.href,
       onClick: (event) => {
@@ -298,56 +304,46 @@ class AppPosition {
 /** Props for a link to an app position; see `AppPosition.linkToChat`. */
 export type AppLinkProps = LinkProps;
 
+/** The position that a URL names. */
+export function appPositionOf(
+  pathname: string,
+  searchParams: URLSearchParams
+): AppPositionType {
+  if (pathname.startsWith("/app/shared/")) return { location: "shared-chat" };
+  if (pathname.startsWith("/app/settings")) {
+    return { location: "user-settings" };
+  }
+  if (pathname === "/app/customize" || pathname.startsWith("/app/customize/")) {
+    return { location: "customize" };
+  }
+  if (
+    pathname === "/app/scheduled-tasks" ||
+    pathname.startsWith("/app/scheduled-tasks/")
+  ) {
+    return { location: "scheduled-tasks" };
+  }
+  if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
+  const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
+  const scheduledTaskId =
+    searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
+  // Text that is not a row id names nothing, and reads the same as the
+  // parameter being absent.
+  const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
+  const projectId = rowId(searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID));
+  if (chatId) return { location: "chat", id: chatId, scheduledTaskId };
+  if (agentId) return { location: "agent", id: agentId };
+  if (projectId) return { location: "project", id: projectId };
+  return { location: "new-session" };
+}
+
 export function useAppPosition(): AppPosition {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const navigation = useNavigation();
-
-  const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
-  const scheduledTaskId =
-    searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
-  // Parsed here so every reader gets the id as what it is. Text that is not a
-  // row id names nothing, and reads the same as the parameter being absent.
-  const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
-  const projectId = rowId(searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID));
-
-  // Memoize on the values that determine which AppPosition is constructed.
-  // AppPosition is immutable, so same inputs → same instance.
-  return useMemo(() => {
-    if (pathname.startsWith("/app/shared/")) {
-      return new AppPosition({ location: "shared-chat" }, navigation);
-    }
-    if (pathname.startsWith("/app/settings")) {
-      return new AppPosition({ location: "user-settings" }, navigation);
-    }
-    if (
-      pathname === "/app/customize" ||
-      pathname.startsWith("/app/customize/")
-    ) {
-      return new AppPosition({ location: "customize" }, navigation);
-    }
-    if (
-      pathname === "/app/scheduled-tasks" ||
-      pathname.startsWith("/app/scheduled-tasks/")
-    ) {
-      return new AppPosition({ location: "scheduled-tasks" }, navigation);
-    }
-    if (pathname.startsWith("/app/agents")) {
-      return new AppPosition({ location: "more-agents" }, navigation);
-    }
-    if (chatId)
-      return new AppPosition(
-        { location: "chat", id: chatId, scheduledTaskId },
-        navigation
-      );
-    if (agentId)
-      return new AppPosition({ location: "agent", id: agentId }, navigation);
-    if (projectId) {
-      return new AppPosition(
-        { location: "project", id: projectId },
-        navigation
-      );
-    }
-    return new AppPosition({ location: "new-session" }, navigation);
-  }, [pathname, chatId, scheduledTaskId, agentId, projectId, navigation]);
+  // AppPosition is immutable, so the same URL gives the same instance.
+  const key = JSON.stringify(appPositionOf(pathname, searchParams));
+  return useMemo(
+    () => new AppPosition(JSON.parse(key), navigation),
+    [key, navigation]
+  );
 }

@@ -48,7 +48,6 @@ from onyx.chat.tool_results import (
 )
 from onyx.configs.chat_configs import (
     CODE_MODE_ENABLED,
-    CODE_MODE_MAX_LLM_CYCLES,
     MAX_LLM_CYCLES,
 )
 from onyx.context.models import UserMemoryContext
@@ -78,7 +77,7 @@ from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
-    CodeModeExposure,
+    CustomToolCallSummary,
     MemorySeen,
     ToolContext,
     ToolPreference,
@@ -162,16 +161,6 @@ def _offered_preference(
     if preference is None or not any(tool.matches(preference) for tool in tools):
         return None
     return preference
-
-
-def chat_max_steps(tools: list[Tool], code_mode: bool) -> int:
-    """The step limit of a chat agent with `tools`. Programs batch tool
-    calls, so code mode gets its own cap when a tool runs inside programs."""
-    if code_mode and any(
-        tool.code_mode_exposure is not CodeModeExposure.DIRECT for tool in tools
-    ):
-        return CODE_MODE_MAX_LLM_CYCLES
-    return MAX_LLM_CYCLES
 
 
 class ChatFeature(AgentFeature):
@@ -260,7 +249,7 @@ class ChatFeature(AgentFeature):
         self.skills_catalog_message = skills_catalog_message(
             self.configured_tools, llm.config.max_input_tokens, self.called_name
         )
-        self.max_steps = chat_max_steps(self.configured_tools, code_mode)
+        self.max_steps = MAX_LLM_CYCLES
         self.include_citations = include_citations
         self.reasoning_effort = reasoning_effort
         self.memory = user_memory_context
@@ -361,7 +350,9 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
-        self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
+        self._ask_to_connect: (
+            Callable[[str, int, str, bool], PendingToolInput] | None
+        ) = None
         if question_tool is not None and not is_subagent:
             asks = question_tool(QUESTION_SHAPES[tool_family])
             self.application_tools = [*self.application_tools, asks]
@@ -752,6 +743,15 @@ class ChatFeature(AgentFeature):
             [part for item in result.tool_results for part in tool_result_parts(item)],
         )
         self._update_tool_context(result.tool_results)
+        tool_files = [
+            file
+            for response in result.tool_results
+            for part in tool_result_parts(response)
+            if isinstance(part.details, CustomToolCallSummary)
+            for file in part.details.files or []
+        ]
+        if tool_files and self.sandbox_turn is not None:
+            self.sandbox_turn.tool_files.offer(tool_files)
         if not result.message.tool_calls and not result.message.text:
             raise build_empty_llm_response_error(
                 llm=self.llm,

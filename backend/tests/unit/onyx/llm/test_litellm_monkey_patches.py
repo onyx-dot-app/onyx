@@ -519,6 +519,47 @@ def test_anthropic_api_keeps_enabled_thinking_after_tool_calls() -> None:
     assert body["thinking"] == {"type": "adaptive"}
 
 
+def test_anthropic_api_keeps_the_effort_of_an_aliased_deployment() -> None:
+    """LiteLLM drops output_config for a model name it does not know; the alias
+    of a Claude deployment is such a name."""
+    apply_monkey_patches()
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    with mock.patch("litellm.drop_params", True):
+        body = AnthropicConfig().transform_request(
+            model="prod-chat",
+            messages=[{"role": "user", "content": "Hi"}],
+            optional_params={
+                "thinking": {"type": "adaptive"},
+                "output_config": {"effort": "low"},
+                "max_tokens": 1024,
+            },
+            litellm_params={},
+            headers={},
+        )
+
+    assert body["output_config"] == {"effort": "low"}
+
+
+def test_anthropic_mapping_keeps_adaptive_thinking_for_a_name_it_does_not_know() -> (
+    None
+):
+    """Upstream rewrites adaptive thinking to a fixed budget for a model name
+    it does not know. Onyx picks the thinking shape from the model's identity."""
+    apply_monkey_patches()
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    params = AnthropicConfig().map_openai_params(
+        non_default_params={"thinking": {"type": "adaptive"}},
+        optional_params={},
+        model="prod-chat",
+        drop_params=True,
+    )
+
+    assert params["thinking"] == {"type": "adaptive"}
+    assert "max_tokens" not in params
+
+
 def test_vertex_keeps_enabled_thinking_after_tool_calls() -> None:
     body = _anthropic_body({"type": "adaptive"}, list(_TOOL_HISTORY), vertex=True)
     assert body["thinking"] == {"type": "adaptive"}

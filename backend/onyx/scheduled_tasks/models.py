@@ -17,6 +17,7 @@ from onyx.db.enums import (
 )
 from onyx.db.models import ScheduledTaskRun
 from onyx.scheduled_tasks.schedule import EditorMode, EditorPayload, EditorState
+from onyx.server.features.scheduled_tasks.models import TaskIntegrationProblem
 from onyx.tools.models import IntegrationLinkConfiguration
 
 TaskName = Annotated[
@@ -140,6 +141,7 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
+    integration_problems: list[TaskIntegrationProblem]
     created_at: datetime
     updated_at: datetime
 

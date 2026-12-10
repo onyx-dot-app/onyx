@@ -16,6 +16,7 @@ import {
 } from "@/lib/onboarding/types";
 import { getUserAddressedName } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 import { MinimalAgent } from "@/lib/agents/types";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { useProviderStatus } from "@/components/chat/ProviderContext";
@@ -73,6 +74,10 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
+  const { is_playground } = useSettings();
+  const isPlayground = is_playground === true;
+  // Unknown until the settings arrive, also after a failed request.
+  const isLoadingSettings = is_playground === undefined;
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -93,11 +98,13 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   // The sequence follows the role alone, so a failed provider request never
   // leaves a member in the admin sequence.
   useEffect(() => {
+    // The playground picks the sequence, so wait for the settings.
+    if (isLoadingSettings) return;
     dispatch({
       type: OnboardingActionType.SET_STEPS,
-      steps: onboardingSteps(isAdmin),
+      steps: onboardingSteps(isAdmin, isPlayground),
     });
-  }, [isAdmin]);
+  }, [isAdmin, isPlayground, isLoadingSettings]);
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
@@ -106,6 +113,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   useEffect(() => {
     if (
       isLoadingProviders ||
+      isLoadingSettings ||
       // A failed provider request leaves no list; resuming then would treat
       // a connected provider as missing.
       llmProviders === undefined ||
@@ -115,7 +123,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       return;
     }
     hasInitializedForUserRef.current = user.id;
-    const steps = onboardingSteps(isAdmin);
+    const steps = onboardingSteps(isAdmin, isPlayground);
 
     if (userName) {
       dispatch({
@@ -135,7 +143,15 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     }
     // Otherwise the flow starts at its first step: no step is skipped, even
     // one that is already done.
-  }, [llmProviders, isLoadingProviders, userName, user, isAdmin]);
+  }, [
+    llmProviders,
+    isLoadingProviders,
+    userName,
+    user,
+    isAdmin,
+    isPlayground,
+    isLoadingSettings,
+  ]);
 
   const nextStep = useCallback(() => {
     if (state.currentStep === OnboardingStep.LlmSetup) {
@@ -182,7 +198,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       setError,
       reset,
     },
-    isLoading: isLoadingProviders,
+    isLoading: isLoadingProviders || isLoadingSettings,
     hasProviders: hasLlmProviders,
   };
 }

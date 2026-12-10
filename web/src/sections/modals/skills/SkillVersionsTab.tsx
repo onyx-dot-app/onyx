@@ -115,6 +115,7 @@ export default function SkillVersionsTab({
   return (
     <Section gap={4} height="auto" alignItems="stretch">
       {actions.staleNotice}
+      {actions.reviewNotice}
       {locked && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("locked")}

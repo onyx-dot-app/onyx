@@ -54,7 +54,11 @@ from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import message_citation_sources
 from onyx.chat.emitter import Emitter
 from onyx.chat.history_store import get_chat_history_store
-from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
+from onyx.chat.mention_models import (
+    PickedSkillMessage,
+    RecordedMention,
+    RecordedSkillMention,
+)
 from onyx.chat.models import (
     ChatBranch,
     ChatExecutionRecord,
@@ -67,7 +71,7 @@ from onyx.chat.models import (
     ResponseCheckpoint,
     ResponseRecord,
     accepted_input_messages,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.process_message import read_repaired_chat_inbox
@@ -551,6 +555,7 @@ def test_later_child_run_keeps_earlier_unread_result(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator()
@@ -670,6 +675,7 @@ def test_abandoned_background_child_is_delivered_as_failure(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator()
@@ -1352,7 +1358,7 @@ def test_suspended_run_with_picked_skills_restores_after_database_round_trip(
     )
     run_input = [
         instruction,
-        *picked_skill_messages(
+        *mention_messages(
             question_id,
             [question_skill],
             [
@@ -3005,6 +3011,7 @@ def test_coordinator_discovery_reads_no_content_or_inbox(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     coordinator = AgentCoordinator(directory=store)
@@ -3338,7 +3345,8 @@ def test_only_history_loads_the_skill_messages_of_a_question(
         content="<skill>\n<name>notes</name>\nGroup by area.\n</skill>",
         token_count=12,
     )
-    question.mentions = [mention]
+    recorded: list[RecordedMention] = [mention]
+    question.mentions = recorded
     question.skill_messages = [skill_message]
     _save(db_session, response, _record(response))
     session_id, question_id, response_id = conversation.id, question.id, response.id
@@ -4416,6 +4424,7 @@ def test_existing_descendant_accepts_an_ancestor_invocation_without_reparenting(
             cache=cache,
             follow_up_steps=4,
             user=User(),
+            persona_id=0,
             control_cache=cache,
         )
 

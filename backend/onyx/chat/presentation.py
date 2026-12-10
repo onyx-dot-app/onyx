@@ -65,6 +65,7 @@ from onyx.chat.tool_results import (
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.db.enums import ApprovalDecidedVia
 from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
@@ -81,7 +82,6 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.models import (
     CustomToolCallSummary,
-    CustomToolUserFileSnapshot,
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
@@ -211,12 +211,11 @@ def _tool_record(
         if isinstance(part, LlmPythonExecutionResult)
         for file in part.generated_files
     ] or None
-    generated_file_ids = [
-        file_id
+    tool_files = [
+        file
         for part in parts
         if isinstance(part, CustomToolCallSummary)
-        and isinstance(part.tool_result, CustomToolUserFileSnapshot)
-        for file_id in part.tool_result.file_ids
+        for file in part.files or []
     ] or None
     published_files = [
         file
@@ -240,7 +239,7 @@ def _tool_record(
         search_docs=sources.displayed if sources is not None else None,
         generated_images=generated_images,
         generated_files=generated_files,
-        generated_file_ids=generated_file_ids,
+        tool_files=tool_files,
         published_files=published_files,
     )
 
@@ -718,8 +717,17 @@ def replay_response(
                 packets.append(
                     Packet(
                         placement=approval_placement,
-                        obj=renderer_of_call.approval_resolved(
-                            approval_id, approval_outcome(ended_answer(approval))
+                        obj=(
+                            renderer_of_call.approval_resolved(
+                                approval_id,
+                                "approved",
+                                auto_approved=True,
+                                auto_reason=approval.decision_reason,
+                            )
+                            if approval.decided_via == ApprovalDecidedVia.AUTO_MODEL
+                            else renderer_of_call.approval_resolved(
+                                approval_id, approval_outcome(ended_answer(approval))
+                            )
                         ),
                     )
                 )

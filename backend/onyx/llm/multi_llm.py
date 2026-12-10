@@ -1,7 +1,10 @@
 import copy
+import hashlib
 import json
 import math
 import os
+import re
+import string
 import time
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -45,9 +48,11 @@ from onyx.llm.custom_config_mapping import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
+    rejects_image_input,
 )
 from onyx.llm.interfaces import (
     LLM,
@@ -406,7 +411,10 @@ def _provider_scope(
         raise LLMRateLimitError(str(error)) from error
     except APIError as error:
         info = litellm_exception_to_safe_error(error, llm)
-        raise ClassifiedLLMError(
+        error_type = (
+            LLMImageInputError if rejects_image_input(error) else ClassifiedLLMError
+        )
+        raise error_type(
             client_error_msg=info.message,
             error_code=info.error_code,
             is_retryable=info.is_retryable,
@@ -574,7 +582,19 @@ def _strip_tool_content_from_messages(
 
         elif role == "tool":
             tool_call_id = msg.get("tool_call_id", "")
-            content = _normalize_content(msg.get("content"))
+            raw_content = msg.get("content")
+            parts = raw_content if isinstance(raw_content, list) else []
+            # The images of a tool result stay, after its text.
+            images: list[JsonValue] = [
+                part
+                for part in parts
+                if isinstance(part, dict) and part.get("type") == "image_url"
+            ]
+            content = _normalize_content(
+                [part for part in parts if part not in images]
+                if isinstance(raw_content, list)
+                else raw_content
+            )
             tool_result_text = f"[Tool Result] id={tool_call_id}\n{content}"
             # Merge into previous user message if it is also a converted
             # tool result to avoid consecutive user messages (Bedrock requires
@@ -587,7 +607,29 @@ def _strip_tool_content_from_messages(
                 and result[-1]["role"] == "user"
                 and "[Tool Result]" in previous_content
             ):
-                result[-1]["content"] = previous_content + "\n\n" + tool_result_text
+                previous = result[-1]["content"]
+                if isinstance(previous, str) and not images:
+                    result[-1]["content"] = previous + "\n\n" + tool_result_text
+                else:
+                    result[-1]["content"] = [
+                        *(
+                            previous
+                            if isinstance(previous, list)
+                            else [{"type": "text", "text": previous}]
+                        ),
+                        {"type": "text", "text": "\n\n" + tool_result_text},
+                        *images,
+                    ]
+            elif images:
+                result.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": tool_result_text},
+                            *images,
+                        ],
+                    }
+                )
             else:
                 result.append({"role": "user", "content": tool_result_text})
 
@@ -615,6 +657,80 @@ def _fix_tool_user_message_ordering(
         curr_role = msg.get("role")
         if prev_role == "tool" and curr_role == "user":
             result.append({"role": "assistant", "content": "Noted. Continuing."})
+        result.append(msg)
+    return result
+
+
+_MISTRAL_TOOL_CALL_ID = re.compile(r"[a-zA-Z0-9]{9}")
+_MISTRAL_TOOL_CALL_ID_ALPHABET = string.ascii_letters + string.digits
+
+
+def _mistral_tool_call_id(original: str, attempt: int) -> str:
+    value = int.from_bytes(
+        hashlib.sha256(f"{attempt}:{original}".encode()).digest(), "big"
+    )
+    chars: list[str] = []
+    for _ in range(9):
+        value, index = divmod(value, len(_MISTRAL_TOOL_CALL_ID_ALPHABET))
+        chars.append(_MISTRAL_TOOL_CALL_ID_ALPHABET[index])
+    return "".join(chars)
+
+
+def _normalize_mistral_tool_call_ids(
+    messages: list[dict[str, JsonValue]],
+) -> list[dict[str, JsonValue]]:
+    """Map tool call IDs that Mistral rejects to 9-character alphanumeric IDs.
+
+    History can hold IDs from another provider (a chat that switched models)
+    or IDs that Onyx made. The mapping depends only on the IDs in the request,
+    so tool calls and their results stay paired and the prompt prefix stays
+    stable between turns.
+    """
+    originals: list[str] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        if isinstance(tool_calls, list):
+            for call in tool_calls:
+                call_id = call.get("id") if isinstance(call, dict) else None
+                if isinstance(call_id, str):
+                    originals.append(call_id)
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_call_id, str):
+            originals.append(tool_call_id)
+
+    taken = {
+        call_id for call_id in originals if _MISTRAL_TOOL_CALL_ID.fullmatch(call_id)
+    }
+    mapping: dict[str, str] = {}
+    for call_id in originals:
+        if call_id in taken or call_id in mapping:
+            continue
+        attempt = 0
+        new_id = _mistral_tool_call_id(call_id, attempt)
+        while new_id in taken:
+            attempt += 1
+            new_id = _mistral_tool_call_id(call_id, attempt)
+        taken.add(new_id)
+        mapping[call_id] = new_id
+    if not mapping:
+        return messages
+
+    def remap_call(call: JsonValue) -> JsonValue:
+        if not isinstance(call, dict):
+            return call
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or call_id not in mapping:
+            return call
+        return {**call, "id": mapping[call_id]}
+
+    result: list[dict[str, JsonValue]] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_calls, list):
+            msg = {**msg, "tool_calls": [remap_call(call) for call in tool_calls]}
+        if isinstance(tool_call_id, str) and tool_call_id in mapping:
+            msg = {**msg, "tool_call_id": mapping[tool_call_id]}
         result.append(msg)
     return result
 
@@ -834,6 +950,7 @@ class LitellmLLM(LLM):
         api_base: str | None = None,
         api_version: str | None = None,
         deployment_name: str | None = None,
+        base_model: str | None = None,
         custom_llm_provider: str | None = None,
         temperature: float | None = None,
         custom_config: dict[str, str] | None = None,
@@ -858,6 +975,7 @@ class LitellmLLM(LLM):
         self._model_configuration_id = model_configuration_id
         self._api_key = api_key
         self._deployment_name = deployment_name
+        self._base_model = base_model
         self._api_base = api_base
         self._api_version = api_version
         self._custom_llm_provider = custom_llm_provider
@@ -956,7 +1074,7 @@ class LitellmLLM(LLM):
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()
             identities: list[str] = resolve_model_identity_names(
-                model_name, deployment_name
+                model_name, deployment_name, base_model
             )
             known: list[dict[str, Any] | None] = [
                 find_model_obj(model_map, model_provider, name) for name in identities
@@ -1002,7 +1120,7 @@ class LitellmLLM(LLM):
             custom_config=self._custom_config,
             cost_provider=self._custom_llm_provider or self._model_provider,
             model=self._model_version,
-            served_model=routed_model,
+            served_model=routed_model or self.config.catalog_model,
             model_configuration_id=self._model_configuration_id,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
@@ -1040,7 +1158,9 @@ class LitellmLLM(LLM):
             env_injection_enabled = _env_injection_enabled()
 
         model_identity_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         is_claude = is_claude_model(model_identity_names)
         uses_adaptive_thinking = any(
@@ -1376,6 +1496,7 @@ class LitellmLLM(LLM):
         if structured_response_format:
             optional_kwargs["response_format"] = structured_response_format
 
+        allowed_openai_params: list[JsonValue] = []
         if not (is_claude or is_ollama or is_mistral) or is_openai_compatible_proxy:
             # Litellm bug: tool_choice is dropped silently if not specified here for OpenAI
             # However, this param breaks Anthropic and Mistral models,
@@ -1383,9 +1504,24 @@ class LitellmLLM(LLM):
             # routed through Bifrost's OpenAI-compatible endpoint.
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
-            optional_kwargs["allowed_openai_params"] = ["tool_choice"]
+            allowed_openai_params.append("tool_choice")
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
-                optional_kwargs["allowed_openai_params"].append("reasoning_effort")
+                allowed_openai_params.append("reasoning_effort")
+        if "thinking" in optional_kwargs:
+            # Thinking support follows the model's identity. LiteLLM checks the
+            # routed name, and drops thinking for an aliased deployment.
+            allowed_openai_params.append("thinking")
+        if allowed_openai_params:
+            optional_kwargs["allowed_openai_params"] = allowed_openai_params
+
+        # LiteLLM's Anthropic transforms judge the model behind an aliased
+        # deployment by base_model, as they judge the model's own name.
+        if (
+            self.config.model_provider == LlmProviderNames.ANTHROPIC
+            and self.config.base_model
+            and model_identity_names == [self.config.base_model]
+        ):
+            optional_kwargs["base_model"] = self.config.base_model
 
         passthrough_kwargs = build_litellm_passthrough_kwargs(
             model_kwargs=dict(self._model_kwargs),
@@ -1499,6 +1635,7 @@ class LitellmLLM(LLM):
             )
             if is_mistral_model:
                 messages = _fix_tool_user_message_ordering(messages)
+                messages = _normalize_mistral_tool_call_ids(messages)
 
             if (
                 tools
@@ -1768,6 +1905,7 @@ class LitellmLLM(LLM):
             api_base=self._api_base,
             api_version=self._api_version,
             deployment_name=self._deployment_name,
+            base_model=self._base_model,
             custom_config=self._custom_config,
             supports_images=self._supports_images,
             max_input_tokens=self._max_input_tokens,
@@ -1785,7 +1923,9 @@ class LitellmLLM(LLM):
             any(
                 is_true_openai_model(self.config.model_provider, name)
                 for name in resolve_model_identity_names(
-                    self.config.model_name, self.config.deployment_name
+                    self.config.model_name,
+                    self.config.deployment_name,
+                    self.config.base_model,
                 )
             )
             or self._anthropic_messages_route
@@ -2118,7 +2258,9 @@ class LitellmLLM(LLM):
         choice = request.options.tool_choice
         allowed = request.allowed_tool_names
         model_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         if allowed is not None:
             if unknown := allowed - {tool.name for tool in tools}:

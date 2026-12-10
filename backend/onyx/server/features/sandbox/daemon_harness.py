@@ -177,6 +177,14 @@ _SESSION_SETUP_LOCK_SECONDS = 30 * 60.0
 # A clear waits this long for a browser start or a profile restore to end.
 _CLEAR_SETUP_WAIT_SECONDS = 90.0
 _START_LABEL = "onyx_start_id"
+# Errors of a hook stdin write that mean the command reads no more input.
+_HOOK_STDIN_GONE_REASONS = frozenset(
+    {
+        SandboxDaemonErrorReason.EXECUTION_ENDED,
+        SandboxDaemonErrorReason.EXECUTION_NOT_FOUND,
+        SandboxDaemonErrorReason.STDIN_NOT_OPEN,
+    }
+)
 # The daemon refuses Start and Run with these while it keeps its most commands.
 _EXEC_CAP_REASONS = frozenset(
     {
@@ -597,6 +605,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         _, daemon = self._session_vm(ref)
         check_cancelled()
         cancellation = current_cancellation()
+        start_label = {_START_LABEL: secrets.token_hex(16)}
         running: list[str] = []
         output = {OutputStream.STDOUT: bytearray(), OutputStream.STDERR: bytearray()}
         truncated = False
@@ -607,43 +616,57 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
 
         result: ExecResult | None = None
         try:
-            with (
-                nullcontext() if cancellation is None else cancellation.on_cancel(kill)
-            ):
-                for event in daemon.run(
-                    ExecCommand(
-                        argv=["bash", "-c", command],
-                        env=dict(env),
-                        stdin=True,
-                        deadline_seconds=timeout_seconds,
-                        session_id=str(ref.session_id),
-                    )
+            try:
+                with (
+                    nullcontext()
+                    if cancellation is None
+                    else cancellation.on_cancel(kill)
                 ):
-                    if isinstance(event, ExecStarted):
-                        running.append(event.execution_id)
-                        if cancellation is not None and cancellation.cancelled:
-                            break
-                        _write_hook_stdin(daemon, event.execution_id, stdin)
-                    elif isinstance(event, ExecOutput):
-                        kept = output[event.stream]
-                        room = max_output_bytes - len(kept)
-                        kept += event.data[: max(room, 0)]
-                        truncated = truncated or len(event.data) > room
-                    elif isinstance(event, ExecGap):
-                        truncated = True
-                    elif isinstance(event, ExecResult):
-                        result = event
-        finally:
-            if result is None:
-                try:
-                    kill()
-                except Exception:
-                    logger.warning(
-                        "sandbox_hook_kill_failed sandbox=%s execution=%s",
-                        ref.sandbox_id,
-                        running,
-                        exc_info=True,
-                    )
+                    for event in daemon.run(
+                        ExecCommand(
+                            argv=["bash", "-c", command],
+                            env=dict(env),
+                            stdin=True,
+                            deadline_seconds=timeout_seconds,
+                            labels=start_label,
+                            session_id=str(ref.session_id),
+                        )
+                    ):
+                        if isinstance(event, ExecStarted):
+                            running.append(event.execution_id)
+                            if cancellation is not None and cancellation.cancelled:
+                                break
+                            _write_hook_stdin(daemon, event.execution_id, stdin)
+                        elif isinstance(event, ExecOutput):
+                            kept = output[event.stream]
+                            room = max_output_bytes - len(kept)
+                            kept += event.data[: max(room, 0)]
+                            truncated = truncated or len(event.data) > room
+                        elif isinstance(event, ExecGap):
+                            truncated = True
+                        elif isinstance(event, ExecResult):
+                            result = event
+            finally:
+                if result is None:
+                    try:
+                        if not running:
+                            # The stream can break after the command started
+                            # but before its ExecStarted arrived.
+                            found = _find_started(daemon, start_label)
+                            if found is not None:
+                                running.append(found)
+                        kill()
+                    except Exception:
+                        logger.warning(
+                            "sandbox_hook_kill_failed sandbox=%s execution=%s",
+                            ref.sandbox_id,
+                            running,
+                            exc_info=True,
+                        )
+        except Exception:
+            # A Stop that broke the stream ends the turn, not just the hook.
+            check_cancelled()
+            raise
         check_cancelled()
         if result is None:
             raise RuntimeError("Bug: a hook command ended without a result")
@@ -1430,7 +1453,9 @@ def _write_hook_stdin(
     daemon: SandboxDaemonClient, execution_id: str, data: bytes
 ) -> None:
     """Write the hook's input and close its stdin. A command that already
-    ended, or closed its stdin, reads no more input."""
+    ended, or closed its stdin, reads no more input. Any other failed write
+    raises: the hook may have read part of its input and acted on it, so the
+    run fails and the caller cancels the command."""
     try:
         while data:
             written = daemon.interact(execution_id, data=data)
@@ -1439,6 +1464,8 @@ def _write_hook_stdin(
                 break
         daemon.interact(execution_id, close_stdin=True)
     except SandboxDaemonError as e:
+        if e.reason not in _HOOK_STDIN_GONE_REASONS:
+            raise
         logger.info("sandbox_hook_stdin_closed execution=%s: %s", execution_id, e)
 
 

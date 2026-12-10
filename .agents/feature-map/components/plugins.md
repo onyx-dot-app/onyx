@@ -73,7 +73,7 @@ Group or user restriction needs EE.
   setting, switch),
   Configuration (sign-in settings, the preset account settings and the
   organization connection) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Ask or Blocked). The tabs stay
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   sign-in fields only when they changed, because the backend replaces each
   one it gets.
@@ -112,8 +112,10 @@ Group or user restriction needs EE.
   its install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
-  user can turn it off; Required, a badge, then Sign in when it needs the
-  user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
+  user can turn it off (Try in chat opens the `/` name of the chat skill with
+  the same plugin id and skill path,
+  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
+  in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
   Detail pages take their Required badge (`useRequiredBadge`) and their
   Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
@@ -147,8 +149,8 @@ Group or user restriction needs EE.
   fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
   Delete Plugin) and Install or Uninstall in its header. When its current
-  version has errors (`is_valid` false), the user cannot install it, or
-  another plugin keeps a skill's name, Overview's first fact, Problem, says
+  version has errors (`is_valid` false) or the user cannot install it,
+  Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
   page); Required is only the header badge. A needed integration that is
   not added links an organization-wide manager to `/admin/integrations/new`
@@ -200,9 +202,14 @@ Group or user restriction needs EE.
   `connectAction` is not null, else an Onyx sign-in for an Onyx login, else
   an admin. It holds the server's reason in a named tooltip. One the member cannot act on is hidden,
   except the member's own and one the member turned on. The integration page's status line (`IntegrationStatus`) says
-  "Installed for you" or "Installed for your organization" in green; the
-  Overview's Sign-in fact (`AccessMode`) names Shared or Personal access, with
-  a tooltip. An installed card's "..." menu has Uninstall; the page's "..." menu
+  "Installed for you" or "Installed by your admin" in green; the Overview's
+  Sign-in fact (`AccessMode`) says "Shared account" or "Your own account", with
+  a tooltip. The fact follows the member's status, not only `auth_mode`: a
+  migrated custom app in individual mode whose member saved no values calls
+  with the organization values
+  (`integrations/connections.py:_with_legacy_defaults`), so its status sets
+  `uses_organization_connection`, the fact says "Shared account", and the menu
+  offers no Disconnect. An installed card's "..." menu has Uninstall; the page's "..." menu
   (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one,
   and Share and Publish for a private one. Install turns the integration on and, when it
   needs the user's account, signs in through `useIntegrationConnect`
@@ -242,10 +249,11 @@ Group or user restriction needs EE.
   control (`IntegrationActions`: Install, Sign in for a Required one, or
   Uninstall) with the "..." menu. Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
-  read then write actions in cards, each with the admin's Allow, Ask or
-  Blocked, as an Allow/Ask/Blocked icon toggle
+  read then write actions in cards, each with the admin's Allow, Auto, Ask or
+  Blocked, as an Allow/Auto/Ask/Blocked icon toggle
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
-  the admin's; Allow is disabled where the user cannot save it; the Set all
+  the admin's; Allow and Auto are disabled where they would loosen a value
+  that the user cannot loosen; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
   admin-blocked actions are only a count; a choice shows at once, saves in
   the order made, and goes back if its save fails) are on an Actions tab
@@ -257,9 +265,13 @@ Group or user restriction needs EE.
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A member with manage:actions adds a private integration
   ("For me" only) from the Integrations Add menu.
-- **In chat**, the tools popover lists the current agent's integrations
-  (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
-  choice is saved for the agent. An "integrations need sign-in" prompt lists
+- **In chat**, the tools popover lists the current agent's connected integrations
+  (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
+  own. The default agent uses each integration that is on for the user (Customize). A custom
+  agent uses each linked integration the user can access, whatever the Customize choice
+  (`integrations/policy.py`). The approvals menu of the composer
+  (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
+  mode in `tool_options.approval_mode`: Default or Auto. An "integrations need sign-in" prompt lists
   the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 
@@ -311,7 +323,8 @@ URL is the base URL, prefilled for the admin to check. A catalog card fills a pr
 client, header template, transport and owner are under Advanced. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
-`allow|ask|blocked`.
+`allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
+their order).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
@@ -362,9 +375,10 @@ status of each integration and its action; the API key form
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
-**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
+**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
-extension new tab and side panel), covers the page while any integration's `integrationInstallState` is
+extension new tab and side panel). It shows a page in place of the app, which is not rendered then, so
+a dialog of the gate centers on the screen. It shows while any integration's `integrationInstallState` is
 `requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
@@ -416,22 +430,20 @@ keeps one that another client saved, and pinning a built-in tool releases it.
 **Tool options of an existing chat.** The server owns them.
 `lib/tools/hooks.ts:useToolConfiguration` reads them from the chat-session detail
 (`tool_options`, held in the chat session store). The composer keeps built-in
-tool states by tool id and integration states by integration id. The
+tool states by tool id, and every integration of the agent is on. The
 integrations are the agent's (`lib/integrations/hooks.ts:useAgentIntegrationIds`):
 `GET /integrations/agents/{id}`
 (`integrations/access.py:agent_integration_ids_for_user`) returns the integrations that
 chat tool construction reads (`integrations/policy.py:agent_link_settings_by_integration`). A failed read
 leaves the list null, not empty, so the composer never sends an allow-list
 that leaves out every integration. The agent viewer passes its own agent id,
-and the composer reads and saves that agent's integrations. A switch in
-`ChatIntegrationsPopover` calls `setIntegrationEnabled`, which also saves the
-agent's `disabled_integration_ids`
-(`lib/integrations/hooks.ts:useAgentIntegrationPreferences`,
-`PATCH /user/assistant/{id}/preferences`); a chat that does not exist yet
-starts from them, and so does an existing chat whose `allowed` is null. When something is off, `allowed` names each built-in tool
-that is on and each integration of the agent that is on (`{type: "integration",
-integration_id}`), because the server leaves out each integration that the
-list does not name.
+and the composer reads that agent's integrations. The web neither reads nor
+writes `disabled_integration_ids`; only the mobile app uses it. A chat whose
+saved `allowed` leaves an integration out (saved by the old per-chat switch)
+gets it back on the next save or send. When a built-in tool is off, `allowed`
+names each built-in tool that is on and every integration of the agent
+(`{type: "integration", integration_id}`), because the server leaves out each
+integration that the list does not name.
 `sections/plugins/IntegrationConnectPrompt.tsx` is the chat connect prompt. It
 reads the integration statuses again when the user opens it. A tool sign-in
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
@@ -491,8 +503,10 @@ only the configuration of a chat that does not exist yet.
    plugin links) but works on custom agents. Selecting it for Default Chat sets it to true
    (`backend/onyx/db/persona.py:_attach_default_chat_tools__no_commit`). MCP
    and built-in tools stay attached when disabled, and construction skips them.
-6. `discovery-does-not-select` **Tool discovery writes only actions.**
-   A refresh (`backend/onyx/integrations/service.py:refresh_actions__no_commit`)
+6. `discovery-does-not-select` **Tool discovery never selects tools.**
+   A refresh (`backend/onyx/integrations/service.py:refresh_actions__no_commit`,
+   or the one from chat each `MCP_ACTIONS_REFRESH_INTERVAL_S`,
+   `backend/onyx/integrations/service.py:refresh_mcp_actions_in_background`)
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
@@ -518,7 +532,7 @@ only the configuration of a chat that does not exist yet.
     A server, tool or app id is not an integration id, so they go to the list,
     not a detail. New links go to `/admin/integrations`.
 11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
-    and OpenAPI tools in Chat.** The Allow, Ask and Blocked
+    and OpenAPI tools in Chat.** The Allow, Auto, Ask and Blocked
     settings in the plugin editors go to the sandbox proxy
     ([[craft-external-apps]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
@@ -531,7 +545,7 @@ only the configuration of a chat that does not exist yet.
     (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
     action to members, who can set Ask or Blocked on any action the admin
     does not block. `users_can_save_always_allow` only controls whether an
-    Ask action can be set to Allow. It reads and writes
+    Ask action can be set to Allow or Auto. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
     which checks plugin visibility. Task choices cover the integrations that
     the user has on (`integrations/craft.py:list_task_integration_views`). The

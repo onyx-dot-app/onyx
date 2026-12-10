@@ -102,6 +102,13 @@ def message_tokens(
             for part in message.content
             if isinstance(part, ImageContentPart)
         )
+    elif isinstance(message, ToolResultMessage) and message.model_parts:
+        count += sum(
+            IMAGE_TOKEN_ESTIMATE
+            if isinstance(part, ImageContentPart)
+            else token_counter(part.text)
+            for part in message.model_parts
+        )
     return count
 
 
@@ -394,7 +401,9 @@ def _summarize_from_step_request(
             )
             and resolve_reasoning_param_style(
                 config.model_provider,
-                model_identity_names(config.model_name, config.deployment_name),
+                model_identity_names(
+                    config.model_name, config.deployment_name, config.base_model
+                ),
                 resolve_api_surface(config.model_provider, config.custom_config),
             )
             is ReasoningParamStyle.ANTHROPIC_BUDGET

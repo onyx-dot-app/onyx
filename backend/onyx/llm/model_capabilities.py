@@ -25,7 +25,14 @@ from onyx.configs.model_configs import (
     GEN_AI_MODEL_FALLBACK_MAX_TOKENS,
     GEN_AI_NUM_RESERVED_OUTPUT_TOKENS,
 )
-from onyx.llm.api_surfaces import OPENAI_COMPATIBLE_SURFACES, LlmApiSurface
+from onyx.llm.api_surfaces import (
+    OPENAI_COMPATIBLE_SURFACES,
+    LlmApiSurface,
+    is_claude_name,
+    resolve_api_surface,
+    resolve_serving_provider,
+    uses_anthropic_messages_route,
+)
 from onyx.llm.constants import BEDROCK_MODEL_TOKEN_LIMITS, LlmProviderNames
 from onyx.llm.model_catalog import CHAT_MODES
 from onyx.llm.models import ReasoningEffort
@@ -111,7 +118,7 @@ class ToolFamily(StrEnum):
 def is_claude_model(model_names: Sequence[str]) -> bool:
     """True when any name of the model (model_identity_names) names Claude,
     whatever the provider or gateway (Bedrock, Vertex, a custom alias)."""
-    return any("claude" in name.lower() for name in model_names)
+    return any(is_claude_name(name) for name in model_names)
 
 
 def model_prefers_auto_tool_choice(model_names: Sequence[str]) -> bool:
@@ -279,6 +286,23 @@ def get_max_input_tokens(
         return GEN_AI_MODEL_FALLBACK_MAX_TOKENS
 
     return input_toks
+
+
+def configured_model_max_input_tokens(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    base_model: str | None,
+) -> int:
+    """The catalog context window of a provider row's model, for the model
+    that serves its requests (model_identity_names) under the provider that
+    serves it (resolve_serving_provider)."""
+    return get_max_input_tokens(
+        model_name=model_identity_names(model_name, deployment_name, base_model)[0],
+        model_provider=resolve_serving_provider(
+            model_provider, model_name, deployment_name, base_model
+        ),
+    )
 
 
 def get_bedrock_token_limit(model_id: str) -> int:
@@ -530,6 +554,47 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
         return False
 
 
+# Gemini reads the images inside a function response from this version on.
+# Gemini 2.x takes the request but does not see them.
+_GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION = (3, 0)
+
+
+def tool_results_take_images(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    custom_config: dict[str, str] | None,
+) -> bool:
+    """True when the request route and the model take images inside a tool
+    result. Follows the routing of `LitellmLLM._completion`: the responses
+    bridge serves a true OpenAI model on OpenAI, Azure or a LiteLLM proxy, and
+    a gateway set to the Responses surface. OpenAI Chat Completions takes only
+    text in a tool message. On Bedrock Converse, Claude and Nova take an image
+    in a tool result; Mistral Pixtral rejects it ("doesn't support the image
+    field for user messages"). On Vertex AI, Claude takes the Anthropic
+    Messages format, and Gemini sees images in a function response only from
+    Gemini 3."""
+    names = model_identity_names(model_name, deployment_name)
+    surface = resolve_api_surface(model_provider, custom_config)
+    if surface is LlmApiSurface.OPENAI_RESPONSES or uses_anthropic_messages_route(
+        model_provider, custom_config, deployment_name or model_name
+    ):
+        return True
+    if surface is not None:
+        return False
+    if model_provider == LlmProviderNames.ANTHROPIC:
+        return True
+    if model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE):
+        return is_claude_model(names) or any("nova-" in n.lower() for n in names)
+    if model_provider == LlmProviderNames.VERTEX_AI:
+        return is_claude_model(names) or any(
+            (version := parse_gemini_version(n.lower().split("/")[-1])) is not None
+            and version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
+            for n in names
+        )
+    return any(is_true_openai_model(model_provider, name) for name in names)
+
+
 def is_openai_registry_model_name(model_name: str) -> bool:
     """Name-only OpenAI-registry check, with any gateway vendor prefix removed.
 
@@ -772,11 +837,18 @@ def gemini_lowest_thinking_level_is_low(model_name: str) -> bool:
     return version is not None and version >= _GEMINI_FLASH_NO_MINIMAL_MIN_VERSION
 
 
-def model_identity_names(model_name: str, deployment_name: str | None) -> list[str]:
-    """Every string that could carry a model's identity: model_name, plus a
+def model_identity_names(
+    model_name: str, deployment_name: str | None, base_model: str | None = None
+) -> list[str]:
+    """Every string that could carry a model's identity: the model behind an
+    aliased deployment (`base_model`) alone when set; else model_name, plus a
     custom provider's deployment alias when set (e.g. Azure AI Foundry, where
-    the alias is the string actually sent to LiteLLM)."""
-    return [name for name in (model_name, deployment_name) if name]
+    the alias is the string actually sent to LiteLLM). A provider-level
+    deployment receives every request, so it overrides a model's base_model.
+    Never empty: an unnamed model yields its model_name."""
+    if base_model and not deployment_name:
+        return [base_model]
+    return [name for name in (model_name, deployment_name) if name] or [model_name]
 
 
 class ReasoningParamStyle(str, Enum):
@@ -873,7 +945,7 @@ def supported_reasoning_efforts(
 
 
 def model_needs_formatting_reenabled(
-    model_name: str, deployment_name: str | None = None
+    model_name: str, deployment_name: str | None = None, base_model: str | None = None
 ) -> bool:
     # See https://simonwillison.net/tags/markdown/ for context on why this is needed
     # for OpenAI reasoning models to have correct markdown generation
@@ -891,5 +963,5 @@ def model_needs_formatting_reenabled(
 
     return any(
         re.search(pattern, name)
-        for name in model_identity_names(model_name, deployment_name)
+        for name in model_identity_names(model_name, deployment_name, base_model)
     )

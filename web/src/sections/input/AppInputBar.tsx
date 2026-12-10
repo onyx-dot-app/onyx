@@ -15,11 +15,8 @@ import React, {
 } from "react";
 import { useTranslations } from "next-intl";
 import { MinimalAgent } from "@/lib/agents/types";
-import { InputPrompt } from "@/app/app/types";
 import { LlmManager } from "@/lib/hooks";
-import usePromptShortcuts from "@/hooks/usePromptShortcuts";
 import { useContentEditable } from "@/hooks/useContentEditable";
-import useFilter from "@/hooks/useFilter";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ChatState } from "@/app/app/types";
@@ -31,6 +28,7 @@ import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
   ComposedMessage,
+  Mention,
   MessageEdit,
   PendingChatMessage,
   UnsentMessage,
@@ -52,8 +50,11 @@ import type { CaretText } from "@/lib/contentEditable";
 import {
   filterMentionEntries,
   MENTION_TRIGGER,
+  mentionKey,
   placeMentions,
 } from "@/lib/chat/mentions";
+import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -82,6 +83,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
+import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
 import {
@@ -94,20 +96,12 @@ import {
   SvgHourglass,
   SvgMicrophone,
   SvgPaperclip,
-  SvgPlus,
   SvgSearch,
   SvgStop,
   SvgX,
   SvgRefreshCw,
 } from "@opal/icons";
-import {
-  Button,
-  LineItemButton,
-  Popover,
-  SelectButton,
-  Spacer,
-  Text,
-} from "@opal/components";
+import { Button, SelectButton, Spacer, Text } from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import MicrophoneButton from "@/sections/input/MicrophoneButton";
@@ -143,7 +137,7 @@ export type ComposerSubmission = ComposedMessage & {
 
 export interface AppInputBarProps {
   /** What a link puts in a new chat's composer: a message and the skills it
-   * picks, as from the `@` menu. It fills the composer once the composer
+   * picks, as from the `/` menu. It fills the composer once the composer
    * takes input and the menu offers each picked skill, unless the user typed
    * first. It never loads or saves the chat's draft. */
   initialContent?: ComposedMessage | null;
@@ -297,6 +291,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     clearMessage,
     insertMentionTile,
+    appendMentionTile,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,
@@ -315,9 +310,10 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent: "",
     wrapperRef: inputWrapperRef,
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    disabled,
   });
 
-  // Something is mentioned only when picked from the `@` menu, which puts a
+  // Something is mentioned only when picked from the `/` menu, which puts a
   // mention tile in the input. The tiles are the mentions: undo, cut and
   // code that replaces the text all change them with the text.
   const composed = useMemo(
@@ -328,26 +324,59 @@ const AppInputBar = React.memo(function AppInputBar({
   const chatSkills = useChatSkills({
     builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
   });
-  // At the limit of distinct mentions, the `@` menu offers only the skills
+  // The `/` menu offers the agent's connected integrations after the skills.
+  const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
+  // At the limit of distinct mentions, the `/` menu offers only what is
   // already picked; a menu with no match stays closed.
   const mentionEntries = useMemo(() => {
-    const picked = new Set(mentions.map((mention) => mention.name));
-    return picked.size < MAX_MENTIONS_PER_MESSAGE
-      ? chatSkills.entries
-      : {
-          ...chatSkills.entries,
-          skills: chatSkills.entries.skills.filter((skill) =>
-            picked.has(skill.name)
-          ),
-        };
-  }, [chatSkills.entries, mentions]);
+    const integrations = integrationCatalog.integrations
+      .filter((integration) => integration.status.state === "connected")
+      .map((integration) => ({ kind: "integration" as const, integration }));
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
+      return { skills: chatSkills.entries.skills, integrations };
+    return {
+      skills: chatSkills.entries.skills.filter((skill) =>
+        picked.has(`skill:${skill.name}`)
+      ),
+      integrations: integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind; chat mentions skills.
-      if (entry.kind === "skill")
-        insertMentionTile({ type: "skill", name: entry.name }, token);
+      // Each mention kind maps its picker entry kind.
+      insertMentionTile(
+        entry.kind === "skill"
+          ? { type: "skill", name: entry.name }
+          : {
+              type: "integration",
+              integration_id: entry.integration.id,
+              name: entry.integration.name,
+            },
+        token
+      );
     },
     [insertMentionTile]
+  );
+  // A pick from the Integrations menu goes after the text, as `/name `.
+  const appendIntegrationMention = useCallback(
+    (integration: MemberIntegration) => {
+      const mention: Mention = {
+        type: "integration",
+        integration_id: integration.id,
+        name: integration.name,
+      };
+      const picked = new Set(mentions.map(mentionKey));
+      if (
+        !picked.has(mentionKey(mention)) &&
+        picked.size >= MAX_MENTIONS_PER_MESSAGE
+      )
+        return;
+      appendMentionTile(mention);
+    },
+    [mentions, appendMentionTile]
   );
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
@@ -491,7 +520,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles([]);
   }, [editorScope, clearMessage, setCurrentMessageFiles]);
 
-  // A link's content fills the composer once it takes input and the `@`
+  // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
   // after the scope reset above, so a composer that stays mounted fills
   // for the new chat. Text the user typed while it waited stays, and the
@@ -510,8 +539,10 @@ const AppInputBar = React.memo(function AppInputBar({
       seededContent.current = key;
       return;
     }
-    const offered = initialContent.mentions.every((mention) =>
-      chatSkills.entries.skills.some((skill) => skill.name === mention.name)
+    const offered = initialContent.mentions.every(
+      (mention) =>
+        mention.type !== "skill" ||
+        chatSkills.entries.skills.some((skill) => skill.name === mention.name)
     );
     if (!offered) return;
     seededContent.current = key;
@@ -705,6 +736,8 @@ const AppInputBar = React.memo(function AppInputBar({
       }
     },
     focus: () => {
+      // A locked composer's tooltip opens on focus, which the user did not ask for.
+      if (disabled) return;
       inputRef.current?.focus();
       setCursorToEnd();
     },
@@ -1002,7 +1035,6 @@ const AppInputBar = React.memo(function AppInputBar({
     [setCurrentMessageFiles]
   );
 
-  const { activePromptShortcuts } = usePromptShortcuts();
   // The list itself belongs to ToolsPopover, which reads it directly; only
   // the loading flag is wanted here, to hold the controls back.
   const { isLoading: sourcesLoading } = useAvailableSources();
@@ -1010,52 +1042,12 @@ const AppInputBar = React.memo(function AppInputBar({
   // Bottom controls are hidden until all data is loaded
   const controlsLoading =
     sourcesLoading || !activeAgent || llmManager.isLoadingProviders;
-  const [showPrompts, setShowPrompts] = useState(false);
-  const promptMenuOpen = Boolean(
-    user?.preferences?.shortcut_enabled && showPrompts && !mentionPicker.open
-  );
-
-  const [tabbingIconIndex, setTabbingIconIndex] = useState(0);
-
-  const hidePrompts = useCallback(() => {
-    setTimeout(() => {
-      setShowPrompts(false);
-    }, 50);
-    setTabbingIconIndex(0);
-  }, []);
-
-  function updateInputPrompt(prompt: InputPrompt) {
-    hidePrompts();
-    setMessage(prompt.content);
-  }
-
-  const { filtered: filteredPrompts, setQuery: setPromptFilterQuery } =
-    useFilter(activePromptShortcuts, (prompt) => prompt.prompt);
-
-  // Memoize sorted prompts to avoid re-sorting on every render
-  const sortedFilteredPrompts = useMemo(
-    () => [...filteredPrompts].sort((a, b) => a.id - b.id),
-    [filteredPrompts]
-  );
-
-  // Reset tabbingIconIndex when filtered prompts change to avoid out-of-bounds
-  useEffect(() => {
-    setTabbingIconIndex(0);
-  }, [filteredPrompts]);
-
   const handleContentEditableInput = useCallback(
     (event: React.SyntheticEvent<HTMLDivElement>) => {
-      const text = handleInput(event);
+      handleInput(event);
       mentionPicker.onInput(event);
-      if (text.startsWith("/")) {
-        setShowPrompts(true);
-        setPromptFilterQuery(text.slice(1));
-      } else {
-        hidePrompts();
-        setPromptFilterQuery("");
-      }
     },
-    [handleInput, mentionPicker.onInput, hidePrompts, setPromptFilterQuery]
+    [handleInput, mentionPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1088,45 +1080,6 @@ const AppInputBar = React.memo(function AppInputBar({
     activeProject,
     isLoadingProjects,
   ]);
-
-  function handleKeyDownForPromptShortcuts(
-    e: React.KeyboardEvent<HTMLDivElement>
-  ) {
-    if (
-      !user?.preferences?.shortcut_enabled ||
-      !showPrompts ||
-      mentionPicker.open
-    )
-      return;
-
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (tabbingIconIndex === sortedFilteredPrompts.length) {
-        window.open("/app/settings/chat-preferences", "_self");
-      } else {
-        const selectedPrompt = sortedFilteredPrompts[tabbingIconIndex];
-        if (selectedPrompt) {
-          updateInputPrompt(selectedPrompt);
-        }
-      }
-    } else if (e.key === "Tab" && e.shiftKey) {
-      e.preventDefault();
-      setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) =>
-        Math.min(prev + 1, sortedFilteredPrompts.length)
-      );
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) =>
-        Math.min(prev + 1, sortedFilteredPrompts.length)
-      );
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
-    }
-  }
 
   const chatControls = (
     <div
@@ -1188,6 +1141,7 @@ const AppInputBar = React.memo(function AppInputBar({
               agent={activeAgent}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
+              onPickIntegration={appendIntegrationMention}
             />
           )}
           {onToggleTabReading ? (
@@ -1337,45 +1291,54 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
-        {showMicButton &&
-          (sttEnabled ? (
-            <MicrophoneButton
-              // The transcript follows the text that was there when
-              // recording started, so the tiles in that text keep their
-              // places.
-              onTranscription={(text) =>
-                setMessage(text, composedRef.current.mentions)
-              }
-              disabled={disabled || chatState === "streaming"}
-              autoSend={user?.preferences?.voice_auto_send ?? false}
-              autoListen={user?.preferences?.voice_auto_playback ?? false}
-              isNewSession={isNewSession}
-              chatState={chatState}
-              onRecordingChange={handleRecordingChange}
-              stopRecordingRef={stopRecordingRef}
-              currentMessage={message}
-              onRecordingStart={() => {}}
-              // Like `setMessage`, keep only the mentions whose `@name`
-              // is still in the text.
-              onAutoSend={(text) =>
-                submitMessage({
-                  message: text,
-                  mentions: placeMentions(text, composedRef.current.mentions),
-                })
-              }
-              onMuteChange={setIsMuted}
-              setMutedRef={setMutedRef}
-              onAudioLevel={setAudioLevel}
+        {/* No gap: the approvals menu sits against the voice button. */}
+        <div className="flex flex-row items-center">
+          {activeAgent && !controlsLoading && (
+            <ChatApprovalModeMenu
+              toolConfiguration={toolConfiguration}
+              disabled={disabled}
             />
-          ) : (
-            <Button
-              disabled
-              icon={SvgMicrophone}
-              aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
-              prominence="tertiary"
-              tooltip={t("appInputBar.voiceSetupButton.tooltip")}
-            />
-          ))}
+          )}
+          {showMicButton &&
+            (sttEnabled ? (
+              <MicrophoneButton
+                // The transcript follows the text that was there when
+                // recording started, so the tiles in that text keep their
+                // places.
+                onTranscription={(text) =>
+                  setMessage(text, composedRef.current.mentions)
+                }
+                disabled={disabled || chatState === "streaming"}
+                autoSend={user?.preferences?.voice_auto_send ?? false}
+                autoListen={user?.preferences?.voice_auto_playback ?? false}
+                isNewSession={isNewSession}
+                chatState={chatState}
+                onRecordingChange={handleRecordingChange}
+                stopRecordingRef={stopRecordingRef}
+                currentMessage={message}
+                onRecordingStart={() => {}}
+                // Like `setMessage`, keep only the mentions whose `/name`
+                // is still in the text.
+                onAutoSend={(text) =>
+                  submitMessage({
+                    message: text,
+                    mentions: placeMentions(text, composedRef.current.mentions),
+                  })
+                }
+                onMuteChange={setIsMuted}
+                setMutedRef={setMutedRef}
+                onAudioLevel={setAudioLevel}
+              />
+            ) : (
+              <Button
+                disabled
+                icon={SvgMicrophone}
+                aria-label={t("appInputBar.voiceSetupButton.ariaLabel")}
+                prominence="tertiary"
+                tooltip={t("appInputBar.voiceSetupButton.tooltip")}
+              />
+            ))}
+        </div>
 
         {/* The main button sends the text, so Stop stays here. */}
         {canStopGeneration &&
@@ -1582,145 +1545,85 @@ const AppInputBar = React.memo(function AppInputBar({
           </div>
 
           <div className="flex flex-row items-center w-full">
-            <Popover open={promptMenuOpen} onOpenChange={setShowPrompts}>
-              <Popover.Anchor asChild>
-                <div
-                  ref={inputWrapperRef}
-                  className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
-                >
-                  <div
-                    ref={inputRef}
-                    id="onyx-chat-input-textbox"
-                    role="textbox"
-                    aria-label={t("appInputBar.input.ariaLabel")}
-                    contentEditable={!disabled && !withdrawingForEdit}
-                    // Direction follows what the user types. While empty
-                    // it follows the placeholder so its punctuation sits
-                    // on the correct side in every locale.
-                    dir={
-                      message
-                        ? "auto"
-                        : (firstStrongTextDir(activePlaceholder) ?? "auto")
+            <div
+              ref={inputWrapperRef}
+              className="px-3 py-2 flex-1 flex h-11 overflow-hidden"
+            >
+              <div
+                ref={inputRef}
+                id="onyx-chat-input-textbox"
+                role="textbox"
+                aria-label={t("appInputBar.input.ariaLabel")}
+                contentEditable={!disabled && !withdrawingForEdit}
+                // Direction follows what the user types. While empty
+                // it follows the placeholder so its punctuation sits
+                // on the correct side in every locale.
+                dir={
+                  message
+                    ? "auto"
+                    : (firstStrongTextDir(activePlaceholder) ?? "auto")
+                }
+                suppressContentEditableWarning
+                onPaste={handlePaste}
+                onCopy={handleCopy}
+                onCut={handleCut}
+                onMouseDown={handleTileMouseDown}
+                onClick={handleTileClick}
+                onFocus={chatSkills.onInputFocus}
+                onBlur={() => queueNav.setHighlightedId(null)}
+                onInput={handleContentEditableInput}
+                onCompositionStart={handleCompositionStart}
+                onCompositionEnd={handleCompositionEnd}
+                className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                tabIndex={disabled ? -1 : 0}
+                style={{
+                  scrollbarWidth: "thin",
+                  scrollbarColor: "var(--border-02) transparent",
+                }}
+                aria-multiline={true}
+                aria-disabled={disabled}
+                aria-placeholder={t("appInputBar.input.placeholder")}
+                data-placeholder={activePlaceholder}
+                data-empty={!message ? "" : undefined}
+                onKeyDown={(event) => {
+                  if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                    return;
+
+                  if (
+                    event.key === "Escape" &&
+                    editing &&
+                    !mentionPicker.open &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    endEdit(editing.stash);
+                    return;
+                  }
+
+                  // Enter to submit or queue (Shift+Enter falls through
+                  // to browser default: inserts <br>).
+                  if (
+                    event.key === "Enter" &&
+                    !mentionPicker.open &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    if (questionWaits && !editing) {
+                      submitMessage(composed);
+                    } else if (chatState === "input") {
+                      if (message && acceptsSend) {
+                        submitMessage(composed);
+                      }
+                    } else if (canSubmitPending) {
+                      void submitPendingMessage(
+                        event.ctrlKey || event.metaKey ? "queue" : sendDelivery
+                      );
                     }
-                    suppressContentEditableWarning
-                    onPaste={handlePaste}
-                    onCopy={handleCopy}
-                    onCut={handleCut}
-                    onMouseDown={handleTileMouseDown}
-                    onClick={handleTileClick}
-                    onFocus={chatSkills.onInputFocus}
-                    onBlur={() => queueNav.setHighlightedId(null)}
-                    onKeyDownCapture={handleKeyDownForPromptShortcuts}
-                    onInput={handleContentEditableInput}
-                    onCompositionStart={handleCompositionStart}
-                    onCompositionEnd={handleCompositionEnd}
-                    className="p-[2px] w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
-                    tabIndex={disabled ? -1 : 0}
-                    style={{
-                      scrollbarWidth: "thin",
-                      scrollbarColor: "var(--border-02) transparent",
-                    }}
-                    aria-multiline={true}
-                    aria-disabled={disabled}
-                    aria-placeholder={t("appInputBar.input.placeholder")}
-                    data-placeholder={activePlaceholder}
-                    data-empty={!message ? "" : undefined}
-                    onKeyDown={(event) => {
-                      if (
-                        handleInputNavKeys(event, queueNav, handleTileKeyDown)
-                      )
-                        return;
-
-                      if (
-                        event.key === "Escape" &&
-                        editing &&
-                        !promptMenuOpen &&
-                        !mentionPicker.open &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        endEdit(editing.stash);
-                        return;
-                      }
-
-                      // Enter to submit or queue (Shift+Enter falls through
-                      // to browser default: inserts <br>).
-                      if (
-                        event.key === "Enter" &&
-                        !showPrompts &&
-                        !mentionPicker.open &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        if (questionWaits && !editing) {
-                          submitMessage(composed);
-                        } else if (chatState === "input") {
-                          if (message && acceptsSend) {
-                            submitMessage(composed);
-                          }
-                        } else if (canSubmitPending) {
-                          void submitPendingMessage(
-                            event.ctrlKey || event.metaKey
-                              ? "queue"
-                              : sendDelivery
-                          );
-                        }
-                      }
-                    }}
-                  />
-                </div>
-              </Popover.Anchor>
-
-              <Popover.Content
-                side="top"
-                align="start"
-                onOpenAutoFocus={(e) => e.preventDefault()}
-                width={70}
-              >
-                <Popover.Menu>
-                  {[
-                    ...sortedFilteredPrompts.map((prompt, index) => (
-                      <LineItemButton
-                        font="main-ui-action"
-                        rounding={2}
-                        key={prompt.id}
-                        state={
-                          tabbingIconIndex === index ? "selected" : "empty"
-                        }
-                        selectVariant={
-                          tabbingIconIndex === index
-                            ? "select-heavy"
-                            : "select-light"
-                        }
-                        description={prompt.content?.trim()}
-                        onClick={() => updateInputPrompt(prompt)}
-                        title={prompt.prompt}
-                      />
-                    )),
-                    sortedFilteredPrompts.length > 0 ? null : undefined,
-                    <LineItemButton
-                      font="main-ui-action"
-                      rounding={2}
-                      key="create-new"
-                      {...navigation.linkTo("/app/settings/chat-preferences")}
-                      icon={SvgPlus}
-                      state={
-                        tabbingIconIndex === sortedFilteredPrompts.length
-                          ? "selected"
-                          : "empty"
-                      }
-                      selectVariant={
-                        tabbingIconIndex === sortedFilteredPrompts.length
-                          ? "select-heavy"
-                          : "select-light"
-                      }
-                      title={t("appInputBar.createPromptItem.title")}
-                    />,
-                  ]}
-                </Popover.Menu>
-              </Popover.Content>
-            </Popover>
+                  }
+                }}
+              />
+            </div>
 
             {isSearchMode && (
               <Section flexDirection="row" width="fit" gap={0}>

@@ -111,16 +111,24 @@ jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: false }),
 }));
 const mockNoChatSkills = {
-  entries: { skills: [], apps: [], mcpServers: [] },
+  entries: { skills: [], integrations: [] },
   onInputFocus: () => undefined,
 };
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
+  useAgentChatIntegrations: () => ({
+    integrationIds: [],
+    integrations: [],
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  }),
+}));
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,
-}));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
 }));
 jest.mock("@/hooks/useDraft", () => ({
   ...jest.requireActual("@/hooks/useDraft"),
@@ -164,10 +172,14 @@ const IDLE_STATUS: ChatSessionStatus = {
 };
 let chatStatus = IDLE_STATUS;
 
-/** The chat's status, or its pending messages for any other read. */
+/** The chat's status, no model providers, or its pending messages for any
+ *  other read. */
 function readResponse(url: RequestInfo | URL): Response {
+  const path = String(url);
+  if (path.startsWith(SWR_KEYS.llmProviders))
+    return new Response(JSON.stringify({ providers: [] }));
   return new Response(
-    JSON.stringify(String(url).endsWith("/status") ? chatStatus : pending)
+    JSON.stringify(path.endsWith("/status") ? chatStatus : pending)
   );
 }
 
@@ -207,6 +219,7 @@ function props(chatState: AppInputBarProps["chatState"]): ComposerProps {
     } as AppInputBarProps["llmManager"],
     toolConfiguration: {
       optionsLoaded: true,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
 }
@@ -395,6 +408,7 @@ test("a send before the tool options load waits for them and then sends", async 
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -418,6 +432,7 @@ test("a held send is dropped when the chat changes before the tool options load"
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -442,6 +457,7 @@ test("a held send waits for pending files after the tool options load", async ()
     ...inputProps,
     toolConfiguration: {
       optionsLoaded: false,
+      approvalMode: "default",
     } as AppInputBarProps["toolConfiguration"],
   };
   const { rerender } = render(<ChatInput {...notLoaded} />);
@@ -1436,7 +1452,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   pending = [
     {
       ...pending[0]!,
-      message: "@code-review queued",
+      message: "/code-review queued",
       mentions: [{ type: "skill", name: "code-review" }],
     },
   ];
@@ -1444,7 +1460,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
-      name: "Edit queued message: @code-review queued",
+      name: "Edit queued message: /code-review queued",
     })
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
@@ -1458,7 +1474,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   await user.type(textbox, "{Enter}");
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(pending[0]).toMatchObject({
-    message: "@code-review queued",
+    message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
   });

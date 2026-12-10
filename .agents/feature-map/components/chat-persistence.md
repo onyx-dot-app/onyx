@@ -235,7 +235,7 @@ before the model step that consumed them. This preserves their display order.
 Human input needs no invoking tool call or source response. Main Chat accepts
 text without attachments or request headers. A queued or interrupting message
 keeps its Deep Research choice (`chat_input.deep_research`), the model the
-picker showed (`chat_input.llm_override`) and what the user tagged with `@`
+picker showed (`chat_input.llm_override`) and what the user tagged with `/`
 (`chat_input.mentions`); its turn accepts the picks when it accepts the
 message, and stores their records in `chat_message.mentions` and their
 `<skill>` messages in the deferred `chat_message.skill_messages` column
@@ -445,6 +445,11 @@ or thumbnail: this chat's versions are gone by then, so it belongs to another
 chat's artifact that a replace from this chat versioned, and that chat's
 delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
+the files that saved tool results list (`CustomToolCallSummary.files`, the
+media of an MCP result, also inside code mode cells,
+`_tool_result_file_ids`). The answer of their turn lists them too
+(`tool_output` descriptors); the Slack thread copy drops those, so no other
+chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links

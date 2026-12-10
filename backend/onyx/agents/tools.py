@@ -227,6 +227,11 @@ class NestedCallGate(Protocol):
     hook or the approval gate raises.
     """
 
+    @property
+    def run_id(self) -> str:
+        """The run whose calls the gate decides."""
+        ...
+
     def decide(
         self, call: ToolCall, *, arguments_prepared: bool = False
     ) -> ToolResult | NestedInputRequest | None:
@@ -345,9 +350,10 @@ class AgentTool:
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
         approval_required: Collection[str] = (),
-        # Takes the call's ID, its arguments and the run's cancellation.
+        # Takes the run's ID, the call's ID, its arguments and the run's
+        # cancellation.
         prepare_arguments: Callable[
-            [str, dict[str, JsonValue], CancellationSignal],
+            [str, str, dict[str, JsonValue], CancellationSignal],
             dict[str, JsonValue] | ToolResult,
         ]
         | None = None,

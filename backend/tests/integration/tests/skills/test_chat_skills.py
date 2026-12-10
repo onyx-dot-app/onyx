@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from onyx.agents.models import MessageDelivery
-from onyx.chat.mention_models import RecordedMention, SkillMention
+from onyx.chat.mention_models import RecordedMention, RecordedSkillMention, SkillMention
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -129,7 +129,9 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
         (StreamingType.CUSTOM_TOOL_START.value, "skills_read"),
         (StreamingType.CUSTOM_TOOL_DELTA.value, "skills_read"),
     ]
-    assert tool_packets[1]["data"] == {"skill": skill.name}
+    # The step shows the text that the model read.
+    assert tool_packets[1]["response_type"] == "text"
+    assert tool_packets[1]["data"] == answer_request.tool_result("call_read")
 
 
 def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
@@ -209,9 +211,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         unknown = f"No skill is named '{name}'"
-        assert response.error is None or (
-            CODE_MODE_ENABLED and unknown in response.error.error
-        ), f"Unexpected stream error: {response.error}"
+        assert response.error is None, f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
         _, _, answer_request = mock_llm.requests_in("chat")
         assert unknown in (answer_request.tool_result("call_bare") or "")
@@ -402,7 +402,11 @@ def test_two_picks_from_one_plugin_give_two_skill_messages(
         )
 
         assert response.error is None, f"Unexpected stream error: {response.error}"
-        assert [(mention.name, mention.path) for mention in response.mentions] == [
+        assert [
+            (mention.name, mention.path)
+            for mention in response.mentions
+            if isinstance(mention, RecordedSkillMention)
+        ] == [
             (f"{plugin_name}:review", "skills/review"),
             (f"{plugin_name}:lint", "skills/lint"),
         ]

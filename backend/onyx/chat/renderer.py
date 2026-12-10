@@ -22,6 +22,7 @@ from onyx.chat.models import (
     PresentationMode,
     RunDocuments,
     ToolApprovalDenial,
+    ToolAutoApproval,
 )
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
@@ -50,7 +51,13 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import (
+    PYTHON_TOOL_NAME,
+    SKILL_APPLY_PATCH_TOOL_NAME,
+    SKILL_EDIT_TOOL_NAME,
+    SKILL_WRITE_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
+)
 from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
@@ -154,7 +161,14 @@ FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
     WriteTool.NAME: FileToolArguments(text="content", path="file_path"),
+    # The skill file tools take the same arguments; their paths are skill
+    # files (`<skill folder>/<file>`).
+    SKILL_APPLY_PATCH_TOOL_NAME: FileToolArguments(text="input", path=None),
+    SKILL_EDIT_TOOL_NAME: FileToolArguments(text="new_string", path="file_path"),
+    SKILL_WRITE_TOOL_NAME: FileToolArguments(text="content", path="file_path"),
 }
+# The file tools whose calls replace `old_string` with their text.
+_STRING_EDIT_TOOLS = frozenset({EditTool.NAME, SKILL_EDIT_TOOL_NAME})
 OwnEndPacket = (
     type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
 )
@@ -816,12 +830,24 @@ class ToolRenderer:
         return [packets.Packet(placement=self.placement, obj=obj)]
 
     def approval_resolved(
-        self, approval_id: str, outcome: packets.ToolApprovalOutcome
+        self,
+        approval_id: str,
+        outcome: packets.ToolApprovalOutcome,
+        *,
+        auto_reason: str | None = None,
+        auto_approved: bool = False,
     ) -> packets.ToolApprovalResolved:
-        """The end of one of the call's approval requests, live or saved."""
+        """The end of one of the call's approval requests, live or saved.
+        `auto_approved` with `auto_reason`: the Auto Approve Model approved
+        it."""
         if outcome not in ("approved", "approved_for_chat"):
             self._not_approved = True
-        return packets.ToolApprovalResolved(approval_id=approval_id, outcome=outcome)
+        return packets.ToolApprovalResolved(
+            approval_id=approval_id,
+            outcome=outcome,
+            auto_approved=auto_approved,
+            reason=auto_reason,
+        )
 
     def start(self) -> list[packets.Packet]:
         if self._started:
@@ -940,7 +966,7 @@ class ToolRenderer:
                 # end packet tells an added file from an updated one.
                 old = (
                     _STRING.validate_python(args.get("old_string", ""))
-                    if name == EditTool.NAME
+                    if name in _STRING_EDIT_TOOLS
                     else ""
                 )
                 # Without a file path the text is not a patch, so the card
@@ -1031,6 +1057,27 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
+        if isinstance(details, ToolAutoApproval):
+            return [
+                packets.Packet(placement=self.placement, obj=obj)
+                for obj in (
+                    packets.ToolApprovalRequest(
+                        approval_id=details.approval_id,
+                        tool_call_id=details.tool_call_id,
+                        tool_name=details.tool_name,
+                        display_name=details.display_name,
+                        arguments=details.arguments,
+                        can_approve_for_chat=False,
+                        app_name=details.app_name,
+                    ),
+                    self.approval_resolved(
+                        details.approval_id,
+                        "approved",
+                        auto_approved=True,
+                        auto_reason=details.reason,
+                    ),
+                )
+            ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
             return [
@@ -1133,7 +1180,12 @@ class ToolRenderer:
                     integration_id=details.integration_id,
                     response_type=details.response_type,
                     data=data,
-                    file_ids=files.file_ids if files else None,
+                    file_ids=files.file_ids
+                    if files
+                    else [file.file_id for file in details.files]
+                    if details.files
+                    else None,
+                    files=details.files,
                     error=packets.CustomToolErrorInfo(
                         is_auth_error=error.is_auth_error,
                         is_unreachable=error.is_unreachable,
@@ -1198,7 +1250,7 @@ class ToolRenderer:
             return []
         elif isinstance(details, ApplyPatchResult):
             self._last_details = details
-            obj = packets.ApplyPatchEnd(files=details.files)
+            obj = packets.ApplyPatchEnd(files=details.files, skills=details.skills)
         elif isinstance(details, PublishedFiles):
             self._last_details = details
             obj = packets.PublishFilesEnd(
@@ -1448,6 +1500,10 @@ class CodeModeRenderer(ToolRenderer):
             return child.update(details.details, details.content) if child else []
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
+        if isinstance(details, ToolAutoApproval):
+            # A program's call that the Auto Approve Model approved shows on
+            # the program's card, as its approval requests do.
+            return super()._detail_packets(details, content)
         return []
 
     @override

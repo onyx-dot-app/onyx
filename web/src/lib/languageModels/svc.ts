@@ -168,6 +168,36 @@ export async function deleteDefaultSearchSelectionModel(): Promise<void> {
   }
 }
 
+export async function setDefaultAutoApprovalModel(
+  providerId: number,
+  modelName: string
+): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-auto-approval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      provider_id: providerId,
+      model_name: modelName,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
+export async function deleteDefaultAutoApprovalModel(): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-auto-approval", {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
 /**
  * Moves (a model) or clears (null) several deployment defaults at once, by
  * the backend's `ModelRole`, e.g. before deleting the provider that holds them.
@@ -559,6 +589,19 @@ export const fetchOpenAICompatibleModels = (
     params
   );
 
+/** Fetches the ready deployments of an Azure resource, by deployment name,
+ * each with its base model: chat deployments, then image generation
+ * deployments (flagged `supports_image_generation`). `api_base` is the
+ * resource origin. */
+export const fetchAzureModels = (
+  params: OpenAICompatibleFetchParams
+): Promise<{ models: ModelConfiguration[]; error?: string }> =>
+  fetchOpenAIShapedModels(
+    "/api/admin/llm/azure/available-models",
+    "Azure",
+    params
+  );
+
 /** Fetches the models a TrueFoundry token can reach from the gateway's
  * OpenAI-shaped /models listing. */
 export const fetchTrueFoundryModels = (
@@ -611,12 +654,14 @@ const fetchOpenAIShapedModels = async (
     const data: OpenAICompatibleModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
+      base_model: modelData.base_model ?? null,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
       is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
+      supports_image_generation: modelData.supports_image_generation ?? false,
     }));
 
     return { models };

@@ -32,7 +32,13 @@ from onyx.agents.models import (
 from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
-from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
+from onyx.chat.mention_models import (
+    Mentions,
+    PickedSkillMessage,
+    RecordedIntegrationMention,
+    RecordedMention,
+    RecordedSkillMention,
+)
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -54,6 +60,7 @@ from onyx.file_store.models import (
     SessionFile,
 )
 from onyx.integrations.models import ApprovalMode
+from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import (
     GenerationRequestParams,
@@ -64,6 +71,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
+from onyx.prompts.skill_prompts import MENTIONED_INTEGRATION_PROMPT
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -164,29 +172,61 @@ def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
     return f"{message_id}:skill:{version_id}:{path}"
 
 
-def picked_skill_messages(
+def _integration_message(
+    message_id: str, mention: RecordedIntegrationMention
+) -> UserMessage:
+    prefixes = (
+        [f"mcp__{mention.integration_id}__", f"app__{mention.integration_id}__"]
+        if mention.kind == IntegrationKind.MCP
+        else [f"app__{mention.integration_id}__", f"custom__{mention.integration_id}__"]
+    )
+    content = MENTIONED_INTEGRATION_PROMPT.format(
+        name=mention.name,
+        prefixes=" or ".join(f"`{prefix}`" for prefix in prefixes),
+    )
+    return UserMessage(
+        id=f"{message_id}:integration:{mention.integration_id}",
+        content=content,
+        metadata=PromptMetadata(
+            token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),
+            is_input_context=True,
+        ),
+    )
+
+
+def mention_messages(
     message_id: str,
     mentions: Sequence[RecordedMention],
     skill_messages: Sequence[PickedSkillMessage],
 ) -> list[UserMessage]:
-    """The `<skill>` messages that follow a message in history, in the order
-    it picked the skills."""
+    """The messages that follow a message in history, in the order it picked:
+    a picked skill's saved `<skill>` message, and an `<integration>` message
+    built from a picked integration's record."""
     by_skill = {
         (message.version_id, message.path): message for message in skill_messages
     }
-    if by_skill.keys() != {(mention.version_id, mention.path) for mention in mentions}:
-        raise ValueError("Each picked skill needs its saved skill message")
-    return [
-        UserMessage(
-            id=skill_message_id(message_id, mention.version_id, mention.path),
-            content=by_skill[(mention.version_id, mention.path)].content,
-            metadata=PromptMetadata(
-                token_count=by_skill[(mention.version_id, mention.path)].token_count,
-                is_input_context=True,
-            ),
-        )
-        for mention in mentions
+    skills = [
+        mention for mention in mentions if isinstance(mention, RecordedSkillMention)
     ]
+    if by_skill.keys() != {(mention.version_id, mention.path) for mention in skills}:
+        raise ValueError("Each picked skill needs its saved skill message")
+    messages: list[UserMessage] = []
+    for mention in mentions:
+        if isinstance(mention, RecordedIntegrationMention):
+            messages.append(_integration_message(message_id, mention))
+            continue
+        skill = by_skill[(mention.version_id, mention.path)]
+        messages.append(
+            UserMessage(
+                id=skill_message_id(message_id, mention.version_id, mention.path),
+                content=skill.content,
+                metadata=PromptMetadata(
+                    token_count=skill.token_count,
+                    is_input_context=True,
+                ),
+            )
+        )
+    return messages
 
 
 def accepted_input_messages(
@@ -198,8 +238,8 @@ def accepted_input_messages(
     mentions: list[RecordedMention],
     skill_messages: list[PickedSkillMessage],
 ) -> list[UserMessage]:
-    """A user message accepted between steps and the `<skill>` messages of
-    its picks, as the run accepted it and as its saved record restores it."""
+    """A user message accepted between steps and the messages of its picks,
+    as the run accepted it and as its saved record restores it."""
     return [
         UserMessage(
             id=message_id,
@@ -211,7 +251,7 @@ def accepted_input_messages(
             if mentions
             else InputMessageMetadata(source=source, source_run_id=source_run_id),
         ),
-        *picked_skill_messages(message_id, mentions, skill_messages),
+        *mention_messages(message_id, mentions, skill_messages),
     ]
 
 
@@ -277,6 +317,45 @@ class ToolApprovalDenial(BaseModel):
     # disabled: the action policy blocked the call when the user approved it,
     # or the tool's server was deleted while the call waited.
     outcome: Literal["rejected", "disabled"]
+
+
+class AutoApprovalVerdict(str, Enum):
+    SAFE = "safe"
+    REQUIRES_INPUT = "requires_input"
+
+
+class AutoApprovalDecision(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    verdict: AutoApprovalVerdict
+    # The model's reason; None when the model gave no answer.
+    reason: str | None = None
+
+
+class AutoApprovalCall(BaseModel):
+    """What the model reads of one call. Each field is untrusted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_name: str
+    description: str
+    read_only: bool | None
+    arguments: dict[str, JsonValue]
+
+
+class ToolAutoApproval(BaseModel):
+    """Progress details of a call that the Auto Approve Model approved. The
+    call's card shows the saved request as approved, with the reason."""
+
+    approval_id: str
+    # The call that the request is for: the step's call, or a call that its
+    # tool made for the model.
+    tool_call_id: str
+    tool_name: str
+    display_name: str
+    arguments: dict[str, JsonValue]
+    app_name: str | None
+    reason: str | None
 
 
 class MessageRendering(BaseModel):
@@ -895,6 +974,8 @@ class AvailableFiles(BaseModel):
 
     user_file_ids: list[UUID] = []
     chat_file_ids: list[UUID] = []
+    # A tool of an earlier turn on the branch saved a file.
+    chat_has_tool_files: bool = False
 
 
 class ChatReminderContext(BaseModel):
@@ -1046,6 +1127,9 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
+    # The turn offers the skill authoring tools, which create and change the
+    # user's skills (tools/tool_implementations/skills/authoring_tools.py).
+    skill_authoring: bool = False
     skip_clarification: bool
     cache: CacheBackend
     admission: ChatTurnAdmission
@@ -1161,6 +1245,8 @@ class SavedToolApproval(BaseModel):
     decision: ApprovalDecision | None
     decided_via: ApprovalDecidedVia | None
     decided_at: datetime | None
+    # The Auto Approve Model's reason for an AUTO_MODEL approval.
+    decision_reason: str | None = None
     # The kind of the request's integration. None for a built-in action and
     # after the integration is deleted.
     integration_kind: IntegrationKind | None = None

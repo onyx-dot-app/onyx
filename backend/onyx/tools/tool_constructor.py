@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
 from onyx.context.search.models import BaseFilters
+from onyx.db.chat import get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
 from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
@@ -34,6 +35,7 @@ from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileRea
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryRemovals,
     MemoryTool,
@@ -68,6 +70,8 @@ class SearchToolConfig(BaseModel):
 class FileReaderToolConfig(BaseModel):
     user_file_ids: list[UUID] = []
     chat_file_ids: list[UUID] = []
+    # An earlier turn of the chat saved a tool output file.
+    chat_has_tool_files: bool = False
 
 
 class CustomToolConfig(BaseModel):
@@ -148,6 +152,23 @@ def postgres_query_tool_for_turn(
             ),
         ),
     )
+
+
+def _chat_approval_options(
+    db_session: Session,
+    chat_session_id: UUID | None,
+    tool_options: ToolOptions | None,
+) -> ToolOptions | None:
+    """The options that hold the chat's approval mode and action picks. A chat
+    that saves its options shares them with every client and with a resumed
+    run, so they come from the saved copy; a chat that saves none uses the
+    turn's."""
+    saved = (
+        get_saved_tool_options(db_session, chat_session_id)
+        if chat_session_id is not None
+        else None
+    )
+    return saved if saved is not None else tool_options
 
 
 def construct_tools(
@@ -338,12 +359,9 @@ def _construct_tools_impl(
                     ) from e
 
             elif tool_cls.__name__ == FileReaderTool.__name__:
-                cfg = file_reader_tool_config or FileReaderToolConfig()
                 tools.append(
-                    FileReaderTool(
-                        tool_id=db_tool_model.id,
-                        user_file_ids=cfg.user_file_ids,
-                        chat_file_ids=cfg.chat_file_ids,
+                    _file_reader_tool(
+                        db_tool_model.id, file_reader_tool_config, custom_tool_config
                     )
                 )
 
@@ -386,6 +404,9 @@ def _construct_tools_impl(
         tools.append(postgres_tool)
 
     custom_tool_config = custom_tool_config or CustomToolConfig()
+    approval_options = _chat_approval_options(
+        db_session, custom_tool_config.chat_session_id, tool_options
+    )
     integration_tools = build_integration_chat_tools(
         db_session,
         user,
@@ -402,6 +423,44 @@ def _construct_tools_impl(
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),
+            chat_auto=approval_options.chat_auto() if approval_options else False,
         ),
     )
+    # A tool can return a text file at any step, and the tools are fixed for
+    # the turn, so read_file comes with every turn that can have tool files,
+    # whatever the agent's tools and the vector DB setting.
+    if (
+        custom_tool_config.chat_session_id is not None
+        and not any(isinstance(tool, FileReaderTool) for tool in tools)
+        and (
+            (
+                file_reader_tool_config is not None
+                and file_reader_tool_config.chat_has_tool_files
+            )
+            or any(isinstance(tool, MCPTool) for tool in integration_tools)
+        )
+    ):
+        tools.append(
+            _file_reader_tool(
+                get_builtin_tool(db_session, FileReaderTool).id,
+                file_reader_tool_config,
+                custom_tool_config,
+            )
+        )
     return tools + integration_tools
+
+
+def _file_reader_tool(
+    tool_id: int,
+    config: FileReaderToolConfig | None,
+    custom_tool_config: CustomToolConfig | None,
+) -> FileReaderTool:
+    config = config or FileReaderToolConfig()
+    return FileReaderTool(
+        tool_id=tool_id,
+        user_file_ids=config.user_file_ids,
+        chat_file_ids=config.chat_file_ids,
+        chat_session_id=custom_tool_config.chat_session_id
+        if custom_tool_config
+        else None,
+    )

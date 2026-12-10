@@ -6,8 +6,9 @@ import {
   setCursorBeforeNode,
   insertTextAtCursor as insertTextAtCursorUtil,
   insertNodeAtCursor as insertNodeAtCursorUtil,
-  getTextContent,
   readContent,
+  getTextContent,
+  selectedTileText,
   deleteTokenAtCursor,
   stripLeadingBr,
   captureSnapshot,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/contentEditable";
 import {
   createRichInputTileNode,
+  tileMention,
   getAdjacentRichTile,
   shouldCreatePasteTile,
   getPasteTileText,
@@ -27,7 +29,11 @@ import {
   setRichTileText,
   type RichTileText,
 } from "@/lib/richInputTile";
-import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
+import {
+  MENTION_TRIGGER,
+  mentionKey,
+  placeMentions,
+} from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
@@ -61,7 +67,7 @@ export interface UseContentEditableReturn {
   ref: React.RefObject<HTMLDivElement | null>;
   message: string;
   /** One mention per mention tile in the input, in text order, at the
-   * offset of its `@name` in `message`. */
+   * offset of its `/name` in `message`. */
   mentions: PlacedMention[];
   /** Replaces the content and puts a mention tile where
    * `lib/chat/mentions.ts:placeMentions` places each of `mentions`. */
@@ -79,9 +85,11 @@ export interface UseContentEditableReturn {
   insertTextAtCursor: (text: string) => void;
   insertTileAtCursor: (text: string) => HTMLElement | null;
   expandTile: (tile: HTMLElement) => void;
-  /** Insert a mention tile and a space, replacing `token` (the `@<query>`
+  /** Insert a mention tile and a space, replacing `token` (the `/<query>`
    * word around the caret). */
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
+  /** Add a mention tile and a space after all the text. */
+  appendMentionTile: (mention: Mention) => void;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -195,9 +203,10 @@ export function useContentEditable({
       current.length === next.length &&
       current.every(
         (mention, index) =>
-          mention.type === next[index]?.type &&
-          mention.name === next[index]?.name &&
-          mention.index === next[index]?.index
+          next[index] !== undefined &&
+          mentionKey(mention) === mentionKey(next[index]) &&
+          mention.name === next[index].name &&
+          mention.index === next[index].index
       )
         ? current
         : next
@@ -206,7 +215,7 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      // The message keeps the `@`; the tile shows the bare name, as its icon
+      // The message keeps the `/`; the tile shows the bare name, as its icon
       // already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
@@ -236,9 +245,8 @@ export function useContentEditable({
     setMessageState(text);
     setMentions(
       tiles.flatMap(({ tile, index }): PlacedMention[] => {
-        const type = tile.getAttribute("data-mention-type");
-        const name = tile.getAttribute("data-mention-name");
-        return type === "skill" && name ? [{ type, name, index }] : [];
+        const mention = tileMention(tile);
+        return mention ? [{ ...mention, index }] : [];
       })
     );
     setPasteExpandHintVisible(
@@ -468,22 +476,24 @@ export function useContentEditable({
 
       el.textContent = "";
       let textStart = 0;
+      // A tile writes `/name`, also over the `@name` of an old message.
+      let message = "";
       const placed = placeMentions(text, picked);
       for (const mention of placed) {
-        el.append(
-          text.slice(textStart, mention.index),
-          createMentionTile(mention)
-        );
+        const before = text.slice(textStart, mention.index);
+        el.append(before, createMentionTile(mention));
+        message += `${before}${MENTION_TRIGGER}${mention.name}`;
         textStart =
           mention.index + MENTION_TRIGGER.length + mention.name.length;
       }
       el.append(text.slice(textStart));
       el.normalize();
-      messageRef.current = text;
-      setMessageState(text);
+      message += text.slice(textStart);
+      messageRef.current = message;
+      setMessageState(message);
       setMentions(placed);
       resize();
-      onContentChangeRef.current?.(text);
+      onContentChangeRef.current?.(message);
 
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -521,11 +531,14 @@ export function useContentEditable({
     setTilePopover(null);
     setPasteExpandHintVisible(false);
 
+    // An input that was empty keeps its size. The measure forces a layout,
+    // which a chat switch would pay with the new chat's messages in the page.
+    const wasEmpty = ref.current.innerHTML === "";
     ref.current.innerHTML = "";
     messageRef.current = "";
     setMessageState("");
     setMentions([]);
-    resize();
+    if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
 
@@ -623,7 +636,7 @@ export function useContentEditable({
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
-      // Bail if the typed `@<query>` can't be verifiably removed, since the
+      // Bail if the typed `/<query>` can't be verifiably removed, since the
       // tile would then sit beside its own partial text.
       if (!deleteTokenAtCursor(el, token)) return false;
       insertNodeAtCursorUtil(el, createMentionTile(mention));
@@ -633,6 +646,30 @@ export function useContentEditable({
       return true;
     },
     [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
+  );
+
+  const appendMentionTile = useCallback(
+    (mention: Mention) => {
+      const el = ref.current;
+      if (!el) return;
+      pushUndoSnapshot();
+      clearTileSelection();
+      el.focus();
+      setCursorToEndUtil(el);
+      const text = getTextContent(el);
+      if (text !== "" && !/\s$/.test(text)) insertTextAtCursorUtil(el, " ");
+      insertNodeAtCursorUtil(el, createMentionTile(mention));
+      insertTextAtCursorUtil(el, " ");
+      syncFromDOM();
+      resize();
+    },
+    [
+      syncFromDOM,
+      resize,
+      pushUndoSnapshot,
+      createMentionTile,
+      clearTileSelection,
+    ]
   );
 
   const findMatchingPasteTile = useCallback(
@@ -920,43 +957,23 @@ export function useContentEditable({
 
   const handleCopy = useCallback(
     (event: React.ClipboardEvent<HTMLDivElement>) => {
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-
-      const range = sel.getRangeAt(0);
-      if (!ref.current?.contains(range.commonAncestorContainer)) return;
-
-      const fragment = range.cloneContents();
-      const temp = document.createElement("div");
-      temp.appendChild(fragment);
-
-      if (!temp.querySelector("[data-rich-tile]")) return;
-
+      const text = ref.current ? selectedTileText(ref.current) : null;
+      if (text === null) return;
       event.preventDefault();
-      event.clipboardData.setData("text/plain", getTextContent(temp));
+      event.clipboardData.setData("text/plain", text);
     },
     []
   );
 
   const handleCut = useCallback(
     (event: React.ClipboardEvent<HTMLDivElement>) => {
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-
-      const range = sel.getRangeAt(0);
-      if (!ref.current?.contains(range.commonAncestorContainer)) return;
-
-      const fragment = range.cloneContents();
-      const temp = document.createElement("div");
-      temp.appendChild(fragment);
-
-      if (!temp.querySelector("[data-rich-tile]")) return;
-
+      const text = ref.current ? selectedTileText(ref.current) : null;
+      if (text === null) return;
       event.preventDefault();
-      event.clipboardData.setData("text/plain", getTextContent(temp));
+      event.clipboardData.setData("text/plain", text);
 
       pushUndoSnapshot();
-      range.deleteContents();
+      window.getSelection()?.getRangeAt(0).deleteContents();
       selectedTileRef.current = null;
       syncFromDOM();
       resize();
@@ -983,6 +1000,7 @@ export function useContentEditable({
     insertTileAtCursor,
     expandTile,
     insertMentionTile,
+    appendMentionTile,
     pasteText,
     pasteExpandHintVisible,
     handleCopy,

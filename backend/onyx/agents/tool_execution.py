@@ -70,6 +70,31 @@ STOPPED_CALL_MESSAGE = (
 )
 
 
+def too_many_calls_result(count: int) -> ToolResult:
+    """The result of each call of a step that sent more calls than
+    `MAX_TOOL_CALLS_PER_STEP`."""
+    return ToolResult(
+        content=(
+            f"This step sent {count} tool calls. The limit is "
+            f"{MAX_TOOL_CALLS_PER_STEP} tool calls in one step, so none of them "
+            f"ran. Send at most {MAX_TOOL_CALLS_PER_STEP} tool calls in a step."
+        ),
+        is_error=True,
+    )
+
+
+def cannot_ask_result(tool_name: str) -> ToolResult:
+    """The result of a call that needs the user's approval in a run that
+    cannot ask for it."""
+    return ToolResult(
+        content=(
+            f"The {tool_name} call needs the user's approval, and this "
+            "run cannot ask for it, so it did not run."
+        ),
+        is_error=True,
+    )
+
+
 class ToolBatch:
     """Schedule tools using borrowed step data; Run owns all recorded changes."""
 
@@ -100,12 +125,10 @@ class ToolBatch:
             message for message in recorded if isinstance(message, ToolResultMessage)
         )
         self.calls = self.message.tool_calls
-        if len(self.calls) > MAX_TOOL_CALLS_PER_STEP or len(
-            {call.id for call in self.calls}
-        ) != len(self.calls):
-            raise ValueError(
-                f"A step requires unique tool call IDs and at most {MAX_TOOL_CALLS_PER_STEP} calls"
-            )
+        # Results, records and events use the call ID as their key, so calls
+        # that share an ID cannot get a result each.
+        if len({call.id for call in self.calls}) != len(self.calls):
+            raise ValueError("A step requires unique tool call IDs")
         self.tools = {tool.name: tool for tool in tools}
         self.call_indices = {call.id: index for index, call in enumerate(self.calls)}
         self.futures: dict[str, Future[ToolOutcome]] = {}
@@ -134,16 +157,21 @@ class ToolBatch:
             return None
         approvals = self.run.approvals
         if approvals is None:
-            return ToolResult(
-                content=(
-                    f"The {call.name} call needs the user's approval, and this "
-                    "run cannot ask for it, so it did not run."
-                ),
-                is_error=True,
-            )
+            return cannot_ask_result(call.name)
         decision = approvals.request_approval(self.run, tool_call, nested_call)
         if isinstance(decision, PendingToolInput):
             return decision.model_copy(update={"approval": True})
+        if isinstance(decision, ToolProgress):
+            self.run.publish_event(
+                ToolUpdateEvent(
+                    **self.run.event_context,
+                    message_id=self.message_id,
+                    step_index=self.step.index,
+                    tool_call=tool_call,
+                    progress=decision,
+                )
+            )
+            return None
         return decision
 
     def _recorded_before(self) -> tuple[ToolResultMessage, ...]:
@@ -209,9 +237,25 @@ class ToolBatch:
             if not isinstance(result, ToolResult):
                 self.run.record_pending_tool(call, result)
 
+    def _refuse_calls_over_limit(self) -> None:
+        """Record an error result for each call of a step that is over the
+        limit. The number of calls decides it, so a restored step refuses the
+        calls that the live step refused."""
+        if len(self.calls) <= MAX_TOOL_CALLS_PER_STEP:
+            return
+        completed_call_ids = self._completed_call_ids()
+        result = too_many_calls_result(len(self.calls))
+        for call in self.calls:
+            if call.id in completed_call_ids:
+                continue
+            tool = self.tools.get(call.name)
+            self.run.start_tool_calls([call], tool.display_name if tool else None)
+            self.run.record_tool_results(result, [call])
+
     def execute(self) -> bool:
         try:
             with self.run.cancellation_signal.on_cancel(self.run.work.notify_activity):
+                self._refuse_calls_over_limit()
                 while True:
                     self.run.cancellation_signal.check()
                     self.run.begin_work_cycle()
@@ -451,7 +495,10 @@ class ToolBatch:
         if tool.prepare_arguments is None:
             return None
         outcome = tool.prepare_arguments(
-            call.id, deepcopy(call.arguments), self.run.cancellation_signal
+            self.run.id,
+            call.id,
+            deepcopy(call.arguments),
+            self.run.cancellation_signal,
         )
         if not isinstance(outcome, ToolResult):
             self.run.record_executed_arguments(call, outcome)
@@ -532,6 +579,9 @@ class ToolBatch:
             if isinstance(outcome, ToolResult):
                 return outcome
             prepared = outcome
+        else:
+            # A continuation runs with the arguments that its call started with.
+            prepared = self.run.executed_arguments(call)
         if not approved and children is None and nested_answers is None:
             decision = self._decide_prepared(call, prepared)
             if decision is not None:
@@ -633,6 +683,10 @@ class _NestedCallGate(NestedCallGate):
         self._call = call
         self._message_id = message_id
         self._step_index = step_index
+
+    @property
+    def run_id(self) -> str:
+        return self._batch.run.id
 
     def decide(
         self, call: ToolCall, *, arguments_prepared: bool = False

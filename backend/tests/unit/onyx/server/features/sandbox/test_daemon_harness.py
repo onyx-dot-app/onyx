@@ -3,13 +3,28 @@ the sandbox only through the hooks, and keeps its contract (session setup
 once per instance, exec sessions end with their instance, purge steps run
 past a failure)."""
 
+from collections.abc import Generator
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import grpc
 import pytest
 from pydantic import JsonValue
 
 from onyx.cache.interface import CacheBackend
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+)
+from onyx.microvm.agent_client import HostAgentError
+from onyx.microvm.daemon_client import SandboxDaemonError, SandboxDaemonErrorReason
+from onyx.microvm.models import (
+    ExecCompletion,
+    ExecEvent,
+    ExecResult,
+    ExecStarted,
+)
 from onyx.server.features.sandbox import daemon_harness
 from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
@@ -275,3 +290,96 @@ def test_a_command_uses_the_backends_egress_proxy(
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
         assert env[name].startswith(f"http://{ref.session_id}.")
         assert env[name].endswith(":x@egress.test:8080")
+
+
+def _broken_stream(
+    code: grpc.StatusCode = grpc.StatusCode.UNAVAILABLE,
+) -> HostAgentError:
+    return HostAgentError(code, "stream broke", None)
+
+
+def _run_hook(backend: _Backend, ref: HarnessSandboxRef) -> object:
+    return backend.run_hook_command(
+        ref,
+        "cat",
+        stdin=b"{}",
+        env={},
+        timeout_seconds=5.0,
+        max_output_bytes=1024,
+    )
+
+
+def test_a_hook_whose_start_never_arrives_is_found_and_canceled(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    """The command can start before the stream breaks and its ExecStarted is
+    lost: the hook's start label finds it."""
+    backend = _Backend(None)
+
+    def run(_: object) -> Generator[ExecEvent]:
+        raise _broken_stream()
+        yield  # noqa: B901
+
+    backend.daemon.run.side_effect = run
+    backend.daemon.list_executions.return_value = [MagicMock(execution_id="lost")]
+
+    with pytest.raises(HostAgentError):
+        _run_hook(backend, ref)
+
+    command = backend.daemon.run.call_args.args[0]
+    backend.daemon.list_executions.assert_called_once_with(command.labels)
+    assert command.labels
+    backend.daemon.cancel.assert_called_once_with("lost")
+
+
+def test_a_stop_that_breaks_the_hook_stream_cancels_the_turn(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    backend = _Backend(None)
+    signal = CancellationSignal()
+
+    def run(_: object) -> Generator[ExecEvent]:
+        yield ExecStarted(execution_id="e1", pid=1, started_at=None, deadline_at=None)
+        signal.cancel("user")
+        raise _broken_stream(grpc.StatusCode.CANCELLED)
+
+    backend.daemon.run.side_effect = run
+    backend.daemon.interact.return_value = 2
+
+    with cancellation_scope(signal), pytest.raises(AgentCancelled):
+        _run_hook(backend, ref)
+    backend.daemon.cancel.assert_called_with("e1")
+
+
+def test_a_hook_whose_stdin_write_fails_is_canceled(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    """The hook may have read part of its input and could act on it, so the
+    run fails, which honors the hook's onFailure, and the command is
+    canceled rather than left to wait for its deadline."""
+    backend = _Backend(None)
+
+    def run(_: object) -> Generator[ExecEvent]:
+        yield ExecStarted(execution_id="e1", pid=1, started_at=None, deadline_at=None)
+        yield ExecResult(
+            completion=ExecCompletion.EXITED,
+            exit_code=0,
+            signal=0,
+            finished_at=None,
+            stdout_bytes=0,
+            stderr_bytes=0,
+        )
+
+    backend.daemon.run.side_effect = run
+    timeout = SandboxDaemonError(
+        grpc.StatusCode.INTERNAL, "i/o timeout", SandboxDaemonErrorReason.INTERNAL
+    )
+    backend.daemon.interact.side_effect = [timeout, 0]
+
+    with pytest.raises(SandboxDaemonError):
+        _run_hook(backend, ref)
+
+    backend.daemon.cancel.assert_called_once_with("e1")

@@ -77,6 +77,8 @@ export default function AdminSkillsPage() {
           id,
           name: entry.name,
           description: entry.description,
+          // The row is one skill, not the whole plugin with its siblings.
+          plugin: null,
         });
       }
     }
@@ -147,18 +149,6 @@ export default function AdminSkillsPage() {
         <Section height="auto" alignItems="stretch">
           <AdminSkillsTable
             skills={items}
-            searchText={(item) =>
-              [
-                item.name,
-                item.description,
-                item.owner?.email ?? "",
-                item.published_version_number !== null
-                  ? t("adminTable.organizationLibrary")
-                  : "",
-                ...item.group_summaries.map((summary) => summary.group_name),
-                pluginRows.get(item.id)?.plugin.name ?? "",
-              ].join("\n")
-            }
             search={{
               value: searchQuery,
               onChange: setSearchQuery,

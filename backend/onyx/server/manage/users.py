@@ -1277,18 +1277,6 @@ class ChosenDefaultModelRequest(BaseModel):
     default_model: str | None = None
 
 
-@router.patch("/shortcut-enabled")
-def update_user_shortcut_enabled_api(
-    shortcut_enabled: bool,
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    upsert_user_preferences__no_commit(
-        db_session, user.id, shortcut_enabled=shortcut_enabled
-    )
-    db_session.commit()
-
-
 @router.patch("/paste-as-tile")
 def update_user_paste_as_tile_api(
     paste_as_tile: bool,

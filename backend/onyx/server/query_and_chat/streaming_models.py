@@ -14,6 +14,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     MemoryResult,
     MemoryStepCommand,
+    ToolResultFile,
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
@@ -22,6 +23,7 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
+    ChangedSkill,
     FileToolName,
     PublishedFileView,
     PublishFileArgument,
@@ -319,6 +321,8 @@ class CustomToolDelta(BaseObj):
     response_type: str
     data: dict | list | str | int | float | bool | None = None
     file_ids: list[str] | None = None
+    # The names and types of `file_ids`, when the tool knows them.
+    files: list[ToolResultFile] | None = None
     error: CustomToolErrorInfo | None = None
 
 
@@ -521,6 +525,9 @@ class ApplyPatchEnd(BaseObj):
     files: list[ApplyPatchFileChange] = []
     # Set when the patch failed; no file changed then, unless a write failed.
     error: str | None = None
+    # The skills that a skill file tool call created or saved; None for the
+    # sandbox file tools.
+    skills: list[ChangedSkill] | None = None
 
 
 class PublishFilesStart(BaseObj):
@@ -582,6 +589,11 @@ class ToolApprovalResolved(BaseObj):
 
     approval_id: str
     outcome: ToolApprovalOutcome
+    # The Auto Approve Model approved the call ("approved"), so a client that
+    # does not know the flag shows a usual approval.
+    auto_approved: bool = False
+    # The model's reason for an auto approval.
+    reason: str | None = None
 
 
 # A question call waits for the user's answers; placed at the call.

@@ -44,24 +44,28 @@ export const MEMBER_STEPS = [
   OnboardingStep.PostStep,
 ] as const satisfies readonly OnboardingStep[];
 
-export function onboardingSteps(isAdmin: boolean): readonly OnboardingStep[] {
-  return isAdmin ? ADMIN_STEPS : MEMBER_STEPS;
+/** The playground comes with models set up, so its admins get the member steps. */
+export function onboardingSteps(
+  isAdmin: boolean,
+  isPlayground: boolean
+): readonly OnboardingStep[] {
+  return isAdmin && !isPlayground ? ADMIN_STEPS : MEMBER_STEPS;
 }
 
 /** The step after `step` in `steps`, if any. */
-export function nextStepIn(
-  steps: readonly OnboardingStep[],
-  step: OnboardingStep
-): OnboardingStep | undefined {
+export function nextStepIn<S extends string>(
+  steps: readonly S[],
+  step: S
+): S | undefined {
   const index = steps.indexOf(step);
   return index === -1 ? undefined : steps[index + 1];
 }
 
 /** The step before `step` in `steps`, if any. */
-export function prevStepIn(
-  steps: readonly OnboardingStep[],
-  step: OnboardingStep
-): OnboardingStep | undefined {
+export function prevStepIn<S extends string>(
+  steps: readonly S[],
+  step: S
+): S | undefined {
   const index = steps.indexOf(step);
   return index <= 0 ? undefined : steps[index - 1];
 }

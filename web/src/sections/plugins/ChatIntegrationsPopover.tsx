@@ -1,32 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
-  InputSwitch,
   InputTypeIn,
   LineItemButton,
   Popover,
   Text,
 } from "@opal/components";
-import { SvgChevronRight, SvgPlug } from "@opal/icons";
+import { SvgChevronRight, SvgLink } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { useFocusOnMount } from "@opal/hooks";
+import { useFocusOnMount, useHoverPopover } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
-import useScreenSize from "@/hooks/useScreenSize";
-import { connectAction, needsAdmin } from "@/lib/integrations/connect";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import {
-  useAgentIntegrationPreferences,
-  type AgentChatIntegrations,
-} from "@/lib/integrations/hooks";
+import type { AgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { useUser } from "@/providers/UserProvider";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { customizeTabHref } from "@/lib/customize/paths";
-import { isIntegrationOnInChat } from "@/lib/integrations/chat";
 
 export interface ChatIntegrationsPopoverProps {
   agentId: number;
@@ -34,39 +26,35 @@ export interface ChatIntegrationsPopoverProps {
   /** The integrations a chat of the agent uses for the user. */
   catalog: AgentChatIntegrations;
   disabled?: boolean;
-  onConnect: (integration: MemberIntegration) => void;
   onBrowse: () => void;
+  /** A click on a row: mentions the integration in the message. */
+  onPick: (integration: MemberIntegration) => void;
 }
 
-/** One switch for each integration of the agent. The switch saves the
- * integrations that the user turned off for this agent. */
+/** The connected integrations that a chat of the agent uses. A click
+ * mentions one in the message. Customize turns an integration on or off; a
+ * chat has no switch of its own. */
 export default function ChatIntegrationsPopover({
   agentId,
   toolConfiguration,
   catalog,
   disabled = false,
-  onConnect,
   onBrowse,
+  onPick,
 }: ChatIntegrationsPopoverProps) {
   const t = useTranslations("plugins.chat.popover");
-  const stateCopy = useTranslations("integrations.memberState");
-  const connectionCopy = useTranslations("plugins.member.connection");
-  const { integrations, isLoading, refresh } = catalog;
-  const { user } = useUser();
-  const preferences = useAgentIntegrationPreferences(
-    user !== null && !user.is_anonymous_user
-  );
-  const error = catalog.error ?? preferences.error;
+  const { integrations, isLoading, error, refresh } = catalog;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
-  const { isMobile } = useScreenSize();
-  const [open, setOpen] = useState(false);
+  const { open, changeOpen, focusSearch, triggerProps, contentProps } =
+    useHoverPopover(disabled);
   const [search, setSearch] = useState("");
-  const trigger = useRef<HTMLElement | null>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const focusOnMount = useFocusOnMount<HTMLInputElement>();
-  const matching = integrations.filter((integration) =>
-    integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  if (!open && search) setSearch("");
+  const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
+  const matching = integrations.filter(
+    (integration) =>
+      integration.status.state === "connected" &&
+      integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
   );
   const browseLink = navigation.linkTo(customizeTabHref("integrations"));
 
@@ -74,100 +62,26 @@ export default function ChatIntegrationsPopover({
     if (appPosition.chat() === null) {
       toolConfiguration.handOffToNewChatWith(agentId, appPosition.project());
     }
-    setOpen(false);
+    changeOpen(false);
     onBrowse();
     browseLink.onClick(event);
   }
 
-  function cancelHover() {
-    if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
-    hoverTimer.current = null;
-  }
-
-  function changeOpen(next: boolean) {
-    cancelHover();
-    if (disabled && next) return;
-    setOpen(next);
-    if (next && !open) setSearch("");
-  }
-
-  function hover(next: boolean) {
-    cancelHover();
-    if (disabled && next) return;
-    hoverTimer.current = setTimeout(() => changeOpen(next), next ? 100 : 250);
-  }
-
-  useEffect(
-    () => () => {
-      if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
-    },
-    []
-  );
-
   function row(integration: MemberIntegration) {
-    const required = integration.access.installation_policy === "REQUIRED";
-    const enabled = isIntegrationOnInChat(
-      integration,
-      toolConfiguration.isIntegrationEnabled
-    );
-    const action = connectAction(integration);
     return (
       <LineItemButton
         font="main-ui-action"
         key={integration.id}
         title={integration.name}
         titleMaxLines={1}
-        description={
-          required
-            ? stateCopy("switch.required")
-            : needsAdmin(integration)
-              ? connectionCopy("askAdmin")
-              : undefined
-        }
-        descriptionMaxLines={1}
-        icon={SvgPlug}
+        icon={SvgLink}
         padding={0}
         rounding={2}
-        presentational
-        rightChildren={
-          <Section
-            flexDirection="row"
-            gap={0.5}
-            width="auto"
-            height="auto"
-            alignItems="center"
-          >
-            {action && (
-              <Button
-                size="sm"
-                prominence="secondary"
-                disabled={disabled}
-                onClick={() => {
-                  setOpen(false);
-                  if (!enabled && toolConfiguration.ready)
-                    toolConfiguration.setIntegrationEnabled(
-                      [integration.id],
-                      true
-                    );
-                  onConnect(integration);
-                }}
-              >
-                {connectionCopy(`${action}.label`)}
-              </Button>
-            )}
-            <InputSwitch
-              checked={enabled}
-              disabled={disabled || required || !toolConfiguration.ready}
-              aria-label={t("toggle.label", { name: integration.name })}
-              onCheckedChange={(checked) =>
-                toolConfiguration.setIntegrationEnabled(
-                  [integration.id],
-                  checked
-                )
-              }
-            />
-          </Section>
-        }
+        disabled={disabled}
+        onClick={() => {
+          changeOpen(false);
+          onPick(integration);
+        }}
       />
     );
   }
@@ -177,9 +91,9 @@ export default function ChatIntegrationsPopover({
       <Popover.Trigger asChild>
         <LineItemButton
           font="main-ui-action"
-          ref={trigger}
+          {...triggerProps}
           disabled={disabled}
-          icon={SvgPlug}
+          icon={SvgLink}
           title={t("trigger.label")}
           rounding={2}
           interaction={open ? "hover" : "rest"}
@@ -194,55 +108,16 @@ export default function ChatIntegrationsPopover({
               <SvgChevronRight size={16} />
             </Section>
           }
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") hover(true);
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") hover(false);
-          }}
-          onFocus={cancelHover}
           onClick={(event) => {
             event.preventDefault();
-            changeOpen(true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowRight") return;
-            event.preventDefault();
-            event.stopPropagation();
             changeOpen(true);
           }}
         />
       </Popover.Trigger>
       <Popover.Content
-        // No room beside the parent menu on phones, so open over it.
-        side={isMobile ? "top" : "right"}
-        align={isMobile ? "start" : "end"}
-        alignOffset={isMobile ? 0 : -5}
+        {...contentProps}
         width={60}
         aria-label={t("trigger.label")}
-        onPointerEnter={cancelHover}
-        onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") hover(false);
-        }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
-          trigger.current?.focus();
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft") return;
-          if (
-            event.target instanceof HTMLInputElement &&
-            event.target.selectionStart !== 0
-          )
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
-          trigger.current?.focus();
-        }}
       >
         <Popover.Menu
           gap={1}
@@ -250,7 +125,7 @@ export default function ChatIntegrationsPopover({
             <LineItemButton
               font="main-ui-action"
               title={t("browse.label")}
-              icon={SvgPlug}
+              icon={SvgLink}
               href={browseLink.href}
               onClick={handleBrowse}
               padding={0}
@@ -300,10 +175,7 @@ export default function ChatIntegrationsPopover({
                 <Button
                   size="sm"
                   prominence="secondary"
-                  onClick={() => {
-                    void refresh();
-                    void preferences.retry();
-                  }}
+                  onClick={() => void refresh()}
                 >
                   {t("retry.label")}
                 </Button>

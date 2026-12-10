@@ -115,7 +115,10 @@ def explicit_cache_breakpoints(
             marked_content: JsonValue | None = [
                 _marked_text({"type": "input_text", "text": content})
             ]
-        elif role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True:
+        elif role == "tool" or (
+            role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True
+        ):
+            # A tool result with images converts like user content.
             marked_content = _marked_user_content(content)
         else:
             continue
@@ -156,7 +159,11 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
         implicit caching gives no lifetime. The model and the endpoint decide,
         as they do when a request is sent (`multi_llm.py`)."""
         if uses_explicit_cache_breakpoints(
-            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            model_identity_names(
+                llm_config.model_name,
+                llm_config.deployment_name,
+                llm_config.base_model,
+            ),
             llm_config.endpoint,
             azure=llm_config.model_provider == LlmProviderNames.AZURE,
         ):

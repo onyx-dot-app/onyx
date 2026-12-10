@@ -93,7 +93,8 @@ compaction candidate. The list on each model call:
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
-  [mentioned skills]        USER message: recorded <skill> SKILL.md right after the message that picked it
+  [tool images]             in each tool result, or a USER message after a step's last tool result (route)
+  [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
 [request-only context]      USER reminder, supplied only for the current request
 [oversized-files notice]    USER, names the retrieval tools offered this step
 [forgotten-files notice]    USER, files that are not in the working history
@@ -163,6 +164,10 @@ message for each pick right after the message that picked it (id
 `<message id>:skill:<version id>:<skill path>`), built from the stored message:
 `chat/chat_utils.py:convert_chat_history` for a question and
 `chat/models.py:accepted_input_messages` for an accepted send.
+A picked integration stores no message: `chat/models.py:mention_messages`
+builds its `<integration>` message (id `<message id>:integration:<id>`) from
+the record's name, id and kind on every load, so it is the same text each
+turn and keeps the prompt cache, with an estimated token count.
 Old turns never read the skill again, so their prompt stays the same after
 the skill changes, is deleted or is hidden from the user. A skill message has
 `PromptMetadata` with `is_input_context` (from `CompactionMetadata`,
@@ -285,6 +290,37 @@ that is unset. For a model without vision, history images become text markers.
 `prepare_model_messages` then keeps the most recent images and appends a
 reminder notice for the dropped images. The cache-prefix estimate (`llm/model_request.py:cache_split_stats`)
 counts what is sent, not the stored token counts.
+
+**Tool images.** `prepare_model_messages` also builds, on each request, the
+images of the image files in `CustomToolCallSummary.files` of each tool result
+and of the calls of a code mode program (`chat/tool_images.py`). Where they go
+follows the route (`llm/model_capabilities.py:tool_results_take_images`, which
+mirrors `LitellmLLM._completion`):
+- The OpenAI Responses bridge, Anthropic Messages, Claude and Nova on
+  Bedrock, and Claude or Gemini 3+ on Vertex AI take image parts in a tool
+  message. Bedrock Pixtral rejects them, and Gemini 2.x does not see them, so
+  those models and other Bedrock models take the separate message. The images go in the
+  result's request-only `ToolResultMessage.model_parts`, which
+  `llm/model_request.py:format_provider_message` sends as content parts after
+  the text. History never keeps them. Bedrock then needs no "Please continue."
+  assistant turn, and `llm/multi_llm.py:_strip_tool_content_from_messages` keeps
+  the images when Bedrock gets no tools.
+- Chat Completions routes take only text in a tool message. The images go in
+  one USER message after the last tool result of the step. It must follow all
+  the step's results: `agents/execution_records.py:completed_tool_call_ids`
+  stops at the first other message and drops later results.
+
+A model without vision, an image over `MAX_MCP_IMAGE_BYTES`, bytes that do not
+decode, and the oldest images above `MAX_MCP_IMAGES_PER_REQUEST` (any provider)
+get a marker that names the tool and the file ID. The cap leaves out the oldest
+images in groups of `MCP_IMAGE_EVICTION_STEP`, so the cached prefix changes
+once per group of new images. Images are shrunk to `MAX_MCP_IMAGE_SIDE_PX` and
+counted at `IMAGE_TOKEN_ESTIMATE` each. No bytes are saved, so the live turn, a
+replay and an approval resume build the same content. Each image part keeps its
+marker as `ImageContentPart.fallback_text`. When the provider rejects image
+input before any output (`llm/exceptions.py:rejects_image_input`, raised as
+`LLMImageInputError`), `agents/runtime.py:_retry_with_images_as_text` sends the
+request again with those markers, and the rest of the run does the same.
 
 ---
 
@@ -422,7 +458,10 @@ counts what is sent, not the stored token counts.
   alone (`chat/files.py:place_chat_files`), so a message keeps its lines
   and the prefix stays cacheable. The system prompt's `# Environment` section
   gives the layout of `attachments/` in every sandbox turn, so no tool
-  definition changes when the chat gets its first file.
+  definition changes when the chat gets its first file. Files that tools
+  returned are files of their answer (`tool_output` descriptors): the file
+  list gives them the source `tool`, they never become attachments, and
+  their copies in attachments/tools/ get no per-file line.
   Only user attachments enter the prompt as text, so turn preparation
   extracts text only for the files of user messages
   (`chat/process_message.py:prepare_chat_turn`, `text_file_ids`). Files of

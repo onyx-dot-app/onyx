@@ -101,7 +101,9 @@ describe("SkillPublishingCard", () => {
     await renderLoaded();
 
     expect(
-      screen.getByText("Only admins publish skills to the organization.")
+      screen.getByText(
+        "Only admins and organization-wide skill managers publish skills to the organization."
+      )
     ).toBeVisible();
   });
 

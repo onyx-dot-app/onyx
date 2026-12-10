@@ -25,7 +25,7 @@ from types import ModuleType
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -175,7 +175,7 @@ def _push_request(
     sha_override: str | None = None,
     signature_override: str | None = None,
     timestamp_override: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Send a signed (or intentionally-broken) push request and return the response."""
     sha = sha_override if sha_override is not None else hashlib.sha256(body).hexdigest()
     ts = timestamp_override if timestamp_override is not None else str(int(time.time()))
@@ -205,7 +205,7 @@ def _signed_json_request(
     priv: Ed25519PrivateKey,
     endpoint_path: str,
     body: bytes,
-) -> httpx.Response:
+) -> httpx2.Response:
     sha = hashlib.sha256(body).hexdigest()
     ts = str(int(time.time()))
     return client.post(
@@ -230,7 +230,7 @@ def _filesystem_list_request(
     priv: Ed25519PrivateKey,
     session_id: UUID,
     path: str = ".",
-) -> httpx.Response:
+) -> httpx2.Response:
     body = (
         FilesystemListRequest(session_id=session_id, path=path)
         .model_dump_json()
@@ -583,7 +583,7 @@ def _post_snapshot(
     timestamp: str,
     content_type: str = "application/json",
     bundle_sha256: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     headers = {
         "Content-Type": content_type,
         "X-Push-Signature": signature,
@@ -603,7 +603,7 @@ def _signed_snapshot_post(
     endpoint_path: str,
     body: bytes,
     priv: Ed25519PrivateKey,
-) -> httpx.Response:
+) -> httpx2.Response:
     ts = str(int(time.time()))
     sig = _sign_snapshot(priv, endpoint_path=endpoint_path, body=body, timestamp=ts)
     return _post_snapshot(
@@ -622,7 +622,7 @@ def _signed_snapshot_restore_post(
     priv: Ed25519PrivateKey,
     *,
     sha_override: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     sha256_hex = sha_override or hashlib.sha256(body).hexdigest()
     ts = str(int(time.time()))
     sig = _sign(

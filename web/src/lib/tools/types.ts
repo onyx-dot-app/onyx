@@ -96,6 +96,13 @@ export type ToolPreference =
 export type ActionPreference = Extract<ToolPreference, { type: "action" }>;
 
 /**
+ * How a chat decides the actions that need approval: each action follows its
+ * policy (`default`), or the Auto Approve Model decides each action that would
+ * ask (`auto`).
+ */
+export type ChatApprovalMode = "default" | "auto";
+
+/**
  * The tools, integrations and search filters of a chat. A send carries them, and
  * the server saves them on an existing chat: the chat-session detail returns
  * them, and the tool-options PATCH is their only writer. Turns the server
@@ -105,4 +112,6 @@ export interface ChatToolOptions {
   allowed: ToolOptionsEntry[] | null;
   preferred: ToolPreference | null;
   internal_search_filters: SearchFiltersRequest | null;
+  /** Null is `default`. */
+  approval_mode?: ChatApprovalMode | null;
 }

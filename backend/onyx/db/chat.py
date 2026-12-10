@@ -108,7 +108,8 @@ from onyx.server.query_and_chat.models import (
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
-from onyx.tools.models import IntegrationEntry, ToolOptions
+from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptions
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_TYPE_EXTENSIONS,
@@ -483,6 +484,33 @@ def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
         raise failures[0]
 
 
+def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
+    """The files that the saved tool results of ``sessions`` list, also
+    those of the calls inside a code mode cell."""
+    file_ids: list[str] = []
+    for result in db_session.scalars(
+        select(ToolCall.result)
+        .where(
+            ToolCall.chat_session_id.in_(select(sessions.c.id)),
+            ToolCall.result.is_not(None),
+        )
+        .execution_options(yield_per=FILE_CLEANUP_BATCH_SIZE)
+    ):
+        details = result.details if result is not None else None
+        summaries = (
+            [call.details for call in details.all_calls()]
+            if isinstance(details, CodeModeExecutionResult)
+            else [details]
+        )
+        file_ids.extend(
+            file.file_id
+            for summary in summaries
+            if isinstance(summary, CustomToolCallSummary)
+            for file in summary.files or []
+        )
+    return file_ids
+
+
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
@@ -537,6 +565,11 @@ def delete_messages_and_files_from_chat_session(
         for file_id in file_ids:
             if file_id not in kept:
                 file_store.delete_file(file_id=file_id, error_on_missing=False)
+
+    # The media files of tool results (an MCP result's images, audio and
+    # blobs) are in no message: their saved tool calls list them.
+    for file_id in _tool_result_file_ids(descendants, db_session):
+        file_store.delete_file(file_id=file_id, error_on_missing=False)
 
     checkpoint_files = db_session.scalars(
         select(FileRecord.file_id)
@@ -1012,7 +1045,12 @@ def add_chats_to_session_from_slack_thread(
             chat_session_id=new_chat_session_id,
             parent_message=new_root_message,
             message=chat_message.message,
-            files=chat_message.files,
+            # The copy has no tool calls, and each chat's delete deletes the
+            # tool files that it lists, so the copy lists none.
+            files=[
+                file for file in chat_message.files or [] if not file.get("tool_output")
+            ]
+            or None,
             error=chat_message.error,
             token_count=chat_message.token_count,
             message_type=chat_message.message_type,
@@ -2425,6 +2463,19 @@ def _raise_tool_options_too_large() -> NoReturn:
     )
 
 
+def get_saved_tool_options(
+    db_session: Session, chat_session_id: UUID
+) -> ToolOptions | None:
+    """The chat's saved tool options. None for a chat that saves none: it is
+    gone, keeps no content, or has none yet."""
+    chat_session = db_session.get(ChatSession, chat_session_id)
+    if chat_session is None or not record_mode_persists_content(
+        chat_session.incognito_record_mode
+    ):
+        return None
+    return chat_session.tool_options
+
+
 def set_chat_session_tool_options__no_commit(
     db_session: Session,
     chat_session_id: UUID,
@@ -3591,3 +3642,15 @@ def parent_session_id(db_session: Session, session: ChatSession) -> UUID | None:
 
 def add_chat_session__no_commit(db_session: Session, row: ChatSession) -> None:
     db_session.add(row)
+
+
+def save_chat_session_argument_headers__no_commit(
+    db_session: Session, chat_session_id: UUID, values: dict[str, str] | None
+) -> None:
+    """Save the chat's tool argument header values from a session that did
+    not load the chat."""
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id == chat_session_id)
+        .values(tool_argument_headers=values)
+    )

@@ -4,7 +4,9 @@
 from unittest.mock import patch
 
 from onyx.configs.model_configs import GEN_AI_MODEL_FALLBACK_MAX_TOKENS
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import (
+    configured_model_max_input_tokens,
     get_llm_max_output_tokens,
     get_max_input_tokens,
     llm_max_input_tokens,
@@ -260,3 +262,28 @@ class TestGetMaxInputTokens:
             )
         assert isinstance(result, int)
         assert result > 0
+
+
+def test_configured_model_window_follows_the_model_that_serves_it() -> None:
+    """An aliased Azure deployment takes its base model's Anthropic window; a
+    provider-level deployment receives every request, so it overrides a
+    model's base model."""
+    claude_window = get_max_input_tokens("claude-opus-4-1", LlmProviderNames.ANTHROPIC)
+
+    assert (
+        configured_model_max_input_tokens(
+            LlmProviderNames.AZURE, "my-opus", None, "claude-opus-4-1"
+        )
+        == claude_window
+    )
+    assert configured_model_max_input_tokens(
+        LlmProviderNames.AZURE, "my-opus", "gpt-6-sol", "claude-opus-4-1"
+    ) == get_max_input_tokens("my-opus", LlmProviderNames.AZURE)
+
+
+def test_configured_model_window_of_an_unnamed_model_is_the_fallback() -> None:
+    """A row with no name, deployment or base model gets the catalog
+    fallback instead of an error."""
+    assert configured_model_max_input_tokens(
+        LlmProviderNames.AZURE, "", None, None
+    ) == get_max_input_tokens("", LlmProviderNames.AZURE)

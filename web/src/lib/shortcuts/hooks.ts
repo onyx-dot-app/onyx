@@ -27,17 +27,20 @@ export interface ChatShortcutActions {
  * Clears the query of the new session shown and returns its composer to the
  * saved mode. Away from a new session, it does nothing.
  */
-export function useResetNewSession(): () => void {
+export function useResetNewSession(): (mode?: AppMode) => void {
   const appPosition = useAppPosition();
   const { reset } = useQueryController();
   const { user } = useUser();
   const savedMode = user?.preferences?.default_app_mode?.toLowerCase();
   const defaultMode: AppMode =
     savedMode === "auto" || savedMode === "search" ? savedMode : "chat";
-  return useCallback(() => {
-    if (!appPosition.isNewSession()) return;
-    reset(defaultMode);
-  }, [appPosition, defaultMode, reset]);
+  return useCallback(
+    (mode?: AppMode) => {
+      if (!appPosition.isNewSession()) return;
+      reset(mode ?? defaultMode);
+    },
+    [appPosition, defaultMode, reset]
+  );
 }
 
 /** The actions behind the chat shortcuts. */

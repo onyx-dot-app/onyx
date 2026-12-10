@@ -28,6 +28,7 @@ from onyx.server.features.integrations.models import (
     OAuthClientInput,
     OpenApiConfigInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.persona.api import get_persona
 from onyx.server.features.tool import api as tool_api
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -108,7 +109,10 @@ def _add_integrations(
             integration, None, {"api_key": "org-key"}, db_session
         )
         db_session.commit()
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         ids.extend(
             admin_api.create_integration(
                 IntegrationCreate(
@@ -125,7 +129,8 @@ def _add_integrations(
             for _ in range(3)
         )
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         ids.append(
             admin_api.create_integration(

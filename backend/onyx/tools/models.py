@@ -238,10 +238,18 @@ class ResolvedArgumentOverrides(BaseModel):
     # Argument name to the sources that both set it (the agent, plugin preset
     # hooks). A call of the tool fails rather than pick one.
     conflicts: dict[str, list[str]] = {}
+    # Argument name to the plugins whose preset hook names the tool by a
+    # server name that more than one server has. A call of the tool fails.
+    ambiguous_presets: dict[str, list[str]] = {}
 
     @property
     def argument_names(self) -> set[str]:
-        return set(self.values) | set(self.missing_headers) | set(self.conflicts)
+        return (
+            set(self.values)
+            | set(self.missing_headers)
+            | set(self.conflicts)
+            | set(self.ambiguous_presets)
+        )
 
 
 class IntegrationLinkConfiguration(BaseModel):
@@ -273,6 +281,8 @@ class IntegrationChatRequest(BaseModel):
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
+    # From the tool options: the chat's approval mode is Auto.
+    chat_auto: bool = False
 
 
 class PersonaToolConfiguration(BaseModel):
@@ -324,6 +334,15 @@ class ActionPreference(BaseModel):
         return f"action {self.action} of integration {self.integration_id}"
 
 
+class ChatApprovalMode(str, Enum):
+    """How one chat decides the actions that need approval."""
+
+    # Each action follows its policy.
+    DEFAULT = "default"
+    # The Auto Approve Model decides each action that would ask.
+    AUTO = "auto"
+
+
 ToolOptionsEntry = Annotated[
     CapabilityEntry | IntegrationEntry, Field(discriminator="type")
 ]
@@ -343,6 +362,8 @@ class ToolOptions(BaseModel):
     allowed: list[ToolOptionsEntry] | None = None
     preferred: ToolPreference | None = None
     internal_search_filters: BaseFilters | None = None
+    # None is DEFAULT.
+    approval_mode: ChatApprovalMode | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -374,6 +395,10 @@ class ToolOptions(BaseModel):
             isinstance(entry, CapabilityEntry) and entry.tool_id == tool_id
             for entry in self.allowed
         )
+
+    def chat_auto(self) -> bool:
+        """The chat's approval mode is Auto."""
+        return self.approval_mode is ChatApprovalMode.AUTO
 
     def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
         """The allowed integrations, each with the action keys to keep (None
@@ -435,6 +460,15 @@ class CustomToolUserFileSnapshot(BaseModel):
     file_ids: list[str]  # References to saved images or CSVs
 
 
+class ToolResultFile(BaseModel):
+    """A file that a tool result saved in the chat file store, such as the
+    image of an MCP result."""
+
+    file_id: str
+    name: str
+    mime_type: str
+
+
 class CustomToolCallSummary(BaseModel):
     type: Literal["custom_tool_result"] = "custom_tool_result"
     tool_name: str
@@ -447,9 +481,12 @@ class CustomToolCallSummary(BaseModel):
     # The integration of an app tool, which has no tool row. The chat reads
     # it to open the sign-in of the integration after an auth error.
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
-    # The server's structured content, which code mode programs receive in
-    # place of `tool_result`. Live only: not saved or streamed.
-    structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    # The MCP server's CallToolResult as the server sent it (`content`,
+    # `structuredContent`, `isError`), which code mode programs receive in
+    # place of `tool_result`. Live only: `tool_result` and `files` keep what
+    # the chat shows after a reload.
+    call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    files: Annotated[list[ToolResultFile] | None, OMITTED_WHEN_NONE] = None
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property
@@ -494,6 +531,12 @@ class ToolApprovalScope(BaseModel):
     # action key starts with BUILTIN_ACTION_PREFIX.
     integration_id: int | None
     action_id: str
+    # The policy is Auto: the Auto Approve Model decides each call first
+    # (chat/auto_approval.py).
+    auto: bool = False
+    # The integration's read-only hint of the action, which the model gets as
+    # untrusted data. None when unknown.
+    read_only: bool | None = None
 
     @model_validator(mode="after")
     def builtin_action_has_builtin_key(self) -> Self:
@@ -618,7 +661,7 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+    ask_to_connect: Callable[[str, int, str, bool], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
 
@@ -638,7 +681,8 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    generated_file_ids: list[str] | None = None
+    # The files that the call's MCP results saved in the chat.
+    tool_files: list[ToolResultFile] | None = None
     published_files: list[PublishedFile] | None = None
 
     @property
@@ -782,7 +826,8 @@ class CodeModeResultKind(str, Enum):
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # An MCP result envelope `{"tool_result": value}`; the program gets the value.
+    # An MCP tool: the program gets the server's CallToolResult
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.

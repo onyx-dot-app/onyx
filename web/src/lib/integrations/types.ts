@@ -17,7 +17,9 @@ export type ConnectionState =
   | "not_connected"
   | "needs_reconnect"
   | "not_set_up";
-export type PolicyValue = "allow" | "ask" | "blocked";
+/** From the least strict to the most strict. "auto": the Auto Approve Model
+ * decides each call; a safe call runs, and each other call asks. */
+export type PolicyValue = "allow" | "auto" | "ask" | "blocked";
 
 export type LinkValue = "inherit" | PolicyValue;
 export type InstallationPolicy =
@@ -31,6 +33,9 @@ export type OAuthProviderMode = "preset" | "manual" | "discovery";
 export interface IntegrationStatus {
   state: ConnectionState;
   reason: string | null;
+  /** Calls use the organization connection, also for a migrated custom app
+   * in individual mode whose user saved no values. */
+  uses_organization_connection?: boolean;
 }
 
 export interface CredentialField {

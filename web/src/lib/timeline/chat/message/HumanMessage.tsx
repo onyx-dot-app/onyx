@@ -7,7 +7,13 @@ import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
 import { Badge, Button, CopyButton, Text } from "@opal/components";
-import { SvgChevronDown, SvgChevronUp, SvgEdit, SvgSparkle } from "@opal/icons";
+import {
+  SvgChevronDown,
+  SvgChevronUp,
+  SvgEdit,
+  SvgLink,
+  SvgSparkle,
+} from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useOverflow } from "@opal/hooks";
 import FileDisplay from "./FileDisplay";
@@ -19,15 +25,17 @@ import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useTranslations } from "next-intl";
 import { chatFindTextKey } from "@/lib/chatFind/match";
+import { selectedTileText } from "@/lib/contentEditable";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
+  integration: SvgLink,
 };
 
 interface HumanMessageBubbleProps {
   content: string;
-  // What the question mentioned; each `@name` shows as a chip.
+  // What the question mentioned; each `/name` shows as a chip.
   mentions?: ComposedMention[];
   /** Marks the text for find in chat (`chatFindTextKey`). */
   findKey?: string;
@@ -56,10 +64,16 @@ export function HumanMessageBubble({
     for (const mention of placeMentions(content, mentions)) {
       parts.push(
         content.slice(textStart, mention.index),
+        // A rich tile, so a copy reads it as its `@name` (`selectedTileText`).
         <span
           key={mention.index}
           data-testid="mention-chip"
           data-mention-type={mention.type}
+          data-rich-tile=""
+          data-text={content.slice(
+            mention.index,
+            mention.index + MENTION_TRIGGER.length + mention.name.length
+          )}
           className="inline-block align-middle"
         >
           <Badge
@@ -86,8 +100,9 @@ export function HumanMessageBubble({
           const selection = window.getSelection();
           if (selection) {
             e.preventDefault();
-            const text = selection
-              .toString()
+            const text = (
+              selectedTileText(e.currentTarget) ?? selection.toString()
+            )
               .replace(/\n{2,}/g, "\n")
               .trim();
             e.clipboardData.setData("text/plain", text);
