@@ -17,7 +17,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, case, desc, exists, func, literal, or_, select, update
+from sqlalchemy import (
+    and_,
+    case,
+    delete,
+    desc,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
@@ -35,6 +46,8 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     ScheduledTask,
+    ScheduledTask__Integration,
+    ScheduledTask__RemovedIntegration,
     ScheduledTaskRun,
     User,
 )
@@ -269,6 +282,11 @@ def soft_delete_scheduled_task(
         return
     task.deleted = True
     task.next_run_at = None
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.scheduled_task_id == task_id
+        )
+    )
     db_session.flush()
 
 
@@ -583,6 +601,36 @@ def latest_runs_for_tasks(
     return {run.task_id: run for run in db_session.execute(stmt).scalars()}
 
 
+def last_check_needed_sign_in(db_session: Session, run: ScheduledTaskRun) -> bool:
+    """Whether the run of the task before ``run`` that checked its
+    integrations (skipped for a sign-in, hit the rate limit, or started its
+    chat, which a deleted chat cancels) was skipped for a sign-in. Other
+    skips and failed dispatches did not check them."""
+    last = db_session.scalars(
+        select(ScheduledTaskRun.skip_reason)
+        .where(
+            ScheduledTaskRun.task_id == run.task_id,
+            ScheduledTaskRun.id != run.id,
+            ScheduledTaskRun.started_at <= run.started_at,
+            or_(
+                ScheduledTaskRun.skip_reason
+                == ScheduledTaskSkipReason.NEEDS_SIGN_IN.value,
+                ScheduledTaskRun.chat_session_id.is_not(None),
+                # Only a run that passed the integration check reaches these.
+                ScheduledTaskRun.error_class.in_(
+                    [
+                        ScheduledTaskErrorClass.CHAT_DELETED.value,
+                        ScheduledTaskErrorClass.RATE_LIMITED.value,
+                    ]
+                ),
+            ),
+        )
+        .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
+        .limit(1)
+    ).first()
+    return last == ScheduledTaskSkipReason.NEEDS_SIGN_IN
+
+
 def unread_run_counts_for_user(
     *,
     db_session: Session,
@@ -760,16 +808,57 @@ def clip_summary(text: str) -> str:
     return clipped.rstrip() + "…"
 
 
+def record_removed_task_integration__no_commit(
+    db_session: Session, integration_id: int, name: str
+) -> None:
+    """Record a deleted integration on each live task that uses it, and tell
+    each owner. The record has no foreign key, so a delete locks no task row
+    and cannot deadlock with a task save."""
+    for task in db_session.scalars(
+        select(ScheduledTask)
+        .join(ScheduledTask__Integration)
+        .where(
+            ScheduledTask__Integration.integration_id == integration_id,
+            ScheduledTask.deleted.is_(False),
+        )
+    ):
+        db_session.add(
+            ScheduledTask__RemovedIntegration(
+                scheduled_task_id=task.id, integration_name=name
+            )
+        )
+        try:
+            with db_session.begin_nested():
+                create_notification(
+                    user_id=task.user_id,
+                    notif_type=NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED,
+                    db_session=db_session,
+                    title=(
+                        f'{name} was removed, so scheduled task "{task.name}" '
+                        "no longer uses it"
+                    ),
+                    additional_data={
+                        "task_id": str(task.id),
+                        "integration_id": integration_id,
+                        "link": f"/app/scheduled-tasks/{task.id}",
+                    },
+                    autocommit=False,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to create scheduled-task notification (task=%s)", task.id
+            )
+
+
 def notify_run_owner__no_commit(
     db_session: Session, run: ScheduledTaskRun, notif_type: NotificationType
 ) -> None:
     """Best effort: a notification error must not undo the status change."""
     task = run.task
-    title = (
-        f'Scheduled task "{task.name}" failed'
-        if notif_type == NotificationType.SCHEDULED_TASK_FAILED
-        else f'Scheduled task "{task.name}" needs approval'
-    )
+    title = f'Scheduled task "{task.name}" ' + {
+        NotificationType.SCHEDULED_TASK_FAILED: "failed",
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "skipped a run: an integration is not connected",
+    }.get(notif_type, "needs approval")
     try:
         with db_session.begin_nested():
             notification = create_notification(

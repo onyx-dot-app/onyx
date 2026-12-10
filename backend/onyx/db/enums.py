@@ -632,6 +632,7 @@ class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    NEEDS_SIGN_IN = "needs_sign_in"
 
 
 class SandboxStatus(str, PyEnum):

@@ -78,6 +78,7 @@ from onyx.db.models import (
     IntegrationOAuthClient,
     User,
 )
+from onyx.db.scheduled_task import record_removed_task_integration__no_commit
 from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1499,6 +1500,9 @@ def delete_integration_for_user__no_commit(
     _, preset_id = _shape_and_preset(integration, db_session)
     _refuse_onyx_managed(
         _preset_or_400(preset_id) if preset_id is not None else None, "delete"
+    )
+    record_removed_task_integration__no_commit(
+        db_session, integration.id, integration.name
     )
     delete_integration__no_commit(integration, db_session)
 

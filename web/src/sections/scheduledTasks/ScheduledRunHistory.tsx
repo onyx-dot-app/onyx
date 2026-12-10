@@ -6,12 +6,14 @@ import useSWRInfinite from "swr/infinite";
 import { useTranslations } from "next-intl";
 import {
   Button,
+  IconTooltip,
   Table,
   Text,
   Tooltip,
   type TableColumn,
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
+import { SvgAlertTriangle } from "@opal/icons";
 import { SvgLongWait } from "@opal/illustrations";
 import { useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
@@ -79,7 +81,16 @@ function ClosedCell({ run, children }: ClosedCellProps) {
     // Not dimmed: a run without a chat (queued, skipped or older) is still a
     // run to read. The tooltip says why it does not open. The cell tracks its
     // own hover, so the whole cell shows it, and a tap shows it on touch.
-    <Tooltip tooltip={t(reason)} side="top" open={hovered || tapped}>
+    <Tooltip
+      tooltip={
+        // A sign-in skip names what to fix, which the cell can cut off.
+        run.skip_reason === "needs_sign_in" && run.error_detail
+          ? run.error_detail
+          : t(reason)
+      }
+      side="top"
+      open={hovered || tapped}
+    >
       <div
         ref={cellRef}
         data-run-closed
@@ -218,6 +229,8 @@ export default function ScheduledRunHistory({
       return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)
       return t("errorClass", { errorClass: run.error_class });
+    if (run.skip_reason === "needs_sign_in" && run.error_detail)
+      return run.error_detail;
     return run.skip_reason ?? "";
   }
 
@@ -314,15 +327,30 @@ export default function ScheduledRunHistory({
       truncate: true,
       cell: (_detail, row) => (
         <ClosedCell run={row}>
-          <Text
-            as="p"
-            font="main-ui-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip={closedReason(row) === null}
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={1}
           >
-            {runDetail(row)}
-          </Text>
+            {/* The keyboard reaches a sign-in step that the cell cuts off. */}
+            {row.skip_reason === "needs_sign_in" && row.error_detail && (
+              <IconTooltip
+                icon={SvgAlertTriangle}
+                status="warning"
+                tooltip={row.error_detail}
+              />
+            )}
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip={closedReason(row) === null}
+            >
+              {runDetail(row)}
+            </Text>
+          </Section>
         </ClosedCell>
       ),
     },

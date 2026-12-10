@@ -11,7 +11,7 @@ export class AppShellPage {
   readonly page: Page;
 
   private readonly newSession: Locator;
-  private readonly newScheduledTask: Locator;
+  private readonly exploreScheduledTasks: Locator;
   private readonly integrationsLink: Locator;
   private readonly exploreAgentsLink: Locator;
   private readonly adminSearch: Locator;
@@ -22,7 +22,10 @@ export class AppShellPage {
   constructor(page: Page) {
     this.page = page;
     this.newSession = page.getByTestId("AppSidebar/new-session");
-    this.newScheduledTask = page.getByTestId("new-scheduled-task");
+    this.exploreScheduledTasks = page.getByRole("link", {
+      name: "Explore Tasks",
+      exact: true,
+    });
     this.integrationsLink = page.getByRole("link", {
       name: "Integrations",
       exact: true,
@@ -138,7 +141,7 @@ export class AppShellPage {
   }
 
   async expectScheduledSidebar(): Promise<void> {
-    await expect(this.newScheduledTask).toBeVisible();
+    await expect(this.exploreScheduledTasks).toBeVisible();
   }
 
   async expectAdminSidebar(): Promise<void> {

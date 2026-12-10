@@ -12,6 +12,7 @@ import {
   connectAction,
   connectWithOAuth,
   needsAdmin,
+  RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import { deleteUserConnection, startUserOAuth } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -26,8 +27,9 @@ interface ConnectOptions {
   /** Called when a connect attempt fails or is abandoned. The attempt stays
    * busy until a returned promise settles. */
   onConnectFailed?: () => void | Promise<void>;
-  /** Called before a blocked popup moves the sign-in to this tab. */
-  onRedirect?: () => void;
+  /** Called before a blocked popup moves the sign-in to this tab. Returns
+   * false to stay on the page. */
+  onRedirect?: () => boolean | void;
   onBeforeConnect?: () => Promise<void>;
 }
 
@@ -91,7 +93,9 @@ export function useIntegrationConnect(
       );
       if (result === "connected") await connected();
     } catch (error) {
-      if (!isSilentOAuthOutcome(error))
+      if (error instanceof RedirectRefusedError)
+        toast.error(t("redirectRefused", { name }));
+      else if (!isSilentOAuthOutcome(error))
         toast.error(
           oauthFailureDetail(error)?.description ??
             (error instanceof Error && error.message

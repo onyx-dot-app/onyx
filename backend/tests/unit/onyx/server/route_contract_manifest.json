@@ -52,6 +52,7 @@
   "DELETE /plugins/{plugin_id}": "basic",
   "DELETE /plugins/{plugin_id}/files": "basic",
   "DELETE /scheduled-tasks/{task_id}": "basic",
+  "DELETE /scheduled-tasks/{task_id}/removed-integrations/{removed_id}": "basic",
   "DELETE /scim/v2/Groups/{group_id}": "verify_scim_token",
   "DELETE /scim/v2/Users/{user_id}": "verify_scim_token",
   "DELETE /search-settings/delete-search-settings": "admin",

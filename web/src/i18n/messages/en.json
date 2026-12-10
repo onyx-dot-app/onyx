@@ -16494,7 +16494,8 @@
         "disconnect": {
           "label": "Disconnect",
           "ariaLabel": "Disconnect {name}"
-        }
+        },
+        "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again."
       },
       "credentials": {
         "title": "Connect {name}",
@@ -17284,8 +17285,8 @@
       }
     },
     "detail": {
-      "title": "Scheduled Task",
-      "back": "Scheduled Tasks",
+      "title": "Task",
+      "back": "Scheduled",
       "loadFailed": "Could not load this scheduled task.",
       "tabs": {
         "runs": "Runs",
@@ -17301,18 +17302,14 @@
         "lastRun": "Last Run",
         "never": "Never"
       },
-      "switch": {
-        "title": "Run on schedule",
-        "label": "Run {name} on schedule"
-      },
       "menu": "More actions",
       "notFound": "This scheduled task was deleted, or it belongs to another user."
     },
     "editor": {
-      "newTitle": "New Scheduled Task",
-      "editTitle": "Edit Scheduled Task",
+      "newTitle": "New Task",
+      "userLoadFailed": "Could not load your account. Reload the page to try again.",
+      "editTitle": "Edit Task",
       "description": "Each run sends the prompt to a new chat with the default agent.",
-      "back": "Back",
       "loadFailed": "Could not load this scheduled task.",
       "save": "Save",
       "saveAndRun": "Save and run now",
@@ -17354,8 +17351,18 @@
       "viewTask": "View task"
     },
     "home": {
-      "title": "Schedule a task",
-      "description": "Run a prompt on a schedule. A run that starts opens as a chat you can read and continue.",
+      "title": "Scheduled",
+      "explore": "Explore Tasks",
+      "search": "Search tasks",
+      "empty": "tasks",
+      "sections": {
+        "mine": "Your Tasks",
+        "suggested": "Suggested"
+      },
+      "row": {
+        "nextRun": "{schedule} · Next run {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "Tasks",
       "noTasks": "No scheduled tasks",
       "loadFailed": "Could not load your tasks.",
@@ -17394,25 +17401,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "Times use the {timeZone} time zone.",
       "dailyWeekly": {
         "atLabel": "Time",
-        "daysLabel": "Days",
-        "runsEveryDay": "Runs every day",
-        "runsOn": "Runs on {days}"
+        "daysLabel": "Days"
       },
       "interval": {
-        "everyLabel": "Repeat every"
+        "everyLabel": "Repeat every",
+        "unitLabel": "Unit"
       },
       "intervalUnits": {
         "days": "days",
         "hours": "hours",
         "minutes": "minutes"
-      },
-      "tabs": {
-        "dailyWeekly": "Daily / Weekly",
-        "interval": "Interval",
-        "advanced": "Advanced"
       },
       "weekdays": {
         "fri": "Fri",
@@ -17425,7 +17425,6 @@
       },
       "advanced": {
         "cronLabel": "Cron Expression",
-        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in the {timeZone} time zone.",
         "placeholder": "For example, 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17434,19 @@
         "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",
         "cronRequired": "Enter a cron expression.",
         "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
-      }
+      },
+      "frequency": {
+        "label": "Frequency",
+        "options": {
+          "hourly": "Every hour",
+          "daily": "Every day",
+          "weekdays": "Every weekday",
+          "weekly": "On chosen days",
+          "interval": "Custom interval",
+          "cron": "Cron expression"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17458,8 @@
       "integrations": {
         "count": "{count, plural, one {# integration} other {# integrations}}",
         "countNeedsSignIn": "{count, plural, one {# integration, needs sign-in} other {# integrations, some need sign-in}}",
-        "loadFailed": "Could not load the integrations"
+        "loadFailed": "Could not load the integrations",
+        "removeHint": "{count, plural, one {This task can use # integration.} other {This task can use # integrations.}} Remove any it doesn't need from the task page."
       },
       "skills": {
         "count": "{count, plural, one {# skill} other {# skills}}",
@@ -17464,6 +17476,39 @@
         }
       },
       "openTask": "Open task"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} needs sign-in.",
+        "needs_admin": "{name} needs an admin to reconnect it.",
+        "disabled": "An admin turned off {name}.",
+        "no_access": "{name} is no longer available to you.",
+        "removed": "{name} was deleted."
+      },
+      "title": {
+        "skipped": "Runs are skipped until these integrations work",
+        "without": "Runs go on without these integrations"
+      },
+      "fix": "Fix in editor",
+      "removeFromTask": "Remove from task",
+      "removeLabel": "Remove {name} from this task",
+      "removeFailed": "Could not remove. Try again."
+    },
+    "connectIntegrations": {
+      "title": "Connect an Integration",
+      "description": "Turn on or sign in to an integration. It is added to this task, and your edits stay.",
+      "loading": "Loading integrations…",
+      "empty": "No other integrations are available to connect.",
+      "browse": "Browse all in Customize",
+      "done": "Done",
+      "turnOn": "Turn on",
+      "turnOnLabel": "Turn on {name}",
+      "turnOnFailed": "Could not turn on {name}.",
+      "askAdmin": "Ask your admin",
+      "state": {
+        "off": "Off in Customize",
+        "signIn": "Needs sign-in"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17557,7 @@
   "actionPolicies": {
     "appTitle": "{name} Approval settings",
     "title": "Approval settings",
-    "taskDescription": "Choose the integrations this task can use, then manage which actions run automatically. Changes apply only to this task.",
+    "taskDescription": "Choose the integrations this task can use and how each action runs. Changes apply only to this task.",
     "userManagement": "Let users manage approval settings",
     "userManagementDescription": "Users can change approval settings for available actions.",
     "loading": "Loading approval settings…",
@@ -17522,37 +17567,37 @@
     "cancel": "Cancel",
     "emptyActions": "No known actions. Unknown actions require approval.",
     "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the task again.",
-    "enableForTask": "Enable for this task",
     "enableAppForTask": "Enable {app} for this task",
-    "enabledForTask": "Enabled for this task",
     "disabledForTask": "Disabled for this task",
     "taskAppsTitle": "Integrations",
     "taskAccessTitle": "Integration Access",
     "noEnabledApps": "No integrations turned on for this task.",
     "actionPolicies": "Approval settings",
-    "manageActions": "Manage actions",
     "taskModalDescription": "Changes apply when you save the task. Workspace restrictions always apply.",
     "searchActions": "Search actions",
     "setPermissions": "Set permissions",
     "applyMatching": "{count} matching editable actions",
     "close": "Close",
     "saveChanges": "Save changes",
-    "resetDefaults": "Reset all to defaults",
-    "resetAll": "Reset all to workspace defaults",
+    "resetDefaults": "Reset to integration settings",
     "needsSignIn": "{name} needs sign-in.",
     "taskPolicyCounts": "{allow} allow · {auto} auto · {ask} ask · {blocked} blocked",
     "actionSetting": "Setting for {action}",
     "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
     "lockedAuto": "Workspace settings apply to this action, so Auto has no effect.",
-    "value": {
-      "inherit": "Use integration setting ({policy})",
-      "allow": "Allow",
-      "auto": "Auto",
-      "ask": "Ask",
-      "blocked": "Blocked"
+    "newTaskIntegrationsDescription": "Choose the connected integrations this task can use. Each action uses your integration setting until you change it.",
+    "emptyIntegrations": "You have no connected integrations.",
+    "notRunnable": "The task skips {name} because it cannot run now.",
+    "moreIntegrations": {
+      "prompt": "Want another integration?",
+      "link": "Connect one"
     },
-    "newTaskIntegrationsDescription": "Turn on the integrations this task can use. Each action uses its integration setting until you change it.",
-    "emptyIntegrations": "No integrations are available.",
-    "notRunnable": "The task skips {name} because it cannot run now."
+    "setAll": "Set all",
+    "groups": {
+      "read": "Read",
+      "write": "Write"
+    },
+    "adminBlocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
+    "taskPolicyCountsOffInChats": "{allow} allow · {auto} auto · {ask} ask · {blocked} blocked · off in your chats"
   }
 }

@@ -15,6 +15,7 @@ from onyx.db.models import (
     Persona__Integration,
     ScheduledTask,
     ScheduledTask__Integration,
+    ScheduledTask__RemovedIntegration,
     ScheduledTaskRun,
     Tool,
 )
@@ -139,6 +140,42 @@ def list_task_integration_links(
             .where(ScheduledTask__Integration.scheduled_task_id == task_id)
             .order_by(ScheduledTask__Integration.integration_id)
         ).all()
+    )
+
+
+def list_task_integration_ids(
+    db_session: Session, task_ids: Collection[UUID]
+) -> list[tuple[UUID, int]]:
+    return list(
+        db_session.execute(
+            select(
+                ScheduledTask__Integration.scheduled_task_id,
+                ScheduledTask__Integration.integration_id,
+            )
+            .where(ScheduledTask__Integration.scheduled_task_id.in_(task_ids))
+            .order_by(ScheduledTask__Integration.integration_id)
+        ).tuples()
+    )
+
+
+def list_removed_integrations(
+    db_session: Session, task_ids: Collection[UUID]
+) -> Sequence[ScheduledTask__RemovedIntegration]:
+    return db_session.scalars(
+        select(ScheduledTask__RemovedIntegration)
+        .where(ScheduledTask__RemovedIntegration.scheduled_task_id.in_(task_ids))
+        .order_by(ScheduledTask__RemovedIntegration.id)
+    ).all()
+
+
+def delete_removed_integration__no_commit(
+    db_session: Session, task_id: UUID, removed_id: int
+) -> None:
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.id == removed_id,
+            ScheduledTask__RemovedIntegration.scheduled_task_id == task_id,
+        )
     )
 
 

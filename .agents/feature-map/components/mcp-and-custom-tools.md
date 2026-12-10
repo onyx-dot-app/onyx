@@ -414,7 +414,11 @@ or Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
-`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
+`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A
+delete goes through `delete_integration_for_user__no_commit`, which first
+records the integration on each scheduled task that links it
+([[craft-scheduled-tasks]]); a new delete path must call it, not
+`db/integration.py:delete_integration__no_commit`. A user
 can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
 can save Allow or Auto only over an admin Ask. A value equal to the admin value
 is saved as no row, so it follows the admin, except Ask and Auto: they are kept,

@@ -31,6 +31,10 @@ import { SvgBlocks } from "@opal/icons";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual("@/lib/integrations/hooks"),
+  useMemberIntegrations: () => ({ data: [] }),
+}));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),

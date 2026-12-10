@@ -16494,7 +16494,8 @@
         "disconnect": {
           "label": "Desconectar",
           "ariaLabel": "Desconectar {name}"
-        }
+        },
+        "redirectRefused": "Tu navegador bloqueó la pestaña de inicio de sesión de {name}. Permite las ventanas emergentes para este sitio y vuelve a intentarlo."
       },
       "credentials": {
         "title": "Conectar {name}",
@@ -17284,8 +17285,8 @@
       }
     },
     "detail": {
-      "title": "Tarea programada",
-      "back": "Tareas programadas",
+      "title": "Tarea",
+      "back": "Programadas",
       "loadFailed": "No se pudo cargar esta tarea programada.",
       "tabs": {
         "runs": "Ejecuciones",
@@ -17301,18 +17302,14 @@
         "lastRun": "Última ejecución",
         "never": "Nunca"
       },
-      "switch": {
-        "title": "Ejecutar según la programación",
-        "label": "Ejecutar {name} según la programación"
-      },
       "menu": "Más acciones",
       "notFound": "Esta tarea programada se eliminó o pertenece a otro usuario."
     },
     "editor": {
-      "newTitle": "Nueva tarea programada",
-      "editTitle": "Editar tarea programada",
+      "newTitle": "Nueva tarea",
+      "userLoadFailed": "No se pudo cargar tu cuenta. Vuelve a cargar la página para intentarlo de nuevo.",
+      "editTitle": "Editar tarea",
       "description": "Cada ejecución envía el prompt a un nuevo chat con el agente predeterminado.",
-      "back": "Volver",
       "loadFailed": "No se pudo cargar esta tarea programada.",
       "save": "Guardar",
       "saveAndRun": "Guardar y ejecutar ahora",
@@ -17354,8 +17351,18 @@
       "viewTask": "Ver tarea"
     },
     "home": {
-      "title": "Programar una tarea",
-      "description": "Ejecuta un prompt según un horario. Una ejecución que se inicia se abre como un chat que puedes leer y continuar.",
+      "title": "Programadas",
+      "explore": "Explorar tareas",
+      "search": "Buscar tareas",
+      "empty": "tareas",
+      "sections": {
+        "mine": "Tus tareas",
+        "suggested": "Sugerencias"
+      },
+      "row": {
+        "nextRun": "{schedule} · Próxima ejecución {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "Tareas",
       "noTasks": "No hay tareas programadas",
       "loadFailed": "No se pudieron cargar tus tareas.",
@@ -17394,25 +17401,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "Las horas usan la zona horaria {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Hora",
-        "daysLabel": "Días",
-        "runsEveryDay": "Se ejecuta todos los días",
-        "runsOn": "Se ejecuta los {days}"
+        "daysLabel": "Días"
       },
       "interval": {
-        "everyLabel": "Repetir cada"
+        "everyLabel": "Repetir cada",
+        "unitLabel": "Unidad"
       },
       "intervalUnits": {
         "days": "días",
         "hours": "horas",
         "minutes": "minutos"
-      },
-      "tabs": {
-        "dailyWeekly": "Diario / Semanal",
-        "interval": "Intervalo",
-        "advanced": "Avanzado"
       },
       "weekdays": {
         "fri": "Vie",
@@ -17425,7 +17425,6 @@
       },
       "advanced": {
         "cronLabel": "Expresión cron",
-        "hint": "Cinco campos: minuto, hora, día, mes, día de la semana. La expresión se ejecuta en la zona horaria {timeZone}.",
         "placeholder": "Por ejemplo, 0 9 * * 1-5"
       },
       "errors": {
@@ -17435,7 +17434,19 @@
         "weekdayOutOfRange": "Los días de la semana deben ser 0-6 (dom..sáb).",
         "cronRequired": "Introduce una expresión cron.",
         "cronFieldCount": "Cron debe tener exactamente 5 campos (minuto hora día mes día de la semana)."
-      }
+      },
+      "frequency": {
+        "label": "Frecuencia",
+        "options": {
+          "hourly": "Cada hora",
+          "daily": "Cada día",
+          "weekdays": "Cada día laborable",
+          "weekly": "Los días elegidos",
+          "interval": "Intervalo personalizado",
+          "cron": "Expresión cron"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17447,7 +17458,8 @@
       "integrations": {
         "count": "{count, plural, one {# integración} other {# integraciones}}",
         "countNeedsSignIn": "{count, plural, one {# integración, requiere iniciar sesión} other {# integraciones, algunas requieren iniciar sesión}}",
-        "loadFailed": "No se pudieron cargar las integraciones"
+        "loadFailed": "No se pudieron cargar las integraciones",
+        "removeHint": "{count, plural, one {Esta tarea puede usar # integración.} other {Esta tarea puede usar # integraciones.}} Quita las que no necesite en la página de la tarea."
       },
       "skills": {
         "count": "{count, plural, one {# habilidad} other {# habilidades}}",
@@ -17464,6 +17476,39 @@
         }
       },
       "openTask": "Abrir tarea"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} necesita que inicies sesión.",
+        "needs_admin": "{name} necesita que un administrador lo vuelva a conectar.",
+        "disabled": "Un administrador desactivó {name}.",
+        "no_access": "{name} ya no está disponible para ti.",
+        "removed": "{name} se eliminó."
+      },
+      "title": {
+        "skipped": "Las ejecuciones se omiten hasta que estas integraciones funcionen",
+        "without": "Las ejecuciones continúan sin estas integraciones"
+      },
+      "fix": "Corregir en el editor",
+      "removeFromTask": "Quitar de la tarea",
+      "removeLabel": "Quitar {name} de esta tarea",
+      "removeFailed": "No se pudo quitar. Inténtalo de nuevo."
+    },
+    "connectIntegrations": {
+      "title": "Conectar una integración",
+      "description": "Activa una integración o inicia sesión en ella. Se añade a esta tarea y tus cambios se conservan.",
+      "loading": "Cargando integraciones…",
+      "empty": "No hay otras integraciones disponibles para conectar.",
+      "browse": "Ver todas en Personalizar",
+      "done": "Listo",
+      "turnOn": "Activar",
+      "turnOnLabel": "Activar {name}",
+      "turnOnFailed": "No se pudo activar {name}.",
+      "askAdmin": "Pregunta a tu administrador",
+      "state": {
+        "off": "Desactivada en Personalizar",
+        "signIn": "Requiere inicio de sesión"
+      }
     }
   },
   "profile": {
@@ -17512,7 +17557,7 @@
   "actionPolicies": {
     "appTitle": "Ajustes de aprobación de {name}",
     "title": "Ajustes de aprobación",
-    "taskDescription": "Elige las integraciones que puede usar esta tarea y luego administra qué acciones se ejecutan automáticamente. Los cambios solo se aplican a esta tarea.",
+    "taskDescription": "Elige las integraciones que puede usar esta tarea y cómo se ejecuta cada acción. Los cambios solo se aplican a esta tarea.",
     "userManagement": "Permitir que los usuarios administren los ajustes de aprobación",
     "userManagementDescription": "Los usuarios pueden cambiar la aprobación de las acciones disponibles.",
     "loading": "Cargando ajustes de aprobación…",
@@ -17522,37 +17567,37 @@
     "cancel": "Cancelar",
     "emptyActions": "No hay acciones conocidas. Las acciones desconocidas requieren aprobación.",
     "agentPermissionRequired": "Esta ejecución se detuvo porque una acción requería aprobación. Revisa los permisos y vuelve a ejecutar la tarea.",
-    "enableForTask": "Activar para esta tarea",
     "enableAppForTask": "Activar {app} para esta tarea",
-    "enabledForTask": "Activada para esta tarea",
     "disabledForTask": "Desactivada para esta tarea",
     "taskAppsTitle": "Integraciones",
     "taskAccessTitle": "Acceso a Integraciones",
     "noEnabledApps": "No hay integraciones activadas para esta tarea.",
     "actionPolicies": "Ajustes de aprobación",
-    "manageActions": "Gestionar acciones",
     "taskModalDescription": "Los cambios se aplican al guardar la tarea. Las restricciones del espacio de trabajo siempre se aplican.",
     "searchActions": "Buscar acciones",
     "setPermissions": "Establecer permisos",
     "applyMatching": "{count} acciones editables coincidentes",
     "close": "Cerrar",
     "saveChanges": "Guardar cambios",
-    "resetDefaults": "Restablecer todos los valores predeterminados",
-    "resetAll": "Restablecer todo a los valores del espacio de trabajo",
+    "resetDefaults": "Restablecer la configuración de la integración",
     "needsSignIn": "{name} requiere iniciar sesión.",
     "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas",
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
     "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
-    "value": {
-      "inherit": "Usar la configuración de la integración ({policy})",
-      "allow": "Permitir",
-      "auto": "Automático",
-      "ask": "Preguntar",
-      "blocked": "Bloqueada"
+    "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta tarea. Cada acción usa tu configuración de la integración hasta que la cambies.",
+    "emptyIntegrations": "No tienes integraciones conectadas.",
+    "notRunnable": "La tarea omite {name} porque ahora no se puede ejecutar.",
+    "moreIntegrations": {
+      "prompt": "¿Quieres otra integración?",
+      "link": "Conectar una"
     },
-    "newTaskIntegrationsDescription": "Activa las integraciones que puede usar esta tarea. Cada acción usa la configuración de su integración hasta que la cambies.",
-    "emptyIntegrations": "No hay integraciones disponibles.",
-    "notRunnable": "La tarea omite {name} porque ahora no se puede ejecutar."
+    "setAll": "Establecer todo",
+    "groups": {
+      "read": "Lectura",
+      "write": "Escritura"
+    },
+    "adminBlocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}",
+    "taskPolicyCountsOffInChats": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
   }
 }
