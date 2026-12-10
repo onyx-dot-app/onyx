@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.db import skill as skill_db
 from onyx.db.enums import PluginHooksPolicy, SkillSharePermission
 from onyx.db.models import Plugin, PluginVersion, User
 from onyx.db.skill import set_skill_enabled_for_user, skill_user_states
@@ -90,6 +91,15 @@ def test_a_share_recipient_runs_new_hooks_only_after_turning_the_plugin_on(
     assert _commands(recipient, db_session) == []
     assert _paused(recipient, plugin, db_session)
     assert not _paused(author, plugin, db_session)
+    with monkeypatch.context() as hooks_off:
+        hooks_off.setattr(
+            skill_db,
+            "load_settings",
+            lambda raise_on_error=False: Settings(  # noqa: ARG005
+                plugin_hooks=PluginHooksPolicy.OFF
+            ),
+        )
+        assert not _paused(recipient, plugin, db_session)
 
     set_skill_enabled_for_user(
         skill_id=plugin.id, enabled=False, user=recipient, db_session=db_session
