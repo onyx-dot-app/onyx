@@ -168,15 +168,19 @@ function SkillsTab({ plugin, onOpenSkill }: SkillsTabProps) {
 
 interface HooksTabProps {
   plugin: PluginDetail;
+  paused: boolean;
 }
 
-function HooksTab({ plugin }: HooksTabProps) {
+function HooksTab({ plugin, paused }: HooksTabProps) {
   const t = useTranslations("plugins.hooks");
   return (
     <Section gap={1} alignItems="stretch" height="auto">
       <Text as="p" font="secondary-body" color="text-03">
         {t("intro")}
       </Text>
+      {paused && plugin.hooks.some((hook) => hook.supported) && (
+        <MessageCard variant="warning" title={t("pausedNotice")} />
+      )}
       <PluginHookList hooks={plugin.hooks} />
     </Section>
   );
@@ -366,7 +370,12 @@ export default function MemberPluginDetailPage({
               {
                 value: "hooks" as const,
                 label: pageCopy("tabs.hooks", { count: hookCount }),
-                content: <HooksTab plugin={plugin} />,
+                content: (
+                  <HooksTab
+                    plugin={plugin}
+                    paused={detail.data?.hooks_paused ?? false}
+                  />
+                ),
               },
             ]
           : []),

@@ -17178,6 +17178,7 @@
     "hooks": {
       "label": "Hooks",
       "intro": "Os hooks executam comandos na sua sandbox, ou definem argumentos de ferramentas, enquanto o plugin está ativo. O Onyx executa os hooks marcados como Executa e ignora os outros.",
+      "pausedNotice": "Uma versão mais recente deste plugin tem hooks novos. Eles não são executados para você até que você desinstale o plugin e o instale novamente.",
       "columns": {
         "event": "Evento",
         "command": "Comando",

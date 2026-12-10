@@ -108,6 +108,9 @@ class SkillResponse(BaseModel):
     # The setting for the current user is REQUIRED, from the company setting
     # or one of their groups.
     required_for_user: bool = False
+    # The plugin is on, but the hooks of its newer version do not run for
+    # the current user until they turn it on again.
+    hooks_paused: bool = False
     author_user_id: UUID | None = None
     author_email: str | None = None
     owner: MinimalUserSnapshot | None = None
@@ -172,6 +175,7 @@ class SkillResponse(BaseModel):
         enabled: bool,
         can_toggle: bool = True,
         required_for_user: bool = False,
+        hooks_paused: bool = False,
         user_permission: SkillAccessLevel | None = None,
         can_delete: bool = False,
         include_share_details: bool = False,
@@ -212,6 +216,7 @@ class SkillResponse(BaseModel):
             default_installation_policy=access.marketplace_default_policy,
             can_delete=can_delete,
             required_for_user=required_for_user,
+            hooks_paused=hooks_paused,
             enabled=enabled,
             can_toggle=can_toggle,
             author_user_id=access.author_user_id,

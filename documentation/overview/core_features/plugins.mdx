@@ -202,6 +202,12 @@ When a plugin is on for you, all of its hooks run in your chats. You cannot turn
 uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
 and **Runs** or **Skipped** with the reason.
 
+If another person shares a plugin with you, its hooks stay at the version that was current when you installed it.
+When the owner or an editor uploads a new version, you get the new skills,
+but the hooks of the new version do not run for you. The **Hooks** tab tells you when this occurs. To run the new hooks,
+uninstall the plugin and install it again. The owner of a plugin always runs the hooks of its current version.
+This rule does not apply to plugins that your organization installs (**Required** or **Installed**).
+
 An Admin chooses which plugins' hooks run with the **Plugin Hooks** setting in **Admin Panel → Skills**:
 **All plugins** (the default), **Only organization plugins**, or **Off**. With **Only organization plugins**,
 hooks run only from published plugins that are **Required** or **Installed**,
