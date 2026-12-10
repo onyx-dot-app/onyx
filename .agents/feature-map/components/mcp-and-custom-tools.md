@@ -889,10 +889,26 @@ default agent, is Blocked.
     `ToolResult`.** `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run`
     preserves `CallToolResult.isError` as a failed result without marking
     credentials for reauthentication. A code mode program gets that
-    CallToolResult and does not raise (see [[code-execution]]). Text content takes precedence; a result
-    with only `structuredContent` is JSON-encoded, then parsed for the model.
-    `server/features/mcp/client.py:process_mcp_result` uses image/audio omission
-    notices only when neither readable content nor structured content exists.
+    CallToolResult and does not raise (see [[code-execution]]). One typed
+    view (`tools/tool_implementations/mcp/results.py:result_view`) is what the
+    model reads, what `tool_result` saves and what the chat renders after a
+    reload: `{"tool_result": text}`, or `{"structured_content": value}` with
+    `"text"` only when the text says more than the value. A text block that
+    is the value's JSON, or the text of a `{"result": value}` wrapper, is
+    left out. When the output schema has `x-fastmcp-wrap-result`, the model
+    reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
+    (`file_store/utils.py:save_chat_output_file`, stamped with the chat
+    session, so only the chat's readers open them); `"media"` tells the model
+    which file each became, and `CustomToolCallSummary.files` lists them.
+    The tool already ran, so a media problem never fails the call: a file
+    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
+    or more than `MAX_MCP_RESULT_FILES` files
+    omits the file with a note. Result and block `_meta` stays out of the
+    model's context and out of a code mode program's CallToolResult. Onyx does
+    not check a result against the saved `output_schema`: a server can change
+    a schema before the next refresh, and a stale copy would fail good calls.
+    A hard chat delete deletes the media files through the saved
+    tool calls that list them (`db/chat.py:_tool_result_file_ids`).
     Transport exceptions report an auth error for a 401,
     `MCPReauthenticationRequired`, or auth words in the message.
     `tools/tool_implementations/api_app/rest_tool.py:ApiTool._run` returns a

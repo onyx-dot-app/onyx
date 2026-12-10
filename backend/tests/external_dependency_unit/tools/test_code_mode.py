@@ -187,6 +187,13 @@ def mcp_server_url() -> Generator[str, None, None]:
     sock.close()
 
 
+# FastMCP wraps a str result as {"result": str}.
+GREETING_SCHEMA: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {"result": {"type": "string"}},
+    "required": ["result"],
+}
+
 MCP_SERVER = "acme"
 
 
@@ -195,7 +202,7 @@ def _persona_with_mcp_tool(
     user: User,
     server_url: str,
     tool_names: Sequence[str] = ("hello",),
-    output_schema: dict[str, JsonValue] | None = None,
+    output_schema: dict[str, JsonValue] | None = GREETING_SCHEMA,
 ) -> tuple[Persona, str]:
     integration, _ = make_mcp_integration(
         db_session,
@@ -203,12 +210,7 @@ def _persona_with_mcp_tool(
         name=MCP_SERVER,
         tools=tool_names,
         description="Say hi.",
-        output_schema=output_schema
-        or {
-            "type": "object",
-            "properties": {"result": {"type": "string"}},
-            "required": ["result"],
-        },
+        output_schema=output_schema,
     )
     integration.description = "Greets people by name.\nSends no email."
     give_access(db_session, [integration])
@@ -1043,8 +1045,10 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     assert json.loads(last_tool_text(direct, "direct")) == {
         "error": f"{DENIED} for onyx"
     }
+    # The text only repeats the structured content, so the model reads it
+    # once, without FastMCP's {"result": ...} wrapper.
     assert json.loads(last_tool_text(direct, "greet")) == {
-        "tool_result": "Hello, onyx!"
+        "structured_content": "Hello, onyx!"
     }
 
     rows = {
@@ -1071,7 +1075,7 @@ def test_mcp_media_results_reach_the_model_as_their_text(
 ) -> None:
     user = make_test_user("code_mode_mcp_media_user")
     persona, namespace = _persona_with_mcp_tool(
-        db_session, user, mcp_server_url, tool_names=("chart",)
+        db_session, user, mcp_server_url, tool_names=("chart",), output_schema=None
     )
     chat_session = create_chat_session_from_request(
         chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),

@@ -12057,6 +12057,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} falló"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, one {# archivo no se guardó} other {# archivos no se guardaron}}: {notes}"
         }
       },
       "customToolAuth": {

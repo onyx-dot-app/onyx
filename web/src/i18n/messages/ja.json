@@ -12057,6 +12057,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} が失敗しました"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {# 個のファイルは保存されませんでした}}: {notes}"
         }
       },
       "customToolAuth": {

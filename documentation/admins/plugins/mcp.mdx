@@ -274,6 +274,14 @@ In these chats, a call of a tool with the **Auto** policy runs when the Auto App
 In a **Usage Only** incognito chat, Onyx saves no record of that approval. When the model does not find the call safe,
 the call does not run.
 
+### Tool results
+
+Chat shows the text and the structured data that a tool returns, also after a reload of the chat. Images, audio,
+and files that a tool returns become files of the chat. Users who can read the chat can open and download them.
+If Onyx cannot save a file, the chat shows a note in its place. For example, a temporary chat does not keep files,
+and Onyx does not save a file that is too large. The agent reads the text, the structured data,
+and a note for each file. The agent does not read the file content.
+
 ## Configuration tab
 
 <img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>

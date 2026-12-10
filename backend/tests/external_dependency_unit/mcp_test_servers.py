@@ -3,15 +3,17 @@
 import asyncio
 import socket
 import threading
-from collections.abc import AsyncIterator, Generator
+from collections.abc import AsyncIterator, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
+from typing import Any
 
 import uvicorn
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.routing import Mount
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 
@@ -58,3 +60,53 @@ def request_header(server: Server, name: str) -> str | None:
     """A header of the HTTP request that the current MCP request came in."""
     request = server.request_context.request
     return request.headers.get(name) if isinstance(request, Request) else None
+
+
+def raw_results_app(
+    results: Mapping[str, dict[str, Any]],
+    output_schemas: Mapping[str, dict[str, Any]] | None = None,
+) -> Starlette:
+    """A stateless MCP server that answers JSON, at ``/mcp``. ``tools/call``
+    of a name returns ``results[name]`` as it is, so a test can send what the
+    SDK types cannot build, such as structured content that is an array.
+    ``tools/list`` declares ``output_schemas[name]`` for a name."""
+
+    async def handle(request: Request) -> Response:
+        message = await request.json()
+        method = message.get("method")
+        if "id" not in message:
+            return Response(status_code=202)
+        if method == "initialize":
+            result: dict[str, Any] = {
+                "protocolVersion": message["params"]["protocolVersion"],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "raw results", "version": "1"},
+            }
+        elif method == "tools/list":
+            result = {
+                "tools": [
+                    {
+                        "name": name,
+                        "inputSchema": {"type": "object"},
+                        **(
+                            {"outputSchema": output_schemas[name]}
+                            if output_schemas and name in output_schemas
+                            else {}
+                        ),
+                    }
+                    for name in results
+                ]
+            }
+        elif method == "tools/call":
+            result = results[message["params"]["name"]]
+        else:
+            return JSONResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32601, "message": "Method not found"},
+                }
+            )
+        return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    return Starlette(routes=[Route("/mcp", handle, methods=["POST"])])

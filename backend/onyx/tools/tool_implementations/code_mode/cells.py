@@ -151,7 +151,7 @@ PARK_REFUSED_MESSAGE = (
 # The result of a parked program that another Monty version cannot load.
 # Bump when the values that programs get from the host change, so a program
 # parked before the change stops instead of reading the new values.
-_HOST_INTERFACE_VERSION = 2
+_HOST_INTERFACE_VERSION = 3
 PROGRAM_VERSION = f"{pydantic_monty.__version__}+host{_HOST_INTERFACE_VERSION}"
 PROGRAM_VERSION_MESSAGE = (
     "The program that waited for approval could not continue after a server "

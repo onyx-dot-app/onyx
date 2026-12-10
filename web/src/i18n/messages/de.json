@@ -12057,6 +12057,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} fehlgeschlagen"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, one {# Datei wurde nicht gespeichert} other {# Dateien wurden nicht gespeichert}}: {notes}"
         }
       },
       "customToolAuth": {

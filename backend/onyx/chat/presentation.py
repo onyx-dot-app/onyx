@@ -216,8 +216,11 @@ def _tool_record(
         file_id
         for part in parts
         if isinstance(part, CustomToolCallSummary)
-        and isinstance(part.tool_result, CustomToolUserFileSnapshot)
-        for file_id in part.tool_result.file_ids
+        for file_id in (
+            part.tool_result.file_ids
+            if isinstance(part.tool_result, CustomToolUserFileSnapshot)
+            else [file.file_id for file in part.files or []]
+        )
     ] or None
     published_files = [
         file

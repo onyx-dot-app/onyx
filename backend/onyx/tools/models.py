@@ -460,6 +460,15 @@ class CustomToolUserFileSnapshot(BaseModel):
     file_ids: list[str]  # References to saved images or CSVs
 
 
+class ToolResultFile(BaseModel):
+    """A file that a tool result saved in the chat file store, such as the
+    image of an MCP result."""
+
+    file_id: str
+    name: str
+    mime_type: str
+
+
 class CustomToolCallSummary(BaseModel):
     type: Literal["custom_tool_result"] = "custom_tool_result"
     tool_name: str
@@ -474,8 +483,10 @@ class CustomToolCallSummary(BaseModel):
     integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
     # The MCP server's CallToolResult as the server sent it (`content`,
     # `structuredContent`, `isError`), which code mode programs receive in
-    # place of `tool_result`. Live only: not saved or streamed.
+    # place of `tool_result`. Live only: `tool_result` and `files` keep what
+    # the chat shows after a reload.
     call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    files: Annotated[list[ToolResultFile] | None, OMITTED_WHEN_NONE] = None
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property

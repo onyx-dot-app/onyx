@@ -12057,6 +12057,9 @@
         },
         "callFailedStatus": {
           "text": "فشل {toolName}"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, zero {لم يُحفظ أي ملف} one {لم يُحفظ ملف واحد} two {لم يُحفظ ملفان} few {لم تُحفظ # ملفات} many {لم يُحفظ # ملفًا} other {لم يُحفظ # ملف}}: {notes}"
         }
       },
       "customToolAuth": {

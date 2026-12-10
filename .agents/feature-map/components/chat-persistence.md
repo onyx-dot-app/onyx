@@ -445,6 +445,9 @@ or thumbnail: this chat's versions are gone by then, so it belongs to another
 chat's artifact that a replace from this chat versioned, and that chat's
 delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
+the files that saved tool results list (`CustomToolCallSummary.files`, the
+media of an MCP result, also inside code mode cells,
+`_tool_result_file_ids`), which no message lists. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
