@@ -4,6 +4,7 @@ import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { sendMessage, startNewChat } from "@tests/e2e/utils/chatActions";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { SettingsAppearancePage } from "@tests/e2e/pages/SettingsAppearancePage";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 /** A message offset below the container's top edge, within ~150px of it. */
 function nearTop(offset: number): boolean {
@@ -16,7 +17,7 @@ async function setAutoScroll(page: Page, enabled: boolean) {
   await appearancePage.openFromUserMenu();
   await appearancePage.setAutoScroll(enabled);
 
-  await page.locator('a[href="/app"]').click({ force: true });
+  await new AppShellPage(page).clickRailTab("chat");
 }
 
 /**

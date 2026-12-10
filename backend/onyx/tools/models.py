@@ -281,6 +281,8 @@ class IntegrationChatRequest(BaseModel):
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
+    # From the tool options: the chat's approval mode is Auto.
+    chat_auto: bool = False
 
 
 class PersonaToolConfiguration(BaseModel):
@@ -332,6 +334,15 @@ class ActionPreference(BaseModel):
         return f"action {self.action} of integration {self.integration_id}"
 
 
+class ChatApprovalMode(str, Enum):
+    """How one chat decides the actions that need approval."""
+
+    # Each action follows its policy.
+    DEFAULT = "default"
+    # The Auto Approve Model decides each action that would ask.
+    AUTO = "auto"
+
+
 ToolOptionsEntry = Annotated[
     CapabilityEntry | IntegrationEntry, Field(discriminator="type")
 ]
@@ -351,6 +362,8 @@ class ToolOptions(BaseModel):
     allowed: list[ToolOptionsEntry] | None = None
     preferred: ToolPreference | None = None
     internal_search_filters: BaseFilters | None = None
+    # None is DEFAULT.
+    approval_mode: ChatApprovalMode | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -382,6 +395,10 @@ class ToolOptions(BaseModel):
             isinstance(entry, CapabilityEntry) and entry.tool_id == tool_id
             for entry in self.allowed
         )
+
+    def chat_auto(self) -> bool:
+        """The chat's approval mode is Auto."""
+        return self.approval_mode is ChatApprovalMode.AUTO
 
     def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
         """The allowed integrations, each with the action keys to keep (None
@@ -502,6 +519,12 @@ class ToolApprovalScope(BaseModel):
     # action key starts with BUILTIN_ACTION_PREFIX.
     integration_id: int | None
     action_id: str
+    # The policy is Auto: the Auto Approve Model decides each call first
+    # (chat/auto_approval.py).
+    auto: bool = False
+    # The integration's read-only hint of the action, which the model gets as
+    # untrusted data. None when unknown.
+    read_only: bool | None = None
 
     @model_validator(mode="after")
     def builtin_action_has_builtin_key(self) -> Self:

@@ -237,6 +237,7 @@ export interface LLMProviderResponse<T> {
   default_text: DefaultModel | null;
   default_vision: DefaultModel | null;
   default_search_selection: DefaultModel | null;
+  default_auto_approval?: DefaultModel | null;
   default_chat_naming: DefaultModel | null;
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;

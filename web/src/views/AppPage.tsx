@@ -5,6 +5,7 @@ import {
   useNavigation,
   usePathname,
   useSearchParams,
+  ShownOnly,
 } from "@opal/navigation";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
@@ -888,7 +889,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // Handle error case where no agents are available.
   // Only show this after agents have loaded to prevent flash during initial load.
   if (!activeAgent && !isLoadingAgents) {
-    return <NoAgentModal />;
+    return (
+      <ShownOnly>
+        <NoAgentModal />
+      </ShownOnly>
+    );
   }
 
   const hasAgentStarterMessages =
@@ -939,20 +944,24 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
-      <AppPopup />
+      {/* These render outside the page's box, which is hidden while another
+          window shows. */}
+      <ShownOnly>
+        <AppPopup />
 
-      {presentingDocument && (
-        <PreviewModal
-          presentingDocument={presentingDocument}
-          onClose={() => setPresentingDocument(null)}
-        />
-      )}
+        {presentingDocument && (
+          <PreviewModal
+            presentingDocument={presentingDocument}
+            onClose={() => setPresentingDocument(null)}
+          />
+        )}
 
-      <FederatedOAuthModal />
+        <FederatedOAuthModal />
 
-      <RootLayout.RightPanel>
-        {sessionFetchError === null && rightPanel}
-      </RootLayout.RightPanel>
+        <RootLayout.RightPanel>
+          {sessionFetchError === null && rightPanel}
+        </RootLayout.RightPanel>
+      </ShownOnly>
 
       <div className="w-full h-full overflow-hidden">
         <Dropzone
@@ -1033,7 +1042,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isStreaming={isStreaming}
                           onScrollButtonVisibilityChange={setShowScrollButton}
                           wide={wideChatActive}
-                          overlay={<ChatFind />}
+                          overlay={
+                            <ShownOnly>
+                              <ChatFind />
+                            </ShownOnly>
+                          }
                           footer={
                             <div
                               aria-hidden

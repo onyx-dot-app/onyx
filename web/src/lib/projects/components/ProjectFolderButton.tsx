@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
+import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import {
   Button,
@@ -164,6 +165,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const { renameProject, deleteProject } = useProjectsContext();
   const [isEditing, setIsEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const shown = useKeptPageShown();
 
   // Unfold whichever project the user moves into, so its chats are visible on
   // arrival. Only ever opens — folding it again while still inside the project
@@ -228,32 +230,35 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
-      <deleteConfirmationModal.Provider>
-        <ConfirmationModalLayout
-          title={t("projects.folder.deleteModal.title")}
-          icon={SvgTrash}
-          onClose={() => deleteConfirmationModal.toggle(false)}
-          submit={
-            <Button
-              variant="danger"
-              onClick={() => {
-                deleteConfirmationModal.toggle(false);
-                deleteProject(project.id);
-              }}
-            >
-              {t("projects.folder.deleteModal.confirmButton.label")}
-            </Button>
-          }
-        >
-          {t("projects.folder.deleteModal.message")}
-        </ConfirmationModalLayout>
-      </deleteConfirmationModal.Provider>
+      <ShownOnly>
+        <deleteConfirmationModal.Provider>
+          <ConfirmationModalLayout
+            title={t("projects.folder.deleteModal.title")}
+            icon={SvgTrash}
+            onClose={() => deleteConfirmationModal.toggle(false)}
+            submit={
+              <Button
+                variant="danger"
+                onClick={() => {
+                  deleteConfirmationModal.toggle(false);
+                  deleteProject(project.id);
+                }}
+              >
+                {t("projects.folder.deleteModal.confirmButton.label")}
+              </Button>
+            }
+          >
+            {t("projects.folder.deleteModal.message")}
+          </ConfirmationModalLayout>
+        </deleteConfirmationModal.Provider>
+      </ShownOnly>
 
       <FolderIconProvider open={open} onToggle={() => setOpen((prev) => !prev)}>
         <Dropdown
           width={60}
           side="right"
           align="end"
+          open={menuOpen && shown}
           onOpenChange={setMenuOpen}
         >
           <Dropdown.Anchor asChild>

@@ -521,11 +521,14 @@ export function useContentEditable({
     setTilePopover(null);
     setPasteExpandHintVisible(false);
 
+    // An input that was empty keeps its size. The measure forces a layout,
+    // which a chat switch would pay with the new chat's messages in the page.
+    const wasEmpty = ref.current.innerHTML === "";
     ref.current.innerHTML = "";
     messageRef.current = "";
     setMessageState("");
     setMentions([]);
-    resize();
+    if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
 

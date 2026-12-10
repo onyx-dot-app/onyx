@@ -70,6 +70,18 @@ STOPPED_CALL_MESSAGE = (
 )
 
 
+def cannot_ask_result(tool_name: str) -> ToolResult:
+    """The result of a call that needs the user's approval in a run that
+    cannot ask for it."""
+    return ToolResult(
+        content=(
+            f"The {tool_name} call needs the user's approval, and this "
+            "run cannot ask for it, so it did not run."
+        ),
+        is_error=True,
+    )
+
+
 class ToolBatch:
     """Schedule tools using borrowed step data; Run owns all recorded changes."""
 
@@ -134,16 +146,21 @@ class ToolBatch:
             return None
         approvals = self.run.approvals
         if approvals is None:
-            return ToolResult(
-                content=(
-                    f"The {call.name} call needs the user's approval, and this "
-                    "run cannot ask for it, so it did not run."
-                ),
-                is_error=True,
-            )
+            return cannot_ask_result(call.name)
         decision = approvals.request_approval(self.run, tool_call, nested_call)
         if isinstance(decision, PendingToolInput):
             return decision.model_copy(update={"approval": True})
+        if isinstance(decision, ToolProgress):
+            self.run.publish_event(
+                ToolUpdateEvent(
+                    **self.run.event_context,
+                    message_id=self.message_id,
+                    step_index=self.step.index,
+                    tool_call=tool_call,
+                    progress=decision,
+                )
+            )
+            return None
         return decision
 
     def _recorded_before(self) -> tuple[ToolResultMessage, ...]:
