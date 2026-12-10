@@ -1436,7 +1436,10 @@ def test_a_chat_continues_only_with_the_actions_of_a_connected_server(
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
-    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=[spec]):
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(actions=[spec], instructions=None),
+    ):
         check_chat_can_use(integration.id, integration.name, admin, db_session)
     assert [
         action.key for action in list_integration_actions(integration.id, db_session)
