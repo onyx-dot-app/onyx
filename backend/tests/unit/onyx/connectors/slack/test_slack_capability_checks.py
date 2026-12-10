@@ -1109,18 +1109,23 @@ def test_slack_registers_named_indexing_checks() -> None:
 
 
 _GRID_CHECK_IDS = ("slack_grid_workspace_listing", "slack_grid_public_channel_scoping")
+_ORG_ADMIN_CHECK_IDS = (
+    "slack_org_admin_token_auth",
+    "slack_org_private_channel_listing",
+)
 
 
 def _pop_off_grid_checks(
     results: list[CapabilityCheckResult],
     status_by_id: dict[str, CapabilityCheckStatus],
 ) -> None:
-    """Asserts the Grid-only checks do not apply off Grid, then drops them."""
+    """Asserts the Grid-only checks and the Org Admin checks do not apply off
+    Grid with a bot-only credential, then drops them."""
     not_applicable_ids = {
         result.check_id for result in results if not result.applicable
     }
-    assert not_applicable_ids == set(_GRID_CHECK_IDS)
-    for check_id in _GRID_CHECK_IDS:
+    assert not_applicable_ids == {*_GRID_CHECK_IDS, *_ORG_ADMIN_CHECK_IDS}
+    for check_id in (*_GRID_CHECK_IDS, *_ORG_ADMIN_CHECK_IDS):
         assert status_by_id.pop(check_id) == CapabilityCheckStatus.SKIPPED
 
 

@@ -26,6 +26,11 @@ Scope-to-capability mapping (see also the OAuth scope list in
 - ``users:read``       -> INDEXING (author names; degrades to raw ids),
   DOC_PERMISSION_SYNC (member-to-profile resolution)
 - ``users:read.email`` -> DOC_PERMISSION_SYNC (member-to-email resolution)
+
+With the Org Admin method, the credential also holds an Org Admin user token.
+Its user scopes ``admin.conversations:read`` and ``admin.conversations:write``
+-> INDEXING (find every private channel and add the bot to it). The Org Admin
+checks do not apply to a bot-only credential.
 """
 
 from collections.abc import Iterator
@@ -80,14 +85,21 @@ from onyx.connectors.slack.models import (
     Rejection,
 )
 from onyx.connectors.slack.source_operations import (
+    SLACK_AUTH_METHOD_KEY,
     SlackApiError,
+    SlackAuthMethod,
     SlackAuthTestResponse,
     SlackChannelVariant,
     SlackSourceOperations,
     SlackTeamsPage,
+    org_admin_token,
     slack_api_error_detail,
 )
 from onyx.connectors.source_operations import SourceOperations
+from onyx.db.enums import AccessType
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 _SLACK_DOCS_LINK = (
     "https://docs.onyx.app/admins/connectors/official/slack/slack_indexed"
@@ -131,14 +143,21 @@ _NOT_ON_GRID_MESSAGE = "The workspace is not on Enterprise Grid."
 _CHANNELS_FIELD = "channels"
 _BOT_TOKEN_KEY = "slack_bot_token"
 _BOT_TOKEN_PREFIX = "xoxb-"
+_USER_TOKEN_PREFIX = "xoxp-"
+_ORG_ADMIN_SCOPES = ("admin.conversations:read", "admin.conversations:write")
+_NO_ORG_ADMIN_MESSAGE = "The account has no Org Admin token."
 
 _AUTH_CHECK_ID = "slack_token_auth"
+_ORG_ADMIN_AUTH_CHECK_ID = "slack_org_admin_token_auth"
+_ORG_PRIVATE_LISTING_CHECK_ID = "slack_org_private_channel_listing"
 _GRID_LISTING_CHECK_ID = "slack_grid_workspace_listing"
 _PUBLIC_LISTING_CHECK_ID = "slack_public_channel_listing"
 _PRIVATE_LISTING_CHECK_ID = "slack_private_channel_listing"
 _PERM_SYNC_PRIVATE_LISTING_CHECK_ID = "slack_perm_sync_private_channel_listing"
 # check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
+    _ORG_ADMIN_AUTH_CHECK_ID: (_AUTH_CHECK_ID,),
+    _ORG_PRIVATE_LISTING_CHECK_ID: (_ORG_ADMIN_AUTH_CHECK_ID, _GRID_LISTING_CHECK_ID),
     _GRID_LISTING_CHECK_ID: (_AUTH_CHECK_ID,),
     _PUBLIC_LISTING_CHECK_ID: (_AUTH_CHECK_ID,),
     "slack_readable_channel_listing": (_PUBLIC_LISTING_CHECK_ID,),
@@ -233,17 +252,67 @@ _REJECTIONS: dict[str, Rejection] = {
 }
 
 
+_ORG_ADMIN_TOKEN_REJECTED_ROW = CheckRowText(
+    summary="Slack rejected the Org Admin token",
+    description=(
+        "Slack does not accept this token.\nIn Slack, open the app's OAuth & "
+        "Permissions page and copy the User OAuth Token."
+    ),
+)
+_ORG_ADMIN_REINSTALL_ROW = CheckRowText(
+    summary="Org Admin token no longer works",
+    description=(
+        "The token was revoked or expired, or the app was removed.\nInstall the "
+        "app on the org again and copy the new User OAuth Token."
+    ),
+)
+_ORG_ADMIN_REJECTIONS: dict[str, Rejection] = {
+    "invalid_auth": Rejection(
+        message="Invalid or expired Slack Org Admin token (invalid_auth).",
+        row=_ORG_ADMIN_TOKEN_REJECTED_ROW,
+    ),
+    "not_authed": Rejection(
+        message="Invalid or expired Slack Org Admin token (not_authed).",
+        row=_ORG_ADMIN_TOKEN_REJECTED_ROW,
+    ),
+    "account_inactive": Rejection(
+        message="The Slack user of the Org Admin token is deactivated "
+        "(account_inactive).",
+        row=CheckRowText(
+            summary="Org Admin is deactivated",
+            description=(
+                "Slack deactivated the user who installed the app.\nInstall the "
+                "app on the org as an active Org Admin or Owner."
+            ),
+        ),
+    ),
+    "token_revoked": Rejection(
+        message="Slack Org Admin token has been revoked (token_revoked).",
+        row=_ORG_ADMIN_REINSTALL_ROW,
+    ),
+    "token_expired": Rejection(
+        message="Slack Org Admin token has expired (token_expired).",
+        row=_ORG_ADMIN_REINSTALL_ROW,
+    ),
+}
+
+
 def _error_slug(e: SlackApiError) -> str:
     return str(e.response.get("error", "")) if e.response is not None else ""
 
 
 def _raise_for_slack_api_error(
-    e: SlackApiError, *, denied: str, denied_row: CheckRowText | None = None
+    e: SlackApiError,
+    *,
+    denied: str,
+    denied_row: CheckRowText | None = None,
+    rejections: dict[str, Rejection] = _REJECTIONS,
 ) -> NoReturn:
     """Maps a Slack API error onto the validation-exception family.
     ``denied`` explains a ``missing_scope`` for this probe; ``denied_row`` is
-    what the check's row shows for it. The request and response go to the
-    error's details."""
+    what the check's row shows for it. ``rejections`` explain the token
+    errors of the token that the probe used. The request and response go to
+    the error's details."""
     cause: Exception = slack_api_error_detail(e) or e
     error = _error_slug(e)
     if error == "missing_scope":
@@ -256,7 +325,7 @@ def _raise_for_slack_api_error(
             summary=denied_row.summary if denied_row else None,
             description=denied_row.description if denied_row else None,
         ) from cause
-    if rejection := _REJECTIONS.get(error):
+    if rejection := rejections.get(error):
         raise CredentialExpiredError(
             rejection.message,
             summary=rejection.row.summary,
@@ -368,14 +437,15 @@ _PRIVATE_LISTING_DENIED_ROW = CheckRowText(
 
 
 def _first_private_channel(
-    slack_client: SlackSourceOperations, nothing_to_test: str
+    context: CapabilityCheckContext, nothing_to_test: str
 ) -> dict[str, Any]:
     """One private channel the bot is in. None found is nothing to test: the
-    bot sees a private channel only once someone invites it.
-    ``nothing_to_test`` says what the check would test."""
+    bot sees a private channel only once someone invites it, or once indexing
+    adds it with the Org Admin token. ``nothing_to_test`` says what the check
+    would test."""
     try:
         channel = _find_channel(
-            slack_client, SlackChannelVariant.PRIVATE, exclude_archived=True
+            _slack_client(context), SlackChannelVariant.PRIVATE, exclude_archived=True
         )
     except SlackApiError as e:
         _raise_for_slack_api_error(
@@ -388,21 +458,71 @@ def _first_private_channel(
             "The check found no private channel for the bot in the first "
             f"{_CHANNEL_SCAN_BOUND} channels that Slack scanned.",
             summary="Bot is in no private channel",
-            description=f"{nothing_to_test}\n{_INVITE_LINE}",
+            description=f"{nothing_to_test}\n{_how_bot_gets_in(context)}",
         )
     return channel
 
 
 _INVITE_LINE = "In the channel, type `/invite @<bot>`."
+_ORG_ADMIN_ADDS_LINE = "Onyx adds the bot to private channels when it indexes."
 
 
-def _no_private_channel_output() -> CheckOutput:
+def _how_bot_gets_in(context: CapabilityCheckContext) -> str:
+    """How the bot gets into a private channel with this credential."""
+    if org_admin_token(context.credential_json) is not None:
+        return _ORG_ADMIN_ADDS_LINE
+    return _INVITE_LINE
+
+
+def _no_private_channel_output(context: CapabilityCheckContext) -> CheckOutput:
+    if org_admin_token(context.credential_json) is not None:
+        return _caveat_output(
+            "Bot is in no private channel yet",
+            "Private channel listing works, but the bot is in no private channel "
+            f"among the {_CHANNEL_SCAN_BOUND} scanned. Onyx adds the bot to the "
+            "private channels in scope when it indexes.",
+        )
     return _caveat_output(
         "Bot is in no private channel",
         "Private channel listing works, but the bot is in no private channel "
         f"among the {_CHANNEL_SCAN_BOUND} scanned. The bot sees a private channel "
         "only after someone invites it.",
     )
+
+
+def _org_admin_auth(slack_client: SlackSourceOperations) -> SlackAuthTestResponse:
+    """``auth.test`` with the Org Admin token. Does not apply without one."""
+    try:
+        admin_auth = slack_client.check_org_admin_auth()
+    except SlackApiError as e:
+        _raise_for_slack_api_error(
+            e,
+            denied="The Slack Org Admin token failed `auth.test`.",
+            rejections=_ORG_ADMIN_REJECTIONS,
+        )
+    if admin_auth is None:
+        raise CheckNotApplicableError(_NO_ORG_ADMIN_MESSAGE)
+    return admin_auth
+
+
+def _bot_team_ids(slack_client: SlackSourceOperations) -> list[str]:
+    """The Grid workspaces that the bot is deployed to. Indexing adds the bot
+    only to the private channels of these workspaces. Empty off Grid."""
+    if not _auth_test(slack_client).enterprise_id:
+        return []
+    return list(_grid_workspaces(slack_client))
+
+
+def _org_private_channels(
+    slack_client: SlackSourceOperations, team_ids: list[str]
+) -> Iterator[dict[str, Any]]:
+    """Every unarchived private channel of the ``team_ids`` workspaces, from
+    the Org Admin token. Yields nothing without the token or a workspace: a
+    search without workspaces covers the whole org."""
+    if not team_ids or slack_client.check_org_admin_auth() is None:
+        return
+    for page in slack_client.search_org_private_channels(team_ids=team_ids):
+        yield from page.conversations
 
 
 def _probe_channel_history(
@@ -544,6 +664,225 @@ class _TokenAuthCheck(_SlackCheck):
         if auth.user and auth.team:
             return CheckOutput(summary=f"Signed in as @{auth.user} in {auth.team}")
         return CheckOutput(summary="Signed in to Slack")
+
+
+class _OrgAdminTokenAuthCheck(_SlackCheck):
+    """Signs in with the Org Admin token, then verifies what adding the bot to
+    private channels needs: an install on the bot's Enterprise org, and both
+    admin scopes. ``admin.conversations:write`` is read from the
+    ``X-OAuth-Scopes`` header, since a functional probe would add a member to
+    a channel. Does not apply to a bot-only credential."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            check_id=_ORG_ADMIN_AUTH_CHECK_ID,
+            display_name="Sign in as Org Admin",
+            remediation=(
+                "Install the Slack app on the whole Enterprise org as an Org "
+                "Admin or Owner, with the `admin.conversations:read` and "
+                "`admin.conversations:write` user scopes. Paste its User OAuth "
+                "Token (`xoxp-...`) into the credential."
+            ),
+            fails_when_unreachable=True,
+            timeout_text=sign_in_timeout_text("Slack"),
+        )
+
+    def run(self, context: CapabilityCheckContext) -> CheckOutput:
+        uses_org_admin = (
+            context.credential_json.get(SLACK_AUTH_METHOD_KEY)
+            == SlackAuthMethod.ORG_ADMIN
+        )
+        token = org_admin_token(context.credential_json)
+        if uses_org_admin and token is None:
+            raise CredentialInvalidError(
+                "The Slack credential uses the Org Admin method but has no Org "
+                "Admin token.",
+                summary="Account has no Org Admin token",
+                description=(
+                    "The account has no Org Admin token.\nPaste the User OAuth "
+                    "Token of the org-wide app into the Org Admin Token field."
+                ),
+            )
+        if token is not None and not token.startswith(_USER_TOKEN_PREFIX):
+            raise CredentialInvalidError(
+                "The Slack Org Admin token does not look like a user token "
+                "(expected an `xoxp-` prefix). Admin methods accept only user "
+                "tokens.",
+                summary="Org Admin token is not a user token",
+                description=(
+                    "The token does not start with xoxp-.\nCopy the User OAuth "
+                    "Token from the app's OAuth & Permissions page."
+                ),
+            )
+        slack_client = _slack_client(context)
+        try:
+            admin_auth = _org_admin_auth(slack_client)
+        except (URLError, ConnectionError, IncompleteRead) as e:
+            raise UnreachableValidationError(
+                f"Onyx cannot connect to Slack: {e}",
+                summary="Cannot reach Slack",
+                description=(
+                    "The connection to Slack failed.\nCheck that the server can "
+                    f"reach {SLACK_DOMAIN}."
+                ),
+            ) from e
+        if not admin_auth.enterprise_id or not admin_auth.is_enterprise_install:
+            raise InsufficientPermissionsError(
+                "The Org Admin token does not come from an install on a whole "
+                "Enterprise org. Slack's admin methods need an org-wide install.",
+                summary="App is not installed on the org",
+                description=(
+                    "Admin methods need an app installed on the whole Enterprise "
+                    "org.\nIn the app settings, click Install to Organization as "
+                    "an Org Admin or Owner."
+                ),
+            )
+        bot_auth = _auth_test(slack_client)
+        if bot_auth.enterprise_id != admin_auth.enterprise_id:
+            raise CredentialInvalidError(
+                f"The bot token is for Enterprise org `{bot_auth.enterprise_id}`, "
+                f"but the Org Admin token is for `{admin_auth.enterprise_id}`.",
+                summary="Tokens are for different orgs",
+                description=(
+                    "The bot and the Org Admin token must be from the same "
+                    "Enterprise org.\nCopy both tokens from apps installed on that "
+                    "org."
+                ),
+            )
+        granted_scopes = admin_auth.granted_scopes
+        if granted_scopes is None:
+            raise InconclusiveValidationError(
+                "Slack did not return the `X-OAuth-Scopes` header, so the "
+                "admin scopes could not be verified.",
+                summary="Slack did not report the token's scopes",
+                description="Slack sent no scope list.\nRe-run the checks.",
+            )
+        missing = [scope for scope in _ORG_ADMIN_SCOPES if scope not in granted_scopes]
+        if missing:
+            named = " and ".join(f"`{scope}`" for scope in missing)
+            raise InsufficientPermissionsError(
+                f"The Org Admin token lacks {named}, which Onyx needs to find "
+                "private channels and add the bot to them.",
+                summary="Org Admin token lacks admin scopes",
+                description=(
+                    "Onyx cannot add the bot to private channels.\nAdd the "
+                    f"{named} user scopes, then install the app on the org again."
+                ),
+            )
+        if admin_auth.user:
+            return CheckOutput(summary=f"Signed in as Org Admin @{admin_auth.user}")
+        return CheckOutput(summary="Signed in as Org Admin")
+
+
+_PERM_SYNCED_ACCESS_TYPES = frozenset(AccessType.perm_synced_types())
+_PRIVATE_EXPOSURE_ADVISORY = (
+    "Onyx adds the bot to every private channel in scope. With this document "
+    "access, every user who can search this connector can read those private "
+    "messages. To limit each message to the members of its channel, set "
+    "Document Access to Sync with Slack."
+)
+
+
+class _OrgPrivateChannelListingCheck(_SlackCheck):
+    """Searches the private channels of the bot's workspaces with the Org
+    Admin token, as indexing does to find the channels to add the bot to. Slack refuses an
+    admin without the permission to manage private channels.
+
+    With a document access that does not sync permissions, it warns that the
+    private messages become readable to everyone who can search the connector.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            check_id=_ORG_PRIVATE_LISTING_CHECK_ID,
+            display_name="Search private channels",
+            remediation=(
+                "Ask the Org Primary Owner to let Org Admins manage private "
+                "channels, or install the app as the Primary Owner. Grant the "
+                "`admin.conversations:read` user scope."
+            ),
+        )
+
+    def run(self, context: CapabilityCheckContext) -> CheckOutput:
+        slack_client = _slack_client(context)
+        _org_admin_auth(slack_client)
+        try:
+            team_ids = _bot_team_ids(slack_client)
+        except SlackApiError as e:
+            _raise_for_slack_api_error(
+                e,
+                denied=(
+                    "The bot token cannot list the org's workspaces "
+                    "(`auth.teams.list`), so the private channels in scope are "
+                    "unknown."
+                ),
+                denied_row=CheckRowText(
+                    summary="Bot cannot list workspaces",
+                    description=(
+                        "The check cannot find the bot's workspaces.\n"
+                        + _need("team:read")
+                    ),
+                ),
+            )
+        if not team_ids:
+            raise NothingToCheckError(
+                "Slack lists no workspace for the bot, so Onyx adds the bot to "
+                "no private channel.",
+                summary="Bot is in no workspace",
+                description=(
+                    "Onyx adds the bot only to private channels of its "
+                    "workspaces.\nDeploy the app to workspaces in the org admin "
+                    "settings."
+                ),
+            )
+        try:
+            page = next(
+                slack_client.search_org_private_channels(team_ids=team_ids, limit=1)
+            )
+        except SlackApiError as e:
+            if _error_slug(e) == "not_allowed":
+                raise InsufficientPermissionsError(
+                    "The Org Admin cannot search private channels "
+                    "(`admin.conversations.search` returned `not_allowed`). By "
+                    "default, only the Primary Owner can manage private channels.",
+                    summary="Admin cannot manage private channels",
+                    description=(
+                        "Only an admin who can manage private channels can find "
+                        "them.\nAsk the Primary Owner to let Org Admins manage "
+                        "private channels, or install the app as the Primary Owner."
+                    ),
+                ) from (slack_api_error_detail(e) or e)
+            _raise_for_slack_api_error(
+                e,
+                denied=(
+                    "The Org Admin token cannot search channels "
+                    "(`admin.conversations.search`), so Onyx cannot find the "
+                    "private channels to add the bot to."
+                ),
+                denied_row=CheckRowText(
+                    summary="Org Admin token cannot search channels",
+                    description=(
+                        "Onyx cannot find private channels.\nAdd the "
+                        "`admin.conversations:read` user scope, then install the "
+                        "app on the org again."
+                    ),
+                ),
+                rejections=_ORG_ADMIN_REJECTIONS,
+            )
+        advisories: list[CheckAdvisory] = []
+        if (
+            context.access_type is not None
+            and context.access_type not in _PERM_SYNCED_ACCESS_TYPES
+        ):
+            advisories.append(CheckAdvisory(message=_PRIVATE_EXPOSURE_ADVISORY))
+        if page.total_count is None:
+            summary = "Private channel search works"
+        else:
+            summary = (
+                f"{counted(page.total_count, 'private channel', 'private channels')} "
+                "found"
+            )
+        return CheckOutput(summary=summary, advisories=advisories)
 
 
 class _ChannelPatternsCheck(_SlackCheck):
@@ -738,7 +1077,7 @@ class _PrivateChannelListingCheck(_SlackCheck):
                 denied_row=_PRIVATE_LISTING_DENIED_ROW,
             )
         if private_channel is None:
-            return _no_private_channel_output()
+            return _no_private_channel_output(context)
         return CheckOutput(
             summary=f"Found private channel #{_channel_name(private_channel)}"
         )
@@ -849,8 +1188,8 @@ class _PrivateMessageHistoryReadCheck(_SlackCheck):
             slack_client,
             SlackChannelVariant.PRIVATE,
             _first_private_channel(
-                slack_client,
-                "Invite the bot to a private channel to index its messages.",
+                context,
+                "The bot must be in a private channel to read its messages.",
             ),
             HistoryRows(
                 history_denied=(
@@ -1075,6 +1414,24 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
                 ),
             )
         visible_channels = channel_keys(all_channels)
+        if org_admin_token(context.credential_json) is not None:
+            # Indexing adds the bot to these, so they are in scope too. A failed
+            # search leaves them out; the Org Admin rows report why.
+            try:
+                visible_channels |= {
+                    key
+                    for channel in _org_private_channels(
+                        slack_client, _bot_team_ids(slack_client)
+                    )
+                    for key in (channel.get("id"), channel.get("name"))
+                    if key
+                }
+            except SlackApiError as e:
+                logger.warning(
+                    "Org Admin channel search failed in the configured channels "
+                    "check: %s",
+                    _error_slug(e),
+                )
         missing = [entry for entry in configured if entry not in visible_channels]
         if not missing:
             return CheckOutput(
@@ -1125,12 +1482,18 @@ def _grid_workspaces(slack_client: SlackSourceOperations) -> dict[str, str | Non
     }
 
 
-def _iter_public_channels(
-    slack_client: SlackSourceOperations,
+_PRIVATE_CHANNEL_DETAIL = "Private"
+
+
+def _iter_readable_channels(
+    slack_client: SlackSourceOperations, include_org_private: bool
 ) -> Iterator[_ListedChannel]:
     """Every unarchived public channel, read page by page. On Enterprise Grid,
     lists each workspace in turn, as the connector does. A channel shared into
-    several workspaces is listed once, by id."""
+    several workspaces is listed once, by id.
+
+    With ``include_org_private``, then every unarchived private channel of
+    those workspaces, from the Org Admin token: indexing adds the bot to them."""
     workspaces: dict[str | None, str | None] = (
         {**_grid_workspaces(slack_client)}
         if _auth_test(slack_client).enterprise_id
@@ -1149,6 +1512,26 @@ def _iter_public_channels(
                     continue
                 seen_ids.add(channel["id"])
                 yield _ListedChannel(channel=channel, workspace=workspace)
+    if not include_org_private:
+        return
+    try:
+        for channel in _org_private_channels(
+            slack_client, [team_id for team_id in workspaces if team_id]
+        ):
+            if not channel.get("id") or channel["id"] in seen_ids:
+                continue
+            seen_ids.add(channel["id"])
+            yield _ListedChannel(
+                channel={**channel, "name": channel.get("name") or channel["id"]},
+                workspace=_PRIVATE_CHANNEL_DETAIL,
+            )
+    except SlackApiError as e:
+        # The Org Admin rows report the cause; the list keeps the public
+        # channels.
+        logger.warning(
+            "Org Admin channel search failed in the channel listing: %s",
+            _error_slug(e),
+        )
 
 
 class _ReadableChannelListingCheck(_SlackCheck):
@@ -1169,10 +1552,12 @@ class _ReadableChannelListingCheck(_SlackCheck):
         )
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
+        include_org_private = org_admin_token(context.credential_json) is not None
+        kind = "channel" if include_org_private else "public channel"
         try:
             # The id survives a rename. The label is the name the admin reads.
             finding: OptionsFinding = bounded_options(
-                _iter_public_channels(_slack_client(context)),
+                _iter_readable_channels(_slack_client(context), include_org_private),
                 key=CheckFindingKey.READABLE_CHANNELS,
                 field_name=_CHANNELS_FIELD,
                 value=lambda listed: listed.channel["id"],
@@ -1187,23 +1572,20 @@ class _ReadableChannelListingCheck(_SlackCheck):
             )
         if finding.truncated:
             return CheckOutput(
-                summary=f"{MAX_FINDING_OPTIONS}+ public channels found",
+                summary=f"{MAX_FINDING_OPTIONS}+ {kind}s found",
                 findings=[finding],
                 advisories=[
                     CheckAdvisory(
                         message=(
                             f"The list shows the first {MAX_FINDING_OPTIONS} "
-                            "public channels only. Type the name of a channel that "
+                            f"{kind}s only. Type the name of a channel that "
                             "the list does not show."
                         )
                     )
                 ],
             )
         return CheckOutput(
-            summary=(
-                f"{counted(len(finding.options), 'public channel', 'public channels')} "
-                "found"
-            ),
+            summary=f"{counted(len(finding.options), kind, f'{kind}s')} found",
             findings=[finding],
         )
 
@@ -1300,7 +1682,7 @@ class _PermSyncPrivateChannelListingCheck(_SlackCheck):
                 ),
             )
         if private_channel is None:
-            return _no_private_channel_output()
+            return _no_private_channel_output(context)
         return CheckOutput(
             summary=f"Found private channel #{_channel_name(private_channel)}"
         )
@@ -1406,7 +1788,7 @@ class _PrivateChannelMemberListingCheck(_SlackCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         slack_client = _slack_client(context)
         channel = _first_private_channel(
-            slack_client, "Invite the bot to a private channel to sync its members."
+            context, "The bot must be in a private channel to list its members."
         )
         name = _channel_name(channel)
         try:
@@ -1518,6 +1900,7 @@ def build_slack_indexing_checks() -> list[CapabilityCheck]:
     order."""
     return [
         _TokenAuthCheck(),
+        _OrgAdminTokenAuthCheck(),
         _ChannelPatternsCheck(),
         _GridWorkspaceListingCheck(),
         _PublicChannelListingCheck(),
@@ -1526,6 +1909,7 @@ def build_slack_indexing_checks() -> list[CapabilityCheck]:
         _ConfiguredChannelsVisibleCheck(),
         _PrivateChannelListingCheck(),
         _PrivateMessageHistoryReadCheck(),
+        _OrgPrivateChannelListingCheck(),
         _UserProfileReadCheck(),
         _ReadableChannelListingCheck(),
     ]

@@ -20,6 +20,10 @@ run with an error that names the unknown channel. Search returns one document
 per thread. With EE permission sync, a thread is readable by the members of its
 channel.
 
+On an Enterprise Grid org, the admin can pick the Bot and Org Admin Tokens
+method and add an Org Admin user token. Indexing then adds the bot to every
+private channel in scope, so nobody has to invite it.
+
 ---
 
 ## Scope
@@ -48,7 +52,15 @@ again with `conversations.replies`, after it applies the channel scope with
 **Checkpoint.** `SlackCheckpoint` holds the channel ids, a per-channel
 completion map, and `current_channel_access`. The last field carries an
 in-flight channel's readers across a checkpoint boundary, because `external_access`
-is set on each document as it is yielded.
+is set on each document as it is yielded. `channels_to_join` holds the private
+channels that the bot must be added to before the crawl reads them.
+
+**Org Admin adds.** With an Org Admin token, the first step of an attempt
+searches the private channels of the bot's Grid workspaces
+(`admin.conversations.search`) and runs them through `filter_channels` with the
+listed channels. `connectors/slack/connector.py:SlackConnector._move_to_next_channel`
+adds the bot (`admin.conversations.invite`) when the crawl gets to a channel.
+The token gets its own rate-limit keys in Redis.
 
 **Channel filter.** `filter_channels` applies includes, then excludes. An exact
 entry matches a channel id or name. A regex matches the name only.
@@ -82,6 +94,14 @@ response body, so a failed check shows them as Error Details.
    (`connectors/slack/connector.py:SlackConnector.reindex`). Archived channels, DMs and
    channels outside the crawl's filter fail, so a re-index cannot add a
    document that a crawl would not.
+6. `org-admin-method-gates-token` **The method decides whether the Org Admin
+   token is used.** An edit merges `credential_json`, so a token can stay after
+   the admin picks Bot Token again.
+   `connectors/slack/source_operations.py:org_admin_token` returns it only for
+   the `org_admin` method or a credential with no method. The search always
+   names the bot's workspaces: a search without `team_ids` covers the whole org.
+   A refused add skips the channel, and a rejected token stops the adds for the
+   attempt; neither raises, so a checkpoint cannot loop on one channel.
 
 ---
 

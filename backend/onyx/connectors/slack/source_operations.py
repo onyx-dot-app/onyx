@@ -16,7 +16,7 @@ import json
 import random
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from enum import Enum
 from http.client import IncompleteRead, RemoteDisconnected
 from typing import Any, Dict, Optional, TypeVar, cast
@@ -66,6 +66,8 @@ from onyx.utils.retry_after import parse_retry_after_seconds
 logger = setup_logger()
 
 _SLACK_LIMIT = 900
+# The largest page ``admin.conversations.search`` returns.
+_ORG_SEARCH_LIMIT = 20
 
 # Used to serialize access to the retry TTL.
 ONYX_SLACK_LOCK_TTL = 1800  # How long the lock is allowed to idle before it expires.
@@ -444,7 +446,10 @@ class SlackAuthTestResponse(SlackResponseModel):
     url: str | None = None
     team: str | None = None
     user: str | None = None
+    user_id: str | None = None
     enterprise_id: str | None = None
+    # True for a token from an install on a whole Enterprise org.
+    is_enterprise_install: bool = False
     # Parsed from the ``X-OAuth-Scopes`` response header, not the payload; None
     # when the header is absent. Lets checks verify scopes whose functional
     # probe would have side effects (``channels:join``).
@@ -466,6 +471,48 @@ class SlackChannelInfoResponse(SlackResponseModel):
 class SlackUserInfoResponse(SlackResponseModel):
     ok: bool = False
     user: dict[str, Any] = {}
+
+
+class SlackOrgChannelsPage(SlackResponseModel):
+    """One page of ``admin.conversations.search``. Unlike the other listings,
+    it carries its cursor at the top level."""
+
+    ok: bool = False
+    conversations: list[dict[str, Any]] = []
+    next_cursor: str = ""
+    total_count: int | None = None
+
+
+class SlackAuthMethod(str, Enum):
+    """The ``authentication_method`` of a Slack credential."""
+
+    BOT_TOKEN = "bot_token"
+    # A bot token, plus an Org Admin user token that adds the bot to private
+    # channels. Enterprise orgs only.
+    ORG_ADMIN = "org_admin"
+
+
+SLACK_BOT_TOKEN_KEY = "slack_bot_token"
+SLACK_ADMIN_TOKEN_KEY = "slack_admin_token"
+SLACK_AUTH_METHOD_KEY = "authentication_method"
+
+
+def org_admin_token(credential_json: Mapping[str, Any]) -> str | None:
+    """The Org Admin token of a Slack credential, or None.
+
+    A named method decides, not the token alone: an edit merges the new
+    ``credential_json`` into the stored one, so a credential switched back to
+    the bot token method still holds its old admin token. A credential that
+    names no method uses the token it holds, as the account form reads it.
+    """
+    if credential_json.get(SLACK_AUTH_METHOD_KEY) not in (
+        None,
+        "",
+        SlackAuthMethod.ORG_ADMIN,
+    ):
+        return None
+    token = credential_json.get(SLACK_ADMIN_TOKEN_KEY)
+    return token if isinstance(token, str) and token else None
 
 
 def slack_api_error_detail(error: SlackApiError) -> SourceApiError | None:
@@ -521,6 +568,22 @@ def _paginate(
         has_more = bool(cursor)
 
 
+def _paginate_org_channels(
+    call: Callable[..., SlackResponse], limit: int, **kwargs: Any
+) -> Generator[SlackOrgChannelsPage, None, None]:
+    """``_paginate`` for ``admin.conversations.search``, whose cursor is a
+    top-level field."""
+    cursor: str | None = None
+    while True:
+        response = call(cursor=cursor, limit=limit, **kwargs)
+        response.validate()
+        page = SlackOrgChannelsPage.model_validate(response.data)
+        yield page
+        cursor = page.next_cursor
+        if not cursor:
+            return
+
+
 def _validated(response: SlackResponse, model: type[_ResponseT]) -> _ResponseT:
     """Validates the payload; operations never return live SDK objects."""
     return model.model_validate(response.data)
@@ -572,6 +635,11 @@ class SlackSourceOperations(SourceOperations):
     Both are built lazily on first use: construction reads the credential (via
     the provider, which audits the decrypt), and credential-time report runs
     must not decrypt for gateways whose operations never run.
+
+    A credential with the Org Admin method also holds an admin user token. The
+    ``*_org_*`` operations use it, through a coordinated client of its own:
+    Slack limits each token apart, so an admin backoff must not delay bot
+    calls.
     """
 
     source = DocumentSource.SLACK
@@ -580,18 +648,54 @@ class SlackSourceOperations(SourceOperations):
 
     _cached_client: WebClient | None = None
     _cached_fast_client: WebClient | None = None
+    _cached_admin_client: WebClient | None = None
+    _cached_admin_fast_client: WebClient | None = None
     # Client construction is idempotent (both builds coordinate through redis),
     # so a shared class-level lock is only hygiene against duplicate builds.
     _client_build_lock: threading.Lock = threading.Lock()
 
     def _bot_token(self) -> str:
-        return cast(str, self.credentials_provider.get_credentials()["slack_bot_token"])
+        return cast(
+            str, self.credentials_provider.get_credentials()[SLACK_BOT_TOKEN_KEY]
+        )
+
+    def _admin_token(self) -> str | None:
+        return org_admin_token(self.credentials_provider.get_credentials())
+
+    def _require_admin_token(self) -> str:
+        token = self._admin_token()
+        if token is None:
+            raise ValueError("The Slack account has no Org Admin token.")
+        return token
+
+    def _admin_client(self) -> WebClient:
+        if self._cached_admin_client is None:
+            with self._client_build_lock:
+                if self._cached_admin_client is None:
+                    self._cached_admin_client = self._build_client(
+                        self._require_admin_token(), prefix_suffix=":org_admin"
+                    )
+        return self._cached_admin_client
+
+    def _admin_fast_client(self) -> WebClient:
+        if self._cached_admin_fast_client is None:
+            with self._client_build_lock:
+                if self._cached_admin_fast_client is None:
+                    self._cached_admin_fast_client = WebClient(
+                        token=self._require_admin_token(),
+                        base_url=SLACK_API_URL,
+                        timeout=_FAST_TIMEOUT,
+                    )
+        return self._cached_admin_fast_client
+
+    def _admin_client_for(self, fast: bool) -> WebClient:
+        return self._admin_fast_client() if fast else self._admin_client()
 
     def _client(self) -> WebClient:
         if self._cached_client is None:
             with self._client_build_lock:
                 if self._cached_client is None:
-                    self._cached_client = self._build_client()
+                    self._cached_client = self._build_client(self._bot_token())
         return self._cached_client
 
     def _fast_client(self) -> WebClient:
@@ -610,8 +714,7 @@ class SlackSourceOperations(SourceOperations):
             self.connector_specific_config or {}
         )
 
-    def _build_client(self) -> WebClient:
-        token = self._bot_token()
+    def _build_client(self, token: str, prefix_suffix: str = "") -> WebClient:
         if not self._config().use_redis:
             return WebClient(
                 token=token,
@@ -621,7 +724,10 @@ class SlackSourceOperations(SourceOperations):
         tenant_id = self.credentials_provider.get_tenant_id()
         if not tenant_id:
             raise ValueError("tenant_id cannot be None!")
-        prefix = make_credential_prefix(self.credentials_provider.get_provider_key())
+        prefix = (
+            make_credential_prefix(self.credentials_provider.get_provider_key())
+            + prefix_suffix
+        )
         return make_slack_web_client(
             prefix,
             token,
@@ -649,6 +755,73 @@ class SlackSourceOperations(SourceOperations):
         result = _validated(response, SlackAuthTestResponse)
         result.granted_scopes = _parse_granted_scopes(response.headers)
         return result
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+    )
+    def check_org_admin_auth(
+        self, *, fast: bool = False
+    ) -> SlackAuthTestResponse | None:
+        """
+        ``auth.test`` with the Org Admin token, with its granted scopes. None
+        when the credential has no Org Admin token.
+        """
+        if self._admin_token() is None:
+            return None
+        response = self._admin_client_for(fast).auth_test()
+        result = _validated(response, SlackAuthTestResponse)
+        result.granted_scopes = _parse_granted_scopes(response.headers)
+        return result
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+    )
+    def search_org_private_channels(
+        self,
+        *,
+        team_ids: list[str] | None = None,
+        limit: int = _ORG_SEARCH_LIMIT,
+        fast: bool = False,
+    ) -> Generator[SlackOrgChannelsPage, None, None]:
+        """``admin.conversations.search`` for the unarchived private channels of
+        the org, or of ``team_ids``, paginated. Needs the Org Admin token.
+
+        Sorted by creation time, which never changes, so a channel created or
+        renamed during the walk cannot move another one past the cursor.
+        """
+        kwargs: dict[str, Any] = {
+            "search_channel_types": ["private_exclude_archived"],
+            "sort": "created",
+            "sort_dir": "asc",
+        }
+        if team_ids:
+            kwargs["team_ids"] = team_ids
+        return _paginate_org_channels(
+            self._admin_client_for(fast).admin_conversations_search,
+            limit=limit,
+            **kwargs,
+        )
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested="Side effect: adds the bot to a private channel; probing it "
+        "would change workspace state. The Org Admin sign-in check verifies "
+        "the `admin.conversations:write` scope instead.",
+    )
+    def add_user_to_org_channel(
+        self, *, channel_id: str, user_id: str
+    ) -> SlackOkResponse:
+        """``admin.conversations.invite`` with the Org Admin token: adds a
+        member to any channel of the org, private ones included."""
+        return _validated(
+            self._admin_client().admin_conversations_invite(
+                channel_id=channel_id, user_ids=[user_id]
+            ),
+            SlackOkResponse,
+        )
 
     @source_operation(
         capabilities={

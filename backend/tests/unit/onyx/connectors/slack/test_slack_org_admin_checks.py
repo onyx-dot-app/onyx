@@ -1,0 +1,309 @@
+"""The Org Admin checks: signing in with the Org Admin token, searching the
+org's private channels, and the private channels that the channel checks add
+to what the bot can index."""
+
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from onyx.configs.constants import DocumentSource
+from onyx.connectors.capability_checks.models import (
+    CapabilityCheckContext,
+    CheckOutput,
+    OptionsFinding,
+)
+from onyx.connectors.capability_checks.runner import run_capability_checks
+from onyx.connectors.exceptions import (
+    CredentialExpiredError,
+    CredentialInvalidError,
+    InconclusiveValidationError,
+    InsufficientPermissionsError,
+    NothingToCheckError,
+)
+from onyx.connectors.slack.capability_checks import build_slack_indexing_checks
+from onyx.connectors.slack.source_operations import (
+    SlackAuthTestResponse,
+    SlackChannelsPage,
+    SlackOrgChannelsPage,
+    SlackTeamsPage,
+    org_admin_token,
+)
+from onyx.db.enums import AccessType
+from tests.unit.onyx.connectors.slack.slack_check_helpers import (
+    auth_response,
+    autospec_gateway,
+    page_side_effect,
+    slack_error,
+)
+
+_AUTH_CHECK_ID = "slack_org_admin_token_auth"
+_LISTING_CHECK_ID = "slack_org_private_channel_listing"
+_ADMIN_SCOPES = ["admin.conversations:read", "admin.conversations:write"]
+_ORG_ADMIN_CREDENTIAL = {
+    "authentication_method": "org_admin",
+    "slack_bot_token": "xoxb-test-token",
+    "slack_admin_token": "xoxp-test-token",
+}
+
+_CHECKS_BY_ID = {check.check_id: check for check in build_slack_indexing_checks()}
+
+
+def _admin_auth(
+    enterprise_id: str | None = "E1",
+    is_enterprise_install: bool = True,
+    granted_scopes: list[str] | None = _ADMIN_SCOPES,
+) -> SlackAuthTestResponse:
+    return SlackAuthTestResponse(
+        ok=True,
+        user="org-admin",
+        enterprise_id=enterprise_id,
+        is_enterprise_install=is_enterprise_install,
+        granted_scopes=granted_scopes,
+    )
+
+
+def _org_gateway(
+    admin_auth: SlackAuthTestResponse | None = None,
+    bot_enterprise_id: str = "E1",
+) -> MagicMock:
+    """A Grid gateway whose bot is deployed to one workspace, T1."""
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id=bot_enterprise_id)
+    gateway.check_org_admin_auth.return_value = admin_auth or _admin_auth()
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1", "name": "Acme"}])
+    )
+    return gateway
+
+
+def _context(
+    gateway: MagicMock,
+    credential_json: dict[str, Any] | None = None,
+    access_type: AccessType | None = None,
+    connector_specific_config: dict[str, Any] | None = None,
+) -> CapabilityCheckContext:
+    return CapabilityCheckContext(
+        source=DocumentSource.SLACK,
+        credential_json=(
+            _ORG_ADMIN_CREDENTIAL if credential_json is None else credential_json
+        ),
+        connector_specific_config=connector_specific_config,
+        source_operations=gateway,
+        access_type=access_type,
+    )
+
+
+def _run(check_id: str, context: CapabilityCheckContext) -> CheckOutput | None:
+    return _CHECKS_BY_ID[check_id].run(context)
+
+
+class TestOrgAdminToken:
+    """The method decides whether the Org Admin token is used, so a token kept
+    from an earlier edit does nothing after the admin picks Bot Token."""
+
+    @pytest.mark.parametrize(
+        ("credential_json", "expected"),
+        [
+            ({**_ORG_ADMIN_CREDENTIAL}, "xoxp-test-token"),
+            # A credential saved without a method.
+            ({"slack_admin_token": "xoxp-test-token"}, "xoxp-test-token"),
+            ({**_ORG_ADMIN_CREDENTIAL, "authentication_method": "bot_token"}, None),
+            ({**_ORG_ADMIN_CREDENTIAL, "slack_admin_token": ""}, None),
+            ({"slack_bot_token": "xoxb-test-token"}, None),
+        ],
+    )
+    def test_method_decides(
+        self, credential_json: dict[str, Any], expected: str | None
+    ) -> None:
+        assert org_admin_token(credential_json) == expected
+
+
+class TestSignInAsOrgAdmin:
+    def test_does_not_apply_to_a_bot_only_credential(self) -> None:
+        gateway = autospec_gateway()
+        context = _context(gateway, credential_json={"slack_bot_token": "xoxb-t"})
+
+        (result,) = run_capability_checks([_CHECKS_BY_ID[_AUTH_CHECK_ID]], context)
+
+        assert result.applicable is False
+
+    def test_org_admin_method_without_a_token_fails(self) -> None:
+        context = _context(
+            autospec_gateway(),
+            credential_json={**_ORG_ADMIN_CREDENTIAL, "slack_admin_token": ""},
+        )
+
+        with pytest.raises(CredentialInvalidError, match="no Org"):
+            _run(_AUTH_CHECK_ID, context)
+
+    def test_a_token_that_is_not_a_user_token_fails(self) -> None:
+        context = _context(
+            _org_gateway(),
+            credential_json={**_ORG_ADMIN_CREDENTIAL, "slack_admin_token": "xoxb-t"},
+        )
+
+        with pytest.raises(CredentialInvalidError, match="xoxp-"):
+            _run(_AUTH_CHECK_ID, context)
+
+    def test_a_rejected_token_is_expired(self) -> None:
+        gateway = _org_gateway()
+        gateway.check_org_admin_auth.side_effect = slack_error("invalid_auth")
+
+        with pytest.raises(CredentialExpiredError, match="Org Admin"):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    @pytest.mark.parametrize(
+        "admin_auth",
+        [
+            _admin_auth(is_enterprise_install=False),
+            _admin_auth(enterprise_id=None),
+        ],
+    )
+    def test_a_workspace_install_fails(self, admin_auth: SlackAuthTestResponse) -> None:
+        gateway = _org_gateway(admin_auth)
+
+        with pytest.raises(InsufficientPermissionsError, match="org-wide install"):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    def test_tokens_from_different_orgs_fail(self) -> None:
+        gateway = _org_gateway(bot_enterprise_id="E2")
+
+        with pytest.raises(CredentialInvalidError, match="E2"):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    def test_missing_scopes_are_named(self) -> None:
+        gateway = _org_gateway(_admin_auth(granted_scopes=["admin.conversations:read"]))
+
+        with pytest.raises(
+            InsufficientPermissionsError, match="admin.conversations:write"
+        ) as raised:
+            _run(_AUTH_CHECK_ID, _context(gateway))
+        assert "admin.conversations:read`" not in str(raised.value)
+
+    def test_no_scope_header_is_inconclusive(self) -> None:
+        gateway = _org_gateway(_admin_auth(granted_scopes=None))
+
+        with pytest.raises(InconclusiveValidationError):
+            _run(_AUTH_CHECK_ID, _context(gateway))
+
+    def test_passes(self) -> None:
+        output = _run(_AUTH_CHECK_ID, _context(_org_gateway()))
+
+        assert output is not None
+        assert output.summary == "Signed in as Org Admin @org-admin"
+
+
+class TestSearchPrivateChannels:
+    def test_an_admin_who_cannot_manage_private_channels_fails(self) -> None:
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = slack_error("not_allowed")
+
+        with pytest.raises(InsufficientPermissionsError, match="Primary Owner"):
+            _run(_LISTING_CHECK_ID, _context(gateway))
+
+    def test_a_missing_scope_fails(self) -> None:
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = slack_error(
+            "missing_scope", needed="admin.conversations:read"
+        )
+
+        with pytest.raises(InsufficientPermissionsError, match="search channels"):
+            _run(_LISTING_CHECK_ID, _context(gateway))
+
+    def test_counts_the_private_channels(self) -> None:
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = page_side_effect(
+            SlackOrgChannelsPage(conversations=[{"id": "G1"}], total_count=42)
+        )
+
+        output = _run(_LISTING_CHECK_ID, _context(gateway))
+
+        assert output is not None
+        assert output.summary == "42 private channels found"
+        gateway.search_org_private_channels.assert_called_once_with(
+            team_ids=["T1"], limit=1
+        )
+
+    def test_a_bot_in_no_workspace_has_nothing_to_search(self) -> None:
+        gateway = _org_gateway()
+        gateway.list_teams.side_effect = page_side_effect(SlackTeamsPage(teams=[]))
+
+        with pytest.raises(NothingToCheckError, match="no workspace"):
+            _run(_LISTING_CHECK_ID, _context(gateway))
+        gateway.search_org_private_channels.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("access_type", "warns"),
+        [
+            (AccessType.PUBLIC, True),
+            (AccessType.PRIVATE, True),
+            (AccessType.SYNC, False),
+            (AccessType.SYNC_RESTRICTED, False),
+            # Before the admin picks a document access.
+            (None, False),
+        ],
+    )
+    def test_warns_when_access_does_not_follow_channel_membership(
+        self, access_type: AccessType | None, warns: bool
+    ) -> None:
+        gateway = _org_gateway()
+        gateway.search_org_private_channels.side_effect = page_side_effect(
+            SlackOrgChannelsPage(conversations=[], total_count=0)
+        )
+
+        output = _run(_LISTING_CHECK_ID, _context(gateway, access_type=access_type))
+
+        assert output is not None
+        assert bool(output.advisories) is warns
+
+
+class TestChannelChecksWithOrgAdmin:
+    """Indexing adds the bot to the org's private channels, so the channel
+    checks count them as channels the bot can index."""
+
+    @staticmethod
+    def _gateway() -> MagicMock:
+        gateway = _org_gateway()
+        gateway.list_channels.side_effect = page_side_effect(
+            SlackChannelsPage(channels=[{"id": "C1", "name": "general"}])
+        )
+        gateway.search_org_private_channels.side_effect = page_side_effect(
+            SlackOrgChannelsPage(conversations=[{"id": "G2", "name": "secret"}])
+        )
+        return gateway
+
+    def test_a_configured_private_channel_is_visible(self) -> None:
+        context = _context(
+            self._gateway(), connector_specific_config={"channels": ["secret"]}
+        )
+
+        output = _run("slack_configured_channels_visible", context)
+
+        assert output is not None
+        assert output.summary == "All 1 selected channel found"
+
+    def test_private_channels_are_channel_options(self) -> None:
+        gateway = self._gateway()
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        gateway.search_org_private_channels.assert_called_once_with(team_ids=["T1"])
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [(o.value, o.detail) for o in finding.options] == [
+            ("C1", "Acme"),
+            ("G2", "Private"),
+        ]
+
+    def test_a_failed_search_keeps_the_public_channels(self) -> None:
+        gateway = self._gateway()
+        gateway.search_org_private_channels.side_effect = slack_error("not_allowed")
+
+        output = _run("slack_readable_channel_listing", _context(gateway))
+
+        assert output is not None
+        (finding,) = output.findings
+        assert isinstance(finding, OptionsFinding)
+        assert [o.value for o in finding.options] == ["C1"]

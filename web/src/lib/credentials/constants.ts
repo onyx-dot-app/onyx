@@ -375,7 +375,28 @@ export const CREDENTIAL_SPECS = {
   }),
   slack: defineCredentialSpec({
     brandName: "Slack",
-    fields: { slack_bot_token: secret("botToken") },
+    fields: {
+      slack_bot_token: secret("botToken"),
+      slack_admin_token: secret("orgAdminToken", {
+        hint: { key: "slackOrgAdminToken" },
+      }),
+    },
+    methods: [
+      {
+        value: "bot_token",
+        label: "botToken",
+        description: "slackBotToken",
+        fields: ["slack_bot_token"],
+      },
+      {
+        // Slack Enterprise only: the admin token adds the bot to every
+        // private channel in scope.
+        value: "org_admin",
+        label: "botAndOrgAdminTokens",
+        description: "slackOrgAdmin",
+        fields: ["slack_bot_token", "slack_admin_token"],
+      },
+    ],
   }),
   bookstack: defineCredentialSpec({
     brandName: "Bookstack",
