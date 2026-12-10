@@ -940,21 +940,29 @@ def _wait_notice(db_session: Session, run: ScheduledTaskRun) -> NotificationType
 def _follow_wait_notice__no_commit(db_session: Session, run: ScheduledTaskRun) -> None:
     """A run can move from an approval wait to a connect wait, or back, with
     no sync in between, so its status stays the same. Its open notification
-    then names the other wait; replace it with the current one."""
+    then names the other wait, or the owner dismissed it; send the current
+    one."""
     current = _wait_notice(db_session, run)
     stale = (
         NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
         if current is NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
         else NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
     )
-    if not db_session.scalar(
-        select(
-            exists().where(
-                Notification.notif_type == stale,
-                Notification.dismissed.is_(False),
-                Notification.additional_data["run_id"].astext == str(run.id),
-            )
-        )
+
+    def notice_exists(notif_type: NotificationType, *, open_only: bool) -> bool:
+        conditions = [
+            Notification.notif_type == notif_type,
+            Notification.additional_data["run_id"].astext == str(run.id),
+        ]
+        if open_only:
+            conditions.append(Notification.dismissed.is_(False))
+        return bool(db_session.scalar(select(exists().where(*conditions))))
+
+    # The wait changed when the run has no notice of it yet, or still shows
+    # the other one. A notice of the current wait that the owner dismissed
+    # stays dismissed.
+    if notice_exists(current, open_only=False) and not notice_exists(
+        stale, open_only=True
     ):
         return
     dismiss_notifications_by_data_value(stale, "run_id", str(run.id), db_session)

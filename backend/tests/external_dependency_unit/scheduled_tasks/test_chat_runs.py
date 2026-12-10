@@ -1504,10 +1504,12 @@ def test_a_7_day_wait_of_a_task_that_does_not_fire_sends_no_pause_notice(
         assert task.status == ScheduledTaskStatus.ACTIVE
 
 
+@pytest.mark.parametrize("dismissed", [False, True])
 def test_the_wait_notification_follows_a_run_from_an_approval_to_a_connect(
     db_session: Session,
     owner: User,
     cleanup: list[int],
+    dismissed: bool,
 ) -> None:
     task, integration = _broken_task(db_session, owner, cleanup)
     run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
@@ -1515,6 +1517,13 @@ def test_the_wait_notification_follows_a_run_from_an_approval_to_a_connect(
     db_session.commit()
     sync_chat_run__no_commit(db_session, run)
     db_session.commit()
+    if dismissed:
+        # The owner closed the approval notice while the run waited.
+        for notification in db_session.scalars(
+            select(Notification).where(Notification.user_id == owner.id)
+        ):
+            notification.dismissed = True
+        db_session.commit()
     # The approval resumed the response, which parked on a connect card before
     # any sync saw it running.
     _connect_request(db_session, response, integration.id)
@@ -1533,3 +1542,22 @@ def test_the_wait_notification_follows_a_run_from_an_approval_to_a_connect(
         )
     }
     assert open_notifications == {NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN}
+
+
+def test_a_dismissed_wait_notice_stays_dismissed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run, _ = _waiting_run(db_session, task, integration)
+    for notification in db_session.scalars(
+        select(Notification).where(Notification.user_id == owner.id)
+    ):
+        notification.dismissed = True
+    db_session.commit()
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    assert _open_notifications(db_session, owner) == []
