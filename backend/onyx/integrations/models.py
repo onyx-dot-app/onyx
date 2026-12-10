@@ -138,16 +138,31 @@ class LinkValue(str, Enum):
 
     INHERIT = "inherit"
     ALLOW = "allow"
+    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
 
 
 class EffectivePolicy(str, Enum):
-    """What happens when a run calls an action."""
+    """What happens when a run calls an action. The values go from the
+    least strict to the most strict."""
 
     ALLOW = "allow"
+    # The Auto Approve Model decides each call: a safe call runs, and each
+    # other call asks.
+    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
+
+    def stricter(self, other: "EffectivePolicy") -> "EffectivePolicy":
+        order = list(EffectivePolicy)
+        return self if order.index(self) >= order.index(other) else other
+
+    @property
+    def needs_approval(self) -> bool:
+        """The call can wait for a person: Ask, or Auto when the model does
+        not find the call safe."""
+        return self in (EffectivePolicy.AUTO, EffectivePolicy.ASK)
 
 
 class ApprovalMode(str, Enum):
@@ -155,6 +170,7 @@ class ApprovalMode(str, Enum):
 
     INTERACTIVE = "interactive"
     # A Slack or Discord bot run: no person can answer, so Ask is Blocked.
+    # Auto runs a call that the model finds safe and refuses each other call.
     NO_APPROVER = "no_approver"
     RUN_WITHOUT_ASKING = "run_without_asking"
 

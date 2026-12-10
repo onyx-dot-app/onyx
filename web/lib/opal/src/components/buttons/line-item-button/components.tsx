@@ -7,7 +7,7 @@ import type {
   RichStr,
   Rounding,
 } from "@opal/types";
-import { Tooltip, type TooltipSide } from "@opal/components";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import type { BadgeProps } from "@opal/components/badge/components";
 import { ContentAction } from "@opal/layouts";
 import type {
@@ -128,6 +128,9 @@ type LineItemButtonOwnProps = Pick<
 
     /** Which side the tooltip appears on. @default "top" */
     tooltipSide?: TooltipSide;
+
+    /** Where the tooltip sits along that side; `"follow"` tracks the pointer. */
+    tooltipAlign?: TooltipAlign;
   };
 
 /**
@@ -155,6 +158,7 @@ function LineItemButton({
   width = "full",
   tooltip,
   tooltipSide = "top",
+  tooltipAlign,
   presentational,
 
   title,
@@ -264,7 +268,7 @@ function LineItemButton({
   );
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip tooltip={tooltip} side={tooltipSide} align={tooltipAlign}>
       {item}
     </Tooltip>
   );

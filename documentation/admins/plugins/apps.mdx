@@ -189,15 +189,19 @@ Each action in a built-in App has one workspace policy:
 | Policy | Effect | Typical use |
 | --- | --- | --- |
 | **Allow** | The agent runs the action without a prompt. | Narrow, low-risk reads |
+| **Auto** | The Auto Approval Model decides each request. A safe request runs; each other request asks as **Ask** does. See [Approvals](/admins/plugins/overview#approvals). | Actions where most requests are safe |
 | **Ask** | The agent stops before the request and shows the user an approval card. | Sends, creates, edits, and broad reads |
 | **Blocked** | The agent does not get the action. Users cannot override it. | Destructive or prohibited actions |
 
 Built-in Apps start with defaults: most reads are **Allow**, and most changes are **Ask**.
 
 <Info>
-  If one request matches more than one action, the strictest policy applies: **Blocked**, then **Ask**, then **Allow**.
-  A request that does not match a cataloged action uses **Ask**.
+  If one request matches more than one action, the strictest policy applies: **Blocked**, then **Ask**, then **Auto**,
+  then **Allow**. A request that does not match a cataloged action uses **Ask**.
 </Info>
+
+The Auto Approval Model does not get a request whose body the approval card cannot show. That request uses **Ask**,
+also when its action uses **Auto**.
 
 ### User approvals
 

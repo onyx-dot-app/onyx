@@ -279,6 +279,45 @@ class ToolApprovalDenial(BaseModel):
     outcome: Literal["rejected", "disabled"]
 
 
+class AutoApprovalVerdict(str, Enum):
+    SAFE = "safe"
+    REQUIRES_INPUT = "requires_input"
+
+
+class AutoApprovalDecision(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    verdict: AutoApprovalVerdict
+    # The model's reason; None when the model gave no answer.
+    reason: str | None = None
+
+
+class AutoApprovalCall(BaseModel):
+    """What the model reads of one call. Each field is untrusted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_name: str
+    description: str
+    read_only: bool | None
+    arguments: dict[str, JsonValue]
+
+
+class ToolAutoApproval(BaseModel):
+    """Progress details of a call that the Auto Approve Model approved. The
+    call's card shows the saved request as approved, with the reason."""
+
+    approval_id: str
+    # The call that the request is for: the step's call, or a call that its
+    # tool made for the model.
+    tool_call_id: str
+    tool_name: str
+    display_name: str
+    arguments: dict[str, JsonValue]
+    app_name: str | None
+    reason: str | None
+
+
 class MessageRendering(BaseModel):
     """Chat display settings retained with one generated message for history replay."""
 
@@ -1164,6 +1203,8 @@ class SavedToolApproval(BaseModel):
     decision: ApprovalDecision | None
     decided_via: ApprovalDecidedVia | None
     decided_at: datetime | None
+    # The Auto Approve Model's reason for an AUTO_MODEL approval.
+    decision_reason: str | None = None
     # The kind of the request's integration. None for a built-in action and
     # after the integration is deleted.
     integration_kind: IntegrationKind | None = None

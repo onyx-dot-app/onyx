@@ -572,9 +572,40 @@ def get_search_selection_decision_client(
 ) -> DecisionClient | None:
     """A decision client for the Search Selection model when it is a
     decision-only model; None when it is unset or can chat."""
+    return get_role_decision_client(
+        ModelRole.SEARCH_SELECTION, additional_headers, timeout, decision_only=True
+    )
+
+
+def get_auto_approval_client(
+    additional_headers: dict[str, str] | None = None,
+    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+) -> DecisionClient | None:
+    """A decision client for the Auto Approve Model; None when it is unset.
+    A model that can also chat, such as an OpenAI chat model with the decision
+    capability, decides through the same client."""
+    return get_role_decision_client(
+        ModelRole.AUTO_APPROVAL, additional_headers, timeout, decision_only=False
+    )
+
+
+def get_role_decision_client(
+    role: ModelRole,
+    additional_headers: dict[str, str] | None = None,
+    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+    *,
+    decision_only: bool,
+) -> DecisionClient | None:
+    """A decision client for the role's model; None when the role is unset or
+    its model has no decision capability. With `decision_only`, also None
+    when the model can chat, which then serves the role as an LLM."""
     with get_session_with_current_tenant() as db_session:
-        model = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
-        if model is None or not _is_decision_only(model):
+        model = fetch_role_model(db_session, role)
+        if model is None or not (
+            _is_decision_only(model)
+            if decision_only
+            else LLMModelFlowType.DECISION in set(model.llm_model_flow_types)
+        ):
             return None
         provider = model.llm_provider
         api_key = (

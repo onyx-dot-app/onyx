@@ -26,11 +26,12 @@ export default async function Layout({ children }: LayoutProps) {
   return (
     <ProjectsProvider>
       <VoiceModeProvider>
-        <RootLayout.Root>
-          <AppSidebar />
-          <AppChrome>{children}</AppChrome>
-        </RootLayout.Root>
-        <RequiredIntegrationGate />
+        <RequiredIntegrationGate>
+          <RootLayout.Root>
+            <AppSidebar />
+            <AppChrome>{children}</AppChrome>
+          </RootLayout.Root>
+        </RequiredIntegrationGate>
       </VoiceModeProvider>
     </ProjectsProvider>
   );

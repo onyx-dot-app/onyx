@@ -65,6 +65,7 @@ from onyx.chat.tool_results import (
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.db.enums import ApprovalDecidedVia
 from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
@@ -718,8 +719,17 @@ def replay_response(
                 packets.append(
                     Packet(
                         placement=approval_placement,
-                        obj=renderer_of_call.approval_resolved(
-                            approval_id, approval_outcome(ended_answer(approval))
+                        obj=(
+                            renderer_of_call.approval_resolved(
+                                approval_id,
+                                "approved",
+                                auto_approved=True,
+                                auto_reason=approval.decision_reason,
+                            )
+                            if approval.decided_via == ApprovalDecidedVia.AUTO_MODEL
+                            else renderer_of_call.approval_resolved(
+                                approval_id, approval_outcome(ended_answer(approval))
+                            )
                         ),
                     )
                 )
