@@ -2,8 +2,8 @@
 
 > Thin clients that bring Onyx outside the main web app: a Tauri desktop
 > shell, a chat widget that a site embeds, and a Chrome extension. None runs
-> product logic, and only the widget and the desktop launcher call the chat
-> endpoints themselves.
+> product logic, and only the widget, the desktop launcher and the example
+> widget proxy (`examples/widget-proxy/`) call the chat endpoints themselves.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. JWT passthrough for the widget works on single-tenant
@@ -23,7 +23,11 @@ deployments only.
   box. Answers stream as in the main app. There is no login screen. The site
   owner either puts a scoped API key in the page, or gives the widget a
   `tokenProvider` function that returns the visitor's own IdP token, so each
-  visitor acts as their own Onyx user. The transcript survives a reload in the
+  visitor acts as their own Onyx user. A third option is the example proxy in
+  `examples/widget-proxy/`, which the site owner hosts: it checks the visitor
+  with the owner's auth code, calls Onyx with an API key that never reaches the
+  page, and can add per-visitor `additional_context` and `mcp_headers` to each
+  message. The transcript survives a reload in the
   same tab for 24 hours. The admin guide is
   `documentation/deployment/configuration/website_widget.mdx`.
 - **A Chrome user** gets a side panel with the full web app, a "select text
