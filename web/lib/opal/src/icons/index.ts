@@ -47,6 +47,8 @@ export { default as SvgBullhorn } from "@opal/icons/bullhorn";
 export { default as SvgCalendar } from "@opal/icons/calendar";
 export { default as SvgCheck } from "@opal/icons/check";
 export { default as SvgCheckAll } from "@opal/icons/check-all";
+export { default as SvgCheckAllCircle } from "@opal/icons/check-all-circle";
+export { default as SvgCheckAllSquare } from "@opal/icons/check-all-square";
 export { default as SvgCheckCircle } from "@opal/icons/check-circle";
 export { default as SvgCheckSmall } from "@opal/icons/check-small";
 export { default as SvgCheckSquare } from "@opal/icons/check-square";

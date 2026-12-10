@@ -42,6 +42,8 @@ from onyx.db.models import (
     Persona,
     Persona__User,
     SamlAccount,
+    ScheduledTask,
+    ScheduledTask__RemovedIntegration,
     ScimUserMapping,
     User,
     User__ExternalUserGroupId,
@@ -1088,6 +1090,16 @@ def delete_user_from_db__no_commit(
         DocumentSet.user_id == user_to_delete.id
     ).update({DocumentSet.user_id: None})
     release_personas_owned_by_user__no_commit(db_session, user_to_delete.id)
+    # The task delete cascades, but these records have no foreign key.
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.scheduled_task_id.in_(
+                select(ScheduledTask.id).where(
+                    ScheduledTask.user_id == user_to_delete.id
+                )
+            )
+        )
+    )
 
     db_session.query(DocumentSet__User).filter(
         DocumentSet__User.user_id == user_to_delete.id

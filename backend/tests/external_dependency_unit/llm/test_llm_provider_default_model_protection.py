@@ -599,3 +599,68 @@ class TestCapabilityChangesCannotEraseADefault:
                 ),
                 db_session=db_session,
             )
+
+
+class TestOmittedBaseModelKeepsTheStoredValue:
+    """base_model is optional on an update. A client that omits it, such as the
+    Terraform provider, keeps the stored identity; an explicit null clears it."""
+
+    def _upsert(
+        self,
+        db_session: Session,
+        provider: LLMProviderView,
+        model: ModelConfigurationUpsertRequest,
+    ) -> None:
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                id=provider.id,
+                name=provider.name,
+                provider=LlmProviderNames.OPENAI,
+                api_key="sk-test-key-00000000000000000000000000000000000",
+                api_key_changed=True,
+                model_configurations=[model],
+            ),
+            db_session=db_session,
+        )
+
+    def _stored_base_model(self, db_session: Session, provider_id: int) -> str | None:
+        model_config = db_session.scalar(
+            select(ModelConfiguration).where(
+                ModelConfiguration.llm_provider_id == provider_id,
+                ModelConfiguration.name == "my-deployment",
+            )
+        )
+        assert model_config is not None
+        db_session.refresh(model_config)
+        return model_config.base_model
+
+    def test_omitted_base_model_keeps_and_null_clears(
+        self,
+        db_session: Session,
+        provider_name: str,
+    ) -> None:
+        provider = _create_test_provider(
+            db_session,
+            provider_name,
+            models=[
+                ModelConfigurationUpsertRequest(
+                    name="my-deployment", base_model="gpt-5", is_enabled=True
+                )
+            ],
+        )
+
+        self._upsert(
+            db_session,
+            provider,
+            ModelConfigurationUpsertRequest(name="my-deployment", is_enabled=True),
+        )
+        assert self._stored_base_model(db_session, provider.id) == "gpt-5"
+
+        self._upsert(
+            db_session,
+            provider,
+            ModelConfigurationUpsertRequest(
+                name="my-deployment", base_model=None, is_enabled=True
+            ),
+        )
+        assert self._stored_base_model(db_session, provider.id) is None

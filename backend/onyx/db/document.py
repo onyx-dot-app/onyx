@@ -2,7 +2,7 @@ import contextlib
 import time
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
 
@@ -1422,7 +1422,7 @@ def upsert_document_by_connector_credential_pair(
                 DbDocument.id.in_(inserted_document_ids),
                 DbDocument.chunk_count.is_not(None),
             )
-            .values(last_modified=datetime.now(timezone.utc))
+            .values(last_modified=later_last_modified())
         )
     db_session.commit()
 
@@ -1564,6 +1564,19 @@ def update_docs_last_modified__no_commit(
         doc.last_modified = now
 
 
+def later_last_modified() -> ColumnElement[datetime]:
+    """A last_modified value for a bulk UPDATE that marks documents for sync.
+
+    Postgres reads clock_timestamp() for each row after the row lock, and the
+    value always moves past the stored one. A timestamp taken before the
+    UPDATE can be older than a change that commits while the UPDATE waits for
+    a lock, and would replace it, so metadata sync would skip that change."""
+    return func.greatest(
+        func.clock_timestamp(),
+        DbDocument.last_modified + timedelta(microseconds=1),
+    )
+
+
 def mark_cc_pair_documents_for_sync__no_commit(
     db_session: Session, cc_pair_ids: Collection[int]
 ) -> None:
@@ -1590,7 +1603,7 @@ def mark_cc_pair_documents_for_sync__no_commit(
             DbDocument.id.in_(cc_pair_document_ids),
             DbDocument.chunk_count.is_not(None),
         )
-        .values(last_modified=datetime.now(timezone.utc))
+        .values(last_modified=later_last_modified())
     )
 
 

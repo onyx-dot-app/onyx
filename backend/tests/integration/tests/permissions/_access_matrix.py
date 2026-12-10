@@ -22,7 +22,7 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Any, NamedTuple
 
-import httpx
+import httpx2
 import pytest
 
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -49,9 +49,9 @@ def call_endpoint(
     body: dict[str, Any] | None,
     headers: dict[str, str] | None,
     cookies: Any = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     # Go through the shared client, not `requests` — it resolves to the in-process
-    # TestClient locally and a real httpx.Client in the docker e2e. Raw requests only
+    # TestClient locally and a real httpx2.Client in the docker e2e. Raw requests only
     # ever reaches a live server on :8080, so it can't run in-process.
     kwargs: dict[str, Any] = {"headers": headers or {}, "timeout": 30}
     if cookies is not None:
@@ -121,7 +121,7 @@ _GATE_BY_DETAIL_PREFIX: list[tuple[str, Gate]] = [
 ]
 
 
-def gate_of(resp: httpx.Response) -> Gate:
+def gate_of(resp: httpx2.Response) -> Gate:
     """Classify a 403 by the auth layer that raised it. A handler-level 403 (e.g.
     persona handlers re-raising ValueError) matches nothing and is NOT_A_GATE."""
     if resp.status_code != 403:
@@ -143,7 +143,7 @@ def gate_of(resp: httpx.Response) -> Gate:
     return Gate.NOT_A_GATE
 
 
-def _is_gate_denial(resp: httpx.Response) -> bool:
+def _is_gate_denial(resp: httpx2.Response) -> bool:
     return gate_of(resp) is not Gate.NOT_A_GATE
 
 
@@ -155,7 +155,7 @@ _EXPECTED_GATE: dict[str, Gate] = {
 
 
 def assert_response(
-    resp: httpx.Response,
+    resp: httpx2.Response,
     method: str,
     path: str,
     user_kind: str,

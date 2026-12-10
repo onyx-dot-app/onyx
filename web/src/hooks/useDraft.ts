@@ -59,22 +59,26 @@ export function readDraft<T>(
   }
 }
 
-/** Writes a draft now, also for a page that is not open. Empty values remove the key. */
+/** Writes a draft now, also for a page that is not open. Empty values
+ * remove the key. Returns false when the storage refused the write. */
 export function writeDraft<T>(
   key: string,
   value: T,
   isEmpty: (value: T) => boolean = defaultIsEmpty,
   kind: DraftStorage = "session"
-) {
+): boolean {
   const storage = getStorage(kind);
-  if (!storage) return;
+  if (!storage) return false;
   try {
     if (isEmpty(value)) {
       storage.removeItem(key);
     } else {
       storage.setItem(key, JSON.stringify(value));
     }
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface UseDraftOptions<T> {

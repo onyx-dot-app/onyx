@@ -98,31 +98,41 @@ def resolve_document_access_pairs(
     return pairs
 
 
-def apply_resolved_document_access_filter(
+def apply_document_access_branches(
+    stmt: Select, branches: list[ColumnElement[bool]]
+) -> Select:
+    """Keep the rows of `stmt` that any of `branches`, from
+    `resolved_document_access_branches`, grants. Joins
+    `DocumentByConnectorCredentialPair` but not the pair table, so a document
+    in several granting pairs still yields one row per pair."""
+    return stmt.join(
+        DocumentByConnectorCredentialPair,
+        Document.id == DocumentByConnectorCredentialPair.id,
+    ).where(or_(*branches) if branches else false())
+
+
+def resolved_document_access_branches(
     db_session: Session,
-    stmt: Select,
     pairs: DocumentAccessPairs,
     user_email: str | None,
     external_group_ids: list[str],
     user_id: UUID | None = None,
     prior_emails: list[str] | None = None,
-) -> Select:
-    """`apply_document_access_filter` with its pair checks already resolved.
-    Joins `DocumentByConnectorCredentialPair` but not the pair table, so a
-    document in several granting pairs still yields one row per pair."""
-    stmt = stmt.join(
-        DocumentByConnectorCredentialPair,
-        Document.id == DocumentByConnectorCredentialPair.id,
-    )
+) -> list[ColumnElement[bool]]:
+    """`apply_document_access_filter`'s checks with its pairs already
+    resolved, as one condition per way a `Document` row joined to
+    `DocumentByConnectorCredentialPair` can grant access: through an open
+    pair, or through a perm-synced pair and the document's ACL. A document is
+    accessible when any branch matches; no branch means nothing is."""
     row_pair = tuple_(
         DocumentByConnectorCredentialPair.connector_id,
         DocumentByConnectorCredentialPair.credential_id,
     )
-    access_filters: list[ColumnElement[bool]] = []
+    branches: list[ColumnElement[bool]] = []
     if pairs.open_pairs:
-        access_filters.append(row_pair.in_(pairs.open_pairs))
+        branches.append(row_pair.in_(pairs.open_pairs))
     if pairs.acl_pairs:
-        access_filters.append(
+        branches.append(
             and_(
                 row_pair.in_(pairs.acl_pairs),
                 _document_acl_match(
@@ -130,7 +140,7 @@ def apply_resolved_document_access_filter(
                 ),
             )
         )
-    return stmt.where(or_(*access_filters) if access_filters else false())
+    return branches
 
 
 def _open_cc_pair_clause(user_id: UUID | None) -> ColumnElement[bool]:

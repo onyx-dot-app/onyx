@@ -104,6 +104,7 @@ Common plugin actions:
 
 A tool argument override sets one argument of a plugin action for the Agent.
 The model sees that the Agent sets the argument, but it does not see the value.
+If the tool returns the value in its output, the model sees the value in that output.
 Onyx replaces any value that the model sends. Use an override when the model must not choose a value,
 for example the ID of the customer whose data a tool reads.
 
@@ -122,7 +123,7 @@ for example the ID of the customer whose data a tool reads.
   </Step>
 </Steps>
 
-Onyx converts the value to the argument's type. For an integer, number, boolean, array, or object argument,
+Onyx converts the value to the argument's type. For an integer, number, boolean, array, object, or null argument,
 the value must be valid JSON, such as `42` or `true`.
 
 A fixed value means nobody can choose the argument. A header value means the caller of the chat API chooses it.
@@ -135,10 +136,16 @@ Header values have these rules:
 - `{{header.Name}}` is the only placeholder. Header names are not case sensitive.
 - If a request does not send the header and the chat has no saved value for it, each call of the action fails.
 - If a request does not send a header that an earlier request in the chat sent, Onyx uses the saved value.
+  An incognito chat that keeps no conversation content saves no values.
 - The model never chooses the value.
-- The chat saves the values of the headers that its Agent's overrides read. Onyx saves no other headers.
-- A queued message uses the header values of the request that queued it.
+- The chat saves the values of the headers that its Agent's overrides read,
+  and of the headers that the [preset hooks](/overview/core_features/plugins#preset-hooks) of the user's plugins read.
+  Onyx saves no other headers.
+- A queued message uses only the header values of the request that queued it. It does not use the saved values,
+  and its values replace the saved values. Send all the required headers with each request that queues a message.
 - Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values.
+  In an incognito chat that keeps no conversation content, these turns have no values,
+  so each call of an action with a header value fails.
 - Slack bots and scheduled tasks send no request headers, so actions with header values fail there.
   Fixed values work everywhere.
 

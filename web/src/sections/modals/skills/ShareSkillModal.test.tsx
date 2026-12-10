@@ -11,7 +11,6 @@ import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import { FetchError } from "@/lib/fetcher";
 
 let mockIsAdmin = true;
-let mockPublishing = "OPEN";
 let mockSharing: boolean | undefined = undefined;
 const mockToast = { success: jest.fn(), info: jest.fn(), error: jest.fn() };
 let mockIsManager = false;
@@ -27,7 +26,6 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({
-    plugin_publishing: mockPublishing,
     plugin_sharing: mockSharing,
   }),
 }));
@@ -84,7 +82,6 @@ describe("ShareSkillModal", () => {
     mockGroupsError = undefined;
     mockRefreshGroups.mockReset();
     mockIsAdmin = true;
-    mockPublishing = "OPEN";
     mockSharing = undefined;
     Object.values(mockToast).forEach((fn) => fn.mockReset());
     mockIsManager = false;
@@ -107,6 +104,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -133,6 +131,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -183,6 +182,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={onSaved}
@@ -242,6 +242,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -277,6 +278,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -313,6 +315,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -347,6 +350,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -391,6 +395,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -433,6 +438,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -468,6 +474,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -499,6 +506,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={onClose}
         onSaved={jest.fn()}
@@ -539,6 +547,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -557,6 +566,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -585,6 +595,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -603,6 +614,16 @@ describe("ShareSkillModal", () => {
       await screen.findByText("Publishing cannot be undone")
     ).toBeInTheDocument();
     expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after you publish it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();
+    // The warning does not repeat the row's "after you publish it".
+    expect(
+      screen.queryByText(/After you publish this skill/)
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", { name: "Change organization permission" })
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -614,11 +635,295 @@ describe("ShareSkillModal", () => {
     );
   });
 
-  it("tells a non-admin author that a publish under Requires review goes to an admin", async () => {
-    mockIsAdmin = false;
-    mockPublishing = "REQUIRES_REVIEW";
+  it("offers Not available only for a skill that is or will be published", async () => {
     mockLoadSkill.mockResolvedValue(
-      customFixture({ user_permission: "OWNER", public_permission: null })
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: null,
+      })
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole("combobox", { name: "Installation" })
+    );
+    expect(screen.getByRole("option", { name: /^Available/ })).toBeVisible();
+    expect(
+      screen.queryByRole("option", { name: /^Not available/ })
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    await pickCompanySetting(/^Not available/);
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Not available"
+    );
+  });
+
+  it("keeps a stored Not available on a private skill visible", async () => {
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: "NOT_AVAILABLE",
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Not available");
+    expect(
+      screen.getByText("Only the people with access can use it.")
+    ).toBeInTheDocument();
+  });
+
+  it("shows a published skill that is Not available as hidden from the organization", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        installation_policy: null,
+        default_installation_policy: "NOT_AVAILABLE",
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(await screen.findByText("Organization")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Published. Everyone in the organization can use this skill."
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it("updates General access when an admin makes a published skill Not available", async () => {
+    mockLoadSkill.mockResolvedValue(
+      customFixture({ user_permission: "OWNER", public_permission: "VIEWER" })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        "Published. Everyone in the organization can use this skill."
+      )
+    ).toBeInTheDocument();
+    await pickCompanySetting(/^Not available/);
+    expect(
+      screen.getByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("shows that a publish under a Not available Default Access hides the skill", async () => {
+    mockLoadSkill.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/plugins/organization-library/default-access"
+          ? { installation_policy: "NOT_AVAILABLE" }
+          : customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+              default_installation_policy: "AVAILABLE",
+            })
+      )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Default access (Available)");
+    await user.click(
+      screen.getByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You cannot make this skill private again. Only an organization-wide skill manager can delete it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Default access (Not available)"
+    );
+
+    await pickCompanySetting(/^Available/);
+    expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after you publish it."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/^Hidden from the organization/)
+    ).not.toBeInTheDocument();
+  });
+
+  it("waits for Default Access before it publishes a skill with no own setting", async () => {
+    mockLoadSkill.mockImplementation((url: string) =>
+      url === "/api/plugins/organization-library/default-access"
+        ? new Promise(() => {})
+        : Promise.resolve(
+            customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+            })
+          )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findAllByText("Loading sharing details...")
+    ).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await pickCompanySetting(/^Available/);
+    expect(
+      screen.queryByText("Loading sharing details...")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("shows an error with a retry when Default Access does not load", async () => {
+    let defaultAccess: Promise<unknown> = Promise.reject(
+      new FetchError("Failed", 500, null)
+    );
+    defaultAccess.catch(() => {});
+    mockLoadSkill.mockImplementation((url: string) =>
+      url === "/api/plugins/organization-library/default-access"
+        ? defaultAccess
+        : Promise.resolve(
+            customFixture({
+              user_permission: "OWNER",
+              public_permission: null,
+              installation_policy: null,
+            })
+          )
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findByText("Could not load Default Access.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A publish follows Default Access, and Onyx cannot load it. Choose an Installation setting, or try again."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    defaultAccess = Promise.resolve({ installation_policy: "NOT_AVAILABLE" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByText(
+        "Hidden from the organization: Installation is Not available. Only people and groups with access, and groups with a more open install setting, can use this skill."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Could not load Default Access.")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("tells a non-admin author when the server says a publish needs review", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        publish_action: "review",
+      })
     );
     mockUpdateSkillShares.mockResolvedValue(
       customFixture({
@@ -632,6 +937,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -663,7 +969,6 @@ describe("ShareSkillModal", () => {
 
   it("shows a pending publish request when the dialog opens again", async () => {
     mockIsAdmin = false;
-    mockPublishing = "REQUIRES_REVIEW";
     mockLoadSkill.mockResolvedValue(
       customFixture({
         user_permission: "OWNER",
@@ -675,6 +980,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -690,10 +996,9 @@ describe("ShareSkillModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no review notice to a non-admin with organization-wide manage:plugins", async () => {
+  it("shows no review notice when the server publishes at once", async () => {
     mockIsAdmin = false;
     mockIsManager = true;
-    mockPublishing = "REQUIRES_REVIEW";
     mockLoadSkill.mockResolvedValue(
       customFixture({ user_permission: "OWNER", public_permission: null })
     );
@@ -702,6 +1007,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -721,17 +1027,21 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("blocks a publish when the Publishing setting is Off for the user", async () => {
+  it("blocks a publish when the server says publishing is off", async () => {
     mockIsAdmin = false;
-    mockPublishing = "OFF";
     mockLoadSkill.mockResolvedValue(
-      customFixture({ user_permission: "OWNER", public_permission: null })
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        publish_action: "off",
+      })
     );
     const user = setupUser();
     render(
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -749,8 +1059,70 @@ describe("ShareSkillModal", () => {
     expect(
       screen.queryByText("Publishing cannot be undone")
     ).not.toBeInTheDocument();
+    // The skill cannot be published, so it stays with the people with access.
+    expect(
+      screen.getByText("Only the people with access can use it.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/after you publish it/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(mockUpdateSkillShares).not.toHaveBeenCalled();
+  });
+
+  it("says a new skill needs review when the server says so", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockImplementation(async (url: string) =>
+      url === "/api/plugins"
+        ? { builtins: [], customs: [], publish_action: "review" }
+        : customFixture({ user_permission: "OWNER" })
+    );
+    render(
+      <ShareSkillModal
+        mode="create"
+        draft={customFixture({ user_permission: "OWNER" })}
+        onSaveDraft={jest.fn()}
+        open
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText(/stays private until an admin approves/)
+    ).toBeInTheDocument();
+  });
+
+  it("explains a failed check of what a new skill's publish does and retries it", async () => {
+    mockIsAdmin = false;
+    const user = setupUser();
+    mockLoadSkill
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue({
+        builtins: [],
+        customs: [],
+        publish_action: "review",
+      });
+    render(
+      <ShareSkillModal
+        mode="create"
+        draft={customFixture({ user_permission: "OWNER" })}
+        onSaveDraft={jest.fn()}
+        open
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText(/could not check what a publish does/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByText(/stays private until an admin approves/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/could not check what a publish does/)
+    ).not.toBeInTheDocument();
   });
 
   it("keeps creation settings local until the skill is created", async () => {
@@ -776,7 +1148,7 @@ describe("ShareSkillModal", () => {
     expect(mockUpdateSkillShares).not.toHaveBeenCalled();
   });
 
-  it("does not offer installation policies to non-admin owners", () => {
+  it("does not offer installation policies to non-admin owners", async () => {
     mockIsAdmin = false;
     render(
       <ShareSkillModal
@@ -787,6 +1159,9 @@ describe("ShareSkillModal", () => {
         onClose={jest.fn()}
       />
     );
+    expect(
+      await screen.findByText("Publishing cannot be undone")
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: "Installation" })
     ).not.toBeInTheDocument();
@@ -801,6 +1176,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -832,6 +1208,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -856,6 +1233,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -906,6 +1284,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -961,6 +1340,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1010,6 +1390,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1055,6 +1436,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1092,6 +1474,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1111,6 +1494,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1144,6 +1528,7 @@ describe("ShareSkillModal", () => {
         <ShareSkillModal
           mode="edit"
           skillId="custom-1"
+          fallbackTitle="custom-1"
           open
           onClose={jest.fn()}
           onSaved={jest.fn()}

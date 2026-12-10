@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import update
 
@@ -70,7 +70,7 @@ def _is_session_deleted(chat_session: DATestChatSession, user: DATestUser) -> bo
             user_performing_action=user,
         )
         return len(history) == 0
-    except httpx.HTTPStatusError as e:
+    except httpx2.HTTPStatusError as e:
         if e.response.status_code in (404, 400):
             return True
         raise

@@ -140,7 +140,6 @@ class UserPreferences(BaseModel):
     # Always a list. A user with no pins has an empty one; there is no
     # meaningful null here, and the frontend used to branch on it.
     pinned_assistants: list[int] = []
-    shortcut_enabled: bool | None = None
 
     auto_scroll: bool | None = None
     temperature_override_enabled: bool | None = None
@@ -177,7 +176,6 @@ class UserPreferences(BaseModel):
         """The response for saved preferences, or for the column defaults that
         `fetch_user_preferences` returns when none are saved."""
         return cls(
-            shortcut_enabled=preferences.shortcut_enabled,
             chosen_assistants=preferences.chosen_assistants,
             default_model=preferences.default_model,
             hidden_assistants=preferences.hidden_assistants,

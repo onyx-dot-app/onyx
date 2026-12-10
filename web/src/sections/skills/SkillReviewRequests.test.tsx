@@ -267,7 +267,8 @@ describe("SkillReviewRequests", () => {
       expect(mockReviewSkillVersion).toHaveBeenCalledWith(
         "skill-2",
         "version-9",
-        "approve"
+        "approve",
+        undefined
       )
     );
     expect(mockToast.success).toHaveBeenCalledWith(
@@ -337,7 +338,7 @@ describe("SkillReviewRequests", () => {
     consoleError.mockRestore();
   });
 
-  it("denies a request from the review", async () => {
+  it("denies a request with a reason from the review", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
     await openRequests();
@@ -345,19 +346,49 @@ describe("SkillReviewRequests", () => {
     await user.click(
       await screen.findByRole("button", { name: "Review report-writer" })
     );
-    const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Deny" }));
+    const review = await screen.findByRole("dialog");
+    await user.click(within(review).getByRole("button", { name: "Deny" }));
+    expect(await screen.findByText("Deny v1 of report-writer?")).toBeVisible();
+    const denyStep = screen.getByRole("dialog");
+    expect(mockReviewSkillVersion).not.toHaveBeenCalled();
+    await user.type(
+      within(denyStep).getByRole("textbox"),
+      "Remove the API key."
+    );
+    await user.click(within(denyStep).getByRole("button", { name: "Deny" }));
 
     await waitFor(() =>
       expect(mockReviewSkillVersion).toHaveBeenCalledWith(
         "skill-1",
         "version-1",
-        "deny"
+        "deny",
+        "Remove the API key."
       )
     );
     expect(mockToast.success).toHaveBeenCalledWith(
       "Denied version 1 of report-writer."
     );
+  });
+
+  it("goes back from the deny step to the review", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Deny",
+      })
+    );
+    await user.click(await screen.findByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Approve" })
+    ).toBeVisible();
+    expect(mockReviewSkillVersion).not.toHaveBeenCalled();
   });
 
   it("renders nothing when no skills wait for review", async () => {

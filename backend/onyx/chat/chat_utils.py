@@ -19,7 +19,7 @@ from onyx.chat.models import (
     ChatHistoryMessage,
     ChatHistoryResult,
     PromptMetadata,
-    picked_skill_messages,
+    mention_messages,
     read_message_rendering,
 )
 from onyx.chat.prompt_formatting import count_message_tokens
@@ -337,7 +337,7 @@ def capture_chat_history(
                 is_clarification=message.is_clarification,
                 # A row that keeps no conversation content keeps no skill
                 # messages; temporary history holds them.
-                skill_messages=picked_skill_messages(
+                skill_messages=mention_messages(
                     f"chat:{message.id}", message.mentions, message.skill_messages
                 )
                 if message.mentions

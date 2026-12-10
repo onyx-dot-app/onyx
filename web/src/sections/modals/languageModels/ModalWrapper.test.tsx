@@ -134,4 +134,25 @@ describe("provider modal before the known models load", () => {
     expect(await screen.findByText("known-chat-model")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
   });
+
+  it("shows the shimmer, then one quiet line with no search for no models", async () => {
+    render(<OpenAIModal />);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Search models")
+    ).not.toBeInTheDocument();
+
+    resolveCatalog([]);
+
+    expect(
+      await screen.findByText(
+        "Enter the provider's details to load its models."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("No models")).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Search models")
+    ).not.toBeInTheDocument();
+  });
 });

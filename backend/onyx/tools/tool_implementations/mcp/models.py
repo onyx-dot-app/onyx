@@ -1,0 +1,16 @@
+from pydantic import BaseModel, JsonValue
+
+from onyx.tools.models import ToolResultFile
+
+
+class MCPResultView(BaseModel):
+    """What the model reads and the chat shows, and the files of the media."""
+
+    # Without structured content: {"tool_result": text}. With it:
+    # {"structured_content": value}, plus "text" when the text says more
+    # than the value's own JSON. "media" lists the media blocks in order:
+    # the file each one became, or why it has none.
+    payload: dict[str, JsonValue]
+    files: list[ToolResultFile]
+    # What a code mode program gets: `program_call_result`.
+    call_result: dict[str, JsonValue]

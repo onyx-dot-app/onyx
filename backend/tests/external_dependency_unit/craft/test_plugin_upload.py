@@ -92,6 +92,7 @@ def _plugin_zip(
     name: str,
     skills: list[str],
     *,
+    commands: tuple[str, ...] = (),
     servers: dict[str, object] | None = None,
     version: str = "1.0.0",
     description: str = "Kit.",
@@ -105,6 +106,8 @@ def _plugin_zip(
         for skill in skills:
             bundle_zip.writestr(f"{name}/skills/{skill}/SKILL.md", _skill_md(skill))
             bundle_zip.writestr(f"{name}/skills/{skill}/notes.md", f"{skill} notes")
+        for command in commands:
+            bundle_zip.writestr(f"{name}/commands/{command}.md", f"Run {command}.")
         if servers is not None:
             bundle_zip.writestr(
                 f"{name}/.mcp.json", json.dumps({"mcpServers": servers})
@@ -253,6 +256,29 @@ def test_three_skills_load_as_three_run_time_and_chat_skills(
     assert copied.files["trio-kit--beta/SKILL.md"].startswith(
         b"---\nname: trio-kit:beta\n"
     )
+
+
+def test_a_command_with_the_name_of_a_skill_saves_as_its_own_chat_skill(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    author, _, _ = users
+    saved = _save(
+        author,
+        _plugin_zip("cmd-kit", ["review"], commands=("review",)),
+        db_session,
+    )
+
+    chat = [
+        (skill.name, skill.path)
+        for skill in list_chat_skills(db_session, author, with_sandbox=False)
+        if skill.plugin_id == saved.plugin.id
+    ]
+    assert sorted(chat) == [
+        ("cmd-kit:command-review", "onyx-commands/command-review"),
+        ("cmd-kit:review", "skills/review"),
+    ]
 
 
 def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(

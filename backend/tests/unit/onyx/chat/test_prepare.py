@@ -32,7 +32,7 @@ from onyx.chat.models import (
     IncognitoState,
     PendingChatMessage,
     QueuedChatTurn,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.process_message import (
     prepare_chat_turn,
@@ -648,7 +648,7 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
             return_value=[(model, "Test")],
         ),
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
-        patch("onyx.chat.process_message.accept_picked_skills") as accept_picks,
+        patch("onyx.chat.process_message.accept_picks") as accept_picks,
         pytest.raises(OnyxError) as raised,
     ):
         prepare_chat_turn(
@@ -1051,7 +1051,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     chat_session.incognito_record_mode = record_mode
     picks = _review_pick(token_count=40)
     monkeypatch.setattr(
-        "onyx.chat.process_message.accept_picked_skills",
+        "onyx.chat.process_message.accept_picks",
         lambda *_args, **_kwargs: [picks],
     )
     created: list[ChatMessage] = []
@@ -1116,7 +1116,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     assert setup.mentions == picks.mentions
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
-            f"chat:2:skill:{picks.mentions[0].version_id}:",
+            f"chat:2:skill:{picks.skill_messages[0].version_id}:",
             picks.skill_messages[0].content,
         )
     ]
@@ -1140,7 +1140,7 @@ def test_incognito_regeneration_reserves_room_for_the_questions_skills(
         ChatHistoryResult(
             messages=[
                 UserMessage(id="chat:2", content="Review it."),
-                *picked_skill_messages("chat:2", picks.mentions, picks.skill_messages),
+                *mention_messages("chat:2", picks.mentions, picks.skill_messages),
             ],
             input_start=0,
             all_injected_file_metadata={},
@@ -1199,6 +1199,48 @@ def test_regeneration_reuses_user_message_without_writing(
     # the allowance to get another answer.
     message_check.assert_called_once()
     assert "pending_amount" not in message_check.call_args.kwargs
+    setup.admission.release()
+
+
+@pytest.mark.parametrize("regeneration", [True, False])
+def test_a_regeneration_saves_its_changed_header_values(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    regeneration: bool,
+) -> None:
+    """A regeneration reserves its answer in a later session, so that session
+    saves the header values; a question saves them with its own reservation."""
+    chat_session.tool_argument_headers = {"x-visitor": "a"}
+
+    def turn_headers(
+        _db_session: Session, session: ChatSession, *_args: Any, **_kwargs: Any
+    ) -> dict[str, str]:
+        session.tool_argument_headers = {"x-visitor": "b"}
+        return {"x-visitor": "b"}
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit", turn_headers
+    )
+    save = MagicMock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.save_chat_session_argument_headers__no_commit", save
+    )
+    if regeneration:
+        parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+        monkeypatch.setattr(
+            "onyx.chat.process_message.load_message_branch",
+            lambda *_args, **_kwargs: ([parent], parent),
+        )
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    if regeneration:
+        save.assert_called_once_with(ANY, chat_session.id, {"x-visitor": "b"})
+    else:
+        save.assert_not_called()
     setup.admission.release()
 
 

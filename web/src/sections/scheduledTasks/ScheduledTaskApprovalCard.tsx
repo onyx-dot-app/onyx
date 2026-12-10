@@ -11,7 +11,7 @@ import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
-import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   ApprovalStatus,
   ApprovalSubmitDecision,
@@ -20,6 +20,7 @@ import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import { skillIcon } from "@/sections/customize/skillIcon";
+import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 
 // The prompt shows this many lines until the user asks for all of it.
 const PROMPT_PREVIEW_LINES = 2;
@@ -81,6 +82,8 @@ interface ScheduledTaskApprovalCardProps {
   task: ScheduledTaskApproval;
   /** The tool that made the request, which names the card's action. */
   toolName: string;
+  /** A plugin hook's reason for asking. */
+  reason?: string | null;
   expiresAt?: string | null;
   status: ApprovalStatus;
   onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
@@ -95,6 +98,7 @@ interface ScheduledTaskApprovalCardProps {
 export default function ScheduledTaskApprovalCard({
   task,
   toolName,
+  reason,
   expiresAt,
   status,
   onDecide,
@@ -112,14 +116,15 @@ export default function ScheduledTaskApprovalCard({
   // controls.
   const timeZone = stripBidiControls(task.timezone);
   const schedule = stripBidiControls(task.schedule);
+  const members = useMemberIntegrations().data;
   const integrations = useMemo(
     () =>
       task.integrations?.map((integration) => ({
         ...integration,
         name: stripBidiControls(integration.name),
-        logo: getAppTypeLogo(appType(integration.app_type)),
+        logo: taskIntegrationLogo(integration, members),
       })) ?? null,
-    [task.integrations]
+    [task.integrations, members]
   );
   const skills = useMemo(
     () =>
@@ -320,7 +325,25 @@ export default function ScheduledTaskApprovalCard({
       onDecide={onDecide}
       body={
         <Section gap={0.5} alignItems="stretch" height="auto">
+          {reason && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="wrap-anywhere"
+            >
+              {stripBidiControls(reason)}
+            </Text>
+          )}
           <div className="py-1">{prompt}</div>
+          {status === "pending" &&
+            action === "create" &&
+            integrations !== null &&
+            integrations.length > 0 && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("integrations.removeHint", { count: integrations.length })}
+              </Text>
+            )}
           {status !== "pending" && metaParts && (
             <Section
               flexDirection="row"

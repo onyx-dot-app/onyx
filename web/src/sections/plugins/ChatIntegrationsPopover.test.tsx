@@ -1,5 +1,5 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import ChatIntegrationsPopover from "@/sections/plugins/ChatIntegrationsPopover";
 import messages from "@/i18n/messages/en.json";
 import type { AgentChatIntegrations } from "@/lib/integrations/hooks";
@@ -21,7 +21,7 @@ jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({ chat: () => "chat-1", project: () => null }),
 }));
 
-function handle(disabled: number[] = []): ToolConfigurationHandle {
+function handle(): ToolConfigurationHandle {
   return {
     stateOf: () => null,
     setToolState: jest.fn(),
@@ -30,9 +30,10 @@ function handle(disabled: number[] = []): ToolConfigurationHandle {
     preferredToolId: null,
     preferredAction: null,
     disabledToolIds: [],
-    isIntegrationEnabled: (id) => !disabled.includes(id),
-    setIntegrationEnabled: jest.fn(),
+    isIntegrationEnabled: () => true,
     allowed: null,
+    approvalMode: "default",
+    setApprovalMode: jest.fn(),
     ready: true,
     optionsLoaded: true,
     filters: {
@@ -65,79 +66,93 @@ function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-test("an integration that needs sign-in keeps its switch, and Connect turns it on", async () => {
-  const configuration = handle([2]);
-  const onConnect = jest.fn();
-  const u = user();
-  render(
-    <ChatIntegrationsPopover
-      agentId={8}
-      toolConfiguration={configuration}
-      catalog={catalog}
-      onConnect={onConnect}
-      onBrowse={jest.fn()}
-    />
-  );
-  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
-  expect(
-    await screen.findByRole("switch", {
-      name: "Use Reports API with this agent",
-    })
-  ).not.toBeChecked();
-  await u.click(
-    screen.getByRole("button", {
-      name: messages.plugins.member.connection.connect.label,
-    })
-  );
-  expect(configuration.setIntegrationEnabled).toHaveBeenCalledWith([2], true);
-  expect(onConnect).toHaveBeenCalledWith(reports);
-});
-
-test("a Required integration shows on and its switch is locked", async () => {
-  const configuration = handle([1]);
-  const u = user();
-  render(
-    <ChatIntegrationsPopover
-      agentId={8}
-      toolConfiguration={configuration}
-      catalog={{
-        ...catalog,
-        integrations: [
-          {
-            ...linear,
-            access: makeAccess({
-              state: "on",
-              installation_policy: "REQUIRED",
-            }),
-          },
-        ],
-      }}
-      onConnect={jest.fn()}
-      onBrowse={jest.fn()}
-    />
-  );
-  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
-  const toggle = await screen.findByRole("switch", {
-    name: "Use Linear with this agent",
-  });
-  expect(toggle).toBeChecked();
-  expect(toggle).toHaveAttribute("aria-disabled", "true");
-  expect(
-    screen.getByText(messages.integrations.memberState.switch.required)
-  ).toBeVisible();
-});
-
-test("says when the agent has no integrations", async () => {
+test("lists the connected integrations, with no switch", async () => {
   const u = user();
   render(
     <ChatIntegrationsPopover
       agentId={8}
       toolConfiguration={handle()}
-      catalog={{ ...catalog, integrationIds: [], integrations: [] }}
-      onConnect={jest.fn()}
+      catalog={catalog}
       onBrowse={jest.fn()}
+      onPick={jest.fn()}
+    />
+  );
+  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
+  expect(await screen.findByText("Linear")).toBeVisible();
+  expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});
+
+test("a click on a row picks the integration and closes the menu", async () => {
+  const onPick = jest.fn();
+  const u = user();
+  render(
+    <ChatIntegrationsPopover
+      agentId={8}
+      toolConfiguration={handle()}
+      catalog={catalog}
+      onBrowse={jest.fn()}
+      onPick={onPick}
+    />
+  );
+  await u.click(screen.getByRole("button", { name: copy.trigger.label }));
+  await u.click(await screen.findByRole("button", { name: /Linear/ }));
+  expect(onPick).toHaveBeenCalledWith(linear);
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
+});
+
+test("says when the agent has no connected integrations", async () => {
+  const u = user();
+  render(
+    <ChatIntegrationsPopover
+      agentId={8}
+      toolConfiguration={handle()}
+      catalog={{ ...catalog, integrationIds: [2], integrations: [reports] }}
+      onBrowse={jest.fn()}
+      onPick={jest.fn()}
     />
   );
   await u.click(screen.getByRole("button", { name: copy.trigger.label }));
   expect(await screen.findByText(copy.empty)).toBeVisible();
+});
+
+test("hover preserves Actions search focus until explicit activation", async () => {
+  jest.useFakeTimers();
+  try {
+    const u = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+      advanceTimers: jest.advanceTimersByTime,
+    });
+    render(
+      <>
+        <input aria-label="Search actions" />
+        <ChatIntegrationsPopover
+          agentId={8}
+          toolConfiguration={handle()}
+          catalog={catalog}
+          onBrowse={jest.fn()}
+          onPick={jest.fn()}
+        />
+      </>
+    );
+    const actionsSearch = screen.getByRole("textbox", {
+      name: "Search actions",
+    });
+    const trigger = screen.getByRole("button", { name: copy.trigger.label });
+    await u.click(actionsSearch);
+    await u.hover(trigger);
+    const integrationSearch = await screen.findByRole("searchbox", {
+      name: copy.search.placeholder,
+    });
+    expect(actionsSearch).toHaveFocus();
+    await u.click(trigger);
+    expect(integrationSearch).toHaveFocus();
+
+    await u.hover(actionsSearch);
+    act(() => jest.advanceTimersByTime(250));
+    expect(integrationSearch).toBeVisible();
+    expect(integrationSearch).toHaveFocus();
+  } finally {
+    jest.useRealTimers();
+  }
 });

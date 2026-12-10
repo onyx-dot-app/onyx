@@ -2,7 +2,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -31,7 +31,7 @@ from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 
 
 def _setup_mock_connector(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> tuple[DATestCCPair, Document]:
     """Common setup: create a test doc, configure mock server, create cc_pair, wait for indexing."""
@@ -89,7 +89,7 @@ def _setup_mock_connector(
     reason="Permission sync is enterprise only",
 )
 def test_mock_connector_initial_permission_sync(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
@@ -159,7 +159,7 @@ def test_mock_connector_initial_permission_sync(
     reason="Permission sync attempt tracking is enterprise only",
 )
 def test_permission_sync_attempt_tracking_integration(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """Test that permission sync attempts are properly tracked during real sync workflows."""
@@ -209,7 +209,7 @@ def test_permission_sync_attempt_tracking_integration(
     reason="Permission sync attempt tracking is enterprise only",
 )
 def test_permission_sync_attempt_status_success(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """Test that permission sync attempts are marked as SUCCESS when sync completes without errors."""

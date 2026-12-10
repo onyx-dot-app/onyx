@@ -60,7 +60,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
         "search_indexed_documents",
         {"query": "anything", "time_cutoff": "last tuesday"},
     )
-    assert bad_date.isError
+    assert bad_date.is_error
     assert "time_cutoff" in _text_payload(bad_date)["error"]
 
     empty = _call(
@@ -72,7 +72,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
             "time_cutoff": "2999-01-01",
         },
     )
-    assert not empty.isError, empty
+    assert not empty.is_error, empty
     assert _text_payload(empty)["results"] == []
 
 
@@ -87,11 +87,11 @@ def test_mcp_tools_are_annotated_read_only(admin_user: DATestUser) -> None:
     assert READ_ONLY_TOOLS <= set(tools)
     for name in READ_ONLY_TOOLS:
         annotations = tools[name].annotations
-        assert annotations is not None and annotations.readOnlyHint, name
+        assert annotations is not None and annotations.read_only_hint, name
         assert tools[name].title, name
-    assert tools["search_web"].annotations.openWorldHint  # type: ignore[union-attr]
-    assert tools["open_urls"].annotations.openWorldHint  # type: ignore[union-attr]
-    assert not tools["search_indexed_documents"].annotations.openWorldHint  # type: ignore[union-attr]
+    assert tools["search_web"].annotations.open_world_hint  # type: ignore[union-attr]
+    assert tools["open_urls"].annotations.open_world_hint  # type: ignore[union-attr]
+    assert not tools["search_indexed_documents"].annotations.open_world_hint  # type: ignore[union-attr]
 
 
 def _rpc(method: str, request_id: int, params: dict[str, Any]) -> dict[str, Any]:

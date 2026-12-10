@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-import httpx
+import httpx2
 
 from ee.onyx.server.documents.manage_access import CCPairManageAccessRow
 from onyx.connectors.models import InputType
@@ -224,7 +224,7 @@ class CCPairManager:
         cc_pair_id: int,
         group_ids: list[int],
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair_id}/data-access",
             json={"group_ids": group_ids},

@@ -1,8 +1,10 @@
 import os
 import subprocess
+import sys
 import threading
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CELERY = [sys.executable, "-m", "celery"]
 
 
 def monitor_process(process_name: str, process: subprocess.Popen) -> None:
@@ -20,7 +22,7 @@ def monitor_process(process_name: str, process: subprocess.Popen) -> None:
 
 def run_jobs() -> None:
     cmd_worker_primary = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.primary",
         "worker",
@@ -32,7 +34,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_light = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.light",
         "worker",
@@ -44,7 +46,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_docprocessing = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.docprocessing",
         "worker",
@@ -56,7 +58,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_docconversion = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.docconversion",
         "worker",
@@ -68,7 +70,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_docfetching = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.docfetching",
         "worker",
@@ -80,7 +82,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_heavy = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.heavy",
         "worker",
@@ -92,7 +94,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_monitoring = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.monitoring",
         "worker",
@@ -104,7 +106,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_user_file_processing = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.user_file_processing",
         "worker",
@@ -116,7 +118,7 @@ def run_jobs() -> None:
     ]
 
     cmd_worker_scheduled_tasks = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.scheduled_tasks",
         "worker",
@@ -128,7 +130,7 @@ def run_jobs() -> None:
     ]
 
     cmd_beat = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.beat",
         "beat",

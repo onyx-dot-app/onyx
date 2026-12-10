@@ -15,15 +15,8 @@ SESSION_FILE_LIST_MAX_FILES = 200
 SESSION_FILE_LIST_MAX_CHARS = 24_000
 SESSION_FILE_NAME_MAX_CHARS = 200
 
-# Maximum number of LLM cycles (one tool-call round-trip per cycle) before the
-# agent is forced to answer: the last cycle offers no tools. Default 30 leaves
-# room for multi-step work, such as paging through a long listing, while still
-# ending a runaway turn; set the env var to change it.
-MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 30)
-# The cycle cap when code mode applies. Programs batch tool calls, and each
-# wait observation of a running cell takes a cycle, so it is only a safety
-# cap, never lower than MAX_LLM_CYCLES.
-CODE_MODE_MAX_LLM_CYCLES: int = max(MAX_LLM_CYCLES, 100)
+# The final chat step requires an answer without tool calls.
+MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 100)
 
 DOC_TIME_DECAY = float(
     os.environ.get("DOC_TIME_DECAY") or 0.5  # Hits limit at 2 years by default
@@ -122,7 +115,7 @@ CHAT_EXECUTION_TIMEOUT_S = 3600
 
 
 # Offer chat tools as Python functions inside code mode programs instead of directly.
-CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "false").lower() == "true"
+CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "true").lower() == "true"
 # "true" removes the postgres_query tool, which every turn with internal search
 # otherwise gets.
 DISABLE_POSTGRES_QUERY_TOOL = (

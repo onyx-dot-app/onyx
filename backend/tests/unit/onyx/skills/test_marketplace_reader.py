@@ -667,7 +667,7 @@ def test_plugin_with_only_commands_loads_them_as_skills() -> None:
     }
     (entry,) = _complete(files)
     assert isinstance(entry, ReadyPlugin)
-    assert entry.skill_paths == ["onyx-commands/review"]
+    assert entry.skill_paths == ["onyx-commands/command-review"]
 
 
 def test_plugin_with_only_agents_and_hooks_of_other_events_is_not_supported() -> None:

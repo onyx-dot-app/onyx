@@ -4,7 +4,17 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field
+from mcp.types import CallToolResult
+from mcp.types import Tool as MCPLibTool
+from pydantic import (
+    AfterValidator,
+    AnyUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    model_validator,
+)
 
 from onyx.db.enums import (
     MCPAuthenticationPerformer,
@@ -16,6 +26,14 @@ from onyx.db.enums import (
 from onyx.file_store.models import SessionFile
 from onyx.oauth.models import (
     PKCECodeVerifier,
+)
+
+# Onyx connects to remote servers only. The STDIO enum value stays so stored
+# rows still load.
+REMOTE_MCP_TRANSPORTS = frozenset({MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE})
+UNSUPPORTED_TRANSPORT_MESSAGE = (
+    "Onyx connects to remote MCP servers over Streamable HTTP or SSE. "
+    "STDIO is not supported."
 )
 
 # Headers that must never be sourced from stored MCP credentials or request
@@ -253,6 +271,39 @@ class MCPServerAdminView(BaseModel):
 
 class MCPServerDeleteResponse(BaseModel):
     success: bool
+
+
+class MCPToolListing(BaseModel):
+    tools: list[MCPLibTool]
+    # The server's instructions, from `initialize` or `server/discover`.
+    instructions: str | None
+    # The public `ttlMs` cache hint of `tools/list`, in seconds.
+    refresh_ttl_seconds: int | None = None
+
+
+# Where the client keeps a structuredContent that is not an object while the
+# SDK checks the result against a pre-2026 schema (see MCPCallResult).
+STASHED_STRUCTURED_CONTENT_KEY = "onyxStashedStructuredContent"
+
+
+class MCPCallResult(CallToolResult):
+    """A ``tools/call`` result. The current protocol lets ``structuredContent``
+    be any JSON value, also an array, a scalar or null, and a null differs
+    from no value: ``has_structured_content`` tells them apart."""
+
+    structured_content: JsonValue = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _restore_stashed_structured_content(cls, data: Any) -> Any:
+        if isinstance(data, dict) and STASHED_STRUCTURED_CONTENT_KEY in data:
+            data = dict(data)
+            data["structuredContent"] = data.pop(STASHED_STRUCTURED_CONTENT_KEY)
+        return data
+
+    @property
+    def has_structured_content(self) -> bool:
+        return "structured_content" in self.model_fields_set
 
 
 # The key of Onyx's values in the MCP _meta of a tool call.

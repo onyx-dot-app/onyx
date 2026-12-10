@@ -126,6 +126,7 @@ EXPECTED_PERMISSION_SYNC_HIERARCHY_ACCESS = ExternalAccess(
         "https://danswerai.sharepoint.com/sites/permisisonsync::test group",
         "4054a013-e061-43fc-95ed-103c3a8c94d5",
         "5c0de9c9-6d58-452d-8b35-e5a18f583799",
+        "5c0de9c9-6d58-452d-8b35-e5a18f583799_o",
         "757ef1f5-0bfb-44b4-8d03-3b0dc5c862d1",
         "3ae47611-eadb-45b0-89c8-ad454fc04b12",
     },

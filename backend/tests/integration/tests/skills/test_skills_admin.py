@@ -4,7 +4,7 @@ import io
 import zipfile
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -129,7 +129,7 @@ def test_bundle_missing_skill_md(admin_user: DATestUser) -> None:
         zf.writestr("readme.txt", "no skill.md here")
     bad_bundle = buf.getvalue()
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(
             admin_user, name=f"bad-bundle-{uuid4().hex[:6]}", bundle_bytes=bad_bundle
         )
@@ -180,7 +180,7 @@ def test_create_skill_201_persists_row_group_shares_bundle(
 
 def test_create_skill_rejects_the_onyx_name(admin_user: DATestUser) -> None:
     reserved = "onyx"
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(admin_user, name=reserved)
     response = exc_info.value.response
     assert response.status_code == 400
@@ -195,7 +195,7 @@ def test_create_skill_refuses_a_name_in_my_uploads(admin_user: DATestUser) -> No
     name = f"duplicate-{uuid4().hex[:8]}"
 
     first = SkillManager.create_custom(admin_user, name=name)
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(admin_user, name=name, auto_enable=False)
 
     response = exc_info.value.response
@@ -230,7 +230,7 @@ def test_create_skill_413_on_oversized_bundle(admin_user: DATestUser) -> None:
         zf.writestr("big.bin", oversized_payload)
     big_bundle = buf.getvalue()
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.create_custom(
             admin_user,
             name=f"too-big-{uuid4().hex[:8]}",
@@ -251,7 +251,7 @@ def test_replace_group_shares_400_on_unknown_group_id(
         admin_user, name=f"unknown-grp-{uuid4().hex[:8]}", is_public=False
     )
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.replace_group_shares(skill, [10_000_000], admin_user)
 
     response = exc_info.value.response

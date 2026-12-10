@@ -39,7 +39,7 @@
   time; text sent meanwhile stays in the input. Editing withdraws the pending
   message before its text returns to the input; accepted messages cannot be
   withdrawn. Stop and failed responses pause the queue; a step limit does not.
-  A pending message carries the skills picked in it with `@`
+  A pending message carries the skills picked in it with `/`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
@@ -63,8 +63,8 @@
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
   (`sections/chat/ChatFind.tsx`) in the `overlay` slot of the chat's
   `ChatScrollContainer`; with no chat open, the browser's find stays. It
-  searches the loaded messages' data, not the DOM: user text and answer
-  text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
+  searches the loaded messages' data, not the DOM: user text (a mention
+  chip by the bare name it shows) and answer text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
   answers with `AnswerMarkdown`'s remark plugins
   (`lib/answerText/remarkPlugins.ts`), so the counts match the page. So it also
   finds rows that the windowed list has unmounted. A step scrolls the row
@@ -94,7 +94,7 @@
   the first click.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
-  draft holds the text, its `@` picks and the uploaded files, and survives
+  draft holds the text, its `/` picks and the uploaded files, and survives
   reload and browser closure. A send or an emptied input clears it, and
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
@@ -161,7 +161,10 @@
   server sends `tool_approval_resolved` for every request that it ends, live
   and in replay, with `cancelled` when there is no decision. A card's status
   comes only from that outcome, or from this client's decision until the
-  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). A
+  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). An
+  `approved` outcome with `auto_approved` (the Auto Approve Model) arrives
+  with its request and shows only the "Auto-approved" record. When the packet has a
+  `reason`, it is the record's subtitle (`ToolApprovalCard`). A
   continuation sends a resolution again live after its replay sent it; the
   read keeps one entry per `approval_id`. The decision response names the
   resume stream of a suspended answer in `continuation`
@@ -567,6 +570,10 @@ new-tab and side-panel pages and framed sign-in.
 
 ## Architecture
 
+In the actions menu, Internal Search sources and Integrations open in side panels
+on hover. `web/lib/opal/src/hooks/useHoverPopover.ts` handles hover, keyboard navigation,
+and dismissal for both panels.
+
 Component, styling, i18n and data fetching rules for this code are in
 `web/AGENTS.md`. This document does not repeat them.
 
@@ -615,7 +622,31 @@ history API first, so the tabs follow the click, then asks Next to render a new
 route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
-use its `linkTo*` props. A send from a new session makes its chat current
+use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
+in `/app`'s page, and the Chat sidebar stays mounted too: on another window both
+are hidden, and `@opal/navigation`'s `KeptPage` gives the hidden chat the URL it
+last showed, so it does not reset and the Chat tab shows it again without a new
+render. Which kept page and which sidebar window show follows
+`@opal/navigation`'s `useUrl`, which `go` updates in the click itself; Next's
+`usePathname` and `useSearchParams` follow in a transition, so code that pairs a
+window with a URL reads both from the same source
+(`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
+`CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
+a kept page does not stop what acts outside its own box (a modal, a menu, a
+portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
+an effect that calls `go`, which a hidden page aims at the shown page's URL):
+wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
+`KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
+In that frame, `useChatSessionController` makes a chat the store has loaded the
+current one (`subscribeUrl`). For another chat, a sidebar row requests its page
+when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
+open takes that request. A
+document load of `/app` preloads the requests the chat waits for
+(`lib/chat/preload.ts`). A rule with `:has()` on a page container and `*` as
+its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
+the style of the whole page again; name the target (`data-activity-room`,
+`MESSAGE_FOOTER_REVEAL`). A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is

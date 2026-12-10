@@ -1,8 +1,9 @@
 import logging
+import re
 import sys
 import traceback
 import warnings
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -94,10 +95,6 @@ from onyx.server.features.default_assistant.api import (
 from onyx.server.features.document_set.api import router as document_set_router
 from onyx.server.features.hierarchy.api import router as hierarchy_router
 from onyx.server.features.image_generation.api import router as image_generation_router
-from onyx.server.features.input_prompt.api import (
-    admin_router as admin_input_prompt_router,
-)
-from onyx.server.features.input_prompt.api import basic_router as input_prompt_router
 from onyx.server.features.integrations.admin_api import (
     router as admin_integrations_router,
 )
@@ -199,6 +196,7 @@ from onyx.utils.middleware import (
     add_endpoint_context_middleware,
     request_id_middleware,
 )
+from onyx.utils.text_processing import escape_control_chars
 from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
@@ -232,7 +230,44 @@ file_handlers = [
 setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 
-def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+# Bounds the log line when a large body fails on many fields.
+_MAX_LOGGED_VALIDATION_ERRORS = 10
+_SAFE_LOC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _describe_location(loc: Sequence[int | str], error_type: str) -> str:
+    """Only the source and the top-level field name are logged. Deeper string
+    parts can be dict keys, and an extra_forbidden key, both chosen by the
+    caller even when they look like field names, so they are masked."""
+    shown: list[str] = []
+    for index, part in enumerate(loc):
+        is_caller_key = index == len(loc) - 1 and error_type == "extra_forbidden"
+        if isinstance(part, int):
+            shown.append(str(part))
+        elif index <= 1 and not is_caller_key and _SAFE_LOC_PART.fullmatch(part):
+            shown.append(part)
+        else:
+            shown.append("<key>")
+    return ".".join(shown)
+
+
+def _describe_validation_errors(exc: RequestValidationError) -> str:
+    """Location and error type of each failure. The message is left out: a
+    custom validator's message can repeat the input, which can be a secret."""
+    errors = exc.errors()
+    parts = [
+        "{} ({})".format(
+            _describe_location(error.get("loc", ()), error.get("type", "unknown")),
+            error.get("type", "unknown"),
+        )
+        for error in errors[:_MAX_LOGGED_VALIDATION_ERRORS]
+    ]
+    if len(errors) > _MAX_LOGGED_VALIDATION_ERRORS:
+        parts.append(f"and {len(errors) - _MAX_LOGGED_VALIDATION_ERRORS} more")
+    return "; ".join(parts)
+
+
+def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         logger.error(
             "Unexpected exception type in validation_exception_handler - %s", type(exc)
@@ -240,7 +275,15 @@ def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         raise exc
 
     exc_str = "Request validation failed."
-    logger.warning(exc_str)
+    # The route template, not the request path: the path is caller text.
+    route = request.scope.get("route")
+    logger.warning(
+        "%s %s %s %s",
+        exc_str,
+        escape_control_chars(request.method),
+        route.path if isinstance(route, APIRoute) else "<unmatched route>",
+        _describe_validation_errors(exc),
+    )
     # message/status_code/data are kept for existing clients; error_code and
     # detail make the body match every other error the API returns.
     content = {
@@ -519,6 +562,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
                 logger.exception("Failed to close auth rate limiter on shutdown")
 
 
+def _format_exception_chain(exc: BaseException) -> str:
+    """Like traceback.format_exception, with each exception message escaped:
+    messages can repeat request text. The chain matters because Starlette
+    wraps an error raised after a streamed response began in a RuntimeError,
+    and the original error is only in __cause__/__context__."""
+    chain: list[BaseException] = []
+    current: BaseException | None = exc
+    while current is not None and all(current is not seen for seen in chain):
+        chain.append(current)
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    blocks = [
+        "Traceback (most recent call last):\n"
+        + "".join(traceback.format_tb(error.__traceback__))
+        + f"{type(error).__name__}: {escape_control_chars(str(error))}\n"
+        for error in reversed(chain)
+    ]
+    return "\nThe above exception led to the following exception:\n\n".join(blocks)
+
+
 def log_http_error(request: Request, exc: Exception) -> JSONResponse:
     status = getattr(exc, "status_code", None)  # ods: ignore[getattr]
     status_code = status if isinstance(status, int) else 500
@@ -533,8 +597,8 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
         logger.debug("404 error for /metrics endpoint: %s", str(exc))
 
     elif status_code >= 400:
-        error_msg = f"{str(exc)}\n"
-        error_msg += "".join(traceback.format_tb(exc.__traceback__))
+        error_msg = f"{escape_control_chars(str(exc))}\n"
+        error_msg += _format_exception_chain(exc)
         logger.error(error_msg)
 
     if isinstance(exc, HTTPException):
@@ -615,8 +679,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(
         application, credential_capabilities_router
     )
-    include_router_with_global_prefix_prepended(application, input_prompt_router)
-    include_router_with_global_prefix_prepended(application, admin_input_prompt_router)
     include_router_with_global_prefix_prepended(application, cc_pair_router)
     include_router_with_global_prefix_prepended(application, index_monitoring_router)
     include_router_with_global_prefix_prepended(application, connector_edit_router)
