@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, MessageCard, Text } from "@opal/components";
+import { SvgArrowExchange } from "@opal/icons";
 import { Section } from "@opal/layouts";
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { cn } from "@opal/utils";
 import type { ConnectTarget } from "@/app/app/services/streamingModels";
 import { locationKey } from "@/lib/routes";
@@ -16,6 +17,7 @@ import {
   NOT_CONNECTED_LABEL,
   type ToolQuestionCall,
 } from "@/lib/chat/toolQuestions";
+import { integrationHref } from "@/lib/customize/paths";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -37,6 +39,8 @@ export default function ToolConnectCard({
   const { request, status } = question;
   const t = useTranslations("chat.messages.toolConnect");
   const tQuestion = useTranslations("chat.messages.toolQuestion");
+  const tAuth = useTranslations("chat.messages.customToolAuth");
+  const navigation = useNavigation();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
@@ -168,17 +172,26 @@ export default function ToolConnectCard({
               >
                 {t("continue.label")}
               </Button>
+            ) : !fresh ? null : integration ? (
+              // For a sign-in that only an admin makes, it says so.
+              <IntegrationConnectButton
+                integration={integration}
+                returnPath={locationKey(pathname, searchParams.toString())}
+                // The look of Continue and Try again, which take its place.
+                size="lg"
+                prominence="primary"
+              />
             ) : (
-              fresh &&
-              integration && (
-                <IntegrationConnectButton
-                  integration={integration}
-                  returnPath={locationKey(pathname, searchParams.toString())}
-                  // The look of Continue and Try again, which take its place.
-                  size="lg"
-                  prominence="primary"
-                />
-              )
+              // The integration left the user's list, so only its page can
+              // say why. The response continues when the status shows as
+              // connected.
+              <Button
+                prominence="primary"
+                icon={SvgArrowExchange}
+                {...navigation.linkTo(integrationHref(target.integration_id))}
+              >
+                {tAuth("connectButton.label")}
+              </Button>
             )}
           </Section>
         }

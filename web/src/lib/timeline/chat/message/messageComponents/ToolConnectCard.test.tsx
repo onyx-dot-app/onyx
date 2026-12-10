@@ -265,6 +265,23 @@ test("Not now does not wait for the status read after a refused Continue", async
   );
 });
 
+test("a sign-in that only an admin makes says so and has no link", async () => {
+  mockIntegrations.current = [makeMemberIntegration({ auth_mode: "shared" })];
+  render(<Harness />);
+  expect(await screen.findByText("Ask your admin")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+});
+
+test("an integration that left the user's list links to its page", async () => {
+  mockIntegrations.current = [];
+  render(<Harness />);
+  expect(await screen.findByRole("link", { name: "Connect" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/1"
+  );
+});
+
 test("a failed status read offers a retry, not a stale Continue", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({ status: { state: "connected", reason: null } }),
