@@ -90,7 +90,7 @@ def turn_on_after_connect__no_commit(
         db_session, user.id, persona_id, chat_session_id
     ):
         set_integration_preferences__no_commit(
-            user.id, [integration_id], True, db_session
+            user.id, [integration_id], True, db_session, keep_saved=True
         )
 
 

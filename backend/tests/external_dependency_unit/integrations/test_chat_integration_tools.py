@@ -22,7 +22,10 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     PluginInstallationPolicy,
 )
-from onyx.db.integration_access import load_user_integration_states
+from onyx.db.integration_access import (
+    load_user_integration_states,
+    set_integration_preferences__no_commit,
+)
 from onyx.db.integration_connection import (
     get_connection_by_id,
     mark_connection_needs_reconnect__no_commit,
@@ -40,6 +43,7 @@ from onyx.integrations.chat_tools import (
 )
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ActionSettings, ApprovalMode, IntegrationConfig
+from onyx.integrations.policy import unchosen_chat_integrations
 from onyx.integrations.registry import get_kind_handler
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
@@ -438,13 +442,19 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     turn_off_integrations(db_session, user.id, [turned_off])
     db_session.flush()
     default_agent = _configuration({}, persona_id=DEFAULT_PERSONA_ID)
+    own = {unchosen.id, signed_in.id, turned_off.id, shared.id}
 
     def integration_tools(
         configuration: PersonaToolConfiguration,
         tool_options: ToolOptions | None = None,
     ) -> set[str]:
         tools = _build(db_session, user, configuration, tool_options=tool_options)
-        return {name for name, tool in tools.items() if tool.id is None}
+        # The database can hold integrations of other tests.
+        return {
+            name
+            for name in tools
+            if any(f"__{integration_id}__" in name for integration_id in own)
+        }
 
     assert integration_tools(default_agent) == {f"app__{unchosen.id}__connect"}
     # Another agent uses only its links.
@@ -456,6 +466,20 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
         allowed=[IntegrationEntry(integration_id=unchosen.id, actions=[])]
     )
     assert integration_tools(default_agent, no_action) == set()
+    # So does a link of the agent that blocks each action.
+    blocked = _configuration(
+        {unchosen.id: {"default": "blocked"}}, persona_id=DEFAULT_PERSONA_ID
+    )
+    assert integration_tools(blocked) == set()
+    # The turn does not resolve a credential that the user cannot connect.
+    assert own & set(
+        unchosen_chat_integrations(db_session, user.id, DEFAULT_PERSONA_ID, None)
+    ) == {unchosen.id, signed_in.id}
+    # A write that keeps a saved choice does not turn the integration on.
+    set_integration_preferences__no_commit(
+        user.id, [turned_off.id], True, db_session, keep_saved=True
+    )
+    db_session.flush()
 
     def turned_on(integration: Integration) -> bool:
         [state] = load_user_integration_states([user.id], db_session, [integration.id])

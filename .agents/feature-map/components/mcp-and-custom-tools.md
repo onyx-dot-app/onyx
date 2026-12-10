@@ -357,15 +357,21 @@ which refuses redirects and caps the response. An MCP server or a preset, REST o
 credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
 The default agent also gets that tool for an integration that it does not use
 because the user saved no on/off choice (Available, never turned on), when the
-user can connect from the card (`integrations/policy.py:unchosen_chat_integrations`).
+user can connect from the card and has no usable sign-in
+(`integrations/policy.py:unchosen_chat_integrations`). An integration with a
+shared account, or with a sign-in that the card cannot make, is not one of
+these, so the turn resolves no credential for it.
 The accepted "Connect" answer saves "on" for the user
 (`integrations/access.py:turn_on_after_connect__no_commit`), so the resumed
-run uses the integration. That answer changes no other integration: a saved
-"off" stays, and a sign-in from another agent does not turn its integration on
-in default Chat. A saved "off", another agent and a scheduled run's chat get no
-such tool. The chat's tool options narrow these integrations as they narrow
-the others, so an allow-list that leaves out the integration, or each of its
-actions, gives no such tool.
+run uses the integration. The answer never replaces a saved choice: if the
+user saves "off" while the card waits, the integration stays off and the
+resumed run does not use it. A sign-in from another agent does not turn its
+integration on in default Chat. This rule gives no tool for a saved "off", to
+another agent or in a scheduled run's chat; another agent still gets the tool
+for an integration of its links. The agent's link settings and the chat's tool
+options narrow these integrations as they narrow the others, so a link that
+blocks each action, or an allow-list that leaves out the integration or each
+of its actions, gives no such tool.
 Its call waits for the user to connect (`ask_to_connect_or`), and so does an
 `MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
 question row that the server writes (`chat/tool_questions.py:open_connect_request`,

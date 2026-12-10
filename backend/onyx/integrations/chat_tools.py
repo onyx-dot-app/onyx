@@ -209,16 +209,16 @@ def build_integration_chat_tools(
     carries its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
+    links = {
+        link.integration_id: link.action_settings for link in request.integration_links
+    }
     held = with_chat_auto(
         apply_tool_options(
             chat_integrations(
                 db_session,
                 user.id,
                 request.persona_id,
-                {
-                    link.integration_id: link.action_settings
-                    for link in request.integration_links
-                },
+                links,
                 request.chat_session_id,
                 for_everyone_only=user.is_anonymous,
             ),
@@ -245,7 +245,11 @@ def build_integration_chat_tools(
         if user.is_anonymous
         else apply_tool_options(
             unchosen_chat_integrations(
-                db_session, user.id, request.persona_id, request.chat_session_id
+                db_session,
+                user.id,
+                request.persona_id,
+                request.chat_session_id,
+                links,
             ),
             request.allowed_integrations,
             keep_required=False,
