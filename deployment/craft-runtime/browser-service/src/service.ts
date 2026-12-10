@@ -6,6 +6,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeStream from "node:stream/promises";
 import type { Socket } from "node:net";
 import type {
   BrowserContext,
@@ -1139,7 +1140,15 @@ export class BrowserService {
       const dir = await resolveInChat(this.sessionsRoot, chat.id, "downloads");
       const fileName = await reserveUniqueFile(dir, download.fileName);
       path = NodePath.join(dir, fileName);
-      await NodeFSP.copyFile(temporary, path);
+      // The chat owns downloads/ and can swap the file for a link, so write through a handle that
+      // opens no link. The chat runs as another user, so the file must be readable by others.
+      const target = await NodeFSP.open(path, NodeFS.constants.O_WRONLY | NodeFS.constants.O_NOFOLLOW);
+      try {
+        await target.chmod(0o644);
+        await NodeStream.pipeline(NodeFS.createReadStream(temporary), target.createWriteStream());
+      } finally {
+        await target.close().catch(noop);
+      }
       this.log("download_saved", { chat: chat.id, fileName, size });
       for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;

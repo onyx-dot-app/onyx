@@ -78,6 +78,7 @@ func main() {
 	browserBin := flag.String("browser-binary", browser.DefaultBinary, "Chrome that the browser service runs; empty turns the browser calls, the browser service and its relay off")
 	browserUser := flag.String("browser-user", defaultBrowserUser, "uid:gid that runs the browser service and Chrome (the image's onyx-browser user); empty: the daemon user")
 	browserNoSandbox := flag.Bool("browser-no-sandbox", false, "run Chrome without its sandbox, for a container that has no user namespaces")
+	sessionUID := flag.Int("session-first-uid", files.DefaultFirstSessionUID, "with --command-user, each session gets its own user from this uid up, and its commands and files use it; 0: every session uses --command-user and --file-owner")
 	cmdUser := flag.String("command-user", files.DefaultOwner, "uid:gid that runs every command (the image's sandbox user); empty: commands run as root")
 	flag.Parse()
 	if *container {
@@ -119,6 +120,15 @@ func main() {
 	if bident != nil && os.Geteuid() != 0 {
 		fmt.Fprintf(os.Stderr, "--browser-user=%s needs a root daemon; run as root or set --browser-user=\n", *browserUser)
 		os.Exit(2)
+	}
+	if ident != nil && *sessionUID != 0 {
+		fc.SessionUsers = &files.SessionUsers{FirstUID: *sessionUID, Etc: "/etc"}
+		if *stateFile != "" {
+			fc.SessionUsers.StateFile = filepath.Join(filepath.Dir(*stateFile), "session-uids")
+		}
+		if bident != nil && *browserBin != "" {
+			fc.SessionUsers.Browser = &files.Owner{UID: int(bident.cred.Uid), GID: int(bident.cred.Gid)}
+		}
 	}
 	if err := checkPorts(*port, *listen, *browserBin); err != nil {
 		fmt.Fprintln(os.Stderr, err)

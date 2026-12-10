@@ -167,7 +167,7 @@ func (s *Store) checkData(size int64, sum string) (string, error) {
 	return sum, nil
 }
 
-func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, r io.Reader) (string, string, error) {
+func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, o *Owner, r io.Reader) (string, string, error) {
 	tmp := path.Join(dir, randName(writePrefix))
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -195,7 +195,7 @@ func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64
 	if err := f.Chmod(mode); err != nil {
 		return "", "", err
 	}
-	if err := s.ownFile(f, tmp); err != nil {
+	if err := s.ownFile(f, tmp, o); err != nil {
 		return "", "", err
 	}
 	if err := f.Close(); err != nil {
@@ -228,13 +228,13 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	if mode == 0 {
 		mode = 0o644
 	}
-	root, rel, shown, err := s.openWrite(sessionID, spec.Path, spec.MakeParents)
+	root, rel, shown, place, err := s.openWrite(sessionID, spec.Path, spec.MakeParents)
 	if err != nil {
 		return Info{}, "", err
 	}
 	defer func() { _ = root.Close() }()
 	dir := parentOf(rel)
-	if err := s.ensureDir(root, dir, spec.MakeParents); err != nil {
+	if err := s.ensureDir(root, dir, spec.MakeParents, place); err != nil {
 		return Info{}, "", err
 	}
 	if fi, err := root.Lstat(rel); err == nil {
@@ -245,7 +245,11 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 			return Info{}, "", fmt.Errorf("%w: %s is a directory", ErrInvalid, rel)
 		}
 	}
-	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, mode, r)
+	o, _, err := place(rel, false)
+	if err != nil {
+		return Info{}, "", err
+	}
+	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, mode, o, r)
 	if err != nil {
 		return Info{}, "", err
 	}
@@ -265,23 +269,35 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	return infoOf(shown, fi), sum, nil
 }
 
-func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string, string, error) {
+func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string, string, placer, error) {
 	if sessionID == "" {
 		e, err := s.openVMEntry(p, mkParents, true)
-		return e.root, e.name, e.abs, err
+		if err != nil {
+			return nil, "", "", nil, err
+		}
+		place := fixedPlace(s.cfg.Owner)
+		if _, ok := s.onyxRel(e.abs); ok {
+			place = s.onyxPlace(e.root)
+		}
+		return e.root, e.name, e.abs, place, nil
 	}
 	rel, err := cleanPath(p)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
 	if rel == "." {
-		return nil, "", "", fmt.Errorf("%w: path is required", ErrInvalid)
+		return nil, "", "", nil, fmt.Errorf("%w: path is required", ErrInvalid)
 	}
 	root, err := s.openSession(sessionID, true)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", nil, err
 	}
-	return root, rel, rel, nil
+	o, err := s.sessionOwner(root)
+	if err != nil {
+		_ = root.Close()
+		return nil, "", "", nil, err
+	}
+	return root, rel, rel, fixedPlace(o), nil
 }
 
 // linkNoReplace moves tmp to name unless name exists.
@@ -292,12 +308,12 @@ func linkNoReplace(root *os.Root, tmp, name string) error {
 	return root.Remove(tmp)
 }
 
-func (s *Store) ensureDir(root *os.Root, dir string, create bool) error {
+func (s *Store) ensureDir(root *os.Root, dir string, create bool, place placer) error {
 	if dir == "." {
 		return nil
 	}
 	if create {
-		return s.mkdirAll(root, dir)
+		return s.mkdirAll(root, dir, place)
 	}
 	fi, err := root.Stat(dir)
 	if err != nil {
@@ -353,10 +369,14 @@ func (s *Store) Upload(ctx context.Context, sessionID string, spec UploadSpec, r
 		return Info{}, "", err
 	}
 	defer func() { _ = root.Close() }()
-	if err := s.ensureDir(root, dir, true); err != nil {
+	o, err := s.sessionOwner(root)
+	if err != nil {
 		return Info{}, "", err
 	}
-	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, 0o644, r)
+	if err := s.ensureDir(root, dir, true, fixedPlace(o)); err != nil {
+		return Info{}, "", err
+	}
+	tmp, sum, err := s.spool(ctx, root, dir, spec.Size, want, 0o644, o, r)
 	if err != nil {
 		return Info{}, "", err
 	}

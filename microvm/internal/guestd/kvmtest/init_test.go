@@ -207,7 +207,7 @@ done; echo planted`
 		}
 		out := rootSh(ctx, t, mc, mkey, `grep -c '^/dev/vdc ' /proc/mounts || true
 stat -c %U:%a /home/onyx /var/lib/onyx /var/lib/onyx/skills`)
-		if out != "0\nsandbox:755\nroot:755\nroot:755\n" {
+		if out != "0\nroot:711\nroot:755\nroot:755\n" {
 			t.Errorf("skills folder and managed drive:\n%s", out)
 		}
 	})

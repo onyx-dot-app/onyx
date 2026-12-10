@@ -721,8 +721,10 @@ describe("browser service", () => {
       const name = saved.fileName as string;
       assert.ok(name.endsWith(".txt"), name);
       assert.ok(Buffer.byteLength(name) <= 255, name);
-      const content = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "downloads", name), "utf8");
-      assert.equal(content, "long");
+      const file = NodePath.join(service.sessionsRoot, chat, "downloads", name);
+      assert.equal(await NodeFSP.readFile(file, "utf8"), "long");
+      // The chat runs as another user than the service.
+      assert.equal((await NodeFSP.stat(file)).mode & 0o777, 0o644);
     } finally {
       viewer.close();
     }

@@ -109,7 +109,7 @@ echo other > /home/onyx/workspaces/s2-file && cat /home/onyx/workspaces/s2-file
 echo tmp > /tmp/harness && cat /tmp/harness
 cd /etc && pwd`}, SessionId: "s1"})
 		t.Logf("stdout:\n%s stderr: %s", r.stdout, r.stderr)
-		want := "/home/onyx/workspaces/s1\nsandbox:sandbox 755\nsandbox:sandbox 755\nother\ntmp\n/etc\n"
+		want := "/home/onyx/workspaces/s1\nroot:root 711\nroot:root 711\nother\ntmp\n/etc\n"
 		if err != nil || r.res.GetExitCode() != 0 || r.stdout != want {
 			t.Fatalf("got %q (%v %v), want %q", r.stdout, err, r.res, want)
 		}

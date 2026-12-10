@@ -239,11 +239,11 @@ RUN chown -R root:root /craft-fc \\
  && printf 'Acquire::http::Proxy "${proxy}";\nAcquire::https::Proxy "${proxy}";\n' >/etc/apt/apt.conf.d/80craft-egress-proxy \\
  && printf 'while IFS= read -r l; do case "\$l" in ""|"#"*) ;; *=*) export "\$l" ;; esac; done < /craft-fc/etc/guest.env\n' >/etc/profile.d/craft-guest-env.sh \\
  && install -d -m 0755 -o root -g root /mnt/scratch /mnt/user-uploads /mnt/spaces /var/lib/onyx /var/lib/onyx/skills \\
- && install -d -m 0755 -o sandbox -g sandbox /home/onyx /home/onyx/workspaces \\
+ && install -d -m 0711 -o root -g root /home/onyx /home/onyx/workspaces /home/onyx/homes \\
  && dpkg-query -W libreoffice-writer zstd xvfb \\
  && for p in iptables gosu; do if dpkg -s "\$p" >/dev/null 2>&1; then echo "\$p is still installed"; exit 1; fi; done \\
  && [ ! -e /workspace/firewall-init.sh ] && [ ! -e /workspace/sidecar-entrypoint.sh ] \\
- && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = sandbox:sandbox ]
+ && [ "\$(stat -c %U:%G:%a /home/onyx /home/onyx/workspaces /home/onyx/homes | sort -u)" = root:root:711 ]
 EOF
 
 log "convert"

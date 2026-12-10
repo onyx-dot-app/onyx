@@ -4,6 +4,7 @@
 package execs
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -94,6 +95,8 @@ type Spec struct {
 	Stdin    bool
 	Deadline time.Duration // 0 means the default
 	Labels   map[string]string
+	// Credential runs this command as this user. Nil: Config.Credential.
+	Credential *syscall.Credential
 }
 
 var (
@@ -240,11 +243,11 @@ func (m *Manager) spawn(e *Execution, spec Spec, dir string, deadline time.Durat
 	}
 	cmd := &exec.Cmd{Path: path, Args: spec.Argv, Dir: dir, Env: spec.Env}
 	g.Prepare(cmd)
-	if m.cfg.Credential != nil {
+	if cred := cmp.Or(spec.Credential, m.cfg.Credential); cred != nil {
 		if cmd.SysProcAttr == nil {
 			cmd.SysProcAttr = &syscall.SysProcAttr{}
 		}
-		cmd.SysProcAttr.Credential = m.cfg.Credential
+		cmd.SysProcAttr.Credential = cred
 	}
 
 	var readers [2]*os.File
