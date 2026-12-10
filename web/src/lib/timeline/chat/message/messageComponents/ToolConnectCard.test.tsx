@@ -46,8 +46,14 @@ jest.mock("@/lib/integrations/hooks", () => ({
 const mockRead: { current: () => Promise<unknown> } = {
   current: async () => mockIntegrations.current,
 };
+jest.mock("@/lib/fetcher", () => ({
+  ...jest.requireActual("@/lib/fetcher"),
+  errorHandlingFetcher: () => mockRead.current(),
+}));
 // One function, as SWR gives: a new one each render would rerun the read.
-const mockMutate = () => mockRead.current();
+// As in SWR, a call with no read gives the cached list, also after a failure.
+const mockMutate = async (_key: string, read?: () => Promise<unknown>) =>
+  read ? read() : mockIntegrations.current;
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   useSWRConfig: () => ({ mutate: mockMutate }),
@@ -198,6 +204,65 @@ test("a sign-in that already works waits for the user's Continue", async () => {
       { question_id: "connect", option_labels: ["Connect"], user_note: null },
     ],
   });
+});
+
+test("a Continue that the server refuses reads the status again", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
+        status: 400,
+      })
+  );
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  // Only a new read shows that the sign-in stopped working.
+  mockRead.current = async () => {
+    mockIntegrations.current = [
+      makeMemberIntegration({
+        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+      }),
+    ];
+    return mockIntegrations.current;
+  };
+  await user.click(proceed);
+  expect(
+    await screen.findByRole("button", { name: "Reconnect Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Linear is not connected"
+  );
+  expect(followChatStream).not.toHaveBeenCalled();
+});
+
+test("Not now does not wait for the status read after a refused Continue", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
+        status: 400,
+      })
+  );
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  // The read does not end.
+  mockRead.current = () => new Promise(() => {});
+  await user.click(proceed);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Linear is not connected"
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Not now" })).toBeEnabled()
+  );
 });
 
 test("a failed status read offers a retry, not a stale Continue", async () => {
