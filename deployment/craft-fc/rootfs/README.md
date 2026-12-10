@@ -116,6 +116,9 @@ needs the network at boot.
   static busybox to `/craft-fc/bin/busybox` and removes the `busybox-static`
   package again.
 - Checks that `libreoffice-writer` is installed (it is, from v5.1).
+- Removes the setuid and setgid bits of every file (for example `su`,
+  `mount`, `passwd` and `unix_chkpwd`), so no program in the VM runs with
+  more rights than its caller. The build fails if one is left.
 - Adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`,
   mode 0700). The guest daemon runs the browser service and Chrome as this
   user, so no command can read the browser profile.
