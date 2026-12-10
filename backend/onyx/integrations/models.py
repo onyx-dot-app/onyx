@@ -90,10 +90,12 @@ class McpServerConfig(BaseModel):
 
 
 class McpServerActions(BaseModel):
-    """An MCP server's tools as actions, and its ``initialize`` instructions."""
+    """An MCP server's tools as actions, and its instructions."""
 
     actions: list[IntegrationActionSpec]
     instructions: str | None
+    # How long the tool listing stays fresh, from the public `ttlMs` hint.
+    refresh_ttl_seconds: int | None = None
 
 
 class ApiShape(str, Enum):

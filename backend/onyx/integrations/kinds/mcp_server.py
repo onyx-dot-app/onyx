@@ -168,7 +168,9 @@ def prepare_mcp_actions_fetch(
                 ) from error
             raise
         return McpServerActions(
-            actions=mcp_action_specs(listing.tools), instructions=listing.instructions
+            actions=mcp_action_specs(listing.tools),
+            instructions=listing.instructions,
+            refresh_ttl_seconds=listing.refresh_ttl_seconds,
         )
 
     return fetch
