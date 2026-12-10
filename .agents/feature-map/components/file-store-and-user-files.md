@@ -277,7 +277,8 @@ owner can use the agent (`backend/onyx/db/persona.py:user_can_access_persona`, a
 holder of the grant) (`chat/files.py:chat_session_stored_file_ids`), or a
 tool output file stamped with exactly that chat
 (`db/access.py:is_chat_output_file_of_session`; not an unstamped file or one
-of another chat), also during the turn that made it. The
+of another chat), also during the turn that made it. After that turn, the
+answer lists the tool file as an attachment of its message. The
 route needs `read:chat`. The chat's owner and a holder of
 `read:mcp_chat_files` get every file. The permission counts only as an
 explicit group grant (`auth/permissions.py:has_explicit_permission`): admin

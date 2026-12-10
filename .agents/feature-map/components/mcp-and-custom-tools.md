@@ -950,9 +950,24 @@ default agent, is Blocked.
     (`db/access.py:is_chat_output_file_of_session`): the session file
     endpoint and `read_file` accept it in the same turn and after an approval
     resume. `tools/tool_constructor.py` adds `read_file` to every turn whose
-    agent has an MCP tool or whose chat has a saved tool file
-    (`db/chat.py:messages_have_tool_files`), also with a vector DB and when
-    the agent does not list it.
+    agent has an MCP tool or whose branch has a tool file descriptor
+    (`chat/files.py:collect_available_file_ids`), also with a vector DB and
+    when the agent does not list it. The terminal save
+    (`db/chat_response.py:save_chat_turn`, from `ToolCallInfo.tool_files`)
+    adds each file to the answer's `files` with `tool_output: true`; a
+    subagent's save adds its files to the run's root response too
+    (`root_response_id`), since `spawn_agent` children save after the root
+    response in their own session. Both adds take the message's row lock
+    (`_add_message_files__no_commit`). Later turns then find the files like
+    attachments, with the session file source `tool`; `convert_chat_history`
+    reads attachments only from user messages, so a tool file is never
+    inlined twice. A content-free turn has no tool calls, so it adds none.
+    The Slack thread copy (`add_chats_to_session_from_slack_thread`) drops
+    tool file descriptors, so one chat's delete never deletes a file that
+    another chat lists. With sandbox tools, each step's tool files are copied
+    into attachments/tools/ (`tools/tool_implementations/sandbox/file_copies.py:TurnToolFiles`, offered
+    from `chat/agent.py:_after_step`), and later turns place them there with
+    the chat files (`chat/files.py:place_chat_files`); see [[code-execution]].
     The tool already ran, so a media problem never fails the call: a file
     store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
     or more than `MAX_MCP_RESULT_FILES` files

@@ -458,7 +458,10 @@ request again with those markers, and the rest of the run does the same.
   alone (`chat/files.py:place_chat_files`), so a message keeps its lines
   and the prefix stays cacheable. The system prompt's `# Environment` section
   gives the layout of `attachments/` in every sandbox turn, so no tool
-  definition changes when the chat gets its first file.
+  definition changes when the chat gets its first file. Files that tools
+  returned are files of their answer (`tool_output` descriptors): the file
+  list gives them the source `tool`, they never become attachments, and
+  their copies in attachments/tools/ get no per-file line.
   Only user attachments enter the prompt as text, so turn preparation
   extracts text only for the files of user messages
   (`chat/process_message.py:prepare_chat_turn`, `text_file_ids`). Files of

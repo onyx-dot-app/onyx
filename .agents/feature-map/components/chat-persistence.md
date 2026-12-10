@@ -447,7 +447,9 @@ delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
 the files that saved tool results list (`CustomToolCallSummary.files`, the
 media of an MCP result, also inside code mode cells,
-`_tool_result_file_ids`), which no message lists. Then
+`_tool_result_file_ids`). The answer of their turn lists them too
+(`tool_output` descriptors); the Slack thread copy drops those, so no other
+chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links

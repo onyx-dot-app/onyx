@@ -77,6 +77,7 @@ from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
+    CustomToolCallSummary,
     MemorySeen,
     ToolContext,
     ToolPreference,
@@ -742,6 +743,15 @@ class ChatFeature(AgentFeature):
             [part for item in result.tool_results for part in tool_result_parts(item)],
         )
         self._update_tool_context(result.tool_results)
+        tool_files = [
+            file
+            for response in result.tool_results
+            for part in tool_result_parts(response)
+            if isinstance(part.details, CustomToolCallSummary)
+            for file in part.details.files or []
+        ]
+        if tool_files and self.sandbox_turn is not None:
+            self.sandbox_turn.tool_files.offer(tool_files)
         if not result.message.tool_calls and not result.message.text:
             raise build_empty_llm_response_error(
                 llm=self.llm,
