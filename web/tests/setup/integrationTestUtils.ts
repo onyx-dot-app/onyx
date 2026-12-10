@@ -58,7 +58,8 @@ export function makeDetail(
       has_client_secret: true,
     },
     group_settings: [],
-    group_shares: [],
+    user_grants: [],
+    access_scope: { can_set_company_access: true, group_ids: null },
     extra_server_urls: [],
     ...overrides,
   };

@@ -133,14 +133,14 @@ export class CustomizePluginPage {
     expect((await response).ok()).toBeTruthy();
   }
 
-  /** An admin's Add integration opens the admin page with the organization
-   * as the owner and the plugin as the page to return to. */
+  /** A manager's Set up opens the admin add page with the plugin as the
+   * page to return to. */
   async addNeedIntegration(name: string): Promise<void> {
     await this.needRow(name)
       .getByRole("button", { name: `Set up ${name}`, exact: true })
       .click();
     await expect(this.page).toHaveURL(
-      /\/admin\/integrations\/new\?.*owner=organization.*return_to=/
+      /\/admin\/integrations\/new\?.*return_to=/
     );
   }
 
@@ -154,10 +154,6 @@ export class CustomizePluginPage {
     const form = integrations.addForm;
     await expect(this.page).toHaveURL(/\/integrations\/new\?/);
     await expect(form.getByText(name, { exact: true }).first()).toBeVisible();
-    await integrations.openAdvanced();
-    await expect(
-      form.getByRole("combobox", { name: "Owner", exact: true })
-    ).toHaveValue("For the organization");
     await form.getByRole("button", { name: "Back", exact: true }).click();
     await expect(integrations.nameInput).toHaveValue(name);
     await expect(integrations.serverUrlInput).toHaveValue(serverUrl);

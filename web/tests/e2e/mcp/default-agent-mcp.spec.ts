@@ -60,7 +60,6 @@ test.describe("Default Agent MCP Integration", () => {
     createdProviderId = await adminClient.ensurePublicProvider();
 
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: serverName,
       description: "Shared API key MCP server (e2e)",
       auth_mode: "shared",
@@ -127,7 +126,6 @@ test.describe("Default Agent MCP Integration", () => {
       "One account for the organization",
       "API key"
     );
-    await integrations.chooseOwner("For the organization");
     uiIntegrationId = await integrations.submit();
     await detail.connectOrganization({ "api key": API_KEY });
     await detail.expectLoaded(uiName);

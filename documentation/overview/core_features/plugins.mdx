@@ -57,7 +57,7 @@ Each Customize page is a catalog. The filter row under the title has **Discover*
   The right end of the card shows your state, for example **+** to install it,
   or **...** with **Uninstall** when it is installed. For all the states,
   see the tables for [skills](/overview/core_features/skills#browse-and-inspect-skills),
-  [plugins](#install-or-uninstall-a-plugin) and [integrations](#install-an-integration).
+  [plugins](#install-or-uninstall-a-plugin) and [integrations](#connect-an-integration).
 
 The sidebar lists the items that you installed from the open page under **Installed**. To search them,
 point to **Installed**, then click the search icon. Click an item to open it. An item opens on its own page.
@@ -167,9 +167,8 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | --- | --- |
 | **Connected** | Nothing to do. The agent can use the integration. |
 | **Not connected** | **Connect** turns the integration on for you in default Chat, and signs you in if it needs your own account. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
-| **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you. |
-| **Not added** | No integration has this URL. If you can add integrations, **Set up** opens the **Add an Integration** page with the name and the URL filled in. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see the reason. |
-| **Not supported** | The reason. The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
+| **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you, or **Ask your admin to set this up.** when no integration has the URL. If you can add integrations, a URL that no integration has shows **Set up** instead. It opens the **Add an Integration** page with the name and the URL filled in. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. |
+| **Not available** with **Onyx cannot use this server.** | The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
 
 A link applies to all plugins with that server URL, for all users of the integration. To remove a link,
 an admin opens the integration in **Admin Panel → Integrations** and clicks **x** next to the URL under **Linked plugin
@@ -453,61 +452,52 @@ You can still turn the plugin on or off. You can share a plugin of a company mar
 A plugin of a personal marketplace is only for you: you cannot share it or change its install setting.
 Remove the marketplace to delete its plugins.
 
-## Install an integration
+## Connect an integration
 
 Click **Customize → Integrations**. **Discover** has these sections:
 
 | Section | Integrations |
 | --- | --- |
-| **From your organization** | The integrations that your organization made available to you |
-| **From Onyx** | The apps built into Onyx that nobody set up yet. Only users who can add integrations see them. Click **Set up** to open the **Add an Integration** page for the app. |
+| **From your organization** | The integrations that your admin gave to everyone, to your groups, or to you |
+| **From Onyx** | The apps built into Onyx. An app that nobody set up shows **Not available**. If you can add integrations, it shows **Set up** instead, which opens the setup page of the app. |
 
-The sidebar lists your installed integrations under **Installed**. To search them, point to **Installed**,
+The sidebar lists your connected integrations under **Connected**. To search them, point to **Connected**,
 then click the search icon.
 
-The right end of a card shows your state:
+Each card shows your state and one action:
 
 | Card | State |
 | --- | --- |
-| **+** | Not installed. Click **+** to install the integration. If it needs your own account, **+** also signs you in. |
-| **...** | Installed. The menu has **Uninstall**. |
-| **Required** | Your admin requires the integration. You cannot uninstall it. |
-| **Required** and **Sign in** | Your admin requires the integration, and it needs your own account. Click **Sign in** to sign in. |
-| **Needs setup** | The setup is not finished. Only users who can finish it see the card. Click it to open its admin page. |
+| **+** | Not connected. Click **+** to connect the integration. If it needs your own account, **+** also signs you in. |
+| **Connected** and the remove icon | Connected. Click the remove icon to disconnect. |
+| **Required** | Your admin requires the integration. You cannot disconnect it. |
+| **Not available** | Only an admin can fix this. The card says what to ask your admin. |
 
-The page of an integration shows your state under its name:
+Integrations that your admin did not give to you do not show.
 
-| State | What it means |
-| --- | --- |
-| **Installed for you** | You installed it. You can use it in Chat. |
-| **Installed by your admin** | Your admin turned it on for you, and it needs no sign-in from you, or you signed in. |
-| **Not installed** | An admin removed your access. The page says why. |
-| **Sign-in expired** or **Not signed in** | The integration does not work for you. The text after it says what to do: **Install to sign in**, **Sign in to use it**, **Sign in to Onyx with single sign-on**, or **Waiting for an admin** when your admin must sign in for the organization. Point to the icon after the state to see the reason. |
+Click an integration to open its page. The page shows your state under the name, and **Connect** or **Disconnect**.
+The **Overview** tab shows the description, the type, the sign-in, the server URL, and the plugins that use it.
+The **Actions** tab lists the actions, and shows when the integration has actions. If the actions do not load,
+the tab shows an error and **Retry**. Click **Integrations** in the path at the top to go back.
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
 so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
 so the integration can do only what you can do.
-Integrations that an admin turned off or did not give to you do not show, unless you installed them before.
-Their pages say what changed.
 
-Click an integration to open its page. The page shows its state under the name, and **Install**,
-**Sign in** or **Uninstall**. The **Overview** tab shows the description, the type, the sign-in, the server URL,
-and the plugins that use it. The **Actions** tab lists the actions, and shows when the integration has actions.
-If the actions do not load, the tab shows an error and **Retry**.
-Click **Integrations** in the path at the top to go back.
-
-- **Install** turns the integration on. If it needs your own account, **Install** also signs you in.
+- **Connect** turns the integration on. If it needs your own account, **Connect** also signs you in.
   For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
   the sign-in continues in the same tab. For an API key, enter the values that the form asks for.
-  If you cancel the sign-in, the integration stays not installed.
-- **Uninstall** turns the integration off and removes your own sign-in. To use it again, install it again.
+  If you cancel the sign-in, the integration stays not connected.
+- **Disconnect** turns the integration off and removes your own sign-in. To use it again, connect it again.
+  If your sign-in expires or the service revokes it, the integration shows **Not connected** with the reason.
+  Click **Connect** to sign in again.
 
 Sign in with the account that the agent should use. The agent acts as that account.
 
 Your admin sets the access of each integration: **Off**, **Available** or **Required**.
-You cannot uninstall or disconnect a **Required** integration. If a Required integration needs your own account,
-click **Sign in** on its page. If your sign-in expires or the service revokes it, click **Sign in** again.
-A custom agent uses each integration that it links to, if you have access and are signed in.
+You cannot disconnect a **Required** integration. If a Required integration needs your own account,
+click **Connect** on its page. A custom agent uses each integration that it links to,
+if you have access and are signed in.
 
 If you can add integrations, the settings button next to **Add** opens the admin **Integrations** page.
 
@@ -529,10 +519,6 @@ and **Blocked** (a circle with a line). The selected button shows how the action
 
 The buttons next to the **Actions** title change each action at one time.
 The actions that your admin blocks are not in the list. A line under the list shows how many there are.
-
-### Remove your sign-in
-
-**Uninstall** removes your own sign-in. You cannot remove your sign-in from a **Required** integration.
 
 ## Add an integration
 

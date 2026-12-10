@@ -23,7 +23,6 @@ test("custom tool output and answer survive a history reload @code-mode", async 
   const operation = "check_service_health";
   const summary = "Read service health";
   const created = await adminApi.createIntegration({
-    for_organization: true,
     name: `Health ${nonce}`,
     description: "Read service health",
     auth_mode: "none",

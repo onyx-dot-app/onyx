@@ -387,7 +387,6 @@ interface IntegrationNameProps {
 }
 
 function IntegrationName({ integration }: IntegrationNameProps) {
-  const t = useTranslations("admin.integrations");
   const stateCopy = useIntegrationStateCopy();
   const kindBadge = useKindBadge(integration.shape);
   return (
@@ -397,10 +396,7 @@ function IntegrationName({ integration }: IntegrationNameProps) {
       badge={kindBadge}
       description={
         stateCopy.adminReason(integration) ??
-        (integration.description ||
-          (integration.access.owner_email
-            ? t("ownedBy", { owner: integration.access.owner_email })
-            : undefined))
+        (integration.description || undefined)
       }
     />
   );

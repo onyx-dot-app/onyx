@@ -10020,13 +10020,6 @@
             "sse": "Server-sent Events (SSE)"
           }
         },
-        "owner": {
-          "title": "Eigentümer",
-          "personal": "Für mich",
-          "organization": "Für die Organisation",
-          "personalDescription": "Nur Sie können die Integration verwenden. Sie können sie später teilen.",
-          "organizationDescription": "Jeder Benutzer der Organisation kann die Integration aktivieren."
-        },
         "submit": "Hinzufügen",
         "adding": "Wird hinzugefügt …",
         "cancel": "Abbrechen",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "Die Integration konnte nicht gelöscht werden.",
           "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
           "menu": "Weitere Aktionen",
-          "owner": "Eigentümer",
           "urlPatternApp": {
             "title": "Diese App verwendet URL-Muster",
             "description": "Onyx fügt keine Apps mit URL-Mustern mehr hinzu. Um diese App zu ersetzen, fügen Sie für jeden Host, den ihre URL-Muster erreichen, eine eigene REST-App hinzu. Führen Sie die Einrichtungsschritte aus der Dokumentation aus, bevor Sie diese App löschen."
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "Eigentümer: {owner}",
       "groupAccess": {
         "saved": "Gruppeneinstellungen für {name} gespeichert.",
         "saveFailed": "Die Gruppeneinstellung konnte nicht gespeichert werden."
@@ -10340,7 +10331,7 @@
       },
       "select": "{name} auswählen",
       "selectReason": {
-        "notManaged": "Sie können nur Ihre eigenen privaten Integrationen löschen.",
+        "notManaged": "Sie können nur die Integrationen löschen, die Sie verwalten.",
         "onyxProvided": "Onyx stellt diese App bereit, daher können Sie sie nicht löschen.",
         "notSetUp": "Diese App ist nicht eingerichtet."
       },
@@ -10350,12 +10341,22 @@
         "select": "Zugriff von {name}",
         "saved": "Zugriff von {name} gespeichert.",
         "saveFailed": "Der Zugriff konnte nicht gespeichert werden.",
-        "off": "Mitglieder können sie nicht verbinden. Nur der Eigentümer und die Personen, mit denen sie geteilt ist, verwenden sie.",
+        "off": "Mitglieder können sie nicht verbinden. Nur die Gruppen und Benutzer, denen sie gegeben wurde, nutzen sie.",
         "available": "Mitglieder können sie verbinden.",
         "required": "Jedes Mitglied muss sie verbinden, bevor es den Chat verwenden kann.",
         "needsSetup": "Verfügbar, wenn die Einrichtung abgeschlossen ist.",
         "inherit": "Wie für alle",
-        "inheritDescription": "Die Gruppe erhält den Zugriff für alle."
+        "inheritDescription": "Die Gruppe erhält den Zugriff für alle.",
+        "everyone": "Alle",
+        "users": {
+          "title": "Benutzer",
+          "description": "Diese Benutzer können die Integration verbinden, unabhängig vom Zugriff für alle.",
+          "empty": "Keine Benutzer.",
+          "remove": "{name} entfernen",
+          "add": "Benutzer hinzufügen"
+        },
+        "save": "Speichern",
+        "saving": "Wird gespeichert..."
       },
       "mcpApps": {
         "setUp": "Einrichten",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "Aktionen von {integration} öffnen"
-        },
-        "sharedWider": "Einige Personen, die diesen Agenten verwenden können, können {integration} nicht verwenden. Ihre Chats laufen ohne die Integration. Teilen Sie {integration} mit ihnen, um ihnen Zugriff zu geben."
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "{name} teilen",
-      "description": "Geben Sie bestimmten Personen Zugriff, um diese Integration zu verwenden. Eine Freigabe erlaubt nur die Nutzung.",
-      "sharedSignIn": "{name} verwendet ein Konto. Personen mit Zugriff verwenden das Konto, das Sie verbunden haben.",
-      "loadFailed": "Die Personen mit Zugriff konnten nicht geladen werden.",
-      "empty": "Nur Sie haben Zugriff.",
-      "remove": {
-        "label": "{name} entfernen"
-      },
-      "cancel": {
-        "label": "Abbrechen"
-      },
-      "submit": {
-        "label": "Speichern",
-        "pendingLabel": "Wird gespeichert..."
-      },
-      "saved": "Der Zugriff auf {name} wurde gespeichert.",
-      "failed": "Der Zugriff konnte nicht gespeichert werden."
-    },
-    "menu": {
-      "label": "Weitere Aktionen für {name}",
-      "share": "Teilen",
-      "publish": {
-        "label": "In der Organisation veröffentlichen",
-        "blocked": "Nur ein Benutzer mit der organisationsweiten Berechtigung „Aktionen verwalten“ kann eine Integration veröffentlichen.",
-        "confirmTitle": "{name} in der Organisation veröffentlichen?",
-        "confirmMessage": "Jedes Mitglied der Organisation kann sie dann verbinden. Admins legen ihren Zugriff fest. Die Personen, mit denen Sie sie geteilt haben, behalten den Zugriff.",
-        "done": "{name} ist jetzt für die Organisation verfügbar.",
-        "failed": "Die Integration konnte nicht veröffentlicht werden."
-      }
-    },
     "requiredGate": {
       "title": "Verbinden Sie Ihre Arbeitstools",
       "description": "Ihr Administrator verlangt diese Integrationen. Verbinden Sie jede, um fortzufahren.",
@@ -17426,9 +17395,6 @@
         "type": "Typ",
         "signIn": "Anmeldung",
         "url": "Server-URL",
-        "owner": "Eigentümer",
-        "you": "Sie",
-        "organization": "Organisation",
         "products": "Produkte"
       },
       "usedBy": {

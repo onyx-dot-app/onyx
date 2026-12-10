@@ -263,7 +263,7 @@ def test_the_servers_of_an_app_that_no_one_added_are_one_view() -> None:
     assert (member.can_set_up, manager.can_set_up) == (False, True)
 
 
-def test_a_member_connects_an_app_that_needs_no_setup() -> None:
+def test_an_app_that_registers_its_own_client_still_needs_an_admin_setup() -> None:
     app = CATALOG["linear"]
     need = PluginNeed(name="linear", url=app.products[0].url, transport="http")
 
@@ -271,8 +271,8 @@ def test_a_member_connects_an_app_that_needs_no_setup() -> None:
 
     assert (view.mcp_app, view.state, view.reason) == (
         "linear",
-        PluginNeedState.NOT_CONNECTED,
-        IntegrationStateReason.NEVER_CONNECTED,
+        PluginNeedState.NOT_AVAILABLE,
+        IntegrationStateReason.NOT_SET_UP,
     )
 
 

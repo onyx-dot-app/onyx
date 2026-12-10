@@ -25,11 +25,9 @@ test.describe("Plugin upload", () => {
   function mcpIntegration(
     name: string,
     serverUrl: string,
-    forOrganization: boolean,
     authMode: AuthMode
   ): IntegrationCreate {
     return {
-      for_organization: forOrganization,
       name,
       description: "Plugin upload e2e",
       auth_mode: authMode,
@@ -81,7 +79,7 @@ test.describe("Plugin upload", () => {
       ];
       for (const [need, url, authMode, policy] of shared) {
         const created = await admin.createIntegration(
-          mcpIntegration(`PW Plugin ${need} ${suffix}`, url, true, authMode)
+          mcpIntegration(`PW Plugin ${need} ${suffix}`, url, authMode)
         );
         integrationIds[need] = created.id;
         // The install setting waits until the organization key is set.

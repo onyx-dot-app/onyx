@@ -31,6 +31,8 @@ import {
 } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
 import type { IntegrationAvailability, McpApp } from "@/lib/integrations/types";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import CustomizePanel, {
   CreatePage,
@@ -80,6 +82,7 @@ function McpAppSetupForm({ app }: McpAppSetupFormProps) {
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const accessOptions = useIntegrationPolicyOptions();
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [ownClient, setOwnClient] = useState(
     app.needs_oauth_client && !app.onyx_client_available
   );
@@ -121,8 +124,8 @@ function McpAppSetupForm({ app }: McpAppSetupFormProps) {
         clientSecret: client.client_secret ?? "",
       });
       const created = await createIntegration({
-        for_organization: true,
-        state: access,
+        // A scoped manager's integration starts Off, given to the manager.
+        state: isGlobalHolder ? access : undefined,
         name: app.name,
         description: app.description,
         ...signIn,
@@ -273,24 +276,26 @@ function McpAppSetupForm({ app }: McpAppSetupFormProps) {
           </Section>
         </Card>
       )}
-      <Card padding={4}>
-        <InputVertical
-          title={t("access.title")}
-          description={t("access.description")}
-        >
-          <InputSingleSelect
-            placeholder={t("access.title")}
-            value={access}
-            defaultOption="available"
-            disabled={busy}
-            options={accessOptions}
-            onValueChange={(value) => {
-              const next = AVAILABILITIES.find((state) => state === value);
-              if (next) setAccess(next);
-            }}
-          />
-        </InputVertical>
-      </Card>
+      {isGlobalHolder && (
+        <Card padding={4}>
+          <InputVertical
+            title={t("access.title")}
+            description={t("access.description")}
+          >
+            <InputSingleSelect
+              placeholder={t("access.title")}
+              value={access}
+              defaultOption="available"
+              disabled={busy}
+              options={accessOptions}
+              onValueChange={(value) => {
+                const next = AVAILABILITIES.find((state) => state === value);
+                if (next) setAccess(next);
+              }}
+            />
+          </InputVertical>
+        </Card>
+      )}
       <Collapsible title={t("advanced")}>
         <Section gap={4} alignItems="stretch" height="auto">
           {app.needs_oauth_client && app.onyx_client_available && (

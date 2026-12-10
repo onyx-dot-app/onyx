@@ -15,10 +15,7 @@ export function makeAccess(
     installation_policy: "AVAILABLE",
     user_choice: true,
     user_enabled: true,
-    owner_email: null,
-    is_owner: false,
     can_manage: false,
-    shared_with_everyone: true,
     ...overrides,
   };
 }

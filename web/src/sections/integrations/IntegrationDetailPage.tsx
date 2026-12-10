@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button } from "@opal/components";
-import { SvgShare } from "@opal/icons";
+import { Badge } from "@opal/components";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
@@ -25,9 +23,6 @@ import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
 
 interface IntegrationDetailPageProps {
   integrationId: number;
@@ -43,9 +38,6 @@ export default function IntegrationDetailPage({
   const labels = useIntegrationLabels();
   const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading, mutate } = useAdminIntegration(integrationId);
-  const menuCopy = useTranslations("integrations.menu");
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [sharing, setSharing] = useState(false);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -107,28 +99,20 @@ export default function IntegrationDetailPage({
       actions={
         data && (
           <>
-            <Badge
-              size={6}
-              {...stateCopy.adminBadge(
-                data.setup_reason !== null ? "needs_setup" : data.state
-              )}
-              tooltip={
-                stateCopy.serviceMessage({
-                  reason: data.setup_reason,
-                  message: data.message,
-                }) ??
-                stateCopy.adminReason(data) ??
-                undefined
-              }
-            />
-            {data.can_manage && (data.state === "off" || isGlobalHolder) && (
-              <Button
-                prominence="secondary"
-                icon={SvgShare}
-                onClick={() => setSharing(true)}
-              >
-                {menuCopy("share")}
-              </Button>
+            {/* The Overview's access shows the state once the setup is done. */}
+            {data.setup_reason !== null && (
+              <Badge
+                size={6}
+                {...stateCopy.adminBadge("needs_setup")}
+                tooltip={
+                  stateCopy.serviceMessage({
+                    reason: data.setup_reason,
+                    message: data.message,
+                  }) ??
+                  stateCopy.adminReason(data) ??
+                  undefined
+                }
+              />
             )}
             <IntegrationAdminMenu
               placement="header"
@@ -140,15 +124,6 @@ export default function IntegrationDetailPage({
           </>
         )
       }
-    >
-      {sharing && data && (
-        <ShareIntegrationModal
-          integration={data}
-          organization={data}
-          onClose={() => setSharing(false)}
-          onSaved={() => setSharing(false)}
-        />
-      )}
-    </CustomizePanel>
+    />
   );
 }

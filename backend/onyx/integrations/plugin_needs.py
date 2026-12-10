@@ -181,16 +181,11 @@ def app_need_views(
             }
         elif app is not None:
             group = ("app", app.key)
-            # A member adds an app that registers its own client.
             update = {
                 "name": app.name,
                 "mcp_app": app.key,
-                "state": PluginNeedState.NOT_AVAILABLE
-                if app.needs_oauth_client
-                else PluginNeedState.NOT_CONNECTED,
-                "reason": IntegrationStateReason.NOT_SET_UP
-                if app.needs_oauth_client
-                else IntegrationStateReason.NEVER_CONNECTED,
+                "state": PluginNeedState.NOT_AVAILABLE,
+                "reason": IntegrationStateReason.NOT_SET_UP,
                 "can_set_up": can_set_up,
             }
         else:

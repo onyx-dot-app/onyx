@@ -54,7 +54,8 @@ function buildMcpServerUrl(baseUrl: string): string {
 /**
  * An MCP server where each user signs in with OAuth. The admin adds it on the
  * integration pages; members connect from the integration page and from
- * chat; a scoped manager adds one "For me" from the Integrations tab.
+ * chat; a scoped manager adds one from the Integrations tab, which starts Off
+ * and given to that manager.
  */
 test.describe("MCP OAuth flows", () => {
   test.describe.configure({ mode: "serial" });
@@ -146,7 +147,6 @@ test.describe("MCP OAuth flows", () => {
     if (client) {
       await integrations.fillOAuthClient(client.clientId, client.clientSecret);
     }
-    await integrations.chooseOwner("For the organization");
     integrationId = await integrations.submit();
     createdIntegrationIds.push(integrationId);
 
@@ -226,7 +226,7 @@ test.describe("MCP OAuth flows", () => {
     );
   });
 
-  test("A scoped manager adds a personal OAuth server that another manager cannot see", async ({
+  test("A scoped manager adds an OAuth server, given to that manager, that another manager cannot see", async ({
     page,
     browser,
   }, testInfo) => {
@@ -241,7 +241,7 @@ test.describe("MCP OAuth flows", () => {
 
     const plugins = new CustomizePage(page);
     await plugins.goto("Integrations");
-    const personalName = `PW MCP Personal ${Date.now()}`;
+    const personalName = `PW MCP Scoped ${Date.now()}`;
     const createdId = await plugins.addMcpServer({
       name: personalName,
       url: serverUrl,
@@ -249,8 +249,8 @@ test.describe("MCP OAuth flows", () => {
     });
     createdIntegrationIds.push(createdId);
 
-    // The owner's own integration is under Created by you.
-    await plugins.goto("Integrations", "mine");
+    // It starts Off and given to the manager, who sees it in the catalog.
+    await plugins.goto("Integrations");
     await plugins.expectIntegrationVisible(personalName);
 
     const otherContext = await browser.newContext();

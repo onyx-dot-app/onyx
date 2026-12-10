@@ -204,14 +204,6 @@ export class AdminIntegrationsPage {
       .fill(clientSecret);
   }
 
-  async chooseOwner(owner: "For me" | "For the organization"): Promise<void> {
-    await this.openAdvanced();
-    await this.addForm
-      .getByRole("combobox", { name: "Owner", exact: true })
-      .click();
-    await this.page.getByRole("option", { name: owner, exact: true }).click();
-  }
-
   /** Adds a custom REST API from an uploaded spec, with no sign-in, and
    * returns its integration id. */
   async addOpenApiApp(schema: string, name: string): Promise<number> {
@@ -295,6 +287,23 @@ export class AdminIntegrationsPage {
       name: `Access of ${name}`,
       exact: true,
     });
+  }
+
+  /** Gives an integration to one user from the access section of its
+   * Overview tab, and saves. */
+  async giveToUser(name: string, email: string): Promise<void> {
+    await this.openIntegration(name);
+    await this.page.getByPlaceholder("Add users", { exact: true }).fill(email);
+    await this.page.getByRole("option", { name: email }).click();
+    const response = this.page.waitForResponse(
+      (candidate) =>
+        /\/api\/admin\/integrations\/\d+\/availability$/.test(
+          new URL(candidate.url()).pathname
+        ) && candidate.request().method() === "PUT"
+    );
+    await this.page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await response).ok()).toBeTruthy();
+    await expect(this.page.getByText(email, { exact: true })).toBeVisible();
   }
 
   /** Sets the access of an integration for everyone from the list. */

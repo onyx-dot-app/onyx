@@ -44,8 +44,6 @@ import { capReached } from "@/lib/playground/caps";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
 import {
   detectApi,
   isNotThisKind,
@@ -153,9 +151,6 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  // Built-in Apps are added from the Customize catalog too, so a global
-  // action manager can choose the organization from either panel.
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
@@ -186,9 +181,6 @@ export default function AddIntegrationForm({
   // The base URL of a spec with no single server URL.
   const [baseUrl, setBaseUrl] = useState("");
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
-  // Null until the user picks: the prefill decides.
-  const [ownerChoice, setOwnerChoice] = useState<boolean | null>(null);
-  const forOrganization = ownerChoice ?? prefill?.forOrganization === true;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
@@ -414,7 +406,6 @@ export default function AddIntegrationForm({
     setLineErrors([]);
     try {
       const request: IntegrationCreate = {
-        for_organization: isGlobalHolder && forOrganization,
         name: name.trim(),
         description: null,
         ...signInPayload(signIn),
@@ -489,9 +480,7 @@ export default function AddIntegrationForm({
       ? t("modal.namedTitle", { name })
       : t(`modal.${flow}.title`);
   const showAdvanced =
-    signIn.authMode !== "none" ||
-    detection?.shape === "mcp_server" ||
-    isGlobalHolder;
+    signIn.authMode !== "none" || detection?.shape === "mcp_server";
 
   function connectStep() {
     const apiUrl = normalizedUrl(url);
@@ -701,33 +690,6 @@ export default function AddIntegrationForm({
                   />
                 </InputVertical>
               )}
-              {isGlobalHolder && (
-                <InputVertical
-                  title={t("owner.title")}
-                  description={
-                    forOrganization
-                      ? t("owner.organizationDescription")
-                      : t("owner.personalDescription")
-                  }
-                >
-                  <InputSingleSelect
-                    placeholder={t("owner.title")}
-                    value={forOrganization ? "organization" : "personal"}
-                    defaultOption="personal"
-                    disabled={busy}
-                    options={[
-                      { value: "personal", title: t("owner.personal") },
-                      {
-                        value: "organization",
-                        title: t("owner.organization"),
-                      },
-                    ]}
-                    onValueChange={(value) =>
-                      setOwnerChoice(value === "organization")
-                    }
-                  />
-                </InputVertical>
-              )}
             </Section>
           </Collapsible>
         )}
@@ -762,7 +724,6 @@ export default function AddIntegrationForm({
         <UseExistingSuggestion
           serverName={prefill.name}
           serverUrl={prefill.serverUrl}
-          forOrganization={forOrganization}
           onLinked={() =>
             prefill.returnTo ? navigation.go(prefill.returnTo) : onClose()
           }

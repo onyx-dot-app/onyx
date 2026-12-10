@@ -118,21 +118,12 @@ afterEach(() => {
   mockLoadPage.mockClear();
 });
 
-test("the user's own integration is Created by you; any other is From your organization; an app is From Onyx", async () => {
+test("an integration is From your organization and an app is From Onyx, with no Created by you", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": [
       ...integrations,
-      makeMemberIntegration({
-        id: 7,
-        name: "My Server",
-        access: makeAccess({ is_owner: true }),
-      }),
-      makeMemberIntegration({
-        id: 8,
-        name: "Shared Server",
-        access: makeAccess({ shared_with_everyone: false }),
-      }),
+      makeMemberIntegration({ id: 8, name: "Shared Server" }),
     ],
     "/api/integrations/mcp-apps": [NOTION_APP],
   });
@@ -143,26 +134,19 @@ test("the user's own integration is Created by you; any other is From your organ
   });
   for (const name of ["Asana", "Box", "Canva", "Shared Server"])
     expect(within(organization).getByText(name)).toBeInTheDocument();
-  expect(within(organization).queryByText("My Server")).not.toBeInTheDocument();
   expect(
     within(screen.getByRole("region", { name: sections.builtin })).getByText(
       "Notion"
     )
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("link", { name: catalogCopy.filters.mine })
-  ).toHaveAttribute("href", "/app/customize/integrations?filter=mine");
+    screen.queryByRole("link", { name: catalogCopy.filters.mine })
+  ).not.toBeInTheDocument();
 });
 
-test("an integration that is an app of the catalog stays in From Onyx, also when the user added it", async () => {
+test("an integration that is an app of the catalog stays in From Onyx", async () => {
   mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 12,
-        name: "Notion",
-        access: makeAccess({ is_owner: true }),
-      }),
-    ],
+    "/api/integrations": [makeMemberIntegration({ id: 12, name: "Notion" })],
     "/api/integrations/mcp-apps": [{ ...NOTION_APP, integration_id: 12 }],
   });
   render(<CustomizeIntegrationsPage />);
@@ -338,41 +322,6 @@ test("Connect on an integration that needs no sign-in turns it on in one click",
     ).toEqual({ enabled: true })
   );
   expect(window.location.pathname).toBe("/app/customize/integrations");
-});
-
-test("Connect on an app adds it for the user and starts its sign-in", async () => {
-  jest.spyOn(window, "open").mockReturnValue(null);
-  const added = makeMemberIntegration({ id: 12, name: "Notion" });
-  const fetchMock = mockFetch({
-    "/api/integrations": integrations,
-    "/api/integrations/mcp-apps": [
-      NOTION_APP,
-      { ...NOTION_APP, key: "asana", name: "Asana app", integration_id: 1 },
-    ],
-    "POST /api/integrations/mcp-apps/notion": added,
-    "POST /api/integrations/12/oauth/start": {
-      authorization_url: AUTHORIZATION_URL,
-    },
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const card = await findCard("Notion");
-  expect(within(card).getByText("Pages and databases")).toBeVisible();
-  // An app that the user already has shows as its integration only.
-  expect(screen.queryByText("Asana app")).not.toBeInTheDocument();
-  await user().click(
-    within(card).getByRole("button", { name: "Connect Notion" })
-  );
-  await waitFor(() =>
-    expect(mockLoadPage).toHaveBeenCalledWith(AUTHORIZATION_URL)
-  );
-  expect(
-    fetchMock.mock.calls.some(
-      ([url, init]) =>
-        String(url) === "/api/integrations/mcp-apps/notion" &&
-        init?.method === "POST"
-    )
-  ).toBe(true);
 });
 
 test("an app that needs setup is Not available to a member and offers Set up to a manager", async () => {

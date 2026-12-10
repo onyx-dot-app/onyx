@@ -31,6 +31,12 @@ jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+let mockGroups: { id: number; name: string }[] = [];
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: mockGroups }),
+}));
+
 let mockGlobalHolder = false;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -79,6 +85,7 @@ async function inPanel() {
 
 beforeEach(() => {
   mockGlobalHolder = false;
+  mockGroups = [];
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -107,45 +114,45 @@ test("says when the integration does not exist", async () => {
 });
 
 test("shows the overview with no on/off switch", async () => {
-  mockFetch({ [URL_DETAIL]: makeDetail() });
+  mockFetch({ [URL_DETAIL]: makeDetail({ can_manage: false }) });
   open();
   const view = await inPanel();
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
   expect(view.getByText("admin@example.com")).toBeInTheDocument();
-  // The access is a fact; Share changes it.
+  // A user who cannot change the access reads it as a fact.
   expect(view.getByText(copy.access.title)).toBeInTheDocument();
   expect(view.getByText("Available")).toBeInTheDocument();
   expect(view.queryByRole("combobox", { name: "Access of Linear" })).toBeNull();
   expect(screen.queryByRole("switch", { name: "Enabled" })).toBeNull();
 });
 
-test("Share holds the access and the group settings, and Save stores both in one request", async () => {
+// Only the users the caller can give the integration to.
+const USERS =
+  "/api/users?include_api_keys=false&manageable_for=manage%3Aactions";
+
+test("Overview holds who gets the integration, and Save stores it in one request", async () => {
   mockGlobalHolder = true;
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
       group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
+      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
     }),
     [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [
+      { id: "u1", email: "bo@example.com" },
+      { id: "u2", email: "ana@example.com" },
+    ],
     "/api/admin/integrations": [],
     "/api/integrations": [],
-    "/api/manage/user-groups/minimal": [],
   });
   const u = user();
   open();
+  const view = await inPanel();
 
   await u.click(
-    await screen.findByRole("button", {
-      name: messages.integrations.menu.share,
-    })
+    await view.findByRole("combobox", { name: "Access of Linear" })
   );
-  const dialog = within(await screen.findByRole("dialog"));
-  expect(
-    fetchMock.mock.calls.some(([input]) =>
-      String(input).endsWith("/api/integrations/1/access")
-    )
-  ).toBe(false);
-  await u.click(dialog.getByRole("combobox", { name: "Access of Linear" }));
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
@@ -154,47 +161,97 @@ test("Share holds the access and the group settings, and Save stores both in one
     `Required${copy.access.required}`,
   ]);
   await u.click(screen.getByRole("option", { name: /^Required/ }));
-  await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
+  await u.click(view.getByRole("button", { name: /Remove Sales/ }));
+  await u.click(
+    view.getByRole("button", {
+      name: copy.access.users.remove.replace("{name}", "bo@example.com"),
+    })
+  );
+  await u.type(view.getByPlaceholderText(copy.access.users.add), "ana");
+  await u.click(await screen.findByRole("option", { name: /ana@example.com/ }));
   // Nothing saves before Save.
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
     false
   );
-  await u.click(
-    dialog.getByRole("button", {
-      name: messages.integrations.share.submit.label,
-    })
-  );
+  await u.click(view.getByRole("button", { name: copy.access.save }));
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
       {
         state: "required",
         group_settings: [{ group_id: 3, state: null }],
+        user_ids: ["u2"],
       }
     )
   );
   expect(
     fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")
   ).toHaveLength(1);
+  // A header Share no longer holds the access.
+  expect(
+    screen.queryByRole("button", { name: "Share" })
+  ).not.toBeInTheDocument();
 });
 
-test("Share offers a group Same as everyone, Off, Available or Required", async () => {
+test("a scoped manager changes only the groups and users in scope, with no access for everyone", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      state: "off",
+      access_scope: { can_set_company_access: false, group_ids: [3] },
+    }),
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  mockGroups = [
+    { id: 3, name: "Sales" },
+    { id: 4, name: "Ops" },
+  ];
+  const u = user();
+  open();
+  const view = await inPanel();
+
+  await u.click(
+    await view.findByRole("combobox", {
+      name: messages.skills.modals.share.groupAccess.add,
+    })
+  );
+  expect(
+    (await screen.findAllByRole("option")).map((option) => option.textContent)
+  ).toEqual(["Sales"]);
+  expect(
+    view.queryByRole("combobox", { name: "Access of Linear" })
+  ).not.toBeInTheDocument();
+  await u.click(screen.getByRole("option", { name: "Sales" }));
+  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(view.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "off",
+        group_settings: [{ group_id: 3, state: "available" }],
+        user_ids: null,
+      }
+    )
+  );
+});
+
+test("Overview offers a group Same as everyone, Off, Available or Required", async () => {
   mockGlobalHolder = true;
   mockFetch({
     [URL_DETAIL]: makeDetail({
       group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
     }),
-    "/api/manage/user-groups/minimal": [],
+    [USERS]: [],
   });
   const u = user();
   open();
+  const view = await inPanel();
 
-  await u.click(
-    await screen.findByRole("button", {
-      name: messages.integrations.menu.share,
-    })
-  );
-  const setting = await screen.findByRole("combobox", {
+  const setting = await view.findByRole("combobox", {
     name: "Setting for Sales",
   });
   expect(setting).toHaveValue("Required");
@@ -209,9 +266,11 @@ test("Share offers a group Same as everyone, Off, Available or Required", async 
   ]);
 });
 
-test("the overview names each group setting with the access words", async () => {
+test("the overview names the group settings and users for a user who cannot change them", async () => {
   mockFetch({
     [URL_DETAIL]: makeDetail({
+      can_manage: false,
+      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
       group_settings: [
         { group_id: 3, group_name: "Sales", state: "required" },
         {
@@ -228,17 +287,13 @@ test("the overview names each group setting with the access words", async () => 
   expect(
     await view.findByText("Sales: Required, Ops: Off, and Design: Available")
   ).toBeInTheDocument();
+  expect(view.getByText("bo@example.com")).toBeInTheDocument();
 });
 
-test("an integration that is off shows Off with Delete and no Turn on", async () => {
+test("an integration that is off has Delete and no Turn on", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ state: "off" }) });
   open();
-  expect(
-    await screen.findByText("Off", {
-      selector: "[data-opal-content-title]",
-    })
-  ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Delete" })).toBeEnabled();
   expect(screen.queryByText("Turn on")).not.toBeInTheDocument();
 });
 
@@ -260,18 +315,13 @@ test("lists the URL patterns of a URL-pattern app", async () => {
   expect(view.getByText("https://api.example.com/v1/*")).toBeInTheDocument();
 });
 
-test("shows the state of the integration in the header", async () => {
-  mockFetch({
-    [URL_DETAIL]: makeDetail({
-      state: "required",
-    }),
-  });
+test("the header has no access badge: the Overview's access shows it", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail({ state: "required" }) });
   open();
+  await screen.findByRole("button", { name: "Delete" });
   expect(
-    await screen.findByText("Required", {
-      selector: "[data-opal-content-title]",
-    })
-  ).toBeInTheDocument();
+    screen.queryByText("Required", { selector: "[data-opal-content-title]" })
+  ).not.toBeInTheDocument();
 });
 
 test("shows Needs setup in the header and what the setup needs in the overview", async () => {

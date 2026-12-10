@@ -3,14 +3,9 @@ import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
 import type { AgentIntegrationDraft } from "@/lib/agents/integrations";
-import type { PersonaSharingStatus } from "@/lib/agents/types";
 import type { AgentCatalogIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 import { makeAction, mockFetch } from "@tests/setup/integrationTestUtils";
-import {
-  makeAccess,
-  makeMemberIntegration,
-} from "@tests/setup/memberIntegrationTestUtils";
 
 let mockManage = false;
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -82,15 +77,13 @@ function draft(
 interface HarnessProps {
   initial: AgentIntegrationDraft[];
   onChange: (value: AgentIntegrationDraft[]) => void;
-  sharingStatus: PersonaSharingStatus;
 }
 
-function Harness({ initial, onChange, sharingStatus }: HarnessProps) {
+function Harness({ initial, onChange }: HarnessProps) {
   const [value, setValue] = useState(initial);
   return (
     <AgentIntegrationsSection
       value={value}
-      sharingStatus={sharingStatus}
       onChange={(next) => {
         setValue(next);
         onChange(next);
@@ -101,29 +94,11 @@ function Harness({ initial, onChange, sharingStatus }: HarnessProps) {
 
 function setup(
   initial: AgentIntegrationDraft[],
-  catalog: AgentCatalogIntegration[] = [linear(), jira],
-  {
-    sharingStatus = "PRIVATE",
-    sharedWithEveryone = true,
-  }: { sharingStatus?: PersonaSharingStatus; sharedWithEveryone?: boolean } = {}
+  catalog: AgentCatalogIntegration[] = [linear(), jira]
 ) {
-  mockFetch({
-    [CATALOG]: catalog,
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 7,
-        access: makeAccess({ shared_with_everyone: sharedWithEveryone }),
-      }),
-    ],
-  });
+  mockFetch({ [CATALOG]: catalog });
   const onChange = jest.fn();
-  render(
-    <Harness
-      initial={initial}
-      onChange={onChange}
-      sharingStatus={sharingStatus}
-    />
-  );
+  render(<Harness initial={initial} onChange={onChange} />);
   return onChange;
 }
 
@@ -352,27 +327,4 @@ test("links an admin to the Actions tab of the integration", async () => {
   expect(
     await screen.findByRole("link", { name: "Open Linear actions" })
   ).toHaveAttribute("href", "/admin/integrations/7?tab=actions");
-});
-
-test("warns when the agent is shared wider than the integration", async () => {
-  setup([draft()], [linear(), jira], {
-    sharingStatus: "SHARED",
-    sharedWithEveryone: false,
-  });
-  expect(
-    await screen.findByText(
-      copy.sharedWider.replaceAll("{integration}", "Linear")
-    )
-  ).toBeInTheDocument();
-});
-
-test("does not warn for a private agent or an integration of everyone", async () => {
-  setup([draft()], [linear(), jira], {
-    sharingStatus: "PUBLIC",
-    sharedWithEveryone: true,
-  });
-  expect(await screen.findByText("List issues")).toBeInTheDocument();
-  expect(
-    screen.queryByText(copy.sharedWider.replaceAll("{integration}", "Linear"))
-  ).not.toBeInTheDocument();
 });

@@ -1490,9 +1490,6 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ## Known issues
 
-- The web still reads `IntegrationAccess.shared_with_everyone` for the
-  shared-agent warning and the member share and publish menus, which the
-  API no longer sends, until the setup page layer changes it.
 - The Slack and Discord bots have no approval buttons, so they get no Ask
   action. An admin sets an action to Allow, or the agent sets it to Allow, to
   let a bot run it.

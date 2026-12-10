@@ -10,7 +10,6 @@ import {
   searchItems,
   sortByName,
 } from "@/lib/customize/catalog";
-import { integrationSearchText } from "@/lib/customize/integrations";
 import { integrationHref, customizeTabHref } from "@/lib/customize/paths";
 import { useMcpApps, useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
@@ -22,6 +21,7 @@ import {
   integrationLogo,
   mcpAppLogo,
 } from "@/sections/integrations/integrationLogo";
+import { integrationSearchText } from "@/lib/customize/integrations";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
@@ -149,15 +149,11 @@ export default function CustomizeIntegrationsPage() {
         : integrationSearchText(item.integration, description(item))
     ),
     (item) => ({
-      // An app of the catalog stays From Onyx, also once the user added it;
-      // the user's own integration is "Created by you" even when everyone
-      // can use it; any other is the organization's.
+      // An app of the catalog stays From Onyx, also once it is set up.
       category:
         item.type === "app" || appOf.has(item.integration.id)
           ? "builtin"
-          : item.integration.access.is_owner
-            ? "mine"
-            : "organization",
+          : "organization",
     }),
     locale
   ).map((section) => ({ ...section, items: section.items.map(card) }));
@@ -168,7 +164,7 @@ export default function CustomizeIntegrationsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate={canAdd}
+      canCreate={false}
       empty={items.length === 0}
       emptyState={
         <CustomizeEmpty

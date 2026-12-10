@@ -10020,13 +10020,6 @@
             "sse": "Eventos enviados pelo servidor (SSE)"
           }
         },
-        "owner": {
-          "title": "Proprietário",
-          "personal": "Para mim",
-          "organization": "Para a organização",
-          "personalDescription": "Somente você pode usar a integração. Você pode compartilhá-la depois.",
-          "organizationDescription": "Cada usuário da organização pode ativar a integração."
-        },
         "submit": "Adicionar",
         "adding": "Adicionando…",
         "cancel": "Cancelar",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "Não foi possível excluir a integração.",
           "saveFailed": "Não foi possível salvar a alteração.",
           "menu": "Mais ações",
-          "owner": "Proprietário",
           "urlPatternApp": {
             "title": "Este app usa padrões de URL",
             "description": "O Onyx não adiciona mais apps com padrões de URL. Para substituir este app, adicione um app REST personalizado para cada host que seus padrões de URL alcançam. Siga as etapas de configuração da documentação antes de excluir este app."
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "Proprietário: {owner}",
       "groupAccess": {
         "saved": "Configurações de grupo de {name} salvas.",
         "saveFailed": "Não foi possível salvar a configuração de grupo."
@@ -10340,7 +10331,7 @@
       },
       "select": "Selecionar {name}",
       "selectReason": {
-        "notManaged": "Você só pode excluir suas próprias integrações privadas.",
+        "notManaged": "Você só pode excluir as integrações que gerencia.",
         "onyxProvided": "A Onyx fornece este app, então você não pode excluí-lo.",
         "notSetUp": "Este app não está configurado."
       },
@@ -10350,12 +10341,22 @@
         "select": "Acesso de {name}",
         "saved": "Acesso de {name} salvo.",
         "saveFailed": "Não foi possível salvar o acesso.",
-        "off": "Os membros não podem conectá-la. Somente o proprietário e as pessoas com quem ela foi compartilhada a usam.",
+        "off": "Os membros não podem conectá-la. Só a usam os grupos e usuários a quem ela foi dada.",
         "available": "Os membros podem conectá-la.",
         "required": "Cada membro deve conectá-la antes de usar o chat.",
         "needsSetup": "Disponível quando a configuração terminar.",
         "inherit": "Igual para todos",
-        "inheritDescription": "O grupo recebe o acesso de todos."
+        "inheritDescription": "O grupo recebe o acesso de todos.",
+        "everyone": "Todos",
+        "users": {
+          "title": "Usuários",
+          "description": "Esses usuários podem conectar a integração, seja qual for o acesso para todos.",
+          "empty": "Nenhum usuário.",
+          "remove": "Remover {name}",
+          "add": "Adicionar usuários"
+        },
+        "save": "Salvar",
+        "saving": "Salvando..."
       },
       "mcpApps": {
         "setUp": "Configurar",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "Abrir ações de {integration}"
-        },
-        "sharedWider": "Algumas pessoas que podem usar este agente não podem usar {integration}. Os chats delas funcionam sem ela. Compartilhe {integration} com elas para dar acesso."
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "Compartilhar {name}",
-      "description": "Dê a pessoas específicas acesso para usar esta integração. O compartilhamento permite apenas o uso.",
-      "sharedSignIn": "{name} usa uma conta. As pessoas com acesso usam a conta que você conectou.",
-      "loadFailed": "Não foi possível carregar as pessoas com acesso.",
-      "empty": "Somente você tem acesso.",
-      "remove": {
-        "label": "Remover {name}"
-      },
-      "cancel": {
-        "label": "Cancelar"
-      },
-      "submit": {
-        "label": "Salvar",
-        "pendingLabel": "Salvando..."
-      },
-      "saved": "O acesso de {name} foi salvo.",
-      "failed": "Não foi possível salvar o acesso."
-    },
-    "menu": {
-      "label": "Mais ações para {name}",
-      "share": "Compartilhar",
-      "publish": {
-        "label": "Publicar na organização",
-        "blocked": "Somente um usuário com a permissão Gerenciar ações em toda a organização pode publicar uma integração.",
-        "confirmTitle": "Publicar {name} na organização?",
-        "confirmMessage": "Cada membro da organização poderá conectá-la. Os admins definem seu acesso. As pessoas com quem você a compartilhou mantêm o acesso.",
-        "done": "{name} agora está disponível para a organização.",
-        "failed": "Não foi possível publicar a integração."
-      }
-    },
     "requiredGate": {
       "title": "Conecte suas ferramentas de trabalho",
       "description": "Seu administrador exige estas integrações. Conecte cada uma para continuar.",
@@ -17426,9 +17395,6 @@
         "type": "Tipo",
         "signIn": "Login",
         "url": "URL do servidor",
-        "owner": "Proprietário",
-        "you": "Você",
-        "organization": "Organização",
         "products": "Produtos"
       },
       "usedBy": {

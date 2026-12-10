@@ -10,8 +10,6 @@ import type {
   IntegrationOAuthCallbackResult,
   IntegrationStatus,
   IntegrationUpdate,
-  IntegrationSharesUpdate,
-  IntegrationSharesView,
   MemberActionPolicies,
   PolicyValue,
   OpenApiConfigView,
@@ -26,7 +24,6 @@ type RequestBody =
   | { organization: boolean; return_path: string }
   | IntegrationAvailabilityUpdate
   | { enabled: boolean }
-  | IntegrationSharesUpdate
   | IntegrationOAuthCallbackParams
   | { actions: Record<string, "allow" | null> }
   | { openapi_document: string }
@@ -89,16 +86,6 @@ export async function updateIntegration(
   body: IntegrationUpdate
 ): Promise<AdminIntegrationDetail> {
   const res = await request(SWR_KEYS.adminIntegration(id), "PATCH", body);
-  return res.json();
-}
-
-/** A member adds an app of the catalog for their own use. The app signs in
- * with no admin setup, so Connect follows at once. */
-export async function addMcpApp(key: string): Promise<MemberIntegration> {
-  const res = await request(
-    `${SWR_KEYS.mcpApps}/${encodeURIComponent(key)}`,
-    "POST"
-  );
   return res.json();
 }
 
@@ -287,13 +274,5 @@ export async function unlinkIntegrationServerUrl(
     `${SWR_KEYS.adminIntegrationServerUrls(id)}?${new URLSearchParams({ url })}`,
     "DELETE"
   );
-  return res.json();
-}
-
-export async function updateIntegrationShares(
-  id: number,
-  body: IntegrationSharesUpdate
-): Promise<IntegrationSharesView> {
-  const res = await request(SWR_KEYS.integrationAccess(id), "PUT", body);
   return res.json();
 }

@@ -20,11 +20,7 @@ import {
   ownSetting,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
-import type { PersonaSharingStatus } from "@/lib/agents/types";
-import {
-  useAgentIntegrationCatalog,
-  useMemberIntegrations,
-} from "@/lib/integrations/hooks";
+import { useAgentIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   AgentCatalogIntegration,
   IntegrationAction,
@@ -188,8 +184,6 @@ function ActionRow({
 interface IntegrationCardProps {
   draft: AgentIntegrationDraft;
   integration: AgentCatalogIntegration | undefined;
-  /** Some people who can use the agent cannot use the integration. */
-  sharedWider: boolean;
   canManageIntegrations: boolean;
   onChange: (draft: AgentIntegrationDraft) => void;
   onRemove: () => void;
@@ -198,7 +192,6 @@ interface IntegrationCardProps {
 function IntegrationCard({
   draft,
   integration,
-  sharedWider,
   canManageIntegrations,
   onChange,
   onRemove,
@@ -232,12 +225,6 @@ function IntegrationCard({
             />
           }
         />
-        {sharedWider && (
-          <MessageCard
-            variant="warning"
-            title={t("sharedWider", { integration: name })}
-          />
-        )}
         {!integration ? (
           <Text font="secondary-body" color="text-03">
             {t("notVisible")}
@@ -298,19 +285,15 @@ function IntegrationCard({
 interface AgentIntegrationsSectionProps {
   value: AgentIntegrationDraft[];
   onChange: (value: AgentIntegrationDraft[]) => void;
-  /** Who can use the agent. A link gives no access to the integration. */
-  sharingStatus: PersonaSharingStatus;
 }
 
 /** The integrations of an agent, each with a setting for each action. */
 export default function AgentIntegrationsSection({
   value,
   onChange,
-  sharingStatus,
 }: AgentIntegrationsSectionProps) {
   const t = useTranslations("agents.editor.integrations");
   const { data, error, isLoading, mutate } = useAgentIntegrationCatalog();
-  const members = useMemberIntegrations();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -332,14 +315,6 @@ export default function AgentIntegrationsSection({
         argument_overrides: [],
       },
     ]);
-  }
-
-  // An agent gives no access: a person the agent is shared with uses the
-  // integration only with access of their own.
-  function sharedWider(integrationId: number): boolean {
-    if (sharingStatus === "PRIVATE" || members.data === undefined) return false;
-    const member = members.data.find((entry) => entry.id === integrationId);
-    return !member?.access.shared_with_everyone;
   }
 
   function replace(index: number, draft: AgentIntegrationDraft) {
@@ -394,7 +369,6 @@ export default function AgentIntegrationsSection({
             integration={catalog.find(
               (entry) => entry.id === draft.integration_id
             )}
-            sharedWider={sharedWider(draft.integration_id)}
             canManageIntegrations={canManageIntegrations}
             onChange={(next) => replace(index, next)}
             onRemove={() =>

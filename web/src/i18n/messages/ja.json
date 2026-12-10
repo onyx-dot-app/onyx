@@ -10020,13 +10020,6 @@
             "sse": "Server-Sent Events (SSE)"
           }
         },
-        "owner": {
-          "title": "所有者",
-          "personal": "自分用",
-          "organization": "組織用",
-          "personalDescription": "この統合を使えるのはあなただけです。後で共有できます。",
-          "organizationDescription": "組織の各ユーザーがこの統合をオンにできます。"
-        },
         "submit": "追加",
         "adding": "追加しています…",
         "cancel": "キャンセル",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "連携を削除できませんでした。",
           "saveFailed": "変更を保存できませんでした。",
           "menu": "その他の操作",
-          "owner": "所有者",
           "urlPatternApp": {
             "title": "このアプリは URL パターンを使用しています",
             "description": "Onyx は URL パターンのアプリを追加しなくなりました。このアプリを置き換えるには、URL パターンが対象とするホストごとにカスタム REST アプリを追加してください。このアプリを削除する前に、ドキュメントのセットアップ手順を実施してください。"
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "所有者: {owner}",
       "groupAccess": {
         "saved": "{name} のグループ設定を保存しました。",
         "saveFailed": "グループ設定を保存できませんでした。"
@@ -10340,7 +10331,7 @@
       },
       "select": "{name} を選択",
       "selectReason": {
-        "notManaged": "削除できるのは、自分の非公開の連携だけです。",
+        "notManaged": "削除できるのは、自分が管理する連携だけです。",
         "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。",
         "notSetUp": "このアプリはセットアップされていません。"
       },
@@ -10350,12 +10341,22 @@
         "select": "{name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
-        "off": "メンバーは接続できません。所有者と共有相手だけが使用します。",
+        "off": "メンバーは接続できません。付与されたグループとユーザーだけが使用します。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "セットアップの完了後に利用できます。",
         "inherit": "全員と同じ",
-        "inheritDescription": "グループには全員のアクセスが適用されます。"
+        "inheritDescription": "グループには全員のアクセスが適用されます。",
+        "everyone": "全員",
+        "users": {
+          "title": "ユーザー",
+          "description": "これらのユーザーは、全員のアクセス設定に関係なく、この連携を接続できます。",
+          "empty": "ユーザーはいません。",
+          "remove": "{name} を削除",
+          "add": "ユーザーを追加"
+        },
+        "save": "保存",
+        "saving": "保存中..."
       },
       "mcpApps": {
         "setUp": "セットアップ",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "{integration} のアクションを開く"
-        },
-        "sharedWider": "このエージェントを使える一部のユーザーは{integration}を使えません。そのユーザーのチャットはこの統合なしで動作します。アクセスを付与するには、{integration}を共有してください。"
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "{name} を共有",
-      "description": "特定のユーザーにこの統合の使用を許可します。共有で付与されるのは使用のみです。",
-      "sharedSignIn": "{name}は1つのアカウントを使います。アクセス権のあるユーザーは、あなたが接続したアカウントを使います。",
-      "loadFailed": "アクセス権を持つユーザーを読み込めませんでした。",
-      "empty": "アクセス権を持つのはあなただけです。",
-      "remove": {
-        "label": "{name} を削除"
-      },
-      "cancel": {
-        "label": "キャンセル"
-      },
-      "submit": {
-        "label": "保存",
-        "pendingLabel": "保存中..."
-      },
-      "saved": "{name} のアクセス権を保存しました。",
-      "failed": "アクセス権を保存できませんでした。"
-    },
-    "menu": {
-      "label": "{name}のその他の操作",
-      "share": "共有",
-      "publish": {
-        "label": "組織に公開",
-        "blocked": "統合を公開できるのは、組織全体のアクション管理権限を持つユーザーだけです。",
-        "confirmTitle": "{name}を組織に公開しますか？",
-        "confirmMessage": "組織の各メンバーが接続できるようになります。管理者がアクセスを設定します。共有した相手は引き続きアクセスできます。",
-        "done": "{name}は組織で利用できるようになりました。",
-        "failed": "統合を公開できませんでした。"
-      }
-    },
     "requiredGate": {
       "title": "業務ツールを接続",
       "description": "管理者がこれらの連携を必須にしています。続行するには、それぞれを接続してください。",
@@ -17426,9 +17395,6 @@
         "type": "種類",
         "signIn": "サインイン",
         "url": "サーバー URL",
-        "owner": "所有者",
-        "you": "自分",
-        "organization": "組織",
         "products": "プロダクト"
       },
       "usedBy": {

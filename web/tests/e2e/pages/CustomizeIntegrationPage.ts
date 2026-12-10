@@ -151,31 +151,4 @@ export class CustomizeIntegrationPage {
     expect((await response).ok()).toBeTruthy();
     await expect(button).toHaveAttribute("aria-pressed", "true");
   }
-
-  /** Opens "Share" from the "..." menu and adds one person by email. */
-  async shareWith(integration: string, email: string): Promise<void> {
-    await this.page
-      .getByRole("button", { name: `More actions for ${integration}` })
-      .click();
-    await this.page
-      .getByRole("menuitem", { name: "Share", exact: true })
-      .click();
-    const dialog = this.page.getByRole("dialog", {
-      name: `Share ${integration}`,
-    });
-    await expect(dialog).toBeVisible();
-    await dialog
-      .getByPlaceholder("Add users, groups, and accounts")
-      .fill(email);
-    await this.page.getByRole("option", { name: email }).click();
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/integrations\/\d+\/access$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(dialog).toBeHidden();
-  }
 }

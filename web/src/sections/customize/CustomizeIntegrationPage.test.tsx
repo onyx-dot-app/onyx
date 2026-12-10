@@ -8,29 +8,19 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
-import {
-  makeDetail,
-  mockFetch,
-  requestBody,
-} from "@tests/setup/integrationTestUtils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberAction,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import type {
-  IntegrationSharesView,
-  McpApp,
-  MemberIntegration,
-} from "@/lib/integrations/types";
+import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.customize.integrationPage;
-const menuCopy = messages.integrations.menu;
 const stateCopy = messages.customize.catalog.state;
 const connectionCopy = messages.plugins.member.connection;
-const shareCopy = messages.integrations.share;
 const AUTHORIZATION_URL = "https://linear.app/oauth/authorize?state=attempt-1";
 const mockLoadPage = jest.fn();
 let mockGlobalHolder = false;
@@ -239,20 +229,17 @@ test("an integration that is not available shows the reason and no Connect", asy
     screen.queryByRole("button", { name: "Connect Linear" })
   ).not.toBeInTheDocument();
 });
-test("an integration with no access shows the reason and the owner, and no actions", async () => {
+test("an integration with no access shows the reason, and no actions", async () => {
   open(
     makeMemberIntegration({
       access: makeAccess({
         state: "not_available",
         reason: "no_access",
         user_enabled: false,
-        owner_email: "ana@example.com",
-        shared_with_everyone: false,
       }),
     })
   );
   expect(await screen.findByText("Ask your admin for access.")).toBeVisible();
-  expect(screen.getByText("ana@example.com")).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Connect Linear" })
   ).not.toBeInTheDocument();
@@ -264,10 +251,6 @@ test("Overview shows the description beside the facts, as a skill page does", as
   open(
     makeMemberIntegration({
       description: "Tracks issues.",
-      access: makeAccess({
-        owner_email: "ana@example.com",
-        shared_with_everyone: false,
-      }),
     })
   );
   const description = await screen.findByText("Tracks issues.");
@@ -276,8 +259,6 @@ test("Overview shows the description beside the facts, as a skill page does", as
   // The facts show at once, with no Advanced fold, and the header holds no
   // second copy of the description.
   expect(screen.getByText(copy.overview.type)).toBeVisible();
-  expect(screen.getByText(copy.overview.owner)).toBeVisible();
-  expect(screen.getByText("ana@example.com")).toBeVisible();
   expect(screen.getAllByText("Tracks issues.")).toHaveLength(1);
   expect(
     screen.queryByRole("button", { name: "Advanced" })
@@ -296,41 +277,6 @@ test("Overview shows the ready-made app's description when the integration has n
 test("Overview of a custom integration with no description shows its kind and host", async () => {
   open(makeMemberIntegration({ description: null }));
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
-});
-
-test.each([
-  {
-    who: "You for the user's own integration of the organization",
-    access: { is_owner: true, shared_with_everyone: true },
-    owner: copy.overview.you,
-  },
-  {
-    who: "Organization for an integration of the organization",
-    access: { shared_with_everyone: true },
-    owner: copy.overview.organization,
-  },
-  {
-    who: "no owner when the server hides it",
-    access: {
-      state: "not_available",
-      reason: "no_access",
-      owner_email: null,
-      shared_with_everyone: false,
-    },
-    owner: null,
-  },
-] as const)("Overview names as owner $who", async ({ access, owner }) => {
-  open(makeMemberIntegration({ access: makeAccess(access) }));
-  await screen.findByText(copy.overview.type);
-  if (owner === null) {
-    expect(screen.queryByText(copy.overview.owner)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(copy.overview.organization)
-    ).not.toBeInTheDocument();
-  } else {
-    expect(screen.getByText(copy.overview.owner)).toBeVisible();
-    expect(screen.getByText(owner)).toBeVisible();
-  }
 });
 
 test("Overview of an app of the catalog lists its products, not a server URL", async () => {
@@ -575,65 +521,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-const ownPrivate = makeMemberIntegration({
-  status: connected,
-  access: makeAccess({
-    state: "connected",
-    reason: null,
-    installation_policy: "NOT_AVAILABLE",
-    owner_email: "me@example.com",
-    is_owner: true,
-    can_manage: true,
-    shared_with_everyone: false,
-  }),
-});
-
-async function openMenu() {
-  await user().click(
-    await screen.findByRole("button", {
-      name: menuCopy.label.replace("{name}", "Linear"),
-    })
-  );
-}
-
-test("the owner shares a private integration with no permission choice", async () => {
-  let stored: IntegrationSharesView = {
-    integration_id: 1,
-    user_shares: [{ user_id: "u2", email: "ana@example.com" }],
-    group_shares: [],
-  };
-  const fetchMock = open(ownPrivate, {
-    "/api/integrations/1/access": () => stored,
-    "PUT /api/integrations/1/access": () => {
-      stored = { integration_id: 1, user_shares: [], group_shares: [] };
-      return stored;
-    },
-    "/api/users/shareable": [],
-    "/api/settings": {},
-  });
-  const u = user();
-  await openMenu();
-  await u.click(await screen.findByRole("menuitem", { name: menuCopy.share }));
-  const dialog = await screen.findByRole("dialog");
-  await u.click(
-    await within(dialog).findByRole("button", {
-      name: "Remove ana@example.com",
-    })
-  );
-  expect(within(dialog).queryByRole("combobox", { name: /permission/i })).toBe(
-    null
-  );
-  await u.click(
-    within(dialog).getByRole("button", { name: shareCopy.submit.label })
-  );
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PUT", "/api/integrations/1/access")).toEqual(
-      { user_ids: [], group_ids: [] }
-    )
-  );
-});
-
-test("an integration of everyone has Disconnect as its button and no menu", async () => {
+test("a manager's integration has Disconnect as its button and no menu", async () => {
   open(
     makeMemberIntegration({
       status: connected,
@@ -647,39 +535,11 @@ test("an integration of everyone has Disconnect as its button and no menu", asyn
   expect(
     await screen.findByRole("button", { name: "Disconnect Linear" })
   ).toBeVisible();
+  // Members share nothing and publish nothing, so the page has no menu.
   expect(
-    screen.queryByRole("button", {
-      name: menuCopy.label.replace("{name}", "Linear"),
-    })
+    screen.queryByRole("button", { name: "More actions for Linear" })
   ).not.toBeInTheDocument();
 });
-test("an organization-wide action manager publishes after the confirmation", async () => {
-  mockGlobalHolder = true;
-  const fetchMock = open(ownPrivate, {
-    "PUT /api/admin/integrations/1/availability": makeDetail(),
-  });
-  const success = jest.spyOn(toast, "success");
-  const u = user();
-  await openMenu();
-  await u.click(
-    await screen.findByRole("menuitem", { name: menuCopy.publish.label })
-  );
-  const dialog = await screen.findByRole("dialog");
-  await u.click(
-    within(dialog).getByRole("button", { name: menuCopy.publish.label })
-  );
-  await waitFor(() =>
-    expect(
-      requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
-    ).toEqual({ state: "available" })
-  );
-  await waitFor(() =>
-    expect(success).toHaveBeenCalledWith(
-      menuCopy.publish.done.replace("{name}", "Linear")
-    )
-  );
-});
-
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
   const fetchMock = open(
     makeMemberIntegration({

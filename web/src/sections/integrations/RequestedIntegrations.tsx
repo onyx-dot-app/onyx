@@ -68,15 +68,11 @@ export default function RequestedIntegrations({
 
   function add(server: RequestedServer) {
     navigation.go(
-      newIntegrationHref(
-        {
-          name: server.name,
-          serverUrl: server.url,
-          transport: needTransport(server),
-          forOrganization: true,
-        },
-        true
-      )
+      newIntegrationHref({
+        name: server.name,
+        serverUrl: server.url,
+        transport: needTransport(server),
+      })
     );
   }
 

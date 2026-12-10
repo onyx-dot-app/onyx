@@ -50,6 +50,9 @@ export interface AddPeoplePickerProps {
   /** False when the dialog lists the picked people itself, so they do not
    * show twice. @default true */
   showStaged?: boolean;
+  /** The field's text, when the picker offers fewer than users, groups and
+   * accounts. */
+  placeholder?: string;
 }
 
 /** The people staged in the add field, and the picker props that edit them. */
@@ -96,8 +99,10 @@ export function AddPeoplePicker({
   stagedUsers,
   users,
   showStaged = true,
+  placeholder,
 }: AddPeoplePickerProps) {
   const t = useTranslations("chat.modals.share");
+  const fieldLabel = placeholder ?? t("addPeople.searchInput.placeholder");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -246,14 +251,14 @@ export function AddPeoplePicker({
                   setQuery(event.target.value);
                   setOpen(true);
                 }}
-                placeholder={t("addPeople.searchInput.placeholder")}
-                aria-label={t("addPeople.searchInput.placeholder")}
+                placeholder={fieldLabel}
+                aria-label={fieldLabel}
                 value={query}
                 variant={disabled ? "disabled" : "primary"}
               />
             </Dropdown.Trigger>
             <Dropdown.Data
-              label={t("addPeople.searchInput.placeholder")}
+              label={fieldLabel}
               values={NO_SELECTION}
               closeOnSelect
               onSelect={(option) => {

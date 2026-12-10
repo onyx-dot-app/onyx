@@ -10020,13 +10020,6 @@
             "sse": "서버 전송 이벤트(SSE)"
           }
         },
-        "owner": {
-          "title": "소유자",
-          "personal": "나만 사용",
-          "organization": "조직용",
-          "personalDescription": "회원님만 이 통합을 사용할 수 있습니다. 나중에 공유할 수 있습니다.",
-          "organizationDescription": "조직의 모든 사용자가 이 통합을 켤 수 있습니다."
-        },
         "submit": "추가",
         "adding": "추가 중…",
         "cancel": "취소",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "통합을 삭제할 수 없습니다.",
           "saveFailed": "변경 사항을 저장할 수 없습니다.",
           "menu": "추가 작업",
-          "owner": "소유자",
           "urlPatternApp": {
             "title": "이 앱은 URL 패턴을 사용합니다",
             "description": "Onyx는 더 이상 URL 패턴 앱을 추가하지 않습니다. 이 앱을 대체하려면 URL 패턴이 대상으로 하는 각 호스트마다 사용자 지정 REST 앱을 추가하세요. 이 앱을 삭제하기 전에 문서의 설정 단계를 수행하세요."
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "소유자: {owner}",
       "groupAccess": {
         "saved": "{name}의 그룹 설정을 저장했습니다.",
         "saveFailed": "그룹 설정을 저장할 수 없습니다."
@@ -10340,7 +10331,7 @@
       },
       "select": "{name} 선택",
       "selectReason": {
-        "notManaged": "본인의 비공개 통합만 삭제할 수 있습니다.",
+        "notManaged": "관리하는 통합만 삭제할 수 있습니다.",
         "onyxProvided": "Onyx에서 제공하는 앱이므로 삭제할 수 없습니다.",
         "notSetUp": "이 앱은 설정되지 않았습니다."
       },
@@ -10350,12 +10341,22 @@
         "select": "{name}의 액세스",
         "saved": "{name}의 액세스를 저장했습니다.",
         "saveFailed": "액세스를 저장할 수 없습니다.",
-        "off": "멤버는 연결할 수 없습니다. 소유자와 공유받은 사람만 사용합니다.",
+        "off": "멤버는 연결할 수 없습니다. 이 통합을 받은 그룹과 사용자만 사용합니다.",
         "available": "멤버가 연결할 수 있습니다.",
         "required": "각 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
         "needsSetup": "설정이 완료되면 사용할 수 있습니다.",
         "inherit": "모두와 같음",
-        "inheritDescription": "그룹에 모두의 액세스가 적용됩니다."
+        "inheritDescription": "그룹에 모두의 액세스가 적용됩니다.",
+        "everyone": "모든 사람",
+        "users": {
+          "title": "사용자",
+          "description": "이 사용자는 모든 사람의 액세스와 관계없이 통합을 연결할 수 있습니다.",
+          "empty": "사용자가 없습니다.",
+          "remove": "{name} 제거",
+          "add": "사용자 추가"
+        },
+        "save": "저장",
+        "saving": "저장 중..."
       },
       "mcpApps": {
         "setUp": "설정",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "{integration} 작업 열기"
-        },
-        "sharedWider": "이 에이전트를 사용할 수 있는 일부 사용자는 {integration}을(를) 사용할 수 없습니다. 이들의 채팅은 이 통합 없이 실행됩니다. 액세스 권한을 주려면 {integration}을(를) 공유하세요."
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "{name} 공유",
-      "description": "특정 사용자에게 이 통합을 사용할 수 있는 권한을 줍니다. 공유는 사용 권한만 줍니다.",
-      "sharedSignIn": "{name}은(는) 하나의 계정을 사용합니다. 액세스 권한이 있는 사용자는 회원님이 연결한 계정을 사용합니다.",
-      "loadFailed": "액세스 권한이 있는 사람을 불러올 수 없습니다.",
-      "empty": "회원님만 액세스할 수 있습니다.",
-      "remove": {
-        "label": "{name} 제거"
-      },
-      "cancel": {
-        "label": "취소"
-      },
-      "submit": {
-        "label": "저장",
-        "pendingLabel": "저장 중..."
-      },
-      "saved": "{name}의 액세스 권한을 저장했습니다.",
-      "failed": "액세스 권한을 저장할 수 없습니다."
-    },
-    "menu": {
-      "label": "{name} 추가 작업",
-      "share": "공유",
-      "publish": {
-        "label": "조직에 게시",
-        "blocked": "조직 전체 작업 관리 권한이 있는 사용자만 통합을 게시할 수 있습니다.",
-        "confirmTitle": "{name}을(를) 조직에 게시할까요?",
-        "confirmMessage": "조직의 각 멤버가 연결할 수 있게 됩니다. 관리자가 액세스를 설정합니다. 공유받은 사람은 액세스를 유지합니다.",
-        "done": "이제 조직에서 {name}을(를) 사용할 수 있습니다.",
-        "failed": "통합을 게시하지 못했습니다."
-      }
-    },
     "requiredGate": {
       "title": "업무 도구 연결",
       "description": "관리자가 이 통합을 필수로 지정했습니다. 계속하려면 각각 연결하세요.",
@@ -17426,9 +17395,6 @@
         "type": "유형",
         "signIn": "로그인",
         "url": "서버 URL",
-        "owner": "소유자",
-        "you": "나",
-        "organization": "조직",
         "products": "제품"
       },
       "usedBy": {

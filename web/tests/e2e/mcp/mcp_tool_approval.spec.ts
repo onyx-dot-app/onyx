@@ -69,7 +69,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const adminClient = new OnyxApiClient(adminContext.request);
     const serverName = `PW Approval Server ${Date.now()}`;
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: serverName,
       description: "MCP server whose tools ask for approval (e2e)",
       auth_mode: "shared",

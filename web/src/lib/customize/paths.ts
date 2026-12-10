@@ -175,30 +175,21 @@ export interface NewIntegrationPrefill {
   name: string;
   serverUrl: string;
   transport: "STREAMABLE_HTTP" | "SSE";
-  /** Preset the owner to the organization (admin page only). */
-  forOrganization?: boolean;
   /** The plugin page to open after the save: the plugin that needs it. */
   returnTo?: PluginPagePath;
 }
 
-/** The add page with the fields filled in. `admin` opens the admin page,
- * where the owner can be the organization. */
+/** The admin add page with the fields filled in. */
 export function newIntegrationHref(
-  prefill: NewIntegrationPrefill,
-  admin = false
-):
-  | `/app/customize/integrations/new?${string}`
-  | `/admin/integrations/new?${string}` {
+  prefill: NewIntegrationPrefill
+): `/admin/integrations/new?${string}` {
   const params = new URLSearchParams({
     name: prefill.name,
     server_url: prefill.serverUrl,
     transport: prefill.transport,
   });
-  if (prefill.forOrganization) params.set("owner", "organization");
   if (prefill.returnTo) params.set("return_to", prefill.returnTo);
-  return admin
-    ? `${ADMIN_NEW_INTEGRATION_PATH}?${params.toString()}`
-    : `${NEW_INTEGRATION_PATH}?${params.toString()}`;
+  return `${ADMIN_NEW_INTEGRATION_PATH}?${params.toString()}`;
 }
 
 export function parseNewIntegrationPrefill(
@@ -212,7 +203,6 @@ export function parseNewIntegrationPrefill(
     name,
     serverUrl,
     transport: params.get("transport") === "SSE" ? "SSE" : "STREAMABLE_HTTP",
-    forOrganization: params.get("owner") === "organization",
     // Only a plugin page, so the link cannot send the user to another site.
     returnTo: returnTo && isPluginPagePath(returnTo) ? returnTo : undefined,
   };

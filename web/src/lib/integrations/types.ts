@@ -93,25 +93,8 @@ export interface IntegrationAccess {
   user_choice: boolean | null;
   /** The choice under the install setting. */
   user_enabled: boolean;
-  owner_email: string | null;
-  is_owner: boolean;
-  /** The user can change the integration, its shares and its actions. */
+  /** The user can change the integration and its actions. */
   can_manage: boolean;
-  /** The company setting is above Not available, so each user has access. */
-  shared_with_everyone: boolean;
-}
-
-/** The shares of a private integration. A share gives use only. */
-export interface IntegrationSharesView {
-  integration_id: number;
-  user_shares: { user_id: string; email: string }[];
-  group_shares: { group_id: number; group_name: string }[];
-}
-
-/** The new set of shares; a share left out is removed. */
-export interface IntegrationSharesUpdate {
-  user_ids: string[];
-  group_ids: number[];
 }
 
 export interface IntegrationAction {
@@ -278,9 +261,19 @@ export interface AdminIntegrationDetail extends AdminIntegration {
   oauth_client: OAuthClientView | null;
   /** The groups with their own install setting. */
   group_settings: IntegrationGroupSetting[];
-  /** The groups with a share. A shared group cannot be Not available. */
-  group_shares: { group_id: number; group_name: string }[];
+  /** The users that an admin gave the integration to, as Available. */
+  user_grants: { user_id: string; email: string }[];
+  /** What the caller may change of who gets the integration. */
+  access_scope: IntegrationAccessScope;
   extra_server_urls: string[];
+}
+
+export interface IntegrationAccessScope {
+  /** The company setting (Off, Available or Required). */
+  can_set_company_access: boolean;
+  /** Null: each group and each user. Else only these groups and the users
+   * in them. */
+  group_ids: number[] | null;
 }
 
 export interface IntegrationGroupSetting {
@@ -355,8 +348,8 @@ export interface McpApp {
 }
 
 export interface IntegrationCreate {
-  for_organization: boolean;
-  /** The access of an organization integration; Available when left out. */
+  /** The company setting; Available when left out. A scoped manager's
+   * integration starts Off, given to the manager. */
   state?: IntegrationAvailability;
   name: string;
   description: string | null;
@@ -438,4 +431,6 @@ export interface IntegrationOAuthCallbackResult {
 export interface IntegrationAvailabilityUpdate {
   state: IntegrationAvailability;
   group_settings?: IntegrationGroupSettingChange[];
+  /** The users that get the integration as Available. Null keeps them. */
+  user_ids?: string[] | null;
 }

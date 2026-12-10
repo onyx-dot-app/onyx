@@ -1,106 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
-import {
-  Badge,
-  IconTooltip,
-  Text,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { SvgOrganization, SvgShare } from "@opal/icons";
-import MoreMenu from "@/sections/customize/MoreMenu";
+import { Badge, IconTooltip, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { Permission } from "@/lib/types";
-import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationConnectButton, {
   type ConnectableApp,
 } from "@/sections/plugins/IntegrationConnectButton";
-import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
 import { integrationHref } from "@/lib/customize/paths";
-
-interface IntegrationMenuProps {
-  integration: MemberIntegration;
-}
-
-function IntegrationMenu({ integration }: IntegrationMenuProps) {
-  const t = useTranslations("integrations.menu");
-  const { mutate } = useSWRConfig();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [sharing, setSharing] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const { access } = integration;
-  const share = access.can_manage && !access.shared_with_everyone;
-  if (!share) return null;
-
-  async function publish() {
-    setPublishing(false);
-    try {
-      await setIntegrationAvailability(integration.id, { state: "available" });
-      toast.success(t("publish.done", { name: integration.name }));
-      await Promise.all([
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminIntegrations),
-      ]);
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("publish.failed")
-      );
-    }
-  }
-
-  const items: DropdownMenuItem[] = [
-    {
-      kind: "action",
-      id: "share",
-      icon: SvgShare,
-      title: t("share"),
-      onSelect: () => setSharing(true),
-    },
-    {
-      kind: "action",
-      id: "publish",
-      icon: SvgOrganization,
-      title: t("publish.label"),
-      tooltip: isGlobalHolder ? undefined : t("publish.blocked"),
-      disabled: !isGlobalHolder,
-      onSelect: () => setPublishing(true),
-    },
-  ];
-
-  return (
-    <Section
-      width="auto"
-      height="auto"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <MoreMenu label={t("label", { name: integration.name })} items={items} />
-      {sharing && (
-        <ShareIntegrationModal
-          integration={integration}
-          onClose={() => setSharing(false)}
-          onSaved={() => setSharing(false)}
-        />
-      )}
-      {publishing && (
-        <GenericConfirmModal
-          title={t("publish.confirmTitle", { name: integration.name })}
-          message={t("publish.confirmMessage")}
-          confirmText={t("publish.label")}
-          onClose={() => setPublishing(false)}
-          onConfirm={() => void publish()}
-        />
-      )}
-    </Section>
-  );
-}
 
 interface IntegrationCardControlProps {
   /** An integration, or an app of the catalog that the user does not have. */
@@ -164,19 +73,16 @@ interface IntegrationActionsProps {
   integration: MemberIntegration;
 }
 
-/** Connect or Disconnect, and the menu of an integration's page. */
+/** Connect or Disconnect on an integration's page. */
 export function IntegrationActions({ integration }: IntegrationActionsProps) {
   return (
-    <>
-      <IntegrationConnectButton
-        integration={integration}
-        returnPath={integrationHref(integration.id)}
-        prominence="primary"
-        allowDisconnect
-        hideReason
-      />
-      <IntegrationMenu integration={integration} />
-    </>
+    <IntegrationConnectButton
+      integration={integration}
+      returnPath={integrationHref(integration.id)}
+      prominence="primary"
+      allowDisconnect
+      hideReason
+    />
   );
 }
 

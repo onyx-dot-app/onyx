@@ -53,7 +53,7 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
 
     const approvalName = `PW Resume Approval ${stamp}`;
     const approval = await admin.createIntegration({
-      for_organization: true,
+      state: "available",
       name: approvalName,
       description: "MCP server whose tools ask for approval (e2e)",
       auth_mode: "shared",
@@ -73,6 +73,8 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
       { data: { fields: { api_key: API_KEY } } }
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
+    // An Available integration is on for a user who turns it on.
+    await admin.setIntegrationEnabled(approval.id, true);
     const { actions } = await admin.refreshIntegrationActions(approval.id);
     const tool = actions.find((action) => action.key === "tool_0");
     if (!tool) throw new Error("The approval server has no tool_0");

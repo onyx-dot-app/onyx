@@ -12,14 +12,14 @@ import {
 import { useIntegrationPolicyOptions } from "@/sections/integrations/IntegrationAccessSetting";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
+import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
 }
 
-/** The description beside the facts of the integration and the plugins
- * that use it. The header's Share holds its install setting and group
- * settings. */
+/** The description beside the facts of the integration, who gets it, and
+ * the plugins that use it. A user who manages it changes who gets it here. */
 export default function IntegrationOverviewTab({
   integration,
 }: IntegrationOverviewTabProps) {
@@ -58,18 +58,18 @@ export default function IntegrationOverviewTab({
         description={{ text: integration.description }}
         facts={[
           { label: t("signIn"), value: labels.signIn(integration) },
-          ...(integration.created_by_email &&
-          integration.created_by_email !== integration.access.owner_email
+          ...(integration.created_by_email
             ? [{ label: t("createdBy"), value: integration.created_by_email }]
             : []),
-          ...(integration.access.owner_email
-            ? [{ label: t("owner"), value: integration.access.owner_email }]
-            : []),
-          {
-            label: access("title"),
-            value: stateCopy.adminLabel(integration.state),
-          },
-          ...(integration.group_settings.length > 0
+          ...(integration.can_manage
+            ? []
+            : [
+                {
+                  label: access("title"),
+                  value: stateCopy.adminLabel(integration.state),
+                },
+              ]),
+          ...(!integration.can_manage && integration.group_settings.length > 0
             ? [
                 {
                   label: groupCopy("title"),
@@ -87,6 +87,16 @@ export default function IntegrationOverviewTab({
                 },
               ]
             : []),
+          ...(!integration.can_manage && integration.user_grants.length > 0
+            ? [
+                {
+                  label: access("users.title"),
+                  value: format.list(
+                    integration.user_grants.map((user) => user.email)
+                  ),
+                },
+              ]
+            : []),
           ...(integration.setup_reason !== null
             ? [
                 {
@@ -97,6 +107,9 @@ export default function IntegrationOverviewTab({
             : []),
         ]}
       />
+      {integration.can_manage && (
+        <IntegrationAccessSection integration={integration} />
+      )}
       <UsedByPlugins integrationId={integration.id} panel="admin" />
       <LinkedServerUrls integration={integration} />
     </Section>

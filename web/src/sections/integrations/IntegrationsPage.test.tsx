@@ -67,8 +67,6 @@ const reports = makeIntegration({
   setup_reason: "organization_not_connected",
   access: makeAccess({
     installation_policy: "NOT_AVAILABLE",
-    owner_email: "owner@example.com",
-    shared_with_everyone: false,
     can_manage: true,
   }),
 });
@@ -209,6 +207,30 @@ test("a link to an app of the catalog opens its setup page", async () => {
   ).toBeVisible();
 });
 
+test("a scoped manager sets up an app with no access for everyone, and the server starts it Off", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  const fetchMock = mockList({
+    "/api/admin/integrations/mcp-apps": [NOTION_APP],
+    "POST /api/admin/integrations": makeDetail({ id: 9 }),
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  expect(
+    screen.queryByRole("combobox", { name: appCopy.access.title })
+  ).not.toBeInTheDocument();
+  await setupUser().click(
+    screen.getByRole("button", { name: new RegExp(`^${appCopy.submit}$`) })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).not.toHaveProperty("state")
+  );
+});
+
 test("shows each integration with its type and its state", async () => {
   mockList();
   render(<IntegrationsPage />);
@@ -242,19 +264,6 @@ test("shows each integration with its type and its state", async () => {
   expect(
     reportsRow.queryByRole("button", { name: "Access of Reports API" })
   ).not.toBeInTheDocument();
-});
-
-test("shows the owner when the integration has no description", async () => {
-  mockFetch({
-    "/api/admin/integrations": [
-      { ...reports, setup_reason: null, description: "" },
-    ],
-  });
-  render(<IntegrationsPage />);
-
-  expect(
-    await screen.findByText("Owned by owner@example.com")
-  ).toBeInTheDocument();
 });
 
 test("a cut description shows in full in a tooltip", async () => {
@@ -448,6 +457,25 @@ test("an integration that needs setup has no Set up for a user who cannot manage
   expect(
     screen.queryByRole("button", { name: "Set up Reports API" })
   ).not.toBeInTheDocument();
+});
+
+test("a scoped manager sees no Requested servers", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  const fetchMock = mockList({
+    "/api/admin/integrations/requested": [AIRTABLE],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("table", { name: copy.title });
+  expect(
+    screen.queryByRole("button", { name: `${copy.requested.title} (1)` })
+  ).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([url]) =>
+      String(url).endsWith("/api/admin/integrations/requested")
+    )
+  ).toBe(false);
 });
 
 test("lists the servers that organization plugins need", async () => {

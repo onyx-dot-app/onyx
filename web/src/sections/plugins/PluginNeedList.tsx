@@ -10,10 +10,8 @@ import { locationKey } from "@/lib/routes";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { liveNeedAccess, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeed } from "@/lib/plugins/types";
-import { Permission } from "@/lib/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
@@ -46,7 +44,6 @@ function NeedControl({
   const pathname = usePathname();
   // A sign-in that continues in this tab returns to the page as it shows.
   const returnPath = locationKey(pathname, useSearchParams());
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   return integration || need.mcp_app !== null ? (
     <IntegrationConnectButton
       {...(integration
@@ -71,16 +68,12 @@ function NeedControl({
       onClick={() => {
         const returnTo = `${pathname}?tab=integrations`;
         navigation.go(
-          newIntegrationHref(
-            {
-              name: need.name,
-              serverUrl: need.url ?? "",
-              transport: needTransport(need),
-              forOrganization: isGlobalHolder,
-              returnTo: isPluginPagePath(returnTo) ? returnTo : undefined,
-            },
-            isGlobalHolder
-          )
+          newIntegrationHref({
+            name: need.name,
+            serverUrl: need.url ?? "",
+            transport: needTransport(need),
+            returnTo: isPluginPagePath(returnTo) ? returnTo : undefined,
+          })
         );
       }}
     >

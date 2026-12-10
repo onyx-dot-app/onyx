@@ -114,51 +114,6 @@ async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
 }
 
 describe("MCP server", () => {
-  /** Detects an OAuth server and opens the owner choice in Advanced. */
-  async function openOwnerChoice(user: ReturnType<typeof setupUser>) {
-    await fillConnect(
-      user,
-      "Docs",
-      add.mcp.url.title,
-      "https://mcp.example.com/mcp"
-    );
-    await screen.findByText(add.mcp.probe.oauth);
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
-    await user.click(screen.getByRole("combobox", { name: add.owner.title }));
-  }
-
-  test("a global action manager can add for the organization from Customize", async () => {
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
-    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
-    const { user } = open({ kind: "mcp_server" }, "customize");
-    await openOwnerChoice(user);
-    expect(
-      await screen.findByRole("option", { name: add.owner.organization })
-    ).toBeInTheDocument();
-  });
-
-  test("an organization integration starts available to everyone", async () => {
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
-    const fetchMock = mockFetch({
-      "POST /api/admin/integrations": makeDetail({ id: 12 }),
-      "/api/admin/integrations": [],
-    });
-    const { user } = open({ kind: "mcp_server" });
-    await openOwnerChoice(user);
-    await user.click(
-      await screen.findByRole("option", { name: add.owner.organization })
-    );
-    await submit(user);
-
-    await waitFor(() =>
-      expect(
-        requestBody(fetchMock, "POST", "/api/admin/integrations")
-      ).toMatchObject({ for_organization: true })
-    );
-  });
-
   test("checks the server on Continue and preselects the detected sign-in", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
@@ -183,7 +138,6 @@ describe("MCP server", () => {
       expect(
         requestBody(fetchMock, "POST", "/api/admin/integrations")
       ).toMatchObject({
-        for_organization: false,
         name: "Docs",
         description: null,
         auth_mode: "individual",
@@ -508,8 +462,8 @@ describe("MCP server", () => {
     expect(mockProbe).not.toHaveBeenCalled();
   });
 
-  test("hides the owner without global manage:actions", async () => {
-    mockGlobalHolder = false;
+  test("has no owner choice: every integration is the organization's", async () => {
+    mockGlobalHolder = true;
     mockProbe.mockResolvedValue({
       kind: "public",
       transport: "STREAMABLE_HTTP",
@@ -531,7 +485,7 @@ describe("MCP server", () => {
       screen.getByRole("combobox", { name: add.mcp.transport.title })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("combobox", { name: add.owner.title })
+      screen.queryByRole("combobox", { name: "Owner" })
     ).not.toBeInTheDocument();
   });
 
@@ -1016,7 +970,6 @@ describe("Custom API", () => {
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/admin/integrations")).toEqual(
         {
-          for_organization: false,
           name: "Billing",
           description: null,
           auth_mode: "none",
@@ -1554,19 +1507,10 @@ describe("Use existing", () => {
     });
   }
 
-  function openPrefill(
-    name: string,
-    serverUrl: string,
-    forOrganization?: boolean
-  ) {
+  function openPrefill(name: string, serverUrl: string) {
     return open({
       kind: "prefill",
-      prefill: {
-        name,
-        serverUrl,
-        transport: "STREAMABLE_HTTP",
-        ...(forOrganization ? { forOrganization } : {}),
-      },
+      prefill: { name, serverUrl, transport: "STREAMABLE_HTTP" },
     });
   }
 
@@ -1612,15 +1556,6 @@ describe("Use existing", () => {
     expect(
       screen.queryByRole("button", { name: "Use GitHub" })
     ).not.toBeInTheDocument();
-  });
-
-  test("an organization request does not offer a private integration", async () => {
-    mockGitHub({
-      installation_policy: "NOT_AVAILABLE",
-      shared_with_everyone: false,
-    });
-    openPrefill("github", COPILOT_URL, true);
-    await expectNoOffer(/github/i);
   });
 
   test("a server of an unknown brand offers nothing", async () => {

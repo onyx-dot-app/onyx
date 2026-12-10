@@ -12,10 +12,10 @@ import type {
 } from "@/lib/integrations/types";
 
 /**
- * An integration owns its access. A member's card shows one state
- * (Connected, Required, Not connected, or no card); the member connects and
- * disconnects an integration; the owner shares a private one; an admin sets
- * the access for everyone.
+ * An admin gives an integration to everyone, groups or users. A member's
+ * card shows one state (Connected, Required, Not connected, or no card); the
+ * member connects and disconnects an integration; an admin gives an Off one
+ * to a user and sets the access for everyone.
  */
 test.describe("Integration access", () => {
   test.describe.configure({ mode: "serial" });
@@ -24,20 +24,15 @@ test.describe("Integration access", () => {
   const connectedName = `PW Connected ${suffix}`;
   const availableName = `PW Available ${suffix}`;
   const signInName = `PW Sign In ${suffix}`;
-  const privateName = `PW Private ${suffix}`;
+  const givenName = `PW Given ${suffix}`;
   const member = {
     email: `pw-integration-access-${suffix}@example.com`,
     password: "TestPassword123!",
   };
   const ids: Record<string, number> = {};
 
-  function server(
-    name: string,
-    forOrganization: boolean,
-    authMode: AuthMode
-  ): IntegrationCreate {
+  function server(name: string, authMode: AuthMode): IntegrationCreate {
     return {
-      for_organization: forOrganization,
       name,
       description: "Integration access e2e",
       auth_mode: authMode,
@@ -92,12 +87,16 @@ test.describe("Integration access", () => {
         [signInName, "individual", "AVAILABLE"],
       ];
       for (const [name, authMode, policy] of policies) {
-        const created = await admin.createIntegration(
-          server(name, true, authMode)
-        );
+        const created = await admin.createIntegration(server(name, authMode));
         ids[name] = created.id;
         await admin.setIntegrationInstallationPolicy(created.id, policy);
       }
+      ids[givenName] = (
+        await admin.createIntegration({
+          ...server(givenName, "none"),
+          state: "off",
+        })
+      ).id;
       await admin.registerUser(member.email, member.password);
     });
     // Available is opt-in: the member connects one integration first.
@@ -112,16 +111,6 @@ test.describe("Integration access", () => {
     } finally {
       await memberContext.close();
     }
-    // A second admin owns a private integration, so the first admin
-    // manages it with no access of their own.
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await loginAs(page, "admin2");
-    const owner = new OnyxApiClient(page.request);
-    ids[privateName] = (
-      await owner.createIntegration(server(privateName, false, "none"))
-    ).id;
-    await context.close();
   });
 
   test.afterAll(async ({ browser }) => {
@@ -130,7 +119,7 @@ test.describe("Integration access", () => {
     });
   });
 
-  test("a member sees connected and not connected integrations, and an admin sees a private one as Off", async ({
+  test("a member sees connected and not connected integrations, and not an Off one that an admin sees", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -143,14 +132,14 @@ test.describe("Integration access", () => {
     await customize.expectIntegrationState(connectedName, "connected");
     await customize.expectIntegrationState(availableName, "not_connected");
     await customize.expectIntegrationState(signInName, "not_connected");
-    await customize.expectIntegrationState(privateName, "absent");
+    await customize.expectIntegrationState(givenName, "absent");
 
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
-    await admin.expectIntegrationVisible(privateName);
-    await expect(admin.accessSetting(privateName)).toHaveText("Off");
+    await admin.expectIntegrationVisible(givenName);
+    await expect(admin.accessSetting(givenName)).toHaveText("Off");
   });
 
   test("a member connects and disconnects an integration", async ({ page }) => {
@@ -170,21 +159,21 @@ test.describe("Integration access", () => {
     await customize.expectIntegrationState(availableName, "not_connected");
   });
 
-  test("the owner shares a private integration and the member then sees it", async ({
+  test("an admin gives an Off integration to a user, who then sees it", async ({
     page,
   }) => {
     await page.context().clearCookies();
-    await loginAs(page, "admin2");
-    const detail = new CustomizeIntegrationPage(page);
-    await detail.goto(ids[privateName]!);
-    await detail.shareWith(privateName, member.email);
+    await loginAs(page, "admin");
+    const admin = new AdminIntegrationsPage(page);
+    await admin.goto();
+    await admin.giveToUser(givenName, member.email);
 
     await page.context().clearCookies();
     await apiLogin(page, member.email, member.password);
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(privateName, "not_connected");
+    await customize.expectIntegrationState(givenName, "not_connected");
   });
 
   test("an admin makes an integration Required and the member cannot disconnect it", async ({

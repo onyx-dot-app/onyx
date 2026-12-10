@@ -118,12 +118,6 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const app = useMcpApps("member").data?.find(
     (candidate) => candidate.integration_id === integration.id
   );
-  // The server hides the owner of an integration the user has no access to.
-  const owner = integration.access.is_owner
-    ? t("overview.you")
-    : integration.access.shared_with_everyone
-      ? t("overview.organization")
-      : integration.access.owner_email;
 
   return (
     <>
@@ -135,7 +129,6 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          owner !== null && { label: t("overview.owner"), value: owner },
           !!app && {
             label: t("overview.products"),
             value: format.list(

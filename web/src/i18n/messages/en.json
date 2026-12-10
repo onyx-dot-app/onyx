@@ -10020,13 +10020,6 @@
             "sse": "Server-sent events (SSE)"
           }
         },
-        "owner": {
-          "title": "Owner",
-          "personal": "For me",
-          "organization": "For the organization",
-          "personalDescription": "Only you can use the integration. You can share it later.",
-          "organizationDescription": "Each user in the organization can turn the integration on."
-        },
         "submit": "Add",
         "adding": "Adding…",
         "cancel": "Cancel",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "Could not delete the integration.",
           "saveFailed": "Could not save the change.",
           "menu": "More actions",
-          "owner": "Owner",
           "urlPatternApp": {
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "Owned by {owner}",
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
         "saveFailed": "Could not save the group setting."
@@ -10340,7 +10331,7 @@
       },
       "select": "Select {name}",
       "selectReason": {
-        "notManaged": "You can only delete your own private integrations.",
+        "notManaged": "You can delete only the integrations that you manage.",
         "onyxProvided": "Onyx provides this app, so you cannot delete it.",
         "notSetUp": "This app is not set up."
       },
@@ -10350,12 +10341,22 @@
         "select": "Access of {name}",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
-        "off": "Members cannot connect it. Only the owner and the people it is shared with use it.",
+        "off": "Members cannot connect it. Only the groups and users that it is given to use it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "Available after the setup is done.",
         "inherit": "Same as everyone",
-        "inheritDescription": "The group gets the access for everyone."
+        "inheritDescription": "The group gets the access for everyone.",
+        "everyone": "Everyone",
+        "users": {
+          "title": "Users",
+          "description": "These users can connect the integration, whatever the access for everyone.",
+          "empty": "No users.",
+          "remove": "Remove {name}",
+          "add": "Add users"
+        },
+        "save": "Save",
+        "saving": "Saving..."
       },
       "mcpApps": {
         "setUp": "Set up",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "Open {integration} actions"
-        },
-        "sharedWider": "Some people who can use this agent cannot use {integration}. Their chats run without it. Share {integration} with them to give them access."
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "Share {name}",
-      "description": "Give specific people access to use this integration. A share gives use only.",
-      "sharedSignIn": "{name} uses one account. People with access use the account that you connected.",
-      "loadFailed": "Could not load the people with access.",
-      "empty": "Only you have access.",
-      "remove": {
-        "label": "Remove {name}"
-      },
-      "cancel": {
-        "label": "Cancel"
-      },
-      "submit": {
-        "label": "Save",
-        "pendingLabel": "Saving..."
-      },
-      "saved": "Saved the access of {name}.",
-      "failed": "Could not save the access."
-    },
-    "menu": {
-      "label": "More actions for {name}",
-      "share": "Share",
-      "publish": {
-        "label": "Publish to Org",
-        "blocked": "Only a user with the organization-wide Manage Actions permission can publish an integration.",
-        "confirmTitle": "Publish {name} to the organization?",
-        "confirmMessage": "Each member of the organization can then connect it. Admins set its access. The people you shared it with keep access.",
-        "done": "{name} is now available to the organization.",
-        "failed": "Could not publish the integration."
-      }
-    },
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
@@ -17426,9 +17395,6 @@
         "type": "Type",
         "signIn": "Sign-in",
         "url": "Server URL",
-        "owner": "Owner",
-        "you": "You",
-        "organization": "Organization",
         "products": "Products"
       },
       "usedBy": {

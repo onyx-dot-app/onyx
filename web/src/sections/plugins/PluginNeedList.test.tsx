@@ -106,7 +106,6 @@ test("each need shows its state and the one action the member can take", async (
         need("linear"),
         need("local", LOCAL_SERVER),
         need("docs", { integration_id: 8, ...NOT_CONNECTED }),
-        need("Slack", { mcp_app: "slack", ...NOT_CONNECTED }),
         need("Notion", { mcp_app: "notion" }),
       ]}
     />
@@ -136,11 +135,6 @@ test("each need shows its state and the one action the member can take", async (
   expect(
     within(docs).getByRole("button", { name: "Connect Integration 8" })
   ).toBeInTheDocument();
-  const slack = screen.getByRole("row", { name: /^Slack / });
-  expect(
-    within(slack).getByRole("button", { name: "Connect Slack" })
-  ).toBeInTheDocument();
-  expect(within(slack).getByText("Not connected")).toBeInTheDocument();
   const notion = screen.getByRole("row", { name: /^Notion / });
   expect(within(notion).getByText("Not available")).toBeInTheDocument();
   expect(
@@ -232,10 +226,10 @@ test("a user who manages integrations sets up a missing server with its name and
   );
   const params = new URLSearchParams(window.location.search);
   expect(params.get("server_url")).toBe("https://example.com/linear");
-  expect(params.get("owner")).toBe("organization");
+  expect(params.get("owner")).toBeNull();
 });
 
-test("a group manager sets up a missing server on the member page", async () => {
+test("a group manager sets up a missing server on the admin page too", async () => {
   authority.isScopedManager = true;
   mockFetch({ "/api/integrations": [] });
   const user = setupUser();
@@ -249,9 +243,8 @@ test("a group manager sets up a missing server on the member page", async () => 
     await screen.findByRole("button", { name: "Set up linear" })
   );
   await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    expect(window.location.pathname).toBe("/admin/integrations/new")
   );
-  expect(new URLSearchParams(window.location.search).get("owner")).toBeNull();
 });
 
 test("a user who can set it up sets up a missing app of the catalog", async () => {

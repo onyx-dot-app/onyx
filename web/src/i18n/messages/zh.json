@@ -10020,13 +10020,6 @@
             "sse": "服务器发送事件 (SSE)"
           }
         },
-        "owner": {
-          "title": "所有者",
-          "personal": "仅供我使用",
-          "organization": "供组织使用",
-          "personalDescription": "只有你可以使用此集成。你可以稍后共享它。",
-          "organizationDescription": "组织中的每个用户都可以开启此集成。"
-        },
         "submit": "添加",
         "adding": "正在添加…",
         "cancel": "取消",
@@ -10236,7 +10229,6 @@
           "deleteFailed": "无法删除集成。",
           "saveFailed": "无法保存更改。",
           "menu": "更多操作",
-          "owner": "所有者",
           "urlPatternApp": {
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
@@ -10319,7 +10311,6 @@
           }
         }
       },
-      "ownedBy": "所有者：{owner}",
       "groupAccess": {
         "saved": "已保存 {name} 的群组设置。",
         "saveFailed": "无法保存群组设置。"
@@ -10340,7 +10331,7 @@
       },
       "select": "选择 {name}",
       "selectReason": {
-        "notManaged": "你只能删除自己的私有集成。",
+        "notManaged": "您只能删除您管理的集成。",
         "onyxProvided": "此应用由 Onyx 提供，因此无法删除。",
         "notSetUp": "此应用未设置。"
       },
@@ -10350,12 +10341,22 @@
         "select": "{name} 的访问权限",
         "saved": "已保存 {name} 的访问权限。",
         "saveFailed": "无法保存访问权限。",
-        "off": "成员无法连接。只有所有者和共享对象可以使用。",
+        "off": "成员无法连接它。只有获得它的组和用户才能使用。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
         "needsSetup": "设置完成后可用。",
         "inherit": "与所有人相同",
-        "inheritDescription": "该组使用所有人的访问权限。"
+        "inheritDescription": "该组使用所有人的访问权限。",
+        "everyone": "所有人",
+        "users": {
+          "title": "用户",
+          "description": "无论所有人的访问设置如何，这些用户都可以连接该集成。",
+          "empty": "没有用户。",
+          "remove": "移除 {name}",
+          "add": "添加用户"
+        },
+        "save": "保存",
+        "saving": "正在保存..."
       },
       "mcpApps": {
         "setUp": "设置",
@@ -10873,8 +10874,7 @@
         },
         "openIntegration": {
           "label": "打开 {integration} 的操作"
-        },
-        "sharedWider": "部分可以使用此智能体的人无法使用 {integration}。他们的对话将在没有该集成的情况下运行。与他们共享 {integration} 以授予访问权限。"
+        }
       }
     },
     "filters": {
@@ -17198,37 +17198,6 @@
     }
   },
   "integrations": {
-    "share": {
-      "title": "共享 {name}",
-      "description": "授予特定人员使用此集成的权限。共享仅授予使用权限。",
-      "sharedSignIn": "{name} 使用一个账户。有访问权限的人使用你连接的账户。",
-      "loadFailed": "无法加载有访问权限的用户。",
-      "empty": "只有你有访问权限。",
-      "remove": {
-        "label": "移除 {name}"
-      },
-      "cancel": {
-        "label": "取消"
-      },
-      "submit": {
-        "label": "保存",
-        "pendingLabel": "正在保存..."
-      },
-      "saved": "已保存 {name} 的访问权限。",
-      "failed": "无法保存访问权限。"
-    },
-    "menu": {
-      "label": "{name} 的更多操作",
-      "share": "共享",
-      "publish": {
-        "label": "发布到组织",
-        "blocked": "只有拥有组织范围“管理操作”权限的用户才能发布集成。",
-        "confirmTitle": "将 {name} 发布到组织？",
-        "confirmMessage": "组织的每位成员都可以连接它。管理员设置其访问权限。你共享过的人员保留访问权限。",
-        "done": "{name} 现已对组织可用。",
-        "failed": "无法发布集成。"
-      }
-    },
     "requiredGate": {
       "title": "连接您的工作工具",
       "description": "您的管理员要求使用这些集成。请逐一连接后继续。",
@@ -17426,9 +17395,6 @@
         "type": "类型",
         "signIn": "登录",
         "url": "服务器 URL",
-        "owner": "所有者",
-        "you": "你",
-        "organization": "组织",
         "products": "产品"
       },
       "usedBy": {

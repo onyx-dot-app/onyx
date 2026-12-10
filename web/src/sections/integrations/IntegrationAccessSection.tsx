@@ -1,0 +1,266 @@
+"use client";
+
+import { getUserInitials } from "@/lib/users/svc";
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { useSWRConfig } from "swr";
+import {
+  Button,
+  Divider,
+  InputSingleSelect,
+  MessageCard,
+} from "@opal/components";
+import { Content, ContentAction, Section, toast } from "@opal/layouts";
+import { SvgUser, SvgX } from "@opal/icons";
+import useShareableGroups from "@/hooks/useShareableGroups";
+import useShareableUsers from "@/hooks/useShareableUsers";
+import { Permission } from "@/lib/types";
+import { setIntegrationAvailability } from "@/lib/integrations/svc";
+import type {
+  AdminIntegrationDetail,
+  InstallationPolicy,
+  IntegrationAvailability,
+} from "@/lib/integrations/types";
+import { INHERIT } from "@/lib/skills/installationPolicy";
+import {
+  groupAccessRows,
+  groupSettingChanges,
+  type GroupSettingRow,
+} from "@/lib/skills/sharing";
+import {
+  AVAILABILITIES,
+  useIntegrationPolicyOptions,
+} from "@/sections/integrations/IntegrationAccessSetting";
+import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import {
+  AddPeoplePicker,
+  useStagedPeople,
+} from "@/sections/modals/AddPeoplePicker";
+import { ShareAccessRow } from "@/sections/modals/ShareAccessRow";
+
+type UserGrant = AdminIntegrationDetail["user_grants"][number];
+
+// The group rows reuse the skill sharing rows, which hold install settings.
+const POLICY_OF = {
+  off: "NOT_AVAILABLE",
+  available: "AVAILABLE",
+  required: "REQUIRED",
+} as const satisfies Record<IntegrationAvailability, InstallationPolicy>;
+const AVAILABILITY_OF = {
+  NOT_AVAILABLE: "off",
+  AVAILABLE: "available",
+  REQUIRED: "required",
+} as const satisfies Record<InstallationPolicy, IntegrationAvailability>;
+
+interface IntegrationAccessSectionProps {
+  integration: Pick<
+    AdminIntegrationDetail,
+    | "id"
+    | "name"
+    | "state"
+    | "setup_reason"
+    | "group_settings"
+    | "user_grants"
+    | "access_scope"
+  >;
+}
+
+/** Who gets an organization integration: the access for everyone, the
+ * group settings and the users that get it as Available. `access_scope`
+ * says which of them the user can change. Save stores every change in one
+ * write. */
+export default function IntegrationAccessSection({
+  integration,
+}: IntegrationAccessSectionProps) {
+  const t = useTranslations("admin.integrations.access");
+  const { mutate } = useSWRConfig();
+  const policyOptions = useIntegrationPolicyOptions();
+  const scope = integration.access_scope;
+  const storedGroups: GroupSettingRow[] = integration.group_settings.map(
+    (setting) => ({
+      group_id: setting.group_id,
+      group_name: setting.group_name,
+      choice: POLICY_OF[setting.state],
+    })
+  );
+  const [policy, setPolicy] = useState(integration.state);
+  const [groupDraft, setGroupDraft] = useState<GroupSettingRow[] | null>(null);
+  const [userDraft, setUserDraft] = useState<UserGrant[] | null>(null);
+  const groupRows = groupDraft ?? storedGroups;
+  const users = userDraft ?? integration.user_grants;
+  const groupAccess = groupAccessRows(groupRows, []);
+  // Only the users the user can give the integration to.
+  const { data: allUsers } = useShareableUsers({
+    includeApiKeys: false,
+    manageableFor: Permission.MANAGE_ACTIONS,
+  });
+  const { data: allGroups } = useShareableGroups();
+  const groups = (allGroups ?? []).filter(
+    (group) => scope.group_ids === null || scope.group_ids.includes(group.id)
+  );
+  const { stagedUsers, setStagedUsers, pickerProps } = useStagedPeople();
+  const [busy, setBusy] = useState(false);
+  const needsSetup = integration.setup_reason !== null;
+  const locked = busy || needsSetup;
+  const userIds = [
+    ...new Set([
+      ...users.map((user) => user.user_id),
+      ...stagedUsers.map((user) => user.id),
+    ]),
+  ];
+  const changes = groupSettingChanges(storedGroups, groupRows).flatMap(
+    (change) =>
+      change.installation_policy === "DEFAULT"
+        ? []
+        : [
+            {
+              group_id: change.group_id,
+              state:
+                change.installation_policy === null
+                  ? null
+                  : AVAILABILITY_OF[change.installation_policy],
+            },
+          ]
+  );
+  const usersChanged =
+    userIds.length !== integration.user_grants.length ||
+    integration.user_grants.some((user) => !userIds.includes(user.user_id));
+  const dirty =
+    policy !== integration.state || changes.length > 0 || usersChanged;
+
+  async function save() {
+    setBusy(true);
+    try {
+      await setIntegrationAvailability(integration.id, {
+        state: policy,
+        group_settings: changes,
+        user_ids: usersChanged ? userIds : null,
+      });
+      toast.success(t("saved", { name: integration.name }));
+      setGroupDraft(null);
+      setUserDraft(null);
+      setStagedUsers([]);
+    } catch (saveError) {
+      toast.error(
+        saveError instanceof Error ? saveError.message : t("saveFailed")
+      );
+    } finally {
+      await Promise.all([
+        mutate(SWR_KEYS.adminIntegrations),
+        mutate(SWR_KEYS.adminIntegration(integration.id)),
+        mutate(SWR_KEYS.integrations),
+      ]);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section gap={4} alignItems="stretch" height="auto">
+      <Content font="main-content-emphasis" title={t("title")} />
+      {needsSetup && <MessageCard variant="default" title={t("needsSetup")} />}
+      {scope.can_set_company_access && (
+        <ContentAction
+          font="main-ui-action"
+          title={t("everyone")}
+          description={t("description")}
+          padding={0}
+          rightChildren={
+            <Section width={15} height="auto">
+              <InputSingleSelect
+                placeholder={t("select", { name: integration.name })}
+                value={policy}
+                disabled={locked}
+                options={policyOptions}
+                onValueChange={(picked) =>
+                  setPolicy(
+                    AVAILABILITIES.find((option) => option === picked) ?? policy
+                  )
+                }
+              />
+            </Section>
+          }
+        />
+      )}
+      <SkillGroupAccess
+        rows={groupAccess}
+        company={POLICY_OF[policy]}
+        groups={groups}
+        disabled={locked}
+        onChoice={(groupId, choice) => {
+          const row = groupAccess.find((r) => r.group_id === groupId);
+          if (!row) return;
+          setGroupDraft([
+            ...groupRows.filter((other) => other.group_id !== groupId),
+            { group_id: groupId, group_name: row.group_name, choice },
+          ]);
+        }}
+        onAdd={(group) =>
+          setGroupDraft([
+            ...groupRows,
+            { group_id: group.id, group_name: group.name, choice: INHERIT },
+          ])
+        }
+        onRemove={(groupId) =>
+          setGroupDraft(groupRows.filter((row) => row.group_id !== groupId))
+        }
+        options={[
+          {
+            value: INHERIT,
+            title: t("inherit"),
+            description: t("inheritDescription"),
+          },
+          ...policyOptions.map((option) => ({
+            ...option,
+            value: POLICY_OF[option.value],
+          })),
+        ]}
+      />
+      <Divider paddingParallel={0} paddingPerpendicular={0} />
+      <Content
+        font="main-content-emphasis"
+        title={t("users.title")}
+        description={t("users.description")}
+      />
+      <AddPeoplePicker
+        disabled={locked}
+        existingUserIds={new Set(users.map((user) => user.user_id))}
+        existingGroupIds={new Set()}
+        users={allUsers ?? []}
+        groups={[]}
+        placeholder={t("users.add")}
+        {...pickerProps}
+      />
+      {users.length === 0 && stagedUsers.length === 0 && (
+        <MessageCard variant="default" title={t("users.empty")} />
+      )}
+      {users.map((user) => (
+        <ShareAccessRow
+          key={user.user_id}
+          icon={SvgUser}
+          avatarInitials={getUserInitials(null, user.email)}
+          title={user.email}
+          rightChildren={
+            <Button
+              size="sm"
+              prominence="tertiary"
+              icon={SvgX}
+              disabled={locked}
+              aria-label={t("users.remove", { name: user.email })}
+              onClick={() =>
+                setUserDraft(
+                  users.filter((other) => other.user_id !== user.user_id)
+                )
+              }
+            />
+          }
+        />
+      ))}
+      <Section flexDirection="row" justifyContent="end" height="auto">
+        <Button disabled={locked || !dirty} onClick={() => void save()}>
+          {busy ? t("saving") : t("save")}
+        </Button>
+      </Section>
+    </Section>
+  );
+}

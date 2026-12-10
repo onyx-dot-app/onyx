@@ -23,8 +23,6 @@ import type { McpApp } from "@/lib/integrations/types";
 const APP = "Google Workspace";
 // An app that needs an OAuth client that no admin enters here.
 const NOT_SET_UP = "Slack";
-// An app that registers its own client at sign-in.
-const DCR_APP = "Linear";
 const SCREENSHOTS = "output/mcp-apps";
 
 async function screenshot(page: Page, name: string): Promise<void> {
@@ -76,8 +74,6 @@ test.describe("MCP apps @exclusive", () => {
   let vendor: MockMcpVendor;
   let appId: number | null = null;
   const pluginIds: string[] = [];
-  // The integrations that a member adds for their own use.
-  const memberIntegrationIds: number[] = [];
 
   test.beforeAll(async ({ browser }) => {
     vendor = await startMockMcpVendor();
@@ -87,8 +83,7 @@ test.describe("MCP apps @exclusive", () => {
 
   test.afterAll(async ({ browser }) => {
     await withAdmin(browser, async (client, request) => {
-      for (const id of [appId, ...memberIntegrationIds])
-        if (id !== null) await client.deleteIntegration(id);
+      if (appId !== null) await client.deleteIntegration(appId);
       for (const id of pluginIds) await deleteSkill(request, id);
     });
     await vendor?.stop();
@@ -146,7 +141,6 @@ test.describe("MCP apps @exclusive", () => {
     const name = uniqueSkillName("pw-needs-setup");
     const created = await withAdmin(browser, (client) =>
       client.createIntegration({
-        for_organization: true,
         state: "available",
         name,
         description: null,
@@ -289,40 +283,5 @@ test.describe("MCP apps @exclusive", () => {
     } finally {
       await setProduct(true);
     }
-  });
-
-  test("a member adds and connects an app that needs no setup", async ({
-    page,
-  }, testInfo) => {
-    await page.context().clearCookies();
-    await loginAsWorkerUser(page, testInfo.workerIndex);
-    // The vendor's sign-in page is outside the test; the add is the step
-    // under test.
-    await page
-      .context()
-      .route("https://*.linear.app/**", (route) =>
-        route.fulfill({ contentType: "text/html", body: "Linear sign-in" })
-      );
-    const customize = new CustomizePage(page);
-    await customize.goto("Integrations");
-    await customize.search(DCR_APP);
-    const added = page.waitForResponse(
-      (candidate) =>
-        new URL(candidate.url()).pathname ===
-          "/api/integrations/mcp-apps/linear" &&
-        candidate.request().method() === "POST"
-    );
-    const signIn = page.context().waitForEvent("page");
-    await customize.connectButton(DCR_APP).click();
-    const response = await added;
-    expect(response.ok()).toBeTruthy();
-    memberIntegrationIds.push(((await response.json()) as { id: number }).id);
-    await (await signIn).close();
-    // The user's own integration stays added, ready to connect, and stays
-    // an app From Onyx.
-    await customize.expectIntegrationState(DCR_APP, "not_connected");
-    await customize.expectInSection(DCR_APP, "From Onyx");
-    await expect(customize.connectButton(DCR_APP)).toBeEnabled();
-    await screenshot(page, "member-added-dcr-app");
   });
 });

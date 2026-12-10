@@ -18,7 +18,6 @@ test.describe("Required integration gate @exclusive", () => {
   let integrationId: number | null = null;
 
   const integration: IntegrationCreate = {
-    for_organization: true,
     name: integrationName,
     description: "Required integration gate e2e",
     auth_mode: "individual",

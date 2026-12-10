@@ -16,7 +16,6 @@ import {
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import {
-  addMcpApp,
   deleteUserConnection,
   setIntegrationEnabled,
   startUserOAuth,
@@ -28,14 +27,14 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
 
-/** An app of the catalog that the user does not have yet. */
+/** An app of the catalog that nobody set up yet. */
 export type ConnectableApp = Pick<
   McpApp,
   "key" | "name" | "access" | "can_set_up"
 >;
 
-/** What Connect acts on: an integration, or an app of the catalog that
- * Connect adds for the user first. */
+/** What the control shows: an integration, or an app of the catalog that a
+ * manager sets up first. */
 type ConnectTarget =
   | { integration: MemberIntegration; app?: never }
   | { app: ConnectableApp; integration?: never };
@@ -54,12 +53,10 @@ interface ConnectOptions {
 
 /** Connect: the user's own sign-in when the integration needs one (OAuth in
  * a new tab, or the API key form), which also turns it on for the user;
- * else it turns the integration on. An app of the catalog is added for the
- * user first; when its sign-in does not finish, it stays added and not
- * connected. Render `dialog`, and put `focusRef` on the element around the
+ * else it turns the integration on. Render `dialog`, and put `focusRef` on the element around the
  * button that calls `connect`; focus returns to it when the form closes. */
 export function useIntegrationConnect(
-  target: ConnectTarget,
+  integration: MemberIntegration | undefined,
   { returnPath, onConnected, onConnectFailed, onRedirect }: ConnectOptions
 ) {
   const t = useTranslations("plugins.member.connection");
@@ -67,8 +64,7 @@ export function useIntegrationConnect(
   const [busy, setBusy] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const focusRef = useRef<HTMLSpanElement>(null);
-  const { integration, app } = target;
-  const name = integration?.name ?? app?.name ?? "";
+  const name = integration?.name ?? "";
 
   async function refresh() {
     await Promise.all([
@@ -89,22 +85,19 @@ export function useIntegrationConnect(
   }
 
   async function connect() {
+    if (!integration) return;
     setBusy(true);
     try {
-      if (integration && !needsUserSignIn(integration)) {
+      if (!needsUserSignIn(integration)) {
         await setIntegrationEnabled(integration.id, true);
         await connected();
-      } else if (integration?.auth_method === "api_key") {
+      } else if (integration.auth_method === "api_key") {
         setCredentialsOpen(true);
       } else {
-        // The sign-in tab opens inside the click; the work before sign-in
-        // runs after it, so a popup blocker does not stop the tab.
+        // The sign-in tab opens inside the click, so a popup blocker does
+        // not stop it.
         const result = await connectWithOAuth(
-          async (path) =>
-            startUserOAuth(
-              integration?.id ?? (await addMcpApp(app?.key ?? "")).id,
-              path
-            ),
+          (path) => startUserOAuth(integration.id, path),
           returnPath,
           onRedirect
         );
@@ -211,16 +204,11 @@ export default function IntegrationConnectButton({
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
-  const target: ConnectTarget = props.integration
-    ? { integration: props.integration }
-    : { app: props.app };
-  const { busy, connect, focusRef, dialog } = useIntegrationConnect(target, {
-    returnPath,
-    onConnected,
-    onConnectFailed,
-    onRedirect,
-  });
   const { integration } = props;
+  const { busy, connect, focusRef, dialog } = useIntegrationConnect(
+    integration,
+    { returnPath, onConnected, onConnectFailed, onRedirect }
+  );
   const disconnect = useIntegrationDisconnect(integration);
   const access = props.integration
     ? props.integration.access
@@ -233,7 +221,8 @@ export default function IntegrationConnectButton({
     ? integrationDetailHref(props.integration.id, "configuration")
     : setUpMcpAppHref(props.app.key);
 
-  if (access.state === "not_available") {
+  // An app with no integration has only Set up or its reason.
+  if (access.state === "not_available" || !integration) {
     if (canSetUp && stateCopy.needsSetup(access))
       return (
         <Button
@@ -256,7 +245,7 @@ export default function IntegrationConnectButton({
     );
   }
   if (access.state === "connected")
-    return integration && allowDisconnect && !integration.access.required ? (
+    return allowDisconnect && !integration.access.required ? (
       <Button
         size={size}
         variant="danger"
