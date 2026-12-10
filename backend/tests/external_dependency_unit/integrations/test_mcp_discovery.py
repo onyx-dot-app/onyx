@@ -26,6 +26,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    MCPTransport,
 )
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import User
@@ -39,6 +40,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import ConnectionFieldsRequest
+from onyx.server.features.mcp.client import call_mcp_tool
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolContext
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -410,3 +412,56 @@ def test_a_rate_limited_server_is_not_reported_as_unreachable(
 
     assert error.value.status_code == 429
     assert error.value.detail == "busy is limiting requests. Try again later."
+
+
+def test_a_tool_result_over_one_mib_arrives() -> None:
+    text = "x" * (2 * 1024 * 1024)
+
+    async def call_tool(
+        _ctx: ServerRequestContext[Any], _params: CallToolRequestParams
+    ) -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=text)])
+
+    # The stateless app answers a call as a server-sent event.
+    server = Server("Large result server", on_call_tool=call_tool)
+    with serve_asgi(lowlevel_http_app(server)) as base:
+        result = call_mcp_tool(f"{base}/mcp", "large", {})
+
+    [content] = result.content
+    assert isinstance(content, TextContent)
+    assert content.text == text
+
+
+@pytest.mark.parametrize("transport", [MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE])
+def test_a_redirect_to_another_origin_names_the_new_url(
+    db_session: Session, admin: User, created: list[int], transport: MCPTransport
+) -> None:
+    async def redirect(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
+        while (await receive()).get("more_body"):
+            pass
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 307,
+                "headers": [(b"location", b"https://mcp.example.test/mcp")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+    with serve_asgi(redirect) as base:
+        integration, server = make_mcp_integration(
+            db_session, server_url=f"{base}/mcp", name="moved", tools=("old",)
+        )
+        server.transport = transport
+        db_session.commit()
+        created.append(integration.id)
+        give_access(db_session, [integration])
+
+        with pytest.raises(OnyxError) as error:
+            admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    assert error.value.status_code == 400
+    assert error.value.detail == (
+        "moved redirects to https://mcp.example.test/mcp. "
+        "If that is the correct server, use that URL as the server URL."
+    )

@@ -5,6 +5,7 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
+import re
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from enum import Enum
@@ -25,10 +26,11 @@ from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared._httpx_utils import McpHttpClientFactory
+from mcp.shared._httpx_utils import McpHttpClientFactory, redirect_location
 from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
 from mcp.types import (
+    INVALID_REQUEST,
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
@@ -63,6 +65,9 @@ logger = setup_logger()
 T = TypeVar("T", covariant=True)
 
 MCPClientFunction = Callable[[ClientSession], Coroutine[Any, Any, T]]
+
+# The SDK default is 1 MiB. Onyx truncates tool output after it arrives.
+MAX_SSE_EVENT_SIZE_BYTES = 64 * 1024 * 1024
 
 
 class MCPMessageType(str, Enum):
@@ -192,7 +197,11 @@ def _create_mcp_client_function_runner(
         if transport == MCPTransport.STREAMABLE_HTTP:
             async with (
                 tracked_client_factory(headers=auth_headers, auth=auth) as http_client,
-                streamable_http_client(server_url, http_client=http_client) as streams,
+                streamable_http_client(
+                    server_url,
+                    http_client=http_client,
+                    max_sse_event_size=MAX_SSE_EVENT_SIZE_BYTES,
+                ) as streams,
             ):
                 yield streams
             return
@@ -283,6 +292,27 @@ def http_status(error: BaseException) -> int | None:
         ),
         None,
     )
+
+
+# The SDK has no error type for this. It only sends the location in the message.
+_UNFOLLOWED_REDIRECT = re.compile(r"^Redirect to (\S+) not followed;")
+
+
+def unfollowed_redirect(error: BaseException) -> str | None:
+    """The location of a cross-origin redirect that the SDK did not follow,
+    if that is why the call failed. A redirect from HTTPS to HTTP is not one."""
+    for current in _chained_errors(error):
+        if isinstance(current, HTTPStatusError):
+            location = redirect_location(current.response)
+            if location is not None and not (
+                current.request.url.scheme == "https" and location.scheme == "http"
+            ):
+                return str(location)
+        if isinstance(current, MCPError) and current.code == INVALID_REQUEST:
+            match = _UNFOLLOWED_REDIRECT.match(current.message)
+            if match is not None:
+                return match.group(1)
+    return None
 
 
 def is_unreachable_error(error: BaseException) -> bool:
