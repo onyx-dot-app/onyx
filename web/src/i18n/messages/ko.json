@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "시작하기",
         "progressShort": "{done}/{total}",
+        "stepDone": "완료",
         "collapse": {
           "ariaLabel": "체크리스트 접기"
         },

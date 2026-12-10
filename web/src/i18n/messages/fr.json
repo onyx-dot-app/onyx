@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "Bien démarrer",
         "progressShort": "{done}/{total}",
+        "stepDone": "Terminé",
         "collapse": {
           "ariaLabel": "Replier la liste"
         },

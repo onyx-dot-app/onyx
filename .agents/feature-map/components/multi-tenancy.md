@@ -250,8 +250,10 @@ company?"; with no company, or a failed lookup, it shows the industry list. `use
 Once onboarding is done, the creator's Chats panel shows a getting-started card
 (`web/src/sections/playground-onboarding/GettingStartedCard.tsx`, mounted in
 `web/src/sections/sidebar/AppSidebar.tsx`). `GET /playground/onboarding/checklist`
-(creator only) computes each step from what exists now, in
-`backend/onyx/db/playground_checklist.py`: a connector or federated source, a sent question, a
+(creator only) computes each step from what exists now.
+`backend/onyx/server/features/playground_onboarding/checklist.py` assembles it
+from `backend/onyx/db/playground_checklist.py` and the connector, federated
+source, agent and invite lookups. The steps: a connector or federated source, a sent question, a
 published file, a custom agent, a scheduled task, and an invite or a second
 active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
 shows only while `sandbox_tools_available()` is true. Before the first question,

@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "Primeiros passos",
         "progressShort": "{done}/{total}",
+        "stepDone": "Concluído",
         "collapse": {
           "ariaLabel": "Recolher a lista"
         },

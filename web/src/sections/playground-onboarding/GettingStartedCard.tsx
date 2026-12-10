@@ -111,6 +111,7 @@ export default function GettingStartedCard({
             titleColor="text-03"
             title={title}
           />
+          <span className="sr-only">{t("stepDone")}</span>
         </Section>
       );
     }

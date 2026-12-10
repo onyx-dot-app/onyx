@@ -14987,6 +14987,7 @@
       "checklist": {
         "title": "Erste Schritte",
         "progressShort": "{done}/{total}",
+        "stepDone": "Erledigt",
         "collapse": {
           "ariaLabel": "Checkliste einklappen"
         },

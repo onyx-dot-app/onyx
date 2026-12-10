@@ -91,6 +91,8 @@ describe("getting started card", () => {
     expect(screen.getByText("Get started")).toBeVisible();
     expect(screen.getByText("1/6")).toBeVisible();
     expect(screen.getByText("Connect a source")).toBeVisible();
+    // A ticked step says so to a screen reader too.
+    expect(screen.getAllByText("Done")).toHaveLength(1);
     expect(
       screen.queryByRole("link", { name: /Connect a source/ })
     ).not.toBeInTheDocument();
