@@ -2265,13 +2265,8 @@ def check_chat_can_use(
     loads them first, as after a sign-in, so a load that failed then gets
     another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if (
-        integration is None
-        # No access: no chat gets its tools, whatever its sign-in.
-        or not load_user_integration_states([user.id], db_session, [integration_id])
-        or isinstance(
-            resolve_call_credentials(integration, user, db_session), ConnectionProblem
-        )
+    if integration is None or isinstance(
+        resolve_call_credentials(integration, user, db_session), ConnectionProblem
     ):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:
