@@ -841,6 +841,9 @@ export interface ToolApprovalResolved extends BaseObj {
     | "rejected"
     | "disabled"
     | "cancelled";
+  // The Auto Approve Model approved the call ("approved"), for `reason`.
+  auto_approved?: boolean;
+  reason?: string | null;
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;

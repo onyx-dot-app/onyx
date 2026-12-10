@@ -1,7 +1,10 @@
 import copy
+import hashlib
 import json
 import math
 import os
+import re
+import string
 import time
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -615,6 +618,80 @@ def _fix_tool_user_message_ordering(
         curr_role = msg.get("role")
         if prev_role == "tool" and curr_role == "user":
             result.append({"role": "assistant", "content": "Noted. Continuing."})
+        result.append(msg)
+    return result
+
+
+_MISTRAL_TOOL_CALL_ID = re.compile(r"[a-zA-Z0-9]{9}")
+_MISTRAL_TOOL_CALL_ID_ALPHABET = string.ascii_letters + string.digits
+
+
+def _mistral_tool_call_id(original: str, attempt: int) -> str:
+    value = int.from_bytes(
+        hashlib.sha256(f"{attempt}:{original}".encode()).digest(), "big"
+    )
+    chars: list[str] = []
+    for _ in range(9):
+        value, index = divmod(value, len(_MISTRAL_TOOL_CALL_ID_ALPHABET))
+        chars.append(_MISTRAL_TOOL_CALL_ID_ALPHABET[index])
+    return "".join(chars)
+
+
+def _normalize_mistral_tool_call_ids(
+    messages: list[dict[str, JsonValue]],
+) -> list[dict[str, JsonValue]]:
+    """Map tool call IDs that Mistral rejects to 9-character alphanumeric IDs.
+
+    History can hold IDs from another provider (a chat that switched models)
+    or IDs that Onyx made. The mapping depends only on the IDs in the request,
+    so tool calls and their results stay paired and the prompt prefix stays
+    stable between turns.
+    """
+    originals: list[str] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        if isinstance(tool_calls, list):
+            for call in tool_calls:
+                call_id = call.get("id") if isinstance(call, dict) else None
+                if isinstance(call_id, str):
+                    originals.append(call_id)
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_call_id, str):
+            originals.append(tool_call_id)
+
+    taken = {
+        call_id for call_id in originals if _MISTRAL_TOOL_CALL_ID.fullmatch(call_id)
+    }
+    mapping: dict[str, str] = {}
+    for call_id in originals:
+        if call_id in taken or call_id in mapping:
+            continue
+        attempt = 0
+        new_id = _mistral_tool_call_id(call_id, attempt)
+        while new_id in taken:
+            attempt += 1
+            new_id = _mistral_tool_call_id(call_id, attempt)
+        taken.add(new_id)
+        mapping[call_id] = new_id
+    if not mapping:
+        return messages
+
+    def remap_call(call: JsonValue) -> JsonValue:
+        if not isinstance(call, dict):
+            return call
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or call_id not in mapping:
+            return call
+        return {**call, "id": mapping[call_id]}
+
+    result: list[dict[str, JsonValue]] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_calls, list):
+            msg = {**msg, "tool_calls": [remap_call(call) for call in tool_calls]}
+        if isinstance(tool_call_id, str) and tool_call_id in mapping:
+            msg = {**msg, "tool_call_id": mapping[tool_call_id]}
         result.append(msg)
     return result
 
@@ -1519,6 +1596,7 @@ class LitellmLLM(LLM):
             )
             if is_mistral_model:
                 messages = _fix_tool_user_message_ordering(messages)
+                messages = _normalize_mistral_tool_call_ids(messages)
 
             if (
                 tools

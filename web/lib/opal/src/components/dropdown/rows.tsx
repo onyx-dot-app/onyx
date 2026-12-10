@@ -168,6 +168,7 @@ export const Row = React.memo(function Row({
       row.kind === "action" || row.kind === "option" ? row.tooltip : undefined,
     // Beside the list, so it never covers the row above.
     tooltipSide: "end",
+    tooltipAlign: row.kind === "option" ? row.tooltipAlign : undefined,
     padding: sizePreset === "secondary" ? 0 : 0.5,
     // A row with a description, suffix or badge sets its title in the
     // action weight; a bare row in the body weight.

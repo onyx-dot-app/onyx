@@ -303,6 +303,9 @@ export class HTTPStreamingTTSPlayer {
     }
 
     if (this.audioElement) {
+      this.audioElement.onplay = null;
+      this.audioElement.onended = null;
+      this.audioElement.onerror = null;
       this.audioElement.pause();
       this.audioElement.src = "";
       this.audioElement = null;
@@ -544,6 +547,9 @@ export class WebSocketStreamingTTSPlayer {
     }
 
     if (this.audioElement) {
+      this.audioElement.onplay = null;
+      this.audioElement.onended = null;
+      this.audioElement.onerror = null;
       this.audioElement.pause();
       this.audioElement.src = "";
       this.audioElement = null;

@@ -553,6 +553,8 @@ class ApprovalDecidedVia(str, PyEnum):
     POLICY = "POLICY"
     # Approved for the rest of one chat VM command (`action_approval` only).
     COMMAND_GRANT = "COMMAND_GRANT"
+    # The Auto Approve Model found the call of an Auto action safe.
+    AUTO_MODEL = "AUTO_MODEL"
 
 
 class QuestionOutcome(str, PyEnum):
@@ -802,6 +804,7 @@ class ModelRole(str, PyEnum):
     IMAGE_PROCESSING = "image_processing"
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
+    AUTO_APPROVAL = "auto_approval"
     IMAGE_GENERATION = "image_generation"
     STT = "stt"
     TTS = "tts"

@@ -1,6 +1,10 @@
 "use client";
 
-import { useNavigation, useSearchParams } from "@opal/navigation";
+import {
+  useKeptPageShown,
+  useNavigation,
+  useSearchParams,
+} from "@opal/navigation";
 import {
   type AnimationEvent,
   useCallback,
@@ -216,6 +220,7 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
           subTurnIndex: entry.subTurnIndex,
           request: entry.request,
           status,
+          ...(entry.reason !== null && { reason: entry.reason }),
         });
       else if (entry.request.agent_name === null && status === "pending")
         awaitingApproval = true;
@@ -959,7 +964,11 @@ export function useSendChatMessageFromURL({
   // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) return;
+    if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) {
+      // The kept chat page outlives the send, so the same hand-off can come again.
+      sentForRef.current = null;
+      return;
+    }
     const query = searchParams.toString();
     if (sentForRef.current === query) return;
     sentForRef.current = query;
@@ -1211,8 +1220,10 @@ export function useOpenArtifactFromUrl(
     errorHandlingFetcher
   );
   const pinVersion = link?.version != null;
+  // A hidden page keeps its old query, which `go` would put on the shown page.
+  const shown = useKeptPageShown();
   useEffect(() => {
-    if (!artifactId || isValidating || !searchParams) return;
+    if (!shown || !artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
@@ -1227,6 +1238,7 @@ export function useOpenArtifactFromUrl(
     params.delete(SEARCH_PARAM_NAMES.ARTIFACT_VERSION);
     navigation.go(`?${params.toString()}`, { replace: true, scroll: false });
   }, [
+    shown,
     file,
     error,
     isValidating,

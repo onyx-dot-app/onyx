@@ -32,15 +32,16 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
   }, [registerManualTTSMuteHandler]);
 
   // The player owns its audio element. Without this, the audio of a button
-  // that unmounts plays to its end with no control.
+  // that unmounts plays to its end with no control. Rely on stop() to report
+  // onPlayingChange(false) when this player was playing, so unmounting an idle
+  // button does not clear another button's playback state.
   useEffect(
     () => () => {
       suppressPlayerErrorsRef.current = true;
       playerRef.current?.stop();
       playerRef.current = null;
-      setManualTTSPlaying(false);
     },
-    [setManualTTSPlaying]
+    []
   );
 
   const stop = useCallback(() => {
