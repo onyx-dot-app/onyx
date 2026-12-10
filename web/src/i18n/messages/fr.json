@@ -11832,6 +11832,10 @@
         "attachFilesButton": {
           "tooltip": "Joindre des fichiers"
         },
+        "goalButton": {
+          "label": "Démarrer un objectif",
+          "prefix": "Continue à travailler jusqu’à atteindre cet objectif :"
+        },
         "deepResearchButton": {
           "disabledTooltip": "La recherche approfondie est désactivée en mode multi-modèle",
           "incognitoTooltip": "La recherche approfondie n'est pas disponible en mode incognito",
@@ -13678,6 +13682,29 @@
     "activity": {
       "trigger": {
         "label": "Activité"
+      },
+      "goal": {
+        "details": "Détails de l’objectif",
+        "title": "Objectif · {status}",
+        "active": "En cours",
+        "paused": "En pause",
+        "blocked": "Bloqué",
+        "budget_limited": "Limite de jetons atteinte",
+        "complete": "Terminé",
+        "cleared": "Effacé",
+        "usage": "{used, number} jetons utilisés sur {budget, number}",
+        "pause": "Mettre en pause",
+        "resume": "Reprendre",
+        "clear": "Effacer l’objectif",
+        "failed": "Impossible de mettre à jour cet objectif."
+      },
+      "checklist": {
+        "progress": "Liste · {completed} sur {total} terminés",
+        "title": "Liste de tâches",
+        "pending": "En attente",
+        "in_progress": "En cours",
+        "completed": "Terminé",
+        "step": "{step} · {status}"
       },
       "needsYou": {
         "title": "Votre action requise",

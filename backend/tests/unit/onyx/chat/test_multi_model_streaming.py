@@ -375,6 +375,9 @@ class TestLLMOverrideDisplayName:
 def _make_setup(n_models: int = 1) -> MagicMock:
     """Chat setup with concrete values required by response preparation."""
     setup = MagicMock()
+    setup.goal_tools = False
+    setup.goal_checklist = None
+    setup.automatic_goal_id = None
     setup.responses = []
     for index in range(n_models):
         llm = MagicMock(spec=LLM)

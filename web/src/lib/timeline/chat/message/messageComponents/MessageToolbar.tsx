@@ -24,8 +24,15 @@ import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { documentIcon } from "@/refresh-components/WebResultIcon";
 import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
-import { Button, CopyButton, SelectButton } from "@opal/components";
-import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
+import { responseChecklist } from "@onyx-ai/shared/utils";
+import ChecklistSteps from "@/sections/chat/ChecklistSteps";
+import { Button, CopyButton, Popover, SelectButton } from "@opal/components";
+import {
+  SvgListCheck,
+  SvgRefreshCw,
+  SvgThumbsDown,
+  SvgThumbsUp,
+} from "@opal/icons";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import useFeedbackController from "@/hooks/useFeedbackController";
@@ -152,6 +159,11 @@ export default function MessageToolbar({
   documentMap,
 }: MessageToolbarProps) {
   const t = useTranslations("chat.messages");
+  const checklistTitle = useTranslations("chat.activity.checklist")("title");
+  const checklist = useMemo(
+    () => responseChecklist(rawPackets),
+    [rawPackets, rawPackets.length]
+  );
   // The message's own model. chatState carries the globally selected model,
   // so per-response attribution must come from the message node itself.
   const messageTree = useCurrentMessageTree();
@@ -281,6 +293,27 @@ export default function MessageToolbar({
             </div>
           )}
 
+          {checklist && checklist.length > 0 && (
+            <Popover>
+              <Popover.Trigger asChild>
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgListCheck}
+                  aria-label={checklistTitle}
+                  tooltip={checklistTitle}
+                />
+              </Popover.Trigger>
+              <Popover.Content
+                align="start"
+                width={70}
+                padding={1}
+                aria-label={checklistTitle}
+              >
+                <ChecklistSteps steps={checklist} />
+              </Popover.Content>
+            </Popover>
+          )}
           <CopyButton
             getCopyText={() =>
               convertMarkdownTablesToTsv(

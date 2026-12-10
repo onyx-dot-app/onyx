@@ -73,6 +73,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
+    ChatGoal,
     ChatInput,
     ChatMessage,
     ChatMessage__SearchDoc,
@@ -2367,12 +2368,19 @@ def configure_response_transaction__no_commit(session: Session) -> None:
     )
 
 
+RESERVED_RESPONSE_TEXT = (
+    "Response was terminated prior to completion, try regenerating."
+)
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
     deep_research: bool = False,
+    *,
+    commit: bool = True,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
@@ -2402,7 +2410,7 @@ def reserve_chat_response_ids(
             chat_session_id=chat_session_id,
             parent_message_id=parent_message_id,
             latest_child_message_id=None,
-            message="Response was terminated prior to completion, try regenerating.",
+            message=RESERVED_RESPONSE_TEXT,
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
@@ -2434,7 +2442,8 @@ def reserve_chat_response_ids(
         .values(target_response_id=reserved[-1].id)
     )
 
-    db_session.commit()
+    if commit:
+        db_session.commit()
     return [message.id for message in reserved]
 
 
@@ -2579,6 +2588,8 @@ def set_preferred_response(
 
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
+    db_session.flush()
+    reconcile_selected_goal__no_commit(db_session, user_msg.chat_session_id)
     db_session.commit()
 
 
@@ -2717,7 +2728,8 @@ def set_as_latest_chat_message(
     )
 
     parent_message.latest_child_message_id = chat_message.id
-
+    db_session.flush()
+    reconcile_selected_goal__no_commit(db_session, chat_message.chat_session_id)
     db_session.commit()
 
 
@@ -3363,6 +3375,28 @@ def get_selected_branch(
     return selected, ChatBranch(
         chat_session_id=chat_session_id, message_ids=message_ids
     )
+
+
+def reconcile_selected_goal__no_commit(
+    session: Session, chat_session_id: UUID
+) -> ChatGoal | None:
+    """Pause unattended work when the selected branch has moved without it."""
+    goal = session.scalar(
+        select(ChatGoal)
+        .where(ChatGoal.chat_session_id == chat_session_id, ChatGoal.status == "active")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if goal is None:
+        return None
+    _, branch = get_selected_branch(session, chat_session_id)
+    if branch.message_ids and branch.message_ids[0] == goal.tip_message_id:
+        return goal
+    goal.status = "paused"
+    goal.reason = "The selected conversation branch changed."
+    goal.revision += 1
+    session.flush()
+    return None
 
 
 def visible_message_ids(db_session: Session, message: ChatMessage) -> list[int]:

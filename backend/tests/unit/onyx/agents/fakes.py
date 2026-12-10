@@ -132,6 +132,7 @@ class FakeRunOwnership(RunOwnership):
         self._receive_inputs = receive_inputs
         self._accept_inputs = accept_inputs
         self._delegated_runs = delegated_runs
+        self.compaction_usage: list[tuple[str, int]] = []
         self._has_unread_inputs = has_unread_inputs
         self._submit_message = submit_message
 
@@ -167,6 +168,10 @@ class FakeRunOwnership(RunOwnership):
     @override
     def accept_inputs(self, run: Run, step: StepRecord) -> bool:
         return self._accept_inputs(run, step) if self._accept_inputs else True
+
+    @override
+    def record_compaction_usage(self, run_id: str, tokens: int) -> None:
+        self.compaction_usage.append((run_id, tokens))
 
     @override
     def has_unread_inputs(self, run: Run) -> bool:  # noqa: ARG002

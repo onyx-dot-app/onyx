@@ -417,6 +417,10 @@ export async function watchBackgroundAgents(
       let status;
       try {
         status = await getChatSessionStatus(sessionId);
+        queryClient.setQueryData(
+          QUERY_KEYS.chatStatus(serverUrl, sessionId),
+          status,
+        );
       } catch (error) {
         if (isAuthError(error) || (isApiError(error) && error.status === 404))
           return;
@@ -438,7 +442,8 @@ export async function watchBackgroundAgents(
       const busy =
         status.is_processing === true ||
         status.has_active_subagents === true ||
-        status.has_startable_input === true;
+        status.has_startable_input === true ||
+        status.goal?.status === "active";
       watch.sawWork ||= busy;
       const settled = !busy && !watch.again;
       reload =

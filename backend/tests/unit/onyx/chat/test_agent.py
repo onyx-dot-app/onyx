@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from functools import partial
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue, TypeAdapter
@@ -42,6 +43,7 @@ from onyx.chat.presentation import (
     project_response,
     replay_response,
 )
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.run_store import agent_result_message
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -87,6 +89,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
+from onyx.tools.tool_implementations.goals import make_goal_tools
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
@@ -104,13 +107,19 @@ from tests.unit.onyx.agents.fakes import (
 
 
 def chat_agent(
-    llm: LLM, tools: list[Tool], *, code_mode: bool = False, is_subagent: bool = False
+    llm: LLM,
+    tools: list[Tool],
+    *,
+    code_mode: bool = False,
+    is_subagent: bool = False,
+    goal_tools: list[Tool] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat agent whose children share its configuration."""
     feature = ChatFeature(
         messages=[],
         tools=tools,
         code_mode=code_mode,
+        goal_tools=goal_tools,
         custom_agent_prompt=None,
         base_system_prompt="",
         context_files=ExtractedContextFiles(
@@ -834,7 +843,7 @@ def test_chat_prepared_prompt_rebuilds_history_with_captured_instructions(
             request.messages[-1].text
             == "<system-reminder>\nTask reminder\n</system-reminder>"
         )
-        assert {tool.name for tool in request.tools} == {"echo"}
+        assert {tool.name for tool in request.tools} == {"update_plan", "echo"}
     assert any(message.text == "Earlier question" for message in first.messages)
     assert not any(message.text == "Earlier question" for message in second.messages)
     assert [message.model_dump() for message in history] == original
@@ -967,7 +976,7 @@ def test_preference_is_advisory_restorable_and_scoped_to_one_turn(
     assert outcome.output.text == "Answered without the preferred tool."
     assert len(requests) == (2 if use_other_tool else 1)
     for request in requests:
-        assert [tool.name for tool in request.tools] == ["echo", "other"]
+        assert [tool.name for tool in request.tools] == ["update_plan", "echo", "other"]
         reminder = request.messages[-1]
         assert (
             "The user selected these operations for this request: echo."
@@ -996,6 +1005,46 @@ def test_preference_is_advisory_restorable_and_scoped_to_one_turn(
     run_agent(followup, messages=[UserMessage(content="Next question")], max_steps=2)
     assert not any(
         "The user selected" in message.text for message in requests[-1].messages
+    )
+
+
+def test_checklist_restores_without_original_tool_messages() -> None:
+    calls: list[GenerationRequest] = []
+
+    def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
+        calls.append(request)
+        if len(calls) == 1:
+            return AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="plan-1",
+                        name="update_plan",
+                        arguments={
+                            "plan": [
+                                {"step": "Verify invoice totals", "status": "pending"}
+                            ]
+                        },
+                    )
+                ]
+            )
+        return AssistantMessage(content=[TextContent(text="Tracking invoices.")])
+
+    agent, feature = chat_agent(FakeModelClient(reply), [])
+    run_agent(
+        agent, messages=[UserMessage(content="Track the invoice review")], max_steps=2
+    )
+    _, restored = chat_agent(FakeModelClient(reply), [])
+    restored.restore_state(feature.capture_state().model_dump(mode="json"))
+    run_agent(
+        restored.agent(AgentState()),
+        messages=[UserMessage(content="Continue")],
+        max_steps=1,
+    )
+    assert any(
+        "Verify invoice totals" in message.text for message in calls[-1].messages
+    )
+    assert not any(
+        isinstance(message, ToolResultMessage) for message in calls[-1].messages
     )
 
 
@@ -1035,7 +1084,7 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
     }
     # Only the root waits for its agents by ending its turn.
     assert [{tool.name for tool in request.tools} for request in requests] == [
-        {*expected, "wait_agent"},
+        {*expected, "wait_agent", *(() if code_mode else ("update_plan",))},
         expected,
     ]
     root_instructions = ROOT_AGENT_INSTRUCTIONS.format(
@@ -1050,6 +1099,23 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
         for request in requests
     ]
     assert roles == [[root_instructions], [SUBAGENT_INSTRUCTIONS]]
+
+
+@pytest.mark.parametrize("code_mode", [False, True])
+def test_root_tracking_tools_do_not_enter_child_restoration(code_mode: bool) -> None:
+    llm = FakeModelClient(lambda _request, _signal: AssistantMessage(content=[]))
+    controls = make_goal_tools(uuid4(), 1, "UTC")
+    _, root = chat_agent(llm, [EchoTool()], code_mode=code_mode, goal_tools=controls)
+    # bind_run_store passes this list to restored children as well as restored roots.
+    _, child = chat_agent(
+        llm, root.configured_tools, code_mode=code_mode, is_subagent=True
+    )
+    names = {tool.name for tool in controls} | {"update_plan"}
+    for feature, expected in [(root, names), (child, set())]:
+        offered = {t.name for t in callable_tools(feature.application_tools)}
+        assert offered & names == expected
+    assert root.capture_state().goal_tools
+    assert not child.capture_state().goal_tools
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

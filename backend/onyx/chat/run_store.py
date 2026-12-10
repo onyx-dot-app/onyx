@@ -143,6 +143,7 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision, QuestionOutcome
+from onyx.db.goal_dispatch import charge_goal_compaction__no_commit
 from onyx.db.models import User
 from onyx.db.question_request import (
     get_question_requests,
@@ -846,6 +847,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 )
                 session.commit()
                 return True
+
+    def record_compaction_usage(self, run_id: str, tokens: int) -> None:
+        with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+            charge_goal_compaction__no_commit(session, int(run_id), tokens)
+            session.commit()
 
     def has_unread_inputs(self, run: Run) -> bool:
         """Sends keep a run going; results keep it going only to finish a batch.

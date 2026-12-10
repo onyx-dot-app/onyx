@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Integer,
+    case,
     column,
     delete,
     exists,
@@ -51,6 +52,7 @@ from onyx.chat.models import (
     skill_message_id,
 )
 from onyx.chat.response import restore_response_sources
+from onyx.chat.tool_results import latest_checklist
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import SearchDoc
 from onyx.db.chat import (
@@ -80,6 +82,8 @@ from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import (
     AcceptedChatInput,
     ApprovalRequest,
+    ChatGoal,
+    ChatGoalTurn,
     ChatInput,
     ChatMessage,
     ChatResponseCheckpoint,
@@ -1170,6 +1174,9 @@ def write_response_items(
     """Store message content and invocation records; the caller owns the transaction."""
     tools: dict[tuple[str, str], ToolCall] = {}
     existing = {row.id: row for row in response.response_items}
+    previous_usage = sum(
+        row.message.usage.total_tokens for row in existing.values() if row.message.usage
+    )
     stored_tools = {
         (tool.turn_number, tool.tool_call_id): tool
         for tool in response.tool_calls or []
@@ -1266,8 +1273,63 @@ def write_response_items(
         raise ValueError("Response update cannot discard recorded results")
     if existing.keys() - incoming_ids:
         raise ValueError("Response update cannot discard recorded items")
+    account_goal_step_usage__no_commit(db_session, response, record, previous_usage)
     db_session.flush()
     return tools
+
+
+def account_goal_step_usage__no_commit(
+    db_session: Session,
+    response: ChatMessage,
+    record: ResponseRecord,
+    previous_usage: int,
+) -> None:
+    """Apply the usage difference from the earlier save, including delegated runs."""
+    usage_delta = (
+        sum(
+            step.message.usage.total_tokens
+            for step in record.steps
+            if step.message.usage
+        )
+        - previous_usage
+    )
+    checklist = (
+        latest_checklist(
+            execution.result
+            for step in record.steps
+            for call in step.message.tool_calls
+            if (execution := step.tools.get(call.id)) is not None
+            and execution.result is not None
+        )
+        if record.parent_run_id is None
+        else None
+    )
+    if usage_delta or checklist is not None:
+        goal_root = (
+            root_response_id(db_session, response)
+            if record.parent_run_id
+            else response.id
+        )
+        accounting = (
+            update(ChatGoal)
+            .where(
+                ChatGoal.id
+                == (
+                    select(ChatGoalTurn.goal_id)
+                    .where(ChatGoalTurn.response_id == goal_root)
+                    .scalar_subquery()
+                )
+            )
+            .values(tokens_used=ChatGoal.tokens_used + usage_delta)
+        )
+        if checklist is not None:
+            accounting = accounting.values(
+                checklist=case(
+                    (ChatGoal.tip_message_id == response.id, checklist),
+                    else_=ChatGoal.checklist,
+                )
+            )
+        db_session.execute(accounting)
 
 
 def finish_checkpoint__no_commit(session: Session, message_id: int) -> list[str]:

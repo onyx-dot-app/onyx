@@ -6,7 +6,17 @@ A row is pending until a step or a new run consumes it; consuming deletes it.
 from collections.abc import Callable, Collection, Iterable
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, delete, exists, func, or_, select, type_coerce
+from sqlalchemy import (
+    Select,
+    and_,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -57,6 +67,7 @@ from onyx.db.chat_subagents import (
     visible_agent,
 )
 from onyx.db.models import (
+    ChatGoal,
     ChatInput,
     ChatMessage,
     ChatResponseCheckpoint,
@@ -120,6 +131,20 @@ def can_start_input(
 def pause_chat_queue__no_commit(session: Session, chat_session_id: UUID) -> None:
     """Record a Stop: queued turns wait until the next turn starts."""
     lock_agent(session, str(chat_session_id)).queue_paused_at = func.now()
+    _, branch = get_selected_branch(session, chat_session_id)
+    session.execute(
+        update(ChatGoal)
+        .where(
+            ChatGoal.chat_session_id == chat_session_id,
+            ChatGoal.tip_message_id.in_(branch.message_ids),
+            ChatGoal.status == "active",
+        )
+        .values(
+            status="paused",
+            reason="The user stopped chat work.",
+            revision=ChatGoal.revision + 1,
+        )
+    )
 
 
 def agent_queue_paused(latest_status: RunStatus | None) -> bool:

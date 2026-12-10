@@ -279,6 +279,30 @@ beforeEach(() => {
   mockChatId = null;
 });
 
+test.each([null, "existing-goal-chat"])(
+  "starts a goal in a new or existing chat (%s)",
+  async (id) => {
+    const store = useChatSessionStore.getState();
+    mockChatId = id;
+    if (id) store.createSession(id);
+    store.setCurrentSession(id);
+    const onSubmit = jest.fn();
+    const user = setupUser();
+    render(<Composer onSubmit={onSubmit} />);
+    await user.type(screen.getByRole("textbox"), "Check every source");
+    await user.click(screen.getByRole("button", { name: "Start a goal" }));
+    expect(screen.getByRole("textbox")).toHaveTextContent(
+      "Keep working until this goal is met: Check every source"
+    );
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "Keep working until this goal is met: Check every source",
+      mentions: [],
+    });
+  }
+);
+
 test("incognito greys out Deep Research and explains why", async () => {
   mockIncognitoEnabled = true;
   render(

@@ -1,5 +1,6 @@
 import { act, render, screen, within } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { PacketType } from "@/app/app/services/streamingModels";
 import type { Message } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { LlmManager } from "@/lib/hooks";
@@ -123,6 +124,24 @@ beforeEach(() => {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   useChatSessionStore.getState().createSession("session", { incognito: false });
   useChatSessionStore.getState().setCurrentSession("session");
+});
+
+test("reopens the checklist saved on this response", async () => {
+  renderToolbar({
+    rawPackets: [
+      {
+        placement: { turn_index: 1, tab_index: 0 },
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "update_plan",
+          response_type: "checklist",
+          data: { plan: [{ step: "Verify sources", status: "completed" }] },
+        },
+      },
+    ],
+  });
+  act(() => screen.getByRole("button", { name: "Checklist" }).click());
+  expect(await screen.findByText("Verify sources · Completed")).toBeVisible();
 });
 
 test("the Sources button keeps an answer's filters when it closes and opens that answer again", () => {

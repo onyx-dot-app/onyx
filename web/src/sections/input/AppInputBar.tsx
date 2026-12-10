@@ -94,6 +94,7 @@ import {
   SvgArrowUp,
   SvgGlobe,
   SvgHourglass,
+  SvgListCheck,
   SvgMicrophone,
   SvgPaperclip,
   SvgSearch,
@@ -1144,6 +1145,38 @@ const AppInputBar = React.memo(function AppInputBar({
               onPickIntegration={appendIntegrationMention}
             />
           )}
+          {user &&
+            !user.is_anonymous_user &&
+            !incognitoEnabled &&
+            !isMultiModelActive &&
+            !deepResearchEnabled &&
+            !isSearchMode &&
+            !questionWaits &&
+            !onToggleTabReading && (
+              <Button
+                icon={SvgListCheck}
+                prominence="tertiary"
+                disabled={disabled}
+                tooltip={t("appInputBar.goalButton.label")}
+                aria-label={t("appInputBar.goalButton.label")}
+                onClick={() => {
+                  const prefix = t("appInputBar.goalButton.prefix") + " ";
+                  if (!message.startsWith(prefix)) {
+                    setMessage(
+                      prefix + message,
+                      mentions.map((mention) =>
+                        mention.index === undefined
+                          ? mention
+                          : { ...mention, index: mention.index + prefix.length }
+                      )
+                    );
+                  } else {
+                    inputRef.current?.focus();
+                    setCursorToEnd();
+                  }
+                }}
+              />
+            )}
           {onToggleTabReading ? (
             <SelectButton
               disabled={disabled}

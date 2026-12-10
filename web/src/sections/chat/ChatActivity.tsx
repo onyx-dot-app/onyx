@@ -30,7 +30,11 @@ import {
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatGoal,
+  useChatSubagents,
+  usePublishedFiles,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
@@ -40,6 +44,9 @@ import {
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
+import ChecklistSteps from "@/sections/chat/ChecklistSteps";
+import { latestChecklist } from "@onyx-ai/shared/utils";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   artifactKey,
@@ -218,6 +225,11 @@ export default function ChatActivity({
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const tree = useCurrentMessageTree();
+  const { goal, controlGoal, saving } = useChatGoal(sessionId);
+  const checklist = useMemo(
+    () => latestChecklist(tree ? getLatestMessageChain(tree) : [], goal),
+    [tree, goal]
+  );
   // Requests that this client already decided or answered leave at once, as
   // their cards do, before the server's resolution arrives
   const localStatuses = useToolRequestUi((state) => state.localStatuses);
@@ -322,6 +334,8 @@ export default function ChatActivity({
 
   if (
     waiting.length === 0 &&
+    !goal &&
+    checklist.length === 0 &&
     agents.length === 0 &&
     files.length === 0 &&
     !chromeShown
@@ -333,8 +347,23 @@ export default function ChatActivity({
   return (
     <>
       <Button
-        icon={SvgActivity}
-        prominence="tertiary"
+        icon={
+          waiting.length > 0 || goal?.status === "blocked"
+            ? SvgAlertCircle
+            : SvgActivity
+        }
+        aria-description={
+          waiting.length > 0
+            ? t("needsYou.title")
+            : goal
+              ? t("goal.title", { status: t(`goal.${goal.status}`) })
+              : undefined
+        }
+        prominence={
+          goal?.status === "active" || waiting.length > 0
+            ? "secondary"
+            : "tertiary"
+        }
         tooltip={t("trigger.label")}
         aria-label={t("trigger.label")}
         aria-expanded={open}
@@ -401,6 +430,80 @@ export default function ChatActivity({
                     )
                   )}
                 </Section>
+              )}
+              {goal && (
+                <Section gap={0.5} alignItems="stretch" height="auto">
+                  <Text as="p" font="secondary-action" color="text-03">
+                    {t("goal.title", { status: t(`goal.${goal.status}`) })}
+                  </Text>
+                  <Text as="p">{goal.objective}</Text>
+                  <details>
+                    <summary className="cursor-pointer">
+                      {t("goal.details")}
+                    </summary>
+                    {goal.reason && <Text as="p">{goal.reason}</Text>}
+                    {goal.evidence.map((entry, index) => (
+                      <Text as="p" key={index}>
+                        {entry}
+                      </Text>
+                    ))}
+                    <Text as="p" color="text-03" font="secondary-body">
+                      {t("goal.usage", {
+                        used: goal.tokens_used,
+                        budget: goal.token_budget,
+                      })}
+                    </Text>
+                  </details>
+                  <Section
+                    flexDirection="row"
+                    height="auto"
+                    justifyContent="start"
+                    gap={0.25}
+                  >
+                    {goal.status === "active" && (
+                      <Button
+                        size="sm"
+                        prominence="secondary"
+                        disabled={saving}
+                        onClick={() => void controlGoal("pause")}
+                      >
+                        {t("goal.pause")}
+                      </Button>
+                    )}
+                    {(goal.status === "paused" || goal.status === "blocked") &&
+                      goal.tokens_used < goal.token_budget && (
+                        <Button
+                          size="sm"
+                          prominence="secondary"
+                          disabled={saving}
+                          onClick={() => void controlGoal("resume")}
+                        >
+                          {t("goal.resume")}
+                        </Button>
+                      )}
+                    <Button
+                      size="sm"
+                      prominence="tertiary"
+                      disabled={saving}
+                      onClick={() => void controlGoal("clear")}
+                    >
+                      {t("goal.clear")}
+                    </Button>
+                  </Section>
+                </Section>
+              )}
+              {checklist.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer">
+                    {t("checklist.progress", {
+                      completed: checklist.filter(
+                        (step) => step.status === "completed"
+                      ).length,
+                      total: checklist.length,
+                    })}
+                  </summary>
+                  <ChecklistSteps steps={checklist} />
+                </details>
               )}
               {agents.length > 0 && (
                 <Section gap={0.5} alignItems="stretch" height="auto">

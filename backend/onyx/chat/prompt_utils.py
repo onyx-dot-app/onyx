@@ -669,6 +669,21 @@ def build_system_prompt(
         )
     if shell_name is not None:
         leading.append(SHELL_SEPARATOR_GUIDANCE + "\n")
+    if all_guidance_family is not None or any(
+        tool.name == "update_plan" for tool in tools or []
+    ):
+        leading.append(
+            f"Use {called_name('update_plan')} when the user asks to track "
+            "progress or a checklist will help you resume unfinished work.\n"
+        )
+    if all_guidance_family is not None or any(
+        tool.name == "create_goal" for tool in tools or []
+    ):
+        leading.append(
+            "When the user explicitly asks you to keep working across turns until "
+            f"an objective is met, use {called_name('create_goal')}. Report completion "
+            f"with evidence, a specific blocker, or a user-requested pause using {called_name('update_goal')}.\n"
+        )
     if code_mode_run_name is not None:
         leading.append(CODE_MODE_GUIDANCE.format(name=code_mode_run_name))
 

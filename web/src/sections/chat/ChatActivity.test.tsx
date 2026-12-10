@@ -166,6 +166,114 @@ test("shows nothing for a chat without requests, agents or files", async () => {
   expect(view.container).toBeEmptyDOMElement();
 });
 
+test("shows the latest checklist even without other activity", async () => {
+  serve([]);
+  const update = (step: string, turnIndex: number): Packet => ({
+    placement: { turn_index: turnIndex, tab_index: 0 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_DELTA,
+      tool_name: "update_plan",
+      response_type: "checklist",
+      data: { plan: [{ step, status: "in_progress" }] },
+    },
+  });
+  showReply([update("Draft report", 1), update("Verify citations", 2)]);
+  renderActivity();
+  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+  fireEvent.click(screen.getByText("Checklist · 0 of 1 complete"));
+  expect(
+    await screen.findByText("Verify citations · In progress")
+  ).toBeVisible();
+  expect(screen.queryByText(/Draft report/)).toBeNull();
+  act(() => {
+    const store = useChatSessionStore.getState();
+    const tree = new Map(store.sessions.get("s")!.messageTree);
+    tree.set(2, {
+      ...tree.get(2)!,
+      latestChildNodeId: 3,
+      childrenNodeIds: [3],
+    });
+    tree.set(3, {
+      ...tree.get(1)!,
+      nodeId: 3,
+      parentNodeId: 2,
+      latestChildNodeId: null,
+      childrenNodeIds: [],
+      message: "A different question",
+    });
+    store.updateSessionMessageTree("s", tree);
+  });
+  expect(screen.queryByRole("button", { name: "Activity" })).toBeNull();
+});
+
+test("pauses, resumes and clears a goal from Activity", async () => {
+  const initial: NonNullable<ChatSessionStatus["goal"]> = {
+    id: "goal",
+    chat_session_id: "s",
+    origin_message_id: 2,
+    tip_message_id: 2,
+    objective: "Verify every source",
+    status: "active",
+    revision: 1,
+    token_budget: 1000,
+    tokens_used: 100,
+    reason: null,
+    evidence: [],
+  };
+  let goal = initial;
+  const fetch = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/goal") && init?.method === "PATCH") {
+        const action = JSON.parse(String(init.body)).action;
+        goal = {
+          ...goal,
+          revision: goal.revision + 1,
+          status:
+            action === "pause"
+              ? "paused"
+              : action === "resume"
+                ? "active"
+                : "cleared",
+        };
+        return new Response(JSON.stringify(goal));
+      }
+      return new Response(
+        JSON.stringify(
+          url.endsWith("/agents")
+            ? []
+            : { ...STATUS, latest_response_id: 2, goal }
+        )
+      );
+    });
+  renderActivity();
+  fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
+  expect(screen.getByText(initial.objective)).toBeVisible();
+  fireEvent.click(screen.getByText("Goal details"));
+  expect(screen.getByText("100 of 1,000 tokens used")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  expect(await screen.findByText("Goal · Paused")).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/chat/chat-session/s/goal",
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({
+        goal_id: "goal",
+        revision: 1,
+        action: "pause",
+        message_id: 2,
+      }),
+    })
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  expect(await screen.findByText("Goal · Active")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Clear goal" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Activity" })).toBeNull()
+  );
+});
+
 test("a waiting approval leads the trigger and its row scrolls to the card", async () => {
   serve([]);
   showReply([approval("run_command", "researcher")]);

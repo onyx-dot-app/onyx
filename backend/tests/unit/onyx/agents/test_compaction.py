@@ -10,6 +10,7 @@ import pytest
 import tiktoken
 from pydantic import JsonValue
 
+from onyx.agents.agent_coordination import AgentCoordinator, RunCoordination
 from onyx.agents.compaction import (
     IMAGE_TOKEN_ESTIMATE,
     MESSAGE_OVERHEAD_TOKENS,
@@ -93,6 +94,7 @@ from onyx.llm.models import (
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
+    Usage,
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
@@ -100,7 +102,11 @@ from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
-from tests.unit.onyx.agents.fakes import FakeModelClient, message_events
+from tests.unit.onyx.agents.fakes import (
+    FakeModelClient,
+    FakeRunOwnership,
+    message_events,
+)
 
 TASK = "Compare the evidence and preserve citations."
 
@@ -1077,11 +1083,14 @@ def _compact(
     prepared: PreparedStep = CACHED_PREFIX_STEP,
     *,
     force: bool = False,
+    ownership: FakeRunOwnership | None = None,
 ) -> tuple[Run, GenerationRequest]:
     run = Run(
         RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
         CancellationSignal(),
     )
+    if ownership:
+        run.coordination = RunCoordination(AgentCoordinator(ownership=ownership), run)
     request = _compact_context(
         run,
         model,
@@ -1393,6 +1402,29 @@ def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
     assert len(model.summaries) == 1
     assert model.summaries[0].tools == list(CACHED_PREFIX_TOOLS)
     assert checkpoint.summary.startswith("Summary revision 1")
+
+
+def test_compaction_reports_paid_cached_and_batch_requests() -> None:
+    usage = Usage(
+        prompt_tokens=11,
+        completion_tokens=2,
+        total_tokens=13,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=0,
+    )
+    model = ContextModel(
+        max_input_tokens=64000,
+        summary_replies=[
+            AssistantMessage(content=[], usage=usage),
+            AssistantMessage(content=[TextContent(text="Summary")], usage=usage),
+        ],
+    )
+    source = _fill(model, _cached_history(), 0.9)
+    owner = FakeRunOwnership()
+    _compact(model, source, ownership=owner)
+    assert model.summaries[0].tools
+    assert not model.summaries[1].tools
+    assert owner.compaction_usage == [("run", 13), ("run", 13)]
 
 
 def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() -> None:

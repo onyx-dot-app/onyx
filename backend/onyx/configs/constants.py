@@ -858,6 +858,7 @@ class OnyxCeleryTask:
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
 
     # Chat compaction before the prompt cache expires
+    RECOVER_ACTIVE_CHAT_GOALS = "recover_active_chat_goals"
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
 
     # Daily memory consolidation ("dreaming")

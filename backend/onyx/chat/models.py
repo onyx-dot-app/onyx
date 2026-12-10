@@ -139,6 +139,9 @@ class QueuedChatTurn(BaseModel):
 
     parent_response_id: int | None
     message: PendingChatMessage | None
+    goal_id: UUID | None = None
+    goal_timezone: str | None = None
+    goal_revision: int | None = None
 
 
 class PromptMetadata(CompactionMetadata):
@@ -1031,6 +1034,8 @@ class ChatFeatureState(BaseModel):
     """Chat settings and accumulated state needed to resume suspended execution."""
 
     kind: Literal["chat.state.v1"] = "chat.state.v1"
+    goal_tools: bool = False
+    checklist: str | None = None
     persona: PersonaPromptConfig | None
     context_files: SavedContextFiles
     file_metadata: dict[str, FileToolMetadata] | None
@@ -1091,6 +1096,10 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    goal_tools: bool = False
+    goal_checklist: str | None = None
+    automatic_goal_id: UUID | None = None
+    goal_revision: int | None = None
     research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None

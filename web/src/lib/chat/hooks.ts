@@ -32,6 +32,7 @@ import {
 } from "@/lib/tools/hooks";
 
 import useSWR, { type SWRResponse, useSWRConfig } from "swr";
+import type { ChatGoal, GoalAction } from "@onyx-ai/shared/contracts";
 import { useTranslations } from "next-intl";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@opal/layouts";
@@ -588,7 +589,10 @@ function statusPollInterval(
   return streaming ||
     requestWaits ||
     current?.has_startable_input ||
-    current?.has_active_subagents
+    current?.has_active_subagents ||
+    current?.goal?.status === "active" ||
+    current?.goal?.status === "paused" ||
+    current?.goal?.status === "blocked"
     ? SERVER_WORK_POLL_MS
     : 0;
 }
@@ -630,6 +634,45 @@ export function useChatSessionStatus(
     refreshInterval: statusPollInterval(cached, streaming, requestWaits),
     onErrorRetry: skipRetryOnAuthError,
   });
+}
+
+export function useChatGoal(sessionId: string) {
+  const { data: status, mutate } = useChatSessionStatus(sessionId);
+  const t = useTranslations("chat.activity.goal");
+  const goal = status?.goal?.status === "cleared" ? null : status?.goal;
+  const [saving, setSaving] = useState(false);
+
+  async function controlGoal(action: GoalAction) {
+    if (!goal || status?.latest_response_id == null) return;
+    setSaving(true);
+    try {
+      const updated = await errorHandlingFetchWith<ChatGoal>(
+        `/api/chat/chat-session/${sessionId}/goal`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            goal_id: goal.id,
+            revision: goal.revision,
+            action,
+            message_id: status.latest_response_id,
+          }),
+        }
+      );
+      await mutate((current) =>
+        current?.goal?.id === updated.id
+          ? { ...current, goal: updated }
+          : current
+      );
+    } catch (failure) {
+      toast.error(fetchErrorDetail(failure) ?? t("failed"));
+      void mutate();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return { goal, saving, controlGoal };
 }
 
 /**

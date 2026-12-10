@@ -46,6 +46,16 @@ CLOUD_DOC_PERMISSION_SYNC_MULTIPLIER_DEFAULT = 1.0
 
 beat_task_templates: list[dict] = [
     {
+        "name": "recover-active-chat-goals",
+        "task": OnyxCeleryTask.RECOVER_ACTIVE_CHAT_GOALS,
+        "schedule": timedelta(minutes=1),
+        "options": {
+            "queue": OnyxCeleryQueues.SCHEDULED_TASKS,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": 60,
+        },
+    },
+    {
         "name": "check-for-memory-dreaming",
         "task": OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
         # Hourly; the task runs the dreams once a day. Cloud multiplies each

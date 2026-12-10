@@ -1,3 +1,4 @@
+import type { ChatGoal } from "@onyx-ai/shared/contracts";
 import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 
@@ -46,6 +47,7 @@ export async function getChatSession(
 }
 
 export interface ChatSessionStatus {
+  goal?: ChatGoal | null;
   is_processing: boolean;
   current_stream?: ChatStream | null;
   // Background agents run, or their queued work waits. A parked agent waits for the user, so it

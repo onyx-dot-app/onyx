@@ -57,12 +57,13 @@ function constructCustomToolState(
       p.obj.type === PacketType.SECTION_END || p.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
 
-  const toolName = toolStart?.display_name || fallbackToolName;
   const toolArgsPacket = packets.find(
     (p) => p.obj.type === PacketType.CUSTOM_TOOL_ARGS
   )?.obj as CustomToolArgs | null;
   const toolArgs = toolArgsPacket?.tool_args ?? null;
   const latestDelta = toolDeltas[toolDeltas.length - 1] || null;
+  const toolName =
+    toolStart?.display_name || latestDelta?.tool_name || fallbackToolName;
   const responseType = latestDelta?.response_type || null;
   const data = latestDelta?.data;
   const fileIds = latestDelta?.file_ids || null;
@@ -88,7 +89,9 @@ function constructCustomToolState(
   }
 
   const isRunning = Boolean(toolStart && !toolEnd);
-  const isComplete = Boolean(toolStart && toolEnd);
+  const isComplete = Boolean(
+    (toolStart && toolEnd) || error || responseType === "error"
+  );
   const notRun = approvalStoppedCall(packets);
 
   return {

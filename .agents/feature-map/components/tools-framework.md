@@ -163,6 +163,8 @@ Per-request data, such as chat files, memory and the next citation number,
 comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context` and
 `ResearchFeature._tool_context` build it when the call starts.
 
+Root chat registers the deferred `update_plan` function before wrapping tools for code mode. Eligible single-model chats that accept follow-ups also register the deferred `create_goal`, `get_goal`, and `update_goal` functions. Goal state and per-response accounting live in `backend/onyx/db/chat_goal.py`. The checklist tool returns a complete ordered checklist. Chat keeps the accepted snapshot in its feature checkpoint and restores it to the model’s context after compaction.
+
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
 `DIRECT`), `code_mode_function_name` (MCP tools add their server as a

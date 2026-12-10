@@ -1,3 +1,4 @@
+import type { ChatGoal } from "@onyx-ai/shared/contracts";
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ToolQuestionAnswer } from "@/app/app/services/streamingModels";
@@ -98,6 +99,7 @@ export interface ChatHistoryPage {
 }
 
 export interface ChatSessionStatus {
+  goal?: ChatGoal | null;
   is_processing: boolean;
   current_stream: ChatStream | null;
   has_active_subagents: boolean;

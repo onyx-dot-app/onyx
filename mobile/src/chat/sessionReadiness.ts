@@ -52,7 +52,8 @@ export async function waitForSessionIdle(
           stale: savedSessionChanged(sessionId, status),
           backgroundWork:
             status.has_active_subagents === true ||
-            status.has_startable_input === true,
+            status.has_startable_input === true ||
+            status.goal?.status === "active",
         };
       if (status.is_processing !== true) {
         onUnconfirmed();

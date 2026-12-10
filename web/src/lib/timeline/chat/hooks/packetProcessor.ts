@@ -1,4 +1,8 @@
 import {
+  isActivityToolPacket,
+  isFailedCustomToolDelta,
+} from "@onyx-ai/shared/utils";
+import {
   Packet,
   PacketType,
   StreamingCitation,
@@ -194,6 +198,7 @@ const PRE_START_PACKET_TYPES = new Set<PacketType>([
 function hasContentPackets(packets: Packet[]): boolean {
   return packets.some((packet) => {
     if (isCodeModePacket(packet)) return true;
+    if (isFailedCustomToolDelta(packet.obj)) return true;
     const type = packet.obj.type as PacketType;
     if (type === PacketType.TOOL_CALL_ARGUMENT_DELTA) {
       const toolType = (packet.obj as ToolCallArgumentDelta).tool_type;
@@ -455,6 +460,9 @@ function addPacketToGroup(
   if (subTurnIndex === undefined || subTurnIndex === null) return;
   const calls =
     state.nestedCallsMap.get(groupKey) ?? new Map<number, Packet[]>();
+  // Ending an Activity-only call must not create a blank timeline step.
+  if (packet.obj.type === PacketType.SECTION_END && !calls.has(subTurnIndex))
+    return;
   state.nestedCallsMap.set(groupKey, calls);
   const call = calls.get(subTurnIndex) ?? [];
   // Placed at parent level, so the tool's own renderer reads it as a direct call
@@ -467,6 +475,8 @@ function addPacketToGroup(
 
 function processPacket(state: ProcessorState, packet: Packet): void {
   if (!packet) return;
+
+  if (isActivityToolPacket(packet.obj)) return;
 
   // Handle turn transitions (inject SECTION_END for previous groups)
   handleTurnTransition(state, packet);

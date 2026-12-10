@@ -9,6 +9,8 @@ export const QUERY_KEYS = {
     ["chat-sessions", serverUrl] as const,
   chatSession: (serverUrl: string | null, sessionId: string) =>
     ["chat-session", serverUrl, sessionId] as const,
+  chatStatus: (serverUrl: string | null, sessionId: string) =>
+    ["chat-status", serverUrl, sessionId] as const,
   agents: (serverUrl: string | null) => ["agents", serverUrl] as const,
   workspaceSettings: (serverUrl: string | null) =>
     ["workspace-settings", serverUrl] as const,

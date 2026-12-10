@@ -3,6 +3,10 @@
 // SECTION_END so a step reads complete, and keeps the 9a citations/documents/completion tracking.
 
 import {
+  isActivityToolPacket,
+  isFailedCustomToolDelta,
+} from "@onyx-ai/shared/utils";
+import {
   CitationMap,
   SearchDoc,
   StreamingCitation,
@@ -158,6 +162,7 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
 function hasContentPackets(packets: Packet[]): boolean {
   return packets.some((packet) => {
     if (isCodeModePacket(packet)) return true;
+    if (isFailedCustomToolDelta(packet.obj)) return true;
     const type = packet.obj.type as PacketType;
     if (type === PacketType.TOOL_CALL_ARGUMENT_DELTA) {
       return (
@@ -350,6 +355,9 @@ function addPacketToGroup(
   if (subTurnIndex === undefined || subTurnIndex === null) return;
   const calls =
     state.nestedCallsMap.get(groupKey) ?? new Map<number, Packet[]>();
+  // Ending an Activity-only call must not create a blank timeline step.
+  if (packet.obj.type === PacketType.SECTION_END && !calls.has(subTurnIndex))
+    return;
   state.nestedCallsMap.set(groupKey, calls);
   const call = calls.get(subTurnIndex) ?? [];
   // Placed at parent level, so the tool's own renderer reads it as a direct call.
@@ -361,7 +369,7 @@ function addPacketToGroup(
 }
 
 function processPacket(state: ProcessedMessageState, packet: Packet): void {
-  if (!packet) return;
+  if (!packet || isActivityToolPacket(packet.obj)) return;
 
   // Older servers still send this; it must not become the first packet of a group.
   if (packet.obj.type === PacketType.TOP_LEVEL_BRANCHING) return;

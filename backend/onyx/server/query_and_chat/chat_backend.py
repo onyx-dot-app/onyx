@@ -50,6 +50,7 @@ from onyx.chat.file_preview import (
     read_stored_chat_file_preview,
 )
 from onyx.chat.files import chat_session_stored_file_ids
+from onyx.chat.goal_models import GoalView
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
@@ -130,6 +131,12 @@ from onyx.db.chat import (
     update_chat_session,
 )
 from onyx.db.chat_checkpoint import parked_response_ids, parked_tree_approval_ids
+from onyx.db.chat_goal import (
+    automatic_goal_response_id,
+    control_goal,
+    create_goal,
+    get_branch_goal,
+)
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -252,6 +259,8 @@ from onyx.server.query_and_chat.models import (
     ChatSessionUpdateRequest,
     ChatSubagent,
     ChatSubagentHistory,
+    ControlChatGoalRequest,
+    CreateChatGoalRequest,
     CurrentStreamInfo,
     MessageOrigin,
     PendingChatMessageRequest,
@@ -1761,11 +1770,20 @@ def get_chat_session_processing_status(
         # Read the version after admission: a turn opens its requests before it
         # releases admission, so an idle result carries their version.
         version = approvals_version(db_session, session_id)
+        goal = (
+            get_branch_goal(db_session, inbox.branch)
+            if user.id is not None
+            and chat_session.user_id == user.id
+            and not chat_session.incognito_record_mode
+            and inbox.selected_response_id is not None
+            else None
+        )
     resumes_root = any(run.is_root for run in inbox.resumable_runs)
     # Decided agents wait to resume; a parked agent that still waits for the
     # user does not count.
     resumes_agents = any(not run.is_root for run in inbox.resumable_runs)
     status = ChatSessionProcessingStatus(
+        goal=goal,
         latest_response_id=inbox.selected_response_id,
         has_active_subagents=any(result.is_running for result in inbox.results)
         or bool(inbox.child_work)
@@ -2206,6 +2224,84 @@ def _tail_stream_buffer(
     return StreamingResponse(
         stream_buffered_run(first_read), media_type="text/event-stream"
     )
+
+
+@router.post("/chat-session/{session_id}/goal")
+def create_chat_goal(
+    session_id: UUID,
+    body: CreateChatGoalRequest,
+    request: Request,
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+    _rate_limit_check: None = Depends(check_token_rate_limits),
+    _api_key_usage_check: None = Depends(check_api_key_usage),
+) -> GoalView:
+    get_human_input_session(db_session, session_id, user)
+    lock_agent(db_session, str(session_id))
+    selected, _ = get_selected_branch(db_session, session_id)
+    if selected is None or selected.id != body.message_id:
+        raise OnyxError(OnyxErrorCode.CONFLICT, "The selected chat branch has changed")
+    try:
+        goal = create_goal(
+            db_session,
+            session_id,
+            selected.id,
+            body.objective,
+            body.token_budget,
+            timezone=body.timezone,
+        )
+    except ValueError as error:
+        raise OnyxError(OnyxErrorCode.CONFLICT, str(error)) from error
+    db_session.commit()
+    dispatch_pending_chat_messages(
+        session_id,
+        user.id,
+        get_relevant_headers(request.headers, LITELLM_PASS_THROUGH_HEADERS),
+        get_relevant_headers(request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS),
+    )
+    return goal
+
+
+@router.patch("/chat-session/{session_id}/goal")
+def control_chat_goal(
+    session_id: UUID,
+    body: ControlChatGoalRequest,
+    request: Request,
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> GoalView:
+    get_human_input_session(db_session, session_id, user)
+    lock_agent(db_session, str(session_id))
+    selected, _ = get_selected_branch(db_session, session_id)
+    if selected is None or selected.id != body.message_id:
+        raise OnyxError(OnyxErrorCode.CONFLICT, "The selected chat branch has changed")
+    try:
+        goal = control_goal(
+            db_session,
+            session_id,
+            selected.id,
+            body.goal_id,
+            body.revision,
+            body.action,
+        )
+    except ValueError as error:
+        raise OnyxError(OnyxErrorCode.CONFLICT, str(error)) from error
+    stopped = (
+        automatic_goal_response_id(db_session, goal.id)
+        if body.action in {"pause", "clear"}
+        else None
+    )
+    db_session.commit()
+    if stopped is not None:
+        stop_response(get_cache_backend(), get_current_tenant_id(), stopped, "user")
+    if body.action == "resume":
+        dispatch_pending_chat_messages(
+            session_id,
+            user.id,
+            get_relevant_headers(request.headers, LITELLM_PASS_THROUGH_HEADERS),
+            get_relevant_headers(request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS),
+        )
+    return goal
 
 
 @router.post("/chat-session/{session_id}/pending-messages")

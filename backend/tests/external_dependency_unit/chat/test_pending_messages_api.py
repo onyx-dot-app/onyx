@@ -61,7 +61,7 @@ from onyx.db.chat_inputs import (
 )
 from onyx.db.chat_response import read_response_record
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import HookPoint, IncognitoRecordMode
+from onyx.db.enums import ChatSessionSharedStatus, HookPoint, IncognitoRecordMode
 from onyx.db.models import ChatInput, ChatMessage, ChatSession, ToolCall, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
@@ -180,7 +180,8 @@ def app(db_session: Session, owner: User) -> FastAPI:
     register_onyx_exception_handlers(app)
     for route in app.routes:
         if not isinstance(route, APIRoute) or not (
-            "pending-messages" in route.path
+            route.path.endswith(("/goal", "/status"))
+            or "pending-messages" in route.path
             or "stop-subagents" in route.path
             or "/agents" in route.path
         ):
@@ -205,6 +206,68 @@ def client(app: FastAPI) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
         assert chat_turn_work.wait_idle(timeout=30)
+
+
+def test_goal_controls_match_branch_and_revision(
+    client: TestClient, response: ChatMessage
+) -> None:
+    path = f"/chat/chat-session/{response.chat_session_id}"
+    created = client.post(
+        f"{path}/goal",
+        json={"message_id": response.id, "objective": "Cite every source"},
+    )
+    assert created.status_code == 200, created.text
+    assert client.get(f"{path}/status").json()["goal"] == created.json()
+    pause = {
+        "goal_id": created.json()["id"],
+        "message_id": response.id,
+        "revision": created.json()["revision"],
+        "action": "pause",
+    }
+    assert (
+        client.patch(f"{path}/goal", json={**pause, "message_id": -1}).status_code
+        == 409
+    )
+    paused = client.patch(f"{path}/goal", json=pause)
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["status"] == "paused"
+    assert client.patch(f"{path}/goal", json=pause).status_code == 409
+    cleared = client.patch(
+        f"{path}/goal",
+        json={**pause, "action": "clear", "revision": paused.json()["revision"]},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["status"] == "cleared"
+
+
+def test_shared_chat_reader_cannot_read_or_control_live_goal(
+    client: TestClient,
+    response: ChatMessage,
+    chat: ChatSession,
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    path = f"/chat/chat-session/{chat.id}"
+    body = {"message_id": response.id, "objective": "Verify the references"}
+    created = client.post(f"{path}/goal", json=body)
+    assert created.status_code == 200
+    chat.shared_status = ChatSessionSharedStatus.PUBLIC
+    chat.user_id = make_test_user("goal-chat-owner").id
+    db_session.commit()
+    assert client.get(f"{path}/status").status_code == 404
+    assert client.post(f"{path}/goal", json=body).status_code == 404
+    assert (
+        client.patch(
+            f"{path}/goal",
+            json={
+                "message_id": response.id,
+                "goal_id": created.json()["id"],
+                "revision": created.json()["revision"],
+                "action": "clear",
+            },
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize("change", ["withdraw", "interrupt"])

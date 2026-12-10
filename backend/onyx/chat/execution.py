@@ -74,6 +74,7 @@ from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import record_mode_persists_content
+from onyx.db.goal_dispatch import active_response_goal
 from onyx.db.models import User
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
@@ -127,6 +128,7 @@ from onyx.tools.tool_constructor import (
     SearchToolConfig,
     construct_tools,
 )
+from onyx.tools.tool_implementations.goals import make_goal_tools
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
@@ -720,6 +722,19 @@ class ChatTurnExecution:
         except Exception:
             logger.exception("Could not dispatch queued chat input")
 
+    def _check_goal_admission(self, cancellation: CancellationSignal) -> None:
+        """A user can pause after a goal reserves its answer and before its worker starts."""
+        if self.setup.automatic_goal_id is not None:
+            with get_session_with_current_tenant() as session:
+                goal = active_response_goal(session, self.setup.responses[0].message_id)
+                if (
+                    goal is None
+                    or goal.id != self.setup.automatic_goal_id
+                    or goal.revision != self.setup.goal_revision
+                ):
+                    cancellation.cancel("user")
+            cancellation.check()
+
     def _run_response(
         self,
         persistence: ChatResponsePersistence,
@@ -743,6 +758,7 @@ class ChatTurnExecution:
             if startup_error is not None:
                 raise startup_error
             cancellation.check()
+            self._check_goal_admission(cancellation)
             # Agent tools need a caller that delivers follow-up responses and a
             # client that shows them. A multi-model turn has no single answer for
             # results to follow.
@@ -844,6 +860,8 @@ class ChatTurnExecution:
                 )
             if new_root is not None:
                 chat_agent, feature = new_root
+                if isinstance(feature, ChatFeature):
+                    feature.checklist = self.setup.goal_checklist
                 adopt_root(feature)
                 coordinator.register(
                     AgentInfo(
@@ -1105,6 +1123,9 @@ def bind_run_store(
                 response_id=response_id,
             ),
             schedule_tools=_schedule_tools(setup, user),
+            goal_tool_factory=partial(make_goal_tools, setup.chat_session_id)
+            if setup.goal_tools
+            else None,
             attach_tool_hooks=attach_tool_hooks,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
@@ -1475,6 +1496,13 @@ def create_chat_agent(
         on_drained=turn.end if turn is not None else None,
         inject_memories=setup.use_memories,
         with_subagents=with_subagents,
+        goal_tools=make_goal_tools(
+            setup.chat_session_id,
+            setup.responses[response_index].message_id,
+            setup.new_msg_req.timezone,
+        )
+        if setup.goal_tools
+        else None,
         additional_context=setup.additional_context,
         question_tool=partial(
             QuestionTool,

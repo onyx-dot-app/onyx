@@ -2231,6 +2231,7 @@ def _compact_context(
     if not force and original_size <= budget.trigger:
         return _limit_output(output, request, original_size)
 
+    ownership = run.coordination.coordinator.ownership if run.coordination else None
     selected_checkpoint = None
     try:
         selected_checkpoint = compact_history(
@@ -2240,6 +2241,9 @@ def _compact_context(
             generation_context,
             partial(count_tokens, cached_counts=run._token_counts),
             input_start=input_start,
+            on_usage=partial(ownership.record_compaction_usage, run.id)
+            if ownership
+            else None,
             # The provider rejected the forced request, so it cannot hold the
             # summary instruction either.
             step_request=None
