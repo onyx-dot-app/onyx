@@ -12054,6 +12054,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 실패"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {파일 #개가 저장되지 않았습니다}}: {notes}"
         }
       },
       "customToolAuth": {

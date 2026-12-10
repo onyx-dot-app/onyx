@@ -12054,6 +12054,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 失败"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {# 个文件未保存}}：{notes}"
         }
       },
       "customToolAuth": {

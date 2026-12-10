@@ -2,6 +2,7 @@ import {
   flatFields,
   isEcho,
   isEmptyPayload,
+  omittedMedia,
   toolOutput,
 } from "@/lib/timeline/chat/toolPayload";
 import type { JsonValue } from "@/lib/json";
@@ -127,5 +128,25 @@ describe("toolOutput", () => {
     ).toEqual({ structured_content: { open: 2 }, text: "2 open" });
     expect(toolOutput("text", false)).toBe("text");
     expect(toolOutput(undefined, false)).toBeUndefined();
+  });
+});
+
+describe("omittedMedia", () => {
+  const saved = "image image/png saved as the file 'chart.png'";
+  const omitted = "image image/png omitted: larger than the file limit";
+
+  test("keeps only the notes of media that the backend did not save", () => {
+    expect(
+      omittedMedia({ tool_result: "x", media: [saved, omitted] }, false)
+    ).toEqual([omitted]);
+    expect(
+      omittedMedia({ error: { tool_result: "x", media: [omitted] } }, true)
+    ).toEqual([omitted]);
+  });
+
+  test("returns no notes for a payload without media", () => {
+    expect(omittedMedia({ tool_result: "x" }, false)).toEqual([]);
+    expect(omittedMedia({ error: "x" }, true)).toEqual([]);
+    expect(omittedMedia("x", false)).toEqual([]);
   });
 });

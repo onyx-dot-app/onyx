@@ -357,6 +357,25 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText("q2.pdf")).toBeInTheDocument();
   });
 
+  test("names the media that the backend did not save, not the saved ones", () => {
+    renderPackets(
+      withData("json", {
+        tool_result: "Two charts.",
+        media: [
+          "image image/png saved as the file 'chart-1.png', which the user can open",
+          "image image/png omitted: the server sent invalid base64",
+        ],
+      })
+    );
+    expect(screen.getByText("Two charts.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 file was not saved: image image/png omitted: the server sent invalid base64"
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chart-1\.png/)).not.toBeInTheDocument();
+  });
+
   function connectPackets(labels: string[] | null): CustomToolPacket[] {
     const [start, , end] = packets(null, "app__9__connect", "GitHub");
     const question = {

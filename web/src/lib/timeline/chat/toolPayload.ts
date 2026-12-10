@@ -35,8 +35,8 @@ export function flatFields(payload: JsonValue | undefined): ToolField[] | null {
 /** An MCP tool's own output, taken out of the one-key object the backend
  * sends it in: `error` for a failed call, `tool_result` or
  * `structured_content` for any other. A failed call's `error` can hold the
- * same object as a result. `media` is left out: it only tells the model
- * about the saved files, which show as their own links. An API
+ * same object as a result. `media` is left out: its notes of saved files
+ * show as the files' own links, and `omittedMedia` gives the others. An API
  * tool's response has no such object, so pass only an MCP tool's payload. */
 export function toolOutput(
   payload: JsonValue | undefined,
@@ -48,6 +48,22 @@ export function toolOutput(
   if (keys.length !== 1 || keys[0] !== "error") return payload;
   const error = payload.error;
   return isJsonObject(error) ? resultOutput(error) : error;
+}
+
+/** The `media` notes of an MCP tool's payload for the blocks that the
+ * backend did not save as files, such as
+ * "image image/png omitted: the server sent invalid base64". */
+export function omittedMedia(
+  payload: JsonValue | undefined,
+  failed: boolean
+): string[] {
+  if (!isJsonObject(payload)) return [];
+  const result = failed ? payload.error : payload;
+  if (!isJsonObject(result) || !Array.isArray(result.media)) return [];
+  return result.media.filter(
+    (note): note is string =>
+      typeof note === "string" && note.includes(" omitted: ")
+  );
 }
 
 function resultOutput(payload: JsonObject): JsonValue {

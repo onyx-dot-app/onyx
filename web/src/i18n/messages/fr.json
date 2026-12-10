@@ -12054,6 +12054,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} a échoué"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, one {# fichier n’a pas été enregistré} other {# fichiers n’ont pas été enregistrés}} : {notes}"
         }
       },
       "customToolAuth": {

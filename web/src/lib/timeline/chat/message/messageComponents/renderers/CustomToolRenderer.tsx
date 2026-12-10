@@ -29,6 +29,7 @@ import {
   flatFields,
   isEcho,
   isEmptyPayload,
+  omittedMedia,
   toolOutput,
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
@@ -231,6 +232,21 @@ function ToolFileActions({ file, size }: ToolFileActionsProps) {
   );
 }
 
+/** One line that names the media blocks the backend did not save. */
+function OmittedMedia({ notes }: { notes: string[] }) {
+  const t = useTranslations("chat.messages");
+  return (
+    <CodePanel.Content>
+      <Text as="p" font="secondary-body" color="text-03">
+        {t("customTool.omittedFiles.text", {
+          count: notes.length,
+          notes: notes.join("; "),
+        })}
+      </Text>
+    </CodePanel.Content>
+  );
+}
+
 function ToolImage({ file }: { file: ToolFile }) {
   return (
     <img
@@ -299,6 +315,11 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
     [rawData, toolFailed, fromMcp]
   );
+  const omitted = useMemo(
+    () => (fromMcp ? omittedMedia(rawData, toolFailed) : []),
+    [rawData, toolFailed, fromMcp]
+  );
+  const hasOmitted = omitted.length > 0;
 
   useEffect(() => {
     if (isComplete) {
@@ -413,7 +434,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const hasResult =
     !isEmptyPayload(data) || (data !== null && typeof data === "object");
   const showData = hasResult && !isEcho(dataFields, argFields);
-  const showResponse = !!error || hasFiles || showData || isRunning;
+  const showResponse =
+    !!error || hasFiles || hasOmitted || showData || isRunning;
   // Fields show as a list; only JSON shown as lines loads the highlighter.
   const argsLines = useCodeLines(toolArgsJson, argFields ? undefined : "json");
   const dataLines = useCodeLines(
@@ -426,7 +448,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       // One panel: the request, then the response (waiting, files, JSON,
       // text or the tool's error), each under its own title row. Nothing to
       // open until the request or a response arrives.
-      showArgs || error || hasFiles || showData ? (
+      showArgs || error || hasFiles || hasOmitted || showData ? (
         <CodePanel>
           {showArgs && (
             <>
@@ -461,10 +483,12 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
                   <CodePanel.Output error>{data}</CodePanel.Output>
                   {/* A failed MCP call can still return saved files. */}
                   {hasFiles && <ToolFiles files={resultFiles} />}
+                  {hasOmitted && <OmittedMedia notes={omitted} />}
                 </>
-              ) : hasFiles || showData ? (
+              ) : hasFiles || hasOmitted || showData ? (
                 <>
                   {hasFiles && <ToolFiles files={resultFiles} />}
+                  {hasOmitted && <OmittedMedia notes={omitted} />}
                   {showData &&
                     (dataFields ? (
                       <CodePanel.Content>
@@ -495,6 +519,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       showResponse,
       hasFiles,
       resultFiles,
+      hasOmitted,
+      omitted,
       onlyFile,
       data,
       error,
