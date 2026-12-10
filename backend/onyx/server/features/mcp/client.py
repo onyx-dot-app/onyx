@@ -10,6 +10,7 @@ from collections.abc import Callable, Coroutine, Iterator
 from enum import Enum
 from typing import Any, Dict, TypeVar
 
+import anyio
 from httpx import HTTPStatusError, TransportError
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
@@ -21,9 +22,10 @@ from mcp.types import (
     CallToolResult,
     ImageContent,
     InitializeResult,
-    ListResourcesResult,
+    PaginatedRequestParams,
     TextResourceContents,
 )
+from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel, JsonValue
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -356,19 +358,59 @@ async def initialize_mcp_client(
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 
-async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
-    import time
+# A server that pages its tool list longer than this is broken or hostile.
+MAX_TOOL_LIST_PAGES = 100
+# Each page has its own read timeout; this bounds the whole list.
+MAX_TOOL_LIST_SECONDS = 300
 
-    t1 = time.time()
-    init_result = await session.initialize()  # sends JSON-RPC "initialize"
-    logger.info("Initialized with server: %s", init_result.serverInfo)
-    logger.info("Initialized with server time: %s", time.time() - t1)
-    t2 = time.time()
-    tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
-    logger.info("Listed tools with server time: %s", time.time() - t2)
+
+class MCPToolListIncomplete(Exception):
+    """The server's tool list could not be read to its end."""
+
+
+async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
+    """Every page of ``tools/list``, within MAX_TOOL_LIST_SECONDS. Raises
+    instead of returning a partial list, because a sync deletes the saved
+    tools that the list leaves out."""
+    try:
+        with anyio.fail_after(MAX_TOOL_LIST_SECONDS):
+            return await _list_pages(session)
+    except TimeoutError as error:
+        raise MCPToolListIncomplete(
+            f"The server's tool list took longer than {MAX_TOOL_LIST_SECONDS} seconds."
+        ) from error
+
+
+async def _list_pages(session: ClientSession) -> list[MCPLibTool]:
+    tools: list[MCPLibTool] = []
+    cursor: str | None = None
+    seen_cursors: set[str] = set()
+    for _ in range(MAX_TOOL_LIST_PAGES):
+        page = await session.list_tools(
+            params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
+        )
+        tools.extend(page.tools)
+        # Only an absent cursor ends the list: a cursor is opaque, and "" is
+        # one.
+        cursor = page.nextCursor
+        if cursor is None:
+            return tools
+        if cursor in seen_cursors:
+            raise MCPToolListIncomplete(
+                f"The server repeated the tool list cursor {cursor!r}."
+            )
+        seen_cursors.add(cursor)
+    raise MCPToolListIncomplete(
+        f"The server's tool list has more than {MAX_TOOL_LIST_PAGES} pages."
+    )
+
+
+async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
+    init_result = await session.initialize()
+    tools = await _list_all_tools(session)
     instructions = (init_result.instructions or "").strip()
     return MCPToolListing(
-        tools=tools_response.tools,
+        tools=tools,
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
     )
 
@@ -376,7 +418,8 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
 def _discovery_failure(error: Exception) -> MCPFailure:
     if has_auth_rejection_response(error):
         return MCPFailure.DISCOVERY_AUTH
-    if error_category(error) == "timeout":
+    # The tool list deadline raises MCPToolListIncomplete from a TimeoutError.
+    if "timeout" in (error_category(error), error_category(error.__cause__ or error)):
         return MCPFailure.DISCOVERY_TIMEOUT
     return MCPFailure.DISCOVERY_ERROR
 
@@ -406,26 +449,3 @@ def discover_mcp_tools(
                 "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
             ) from error
         raise
-
-
-async def _discover_mcp_resources(session: ClientSession) -> ListResourcesResult:
-    return await session.list_resources()
-
-
-def discover_mcp_resources_sync(
-    server_url: str,
-    connection_headers: dict[str, str] | None = None,
-    transport: str = "streamable-http",
-    auth: OAuthClientProvider | None = None,
-) -> ListResourcesResult:
-    """
-    Synchronous wrapper for discovering MCP resources.
-    This is for compatibility with the existing codebase.
-    """
-    return _call_mcp_client_function_sync(
-        _discover_mcp_resources,
-        server_url,
-        connection_headers,
-        MCPTransport(transport),
-        auth,
-    )

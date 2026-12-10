@@ -187,7 +187,11 @@ from onyx.server.features.integrations.models import (
     PresetConfigView,
     PresetView,
 )
-from onyx.server.features.mcp.client import discover_mcp_tools, http_status
+from onyx.server.features.mcp.client import (
+    MCPToolListIncomplete,
+    discover_mcp_tools,
+    http_status,
+)
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
@@ -973,6 +977,9 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
         yield
     except OnyxError:
         raise
+    except MCPToolListIncomplete as error:
+        logger.warning("Could not read the tool list of %s: %s", name, error)
+        raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
     except Exception as error:
         if http_status(error) == 429:
             raise OnyxError(
@@ -2054,11 +2061,13 @@ def refresh_actions__no_commit(
 def refresh_mcp_actions_in_background(integration_id: int) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
-    chat without an admin refresh. The refresh updates actions and removes
-    none, because a removal deletes the action's policies. Every member reads
-    the catalog, so the refresh acts as no user: no member's saved values or
-    email reach the server, and a server that needs them is not refreshed.
-    Only an admin refresh changes the catalog of such a server."""
+    chat without an admin refresh. Onyx opens a session for each request, so
+    a server cannot send ``list_changed``; this timer is the bound instead.
+    The refresh updates actions and removes none, because a removal deletes
+    the action's policies. Every member reads the catalog, so the refresh
+    acts as no user: no member's saved values or email reach the server, and
+    a server that needs them is not refreshed. Only an admin refresh changes
+    the catalog of such a server."""
     try:
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",

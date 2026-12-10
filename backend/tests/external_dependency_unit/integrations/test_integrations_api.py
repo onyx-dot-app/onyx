@@ -95,6 +95,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     PresetConfigInput,
 )
+from onyx.server.features.mcp.client import MCPToolListIncomplete
 from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.features.persona import api as persona_api
@@ -1621,6 +1622,12 @@ def _unauthorized(status: int) -> HTTPStatusError:
             "{name} refused the credential. Reconnect it and try again.",
         ),
         (True, ConnectError("refused"), 502, "Could not reach {name}."),
+        (
+            True,
+            MCPToolListIncomplete("The server's tool list has more than 100 pages."),
+            502,
+            "{name}: The server's tool list has more than 100 pages.",
+        ),
     ],
 )
 def test_refresh_of_an_individual_mcp_server_uses_the_admin_connection(

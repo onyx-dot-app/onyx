@@ -817,7 +817,12 @@ default agent, is Blocked.
    allows one refresh for each integration in that time, in a thread, with
    no acting user: no member's saved values or `{user_email}` reach the
    server, and a server whose headers need them fails to resolve and is not
-   refreshed. That refresh passes `keep_missing=True` to
+   refreshed. The server rejects a call of a tool that
+   the caller's credential does not list. Discovery
+   (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
+   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
+   or too many pages raises, so no sync runs on a partial list. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and
