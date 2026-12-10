@@ -7,7 +7,9 @@ description: "Set up the Slack Indexed connector"
 
 The Slack connector indexes messages and threads from the channels you select in a workspace. By default it indexes all public channels. The bot joins public channels on its own.
 
-To index a private channel, invite the Slack app to that channel.
+To index a private channel, invite the Slack app to that channel. On a Slack Enterprise Grid org,
+Onyx can add the bot to every private channel for you.
+See [Index every private channel (Grid)](#index-every-private-channel-grid).
 
 For Slack Enterprise Grid orgs, a single install covers every workspace in the org. See [Enterprise Grid setup](#enterprise-grid-setup) below.
 
@@ -85,8 +87,8 @@ The connector is available in all editions.
   </Step>
   <Step title="Choose channels (optional)">
     Open **Advanced Options** to limit what Onyx indexes:
-
-    - **Channels**: Pick the channels to index. Leave empty to index all public channels the bot can reach.
+    - **Channels**: Pick the channels to index.
+    Leave empty to index all public channels and the private channels that the bot is in.
     - **Enable Channel Regex**: Treat each entry in **Channels** as a regular expression.
     - **Channels to Exclude**: Skip these channels.
     - **Enable Exclude Channel Regex**: Treat each entry in **Channels to Exclude** as a regular expression.
@@ -169,6 +171,73 @@ The connector setup in Onyx is identical to the single-workspace flow. Paste the
 - Indexes org-shared channels once
 - Builds channel links with the correct per-workspace URL
 
+### Index every private channel (Grid)
+
+By default, the bot reads a private channel only after someone invites it. On a Grid org,
+Onyx can use an Org Admin token to add the bot to private channels.
+Onyx then indexes the private channels of every workspace that the bot is deployed to. Nobody has to invite the bot.
+
+<Warning>
+  Onyx adds the bot to every private channel that **Channels** and **Channels to Exclude** allow.
+  Set **Document Access** to **Sync with Slack**, so that only the members of a channel can search its messages.
+  With **Everyone in Your Organization** or **Specific Groups**,
+  all users who can search the connector can read these private messages.
+</Warning>
+
+<Steps>
+  <Step title="Get permission to manage private channels">
+    Onyx finds private channels with the account of the Org Admin who installs the app. By default,
+    only the Org Primary Owner can manage private channels.
+    The Primary Owner can give this permission to Org Owners and Org Admins.
+    See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
+  </Step>
+
+  <Step title="Add the admin user scopes">
+    Add a `user` scope list to the Grid manifest, below the `bot` list:
+
+```yaml
+oauth_config:
+  scopes:
+    bot:
+      # The bot scopes of the Grid manifest stay the same.
+    user:
+      - admin.conversations:read
+      - admin.conversations:write
+```
+
+    You can also add the two scopes under **OAuth & Permissions** → **User Token Scopes**.
+  </Step>
+
+  <Step title="Install to the organization again">
+    Sign in to Slack as the admin from the first step. On **OAuth & Permissions**,
+    click **Install to Organization** and approve the request.
+    Copy the **Bot User OAuth Token** and the **User OAuth Token**. The user token starts with `xoxp-`.
+  </Step>
+
+  <Step title="Add the credential in Onyx">
+    Under **Authentication Account**, click **New Slack Account**.
+    Set **Authentication Method** to **Bot and Org Admin Tokens**.
+    Paste the bot token into **Slack Bot Token** and the user token into **Slack Org Admin Token**.
+    Onyx checks both tokens. The **Sign in as Org Admin** and **Search private channels** checks show the result.
+    **Advanced Options** → **Channels** then also lists the private channels, marked **Private**.
+  </Step>
+</Steps>
+
+How Onyx adds the bot:
+
+- At the start of each index attempt, Onyx lists the unarchived private channels of the bot's workspaces.
+  **Channels** and **Channels to Exclude** apply to these channels.
+- Onyx adds the bot to a private channel when the index attempt gets to that channel.
+  Slack shows the channel members that the bot was added.
+- If someone removes the bot from a private channel, Onyx adds it again in the next index attempt.
+  To stop indexing a channel, add it to **Channels to Exclude**.
+- If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
+- If Slack rejects the Org Admin token, Onyx stops adding the bot. It still indexes the channels that the bot is in.
+  Slack rejects the token, for example, when the admin is deactivated.
+  Install the app again as an active admin and paste the new user token into the credential.
+- Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests.
+  In an org with thousands of private channels, the list adds minutes to each index attempt.
+
 ### Permission scoping behavior
 
 This table applies when **Document Access** is set to **Sync with Slack**.
@@ -189,6 +258,17 @@ This table applies when **Document Access** is set to **Sync with Slack**.
 
   <Accordion title="Onyx only indexes channels from one workspace">
     Slack only reports the workspaces the bot has been added to. Open the Grid org admin panel → **Apps** → **Onyx Connector** and add it to every workspace you want indexed, then start a new index attempt from the connector page.
+  </Accordion>
+
+  <Accordion title="Onyx does not add the bot to private channels">
+    Make sure that **Authentication Method** is **Bot and Org Admin Tokens**. With **Bot Token**,
+    Onyx does not use the Org Admin token.
+
+    Then open the credential checks and find the row that fails:
+
+    - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org.
+    - **Search private channels**: The admin cannot manage private channels.
+    Ask the Org Primary Owner to give Org Admins this permission, or install the app as the Primary Owner.
   </Accordion>
 
   <Accordion title="A user from another workspace can search a workspace's public-channel content">
