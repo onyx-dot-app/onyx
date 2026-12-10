@@ -1,5 +1,8 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -30,7 +33,7 @@ jest.mock("@/sections/plugins/IntegrationConnectButton", () => {
           data-return-path={props.returnPath}
           onClick={props.onConnected}
         >
-          Connect {props.integration.name}
+          Connect {props.integration?.name}
         </button>
       ),
   };
@@ -143,6 +146,10 @@ test("links to the page for a sign-in that only an admin can fix", async () => {
     id: 9,
     name: "GitHub",
     auth_mode: "shared",
+    access: makeAccess({
+      state: "not_available",
+      reason: "organization_not_connected",
+    }),
   });
   const fetchMock = jest
     .spyOn(global, "fetch")
@@ -183,7 +190,14 @@ test("Connect in place looks like the link to the page", async () => {
 
   const github = { id: 9, name: "GitHub" };
   const closeLink = card(
-    makeMemberIntegration({ ...github, auth_mode: "shared" })
+    makeMemberIntegration({
+      ...github,
+      auth_mode: "shared",
+      access: makeAccess({
+        state: "not_available",
+        reason: "organization_not_connected",
+      }),
+    })
   );
   await screen.findByText("GitHub not connected");
   const link = look(screen.getByRole("link", { name: /connect/i }));

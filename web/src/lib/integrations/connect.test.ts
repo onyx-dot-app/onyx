@@ -1,12 +1,9 @@
 import {
-  connectAction,
   connectWithOAuth,
+  needsUserSignIn,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
-import {
-  makeAccess,
-  makeMemberIntegration,
-} from "@tests/setup/memberIntegrationTestUtils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
@@ -17,22 +14,51 @@ jest.mock("@/lib/oauth/launch", () => ({
   launchOAuth: jest.fn(),
 }));
 
-test("a member reconnects an own connection but not the organization one", () => {
-  const needsReconnect = {
-    state: "needs_reconnect" as const,
-    reason: "Expired",
-  };
-  expect(
-    connectAction(
-      makeMemberIntegration({ auth_mode: "individual", status: needsReconnect })
-    )
-  ).toBe("reconnect");
-  expect(
-    connectAction(
-      makeMemberIntegration({ auth_mode: "shared", status: needsReconnect })
-    )
-  ).toBeNull();
-});
+test.each([
+  {
+    auth_method: "oauth2",
+    auth_mode: "individual",
+    state: "not_connected",
+    signIn: true,
+  },
+  {
+    auth_method: "api_key",
+    auth_mode: "individual",
+    state: "needs_reconnect",
+    signIn: true,
+  },
+  {
+    auth_method: "oauth2",
+    auth_mode: "individual",
+    state: "connected",
+    signIn: false,
+  },
+  {
+    auth_method: "oauth2",
+    auth_mode: "shared",
+    state: "not_connected",
+    signIn: false,
+  },
+  {
+    auth_method: "onyx_login",
+    auth_mode: "individual",
+    state: "not_connected",
+    signIn: false,
+  },
+] as const)(
+  "Connect of a $auth_mode $auth_method integration that is $state needs the user's sign-in: $signIn",
+  ({ auth_method, auth_mode, state, signIn }) => {
+    expect(
+      needsUserSignIn(
+        makeMemberIntegration({
+          auth_method,
+          auth_mode,
+          status: { state, reason: null },
+        })
+      )
+    ).toBe(signIn);
+  }
+);
 
 test("a blocked tab moves the sign-in to this page if it kept its state", async () => {
   const { launchOAuth, OAuthLaunchError } =

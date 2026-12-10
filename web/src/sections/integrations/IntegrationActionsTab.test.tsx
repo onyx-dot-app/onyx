@@ -90,6 +90,53 @@ test("groups actions with an unknown read-only state apart from write actions", 
   expect(screen.getByText("Read-Only Actions")).toBeInTheDocument();
 });
 
+test("an app lists the tools of each product under the product's name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        makeAction({ key: "gmail__search", display_name: "search" }),
+        makeAction({
+          key: "gmail__send",
+          display_name: "send",
+          read_only: false,
+        }),
+        makeAction({ key: "drive__search", display_name: "search" }),
+      ],
+    },
+  });
+  const product = (key: string, name: string) => ({
+    key,
+    name,
+    url: `https://${key}.example.com/mcp`,
+    enabled: true,
+    allowed: true,
+    reason: null,
+  });
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail({
+        config: {
+          shape: "mcp_server",
+          server_url: "https://gmail.example.com/mcp",
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          mcp_app: "google_workspace",
+          products: [product("gmail", "Gmail"), product("drive", "Drive")],
+          uses_onyx_client: false,
+        },
+      })}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  expect(await screen.findByText("Gmail")).toBeInTheDocument();
+  expect(screen.getByText("Drive")).toBeInTheDocument();
+  expect(screen.getByText("2 actions")).toBeInTheDocument();
+  expect(screen.getByText("1 action")).toBeInTheDocument();
+  expect(screen.queryByText("Read-Only Actions")).not.toBeInTheDocument();
+  expect(screen.queryByText(/gmail__/)).not.toBeInTheDocument();
+});
+
 test("shows the default row, then read-only and write actions with their counts", async () => {
   mockFetch({ [URL_ACTIONS]: { default_policy: null, actions } });
   render(

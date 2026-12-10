@@ -151,6 +151,10 @@ export default function IntegrationActionsTab({
       .toLocaleLowerCase()
       .includes(search)
   );
+  const products =
+    integration.config.shape === "mcp_server"
+      ? integration.config.products
+      : [];
   const readActions = shown.filter((action) => action.read_only === true);
   const writeActions = shown.filter((action) => action.read_only === false);
   const otherActions = shown.filter((action) => action.read_only === null);
@@ -353,23 +357,33 @@ export default function IntegrationActionsTab({
         </Text>
       ) : (
         <>
-          {[
-            {
-              id: "read",
-              title: t("readOnly"),
-              actions: readActions,
-            },
-            {
-              id: "write",
-              title: t("write"),
-              actions: writeActions,
-            },
-            {
-              id: "other",
-              title: t("other"),
-              actions: otherActions,
-            },
-          ].map((group) =>
+          {(products.length > 1
+            ? // An app lists the tools of each product under the product.
+              products.map((product) => ({
+                id: product.key,
+                title: product.name,
+                actions: shown.filter((action) =>
+                  action.key.startsWith(`${product.key}__`)
+                ),
+              }))
+            : [
+                {
+                  id: "read",
+                  title: t("readOnly"),
+                  actions: readActions,
+                },
+                {
+                  id: "write",
+                  title: t("write"),
+                  actions: writeActions,
+                },
+                {
+                  id: "other",
+                  title: t("other"),
+                  actions: otherActions,
+                },
+              ]
+          ).map((group) =>
             group.actions.length === 0 ? null : (
               <Card key={group.id} padding={4}>
                 <PolicyEditor

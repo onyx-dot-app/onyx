@@ -75,9 +75,9 @@ test.describe("Plugin upload", () => {
   test.beforeAll(async ({ browser }) => {
     await withAdmin(browser, async (admin, request) => {
       const shared: [string, string, AuthMode, InstallationPolicy][] = [
-        ["pw-on", `${base}/on`, "shared", "DEFAULT"],
+        ["pw-on", `${base}/on`, "shared", "AVAILABLE"],
         ["pw-off", `${base}/off`, "shared", "AVAILABLE"],
-        ["pw-sign-in", `${base}/sign-in`, "individual", "DEFAULT"],
+        ["pw-sign-in", `${base}/sign-in`, "individual", "AVAILABLE"],
       ];
       for (const [need, url, authMode, policy] of shared) {
         const created = await admin.createIntegration(
@@ -186,25 +186,27 @@ test.describe("Plugin upload", () => {
     page,
   }) => {
     const plugins = new CustomizePluginPage(page);
+    // A need that an integration serves shows as that integration.
+    const app = (need: string) => `PW Plugin ${need} ${suffix}`;
     await plugins.goto(pluginIds[0]!, "integrations");
-    await plugins.expectNeed("pw-on", "On");
-    await plugins.expectNeed("pw-sign-in", "Not signed in");
+    await plugins.expectNeed(app("pw-on"), "Connected");
+    await plugins.expectNeed(app("pw-sign-in"), "Not connected");
     await plugins.expectNeedButton(
-      "pw-sign-in",
+      app("pw-sign-in"),
       /^Connect PW Plugin pw-sign-in/
     );
-    await plugins.expectNeed("pw-local", "Not supported");
-    await plugins.expectNeed("pw-missing", "Not added");
+    await plugins.expectNeed("pw-local", "Not available");
+    await plugins.expectNeed("pw-missing", "Not available");
 
-    await plugins.expectNeed("pw-off", "On");
+    await plugins.expectNeed(app("pw-off"), "Connected");
     await new OnyxApiClient(page.request).setIntegrationEnabled(
       integrationIds["pw-off"]!,
       false
     );
     await page.reload();
-    await plugins.expectNeed("pw-off", "Off");
-    await plugins.turnOnNeed("pw-off");
-    await plugins.expectNeed("pw-off", "On");
+    await plugins.expectNeed(app("pw-off"), "Not connected");
+    await plugins.connectNeed(app("pw-off"));
+    await plugins.expectNeed(app("pw-off"), "Connected");
 
     await plugins.addNeedIntegration("pw-missing");
     await plugins.expectIntegrationPrefill("pw-missing", `${base}/missing`);

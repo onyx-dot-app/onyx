@@ -22,11 +22,9 @@ export type ConnectionState =
 export type PolicyValue = "allow" | "auto" | "ask" | "blocked";
 
 export type LinkValue = "inherit" | PolicyValue;
-export type InstallationPolicy =
-  | "REQUIRED"
-  | "DEFAULT"
-  | "AVAILABLE"
-  | "NOT_AVAILABLE";
+/** The access of an integration: Off, Available (each member connects it)
+ * or Required. */
+export type InstallationPolicy = "REQUIRED" | "AVAILABLE" | "NOT_AVAILABLE";
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
 export type OAuthProviderMode = "preset" | "manual" | "discovery";
 
@@ -44,12 +42,51 @@ export interface CredentialField {
   secret: boolean;
 }
 
-/** What one user gets from an integration (`access.state`). */
-export type MemberIntegrationState = "on" | "turn_on" | "sign_in" | "no_access";
+/** What one user gets from an integration (`access.state`). Only an admin
+ * can change "not_available"; the user can connect "not_connected". */
+export type MemberIntegrationState =
+  | "not_available"
+  | "not_connected"
+  | "connected";
+
+/** Why a member state, an admin state or a product is not fully usable. The
+ * server computes it; the client only shows copy for it. */
+export const INTEGRATION_STATE_REASONS = [
+  // Member: not_available.
+  "no_access",
+  // Member not_available, and admin needs_setup.
+  "not_set_up",
+  "missing_client",
+  "missing_header_template",
+  "organization_not_connected",
+  // Member: not_connected.
+  "turned_off",
+  "never_connected",
+  "sign_in_expired",
+  "sign_in_revoked",
+  "sign_in_settings_changed",
+  "needs_more_access",
+  // Admin needs_setup, and products.
+  "needs_own_client",
+  "tools_not_loaded",
+  "removed_from_catalog",
+  // Plugin needs.
+  "not_supported",
+  "product_off",
+] as const;
+
+export type IntegrationStateReason = (typeof INTEGRATION_STATE_REASONS)[number];
 
 /** The access facts of one integration for the user who reads it. */
 export interface IntegrationAccess {
   state: MemberIntegrationState;
+  /** Why the state is not connected. A code this client does not know shows
+   * `message`. */
+  reason: IntegrationStateReason | null;
+  /** The service's own words, when it gave some. */
+  message: string | null;
+  /** On for the user whatever the user's choice. */
+  required: boolean;
   /** The install setting for the user, with the group settings. */
   installation_policy: InstallationPolicy;
   /** The saved on/off choice of the user. Null: the user made no choice. */
@@ -111,14 +148,15 @@ export interface AdminIntegration {
   preset_id: string | null;
   auth_mode: AuthMode;
   auth_method: AuthMethod | null;
-  /** The company install setting. */
-  installation_policy: InstallationPolicy;
   /** What the user who reads the row gets from the integration. */
   access: IntegrationAccess;
   created_by_email: string | null;
   action_count: number;
-  needs_setup: boolean;
-  setup_reason: string | null;
+  /** The access for everyone. It applies once the setup is done. */
+  state: IntegrationAvailability;
+  /** What the setup needs; null when the setup is done. */
+  setup_reason: IntegrationStateReason | null;
+  message: string | null;
   organization_status: IntegrationStatus | null;
   can_manage: boolean;
   /** False when the user cannot manage it, or when Onyx provides the app. */
@@ -173,8 +211,50 @@ export interface EndpointLineError {
   message: string;
 }
 
-export type IntegrationConfig =
+/** One product of an MCP app to change. A product left out keeps its
+ * setting; on a create, its default. */
+export interface McpAppProductInput {
+  key: string;
+  enabled?: boolean;
+  /** Left out, the stored URL stays, or the catalog URL on a create. */
+  url?: string;
+}
+
+/** An MCP server at its URL, or an MCP app of the catalog. */
+export type McpServerConfigInput =
   | { shape: "mcp_server"; server_url: string; transport: McpTransport }
+  | {
+      shape: "mcp_server";
+      mcp_app: string;
+      products?: McpAppProductInput[];
+    };
+
+/** One product of an MCP app integration: its MCP server. */
+export interface McpAppProductView {
+  key: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  /** False: the OAuth client in use cannot serve the product. */
+  allowed: boolean;
+  reason: IntegrationStateReason | null;
+}
+
+export interface McpServerConfigView {
+  shape: "mcp_server";
+  /** The server that a sign-in discovers OAuth from. */
+  server_url: string;
+  transport: McpTransport;
+  sends_chat_file_ids: boolean;
+  /** The key of the MCP app, or null for a plain MCP server. */
+  mcp_app: string | null;
+  products: McpAppProductView[];
+  /** The integration signs in with Onyx's own OAuth client. */
+  uses_onyx_client: boolean;
+}
+
+export type IntegrationConfig =
+  | McpServerConfigInput
   | OpenApiConfigInput
   | GraphQLConfig
   | {
@@ -184,7 +264,8 @@ export type IntegrationConfig =
     };
 
 export type IntegrationConfigView =
-  | Exclude<IntegrationConfig, { shape: "preset" } | { shape: "openapi" }>
+  | McpServerConfigView
+  | GraphQLConfig
   | OpenApiConfigView
   | { shape: "preset"; preset_id: string }
   | { shape: "custom"; upstream_url_patterns: string[] };
@@ -205,13 +286,17 @@ export interface AdminIntegrationDetail extends AdminIntegration {
 export interface IntegrationGroupSetting {
   group_id: number;
   group_name: string;
-  installation_policy: InstallationPolicy;
+  state: IntegrationAvailability;
 }
+
+/** The access of an integration for everyone, or for one group: Off,
+ * Available (each member connects it) or Required. */
+export type IntegrationAvailability = "off" | "available" | "required";
 
 /** One group to change. Null removes the setting of the group. */
 export interface IntegrationGroupSettingChange {
   group_id: number;
-  installation_policy: InstallationPolicy | null;
+  state: IntegrationAvailability | null;
 }
 
 export interface IntegrationPreset {
@@ -227,9 +312,52 @@ export interface IntegrationPreset {
   scopes: string[];
 }
 
+export interface McpAppSetupStep {
+  text: string;
+  url: string | null;
+}
+
+/** One product of an app of the catalog. */
+export interface McpAppCatalogProduct {
+  key: string;
+  name: string;
+  url: string;
+  default_on: boolean;
+  /** False: the default client of this deployment cannot serve it. The
+   * organization's own client can. */
+  allowed: boolean;
+  reason: IntegrationStateReason | null;
+}
+
+/** One MCP app of the catalog (`GET /integrations/mcp-apps`). */
+export interface McpApp {
+  key: string;
+  name: string;
+  description: string;
+  /** The admin enters the client ID and secret of an OAuth app made in the
+   * vendor's console. Otherwise the sign-in registers a client itself. */
+  needs_oauth_client: boolean;
+  /** Onyx's own client can sign in, so the client can be left out. */
+  onyx_client_available: boolean;
+  redirect_uri: string;
+  console_url: string | null;
+  setup_steps: McpAppSetupStep[];
+  apis_to_enable: string[];
+  enable_command: string | null;
+  /** The caller's member state of an app that the caller does not have
+   * yet: Not connected when the caller can add and connect it. */
+  access: Pick<IntegrationAccess, "state" | "reason">;
+  /** The caller can set the app up for the organization. */
+  can_set_up: boolean;
+  /** The integration of this app that the caller has, if any. */
+  integration_id: number | null;
+  products: McpAppCatalogProduct[];
+}
+
 export interface IntegrationCreate {
   for_organization: boolean;
-  installation_policy?: InstallationPolicy;
+  /** The access of an organization integration; Available when left out. */
+  state?: IntegrationAvailability;
   name: string;
   description: string | null;
   auth_mode: AuthMode;
@@ -280,7 +408,7 @@ export interface MemberIntegration {
   credential_values: Record<string, string>;
   external_app_id: number | null;
   service_urls: string[];
-  mcp_server_id: number | null;
+  /** Null for an app of the catalog, which has a server for each product. */
   server_url: string | null;
 }
 
@@ -304,4 +432,10 @@ export interface MemberActionPolicies {
 export interface IntegrationOAuthCallbackResult {
   integration_id: number;
   return_path: string | null;
+}
+
+/** Who gets an integration (`PUT /admin/integrations/{id}/availability`). */
+export interface IntegrationAvailabilityUpdate {
+  state: IntegrationAvailability;
+  group_settings?: IntegrationGroupSettingChange[];
 }

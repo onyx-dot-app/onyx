@@ -6,8 +6,5 @@ export function isIntegrationOnInChat(
   integration: MemberIntegration,
   isIntegrationEnabled: (integrationId: number) => boolean
 ): boolean {
-  return (
-    integration.access.installation_policy === "REQUIRED" ||
-    isIntegrationEnabled(integration.id)
-  );
+  return integration.access.required || isIntegrationEnabled(integration.id);
 }

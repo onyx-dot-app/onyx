@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, type TableColumn } from "@opal/components";
+import { Badge, Button, type TableColumn } from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import {
@@ -20,18 +20,23 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
   useAdminIntegrations,
+  useMcpApps,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import { deleteIntegration } from "@/lib/integrations/svc";
-import type { AdminIntegration } from "@/lib/integrations/types";
+import type { AdminIntegration, McpApp } from "@/lib/integrations/types";
+import { setUpMcpAppHref } from "@/lib/customize/paths";
 import {
   integrationDetailHref,
   parsePositiveId,
   sortIntegrations,
 } from "@/lib/integrations/utils";
-import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import {
-  useIntegrationLabels,
+  integrationLogo,
+  mcpAppLogo,
+} from "@/sections/integrations/integrationLogo";
+import {
+  useIntegrationStateCopy,
   useKindBadge,
 } from "@/sections/integrations/integrationLabels";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
@@ -39,14 +44,30 @@ import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
-import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
+import IntegrationAccessSetting from "@/sections/integrations/IntegrationAccessSetting";
 import RequestedIntegrations, {
   useRequestedServers,
 } from "@/sections/integrations/RequestedIntegrations";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import { AdminSourceFilter } from "@/sections/customize/AdminTable";
-import { useIntegrationStateReason } from "@/sections/customize/IntegrationAccessControls";
+
+/** A row of the admin table: an integration, or an app of the catalog that
+ * the organization can set up and does not have yet. */
+type Row =
+  | { integration: AdminIntegration; app?: never }
+  | { app: McpApp; integration?: never };
+
+/** Where a row's Set up goes: the configuration of an integration, or the
+ * setup page of an app. */
+function setUpHref(row: Row) {
+  return row.integration
+    ? integrationDetailHref(
+        row.integration.id,
+        row.integration.setup_reason !== null ? "configuration" : undefined
+      )
+    : setUpMcpAppHref(row.app.key);
+}
 
 /** The admin list of integrations. An integration and the add form are
  * subpages in its place, from the URL. */
@@ -63,7 +84,7 @@ export default function IntegrationsPage() {
   const canCreate = isGlobalHolder || isScopedManager;
   const { caps } = usePlaygroundCaps();
   const { data, error, isLoading } = useAdminIntegrations();
-  const hasAny = (data?.length ?? 0) > 0;
+  const apps = useMcpApps("admin", canCreate);
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set()
@@ -72,6 +93,9 @@ export default function IntegrationsPage() {
   const [uninstalling, setUninstalling] = useState(false);
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const moreCopy = useTranslations("skills.bulk");
+  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const stateCopy = useIntegrationStateCopy();
+  const kindBadge = useKindBadge("mcp_server");
   const { isMobile } = useScreenSize();
 
   const search = query.trim().toLocaleLowerCase();
@@ -103,6 +127,21 @@ export default function IntegrationsPage() {
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
   );
+  // One table: the integrations, then each app of the catalog that the
+  // organization can set up and does not have yet, as Needs setup.
+  const rows: Row[] = [
+    ...integrations.map((integration) => ({ integration })),
+    ...(apps.data ?? [])
+      .filter(
+        (app) =>
+          app.integration_id === null &&
+          app.can_set_up &&
+          (kind === null || kind === "mcp") &&
+          `${app.name} ${app.description}`.toLocaleLowerCase().includes(search)
+      )
+      .map((app) => ({ app })),
+  ];
+  const hasAny = rows.length > 0 || search !== "" || kind !== null;
 
   async function uninstallSelected() {
     setUninstalling(true);
@@ -120,41 +159,85 @@ export default function IntegrationsPage() {
     setUninstalling(false);
   }
 
-  const columns: TableColumn<AdminIntegration>[] = [
+  const columns: TableColumn<Row>[] = [
     {
       kind: "qualifier",
-      selectLabel: (row) => t("select", { name: row.name }),
+      selectLabel: (row) =>
+        t("select", {
+          name: row.integration ? row.integration.name : row.app.name,
+        }),
       // The only bulk action is delete.
       selectDisabledReason: (row) =>
-        row.can_delete
-          ? null
-          : row.can_manage
-            ? t("selectReason.onyxProvided")
-            : t("selectReason.notManaged"),
+        !row.integration
+          ? t("selectReason.notSetUp")
+          : row.integration.can_delete
+            ? null
+            : row.integration.can_manage
+              ? t("selectReason.onyxProvided")
+              : t("selectReason.notManaged"),
     },
     {
-      kind: "data",
-      field: "name",
+      kind: "display",
+      id: "name",
       title: t("columns.name"),
-      weight: 40,
-      truncate: true,
-      cell: (_name, row) => <IntegrationName integration={row} />,
+      width: { weight: 40 },
+      cell: (row) =>
+        row.integration ? (
+          <IntegrationName integration={row.integration} />
+        ) : (
+          <AdminNameCell
+            icon={mcpAppLogo(row.app)}
+            title={row.app.name}
+            badge={kindBadge}
+            description={row.app.description}
+          />
+        ),
     },
     ...(isMobile
       ? []
       : [
           {
             kind: "display" as const,
-            id: "installation",
-            title: t("columns.installation"),
-            width: { weight: 12 },
-            cell: (row: AdminIntegration) => (
+            id: "state",
+            title: t("columns.state"),
+            width: { weight: 20 },
+            cell: (row: Row) => (
               <Section
                 height="auto"
                 alignItems="stretch"
                 onClick={(event) => event.stopPropagation()}
               >
-                <IntegrationInstallSetting integration={row} />
+                {row.integration && row.integration.setup_reason === null ? (
+                  <IntegrationAccessSetting integration={row.integration} />
+                ) : row.app || row.integration?.can_manage ? (
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    height="auto"
+                  >
+                    <Button
+                      size="md"
+                      prominence="tertiary"
+                      aria-label={setUpCopy("setUpLabel", {
+                        name: row.integration
+                          ? row.integration.name
+                          : row.app.name,
+                      })}
+                      onClick={() => navigation.go(setUpHref(row))}
+                    >
+                      {setUpCopy("setUp")}
+                    </Button>
+                  </Section>
+                ) : (
+                  // A user who cannot set it up gets the state alone.
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    height="auto"
+                  >
+                    <Badge {...stateCopy.adminBadge("needs_setup")} />
+                  </Section>
+                )}
               </Section>
             ),
           },
@@ -163,12 +246,16 @@ export default function IntegrationsPage() {
       kind: "actions",
       showColumnVisibility: false,
       showSorting: false,
-      cell: (row) => (
-        <IntegrationAdminMenu
-          integration={row}
-          onOpen={() => navigation.go(integrationDetailHref(row.id))}
-        />
-      ),
+      cell: (row) =>
+        row.integration && (
+          <IntegrationAdminMenu
+            integration={row.integration}
+            onOpen={() =>
+              row.integration &&
+              navigation.go(integrationDetailHref(row.integration.id))
+            }
+          />
+        ),
     },
   ];
 
@@ -207,60 +294,70 @@ export default function IntegrationsPage() {
       {showRequested ? (
         <RequestedIntegrations requested={requested} search={searchBar} />
       ) : (
-        <AdminTable
-          label={t("title")}
-          items={integrations}
-          columns={columns}
-          search={searchBar}
-          filters={
-            <AdminSourceFilter
-              label={t("filters.label")}
-              allLabel={t("filters.all")}
-              value={kind}
-              options={[
-                { value: "mcp", title: t("filters.mcp") },
-                { value: "api", title: t("filters.api") },
-              ]}
-              onChange={(next) => {
-                setKind(next);
-                setSelectedIds(new Set());
-              }}
-            />
-          }
-          selectionBehavior="multi-select"
-          values={selectedIds}
-          onSelectionChange={setSelectedIds}
-          actions={
-            <MoreMenu
-              label={moreCopy("moreActions")}
-              disabled={selected.length === 0 || uninstalling}
-              items={[
-                {
-                  kind: "action",
-                  id: "uninstall",
-                  icon: SvgXCircle,
-                  title: t("detail.overview.delete.label"),
-                  danger: true,
-                  onSelect: () => setConfirmUninstall(true),
-                },
-              ]}
-            />
-          }
-          getRowId={(row) => String(row.id)}
-          getRowLabel={(row) => t("open", { name: row.name })}
-          onRowClick={(row) => navigation.go(integrationDetailHref(row.id))}
-          emptyState={
-            <IllustrationContent
-              illustration={SvgUnPlugged}
-              title={hasAny ? t("empty.noResults") : t("empty.title")}
-              description={
-                hasAny
-                  ? t("empty.noResultsDescription")
-                  : t("empty.description")
-              }
-            />
-          }
-        />
+        <>
+          <AdminTable
+            label={t("title")}
+            items={rows}
+            columns={columns}
+            search={searchBar}
+            filters={
+              <AdminSourceFilter
+                label={t("filters.label")}
+                allLabel={t("filters.all")}
+                value={kind}
+                options={[
+                  { value: "mcp", title: t("filters.mcp") },
+                  { value: "api", title: t("filters.api") },
+                ]}
+                onChange={(next) => {
+                  setKind(next);
+                  setSelectedIds(new Set());
+                }}
+              />
+            }
+            selectionBehavior="multi-select"
+            values={selectedIds}
+            onSelectionChange={setSelectedIds}
+            actions={
+              <MoreMenu
+                label={moreCopy("moreActions")}
+                disabled={selected.length === 0 || uninstalling}
+                items={[
+                  {
+                    kind: "action",
+                    id: "uninstall",
+                    icon: SvgXCircle,
+                    title: t("detail.overview.delete.label"),
+                    danger: true,
+                    onSelect: () => setConfirmUninstall(true),
+                  },
+                ]}
+              />
+            }
+            getRowId={(row) =>
+              row.integration
+                ? String(row.integration.id)
+                : `app:${row.app.key}`
+            }
+            getRowLabel={(row) =>
+              t("open", {
+                name: row.integration ? row.integration.name : row.app.name,
+              })
+            }
+            onRowClick={(row) => navigation.go(setUpHref(row))}
+            emptyState={
+              <IllustrationContent
+                illustration={SvgUnPlugged}
+                title={hasAny ? t("empty.noResults") : t("empty.title")}
+                description={
+                  hasAny
+                    ? t("empty.noResultsDescription")
+                    : t("empty.description")
+                }
+              />
+            }
+          />
+        </>
       )}
       {confirmUninstall && (
         <ConfirmationModalLayout
@@ -291,21 +388,15 @@ interface IntegrationNameProps {
 
 function IntegrationName({ integration }: IntegrationNameProps) {
   const t = useTranslations("admin.integrations");
-  const labels = useIntegrationLabels();
-  const stateReason = useIntegrationStateReason();
+  const stateCopy = useIntegrationStateCopy();
   const kindBadge = useKindBadge(integration.shape);
-  const status = labels.status(integration);
   return (
     <AdminNameCell
       icon={integrationLogo(integration)}
       title={integration.name}
-      badge={
-        status.color === "success"
-          ? kindBadge
-          : [kindBadge, { ...status, size: 5 }]
-      }
+      badge={kindBadge}
       description={
-        stateReason(integration) ??
+        stateCopy.adminReason(integration) ??
         (integration.description ||
           (integration.access.owner_email
             ? t("ownedBy", { owner: integration.access.owner_email })

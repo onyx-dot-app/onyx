@@ -155,11 +155,11 @@ test.describe("MCP OAuth flows", () => {
     // MCP actions load after a connection, so the admin connects first.
     const member = new CustomizeIntegrationPage(page);
     await member.goto(integrationId);
-    await member.expectInstalled(serverName, false);
+    await member.expectConnected(serverName, false);
     await new McpOAuthFlow(page, oauthConfig()).completeFlowInNewTab(() =>
       member.startConnect(serverName)
     );
-    await member.expectInstalled(serverName, true);
+    await member.expectConnected(serverName, true);
 
     await adminClient.refreshIntegrationActions(integrationId);
     await adminClient.setIntegrationActionPolicies(integrationId, {
@@ -187,12 +187,11 @@ test.describe("MCP OAuth flows", () => {
     await customize.openIntegration(serverName);
     const detail = new CustomizeIntegrationPage(page);
     await detail.expectLoaded();
-    if (await detail.installButton(serverName).isVisible()) {
-      await new McpOAuthFlow(page, oauthConfig()).completeFlowInNewTab(() =>
-        detail.startConnect(serverName)
-      );
-    }
-    await detail.expectInstalled(serverName, true);
+    await detail.expectConnected(serverName, false);
+    await new McpOAuthFlow(page, oauthConfig()).completeFlowInNewTab(() =>
+      detail.startConnect(serverName)
+    );
+    await detail.expectConnected(serverName, true);
 
     await new ChatPage(page).gotoAgent(agentId!, agentName);
     await expectMcpToolInvoked(

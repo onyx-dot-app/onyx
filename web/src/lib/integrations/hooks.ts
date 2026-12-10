@@ -13,6 +13,7 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionsResponse,
   IntegrationPreset,
+  McpApp,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -46,6 +47,8 @@ export function useRefreshIntegrationLists(
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
       mutate(SWR_KEYS.integrations),
+      mutate(SWR_KEYS.adminMcpApps),
+      mutate(SWR_KEYS.mcpApps),
       mutate(SWR_KEYS.playgroundCaps),
       withSkills && refreshSkillLists(mutate),
     ]);
@@ -109,6 +112,21 @@ export function useToolIntegration(
 export function useMemberActionPolicies(id: number | null) {
   return useSWR<MemberActionPolicies, Error>(
     id === null ? null : SWR_KEYS.integrationActionPolicies(id),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError }
+  );
+}
+
+/** The MCP apps of the catalog with what the caller can do with each: the
+ * admin catalog lists what the organization can set up, the member catalog
+ * what the user can add. */
+export function useMcpApps(panel: "admin" | "member", enabled = true) {
+  return useSWR<McpApp[], Error>(
+    enabled
+      ? panel === "admin"
+        ? SWR_KEYS.adminMcpApps
+        : SWR_KEYS.mcpApps
+      : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

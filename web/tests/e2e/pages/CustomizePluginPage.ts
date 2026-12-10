@@ -119,7 +119,8 @@ export class CustomizePluginPage {
     ).toBeVisible();
   }
 
-  async turnOnNeed(name: string): Promise<void> {
+  /** Connects an app that needs no sign-in of the user from its row. */
+  async connectNeed(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/integrations\/\d+\/enabled$/.test(
@@ -127,7 +128,7 @@ export class CustomizePluginPage {
         ) && candidate.request().method() === "PUT"
     );
     await this.needRow(name)
-      .getByRole("button", { name: `Turn on ${name}`, exact: true })
+      .getByRole("button", { name: `Connect ${name}`, exact: true })
       .click();
     expect((await response).ok()).toBeTruthy();
   }
@@ -136,7 +137,7 @@ export class CustomizePluginPage {
    * as the owner and the plugin as the page to return to. */
   async addNeedIntegration(name: string): Promise<void> {
     await this.needRow(name)
-      .getByRole("button", { name: `Add the ${name} integration`, exact: true })
+      .getByRole("button", { name: `Set up ${name}`, exact: true })
       .click();
     await expect(this.page).toHaveURL(
       /\/admin\/integrations\/new\?.*owner=organization.*return_to=/

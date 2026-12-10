@@ -157,7 +157,7 @@ beforeEach(() => {
     if (url.startsWith("/api/integrations/")) {
       mockMembers = mockMembers.map((member) => ({
         ...member,
-        access: { ...member.access, state: "on" as const },
+        access: { ...member.access, state: "connected" as const, reason: null },
       }));
       return new Response(JSON.stringify(mockMembers[0]));
     }
@@ -319,14 +319,14 @@ it("sets an action, sets all actions and resets to the integration settings", as
   await expectSaved(user, link(7));
 });
 
-it("turns on an integration from the connect modal and adds it to the task", async () => {
+it("connects an integration from the connect modal and adds it to the task", async () => {
   const user = setupUser();
   mockMembers = [
     makeMemberIntegration({
       id: 9,
       name: "Jira",
       status: { state: "connected", reason: null },
-      access: makeAccess({ state: "turn_on" }),
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
   await renderLoaded();
@@ -336,10 +336,10 @@ it("turns on an integration from the connect modal and adds it to the task", asy
     screen.getByRole("link", { name: "Browse all in Customize" })
   ).toHaveAttribute("href", "/app/customize/integrations");
   mockData = [integrationView(), integrationView({ id: 9, name: "Jira" })];
-  await user.click(screen.getByRole("button", { name: "Turn on Jira" }));
+  await user.click(screen.getByRole("button", { name: "Connect Jira" }));
   await waitFor(() =>
     expect(
-      screen.queryByRole("button", { name: "Turn on Jira" })
+      screen.queryByRole("button", { name: "Connect Jira" })
     ).not.toBeInTheDocument()
   );
   await user.click(screen.getByRole("button", { name: "Done" }));
@@ -347,14 +347,14 @@ it("turns on an integration from the connect modal and adds it to the task", asy
   await expectSaved(user, link(7), link(9));
 });
 
-it("does not add an integration whose turn-on ends after the user turned it off", async () => {
+it("does not add an integration whose connect ends after the user turned it off", async () => {
   const user = setupUser();
   mockMembers = [
     makeMemberIntegration({
       id: 9,
       name: "Jira",
       status: { state: "connected", reason: null },
-      access: makeAccess({ state: "turn_on" }),
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
   await renderLoaded();
@@ -369,7 +369,7 @@ it("does not add an integration whose turn-on ends after the user turned it off"
   );
 
   await user.click(screen.getByRole("button", { name: "Connect one" }));
-  await user.click(screen.getByRole("button", { name: "Turn on Jira" }));
+  await user.click(screen.getByRole("button", { name: "Connect Jira" }));
   await user.click(screen.getByRole("button", { name: "Done" }));
   refetch([integrationView(), integrationView({ id: 9, name: "Jira" })]);
   await user.click(
@@ -424,7 +424,7 @@ it("does not add a readied integration that the user turns off before the list r
       id: 9,
       name: "Jira",
       status: { state: "connected", reason: null },
-      access: makeAccess({ state: "turn_on" }),
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
     }),
   ];
   const held: Array<() => void> = [];
@@ -446,7 +446,7 @@ it("does not add a readied integration that the user turns off before the list r
   render(<Form />);
   // The first list is still loading when the turn-on starts.
   await user.click(screen.getByRole("button", { name: "Connect one" }));
-  await user.click(await screen.findByRole("button", { name: "Turn on Jira" }));
+  await user.click(await screen.findByRole("button", { name: "Connect Jira" }));
   mockData = [integrationView(), integrationView({ id: 9, name: "Jira" })];
   await release(2);
   // The modal hides the list from the accessibility tree.
@@ -648,7 +648,7 @@ it("offers Connect and the task switch on a row whose integration needs sign-in"
     makeMemberIntegration({
       id: 7,
       status: signedOut,
-      access: makeAccess({ state: "sign_in" }),
+      access: makeAccess({ state: "not_connected", reason: "never_connected" }),
     }),
   ];
   mockData = [integrationView({ status: signedOut })];
@@ -689,7 +689,7 @@ it("offers a retry on a signed-out row when the member data fails to load", asyn
     makeMemberIntegration({
       id: 7,
       status: signedOut,
-      access: makeAccess({ state: "sign_in" }),
+      access: makeAccess({ state: "not_connected", reason: "never_connected" }),
     }),
   ];
   await user.click(retry);

@@ -1,3 +1,8 @@
+import type {
+  IntegrationStateReason,
+  MemberIntegrationState,
+} from "@/lib/integrations/types";
+
 export type PluginUnusedPart =
   | "commands"
   | "agents"
@@ -26,14 +31,6 @@ export interface PluginManifest {
   unused_parts: PluginUnusedPart[];
 }
 
-export type PluginNeedState =
-  | "on"
-  | "turn_on"
-  | "sign_in"
-  | "no_access"
-  | "not_added"
-  | "not_supported";
-
 export type PluginNeedUrlProblem = "variable" | "credential" | "invalid";
 
 export interface PluginNeed {
@@ -43,8 +40,16 @@ export interface PluginNeed {
   transport: string | null;
   url_problem: PluginNeedUrlProblem | null;
   supported: boolean;
-  state: PluginNeedState;
+  /** The user's member state of the app that serves the need. */
+  state: MemberIntegrationState;
+  reason: IntegrationStateReason | null;
   integration_id: number | null;
+  /** The app of the catalog that serves the need, when no integration
+   * does. */
+  mcp_app: string | null;
+  /** The user can set the need up: the app, the integration or the
+   * server. */
+  can_set_up: boolean;
 }
 
 export interface PluginSkillSummary {

@@ -5,7 +5,6 @@ import AddIntegrationForm, {
   type AddIntegrationStart,
 } from "@/sections/integrations/AddIntegrationForm";
 import messages from "@/i18n/messages/en.json";
-import type { IntegrationPreset } from "@/lib/integrations/types";
 import type { PlaygroundCaps } from "@/lib/playground/caps";
 import {
   makeDetail,
@@ -53,19 +52,6 @@ const OAUTH_PROBE = {
     authorization_endpoint: "https://mcp.example.com/authorize",
     token_endpoint: "https://mcp.example.com/token",
   },
-};
-
-const GITHUB_PRESET: IntegrationPreset = {
-  id: "github",
-  name: "GitHub",
-  auth_methods: ["oauth2"],
-  required_org_credential_fields: [
-    { key: "org", label: "GitHub organization", secret: false },
-  ],
-  setup_steps: ["Create a GitHub OAuth app.", "Paste the Client ID."],
-  setup_url: "https://github.com/settings/developers",
-  callback_url: "https://onyx.example.com/craft/v1/apps/oauth/callback",
-  scopes: ["repo", "read:org"],
 };
 
 function failure(status: number): Response {
@@ -153,7 +139,7 @@ describe("MCP server", () => {
     ).toBeInTheDocument();
   });
 
-  test("an organization integration starts installed for everyone", async () => {
+  test("an organization integration starts available to everyone", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
       "POST /api/admin/integrations": makeDetail({ id: 12 }),
@@ -169,10 +155,7 @@ describe("MCP server", () => {
     await waitFor(() =>
       expect(
         requestBody(fetchMock, "POST", "/api/admin/integrations")
-      ).toMatchObject({
-        for_organization: true,
-        installation_policy: "DEFAULT",
-      })
+      ).toMatchObject({ for_organization: true })
     );
   });
 
@@ -633,124 +616,6 @@ describe("MCP server", () => {
         "/app/customize/plugins/7?tab=integrations"
       )
     );
-  });
-});
-
-describe("Preset", () => {
-  test("a preset opens its sign-in with the organization fields", async () => {
-    const fetchMock = mockFetch({
-      "POST /api/admin/integrations": makeDetail({ id: 12 }),
-      "/api/admin/integrations": [],
-    });
-    const { user } = open({ kind: "preset", preset: GITHUB_PRESET });
-
-    await user.type(
-      await screen.findByRole("textbox", { name: "GitHub organization" }),
-      "onyx"
-    );
-    await submit(user);
-
-    await waitFor(() =>
-      expect(
-        requestBody(fetchMock, "POST", "/api/admin/integrations")
-      ).toMatchObject({
-        name: "GitHub",
-        auth_mode: "individual",
-        auth_method: "oauth2",
-        oauth_client: { provider_mode: "preset" },
-        config: {
-          shape: "preset",
-          preset_id: "github",
-          organization_credentials: { org: "onyx" },
-        },
-      })
-    );
-  });
-
-  test("a preset has Cancel, not Back", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    open({ kind: "preset", preset: GITHUB_PRESET });
-
-    expect(
-      await screen.findByRole("button", { name: add.cancel })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: add.back })
-    ).not.toBeInTheDocument();
-  });
-
-  test("a preset shows its setup steps, callback URL and scopes above the fields", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    open({ kind: "preset", preset: GITHUB_PRESET });
-
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Add GitHub" })
-    ).toBeInTheDocument();
-    for (const flow of [add.modal.mcp_server, add.modal.api])
-      expect(screen.queryByText(flow.description)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", {
-        name: add.setup.title.replace("{name}", "GitHub"),
-      })
-    ).toBeInTheDocument();
-    const steps = screen.getAllByRole("listitem");
-    expect(steps.map((step) => step.textContent)).toEqual(
-      GITHUB_PRESET.setup_steps
-    );
-    expect(
-      screen.getByText("https://onyx.example.com/craft/v1/apps/oauth/callback")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: add.setup.copyCallbackUrl })
-    ).toBeInTheDocument();
-    expect(screen.getByText("repo")).toBeInTheDocument();
-    expect(screen.getByText("read:org")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: add.setup.open.replace("{name}", "GitHub"),
-      })
-    ).toHaveAttribute("href", "https://github.com/settings/developers");
-  });
-
-  test("a preset with one method hides the method and scopes in Advanced", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    const { user } = open({ kind: "preset", preset: GITHUB_PRESET });
-    await user.click(
-      await screen.findByRole("button", { name: `Expand ${add.advanced}` })
-    );
-
-    expect(
-      await screen.findByRole("combobox", { name: add.owner.title })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("combobox", { name: copy.signIn.method.title })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("textbox", { name: copy.signIn.oauth.scopes.title })
-    ).not.toBeInTheDocument();
-  });
-
-  test("offers only no sign-in for a preset with no sign-in method", async () => {
-    mockFetch({ "/api/admin/integrations": [] });
-    const { user } = open({
-      kind: "preset",
-      preset: {
-        id: "public",
-        name: "Public data",
-        auth_methods: [null],
-        required_org_credential_fields: [],
-        setup_steps: [],
-        setup_url: null,
-        callback_url: null,
-        scopes: [],
-      },
-    });
-    await user.click(
-      await screen.findByRole("combobox", { name: copy.signIn.mode.title })
-    );
-    expect(
-      (await screen.findAllByRole("option")).map((option) => option.textContent)
-    ).toEqual([copy.signIn.mode.none]);
   });
 });
 

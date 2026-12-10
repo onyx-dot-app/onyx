@@ -72,6 +72,10 @@ env:
   MCP_PER_USER_KEY_SERVER_HOST: 0.0.0.0
   MCP_PER_USER_KEY_SERVER_PUBLIC_HOST: host.docker.internal
 
+  # for MCP app tests (the mock vendor of docker-compose.mock-mcp-vendor-test.yml)
+  MOCK_MCP_VENDOR_PORT: 8096
+  MOCK_MCP_VENDOR_URL: http://host.docker.internal:8096
+
   MCP_TEST_SERVER_PORT: 8004
   MCP_TEST_SERVER_URL: http://host.docker.internal:8004/mcp
   MCP_TEST_SERVER_PUBLIC_URL: http://host.docker.internal:8004/mcp
@@ -205,6 +209,7 @@ jobs:
               - 'web/tests/e2e/mcp/**'
               - 'web/tests/e2e/pages/ActionsPopover.ts'
               - 'deployment/docker_compose/docker-compose.mcp-oauth-test.yml'
+              - 'deployment/docker_compose/docker-compose.mock-mcp-vendor-test.yml'
               - '.github/workflows/pr-playwright-tests.yml'
 
   build-web-image:
@@ -631,7 +636,7 @@ jobs:
       - name: Start Docker containers
         run: |
           cd deployment/docker_compose
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-llm-test.yml up -d --wait --wait-timeout 300
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-llm-test.yml up -d --wait --wait-timeout 300
         id: start_docker
 
       - name: Seed dev license
@@ -678,7 +683,7 @@ jobs:
           cd deployment/docker_compose
           # Pass the same -f overrides as `up` so the mock MCP/IdP services
           # (defined only in the override files) are included in the logs.
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-llm-test.yml logs > docker-compose.log
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-llm-test.yml logs > docker-compose.log
           mv docker-compose.log ${WORKSPACE}/docker-compose.log
 
       - name: Upload logs
@@ -819,7 +824,7 @@ jobs:
       - name: Start Docker containers
         run: |
           cd deployment/docker_compose
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-llm-test.yml up -d --wait --wait-timeout 300
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-llm-test.yml up -d --wait --wait-timeout 300
         id: start_docker
 
       - name: Seed dev license
@@ -852,7 +857,7 @@ jobs:
           WORKSPACE: ${{ github.workspace }}
         run: |
           cd deployment/docker_compose
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-llm-test.yml logs > docker-compose.log
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mcp-oauth-test.yml -f docker-compose.mcp-api-key-test.yml -f docker-compose.mcp-per-user-key-test.yml -f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-llm-test.yml logs > docker-compose.log
           mv docker-compose.log ${WORKSPACE}/docker-compose.log
 
       - name: Upload logs

@@ -126,10 +126,10 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
 
     const detail = new CustomizeIntegrationPage(page);
     await detail.goto(integrationId);
-    await detail.expectInstalled(serverName, false);
+    await detail.expectConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
 
-    await detail.uninstall(serverName);
+    await detail.setConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
   });
 

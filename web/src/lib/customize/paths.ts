@@ -139,13 +139,9 @@ export function integrationHref(
 const NEW_INTEGRATION_PATH = "/app/customize/integrations/new";
 const ADMIN_NEW_INTEGRATION_PATH = "/admin/integrations/new";
 
-/** The add page of an integrations list: an MCP server, a
- * custom API, or one catalog app (Customize only). */
+/** The add page of an integrations list: an MCP server or a custom API. */
 export function addIntegrationHref(
-  start:
-    | { kind: "mcp_server" }
-    | { kind: "api" }
-    | { kind: "preset"; id: string },
+  start: { kind: "mcp_server" } | { kind: "api" },
   panel: CustomizePanel = "customize"
 ):
   | "/app/customize/integrations/new"
@@ -154,11 +150,14 @@ export function addIntegrationHref(
   | `/admin/integrations/new?${string}` {
   const path =
     panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
-  if (start.kind === "mcp_server") return path;
-  const params = new URLSearchParams(
-    start.kind === "api" ? { kind: "api" } : { preset: start.id }
-  );
-  return `${path}?${params.toString()}`;
+  return start.kind === "mcp_server" ? path : `${path}?kind=api`;
+}
+
+/** The admin setup page of an app of the catalog. */
+export function setUpMcpAppHref(
+  key: string
+): `/admin/integrations/new?${string}` {
+  return `${ADMIN_NEW_INTEGRATION_PATH}?${new URLSearchParams({ app: key })}`;
 }
 
 export type PluginPagePath =

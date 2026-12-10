@@ -125,11 +125,9 @@ export default function ToolConnectCard({
   // The response continues by itself only after this card saw the integration
   // not connected and then connected. A sign-in that already works when the
   // card shows gets a Continue button, so a call that keeps failing cannot loop.
-  // An integration that the user cannot reach does not work even with a
-  // sign-in.
-  const usable =
-    integration !== null && integration.access.state !== "no_access";
-  const state = fresh ? (usable ? integration.status.state : "unusable") : null;
+  // The member state decides: an integration that the user cannot use is not
+  // connected, even when its sign-in works.
+  const state = fresh ? (integration?.access.state ?? null) : null;
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
   useEffect(() => {
@@ -184,15 +182,13 @@ export default function ToolConnectCard({
               // The current state decides, not the card's saved one: an
               // integration an admin gave access to again can need the user's
               // sign-in. For a sign-in that only an admin makes, it says so.
-              usable ? (
-                <IntegrationConnectButton
-                  integration={integration}
-                  returnPath={locationKey(pathname, searchParams.toString())}
-                  // The look of Continue and Try again, which take its place.
-                  size="lg"
-                  prominence="primary"
-                />
-              ) : null
+              <IntegrationConnectButton
+                integration={integration}
+                returnPath={locationKey(pathname, searchParams.toString())}
+                // The look of Continue and Try again, which take its place.
+                size="lg"
+                prominence="primary"
+              />
             ) : target.needs_admin ? null : (
               // The integration left the user's list, so only its page can
               // say why. The response continues when the status shows as

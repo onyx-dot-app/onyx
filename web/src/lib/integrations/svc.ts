@@ -3,11 +3,10 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
   GraphQLConfig,
-  InstallationPolicy,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   IntegrationCreate,
-  IntegrationGroupSettingChange,
+  IntegrationAvailabilityUpdate,
   IntegrationOAuthCallbackResult,
   IntegrationStatus,
   IntegrationUpdate,
@@ -25,8 +24,7 @@ type RequestBody =
   | IntegrationActionsUpdate
   | { fields: Record<string, string> }
   | { organization: boolean; return_path: string }
-  | { installation_policy: InstallationPolicy }
-  | { group_settings: IntegrationGroupSettingChange[] }
+  | IntegrationAvailabilityUpdate
   | { enabled: boolean }
   | IntegrationSharesUpdate
   | IntegrationOAuthCallbackParams
@@ -94,6 +92,16 @@ export async function updateIntegration(
   return res.json();
 }
 
+/** A member adds an app of the catalog for their own use. The app signs in
+ * with no admin setup, so Connect follows at once. */
+export async function addMcpApp(key: string): Promise<MemberIntegration> {
+  const res = await request(
+    `${SWR_KEYS.mcpApps}/${encodeURIComponent(key)}`,
+    "POST"
+  );
+  return res.json();
+}
+
 export async function deleteIntegration(id: number): Promise<void> {
   await request(SWR_KEYS.adminIntegration(id), "DELETE");
 }
@@ -151,29 +159,19 @@ async function startOAuth(
   return body.authorization_url;
 }
 
-/** Sets the company install setting of an integration. */
-export async function setIntegrationInstallationPolicy(
+/** Who gets an integration, in one write: the access for everyone
+ * (`off`, `available` or `required`), and the groups to change. A group
+ * left out keeps its setting. The write also turns on an integration that
+ * an admin turned off. */
+export async function setIntegrationAvailability(
   id: number,
-  installationPolicy: InstallationPolicy
-): Promise<void> {
-  await request(SWR_KEYS.adminIntegrationInstallationPolicy(id), "PUT", {
-    installation_policy: installationPolicy,
-  });
-}
-
-/** Set the install setting of some groups. A group left out keeps its
- * setting. */
-/** `installationPolicy`: a company setting to save in the same request, so
- * the server checks the two against the stored settings. */
-export async function setIntegrationGroupSettings(
-  id: number,
-  groupSettings: IntegrationGroupSettingChange[],
-  installationPolicy?: InstallationPolicy
+  body: IntegrationAvailabilityUpdate
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegrationGroupSettings(id), "PUT", {
-    group_settings: groupSettings,
-    installation_policy: installationPolicy,
-  });
+  const res = await request(
+    SWR_KEYS.adminIntegrationAvailability(id),
+    "PUT",
+    body
+  );
   return res.json();
 }
 
@@ -205,9 +203,11 @@ export async function saveUserConnection(
   return res.json();
 }
 
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own connection. */
 export async function deleteUserConnection(
   id: number
-): Promise<IntegrationStatus> {
+): Promise<MemberIntegration> {
   const res = await request(
     `${SWR_KEYS.integrations}/${id}/connection`,
     "DELETE"

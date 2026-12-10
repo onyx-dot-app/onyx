@@ -5,20 +5,40 @@ import { useTranslations } from "next-intl";
 import { Button, Text, type ButtonProps } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgKey } from "@opal/icons";
+import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
+import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
+import { setUpMcpAppHref } from "@/lib/customize/paths";
 import {
-  connectAction,
   connectWithOAuth,
-  needsAdmin,
+  needsUserSignIn,
   RedirectRefusedError,
 } from "@/lib/integrations/connect";
-import { deleteUserConnection, startUserOAuth } from "@/lib/integrations/svc";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import {
+  addMcpApp,
+  deleteUserConnection,
+  setIntegrationEnabled,
+  startUserOAuth,
+} from "@/lib/integrations/svc";
+import type { McpApp, MemberIntegration } from "@/lib/integrations/types";
+import { integrationDetailHref } from "@/lib/integrations/utils";
 import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
+
+/** An app of the catalog that the user does not have yet. */
+export type ConnectableApp = Pick<
+  McpApp,
+  "key" | "name" | "access" | "can_set_up"
+>;
+
+/** What Connect acts on: an integration, or an app of the catalog that
+ * Connect adds for the user first. */
+type ConnectTarget =
+  | { integration: MemberIntegration; app?: never }
+  | { app: ConnectableApp; integration?: never };
 
 interface ConnectOptions {
   /** Where the OAuth callback returns when no waiting tab closes it. */
@@ -30,31 +50,31 @@ interface ConnectOptions {
   /** Called before a blocked popup moves the sign-in to this tab. Returns
    * false to stay on the page. */
   onRedirect?: () => boolean | void;
-  onBeforeConnect?: () => Promise<void>;
 }
 
-/** The sign-in of one integration: OAuth in a new tab, or the API key form.
- * Render `dialog`, and put `focusRef` on the element around the button that
- * calls `connect`; focus returns to its button when the form closes. */
+/** Connect: the user's own sign-in when the integration needs one (OAuth in
+ * a new tab, or the API key form), which also turns it on for the user;
+ * else it turns the integration on. An app of the catalog is added for the
+ * user first; when its sign-in does not finish, it stays added and not
+ * connected. Render `dialog`, and put `focusRef` on the element around the
+ * button that calls `connect`; focus returns to it when the form closes. */
 export function useIntegrationConnect(
-  integration: MemberIntegration,
-  {
-    returnPath,
-    onConnected,
-    onConnectFailed,
-    onRedirect,
-    onBeforeConnect,
-  }: ConnectOptions
+  target: ConnectTarget,
+  { returnPath, onConnected, onConnectFailed, onRedirect }: ConnectOptions
 ) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const focusRef = useRef<HTMLSpanElement>(null);
-  const name = integration.name;
+  const { integration, app } = target;
+  const name = integration?.name ?? app?.name ?? "";
 
   async function refresh() {
-    await mutate(SWR_KEYS.integrations);
+    await Promise.all([
+      mutate(SWR_KEYS.integrations),
+      mutate(SWR_KEYS.mcpApps),
+    ]);
   }
 
   async function connected() {
@@ -63,35 +83,33 @@ export function useIntegrationConnect(
     onConnected?.();
   }
 
+  async function failed() {
+    await onConnectFailed?.();
+    await refresh();
+  }
+
   async function connect() {
-    if (integration.auth_method === "api_key") {
-      if (onBeforeConnect) {
-        setBusy(true);
-        try {
-          await onBeforeConnect();
-        } catch (error) {
-          toast.error(error instanceof Error ? error.message : t("failed"));
-          return;
-        } finally {
-          setBusy(false);
-        }
-      }
-      setCredentialsOpen(true);
-      return;
-    }
     setBusy(true);
     try {
-      // The sign-in tab opens inside the click; the work before sign-in runs
-      // after it, so a popup blocker does not stop the tab.
-      const result = await connectWithOAuth(
-        async (path) => {
-          await onBeforeConnect?.();
-          return startUserOAuth(integration.id, path);
-        },
-        returnPath,
-        onRedirect
-      );
-      if (result === "connected") await connected();
+      if (integration && !needsUserSignIn(integration)) {
+        await setIntegrationEnabled(integration.id, true);
+        await connected();
+      } else if (integration?.auth_method === "api_key") {
+        setCredentialsOpen(true);
+      } else {
+        // The sign-in tab opens inside the click; the work before sign-in
+        // runs after it, so a popup blocker does not stop the tab.
+        const result = await connectWithOAuth(
+          async (path) =>
+            startUserOAuth(
+              integration?.id ?? (await addMcpApp(app?.key ?? "")).id,
+              path
+            ),
+          returnPath,
+          onRedirect
+        );
+        if (result === "connected") await connected();
+      }
     } catch (error) {
       if (error instanceof RedirectRefusedError)
         toast.error(t("redirectRefused", { name }));
@@ -102,8 +120,7 @@ export function useIntegrationConnect(
               ? error.message
               : t("failed"))
         );
-      await onConnectFailed?.();
-      await refresh();
+      await failed();
     } finally {
       setBusy(false);
     }
@@ -113,13 +130,13 @@ export function useIntegrationConnect(
     busy,
     connect: () => void connect(),
     focusRef,
-    dialog: credentialsOpen && (
+    dialog: credentialsOpen && integration && (
       <IntegrationCredentialsModal
         integration={integration}
         onClose={() => {
           setCredentialsOpen(false);
           setBusy(true);
-          void Promise.resolve(onConnectFailed?.()).finally(() => {
+          void failed().finally(() => {
             setBusy(false);
             window.requestAnimationFrame(() =>
               focusRef.current?.querySelector("button")?.focus()
@@ -135,103 +152,145 @@ export function useIntegrationConnect(
   };
 }
 
-interface IntegrationConnectButtonProps extends ConnectOptions {
-  integration: MemberIntegration;
-  allowDisconnect?: boolean;
-  /** False: no Connect or Reconnect, and a broken connection offers Disconnect. */
-  allowConnect?: boolean;
-  /** Size of Connect and Reconnect. Default: "md". */
-  size?: ContainerSizeVariants;
-  /** Prominence of Connect and Reconnect. Default: "primary" for Reconnect,
-   * else "secondary". */
-  prominence?: ButtonProps["prominence"];
-}
-
-/** Connect, Reconnect, Disconnect or "Ask your admin" for one integration. */
-export default function IntegrationConnectButton({
-  integration,
-  allowDisconnect = false,
-  allowConnect = true,
-  size = "md",
-  prominence,
-  ...options
-}: IntegrationConnectButtonProps) {
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own sign-in. */
+export function useIntegrationDisconnect(
+  integration: MemberIntegration | undefined
+) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
-  const {
-    busy: connecting,
-    connect,
-    focusRef,
-    dialog,
-  } = useIntegrationConnect(integration, options);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const busy = connecting || disconnecting;
-  const { state } = integration.status;
-  const action = allowConnect ? connectAction(integration) : null;
-  const askAdmin = !action && allowConnect && needsAdmin(integration);
-  const canDisconnect =
-    !askAdmin &&
-    (state === "connected" || state === "needs_reconnect") &&
-    allowDisconnect &&
-    integration.auth_mode === "individual";
-  const name = integration.name;
-
+  const [busy, setBusy] = useState(false);
   async function disconnect() {
-    setDisconnecting(true);
+    if (!integration) return;
+    setBusy(true);
     try {
       await deleteUserConnection(integration.id);
-      toast.success(t("disconnected", { name }));
-      await mutate(SWR_KEYS.integrations);
+      toast.success(t("disconnected", { name: integration.name }));
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("disconnectFailed")
       );
     } finally {
-      setDisconnecting(false);
+      await mutate(SWR_KEYS.integrations);
+      setBusy(false);
     }
   }
+  return { busy, disconnect: () => void disconnect() };
+}
 
-  return (
-    <>
-      {action ? (
-        <span ref={focusRef} className="contents">
-          <Button
-            key="connect"
-            size={size}
-            prominence={
-              prominence ?? (action === "reconnect" ? "primary" : "secondary")
-            }
-            icon={busy ? IconLoader : SvgKey}
-            disabled={busy}
-            aria-label={t(`${action}.ariaLabel`, { name })}
-            onClick={(event) => {
-              event.stopPropagation();
-              connect();
-            }}
-          >
-            {t(`${action}.label`)}
-          </Button>
-        </span>
-      ) : askAdmin ? (
-        <Text font="secondary-body" color="text-03">
-          {t("askAdmin")}
-        </Text>
-      ) : null}
-      {canDisconnect && (
+type IntegrationConnectButtonProps = ConnectTarget &
+  ConnectOptions & {
+    /** Show Disconnect for a connected integration that is not Required. */
+    allowDisconnect?: boolean;
+    /** Show nothing, not the reason line, when only an admin can help: the
+     * surface shows the reason elsewhere. */
+    hideReason?: boolean;
+    /** Size of each button. Default: "md". */
+    size?: ContainerSizeVariants;
+    /** Prominence of Connect. Default: "secondary". */
+    prominence?: ButtonProps["prominence"];
+    /** Connect and Disconnect as icons with the label in a tooltip, as the
+     * install and remove actions of the Skills and Plugins cards. */
+    iconOnly?: boolean;
+  };
+
+/** The one member control of an integration or an app on every surface,
+ * from its member state: Connect when it is not connected; Disconnect when
+ * it is connected and not Required; else the reason line, or Set up for a
+ * user who can set it up where a member would ask an admin. */
+export default function IntegrationConnectButton({
+  allowDisconnect = false,
+  hideReason = false,
+  size = "md",
+  prominence = "secondary",
+  iconOnly = false,
+  ...props
+}: IntegrationConnectButtonProps) {
+  const t = useTranslations("plugins.member.connection");
+  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const stateCopy = useIntegrationStateCopy();
+  const navigation = useNavigation();
+  const { returnPath, onConnected, onConnectFailed, onRedirect } = props;
+  const target: ConnectTarget = props.integration
+    ? { integration: props.integration }
+    : { app: props.app };
+  const { busy, connect, focusRef, dialog } = useIntegrationConnect(target, {
+    returnPath,
+    onConnected,
+    onConnectFailed,
+    onRedirect,
+  });
+  const { integration } = props;
+  const disconnect = useIntegrationDisconnect(integration);
+  const access = props.integration
+    ? props.integration.access
+    : props.app.access;
+  const name = props.integration ? props.integration.name : props.app.name;
+  const canSetUp = props.integration
+    ? props.integration.access.can_manage
+    : props.app.can_set_up;
+  const setUpHref = props.integration
+    ? integrationDetailHref(props.integration.id, "configuration")
+    : setUpMcpAppHref(props.app.key);
+
+  if (access.state === "not_available") {
+    if (canSetUp && stateCopy.needsSetup(access))
+      return (
         <Button
-          key="disconnect"
-          size="md"
+          size={size}
           prominence="secondary"
-          disabled={busy}
-          aria-label={t("disconnect.ariaLabel", { name })}
+          icon={SvgSettings}
+          aria-label={setUpCopy("setUpLabel", { name })}
           onClick={(event) => {
             event.stopPropagation();
-            void disconnect();
+            navigation.go(setUpHref);
           }}
         >
-          {t("disconnect.label")}
+          {setUpCopy("setUp")}
         </Button>
-      )}
+      );
+    return hideReason ? null : (
+      <Text font="secondary-body" color="text-03">
+        {stateCopy.memberReason(access) ?? ""}
+      </Text>
+    );
+  }
+  if (access.state === "connected")
+    return integration && allowDisconnect && !integration.access.required ? (
+      <Button
+        size={size}
+        variant="danger"
+        prominence={iconOnly ? "tertiary" : "secondary"}
+        icon={disconnect.busy ? IconLoader : SvgXCircle}
+        disabled={disconnect.busy}
+        aria-label={t("disconnect.ariaLabel", { name })}
+        tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          disconnect.disconnect();
+        }}
+      >
+        {iconOnly ? undefined : t("disconnect.label")}
+      </Button>
+    ) : null;
+  return (
+    <>
+      <span ref={focusRef} className="contents">
+        <Button
+          size={size}
+          prominence={iconOnly ? "tertiary" : prominence}
+          icon={busy ? IconLoader : SvgPlus}
+          disabled={busy}
+          aria-label={t("connect.ariaLabel", { name })}
+          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            connect();
+          }}
+        >
+          {iconOnly ? undefined : t("connect.label")}
+        </Button>
+      </span>
       {dialog}
     </>
   );

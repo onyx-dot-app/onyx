@@ -2,28 +2,15 @@ import { loadPage } from "@opal/navigation";
 import { launchOAuth, OAuthLaunchError } from "@/lib/oauth/launch";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
-/** What a member does to fix the connection, or null when there is nothing to do. */
-export type ConnectAction = "connect" | "reconnect" | null;
-
-export function connectAction(integration: MemberIntegration): ConnectAction {
-  if (
-    integration.auth_method !== "oauth2" &&
-    integration.auth_method !== "api_key"
-  )
-    return null;
-  // Only an admin connects the organization account.
-  if (integration.auth_mode === "shared") return null;
-  if (integration.status.state === "not_connected") return "connect";
-  if (integration.status.state === "needs_reconnect") return "reconnect";
-  return null;
-}
-
-/** The connection does not work and only an admin can fix it. */
-export function needsAdmin(integration: MemberIntegration): boolean {
+/** Connect needs the user's own sign-in: OAuth or the API key form. An
+ * integration with no sign-in, or with one organization account, connects
+ * with the user's choice only. */
+export function needsUserSignIn(integration: MemberIntegration): boolean {
   return (
-    connectAction(integration) === null &&
-    integration.status.state !== "connected" &&
-    integration.auth_method !== "onyx_login"
+    (integration.auth_method === "oauth2" ||
+      integration.auth_method === "api_key") &&
+    integration.auth_mode === "individual" &&
+    integration.status.state !== "connected"
   );
 }
 

@@ -23,8 +23,11 @@ function need(transport: string): PluginNeed {
     transport,
     url_problem: null,
     supported: transport !== "stdio",
-    state: transport === "stdio" ? "not_supported" : "on",
+    state: transport === "stdio" ? "not_available" : "connected",
+    reason: transport === "stdio" ? "not_supported" : null,
     integration_id: null,
+    mcp_app: null,
+    can_set_up: false,
   };
 }
 
@@ -74,7 +77,8 @@ test("a remote server without a usable URL makes it partly supported", () => {
     url: null,
     url_problem: "variable",
     supported: false,
-    state: "not_supported",
+    state: "not_available",
+    reason: "not_supported",
   };
   expect(isPartlySupported(plugin({ needs: [remote] }))).toBe(true);
   expect(pluginUnsupported(plugin({ needs: [remote, need("stdio")] }))).toEqual(

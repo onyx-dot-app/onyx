@@ -1,0 +1,36 @@
+name: onyx
+
+services:
+  # A mock vendor of MCP apps for the Playwright specs: one OAuth server with a
+  # pre-registered client and two MCP servers (mail and files). /authorize
+  # redirects back at once, so the browser signs in with no login page. The
+  # API server and the host-run browser both reach it at
+  # host.docker.internal (the workflow adds the /etc/hosts entry).
+  mock_mcp_vendor:
+    image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:latest}
+    restart: on-failure
+    working_dir: /workspace
+    environment:
+      - MOCK_MCP_VENDOR_PORT=${MOCK_MCP_VENDOR_PORT:-8096}
+      - MOCK_MCP_VENDOR_BIND_HOST=0.0.0.0
+      - MOCK_MCP_VENDOR_PUBLIC_URL=${MOCK_MCP_VENDOR_URL:-http://host.docker.internal:8096}
+    command: >
+      /bin/sh -c "
+      python backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py ${MOCK_MCP_VENDOR_PORT:-8096}
+      "
+    ports:
+      - "${MOCK_MCP_VENDOR_PORT:-8096}:${MOCK_MCP_VENDOR_PORT:-8096}"
+    volumes:
+      - ../..:/workspace:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ['MOCK_MCP_VENDOR_PORT']}/healthz\")",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

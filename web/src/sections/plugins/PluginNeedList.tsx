@@ -1,140 +1,96 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button, Table, Text, type TableColumn } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { SvgPlug, SvgPlus } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { setIntegrationEnabled } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import {
-  liveNeedState,
-  needAction,
-  needTransport,
-  type PluginNeedAction,
-} from "@/lib/plugins/needs";
+import { liveNeedAccess, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeed } from "@/lib/plugins/types";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { AdminNameCell } from "@/sections/customize/AdminTable";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import {
   integrationLogo,
   serverBrandLogo,
 } from "@/sections/integrations/integrationLogo";
 
-interface NeedActionControlProps {
+interface Row {
   need: PluginNeed;
-  action: PluginNeedAction;
-  /** An organization-wide manager adds the integration for everyone. */
-  canAddForOrganization: boolean;
+  integration: MemberIntegration | undefined;
+  access: ReturnType<typeof liveNeedAccess>;
+}
+
+interface NeedControlProps {
+  row: Row;
   onChanged?: () => void;
 }
 
-function NeedActionControl({
-  need,
-  action,
-  canAddForOrganization,
+/** The action of one row: the one member control of the integration or the
+ * app, or for a server that no app serves, Set up or the reason line. A
+ * component of its own keeps the table's columns stable between renders. */
+function NeedControl({
+  row: { need, integration, access },
   onChanged,
-}: NeedActionControlProps) {
-  const t = useTranslations("plugins.needs");
-  const { mutate } = useSWRConfig();
+}: NeedControlProps) {
+  const setUpCopy = useTranslations("admin.integrations.mcpApps");
+  const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const pathname = usePathname();
   // A sign-in that continues in this tab returns to the page as it shows.
   const returnPath = locationKey(pathname, useSearchParams());
-  const [busy, setBusy] = useState(false);
-
-  async function turnOn(integration: MemberIntegration) {
-    setBusy(true);
-    try {
-      await setIntegrationEnabled(integration.id, true);
-      await mutate(SWR_KEYS.integrations);
-      onChanged?.();
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : t("turnOn.failed", { name: integration.name })
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  switch (action.kind) {
-    case "none":
-      return null;
-    case "turnOn":
-      return (
-        <Button
-          size="md"
-          prominence="secondary"
-          disabled={busy}
-          aria-label={t("turnOn.ariaLabel", { name: need.name })}
-          onClick={() => void turnOn(action.integration)}
-        >
-          {t("turnOn.label")}
-        </Button>
-      );
-    case "signIn":
-      return (
-        <IntegrationConnectButton
-          integration={action.integration}
-          returnPath={returnPath}
-          onConnected={onChanged}
-        />
-      );
-    case "add":
-      return (
-        <Button
-          size="md"
-          prominence="secondary"
-          icon={SvgPlus}
-          aria-label={t("add.ariaLabel", { name: need.name })}
-          onClick={() => {
-            if (!need.url) return;
-            const returnTo = `${pathname}?tab=integrations`;
-            navigation.go(
-              newIntegrationHref(
-                {
-                  name: need.name,
-                  serverUrl: need.url,
-                  transport: needTransport(need),
-                  forOrganization: canAddForOrganization,
-                  returnTo: isPluginPagePath(returnTo) ? returnTo : undefined,
-                },
-                canAddForOrganization
-              )
-            );
-          }}
-        >
-          {t("add.label")}
-        </Button>
-      );
-    case "askAdmin":
-      return (
-        <Text font="secondary-body" color="text-03">
-          {t("note.askAdmin")}
-        </Text>
-      );
-    default: {
-      const unhandled: never = action;
-      return unhandled;
-    }
-  }
-}
-
-interface Row {
-  need: PluginNeed;
-  integration: MemberIntegration | undefined;
-  state: ReturnType<typeof liveNeedState>;
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  return integration || need.mcp_app !== null ? (
+    <IntegrationConnectButton
+      {...(integration
+        ? { integration }
+        : {
+            app: {
+              key: need.mcp_app ?? "",
+              name: need.name,
+              access,
+              can_set_up: need.can_set_up,
+            },
+          })}
+      returnPath={returnPath}
+      onConnected={onChanged}
+    />
+  ) : need.can_set_up && need.url ? (
+    <Button
+      size="md"
+      prominence="secondary"
+      icon={SvgSettings}
+      aria-label={setUpCopy("setUpLabel", { name: need.name })}
+      onClick={() => {
+        const returnTo = `${pathname}?tab=integrations`;
+        navigation.go(
+          newIntegrationHref(
+            {
+              name: need.name,
+              serverUrl: need.url ?? "",
+              transport: needTransport(need),
+              forOrganization: isGlobalHolder,
+              returnTo: isPluginPagePath(returnTo) ? returnTo : undefined,
+            },
+            isGlobalHolder
+          )
+        );
+      }}
+    >
+      {setUpCopy("setUp")}
+    </Button>
+  ) : (
+    <Text font="secondary-body" color="text-03">
+      {stateCopy.memberReason(access) ?? ""}
+    </Text>
+  );
 }
 
 interface PluginNeedListProps {
@@ -143,17 +99,18 @@ interface PluginNeedListProps {
   onChanged?: () => void;
 }
 
+/** The apps that a plugin needs, one row for each, with the member state
+ * that the server computes and the one member control. A server that no
+ * app serves offers Set up to a user who can add it. */
 export default function PluginNeedList({
   needs,
   interactive,
   onChanged,
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
+  const columnsCopy = useTranslations("admin.integrations.columns");
+  const stateCopy = useIntegrationStateCopy();
   const integrations = useMemberIntegrations();
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
-  );
-  const canAddIntegrations = isGlobalHolder || isScopedManager;
   const rows = useMemo((): Row[] => {
     const byId = new Map(
       (integrations.data ?? []).map((integration) => [
@@ -166,18 +123,20 @@ export default function PluginNeedList({
         need.integration_id === null
           ? undefined
           : byId.get(need.integration_id);
-      return { need, integration, state: liveNeedState(need, integration) };
+      return { need, integration, access: liveNeedAccess(need, integration) };
     });
   }, [needs, integrations.data]);
 
+  // The table remounts its cells when the columns change, so they are kept
+  // between renders.
   const columns = useMemo(
     (): TableColumn<Row>[] => [
       {
         kind: "display",
         id: "name",
-        title: t("columns.name"),
-        width: { weight: 60 },
-        cell: ({ need, integration }) => (
+        title: columnsCopy("name"),
+        width: { weight: 50 },
+        cell: ({ need, integration, access }) => (
           <AdminNameCell
             icon={
               integration
@@ -185,29 +144,35 @@ export default function PluginNeedList({
                 : (need.url && serverBrandLogo(need.name, need.url)) || SvgPlug
             }
             title={need.name}
+            // An integration or an app has a server for each product, so only
+            // a server that no app serves shows its URL.
             description={
-              need.url ??
-              (need.url_problem
-                ? t(`urlProblem.${need.url_problem}`)
-                : need.transport === "stdio"
-                  ? t("localServer")
-                  : t("noUrl"))
+              access.reason === "product_off"
+                ? (stateCopy.memberReason(access) ?? undefined)
+                : need.integration_id !== null || need.mcp_app !== null
+                  ? undefined
+                  : (need.url ??
+                    (need.url_problem
+                      ? t(`urlProblem.${need.url_problem}`)
+                      : need.transport === "stdio"
+                        ? t("localServer")
+                        : t("noUrl")))
             }
           />
         ),
       },
       {
         kind: "display",
-        id: "status",
-        title: t("columns.status"),
+        id: "state",
+        title: columnsCopy("state"),
         width: { weight: 18 },
-        cell: ({ state }) => (
+        cell: ({ access }) => (
           <Text
             font="main-ui-body"
-            color={state === "on" ? "text-04" : "text-03"}
+            color={stateCopy.memberColor(access.state)}
             maxLines={1}
           >
-            {t(`state.${state}`)}
+            {stateCopy.memberLabel(access.state)}
           </Text>
         ),
       },
@@ -217,22 +182,17 @@ export default function PluginNeedList({
               kind: "display" as const,
               id: "action",
               title: "",
-              width: { weight: 22 },
-              cell: ({ need, integration, state }: Row) => (
+              width: { weight: 32 },
+              cell: (row: Row) => (
                 <Section flexDirection="row" justifyContent="end" height="auto">
-                  <NeedActionControl
-                    need={need}
-                    action={needAction(state, integration, canAddIntegrations)}
-                    canAddForOrganization={isGlobalHolder}
-                    onChanged={onChanged}
-                  />
+                  <NeedControl row={row} onChanged={onChanged} />
                 </Section>
               ),
             },
           ]
         : []),
     ],
-    [t, interactive, canAddIntegrations, isGlobalHolder, onChanged]
+    [t, columnsCopy, stateCopy, interactive, onChanged]
   );
 
   return (

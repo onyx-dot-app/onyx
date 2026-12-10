@@ -1,0 +1,140 @@
+import { renderHook } from "@tests/setup/test-utils";
+import {
+  INTEGRATION_STATE_REASONS,
+  type IntegrationStateReason,
+} from "@/lib/integrations/types";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+
+function stateCopy() {
+  return renderHook(() => useIntegrationStateCopy()).result.current;
+}
+
+// The reasons that tell the user what to do or what happened. Never
+// connected and turned off need no line: Connect says it all.
+const MEMBER_REASONS: [IntegrationStateReason, string][] = [
+  ["not_set_up", "Ask your admin to set this up."],
+  ["no_access", "Ask your admin for access."],
+  ["organization_not_connected", "Ask your admin to fix this."],
+  ["sign_in_expired", "Your sign-in expired."],
+  ["sign_in_revoked", "Your sign-in was revoked."],
+  ["sign_in_settings_changed", "The sign-in settings changed."],
+  ["needs_more_access", "Connect again to give more access."],
+];
+
+describe("useIntegrationStateCopy", () => {
+  it.each(MEMBER_REASONS)(
+    "gives one sentence for the %s reason",
+    (reason, text) => {
+      expect(
+        stateCopy().memberReason({
+          state: "not_connected",
+          reason,
+          message: "The service text.",
+        })
+      ).toBe(text);
+    }
+  );
+
+  it("gives no line to a member who never connected or turned it off", () => {
+    const copy = stateCopy();
+    for (const reason of ["never_connected", "turned_off"] as const)
+      expect(
+        copy.memberReason({ state: "not_connected", reason, message: null })
+      ).toBeNull();
+  });
+
+  it("asks the admin for setup when Not available has no known reason", () => {
+    expect(
+      stateCopy().memberReason({
+        state: "not_available",
+        reason: null,
+        message: null,
+      })
+    ).toBe("Ask your admin to set this up.");
+  });
+
+  it("shows the service's words for a code the client does not know", () => {
+    const access = {
+      state: "not_connected" as const,
+      // A code that a newer server sends.
+      reason: "vendor_paused" as IntegrationStateReason,
+      message: "The vendor paused the app.",
+    };
+    expect(stateCopy().memberReason(access)).toBe("The vendor paused the app.");
+  });
+
+  it("gives a connected integration no reason", () => {
+    expect(
+      stateCopy().memberReason({
+        state: "connected",
+        reason: "sign_in_expired",
+        message: null,
+      })
+    ).toBeNull();
+  });
+
+  it("gives an admin the setup step only while setup is needed", () => {
+    const copy = stateCopy();
+    expect(
+      copy.adminReason({ setup_reason: "missing_client", message: null })
+    ).toBe("Add the OAuth client ID and secret.");
+    expect(
+      copy.adminReason({ setup_reason: "not_set_up", message: null })
+    ).toBe("Finish the setup.");
+    expect(copy.adminReason({ setup_reason: null, message: null })).toBeNull();
+  });
+
+  it("shows the service's words only where the copy is generic", () => {
+    const copy = stateCopy();
+    expect(
+      copy.serviceMessage({
+        reason: "sign_in_revoked",
+        message: "invalid_client",
+      })
+    ).toBe("invalid_client");
+    expect(
+      copy.serviceMessage({
+        reason: "sign_in_expired",
+        message: "token expired",
+      })
+    ).toBeNull();
+  });
+
+  it("says why a product of an app is off", () => {
+    const copy = stateCopy();
+    expect(copy.productReason("needs_own_client")).toBe(
+      "Needs your own OAuth app."
+    );
+    expect(copy.productReason("removed_from_catalog")).toBe(
+      "Onyx no longer offers this product."
+    );
+    expect(copy.productReason(null)).toBeNull();
+  });
+
+  it("names every state with the same words in each view", () => {
+    const copy = stateCopy();
+    expect(
+      (["not_available", "not_connected", "connected"] as const).map(
+        copy.memberLabel
+      )
+    ).toEqual(["Not available", "Not connected", "Connected"]);
+    expect(
+      (["needs_setup", "off", "available", "required"] as const).map(
+        copy.adminLabel
+      )
+    ).toEqual(["Needs setup", "Off", "Available", "Required"]);
+  });
+
+  it("has copy or a deliberate blank for every reason code", () => {
+    const copy = stateCopy();
+    const blank = INTEGRATION_STATE_REASONS.filter(
+      (reason) =>
+        copy.memberReason({ state: "not_connected", reason, message: null }) ===
+          null &&
+        copy.adminReason({ setup_reason: reason, message: null }) ===
+          "Finish the setup." &&
+        reason !== "not_set_up"
+    );
+    expect(blank).toEqual(["turned_off", "never_connected"]);
+  });
+});

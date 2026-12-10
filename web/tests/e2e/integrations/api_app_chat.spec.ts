@@ -126,7 +126,7 @@ test.describe("REST app actions in chat @code-mode", () => {
     const detail = new CustomizeIntegrationPage(page);
     await detail.openApp();
     await detail.goto(integrationId!);
-    await detail.expectInstalled(appName, false);
+    await detail.expectConnected(appName, false);
     await detail.connectWithCredentials(appName, { "API Key": MEMBER_KEY });
   });
 

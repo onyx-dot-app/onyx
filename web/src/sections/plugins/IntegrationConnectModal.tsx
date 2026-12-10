@@ -7,6 +7,7 @@ import { ContentAction, Section } from "@opal/layouts";
 import { SvgCheckCircle, SvgKey, SvgPlug } from "@opal/icons";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 
 interface IntegrationConnectModalProps {
   integrations: readonly MemberIntegration[];
@@ -23,7 +24,7 @@ export default function IntegrationConnectModal({
   onCloseAutoFocus,
 }: IntegrationConnectModalProps) {
   const t = useTranslations("plugins.chat.connectPrompt");
-  const stateCopy = useTranslations("integrations");
+  const stateCopy = useIntegrationStateCopy();
   return (
     <Modal open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content
@@ -40,17 +41,17 @@ export default function IntegrationConnectModal({
         <Modal.Body padding={4} gap={3} alignItems="stretch">
           <Section gap={2} alignItems="stretch" height="auto">
             {integrations.map((integration) => {
-              const { state, reason } = integration.status;
+              const { access } = integration;
+              const connected = access.state === "connected";
               return (
                 <Card key={integration.id} padding={3} border="solid">
                   <ContentAction
-                    icon={state === "connected" ? SvgCheckCircle : SvgPlug}
-                    color={state === "connected" ? "success" : "default"}
+                    icon={connected ? SvgCheckCircle : SvgPlug}
+                    color={connected ? "success" : "default"}
                     title={integration.name}
                     description={
-                      state === "needs_reconnect" && reason
-                        ? reason
-                        : stateCopy("connectionState", { state })
+                      stateCopy.memberReason(access) ??
+                      stateCopy.memberLabel(access.state)
                     }
                     padding={0}
                     rightChildren={

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  InputCheckbox,
   InputSwitch,
   InputTypeIn,
   MessageCard,
@@ -42,6 +43,7 @@ import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import IntegrationSignInFields from "@/sections/integrations/IntegrationSignInFields";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
 import { restBaseUrl } from "@/sections/integrations/detectApi";
@@ -69,7 +71,8 @@ export default function IntegrationConfigurationTab({
   onChanged,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const stateCopy = useTranslations("integrations");
+  const productsCopy = useTranslations("admin.integrations.mcpApps.products");
+  const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
   const readOnly = !integration.can_manage;
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
@@ -80,6 +83,8 @@ export default function IntegrationConfigurationTab({
       ? integration.config.server_url
       : ""
   );
+  // The products of an MCP app that the admin turned on or off.
+  const [products, setProducts] = useState<Record<string, boolean>>({});
   const savedRest =
     integration.config.shape === "openapi"
       ? restDraftFrom(integration.config)
@@ -120,12 +125,37 @@ export default function IntegrationConfigurationTab({
 
   function nextConfig(): IntegrationConfig | null | undefined {
     const config = integration.config;
+    if (config.shape === "mcp_server" && config.mcp_app !== null) {
+      const changed = config.products.filter(
+        (product) =>
+          (products[product.key] ?? product.enabled) !== product.enabled
+      );
+      if (changed.length === 0) return undefined;
+      if (
+        !config.products.some(
+          (product) => products[product.key] ?? product.enabled
+        )
+      )
+        return null;
+      return {
+        shape: "mcp_server",
+        mcp_app: config.mcp_app,
+        products: changed.map((product) => ({
+          key: product.key,
+          enabled: !product.enabled,
+        })),
+      };
+    }
     if (config.shape === "mcp_server") {
       const url = normalizedUrl(serverUrl);
       if (!url) return null;
       return url === config.server_url
         ? undefined
-        : { ...config, server_url: url };
+        : {
+            shape: "mcp_server",
+            server_url: url,
+            transport: config.transport,
+          };
     }
     if (config.shape === "custom") return undefined;
     if (config.shape === "graphql") {
@@ -197,6 +227,7 @@ export default function IntegrationConfigurationTab({
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
       setPresetCredentials({});
+      setProducts({});
       toast.success(t("saved"));
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
@@ -261,10 +292,8 @@ export default function IntegrationConfigurationTab({
   const organizationState = integration.organization_status?.state;
   // The server refuses the disconnect of a Required integration.
   const requiredForSomeone =
-    integration.installation_policy === "REQUIRED" ||
-    integration.group_settings.some(
-      (setting) => setting.installation_policy === "REQUIRED"
-    );
+    integration.state === "required" ||
+    integration.group_settings.some((setting) => setting.state === "required");
   const shared =
     integration.auth_mode === "shared" && integration.auth_method !== null;
   const disabled = busy || readOnly;
@@ -306,8 +335,57 @@ export default function IntegrationConfigurationTab({
         integration.config.shape !== "custom" && (
           <Card padding={4}>
             <Section gap={4} alignItems="stretch" height="auto">
-              <Content font="main-ui-action" title={t("connection.title")} />
-              {integration.config.shape === "mcp_server" ? (
+              <Content
+                font="main-ui-action"
+                title={
+                  integration.config.shape === "mcp_server" &&
+                  integration.config.mcp_app !== null
+                    ? productsCopy("title")
+                    : t("connection.title")
+                }
+                description={
+                  integration.config.shape === "mcp_server" &&
+                  integration.config.mcp_app !== null
+                    ? productsCopy("description")
+                    : undefined
+                }
+              />
+              {integration.config.shape === "mcp_server" &&
+              integration.config.mcp_app !== null ? (
+                <>
+                  {integration.config.products.map((product) => (
+                    <InputHorizontal
+                      key={product.key}
+                      withLabel
+                      center
+                      title={product.name}
+                      description={
+                        stateCopy.productReason(product.reason) ?? undefined
+                      }
+                      disabled={disabled || !product.allowed}
+                    >
+                      <InputCheckbox
+                        aria-label={product.name}
+                        checked={
+                          (products[product.key] ?? product.enabled) &&
+                          product.allowed
+                        }
+                        onCheckedChange={(checked) =>
+                          setProducts((current) => ({
+                            ...current,
+                            [product.key]: checked,
+                          }))
+                        }
+                      />
+                    </InputHorizontal>
+                  ))}
+                  {showErrors && nextConfig() === null && (
+                    <Text as="p" font="secondary-body" color="status-error-05">
+                      {productsCopy("required")}
+                    </Text>
+                  )}
+                </>
+              ) : integration.config.shape === "mcp_server" ? (
                 <InputVertical
                   title={t("connection.serverUrl")}
                   error={
@@ -410,11 +488,28 @@ export default function IntegrationConfigurationTab({
                 title={integration.organization_status.reason}
               />
             )}
-            <Text font="secondary-body" color="text-03">
-              {stateCopy("connectionState", {
-                state: organizationState ?? "not_set_up",
-              })}
-            </Text>
+            <Section gap={0.25} alignItems="start" height="auto">
+              <Text
+                as="p"
+                font="secondary-body"
+                color={stateCopy.memberColor(
+                  organizationState === "connected"
+                    ? "connected"
+                    : "not_connected"
+                )}
+              >
+                {stateCopy.memberLabel(
+                  organizationState === "connected"
+                    ? "connected"
+                    : "not_connected"
+                )}
+              </Text>
+              {stateCopy.adminReason(integration) && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {stateCopy.adminReason(integration) ?? ""}
+                </Text>
+              )}
+            </Section>
             {organizationState !== "connected" &&
               integration.auth_method === "api_key" && (
                 <CredentialFieldInputs

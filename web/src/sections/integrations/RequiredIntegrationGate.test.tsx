@@ -7,7 +7,6 @@ import {
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
-import { integrationInstallState } from "@/lib/customize/integrations";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import messages from "@/i18n/messages/en.json";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
@@ -17,6 +16,7 @@ import {
 } from "@tests/setup/memberIntegrationTestUtils";
 
 const copy = messages.integrations.requiredGate;
+const CONNECTED = "Connected";
 let mockIsAdmin = false;
 
 jest.mock("@/providers/UserProvider", () => ({
@@ -35,12 +35,17 @@ const required = makeMemberIntegration({
   description: "Weekly reports",
   auth_method: "api_key",
   credential_fields: [{ key: "token", label: "Token", secret: true }],
-  access: makeAccess({ installation_policy: "REQUIRED" }),
+  access: makeAccess({ installation_policy: "REQUIRED", required: true }),
 });
 const connected: MemberIntegration = {
   ...required,
   status: { state: "connected", reason: null },
-  access: makeAccess({ installation_policy: "REQUIRED", state: "on" }),
+  access: makeAccess({
+    installation_policy: "REQUIRED",
+    required: true,
+    state: "connected",
+    reason: null,
+  }),
 };
 
 afterEach(() => {
@@ -156,7 +161,7 @@ test("a member continues only after each required integration connects", async (
   await user.keyboard("secret{Enter}");
 
   await waitFor(() => expect(next).toBeEnabled());
-  expect(within(gate).getByText(copy.connected)).toBeInTheDocument();
+  expect(within(gate).getByText(CONNECTED)).toBeInTheDocument();
   expect(within(gate).getByText(progress(1, 1))).toBeInTheDocument();
   await waitFor(() => expect(next).toHaveFocus());
   expect(within(gate).getByText("Reports API")).toBeInTheDocument();
@@ -174,7 +179,7 @@ test("a row that stops being required without a connection leaves the gate", asy
   const other = makeMemberIntegration({
     id: 2,
     name: "Billing API",
-    access: makeAccess({ installation_policy: "REQUIRED" }),
+    access: makeAccess({ installation_policy: "REQUIRED", required: true }),
   });
   const nowAvailable: MemberIntegration = {
     ...other,
@@ -205,7 +210,7 @@ test("a row that stops being required without a connection leaves the gate", asy
   const next = within(gate).getByRole("button", { name: copy.continue });
   await waitFor(() => expect(next).toBeEnabled());
   expect(within(gate).queryByText("Billing API")).not.toBeInTheDocument();
-  expect(within(gate).getAllByText(copy.connected)).toHaveLength(1);
+  expect(within(gate).getAllByText(CONNECTED)).toHaveLength(1);
 });
 
 test("an admin has no way past the gate, and has a link to the Admin Panel", async () => {
@@ -258,7 +263,7 @@ test("an admin who connected everything sees the gate again after a disconnect",
   });
   await user.type(within(modal).getByLabelText(/Token/), "secret");
   await user.click(within(modal).getByRole("button", { name: "Connect" }));
-  await within(gate).findByText(copy.connected);
+  await within(gate).findByText(CONNECTED);
   await user.click(within(gate).getByRole("button", { name: copy.continue }));
   await waitFor(() =>
     expect(
@@ -279,7 +284,7 @@ test("a failed refresh keeps the gate open", async () => {
   const other = makeMemberIntegration({
     id: 2,
     name: "Billing API",
-    access: makeAccess({ installation_policy: "REQUIRED" }),
+    access: makeAccess({ installation_policy: "REQUIRED", required: true }),
   });
   let failing = false;
   const fetchMock = mockFetch({
@@ -313,12 +318,13 @@ test("a failed refresh keeps the gate open", async () => {
   expect(screen.getByRole("main", { name: copy.title })).toBeInTheDocument();
 });
 
-test("a row that needs a reconnect says why", async () => {
+test("a row whose sign-in expired says why", async () => {
   mockFetch({
     "/api/integrations": [
       {
         ...required,
         status: { state: "needs_reconnect", reason: "The key expired." },
+        access: { ...required.access, reason: "sign_in_expired" },
       },
     ],
   });
@@ -326,21 +332,26 @@ test("a row that needs a reconnect says why", async () => {
   render(<Gate />);
 
   const gate = await screen.findByRole("main", { name: copy.title });
-  expect(within(gate).getByText("The key expired.")).toBeInTheDocument();
+  expect(within(gate).getByText("Your sign-in expired.")).toBeInTheDocument();
+  expect(
+    within(gate).getByRole("button", { name: "Connect Reports API" })
+  ).toBeInTheDocument();
 });
 
 test("nothing renders when no integration blocks the user", async () => {
-  const notRequired = makeMemberIntegration({
-    id: 2,
-    access: makeAccess({ installation_policy: "DEFAULT" }),
-  });
-  const adminOnly = makeMemberIntegration({
+  const notRequired = makeMemberIntegration({ id: 2 });
+  const requiredConnected = makeMemberIntegration({
     id: 3,
     auth_mode: "shared",
-    access: makeAccess({ installation_policy: "REQUIRED" }),
+    access: makeAccess({
+      installation_policy: "REQUIRED",
+      required: true,
+      state: "connected",
+      reason: null,
+    }),
   });
   const fetchMock = mockFetch({
-    "/api/integrations": [notRequired, adminOnly],
+    "/api/integrations": [notRequired, requiredConnected],
   });
 
   render(<Gate />);
@@ -350,52 +361,58 @@ test("nothing renders when no integration blocks the user", async () => {
   expect(screen.queryByText(copy.title)).not.toBeInTheDocument();
 });
 
-test("the gate lists exactly the integrations whose card asks to sign in", async () => {
-  const list = [
-    makeMemberIntegration({
-      id: 1,
-      name: "Personal",
-      access: makeAccess({ installation_policy: "REQUIRED" }),
-    }),
-    makeMemberIntegration({
-      id: 2,
-      name: "Optional",
-      access: makeAccess({ installation_policy: "DEFAULT" }),
-    }),
-    makeMemberIntegration({
-      id: 3,
-      name: "Organization",
-      auth_mode: "shared",
-      status: { state: "needs_reconnect", reason: "Expired" },
-      access: makeAccess({ installation_policy: "REQUIRED" }),
-    }),
-    makeMemberIntegration({
-      id: 4,
-      name: "Hidden",
-      access: makeAccess({
-        installation_policy: "REQUIRED",
-        state: "no_access",
+test("the gate lists each required integration that the user can connect", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 1,
+        name: "Personal",
+        access: makeAccess({ installation_policy: "REQUIRED", required: true }),
       }),
-    }),
-    makeMemberIntegration({
-      id: 5,
-      name: "Expired key",
-      auth_method: "api_key",
-      status: { state: "needs_reconnect", reason: "Expired" },
-      access: makeAccess({ installation_policy: "REQUIRED" }),
-    }),
-  ];
-  mockFetch({ "/api/integrations": list });
+      makeMemberIntegration({ id: 2, name: "Optional" }),
+      makeMemberIntegration({
+        id: 3,
+        name: "Organization",
+        auth_mode: "shared",
+        access: makeAccess({
+          installation_policy: "REQUIRED",
+          required: true,
+          state: "connected",
+          reason: null,
+        }),
+      }),
+      makeMemberIntegration({
+        id: 4,
+        name: "Hidden",
+        access: makeAccess({
+          installation_policy: "REQUIRED",
+          required: true,
+          state: "not_available",
+          reason: "organization_not_connected",
+        }),
+      }),
+      makeMemberIntegration({
+        id: 5,
+        name: "Expired key",
+        auth_method: "api_key",
+        status: { state: "needs_reconnect", reason: "Expired" },
+        access: makeAccess({
+          installation_policy: "REQUIRED",
+          required: true,
+          reason: "sign_in_expired",
+        }),
+      }),
+    ],
+  });
 
   render(<Gate />);
 
   const gate = await screen.findByRole("main", { name: copy.title });
-  for (const integration of list)
-    expect(within(gate).queryByText(integration.name) !== null).toBe(
-      integrationInstallState(integration) === "requiredSignIn"
-    );
-  expect(within(gate).getByText("Personal")).toBeInTheDocument();
-  expect(within(gate).getByText("Expired key")).toBeInTheDocument();
+  expect(
+    within(gate)
+      .getAllByRole("group")
+      .map((row) => row.getAttribute("aria-label"))
+  ).toEqual(["Personal", "Expired key"]);
 });
 
 test("a failed read does not block the user", async () => {

@@ -3,7 +3,7 @@ import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
 /** One integration of a member at /app/customize/integrations/[id]: the
- * header's Install or Uninstall, the "..." menu, then the Overview and
+ * header's Connect or Disconnect, the "..." menu, then the Overview and
  * Actions tabs. */
 export class CustomizeIntegrationPage {
   readonly page: Page;
@@ -35,27 +35,27 @@ export class CustomizeIntegrationPage {
     ).toBeVisible();
   }
 
-  /** Install also signs in: it opens the sign-in when one is needed. */
-  installButton(integration: string): Locator {
+  /** Connect also signs in: it opens the sign-in when one is needed. */
+  connectButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Install ${integration}`,
+      name: `Connect ${integration}`,
       exact: true,
     });
   }
 
-  uninstallButton(integration: string): Locator {
+  disconnectButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Uninstall ${integration}`,
+      name: `Disconnect ${integration}`,
       exact: true,
     });
   }
 
-  /** Clicks Install in the page header. */
+  /** Clicks Connect in the page header. */
   async startConnect(integration: string): Promise<void> {
-    await this.installButton(integration).click();
+    await this.connectButton(integration).click();
   }
 
-  /** Clicks Install on an OAuth integration and returns the provider's
+  /** Clicks Connect on an OAuth integration and returns the provider's
    * sign-in tab that Onyx opens. */
   async startOAuthConnect(integration: string): Promise<Page> {
     const tab = this.page.context().waitForEvent("page");
@@ -63,21 +63,21 @@ export class CustomizeIntegrationPage {
     return tab;
   }
 
-  /** An installed integration that the user can use has Uninstall; one to
-   * install or sign in to has Install. */
-  async expectInstalled(
+  /** A connected integration has Disconnect; one that is not connected has
+   * Connect. */
+  async expectConnected(
     integration: string,
-    installed: boolean
+    connected: boolean
   ): Promise<void> {
     await expect(
-      installed
-        ? this.uninstallButton(integration)
-        : this.installButton(integration)
+      connected
+        ? this.disconnectButton(integration)
+        : this.connectButton(integration)
     ).toBeVisible();
     await expect(
-      installed
-        ? this.installButton(integration)
-        : this.uninstallButton(integration)
+      connected
+        ? this.connectButton(integration)
+        : this.disconnectButton(integration)
     ).toHaveCount(0);
   }
 
@@ -87,36 +87,34 @@ export class CustomizeIntegrationPage {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible();
   }
 
-  /** Installs with the API key form: fills each field by label and saves. */
+  /** Connects with the API key form: fills each field by label and saves. */
   async connectWithCredentials(
     integration: string,
     fields: Record<string, string>
   ): Promise<void> {
     await this.startConnect(integration);
     await this.credentials.submit(fields);
-    await this.expectInstalled(integration, true);
+    await this.expectConnected(integration, true);
   }
 
-  /** Installs an integration that needs no sign-in, or uninstalls one. */
-  async setEnabled(integration: string, enabled: boolean): Promise<void> {
+  /** Connects an integration that needs no sign-in, or disconnects one. */
+  async setConnected(integration: string, connected: boolean): Promise<void> {
+    // Connect turns the integration on; Disconnect deletes the connection,
+    // which also turns it off.
     const response = this.page.waitForResponse(
       (candidate) =>
-        /\/api\/integrations\/\d+\/enabled$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
+        new RegExp(
+          `/api/integrations/\\d+/${connected ? "enabled" : "connection"}$`
+        ).test(new URL(candidate.url()).pathname) &&
+        candidate.request().method() === (connected ? "PUT" : "DELETE")
     );
     await (
-      enabled
-        ? this.installButton(integration)
-        : this.uninstallButton(integration)
+      connected
+        ? this.connectButton(integration)
+        : this.disconnectButton(integration)
     ).click();
     expect((await response).ok()).toBeTruthy();
-    await this.expectInstalled(integration, enabled);
-  }
-
-  /** Uninstalls; it also removes the user's own sign-in. */
-  async uninstall(integration: string): Promise<void> {
-    await this.setEnabled(integration, false);
+    await this.expectConnected(integration, connected);
   }
 
   /** Opens the Actions tab, which shows once the integration has actions. */

@@ -278,16 +278,16 @@ export const SWR_KEYS = {
   adminIntegrations: "/api/admin/integrations",
   adminIntegrationPresets: "/api/admin/integrations/presets",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
+  adminMcpApps: "/api/admin/integrations/mcp-apps",
+  mcpApps: "/api/integrations/mcp-apps",
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/actions`,
-  adminIntegrationInstallationPolicy: (integrationId: number) =>
-    `/api/admin/integrations/${integrationId}/installation-policy`,
+  adminIntegrationAvailability: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/availability`,
   adminIntegrationServerUrls: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/server-urls`,
-  adminIntegrationGroupSettings: (integrationId: number) =>
-    `/api/admin/integrations/${integrationId}/group-settings`,
   integrations: "/api/integrations",
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
   agentIntegrationIds: (agentId: number) =>

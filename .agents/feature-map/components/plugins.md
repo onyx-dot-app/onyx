@@ -14,66 +14,75 @@ Group or user restriction needs EE.
 
 - **An admin** opens the Agents & Plugins sidebar section. Admin >
   Integrations (`/admin/integrations`, the same `CustomizeLayout` header as
-  Customize, with kind pills All, MCP servers, Apps) lists the MCP servers and apps from
-  `GET /admin/integrations`, with Name (under it the "No access" reason for a
-  manager with no access of its own, else the description) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
-  status badge only when not ready, then Install Setting and the row menu
-  (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Uninstall; the name and description have no edit control)
-  (ten to a page through `sections/customize/AdminTable.tsx`, the same
-  `SearchableTable` as Admin Skills and Plugins: the search in the bar above
-  the rows, the selected count at its start, and the `AdminBulkMenu` "…"
-  with Uninstall, which calls `DELETE /admin/integrations/{id}` per selected
-  row, and a row the admin cannot delete has a disabled checkbox whose tooltip says why; rows use `AdminNameCell`, and an integration with no brand logo gets
-  its type icon tinted by `sections/customize/skillIcon.tsx:stableTint`; below it `sections/integrations/RequestedIntegrations.tsx`
+  Customize) has one table: the integrations from
+  `GET /admin/integrations`, then each app of the catalog that the organization
+  can set up and does not have yet (`GET /admin/integrations/mcp-apps`), as a
+  Needs setup row with Set up: Name (the setup reason when `setup_reason`
+  is set, else the description, else the owner of a private one) with
+  the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
+  State and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
+  also the detail page header menu: View details in a table row, Delete; the
+  name and description have no edit control) (ten to a page through `sections/customize/AdminTable.tsx`, the
+  same `SearchableTable` as Admin Skills and Plugins: the search in the bar
+  above the rows, the selected count at its start, and the `AdminBulkMenu`
+  "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
+  selected row, and a row the admin cannot delete has a disabled checkbox
+  whose tooltip says why; rows use `AdminNameCell`, and an integration with
+  no brand logo gets its type icon tinted by
+  `sections/customize/skillIcon.tsx:stableTint`). The State column shows
+  Needs setup with a Set up button while the server reports a
+  `AdminIntegration.setup_reason` to the Configuration tab or the app's setup page,
+  else the access select of `AdminIntegration.state`
+  (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or
+  Required; a global action manager changes it through
+  `PUT /admin/integrations/{id}/availability` with `{state, group_settings}`,
+  each group setting `{group_id, state}`, the one admin write of the access
+  for everyone and the group settings). Integrations are deleted with
+  Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, or one row per catalog entry (`catalog_key`)
-  for the servers of the entry, filtered by the page search, with an
-  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only; a server that any integration serves, also one that is Off, is not requested) (Install Setting is shown as Not
-  available and locked while its `setup_reason` is set; `PUT .../availability`
-  then refuses only a change that gives more access than now, a new user grant included, in `integrations/service.py:set_availability__no_commit` (`check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`)); a type filter and
-  search. The "Add"
-  menu (here and on the Customize Integrations tab) has MCP server, Custom
-  API and From catalog. Built-in apps (presets) are added from From catalog
-  or the Customize Integrations catalog: each opens the add form at that preset's setup (`start.kind:
-  "preset"`), with or without Craft. Onyx suggests no
-  public MCP servers; admins add those themselves.
-  The catalog (`sections/integrations/useIntegrationCatalog.ts`) leaves out a preset whose `preset_id` is in `GET /admin/integrations`,
-  because a built-in app has only one app row.
-  Each opens the two-step
-  add form: a name and a URL, then the detected sign-in, which posts to
-  `POST /admin/integrations`. On both lists the form is a subpage
-  under an Integrations > Create breadcrumb, at
-  `/app/customize/integrations/new` or `/admin/integrations/new` (`?kind=api`,
-  `?preset=<id>`, or the prefill of a plugin link;
+  for the servers of the entry, filtered by the page search, with a Set up that opens the prefilled add form, for global MANAGE_ACTIONS holders
+  only; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`). The "Add" menu (here and on the Customize
+  Integrations tab) has MCP server and Custom API. Onyx suggests no public MCP
+  servers; admins add those themselves. Each opens the two-step add form: a
+  name and a URL, then the detected sign-in, which posts to
+  `POST /admin/integrations`. On both lists the form is a subpage under an
+  Integrations > Create breadcrumb, at `/app/customize/integrations/new` or
+  `/admin/integrations/new` (`?kind=api`, or the prefill of a plugin link;
   `lib/customize/paths.ts:addIntegrationHref`). Both lists render
   `sections/integrations/AddIntegrationPage.tsx`, which parses the URL with
-  `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart` and shows "not available"
-  for a catalog app that is already added. The admin integration
-  page (`sections/integrations/IntegrationDetailPage.tsx`) is a subpage that
-  `sections/integrations/IntegrationsPage.tsx` renders in place of the list;
-  `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
-  global action manager sees "For the organization" (under Advanced); everyone
-  else adds "For me".
-  The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
-  in the list) is the company setting; a global action
-  manager changes it through `PUT /admin/integrations/{id}/availability`.
-  Off (Not available) leaves only the users and groups that it is given to.
-  A plugin holds skills only. The detail page header's Share opens
-  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the users
-  that it is given to (`user_ids`), the install setting and Group Access, as
-  far as `access_scope` allows (`SkillGroupAccess`, through
-  the same `PUT /admin/integrations/{id}/availability`). Save stores them in
-  one write; Overview shows them as facts. The member list shows an integration with a group setting as No
-  access to a user outside those groups, below the usable ones; a private
-  integration stays hidden. The detail page
-  `/admin/integrations/[id]` has Overview (name, description, creator, who
-  gets it),
-  Configuration (sign-in settings, the preset account settings and the
-  organization connection) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Auto, Ask or Blocked). The tabs stay
+  `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`.
+  `/admin/integrations/new?app=<key>` (`lib/customize/paths.ts:setUpMcpAppHref`)
+  is the setup page of an app (`sections/integrations/McpAppSetupPage.tsx`):
+  the product checklist, all on by default (a product that the client in use
+  cannot serve is off with its reason); the numbered vendor console steps with
+  links, and the redirect URI and the enable command with copy buttons; the
+  client ID and secret when the app needs a client and Onyx has none; on cloud,
+  "Use your own OAuth app" under Advanced; the server URL of each product under
+  Advanced; and the access select. Set up posts `POST /admin/integrations`
+  with `config.mcp_app` and `config.products` and opens the Actions tab. The
+  admin integration page (`sections/integrations/IntegrationDetailPage.tsx`)
+  is a subpage that `sections/integrations/IntegrationsPage.tsx` renders in
+  place of the list; `web/src/app/admin/integrations/layout.tsx` keeps that
+  page mounted; its header shows the admin state badge. Only a global action
+  manager sees "For the organization" (under Advanced); everyone else adds
+  "For me". Off keeps the integration private: its owner and its shares use
+  it. A plugin holds skills only. The detail page header's Share opens
+  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the
+  people shares of a private integration, and for a global action manager the
+  access for everyone and Group Access (`SkillGroupAccess`, whose skill
+  sharing choices the dialog maps to the availability states, through the
+  same `PUT /admin/integrations/{id}/availability`). Save stores them in
+  one write; Overview shows them as facts. The detail page
+  `/admin/integrations/[id]` has Overview (name, description, owner, access,
+  switch),
+  Configuration (the products of an app with their on/off checkboxes, which
+  `PATCH /admin/integrations/{id}` changes, sign-in settings, the preset
+  account settings and the organization connection) and Actions ("Default for new actions", then
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked; an app lists
+  the tools of each product under the product). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   sign-in fields only when they changed, because the backend replaces each
   one it gets.
@@ -109,15 +118,15 @@ Group or user restriction needs EE.
   it; the sidebar and tab links open it fresh. A card has the icon,
   name (a link to the item's page, which is the card's keyboard and
   screen-reader path; the card answers mouse clicks only), description and
-  its install state
+  its control. A skill or plugin card has an install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
   user can turn it off (Try in chat opens the `/` name of the chat skill with
   the same plugin id and skill path,
-  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
-  in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
-  Detail pages take their Required badge (`useRequiredBadge`) and their
-  Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
+  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge; Always
+  on; nothing when unavailable); an integration card has its member state
+  (below). Detail pages take their Required badge (`useRequiredBadge`) and
+  their Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
   filter their table in the table bar
   (`sections/customize/AdminTable.tsx:AdminSourceFilter`): Skills and Plugins
@@ -186,49 +195,46 @@ Group or user restriction needs EE.
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
-  integrations a member sees (`lib/customize/integrations.ts:listIntegrations`),
-  installed or not, in Created by you or the organization's section, and, for
-  users who can set up integrations, the ready-made apps nobody added yet
-  (From Onyx, with Set up). Every catalog item has one
-  `lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`. A member
-  sees an integration as Installed (on; Required shows a badge) or Install
-  (`lib/customize/integrations.ts:integrationInstallState`): one that needs the
-  user's sign-in, or whose personal sign-in expired, shows Install; a Required
-  one that needs it keeps the badge and shows Sign in; one that is on but
-  needs a fix only an admin or an Onyx sign-in makes stays installed. When the
-  sign-in does not work (`integrationSignInProblem`: expired, on or off, or
-  on with nobody signed in), the status line warns "Sign-in expired" or "Not
-  signed in" and says who fixes it: the member with Install or Sign in when
-  `connectAction` is not null, else an Onyx sign-in for an Onyx login, else
-  an admin. It holds the server's reason in a named tooltip. One the member cannot act on is hidden,
-  except the member's own and one the member turned on. The integration page's status line (`IntegrationStatus`) says
-  "Installed for you" or "Installed by your admin" in green; the Overview's
-  Sign-in fact (`AccessMode`) says "Shared account" or "Your own account", with
-  a tooltip. The fact follows the member's status, not only `auth_mode`: a
-  migrated custom app in individual mode whose member saved no values calls
-  with the organization values
-  (`integrations/connections.py:_with_legacy_defaults`), so its status sets
-  `uses_organization_connection`, the fact says "Shared account", and the menu
-  offers no Disconnect. An installed card's "..." menu has Uninstall; the page's "..." menu
-  (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one (the server refuses Disconnect of a Required one). Install turns the integration on and, when it
-  needs the user's account, signs in through `useIntegrationConnect`
-  (`onBeforeConnect`; a failed or cancelled sign-in turns it off again).
-  Uninstall turns it off and deletes the user's own connection. The catalog
-  sections are From your organization (organization and shared
-  integrations), Created by you and, for a user with manage:actions, From
-  Onyx: the presets not added yet
-  (`sections/integrations/useIntegrationCatalog.ts`, shared with the add
-  form). A card's line is the integration's own description, else its
-  ready-made app's, else its kind and host
-  (`lib/customize/hooks.ts:useIntegrationDescription`); catalog cards in a
-  section are all one height (`CardGrid` `equalRows`). Its + installs in place
-  and, when the integration needs a sign-in, signs in from the card in the
-  same click (`sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`,
-  through `useIntegrationConnect`); a preset card opens the add form at that preset. Onyx suggests no public MCP
-  servers. One the member cannot act on (no access, or waiting
-  for setup) is not shown, except the member's own and one the member turned
-  on; one that waits for setup shows to a user who can set it up, with Needs
-  setup and a link to its admin page. The header has a gear to `/admin/integrations`
+  integrations that `GET /integrations` returns, in Created by you or the
+  organization's section, and in From Onyx the apps of the catalog that the
+  user does not have yet (`GET /integrations/mcp-apps`). Members connect;
+  admins set up. One verb pair, Connect and Disconnect, is on every member
+  surface (cards, pages, the chat connect card and prompt, the composer menu
+  and plugin needs). Each card shows the member state that the server computes
+  (`access.state`, drawn by
+  `sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`):
+  the Required badge, the state, then the one member control
+  (`sections/plugins/IntegrationConnectButton.tsx`, also on the page header,
+  the chat connect card, the required gate and plugin needs): Connect when Not
+  connected, Disconnect when Connected and not Required, else the reason line;
+  where a member would read "Ask your admin to set this up", a user who can set
+  it up gets Set up (the integration's configuration or the app's setup page). The copy of each state and reason code comes from
+  `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
+  same words on every surface; a code the client does not know shows the
+  service's `message`. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
+  is the user's own sign-in when the integration needs one
+  (`lib/integrations/connect.ts:needsUserSignIn`: OAuth in a tab opened
+  inside the click, or the API key form); the server turns the integration
+  on when the sign-in completes. For a shared or no sign-in it is
+  `PUT /integrations/{id}/enabled`, which refuses an individual sign-in.
+  Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
+  which turns it off and deletes the user's own connection. An app of the catalog that the user does not have shows the member state of `McpApp.access`; Connect adds the app for
+  the user with `POST /integrations/mcp-apps/{key}` and signs in. An app the
+  user added stays in From Onyx. The member page of an app names its products
+  in place of a server URL. Logos of apps come from
+  `sections/integrations/integrationLogo.ts:mcpAppLogo`.
+  The integration page's status line (`IntegrationStatus`) shows the state
+  and the reason line; the Overview's Sign-in fact (`AccessMode`) names
+  Shared or Personal access, with a tooltip; a migrated custom app in
+  individual mode whose member saved no values calls with the organization
+  values (`status.uses_organization_connection`), so the fact names Shared
+  access. A card's line is the reason line,
+  else the integration's own description, else its ready-made app's, else its
+  kind and host (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
+  cards in a section are all one height (`CardGrid` `equalRows`). The
+  sidebar lists the connected integrations
+  (`lib/customize/integrations.ts:connectedIntegrations`). The header has a
+  gear to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
   (preset, then server host, then a brand word in the name, else the kind's
   icon), also on the admin list and detail page.
@@ -236,9 +242,12 @@ Group or user restriction needs EE.
   one an admin made available only to groups the user is not in. Those come
   as `not_available` rows with no configuration, connection or owner
   (`integrations/service.py:_no_access_views`); the member page does not
-  show them. An integration that is Off and not given to the user stays
-  hidden. Members share nothing; an action manager gives an integration
-  through `PUT /admin/integrations/{id}/availability`. A row opens
+  show them. A private integration stays hidden. A user who manages a private
+  integration (`access.can_manage`) gets a "..." menu with Share
+  (`sections/plugins/ShareIntegrationModal.tsx`: specific people, groups in
+  EE, no permission picker, `PUT /integrations/{id}/access`) and Publish to Org
+  (`PUT /admin/integrations/{id}/availability` with `available`, off
+  without global manage:actions). A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
   as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name,
   the Required badge and the status line (`IntegrationPanelStatus`), then one
@@ -259,8 +268,8 @@ Group or user restriction needs EE.
   that use it. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
-  Allow (saved as Always allow). A scoped action manager adds an integration,
-  Off and given to itself, from the Integrations Add menu.
+  Allow (saved as Always allow). A member with manage:actions adds a private integration
+  ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's connected integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
   own. The default agent uses each integration that is on for the user (Customize). A custom
@@ -341,11 +350,15 @@ and does not redirect to the skill page. A skill row sets
 SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
-shows each need: `lib/plugins/needs.ts:liveNeedState` reads the state of the
-matched integration from `GET /integrations`, so a row follows a switch or a
-sign-in at once, and `needAction` maps the state to one action (Turn on,
-Connect, Add for your team with `newIntegrationHref` filling the add form, or
-the "Ask an admin" note; other states have only the badge). The add form
+shows each app that a plugin needs, one row for each integration or app of
+the catalog (`integrations/plugin_needs.py:app_need_views`; an app such as
+Google Workspace has many servers and one sign-in), with the same state words
+as every surface: `lib/plugins/needs.ts:liveNeedAccess` reads the state of the
+matched integration from `GET /integrations`, so a row follows a connect at
+once. The server sends each view's member state, reason and `can_set_up`; a
+need on a product that is off in its integration is the reason product_off on
+that integration's row. Each row has the one member control, or for a server
+that no app serves, Set up (the prefilled add form) or the reason line. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
 manages has the same brand logo as the server
@@ -359,12 +372,14 @@ integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
 (`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
 `MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:memberPluginEntries` gives each plugin its install state
-(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); when the response leaves a supported need not
-on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
-`installation_policy` is the user's own setting (group settings and user
-grants included). `sections/plugins/ShareIntegrationModal.tsx` writes the users
-and groups through `PUT /admin/integrations/{id}/availability`; it reuses
-`AddPeoplePicker` with no permission menu.
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); Install is never blocked by an app that is
+not connected: when the response leaves a supported need not connected,
+`sections/modals/plugins/PluginTurnOnModal.tsx` lists those apps with
+Connect, and the plugin page shows the same list. Each integration row carries `access`; its
+`installation_policy` is the user's own setting (group settings and shares
+included). `sections/plugins/ShareIntegrationModal.tsx` reads and replaces the
+shares through `/integrations/{id}/access`; it reuses `AddPeoplePicker` with
+no permission menu.
 `sections/plugins/IntegrationConnectModal.tsx` shows the
 status of each integration and its action; the API key form
 (`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
@@ -374,12 +389,12 @@ and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the sam
 **Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
 extension new tab and side panel). It shows a page in place of the app, which is not rendered then, so
-a dialog of the gate centers on the screen. It shows while any integration's `integrationInstallState` is
-`requiredSignIn`, the same state that gives its card the Sign in button: the user's
-`access.installation_policy` is REQUIRED, `access.state` is `sign_in` (the backend now sends `not_connected`, see [[mcp-and-custom-tools]] Known issues), and
-`connectAction` is not null. An integration only an admin can fix never blocks.
-Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
-stays after it connects (`status.state` is `connected`), and a count shows how many
+a dialog of the gate centers on the screen. It shows while any integration has
+`access.required` and `access.state` `not_connected`. An integration only an
+admin can fix (`not_available`) never blocks.
+Each row reuses `IntegrationConnectButton` and shows the reason line of its
+member state. A row
+stays after it connects (`access.state` is `connected`), and a count shows how many
 rows are connected. A row that stops being required with no connection leaves the
 gate. Continue opens when no row needs a sign-in. No user has a way past the
 gate, an admin included: a failed or cancelled connect attempt leaves it in place. An admin
@@ -509,12 +524,14 @@ only the configuration of a chat that does not exist yet.
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only `PUT /admin/integrations/{id}/availability` changes who gets it. A
-   query flag alone must never enable tools for the whole workspace.
+   Only the admin access write (`PUT /admin/integrations/{id}/availability`,
+   from the State select and Share) turns an integration on or off. A query flag alone
+   must never enable tools for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
-   `reauth_required`, and null only without a user. Whether a Connect action
-   exists comes from `web/src/lib/integrations/connect.ts:connectAction`.
+   `reauth_required`, and null only without a user. Whether Connect shows
+   comes from the member state (`access.state`); whether it signs in comes
+   from `web/src/lib/integrations/connect.ts:needsUserSignIn`.
    An integration with one organization account has no member flow.
 9. `member-directory-no-admin-endpoints` **The member directory must not call
    admin endpoints.** A scoped manager or a member cannot read them. The only
@@ -573,7 +590,7 @@ only the configuration of a chat that does not exist yet.
   `INTEGRATION_SHAPE_ICONS` in `web/src/sections/integrations/integrationLabels.ts`.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
-  `connectAction` in `web/src/lib/integrations/connect.ts`, and a branch in
+  `needsUserSignIn` in `web/src/lib/integrations/connect.ts`, and a branch in
   `web/src/sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a

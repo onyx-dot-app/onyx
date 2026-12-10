@@ -62,7 +62,7 @@ export default function RequestedIntegrations({
 }: RequestedIntegrationsProps) {
   const t = useTranslations("admin.integrations.requested");
   const columnCopy = useTranslations("admin.integrations.columns");
-  const needCopy = useTranslations("plugins.needs");
+  const setUpCopy = useTranslations("admin.integrations.mcpApps");
   const menuCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
 
@@ -126,7 +126,7 @@ export default function RequestedIntegrations({
               kind: "action",
               id: "add",
               icon: SvgPlus,
-              title: needCopy("add.label"),
+              title: setUpCopy("setUp"),
               onSelect: () => add(server),
             },
           ]}
@@ -142,7 +142,7 @@ export default function RequestedIntegrations({
       columns={columns}
       getRowId={(server) => server.url}
       onRowClick={add}
-      getRowLabel={(server) => needCopy("add.ariaLabel", { name: server.name })}
+      getRowLabel={(server) => setUpCopy("setUpLabel", { name: server.name })}
       search={search}
       emptyState={
         requested.failed ? (

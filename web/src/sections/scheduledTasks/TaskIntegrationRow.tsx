@@ -116,7 +116,7 @@ export default function TaskIntegrationRow({
         problem ??
         (!enabled
           ? t("disabledForTask")
-          : member?.access.state === "turn_on"
+          : member?.access.state === "not_connected"
             ? t("taskPolicyCountsOffInChats", counts)
             : t("taskPolicyCounts", counts))
       }

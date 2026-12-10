@@ -16,7 +16,10 @@ import {
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
@@ -38,6 +41,7 @@ export default function IntegrationDetailPage({
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
+  const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading, mutate } = useAdminIntegration(integrationId);
   const menuCopy = useTranslations("integrations.menu");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
@@ -49,8 +53,6 @@ export default function IntegrationDetailPage({
       scroll: false,
     });
   }
-
-  const status = data ? labels.status(data) : null;
 
   const tabs: DetailTab<IntegrationDetailTab>[] | null = data
     ? [
@@ -103,21 +105,31 @@ export default function IntegrationDetailPage({
       tab={parseIntegrationTab(searchParams.get("tab"))}
       onTabChange={selectTab}
       actions={
-        data &&
-        status && (
+        data && (
           <>
-            {status.color !== "success" && <Badge size={6} {...status} />}
-            {data.can_manage &&
-              (data.installation_policy === "NOT_AVAILABLE" ||
-                isGlobalHolder) && (
-                <Button
-                  prominence="secondary"
-                  icon={SvgShare}
-                  onClick={() => setSharing(true)}
-                >
-                  {menuCopy("share")}
-                </Button>
+            <Badge
+              size={6}
+              {...stateCopy.adminBadge(
+                data.setup_reason !== null ? "needs_setup" : data.state
               )}
+              tooltip={
+                stateCopy.serviceMessage({
+                  reason: data.setup_reason,
+                  message: data.message,
+                }) ??
+                stateCopy.adminReason(data) ??
+                undefined
+              }
+            />
+            {data.can_manage && (data.state === "off" || isGlobalHolder) && (
+              <Button
+                prominence="secondary"
+                icon={SvgShare}
+                onClick={() => setSharing(true)}
+              >
+                {menuCopy("share")}
+              </Button>
+            )}
             <IntegrationAdminMenu
               placement="header"
               integration={data}

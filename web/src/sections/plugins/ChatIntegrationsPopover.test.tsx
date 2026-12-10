@@ -50,7 +50,7 @@ function handle(): ToolConfigurationHandle {
 
 const linear = makeMemberIntegration({
   status: { state: "connected", reason: null },
-  access: makeAccess({ state: "on" }),
+  access: makeAccess({ state: "connected", reason: null }),
 });
 const reports = makeMemberIntegration({ id: 2, name: "Reports API" });
 

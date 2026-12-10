@@ -265,26 +265,48 @@ test("the field closes on blur only while it is empty", async () => {
   expect(screen.getByRole("link", { name: /^writing-kit/ })).toBeVisible();
 });
 
-test("an integration whose organization sign-in expired stays in the sidebar", async () => {
+test("the Integrations sidebar lists only the connected integrations, by name", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations");
   mockFetch({
     "/api/integrations": [
       makeMemberIntegration({
-        auth_mode: "shared",
-        status: { state: "needs_reconnect", reason: null },
-        access: makeAccess({ state: "sign_in" }),
+        id: 1,
+        name: "Zendesk",
+        access: makeAccess({ state: "connected", reason: null }),
+      }),
+      makeMemberIntegration({ id: 2, name: "Linear" }),
+      makeMemberIntegration({
+        id: 3,
+        name: "Box",
+        access: makeAccess({ state: "not_available", reason: "not_set_up" }),
+      }),
+      makeMemberIntegration({
+        id: 4,
+        name: "asana",
+        access: makeAccess({ state: "connected", reason: null }),
       }),
     ],
   });
   render(<CustomizeSidebarContent />);
 
-  expect(await screen.findByRole("link", { name: "Linear" })).toHaveAttribute(
-    "href",
-    "/app/customize/integrations/1"
-  );
+  const zendesk = await screen.findByRole("link", { name: "Zendesk" });
+  expect(zendesk).toHaveAttribute("href", "/app/customize/integrations/1");
+  const asana = screen.getByRole("link", { name: "asana" });
+  expect(
+    asana.compareDocumentPosition(zendesk) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("link", { name: "Linear" })
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Box" })).not.toBeInTheDocument();
+  expect(screen.getByText("Connected")).toBeInTheDocument();
+  expect(screen.queryByText("Installed")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Search connected" })
+  ).toBeInTheDocument();
 });
 
-test("Search installed on integrations matches the description that the card shows", async () => {
+test("Search connected on integrations matches the description that the card shows", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations");
   mockFetch({
     "/api/integrations": [
@@ -294,20 +316,22 @@ test("Search installed on integrations matches the description that the card sho
         description: null,
         server_url: "https://mcp.example.com/mcp",
         status: { state: "connected", reason: null },
-        access: makeAccess({ state: "on" }),
+        access: makeAccess({ state: "connected", reason: null }),
       }),
       makeMemberIntegration({
         id: 8,
         name: "Team Linear",
         status: { state: "connected", reason: null },
-        access: makeAccess({ state: "on" }),
+        access: makeAccess({ state: "connected", reason: null }),
       }),
     ],
   });
   render(<CustomizeSidebarContent />);
   const user = setupUser();
 
-  await user.click(await screen.findByRole("button", { name: copy.search }));
+  await user.click(
+    await screen.findByRole("button", { name: copy.connectedSearch })
+  );
   await user.keyboard("mcp.example.com");
   expect(screen.getByRole("link", { name: "Docs Server" })).toBeVisible();
   expect(

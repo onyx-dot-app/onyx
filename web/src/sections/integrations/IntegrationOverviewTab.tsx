@@ -5,8 +5,11 @@ import { MessageCard, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
-import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
+import { useIntegrationPolicyOptions } from "@/sections/integrations/IntegrationAccessSetting";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
@@ -22,9 +25,10 @@ export default function IntegrationOverviewTab({
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
-  const installation = useTranslations("admin.integrations.installation");
+  const access = useTranslations("admin.integrations.access");
+  const stateCopy = useIntegrationStateCopy();
   const groupCopy = useTranslations("skills.groups");
-  const policyCopy = useInstallationPolicyCopy();
+  const policyOptions = useIntegrationPolicyOptions();
   const format = useFormatter();
 
   return (
@@ -62,8 +66,8 @@ export default function IntegrationOverviewTab({
             ? [{ label: t("owner"), value: integration.access.owner_email }]
             : []),
           {
-            label: installation("title"),
-            value: policyCopy.label(integration.installation_policy),
+            label: access("title"),
+            value: stateCopy.adminLabel(integration.state),
           },
           ...(integration.group_settings.length > 0
             ? [
@@ -73,18 +77,21 @@ export default function IntegrationOverviewTab({
                     integration.group_settings.map((setting) =>
                       groupCopy("entry", {
                         name: setting.group_name,
-                        policy: policyCopy.label(setting.installation_policy),
+                        policy:
+                          policyOptions.find(
+                            (option) => option.value === setting.state
+                          )?.title ?? setting.state,
                       })
                     )
                   ),
                 },
               ]
             : []),
-          ...(integration.needs_setup
+          ...(integration.setup_reason !== null
             ? [
                 {
                   label: t("needsSetup"),
-                  value: integration.setup_reason ?? t("needsSetupDefault"),
+                  value: stateCopy.adminReason(integration) ?? "",
                 },
               ]
             : []),

@@ -113,27 +113,20 @@ test("shows the overview with no on/off switch", async () => {
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
   expect(view.getByText("admin@example.com")).toBeInTheDocument();
-  // The install setting is a fact; Share changes it.
-  expect(view.getByText(copy.installation.title)).toBeInTheDocument();
-  expect(
-    view.getByText(messages.skills.installationPolicy.AVAILABLE.label)
-  ).toBeInTheDocument();
-  expect(
-    view.queryByRole("combobox", { name: "Install setting of Linear" })
-  ).toBeNull();
+  // The access is a fact; Share changes it.
+  expect(view.getByText(copy.access.title)).toBeInTheDocument();
+  expect(view.getByText("Available")).toBeInTheDocument();
+  expect(view.queryByRole("combobox", { name: "Access of Linear" })).toBeNull();
   expect(screen.queryByRole("switch", { name: "Enabled" })).toBeNull();
 });
 
-test("Share holds the install setting and the group settings, and Save stores both in one request", async () => {
+test("Share holds the access and the group settings, and Save stores both in one request", async () => {
   mockGlobalHolder = true;
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
-      group_settings: [
-        { group_id: 3, group_name: "Sales", installation_policy: "REQUIRED" },
-      ],
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
     }),
-    [`PUT ${URL_DETAIL}/installation-policy`]: {},
-    [`PUT ${URL_DETAIL}/group-settings`]: makeDetail(),
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
     "/api/admin/integrations": [],
     "/api/integrations": [],
     "/api/manage/user-groups/minimal": [],
@@ -152,14 +145,15 @@ test("Share holds the install setting and the group settings, and Save stores bo
       String(input).endsWith("/api/integrations/1/access")
     )
   ).toBe(false);
-  await u.click(
-    dialog.getByRole("combobox", { name: "Install setting of Linear" })
-  );
-  await u.click(
-    await screen.findByRole("option", {
-      name: new RegExp(`^${messages.skills.installationPolicy.REQUIRED.label}`),
-    })
-  );
+  await u.click(dialog.getByRole("combobox", { name: "Access of Linear" }));
+  expect(
+    (await screen.findAllByRole("option")).map((option) => option.textContent)
+  ).toEqual([
+    `Off${copy.access.off}`,
+    `Available${copy.access.available}`,
+    `Required${copy.access.required}`,
+  ]);
+  await u.click(screen.getByRole("option", { name: /^Required/ }));
   await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
   // Nothing saves before Save.
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
@@ -172,20 +166,80 @@ test("Share holds the install setting and the group settings, and Save stores bo
   );
 
   await waitFor(() =>
-    expect(
-      requestBody(fetchMock, "PUT", `${URL_DETAIL}/group-settings`)
-    ).toEqual({
-      group_settings: [{ group_id: 3, installation_policy: null }],
-      installation_policy: "REQUIRED",
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "required",
+        group_settings: [{ group_id: 3, state: null }],
+      }
+    )
+  );
+  expect(
+    fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")
+  ).toHaveLength(1);
+});
+
+test("Share offers a group Same as everyone, Off, Available or Required", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      group_settings: [{ group_id: 3, group_name: "Sales", state: "required" }],
+    }),
+    "/api/manage/user-groups/minimal": [],
+  });
+  const u = user();
+  open();
+
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.integrations.menu.share,
     })
   );
-  // Two requests would check the group change against the new company
-  // setting, not the stored one.
+  const setting = await screen.findByRole("combobox", {
+    name: "Setting for Sales",
+  });
+  expect(setting).toHaveValue("Required");
+  await u.click(setting);
   expect(
-    fetchMock.mock.calls.some(([input]) =>
-      String(input).endsWith("/installation-policy")
-    )
-  ).toBe(false);
+    (await screen.findAllByRole("option")).map((option) => option.textContent)
+  ).toEqual([
+    `Same as everyone${copy.access.inheritDescription}`,
+    `Off${copy.access.off}`,
+    `Available${copy.access.available}`,
+    `Required${copy.access.required}`,
+  ]);
+});
+
+test("the overview names each group setting with the access words", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      group_settings: [
+        { group_id: 3, group_name: "Sales", state: "required" },
+        {
+          group_id: 4,
+          group_name: "Ops",
+          state: "off",
+        },
+        { group_id: 5, group_name: "Design", state: "available" },
+      ],
+    }),
+  });
+  open();
+  const view = await inPanel();
+  expect(
+    await view.findByText("Sales: Required, Ops: Off, and Design: Available")
+  ).toBeInTheDocument();
+});
+
+test("an integration that is off shows Off with Delete and no Turn on", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail({ state: "off" }) });
+  open();
+  expect(
+    await screen.findByText("Off", {
+      selector: "[data-opal-content-title]",
+    })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+  expect(screen.queryByText("Turn on")).not.toBeInTheDocument();
 });
 
 test("lists the URL patterns of a URL-pattern app", async () => {
@@ -206,21 +260,35 @@ test("lists the URL patterns of a URL-pattern app", async () => {
   expect(view.getByText("https://api.example.com/v1/*")).toBeInTheDocument();
 });
 
-test("shows the status badge only when the integration needs work", async () => {
-  mockFetch({ [URL_DETAIL]: makeDetail() });
-  open();
-  const view = await inPanel();
-  await view.findByText("Manage issues");
-  expect(screen.queryByText(copy.status.ready)).not.toBeInTheDocument();
-});
-
-test("shows Needs setup in the header", async () => {
-  mockFetch({ [URL_DETAIL]: makeDetail({ needs_setup: true }) });
+test("shows the state of the integration in the header", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      state: "required",
+    }),
+  });
   open();
   expect(
-    await screen.findByText(copy.status.needsSetup, {
+    await screen.findByText("Required", {
       selector: "[data-opal-content-title]",
     })
+  ).toBeInTheDocument();
+});
+
+test("shows Needs setup in the header and what the setup needs in the overview", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({
+      setup_reason: "missing_client",
+    }),
+  });
+  open();
+  expect(
+    await screen.findByText("Needs setup", {
+      selector: "[data-opal-content-title]",
+    })
+  ).toBeInTheDocument();
+  const view = await inPanel();
+  expect(
+    view.getByText("Add the OAuth client ID and secret.")
   ).toBeInTheDocument();
 });
 
@@ -234,15 +302,10 @@ test("deletes the integration after a confirmation", async () => {
   open();
   const view = await inPanel();
   await view.findByText("Manage issues");
-  await u.click(
-    screen.getByRole("button", { name: detailCopy.overview.delete.label })
-  );
-  const dialog = await screen.findByRole("dialog");
-  await u.click(
-    within(dialog).getByRole("button", {
-      name: detailCopy.overview.delete.confirm,
-    })
-  );
+  await u.click(screen.getByRole("button", { name: "Delete" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Delete Linear?")).toBeInTheDocument();
+  await u.click(dialog.getByRole("button", { name: "Delete" }));
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations")
   );
@@ -268,7 +331,7 @@ test("disables the controls when the admin cannot manage it", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("hides Uninstall for an app that Onyx provides", async () => {
+test("hides Delete for an app that Onyx provides", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ can_delete: false }) });
   open();
   const view = await inPanel();
@@ -1443,7 +1506,7 @@ test("connects the organization account with an API key", async () => {
       state: "not_set_up",
       reason: null,
     },
-    needs_setup: true,
+    setup_reason: "organization_not_connected",
   });
   const fetchMock = mockFetch({
     [URL_DETAIL]: shared,
@@ -1457,6 +1520,10 @@ test("connects the organization account with an API key", async () => {
   open("configuration");
   const view = await inPanel();
   const key = await view.findByLabelText("API key");
+  expect(view.getByText("Not connected")).toBeInTheDocument();
+  expect(
+    view.getByText("Connect the organization account.")
+  ).toBeInTheDocument();
   await u.type(key, "secret-1");
   await u.click(
     view.getByRole("button", {
@@ -1471,24 +1538,20 @@ test("connects the organization account with an API key", async () => {
 });
 
 test.each([
-  ["the company has it as Required", "REQUIRED", "AVAILABLE", true],
-  ["a group has it as Required", "AVAILABLE", "REQUIRED", true],
-  ["no one has it as Required", "AVAILABLE", "DEFAULT", false],
+  ["the company has it as Required", "required", "available", true],
+  ["a group has it as Required", "available", "required", true],
+  ["no one has it as Required", "available", "off", false],
 ] as const)(
   "the disconnect of an organization account when %s",
-  async (_case, companyPolicy, groupPolicy, blocked) => {
+  async (_case, companyState, groupState, blocked) => {
     const fetchMock = mockFetch({
       [URL_DETAIL]: makeDetail({
         auth_mode: "shared",
         auth_method: "api_key",
         oauth_client: null,
-        installation_policy: companyPolicy,
+        state: companyState,
         group_settings: [
-          {
-            group_id: 3,
-            group_name: "Sales",
-            installation_policy: groupPolicy,
-          },
+          { group_id: 3, group_name: "Sales", state: groupState },
         ],
         organization_status: { state: "connected", reason: null },
       }),
@@ -1554,6 +1617,7 @@ test("client credentials get a new organization token and cannot disconnect", as
       detailCopy.configuration.signIn.clientCredentialsDescription
     )
   ).toBeInTheDocument();
+  expect(view.getByText("Connected")).toBeInTheDocument();
   expect(
     view.queryByText(detailCopy.configuration.signIn.description)
   ).not.toBeInTheDocument();

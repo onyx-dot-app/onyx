@@ -13,16 +13,16 @@ import type {
 
 /**
  * An integration owns its access. A member's card shows one state
- * (installed, Required, Install, or no card); the member installs and
- * uninstalls an integration; the owner shares a private one; an admin sets
- * the company install setting.
+ * (Connected, Required, Not connected, or no card); the member connects and
+ * disconnects an integration; the owner shares a private one; an admin sets
+ * the access for everyone.
  */
 test.describe("Integration access", () => {
   test.describe.configure({ mode: "serial" });
 
   const suffix = Date.now().toString();
-  const onName = `PW On ${suffix}`;
-  const turnOnName = `PW Turn On ${suffix}`;
+  const connectedName = `PW Connected ${suffix}`;
+  const availableName = `PW Available ${suffix}`;
   const signInName = `PW Sign In ${suffix}`;
   const privateName = `PW Private ${suffix}`;
   const member = {
@@ -87,9 +87,9 @@ test.describe("Integration access", () => {
   test.beforeAll(async ({ browser }) => {
     await withClient(browser, "admin_auth.json", async (admin) => {
       const policies: [string, AuthMode, InstallationPolicy][] = [
-        [onName, "none", "DEFAULT"],
-        [turnOnName, "none", "AVAILABLE"],
-        [signInName, "individual", "DEFAULT"],
+        [connectedName, "none", "AVAILABLE"],
+        [availableName, "none", "AVAILABLE"],
+        [signInName, "individual", "AVAILABLE"],
       ];
       for (const [name, authMode, policy] of policies) {
         const created = await admin.createIntegration(
@@ -100,6 +100,18 @@ test.describe("Integration access", () => {
       }
       await admin.registerUser(member.email, member.password);
     });
+    // Available is opt-in: the member connects one integration first.
+    const memberContext = await browser.newContext();
+    try {
+      const memberPage = await memberContext.newPage();
+      await apiLogin(memberPage, member.email, member.password);
+      await new OnyxApiClient(memberPage.request).setIntegrationEnabled(
+        ids[connectedName]!,
+        true
+      );
+    } finally {
+      await memberContext.close();
+    }
     // A second admin owns a private integration, so the first admin
     // manages it with no access of their own.
     const context = await browser.newContext();
@@ -118,7 +130,7 @@ test.describe("Integration access", () => {
     });
   });
 
-  test("a member sees installed and installable integrations, and a manager sees No access", async ({
+  test("a member sees connected and not connected integrations, and an admin sees a private one as Off", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -128,34 +140,34 @@ test.describe("Integration access", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(onName, "on");
-    await customize.expectIntegrationState(turnOnName, "install");
-    await customize.expectIntegrationState(signInName, "install");
-    await customize.expectIntegrationAbsent(privateName);
+    await customize.expectIntegrationState(connectedName, "connected");
+    await customize.expectIntegrationState(availableName, "not_connected");
+    await customize.expectIntegrationState(signInName, "not_connected");
+    await customize.expectIntegrationState(privateName, "absent");
 
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
-    await admin.expectNoAccess(privateName);
+    await admin.expectIntegrationVisible(privateName);
+    await expect(admin.accessSetting(privateName)).toHaveText("Off");
   });
 
-  test("a member installs and uninstalls an integration", async ({ page }) => {
+  test("a member connects and disconnects an integration", async ({ page }) => {
     await page.context().clearCookies();
     await apiLogin(page, member.email, member.password);
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.installIntegration(turnOnName);
-    await customize.expectIntegrationState(turnOnName, "on");
+    await customize.connectIntegration(availableName);
 
     const detail = new CustomizeIntegrationPage(page);
-    await detail.goto(ids[turnOnName]!);
-    await detail.setEnabled(turnOnName, false);
+    await detail.goto(ids[availableName]!);
+    await detail.setConnected(availableName, false);
 
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(turnOnName, "install");
+    await customize.expectIntegrationState(availableName, "not_connected");
   });
 
   test("the owner shares a private integration and the member then sees it", async ({
@@ -172,26 +184,26 @@ test.describe("Integration access", () => {
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(privateName, "install");
+    await customize.expectIntegrationState(privateName, "not_connected");
   });
 
-  test("an admin makes an integration Required and the member cannot uninstall it", async ({
+  test("an admin makes an integration Required and the member cannot disconnect it", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
-    await admin.setInstallSetting(turnOnName, "Required");
+    await admin.setAccess(availableName, "Required");
 
     await page.context().clearCookies();
     await apiLogin(page, member.email, member.password);
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.expectIntegrationState(turnOnName, "required");
+    await customize.expectIntegrationState(availableName, "required");
     const detail = new CustomizeIntegrationPage(page);
-    await detail.goto(ids[turnOnName]!);
-    await expect(detail.uninstallButton(turnOnName)).toHaveCount(0);
+    await detail.goto(ids[availableName]!);
+    await expect(detail.disconnectButton(availableName)).toHaveCount(0);
   });
 });

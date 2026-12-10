@@ -6,12 +6,15 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
-import type { MemberIntegration } from "@/lib/integrations/types";
 import type { PluginNeed } from "@/lib/plugins/types";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import messages from "@/i18n/messages/en.json";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 
 const PLUGIN_ID = "11111111-1111-4111-8111-111111111111";
 const NOT_FOUND = "This plugin is not available to you, or it was removed.";
@@ -79,7 +82,7 @@ test("the member page does not open a plugin that members cannot see", async () 
   expect(screen.queryByText("private-kit")).not.toBeInTheDocument();
 });
 
-test("an uploaded plugin lists its needs and turning it on shows the ones not on", async () => {
+test("an uploaded plugin lists its needs and turning it on shows the ones not connected", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const needs: PluginNeed[] = [
     {
@@ -89,8 +92,11 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
       transport: "http",
       url_problem: null,
       supported: true,
-      state: "not_added",
+      state: "not_available",
+      reason: "not_set_up",
       integration_id: null,
+      mcp_app: null,
+      can_set_up: false,
     },
     {
       kind: "mcp",
@@ -99,8 +105,11 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
       transport: "stdio",
       url_problem: null,
       supported: false,
-      state: "not_supported",
+      state: "not_available",
+      reason: "not_supported",
       integration_id: null,
+      mcp_app: null,
+      can_set_up: false,
     },
   ];
   const plugin = customFixture({
@@ -136,12 +145,27 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
 
   await user.click(screen.getByRole("button", { name: "Install" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("review-kit is on")).toBeInTheDocument();
-  expect(within(dialog).getByText("Not added")).toBeInTheDocument();
-  expect(within(dialog).getByText("Not supported")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(
+      messages.plugins.turnOn.title.replace("{name}", "review-kit")
+    )
+  ).toBeInTheDocument();
+  expect(dialog).toHaveAccessibleDescription(
+    "review-kit works without them. Connecting uses your own account."
+  );
+  const linear = within(dialog).getByRole("row", { name: /^linear / });
+  expect(within(linear).getByText("Not available")).toBeInTheDocument();
+  expect(
+    within(linear).getByText("Ask your admin to set this up.")
+  ).toBeInTheDocument();
+  const git = within(dialog).getByRole("row", { name: /^git / });
+  expect(within(git).getByText("Not available")).toBeInTheDocument();
+  expect(
+    within(git).getByText("Onyx cannot use this server.")
+  ).toBeInTheDocument();
 });
 
-test("turning on a plugin refreshes the integration rows it turned on", async () => {
+test("turning on a plugin refreshes the states of its integration rows", async () => {
   window.history.replaceState(
     null,
     "",
@@ -155,7 +179,10 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
     url_problem: null,
     supported: true,
     state,
+    reason: null,
     integration_id: 3,
+    mcp_app: null,
+    can_set_up: false,
   });
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -167,39 +194,22 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
       ],
-      needs: [searchNeed("turn_on")],
+      needs: [searchNeed("not_connected")],
       hooks: [],
     },
   });
   let enabled = false;
-  const integration = (): MemberIntegration => ({
-    id: 3,
-    kind: "mcp",
-    shape: "mcp_server",
-    name: "Search",
-    description: null,
-    preset_id: null,
-    auth_mode: "none",
-    auth_method: null,
-    credential_fields: [],
-    status: { state: "connected", reason: null },
-    access: {
-      state: enabled ? "on" : "turn_on",
-      installation_policy: "AVAILABLE",
-      user_choice: null,
-      user_enabled: enabled,
-      owner_email: null,
-      is_owner: false,
-      can_manage: false,
-      shared_with_everyone: true,
-    },
-    users_can_save_always_allow: false,
-    credential_values: {},
-    external_app_id: null,
-    service_urls: [],
-    mcp_server_id: null,
-    server_url: null,
-  });
+  const integration = () =>
+    makeMemberIntegration({
+      id: 3,
+      name: "Search",
+      auth_mode: "none",
+      auth_method: null,
+      status: { state: "connected", reason: null },
+      access: enabled
+        ? makeAccess({ state: "connected", reason: null })
+        : makeAccess({ reason: "turned_off", user_enabled: false }),
+    });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
     [`/api/plugins/${PLUGIN_ID}`]: plugin,
@@ -209,21 +219,28 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
       return {
         ...plugin,
         enabled: true,
-        plugin: { ...plugin.plugin, needs: [searchNeed("on")] },
+        plugin: { ...plugin.plugin, needs: [searchNeed("connected")] },
       };
     },
   });
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+  expect(
+    await screen.findByText(
+      "review-kit works without the apps that are not connected."
+    )
+  ).toBeInTheDocument();
 
   const row = await screen.findByRole("row", { name: /^search / });
-  expect(await within(row).findByText("Turn on")).toBeInTheDocument();
+  expect(await within(row).findByText("Not connected")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Install" }));
 
-  await waitFor(() => expect(within(row).getByText("On")).toBeInTheDocument());
+  await waitFor(() =>
+    expect(within(row).getByText("Connected")).toBeInTheDocument()
+  );
 });
 
-test("the turn-on dialog lists only the integrations that are not on", async () => {
+test("the turn-on dialog lists only the integrations that are not connected", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const need = (name: string, state: PluginNeed["state"]): PluginNeed => ({
     kind: "mcp",
@@ -233,7 +250,10 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
     url_problem: null,
     supported: true,
     state,
+    reason: null,
     integration_id: null,
+    mcp_app: null,
+    can_set_up: false,
   });
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -245,7 +265,7 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
       ],
-      needs: [need("search", "on"), need("docs", "not_added")],
+      needs: [need("search", "connected"), need("docs", "not_connected")],
       hooks: [],
     },
   });

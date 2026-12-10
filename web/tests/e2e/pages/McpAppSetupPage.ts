@@ -1,0 +1,82 @@
+import { type Locator, type Page, expect } from "@playwright/test";
+
+/** The admin setup page of an app of the catalog,
+ * /admin/integrations/new?app=<key>. */
+export class McpAppSetupPage {
+  readonly page: Page;
+  readonly form: Locator;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.form = page.locator("[data-main-container]");
+  }
+
+  async expectLoaded(app: string): Promise<void> {
+    await expect(this.page).toHaveURL(/\/admin\/integrations\/new\?app=/);
+    await expect(
+      this.form.getByText(`Set up ${app}`, { exact: true })
+    ).toBeVisible();
+  }
+
+  product(name: string): Locator {
+    return this.form.getByRole("checkbox", { name, exact: true });
+  }
+
+  async setProduct(name: string, on: boolean): Promise<void> {
+    await this.product(name).setChecked(on);
+  }
+
+  async fillClient(clientId: string, clientSecret: string): Promise<void> {
+    await this.form
+      .getByRole("textbox", { name: "Client ID", exact: true })
+      .fill(clientId);
+    await this.form
+      .getByLabel("Client Secret", { exact: true })
+      .fill(clientSecret);
+  }
+
+  async openAdvanced(): Promise<void> {
+    const toggle = this.form.getByRole("button", {
+      name: /^(Expand|Fold) Advanced$/,
+    });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true")
+      await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
+
+  /** Points a product at another server, under Advanced. */
+  async setProductUrl(name: string, url: string): Promise<void> {
+    await this.openAdvanced();
+    await this.form
+      .getByRole("textbox", { name: `Server URL of ${name}`, exact: true })
+      .fill(url);
+  }
+
+  async chooseAccess(access: "Off" | "Available" | "Required"): Promise<void> {
+    await this.form
+      .getByRole("combobox", { name: "Access", exact: true })
+      .click();
+    await this.page
+      .getByRole("option", { name: new RegExp(`^${access}`) })
+      .click();
+  }
+
+  /** Sets the app up and returns the new integration id. */
+  async submit(): Promise<number> {
+    const response = this.page.waitForResponse(
+      (candidate) =>
+        new URL(candidate.url()).pathname === "/api/admin/integrations" &&
+        candidate.request().method() === "POST"
+    );
+    await this.form
+      .getByRole("button", { name: "Set up", exact: true })
+      .click();
+    const created = await response;
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const body: { id: number } = await created.json();
+    await expect(this.page).toHaveURL(
+      new RegExp(`/admin/integrations/${body.id}(?:\\?.*)?$`)
+    );
+    return body.id;
+  }
+}

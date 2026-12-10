@@ -183,16 +183,17 @@ function HooksTab({ plugin }: HooksTabProps) {
 }
 
 interface IntegrationsTabProps {
+  name: string;
   plugin: PluginDetail;
   onChanged: () => void;
 }
 
-function IntegrationsTab({ plugin, onChanged }: IntegrationsTabProps) {
+function IntegrationsTab({ name, plugin, onChanged }: IntegrationsTabProps) {
   const t = useTranslations("plugins.needs");
   return (
     <Section gap={2} alignItems="stretch" height="auto">
       <Text as="p" font="secondary-body" color="text-03">
-        {t("intro")}
+        {t("intro", { name })}
       </Text>
       <PluginNeedList needs={plugin.needs} interactive onChanged={onChanged} />
     </Section>
@@ -292,7 +293,7 @@ export default function MemberPluginDetailPage({
       ...entry.skill,
       enabled: enablement.enabledOf(entry.skill),
     });
-  const requiredBadge = useRequiredBadge(state);
+  const requiredBadge = useRequiredBadge(state === "required");
   const loading = !entry && (skills.isLoading || skills.isValidating);
   const skillOnlyId =
     skills.data && entry !== undefined && !isPlugin
@@ -351,6 +352,7 @@ export default function MemberPluginDetailPage({
                 label: pageCopy("tabs.integrations", { count: needCount }),
                 content: (
                   <IntegrationsTab
+                    name={skill?.name ?? ""}
                     plugin={plugin}
                     onChanged={() => {
                       void detail.refresh();

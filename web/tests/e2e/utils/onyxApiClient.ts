@@ -1283,9 +1283,16 @@ export class OnyxApiClient {
     integrationId: number,
     installationPolicy: InstallationPolicy
   ): Promise<void> {
+    const state = (
+      {
+        NOT_AVAILABLE: "off",
+        AVAILABLE: "available",
+        REQUIRED: "required",
+      } as const
+    )[installationPolicy];
     const response = await this.put(
-      `/admin/integrations/${integrationId}/installation-policy`,
-      { installation_policy: installationPolicy }
+      `/admin/integrations/${integrationId}/availability`,
+      { state }
     );
     await this.handleResponse(
       response,

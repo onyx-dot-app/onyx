@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Connect MCP servers and apps.",
+      "description": "Set up MCP servers and apps.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
@@ -9996,9 +9996,6 @@
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
-        "preset": {
-          "credentialRequired": "Add this value."
-        },
         "name": {
           "title": "Name",
           "placeholder": "Add a name",
@@ -10078,9 +10075,7 @@
         },
         "menu": {
           "mcpServer": "MCP server",
-          "customApi": "Custom API",
-          "fromCatalog": "From catalog",
-          "searchCatalog": "Search catalog apps"
+          "customApi": "Custom API"
         },
         "modal": {
           "mcp_server": {
@@ -10119,20 +10114,12 @@
           "rest": "REST API with no spec. Add the endpoints below.",
           "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
-          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
-          "preset": "Built-in app. Onyx calls its API."
+          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}"
         },
         "continue": "Continue",
         "back": "Back",
         "detecting": "Checking the URL…",
         "advanced": "Advanced",
-        "setup": {
-          "title": "Set Up {name}",
-          "callbackUrl": "Callback URL",
-          "copyCallbackUrl": "Copy the callback URL",
-          "scopes": "Scopes",
-          "open": "Open {name}"
-        },
         "useExisting": {
           "title": "You already have {name}",
           "description": "Use it for this server instead of adding a new integration.",
@@ -10149,7 +10136,7 @@
       },
       "columns": {
         "name": "Name",
-        "installation": "Install Setting"
+        "state": "State"
       },
       "empty": {
         "title": "No integrations",
@@ -10165,11 +10152,6 @@
         "graphql": "GraphQL app"
       },
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
-      "status": {
-        "needsSetup": "Needs setup",
-        "needsReconnect": "Needs reconnect",
-        "ready": "Ready"
-      },
       "signIn": {
         "mode": {
           "title": "Sign-in Mode",
@@ -10244,15 +10226,14 @@
           "signIn": "Sign-in",
           "createdBy": "Added by",
           "needsSetup": "Needs setup",
-          "needsSetupDefault": "Finish the sign-in settings on the Configuration tab.",
           "delete": {
-            "label": "Uninstall",
-            "confirmTitle": "Uninstall {name}?",
+            "label": "Delete",
+            "confirmTitle": "Delete {name}?",
             "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and task. You cannot undo this.",
-            "confirm": "Uninstall"
+            "confirm": "Delete"
           },
-          "deleted": "Uninstalled {name}.",
-          "deleteFailed": "Could not uninstall the integration.",
+          "deleted": "Deleted {name}.",
+          "deleteFailed": "Could not delete the integration.",
           "saveFailed": "Could not save the change.",
           "menu": "More actions",
           "owner": "Owner",
@@ -10338,16 +10319,6 @@
           }
         }
       },
-      "installation": {
-        "select": "Install setting of {name}",
-        "saved": "{name} is now {policy}.",
-        "saveFailed": "Could not save the install setting.",
-        "title": "Install Setting",
-        "description": "Who in the organization gets this integration.",
-        "notAvailable": "Private. Only the owner and the people it is shared with use it.",
-        "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Finish the setup before you give this integration to more people. You can lower the setting."
-      },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
@@ -10363,14 +10334,73 @@
         "retry": "Retry"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, one {Uninstall # integration?} other {Uninstall # integrations?}}",
-        "deleted": "{count, plural, one {# integration uninstalled} other {# integrations uninstalled}}",
-        "deleteFailure": "{count, plural, one {# integration could not be uninstalled} other {# integrations could not be uninstalled}}"
+        "deleteTitle": "{count, plural, one {Delete # integration?} other {Delete # integrations?}}",
+        "deleted": "{count, plural, one {# integration deleted} other {# integrations deleted}}",
+        "deleteFailure": "{count, plural, one {# integration could not be deleted} other {# integrations could not be deleted}}"
       },
       "select": "Select {name}",
       "selectReason": {
         "notManaged": "You can only delete your own private integrations.",
-        "onyxProvided": "Onyx provides this app, so you cannot delete it."
+        "onyxProvided": "Onyx provides this app, so you cannot delete it.",
+        "notSetUp": "This app is not set up."
+      },
+      "access": {
+        "title": "Access",
+        "description": "Who in the organization can connect this integration.",
+        "select": "Access of {name}",
+        "saved": "Saved the access of {name}.",
+        "saveFailed": "Could not save the access.",
+        "off": "Members cannot connect it. Only the owner and the people it is shared with use it.",
+        "available": "Members can connect it.",
+        "required": "Each member must connect it before they can use chat.",
+        "needsSetup": "Available after the setup is done.",
+        "inherit": "Same as everyone",
+        "inheritDescription": "The group gets the access for everyone."
+      },
+      "mcpApps": {
+        "setUp": "Set up",
+        "setUpLabel": "Set up {name}",
+        "title": "Set up {name}",
+        "loadFailed": "Could not load the apps.",
+        "notFound": "This app is not in the catalog.",
+        "products": {
+          "title": "Products",
+          "description": "Chat can use the tools of each product that you turn on.",
+          "required": "Turn on at least one product."
+        },
+        "steps": {
+          "title": "Create the OAuth App",
+          "description": "Do these steps in the vendor's console, then enter the client.",
+          "open": "Open",
+          "redirectUri": "Redirect URI",
+          "copyRedirectUri": "Copy the redirect URI",
+          "enableCommand": "Command to enable the APIs",
+          "copyEnableCommand": "Copy the command"
+        },
+        "client": {
+          "id": "Client ID",
+          "secret": "Client Secret",
+          "required": "Enter the client ID."
+        },
+        "access": {
+          "title": "Access",
+          "description": "Who in the organization can connect this app."
+        },
+        "advanced": "Advanced",
+        "ownClient": {
+          "title": "Use Your Own OAuth App",
+          "description": "Sign in with an OAuth app of your organization. Products that need more access then become available."
+        },
+        "cancel": "Cancel",
+        "submit": "Set up",
+        "submitting": "Setting up...",
+        "created": "{name} is set up.",
+        "createFailed": "Could not set up {name}.",
+        "urls": {
+          "title": "Server URLs",
+          "description": "Change a URL only to use another server of the vendor.",
+          "label": "Server URL of {name}"
+        }
       }
     },
     "plugins": {
@@ -16792,7 +16822,6 @@
         }
       },
       "connection": {
-        "askAdmin": "Ask your admin",
         "connected": "Connected {name}.",
         "disconnected": "Disconnected {name}.",
         "failed": "Could not connect. Try again.",
@@ -16801,14 +16830,11 @@
           "label": "Connect",
           "ariaLabel": "Connect {name}"
         },
-        "reconnect": {
-          "label": "Reconnect",
-          "ariaLabel": "Reconnect {name}"
-        },
         "disconnect": {
           "label": "Disconnect",
           "ariaLabel": "Disconnect {name}"
         },
+        "menuLabel": "More for {name}",
         "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again."
       },
       "credentials": {
@@ -16875,12 +16901,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "The agent cannot use these integrations until you connect your account.",
+        "tooltip": "The agent cannot use these integrations until you connect them.",
         "title": "Connect Integrations",
-        "description": "Sign in to use these integrations in this chat.",
+        "description": "Connect these integrations to use them in this chat.",
         "hint": "You can keep chatting. The agent does not use an integration until you connect it.",
         "trigger": {
-          "label": "{count, plural, one {# integration needs sign-in} other {# integrations need sign-in}}"
+          "label": "{count, plural, one {# integration not connected} other {# integrations not connected}}"
         },
         "done": {
           "label": "Done"
@@ -16888,39 +16914,15 @@
       }
     },
     "needs": {
-      "intro": "A plugin never gives access to an integration. Each row shows your own state of the integration. The plugin works without the integrations that are not on.",
-      "state": {
-        "on": "On",
-        "turn_on": "Off",
-        "sign_in": "Not signed in",
-        "no_access": "No access",
-        "not_added": "Not added",
-        "not_supported": "Not supported"
-      },
-      "note": {
-        "askAdmin": "Ask an admin"
-      },
+      "intro": "{name} works without the apps that are not connected.",
       "localServer": "Local server. Onyx does not run local (stdio) MCP servers.",
       "noUrl": "No server URL",
-      "turnOn": {
-        "label": "Turn on",
-        "ariaLabel": "Turn on {name}",
-        "failed": "Could not turn on {name}."
-      },
-      "add": {
-        "label": "Add integration",
-        "ariaLabel": "Add the {name} integration"
-      },
       "urlProblem": {
         "variable": "The URL uses a variable. Onyx does not fill in variables.",
         "credential": "The URL has a credential in it. Onyx does not keep it.",
         "invalid": "The URL is not a valid http or https URL."
       },
-      "label": "Integrations",
-      "columns": {
-        "name": "Name",
-        "status": "Status"
-      }
+      "label": "Integrations"
     },
     "upload": {
       "title": "Upload Plugin",
@@ -16956,7 +16958,7 @@
         "warnings": "Warnings",
         "hooks": "Hooks · {count}"
       },
-      "integrationsNote": "Saving turns on the integrations that you can already use. A plugin never gives access to an integration.",
+      "integrationsNote": "Saving turns on the apps that you can already use.",
       "integrationsNoteOff": "The plugin is off after the save, so the save turns on no integrations.",
       "unusedParts": {
         "commands": "Commands",
@@ -16980,9 +16982,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} is on",
-      "description": "Some integrations that this plugin needs are not available to you.",
-      "note": "The plugin works without them. A plugin never gives access to an integration.",
+      "title": "Connect apps for {name}",
+      "note": "{name} works without them. Connecting uses your own account.",
       "done": "Done"
     },
     "marketplaces": {
@@ -17197,7 +17198,6 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {Connected} not_connected {Not connected} needs_reconnect {Needs reconnect} not_set_up {Not set up} other {Unknown}}",
     "share": {
       "title": "Share {name}",
       "description": "Give specific people access to use this integration. A share gives use only.",
@@ -17217,22 +17217,6 @@
       "saved": "Saved the access of {name}.",
       "failed": "Could not save the access."
     },
-    "memberState": {
-      "on": {
-        "label": "On"
-      },
-      "turn_on": {
-        "label": "Turn on"
-      },
-      "sign_in": {
-        "label": "Sign in"
-      },
-      "no_access": {
-        "label": "No access",
-        "reason": "No access: this integration is not shared with you.",
-        "reasonOwner": "No access: {owner} has not shared it with you."
-      }
-    },
     "menu": {
       "label": "More actions for {name}",
       "share": "Share",
@@ -17240,24 +17224,16 @@
         "label": "Publish to Org",
         "blocked": "Only a user with the organization-wide Manage Actions permission can publish an integration.",
         "confirmTitle": "Publish {name} to the organization?",
-        "confirmMessage": "Each user in the organization can then turn it on. Admins set its install setting. The people you shared it with keep access.",
+        "confirmMessage": "Each member of the organization can then connect it. Admins set its access. The people you shared it with keep access.",
         "done": "{name} is now available to the organization.",
         "failed": "Could not publish the integration."
-      },
-      "toggle": {
-        "off": "Uninstall",
-        "failed": "Could not change the integration.",
-        "onLabel": "Install {name}",
-        "offLabel": "Uninstall {name}"
-      },
-      "disconnect": "Disconnect"
+      }
     },
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
       "adminDescription": "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel.",
       "adminPanel": "Open Admin Panel",
-      "connected": "Connected",
       "progress": "{connected} of {total} connected",
       "continue": "Continue",
       "signOut": "Sign out",
@@ -17273,6 +17249,13 @@
         "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
       },
       "none": "No sign-in needed"
+    },
+    "state": {
+      "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} off {Off} available {Available} required {Required} other {Unknown}}",
+      "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
+      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} removed_from_catalog {Onyx no longer offers this product.} other {}}",
+      "requiredSwitch": "Your admin made this integration required."
     }
   },
   "customize": {
@@ -17333,16 +17316,6 @@
         "title": "No matching integrations",
         "description": "Try another search.",
         "clear": "Clear search"
-      },
-      "row": {
-        "status": {
-          "notSetUp": "Waiting for an admin",
-          "off": "Not installed",
-          "forYou": "Installed for you",
-          "forOrganization": "Installed by your admin",
-          "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
-          "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
-        }
       },
       "adminSettings": "Manage integrations for your organization",
       "showAll": "Show all ({count})",
@@ -17455,7 +17428,8 @@
         "url": "Server URL",
         "owner": "Owner",
         "you": "You",
-        "organization": "Organization"
+        "organization": "Organization",
+        "products": "Products"
       },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
@@ -17477,7 +17451,9 @@
     "installed": {
       "title": "Installed",
       "search": "Search installed",
-      "skillCount": "{count, plural, one {# skill} other {# skills}}"
+      "skillCount": "{count, plural, one {# skill} other {# skills}}",
+      "connectedTitle": "Connected",
+      "connectedSearch": "Search connected"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
@@ -17499,15 +17475,10 @@
       "state": {
         "installLabel": "Install {name}",
         "required": "Required",
-        "setUp": "Set up",
-        "setUpLabel": "Set up {name}",
         "menuLabel": "More for {name}",
         "tryInChat": "Try in chat",
         "uninstall": "Uninstall",
-        "needsSetup": "Needs setup",
-        "alwaysOn": "Always on",
-        "signIn": "Sign in",
-        "signInLabel": "Sign in to {name}"
+        "alwaysOn": "Always on"
       },
       "discoverEmpty": "Nothing from your organization yet.",
       "marketplaceFrom": "Marketplace · {repository}",
@@ -17809,10 +17780,6 @@
       "empty": "No other integrations are available to connect.",
       "browse": "Browse all in Customize",
       "done": "Done",
-      "turnOn": "Turn on",
-      "turnOnLabel": "Turn on {name}",
-      "turnOnFailed": "Could not turn on {name}.",
-      "askAdmin": "Ask your admin",
       "state": {
         "off": "Off in Customize",
         "signIn": "Needs sign-in"

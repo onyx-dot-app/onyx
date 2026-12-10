@@ -107,20 +107,15 @@ export function useCatalogQuery(
 }
 
 /** The Required badge of a card or a detail page's header. */
-export function useRequiredBadge(
-  state: InstallState | undefined
-): BadgeProps | undefined {
+export function useRequiredBadge(required: boolean): BadgeProps | undefined {
   const t = useTranslations("customize.catalog.state");
-  return state === "required" || state === "requiredSignIn"
-    ? { title: t("required"), color: "info" }
-    : undefined;
+  return required ? { title: t("required"), color: "info" } : undefined;
 }
 
 interface InstallControlProps {
   state: InstallState;
   /** The item's name, for the controls' accessible names. */
   name: string;
-  /** Install, sign in or set up, as the state asks. */
   onInstall?: () => void;
   /** Uninstall, in the menu of an item the user can uninstall. */
   onUninstall?: () => void;
@@ -130,9 +125,9 @@ interface InstallControlProps {
 }
 
 /** A card's control at its end, for every install state: + to install;
- * Set up; the Required badge, then Sign in when it needs one; "Always on"
- * or "Needs setup"; and the "…" menu of an item the user has, with Try in
- * chat and Uninstall. An unavailable item has none; its page says why. */
+ * the Required badge; "Always on"; and the "…" menu of an item the user
+ * has, with Try in chat and Uninstall. An unavailable item has none; its
+ * page says why. */
 export function InstallControl({
   state,
   name,
@@ -143,7 +138,7 @@ export function InstallControl({
 }: InstallControlProps) {
   const t = useTranslations("customize.catalog.state");
   const navigation = useNavigation();
-  const requiredBadge = useRequiredBadge(state);
+  const requiredBadge = useRequiredBadge(state === "required");
   if (state === "install")
     return (
       <Button
@@ -156,22 +151,9 @@ export function InstallControl({
         onClick={onInstall}
       />
     );
-  if (state === "setUp")
-    return (
-      <Button
-        size="sm"
-        prominence="secondary"
-        aria-label={t("setUpLabel", { name })}
-        disabled={disabled}
-        onClick={onInstall}
-      >
-        {t("setUp")}
-      </Button>
-    );
   const uninstall = state === "installed" ? onUninstall : undefined;
   const chat = isInstalled(state) ? chatHref : undefined;
-  const label =
-    state === "alwaysOn" || state === "needsSetup" ? t(state) : null;
+  const label = state === "alwaysOn" ? t(state) : null;
   return (
     <Section
       flexDirection="row"
@@ -182,17 +164,6 @@ export function InstallControl({
       gap={0.5}
     >
       {requiredBadge && <Badge {...requiredBadge} />}
-      {state === "requiredSignIn" && (
-        <Button
-          size="sm"
-          prominence="secondary"
-          aria-label={t("signInLabel", { name })}
-          disabled={disabled}
-          onClick={onInstall}
-        >
-          {t("signIn")}
-        </Button>
-      )}
       {label && (
         <Text
           font="secondary-action"
@@ -248,8 +219,8 @@ export interface CatalogCard {
   badge?: string;
   /** The item's page, or the admin page of an integration that waits for
    * setup: the name links to it, and a click anywhere on the card opens
-   * it. */
-  href:
+   * it. An app that the user has not added has no page. */
+  href?:
     | `/app/customize/${CustomizeTab}/${string}`
     | `/admin/${"integrations" | "plugins"}/${string}`;
   /** The control at the card's end, such as `InstallControl`. */
@@ -276,7 +247,7 @@ function CatalogItem({
       padding={4}
       state="empty"
       pointerOnly
-      onClick={() => navigation.go(href)}
+      onClick={href ? () => navigation.go(href) : undefined}
     >
       <Section
         gap={2}
@@ -304,11 +275,23 @@ function CatalogItem({
               height="auto"
               gap={0.5}
             >
-              <NavLink
-                href={href}
-                className="min-w-0"
-                onClick={(event) => event.stopPropagation()}
-              >
+              {href ? (
+                <NavLink
+                  href={href}
+                  className="min-w-0"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Text
+                    as="p"
+                    font="main-ui-action"
+                    color="text-05"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {title}
+                  </Text>
+                </NavLink>
+              ) : (
                 <Text
                   as="p"
                   font="main-ui-action"
@@ -318,7 +301,7 @@ function CatalogItem({
                 >
                   {title}
                 </Text>
-              </NavLink>
+              )}
               {badge && <Tag title={badge} />}
             </Section>
             {note && (

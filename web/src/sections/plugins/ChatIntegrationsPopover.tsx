@@ -53,7 +53,7 @@ export default function ChatIntegrationsPopover({
   const focusOnMount = useFocusOnMount<HTMLInputElement>(focusSearch);
   const matching = integrations.filter(
     (integration) =>
-      integration.status.state === "connected" &&
+      integration.access.state === "connected" &&
       integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
   );
   const browseLink = navigation.linkTo(customizeTabHref("integrations"));

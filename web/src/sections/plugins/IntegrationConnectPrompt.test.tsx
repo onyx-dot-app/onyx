@@ -10,7 +10,10 @@ import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPromp
 import messages from "@/i18n/messages/en.json";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 
 const copy = messages.plugins.chat.connectPrompt;
 let mockIntegrations: MemberIntegration[] = [];
@@ -41,15 +44,18 @@ const linear = makeMemberIntegration();
 const reports = makeMemberIntegration({
   id: 2,
   name: "Reports API",
-  status: {
-    state: "needs_reconnect",
-    reason: "Your admin changed the sign-in settings",
-  },
+  status: { state: "needs_reconnect", reason: null },
+  access: makeAccess({ reason: "sign_in_settings_changed" }),
 });
 const shared = makeMemberIntegration({
   id: 3,
   name: "Shared app",
-  status: { state: "not_set_up", reason: null },
+  access: makeAccess({ state: "not_available", reason: "not_set_up" }),
+});
+const disconnected = makeMemberIntegration({
+  id: 4,
+  name: "Docs",
+  access: makeAccess({ reason: "turned_off", user_enabled: false }),
 });
 
 function user() {
@@ -57,14 +63,14 @@ function user() {
 }
 
 beforeEach(() => {
-  mockIntegrations = [linear, shared, reports];
+  mockIntegrations = [linear, shared, reports, disconnected];
 });
 afterEach(() => {
   jest.restoreAllMocks();
   mockRefresh.mockClear();
 });
 
-test("lists the integrations that are on and need sign-in", async () => {
+test("lists the integrations that are on and not connected", async () => {
   render(
     <IntegrationConnectPrompt
       agentId={8}
@@ -72,7 +78,7 @@ test("lists the integrations that are on and need sign-in", async () => {
     />
   );
   const trigger = screen.getByRole("button", {
-    name: "2 integrations need sign-in",
+    name: "2 integrations not connected",
   });
   await user().click(trigger);
   const dialog = await screen.findByRole("dialog");
@@ -80,12 +86,13 @@ test("lists the integrations that are on and need sign-in", async () => {
     within(dialog).getByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("button", { name: "Reconnect Reports API" })
+    within(dialog).getByRole("button", { name: "Connect Reports API" })
   ).toBeVisible();
   expect(
-    within(dialog).getByText("Your admin changed the sign-in settings")
+    within(dialog).getByText("The sign-in settings changed.")
   ).toBeVisible();
   expect(within(dialog).queryByText("Shared app")).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("Docs")).not.toBeInTheDocument();
   expect(within(dialog).getByText(copy.hint)).toBeVisible();
 });
 
@@ -100,7 +107,7 @@ test("skips the integrations that are off in this chat", () => {
     />
   );
   expect(
-    screen.getByRole("button", { name: "1 integration needs sign-in" })
+    screen.getByRole("button", { name: "1 integration not connected" })
   ).toBeVisible();
 });
 
@@ -108,7 +115,7 @@ test("keeps a Required integration that a stale switch turned off", () => {
   mockIntegrations = [
     {
       ...reports,
-      access: { ...reports.access, installation_policy: "REQUIRED" },
+      access: { ...reports.access, required: true },
     },
   ];
   render(
@@ -118,13 +125,16 @@ test("keeps a Required integration that a stale switch turned off", () => {
     />
   );
   expect(
-    screen.getByRole("button", { name: "1 integration needs sign-in" })
+    screen.getByRole("button", { name: "1 integration not connected" })
   ).toBeVisible();
 });
 
 test("shows nothing when every integration is connected", () => {
   mockIntegrations = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+    makeMemberIntegration({
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
   ];
   render(
     <IntegrationConnectPrompt
@@ -150,7 +160,7 @@ test("reads the statuses again when the user opens it, not on each render", asyn
   );
   expect(mockRefresh).not.toHaveBeenCalled();
   await user().click(
-    screen.getByRole("button", { name: "2 integrations need sign-in" })
+    screen.getByRole("button", { name: "2 integrations not connected" })
   );
   expect(mockRefresh).toHaveBeenCalledTimes(1);
 });

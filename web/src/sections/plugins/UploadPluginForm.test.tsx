@@ -72,8 +72,11 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
         transport: "http",
         url_problem: null,
         supported: true,
-        state: "not_added",
+        state: "not_available",
+        reason: "not_set_up",
         integration_id: null,
+        mcp_app: null,
+        can_set_up: false,
       },
     ],
     warnings: [],
@@ -152,7 +155,8 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
   expect(
     await screen.findByText("Updates review-kit to Onyx version 3")
   ).toBeInTheDocument();
-  expect(screen.getByText("Not added")).toBeInTheDocument();
+  // Only an admin adds an integration, so a member reads Not available.
+  expect(screen.getByText("Not available")).toBeInTheDocument();
   expect(screen.getByText("Commands")).toBeInTheDocument();
 
   await user.click(

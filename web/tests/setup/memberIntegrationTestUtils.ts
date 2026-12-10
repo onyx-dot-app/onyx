@@ -8,7 +8,10 @@ export function makeAccess(
   overrides: Partial<IntegrationAccess> = {}
 ): IntegrationAccess {
   return {
-    state: "sign_in",
+    state: "not_connected",
+    reason: "never_connected",
+    message: null,
+    required: false,
     installation_policy: "AVAILABLE",
     user_choice: true,
     user_enabled: true,
@@ -39,7 +42,6 @@ export function makeMemberIntegration(
     credential_values: {},
     external_app_id: null,
     service_urls: [],
-    mcp_server_id: 7,
     server_url: "https://mcp.linear.app/mcp",
     ...overrides,
   };

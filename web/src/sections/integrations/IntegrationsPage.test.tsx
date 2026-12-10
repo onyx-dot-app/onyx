@@ -9,15 +9,17 @@ import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
 import messages from "@/i18n/messages/en.json";
 import {
+  makeDetail,
   makeIntegration,
   mockFetch,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
+import type { McpApp } from "@/lib/integrations/types";
 
 const copy = messages.admin.integrations;
 const kindCopy = messages.customize.integrations.kind;
-const policyCopy = messages.skills.installationPolicy;
+const appCopy = copy.mcpApps;
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
@@ -61,9 +63,8 @@ const reports = makeIntegration({
   description: "Weekly reports",
   auth_mode: "shared",
   auth_method: "api_key",
-  needs_setup: true,
-  setup_reason: "Connect the organization account",
-  installation_policy: "NOT_AVAILABLE",
+  state: "off",
+  setup_reason: "organization_not_connected",
   access: makeAccess({
     installation_policy: "NOT_AVAILABLE",
     owner_email: "owner@example.com",
@@ -76,6 +77,7 @@ function mockList(extra: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
     "/api/admin/integrations": [linear, reports],
     "/api/admin/integrations/requested": [],
+    "/api/admin/integrations/mcp-apps": [],
     "/api/integrations": [],
     ...extra,
   });
@@ -92,15 +94,30 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-const ZENDESK_PRESET = {
-  id: "ZENDESK",
-  name: "Zendesk",
-  auth_methods: ["oauth2"],
-  required_org_credential_fields: [],
+const NOTION_APP: McpApp = {
+  key: "notion",
+  name: "Notion",
+  description: "Pages and databases",
+  needs_oauth_client: false,
+  onyx_client_available: false,
+  redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
   setup_steps: [],
-  setup_url: null,
-  callback_url: null,
-  scopes: [],
+  apis_to_enable: [],
+  enable_command: null,
+  access: { state: "not_connected", reason: null },
+  can_set_up: true,
+  integration_id: null,
+  products: [
+    {
+      key: "notion",
+      name: "Notion",
+      url: "https://mcp.notion.com/mcp",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+  ],
 };
 
 const AIRTABLE = {
@@ -110,100 +127,128 @@ const AIRTABLE = {
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-async function uninstallSelected(user: ReturnType<typeof setupUser>) {
-  await user.click(
-    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
-  );
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: copy.detail.overview.delete.label,
-    })
-  );
-  await user.click(
-    await screen.findByRole("button", {
-      name: copy.detail.overview.delete.confirm,
-    })
-  );
-}
-
-test("the Add menu offers each catalog app that is not added yet", async () => {
+test("one table lists the integrations and the apps that can be set up, with Set up alone", async () => {
   mockList({
-    "/api/admin/integrations/presets": [
-      ZENDESK_PRESET,
-      { ...ZENDESK_PRESET, id: "LINEAR", name: "Linear" },
+    "/api/admin/integrations/mcp-apps": [
+      NOTION_APP,
+      { ...NOTION_APP, key: "jira", name: "Jira", can_set_up: false },
+      { ...NOTION_APP, key: "slack", name: "Slack", integration_id: 1 },
     ],
-    "/api/admin/integrations": [{ ...linear, preset_id: "LINEAR" }, reports],
   });
-  const user = setupUser();
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(<IntegrationsPage />);
 
-  await user.click(await screen.findByRole("button", { name: copy.add.label }));
-  await user.click(
-    await screen.findByRole("menuitem", { name: copy.add.menu.fromCatalog })
-  );
-  expect(
-    screen.queryByRole("menuitem", { name: "Linear" })
-  ).not.toBeInTheDocument();
-  await user.click(await screen.findByRole("menuitem", { name: "Zendesk" }));
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(within(table).getByText("Linear")).toBeInTheDocument();
+  expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
+  expect(within(table).queryByText("Slack")).not.toBeInTheDocument();
 
+  const notion = within(
+    within(table).getByRole("row", { name: "Open Notion" })
+  );
+  expect(notion.getByText(kindCopy.mcp_server)).toBeInTheDocument();
+  expect(notion.getByText("Pages and databases")).toBeInTheDocument();
+  // Set up is the only control: no badge repeats it.
+  expect(notion.queryByText("Needs setup")).not.toBeInTheDocument();
+  expect(
+    notion.queryByRole("button", { name: "More actions for Notion" })
+  ).not.toBeInTheDocument();
+  expect(
+    notion.getByRole("checkbox", { name: "Select Notion" })
+  ).toHaveAccessibleDescription(copy.selectReason.notSetUp);
+
+  await user.click(notion.getByRole("button", { name: "Set up Notion" }));
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/admin/integrations/new?preset=ZENDESK"
+      "/admin/integrations/new?app=notion"
     )
   );
 });
 
-test("a link to a catalog app opens its add form", async () => {
-  window.history.replaceState(
-    null,
-    "",
-    "/admin/integrations/new?preset=ZENDESK"
+test("the apps that can be set up follow the search and the type filter", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({ "/api/admin/integrations/mcp-apps": [NOTION_APP] });
+  render(<IntegrationsPage />);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("combobox", { name: copy.filters.label }));
+  await user.click(screen.getByRole("option", { name: copy.filters.api }));
+  expect(screen.getByText("Reports API")).toBeInTheDocument();
+  expect(screen.queryByText("Notion")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("combobox", { name: copy.filters.label }));
+  await user.click(screen.getByRole("option", { name: copy.filters.all }));
+  await user.type(
+    screen.getByRole("searchbox", { name: copy.search }),
+    "linear"
   );
-  mockList({ "/api/admin/integrations/presets": [ZENDESK_PRESET] });
+  expect(screen.getByText("Linear")).toBeInTheDocument();
+  expect(screen.queryByText("Notion")).not.toBeInTheDocument();
+});
+
+test("with no integrations, the apps that can be set up fill the table", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/mcp-apps": [NOTION_APP],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.noResults)).not.toBeInTheDocument();
+});
+
+test("a link to an app of the catalog opens its setup page", async () => {
+  window.history.replaceState(null, "", "/admin/integrations/new?app=notion");
+  mockList({ "/api/admin/integrations/mcp-apps": [NOTION_APP] });
   render(<IntegrationsPage />);
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Add Zendesk" })
+    await screen.findByRole("heading", { level: 1, name: "Set up Notion" })
   ).toBeVisible();
 });
 
-test("shows each integration with its type, sign-in, install setting and status", async () => {
+test("shows each integration with its type and its state", async () => {
   mockList();
   render(<IntegrationsPage />);
 
-  const table = await screen.findByRole("table");
+  const table = await screen.findByRole("table", { name: copy.title });
   for (const column of Object.values(copy.columns))
     expect(within(table).getByText(column)).toBeInTheDocument();
 
-  const linearRow = within(table).getByText("Linear").closest("tr");
-  expect(linearRow).not.toBeNull();
-  const row = within(linearRow as HTMLElement);
+  const row = within(within(table).getByRole("row", { name: "Open Linear" }));
   expect(row.getByText(kindCopy.mcp_server)).toBeInTheDocument();
-  expect(row.queryByText("Each user (OAuth)")).not.toBeInTheDocument();
+  expect(row.getByText("Manage issues")).toBeInTheDocument();
   expect(
-    row.getByRole("button", { name: "Install setting of Linear" })
-  ).toHaveTextContent(messages.skills.installationPolicy.AVAILABLE.label);
-  expect(row.queryByText(copy.status.ready)).not.toBeInTheDocument();
+    row.getByRole("button", { name: "Access of Linear" })
+  ).toHaveTextContent("Available");
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
 
+  // An integration that needs setup says what the setup needs, in place of
+  // its description, and has no access select.
   const reportsRow = within(
-    within(table).getByText("Reports API").closest("tr") as HTMLElement
+    within(table).getByRole("row", { name: "Open Reports API" })
   );
   expect(reportsRow.getByText(kindCopy.openapi)).toBeInTheDocument();
-  expect(reportsRow.getByText("Weekly reports")).toBeInTheDocument();
   expect(
-    reportsRow.queryByText("Owned by owner@example.com")
+    reportsRow.getByText("Connect the organization account.")
+  ).toBeInTheDocument();
+  expect(reportsRow.queryByText("Weekly reports")).not.toBeInTheDocument();
+  expect(reportsRow.queryByText("Needs setup")).not.toBeInTheDocument();
+  expect(
+    reportsRow.getByRole("button", { name: "Set up Reports API" })
+  ).toBeInTheDocument();
+  expect(
+    reportsRow.queryByRole("button", { name: "Access of Reports API" })
   ).not.toBeInTheDocument();
-  expect(
-    reportsRow.getByRole("button", {
-      name: "Install setting of Reports API",
-    })
-  ).toHaveTextContent(policyCopy.NOT_AVAILABLE.label);
-  expect(reportsRow.getByText(copy.status.needsSetup)).toBeInTheDocument();
 });
 
 test("shows the owner when the integration has no description", async () => {
   mockFetch({
-    "/api/admin/integrations": [{ ...reports, description: "" }],
+    "/api/admin/integrations": [
+      { ...reports, setup_reason: null, description: "" },
+    ],
   });
   render(<IntegrationsPage />);
 
@@ -216,7 +261,9 @@ test("a cut description shows in full in a tooltip", async () => {
   jest.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100);
   const description = "A long reason that does not fit on one line";
   mockFetch({
-    "/api/admin/integrations": [{ ...reports, description }],
+    "/api/admin/integrations": [
+      { ...reports, setup_reason: null, description },
+    ],
   });
   render(<IntegrationsPage />);
 
@@ -234,7 +281,7 @@ test("on a phone the list shows only the name", async () => {
     const table = await screen.findByRole("table");
     await waitFor(() =>
       expect(
-        within(table).queryByText(copy.columns.installation)
+        within(table).queryByText(copy.columns.state)
       ).not.toBeInTheDocument()
     );
     expect(within(table).getByText(copy.columns.name)).toBeInTheDocument();
@@ -246,47 +293,69 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager changes the install setting", async () => {
+test("an organization-wide action manager picks Off, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
-    "PUT /api/admin/integrations/1/installation-policy": {
-      installation_policy: "REQUIRED",
-    },
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
   });
   render(<IntegrationsPage />);
   await user.click(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
+    await screen.findByRole("button", { name: "Access of Linear" })
   );
-  await user.click(
-    screen.getByRole("option", {
-      name: new RegExp(messages.skills.installationPolicy.REQUIRED.label),
-    })
-  );
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    `Off${copy.access.off}`,
+    `Available${copy.access.available}`,
+    `Required${copy.access.required}`,
+  ]);
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
   await waitFor(() =>
     expect(
-      requestBody(
-        fetchMock,
-        "PUT",
-        "/api/admin/integrations/1/installation-policy"
-      )
-    ).toEqual({ installation_policy: "REQUIRED" })
+      requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
+    ).toEqual({ state: "required" })
   );
 });
 
-test("a scoped manager sees the install setting and cannot change it", async () => {
+test("an integration that is off shows Off and its access select saves only the access", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockList({
+    "/api/admin/integrations": [{ ...linear, state: "off" }],
+    "PATCH /api/admin/integrations/1": linear,
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+  const select = await screen.findByRole("button", {
+    name: "Access of Linear",
+  });
+  expect(select).toHaveTextContent("Off");
+
+  await user.click(select);
+  await user.click(screen.getByRole("option", { name: /^Available/ }));
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
+    ).toEqual({ state: "available" })
+  );
+  expect(
+    fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+  ).toBe(false);
+});
+
+test("a scoped manager sees the access and cannot change it", async () => {
   mockGlobalHolder = false;
   mockScopedManager = true;
   mockList();
   render(<IntegrationsPage />);
   expect(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
+    await screen.findByRole("button", { name: "Access of Linear" })
   ).toBeDisabled();
 });
 
 test("lists an integration that needs setup first", async () => {
   mockList();
   render(<IntegrationsPage />);
-  const table = await screen.findByRole("table");
+  const table = await screen.findByRole("table", { name: copy.title });
   const names = within(table)
     .getAllByRole("row")
     .slice(1)
@@ -354,19 +423,31 @@ test("the Add menu has MCP server and Custom API", async () => {
   ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
 });
 
-test("an integration that needs setup shows its stored setting, which can change", async () => {
-  mockFetch({
-    "/api/admin/integrations": [{ ...reports, installation_policy: "DEFAULT" }],
+test("Set up opens the configuration of an integration that needs setup", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList();
+  render(<IntegrationsPage />);
+
+  await user.click(
+    await screen.findByRole("button", { name: "Set up Reports API" })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/admin/integrations/2?tab=configuration"
+    )
+  );
+});
+
+test("an integration that needs setup has no Set up for a user who cannot manage it", async () => {
+  mockList({
+    "/api/admin/integrations": [{ ...reports, can_manage: false }],
   });
   render(<IntegrationsPage />);
 
-  const select = await screen.findByRole("button", {
-    name: "Install setting of Reports API",
-  });
-  expect(select).toHaveTextContent(
-    messages.skills.installationPolicy.DEFAULT.label
-  );
-  expect(select).toBeEnabled();
+  expect(await screen.findByText("Needs setup")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Set up Reports API" })
+  ).not.toBeInTheDocument();
 });
 
 test("lists the servers that organization plugins need", async () => {
@@ -391,9 +472,7 @@ test("lists the servers that organization plugins need", async () => {
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: copy.search })).toBeVisible();
   // The row opens the add form; its menu offers the same.
-  const row = within(
-    screen.getByRole("row", { name: "Add the airtable integration" })
-  );
+  const row = within(screen.getByRole("row", { name: "Set up airtable" }));
   expect(row.getByText("https://mcp.airtable.com/mcp")).toBeInTheDocument();
   expect(row.getByText("airtable-sync and 1 more")).toBeInTheDocument();
   expect(
@@ -426,9 +505,11 @@ test("a long list shows ten rows a page", async () => {
   expect(screen.queryByText("Server 01")).not.toBeInTheDocument();
 });
 
-test("each row has a menu with View details and Uninstall", async () => {
+test("each row has a menu with View details and Delete", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockList();
+  mockList({
+    "/api/admin/integrations": [{ ...linear, state: "off" }],
+  });
   render(<IntegrationsPage />);
 
   await user.click(
@@ -436,15 +517,13 @@ test("each row has a menu with View details and Uninstall", async () => {
   );
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([
-    messages.skills.adminTable.viewDetails,
-    copy.detail.overview.delete.label,
-  ]);
+  ).toEqual([messages.skills.adminTable.viewDetails, "Delete"]);
 });
 
-test("Select all and Uninstall removes every selected integration", async () => {
+test("Select all and Delete removes every selected integration", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
+    "/api/admin/integrations/mcp-apps": [NOTION_APP],
     "DELETE /api/admin/integrations/1": null,
     "DELETE /api/admin/integrations/2": null,
   });
@@ -458,7 +537,13 @@ test("Select all and Uninstall removes every selected integration", async () => 
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await uninstallSelected(user);
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Delete 2 integrations?")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Delete" }));
 
   await waitFor(() =>
     expect(
@@ -470,7 +555,7 @@ test("Select all and Uninstall removes every selected integration", async () => 
   );
 });
 
-test("says why an integration cannot be selected for Uninstall", async () => {
+test("says why an integration cannot be selected for Delete", async () => {
   mockFetch({
     "/api/admin/integrations": [
       makeIntegration({ id: 1, name: "Owned", can_delete: true }),
@@ -502,7 +587,7 @@ test("says why an integration cannot be selected for Uninstall", async () => {
   ).toHaveAccessibleDescription(copy.selectReason.notManaged);
 });
 
-test("a server that an uninstalled integration served goes back to Requested", async () => {
+test("a server that a deleted integration served goes back to Requested", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let deleted = false;
   mockList({
@@ -517,7 +602,19 @@ test("a server that an uninstalled integration served goes back to Requested", a
 
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
-  await uninstallSelected(user);
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: copy.detail.overview.delete.confirm,
+    })
+  );
 
   expect(
     await screen.findByRole("button", {
@@ -595,7 +692,6 @@ function escaped(text: string): RegExp {
 function mockAtMcpCap() {
   mockPlayground = true;
   return mockList({
-    "/api/admin/integrations/presets": [],
     "/api/manage/admin/playground-caps": {
       mcp_servers: { used: 5, limit: 5 },
       custom_apis: { used: 1, limit: 5 },

@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
-import { connectAction } from "@/lib/integrations/connect";
 import { useToolIntegration } from "@/lib/integrations/hooks";
 import { integrationHref } from "@/lib/customize/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -51,7 +50,7 @@ function CustomToolAuthCard({
       title={t("customToolAuth.card.title", { toolName: name })}
       description={t("customToolAuth.card.description", { toolName: name })}
       rightChildren={
-        integration && connectAction(integration) ? (
+        integration?.access.state === "not_connected" ? (
           <IntegrationConnectButton
             integration={integration}
             returnPath={locationKey(pathname, searchParams.toString())}

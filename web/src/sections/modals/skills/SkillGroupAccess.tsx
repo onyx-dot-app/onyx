@@ -18,7 +18,6 @@ import {
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions } from "@/lib/skills/hooks";
-import type { RichStr } from "@opal/types";
 
 interface SkillGroupAccessProps {
   rows: GroupAccessRow[];
@@ -30,7 +29,9 @@ interface SkillGroupAccessProps {
   onChoice: (groupId: number, choice: PolicyChoice) => void;
   onAdd: (group: MinimalUserGroupSnapshot) => void;
   onRemove: (groupId: number) => void;
-  requiredDescription?: string | RichStr;
+  /** The choices of a group, with the "no own setting" choice first. A
+   * skill uses its install setting choices. */
+  options?: SelectOption[];
 }
 
 /** Claude's "Group access": one row for each group and its setting. A group
@@ -43,16 +44,13 @@ export default function SkillGroupAccess({
   onChoice,
   onAdd,
   onRemove,
-  requiredDescription,
+  options: givenOptions,
 }: SkillGroupAccessProps) {
   const t = useTranslations("skills.modals.share.groupAccess");
-  const options = usePolicyOptions({
+  const skillOptions = usePolicyOptions({
     inherit: { scope: "group", policy: company },
-  }).map((option) =>
-    option.value === "REQUIRED" && requiredDescription
-      ? { ...option, description: requiredDescription }
-      : option
-  );
+  });
+  const options = givenOptions ?? skillOptions;
   // A group with a share cannot be Not available.
   const sharedOptions = options.filter(
     (option) => option.value !== "NOT_AVAILABLE"

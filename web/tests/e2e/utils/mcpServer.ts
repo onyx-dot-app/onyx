@@ -364,3 +364,76 @@ export async function startMcpGoogleOAuthServer(
 
   return new McpServerProcess(proc, bindHost, publicHost, port);
 }
+
+/** The mock vendor of MCP apps: an OAuth server with one pre-registered
+ * client and two MCP servers, mail (`/mail/mcp`) and files
+ * (`/files/mcp`). Its `/authorize` redirects back at once with a code. */
+export class MockMcpVendor {
+  readonly baseUrl: string;
+  /** The local process, when this run started one. */
+  readonly server: McpServerProcess | null;
+  readonly clientId = "mock-vendor-client";
+  readonly clientSecret = "mock-vendor-secret";
+
+  constructor(baseUrl: string, server: McpServerProcess | null) {
+    this.baseUrl = baseUrl;
+    this.server = server;
+  }
+
+  url(product: "mail" | "files"): string {
+    return `${this.baseUrl}/${product}/mcp`;
+  }
+
+  async stop(): Promise<void> {
+    await this.server?.stop();
+  }
+}
+
+/** The mock vendor at `MOCK_MCP_VENDOR_URL`, which CI runs as a compose
+ * service, else a local process of the backend's script. */
+export async function startMockMcpVendor(
+  options: StartServerOptions = {}
+): Promise<MockMcpVendor> {
+  const running = process.env.MOCK_MCP_VENDOR_URL;
+  if (running) return new MockMcpVendor(running.replace(/\/$/, ""), null);
+
+  const bindHost = options.bindHost || DEFAULT_BIND_HOST;
+  const publicHost = options.publicHost || DEFAULT_PUBLIC_HOST;
+  const port = await serverPort(bindHost, options.port);
+  const pythonBinary = options.pythonBinary || "python3";
+  const readyTimeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
+  const baseUrl = `http://${publicHost}:${port}`;
+
+  const scriptPath =
+    options.scriptPath ||
+    path.resolve(
+      __dirname,
+      "../../../..",
+      "backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py"
+    );
+
+  const proc = spawn(pythonBinary, [scriptPath, port.toString()], {
+    cwd: path.dirname(scriptPath),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      MOCK_MCP_VENDOR_BIND_HOST: bindHost,
+      MOCK_MCP_VENDOR_PUBLIC_URL: baseUrl,
+    },
+  });
+  proc.stdout.on("data", (chunk) => {
+    console.log(`[mock-mcp-vendor] ${chunk.toString().trimEnd()}`);
+  });
+  proc.stderr.on("data", (chunk) => {
+    console.error(`[mock-mcp-vendor:stderr] ${chunk.toString().trimEnd()}`);
+  });
+  proc.on("error", (err) => {
+    console.error("[mock-mcp-vendor] failed to start", err);
+  });
+
+  await waitForPort(bindHost, port, proc, readyTimeout);
+  return new MockMcpVendor(
+    baseUrl,
+    new McpServerProcess(proc, bindHost, publicHost, port)
+  );
+}

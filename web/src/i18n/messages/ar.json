@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "التكاملات",
-      "description": "اربط خوادم MCP والتطبيقات.",
+      "description": "أعدّ خوادم MCP والتطبيقات.",
       "search": "البحث في التكاملات",
       "open": "فتح {name}",
       "loadFailed": "تعذّر تحميل التكاملات.",
@@ -9996,9 +9996,6 @@
         "label": "إضافة",
         "created": "تمت إضافة {name}.",
         "createFailed": "تعذّرت إضافة التكامل.",
-        "preset": {
-          "credentialRequired": "أدخل هذه القيمة."
-        },
         "name": {
           "title": "الاسم",
           "placeholder": "أدخل اسمًا",
@@ -10078,9 +10075,7 @@
         },
         "menu": {
           "mcpServer": "خادم MCP",
-          "customApi": "واجهة API مخصصة",
-          "fromCatalog": "من الكتالوج",
-          "searchCatalog": "ابحث في تطبيقات الكتالوج"
+          "customApi": "واجهة API مخصصة"
         },
         "modal": {
           "mcp_server": {
@@ -10119,20 +10114,12 @@
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يمكن لـ Onyx الوصول إلى عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restTooLarge": "لا يمكن لـ Onyx التحقق من وجود مواصفة في عنوان URL: {detail} لا يزال بإمكانك إضافته كواجهة REST بدون مواصفة، أو رفع ملف مواصفة أصغر. أضف نقاط النهاية أدناه.",
-          "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}",
-          "preset": "تطبيق مدمج. يستدعي Onyx واجهة API الخاصة به."
+          "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}"
         },
         "continue": "متابعة",
         "back": "رجوع",
         "detecting": "جارٍ فحص عنوان URL…",
         "advanced": "متقدم",
-        "setup": {
-          "title": "إعداد {name}",
-          "callbackUrl": "عنوان URL لرد الاتصال",
-          "copyCallbackUrl": "نسخ عنوان URL لرد الاتصال",
-          "scopes": "النطاقات",
-          "open": "فتح {name}"
-        },
         "useExisting": {
           "title": "لديك {name} بالفعل",
           "description": "استخدمه لهذا الخادم بدلًا من إضافة تكامل جديد.",
@@ -10149,7 +10136,7 @@
       },
       "columns": {
         "name": "الاسم",
-        "installation": "إعداد التثبيت"
+        "state": "الحالة"
       },
       "empty": {
         "title": "لا توجد تكاملات",
@@ -10165,11 +10152,6 @@
         "graphql": "تطبيق GraphQL"
       },
       "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {حساب المؤسسة (OAuth)} api_key {مفتاح API للمؤسسة} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {حساب المؤسسة}}} individual {{method, select, oauth2 {كل مستخدم (OAuth)} api_key {كل مستخدم (مفتاح API)} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
-      "status": {
-        "needsSetup": "يحتاج إلى إعداد",
-        "needsReconnect": "يحتاج إلى إعادة الاتصال",
-        "ready": "جاهز"
-      },
       "signIn": {
         "mode": {
           "title": "وضع تسجيل الدخول",
@@ -10244,15 +10226,14 @@
           "signIn": "تسجيل الدخول",
           "createdBy": "أضافه",
           "needsSetup": "يحتاج إلى إعداد",
-          "needsSetupDefault": "أكمل إعدادات تسجيل الدخول في علامة تبويب التكوين.",
           "delete": {
-            "label": "إلغاء التثبيت",
-            "confirmTitle": "هل تريد إلغاء تثبيت {name}؟",
+            "label": "حذف",
+            "confirmTitle": "حذف {name}؟",
             "confirmDescription": "يزيل Onyx التكامل مع اتصالاته وإعدادات إجراءاته، ويزيله من كل وكيل ومهمة. لا يمكنك التراجع عن ذلك.",
-            "confirm": "إلغاء التثبيت"
+            "confirm": "حذف"
           },
-          "deleted": "تم إلغاء تثبيت {name}.",
-          "deleteFailed": "تعذّر إلغاء تثبيت التكامل.",
+          "deleted": "تم حذف {name}.",
+          "deleteFailed": "تعذّر حذف التكامل.",
           "saveFailed": "تعذّر حفظ التغيير.",
           "menu": "إجراءات أخرى",
           "owner": "المالك",
@@ -10338,16 +10319,6 @@
           }
         }
       },
-      "installation": {
-        "select": "إعداد التثبيت لـ {name}",
-        "saved": "أصبح {name} الآن {policy}.",
-        "saveFailed": "تعذّر حفظ إعداد التثبيت.",
-        "title": "إعداد التثبيت",
-        "description": "من يحصل على هذا التكامل في المؤسسة.",
-        "notAvailable": "خاص. لا يستخدمه إلا المالك والأشخاص الذين تمت مشاركته معهم.",
-        "required": "يجب على الأعضاء الذين يسجّلون الدخول بحساباتهم الخاصة ربطه قبل استخدام الدردشة.",
-        "needsSetup": "أكمل الإعداد قبل منح هذا التكامل لمزيد من الأشخاص. يمكنك خفض الإعداد."
-      },
       "ownedBy": "يملكه {owner}",
       "groupAccess": {
         "saved": "تم حفظ إعدادات المجموعة لـ {name}.",
@@ -10363,14 +10334,73 @@
         "retry": "إعادة المحاولة"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, one {إلغاء تثبيت تكامل واحد؟} other {إلغاء تثبيت # تكاملات؟}}",
-        "deleted": "{count, plural, one {تم إلغاء تثبيت تكامل واحد} other {تم إلغاء تثبيت # تكاملات}}",
-        "deleteFailure": "{count, plural, one {تعذر إلغاء تثبيت تكامل واحد} other {تعذر إلغاء تثبيت # تكاملات}}"
+        "deleteTitle": "{count, plural, one {حذف تكامل واحد؟} other {حذف # تكاملات؟}}",
+        "deleted": "{count, plural, one {تم حذف تكامل واحد} other {تم حذف # تكاملات}}",
+        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}"
       },
       "select": "تحديد {name}",
       "selectReason": {
         "notManaged": "يمكنك حذف التكاملات الخاصة بك فقط.",
-        "onyxProvided": "يوفّر Onyx هذا التطبيق، لذا لا يمكنك حذفه."
+        "onyxProvided": "يوفّر Onyx هذا التطبيق، لذا لا يمكنك حذفه.",
+        "notSetUp": "هذا التطبيق غير مُعد."
+      },
+      "access": {
+        "title": "الوصول",
+        "description": "من في المؤسسة يمكنه ربط هذا التكامل.",
+        "select": "وصول {name}",
+        "saved": "تم حفظ وصول {name}.",
+        "saveFailed": "تعذّر حفظ الوصول.",
+        "off": "لا يستطيع الأعضاء ربطه. يستخدمه المالك والأشخاص الذين تمت مشاركته معهم فقط.",
+        "available": "يستطيع الأعضاء ربطه.",
+        "required": "يجب على كل عضو ربطه قبل استخدام الدردشة.",
+        "needsSetup": "يصبح متاحًا بعد اكتمال الإعداد.",
+        "inherit": "مثل الجميع",
+        "inheritDescription": "تحصل المجموعة على وصول الجميع."
+      },
+      "mcpApps": {
+        "setUp": "إعداد",
+        "setUpLabel": "إعداد {name}",
+        "title": "إعداد {name}",
+        "loadFailed": "تعذّر تحميل التطبيقات.",
+        "notFound": "هذا التطبيق غير موجود في الكتالوج.",
+        "products": {
+          "title": "المنتجات",
+          "description": "يمكن للدردشة استخدام أدوات كل منتج تفعّله.",
+          "required": "فعّل منتجًا واحدًا على الأقل."
+        },
+        "steps": {
+          "title": "إنشاء تطبيق OAuth",
+          "description": "نفّذ هذه الخطوات في وحدة تحكم المورّد، ثم أدخل العميل.",
+          "open": "فتح",
+          "redirectUri": "عنوان URI لإعادة التوجيه",
+          "copyRedirectUri": "نسخ عنوان URI لإعادة التوجيه",
+          "enableCommand": "أمر تفعيل واجهات API",
+          "copyEnableCommand": "نسخ الأمر"
+        },
+        "client": {
+          "id": "معرّف العميل",
+          "secret": "سرّ العميل",
+          "required": "أدخل معرّف العميل."
+        },
+        "access": {
+          "title": "الوصول",
+          "description": "من في المؤسسة يمكنه ربط هذا التطبيق."
+        },
+        "advanced": "متقدم",
+        "ownClient": {
+          "title": "استخدام تطبيق OAuth الخاص بك",
+          "description": "سجّل الدخول بتطبيق OAuth خاص بمؤسستك. تصبح المنتجات التي تحتاج إلى وصول أكبر متاحة."
+        },
+        "cancel": "إلغاء",
+        "submit": "إعداد",
+        "submitting": "جارٍ الإعداد...",
+        "created": "أصبح {name} جاهزًا.",
+        "createFailed": "تعذّر إعداد {name}.",
+        "urls": {
+          "title": "عناوين URL للخوادم",
+          "description": "غيّر عنوان URL فقط لاستخدام خادم آخر للمورّد.",
+          "label": "عنوان URL لخادم {name}"
+        }
       }
     },
     "plugins": {
@@ -16792,7 +16822,6 @@
         }
       },
       "connection": {
-        "askAdmin": "اسأل المسؤول",
         "connected": "تم اتصال {name}.",
         "disconnected": "تم قطع اتصال {name}.",
         "failed": "تعذر الاتصال. حاول مرة أخرى.",
@@ -16801,14 +16830,11 @@
           "label": "اتصال",
           "ariaLabel": "اتصال {name}"
         },
-        "reconnect": {
-          "label": "إعادة الاتصال",
-          "ariaLabel": "إعادة اتصال {name}"
-        },
         "disconnect": {
           "label": "قطع الاتصال",
           "ariaLabel": "قطع اتصال {name}"
         },
+        "menuLabel": "المزيد لـ {name}",
         "redirectRefused": "حظر المتصفح علامة تبويب تسجيل الدخول إلى {name}. اسمح بالنوافذ المنبثقة لهذا الموقع، ثم حاول مرة أخرى."
       },
       "credentials": {
@@ -16875,12 +16901,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "لا يستطيع الوكيل استخدام هذه التكاملات حتى تربط حسابك.",
+        "tooltip": "لا يستطيع الوكيل استخدام هذه التكاملات حتى تربطها.",
         "title": "ربط التكاملات",
-        "description": "سجّل الدخول لاستخدام هذه التكاملات في هذه المحادثة.",
+        "description": "اربط هذه التكاملات لاستخدامها في هذه الدردشة.",
         "hint": "يمكنك متابعة المحادثة. لا يستخدم الوكيل التكامل حتى تربطه.",
         "trigger": {
-          "label": "{count, plural, one {تكامل واحد يحتاج إلى تسجيل الدخول} other {# تكاملات تحتاج إلى تسجيل الدخول}}"
+          "label": "{count, plural, one {تكامل واحد غير متصل} other {# تكاملات غير متصلة}}"
         },
         "done": {
           "label": "تم"
@@ -16888,39 +16914,15 @@
       }
     },
     "needs": {
-      "intro": "لا تمنح الإضافة أبدًا وصولًا إلى أي تكامل. يعرض كل صف حالتك أنت للتكامل. تعمل الإضافة دون التكاملات غير المفعّلة.",
-      "state": {
-        "on": "مفعّل",
-        "turn_on": "متوقف",
-        "sign_in": "لم يتم تسجيل الدخول",
-        "no_access": "لا يوجد وصول",
-        "not_added": "غير مضاف",
-        "not_supported": "غير مدعوم"
-      },
-      "note": {
-        "askAdmin": "اسأل مسؤولًا"
-      },
+      "intro": "يعمل {name} دون التطبيقات غير المتصلة.",
       "localServer": "خادم محلي. لا يشغّل Onyx خوادم MCP المحلية (stdio).",
       "noUrl": "لا يوجد عنوان URL للخادم",
-      "turnOn": {
-        "label": "تفعيل",
-        "ariaLabel": "تفعيل {name}",
-        "failed": "تعذّر تفعيل {name}."
-      },
-      "add": {
-        "label": "إضافة تكامل",
-        "ariaLabel": "إضافة تكامل {name}"
-      },
       "urlProblem": {
         "variable": "يستخدم عنوان URL متغيرًا. لا يملأ Onyx المتغيرات.",
         "credential": "يحتوي عنوان URL على بيانات اعتماد. لا يحتفظ Onyx بها.",
         "invalid": "عنوان URL ليس عنوان http أو https صالحًا."
       },
-      "label": "عمليات التكامل",
-      "columns": {
-        "name": "الاسم",
-        "status": "الحالة"
-      }
+      "label": "عمليات التكامل"
     },
     "upload": {
       "title": "رفع إضافة",
@@ -16956,7 +16958,7 @@
         "warnings": "تحذيرات",
         "hooks": "الخطافات · {count}"
       },
-      "integrationsNote": "يؤدي الحفظ إلى تفعيل التكاملات التي يمكنك استخدامها بالفعل. لا تمنح الإضافة أبدًا وصولًا إلى أي تكامل.",
+      "integrationsNote": "يؤدي الحفظ إلى تفعيل التطبيقات التي يمكنك استخدامها بالفعل.",
       "integrationsNoteOff": "يبقى المكون الإضافي متوقفًا بعد الحفظ، لذلك لا يشغّل الحفظ أي تكامل.",
       "unusedParts": {
         "commands": "الأوامر",
@@ -16980,9 +16982,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} مفعّلة",
-      "description": "بعض التكاملات التي تحتاجها هذه الإضافة غير متاحة لك.",
-      "note": "تعمل الإضافة بدونها. لا تمنح الإضافة أبدًا وصولًا إلى أي تكامل.",
+      "title": "ربط التطبيقات لـ {name}",
+      "note": "يعمل {name} بدونها. يستخدم الربط حسابك الخاص.",
       "done": "تم"
     },
     "marketplaces": {
@@ -17197,7 +17198,6 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {متصل} not_connected {غير متصل} needs_reconnect {يحتاج إلى إعادة الاتصال} not_set_up {غير مُعد} other {غير معروف}}",
     "share": {
       "title": "مشاركة {name}",
       "description": "امنح أشخاصًا محددين حق استخدام هذا التكامل. تمنح المشاركة الاستخدام فقط.",
@@ -17217,22 +17217,6 @@
       "saved": "تم حفظ حق الوصول إلى {name}.",
       "failed": "تعذّر حفظ حق الوصول."
     },
-    "memberState": {
-      "on": {
-        "label": "مفعّل"
-      },
-      "turn_on": {
-        "label": "تفعيل"
-      },
-      "sign_in": {
-        "label": "تسجيل الدخول"
-      },
-      "no_access": {
-        "label": "لا يوجد وصول",
-        "reason": "لا يوجد وصول: لم تتم مشاركة هذا التكامل معك.",
-        "reasonOwner": "لا يوجد وصول: لم يشاركه {owner} معك."
-      }
-    },
     "menu": {
       "label": "مزيد من الإجراءات لـ {name}",
       "share": "مشاركة",
@@ -17240,24 +17224,16 @@
         "label": "النشر في المؤسسة",
         "blocked": "لا يمكن نشر تكامل إلا لمستخدم لديه إذن إدارة الإجراءات على مستوى المؤسسة.",
         "confirmTitle": "هل تريد نشر {name} في المؤسسة؟",
-        "confirmMessage": "يمكن بعد ذلك لكل مستخدم في المؤسسة تفعيله. يحدد المسؤولون إعداد التثبيت الخاص به. يحتفظ الأشخاص الذين شاركته معهم بالوصول.",
+        "confirmMessage": "يمكن لكل عضو في المؤسسة ربطه بعد ذلك. يحدد المسؤولون وصوله. يحتفظ الأشخاص الذين شاركته معهم بالوصول.",
         "done": "أصبح {name} متاحًا الآن للمؤسسة.",
         "failed": "تعذر نشر التكامل."
-      },
-      "toggle": {
-        "off": "إلغاء التثبيت",
-        "failed": "تعذّر تغيير التكامل.",
-        "onLabel": "تثبيت {name}",
-        "offLabel": "إلغاء تثبيت {name}"
-      },
-      "disconnect": "قطع الاتصال"
+      }
     },
     "requiredGate": {
       "title": "اربط أدوات عملك",
       "description": "يطلب المسؤول هذه التكاملات. اربط كل تكامل للمتابعة.",
       "adminDescription": "يجب أن تربط هذه التكاملات قبل استخدام Onyx. لتغيير التكاملات المطلوبة، افتح لوحة الإدارة.",
       "adminPanel": "فتح لوحة الإدارة",
-      "connected": "متصل",
       "progress": "{connected} من {total} متصلة",
       "continue": "متابعة",
       "signOut": "تسجيل الخروج",
@@ -17273,6 +17249,13 @@
         "tooltip": "يسجّل كل عضو الدخول بحسابه الخاص، فلا تعمل إلا ضمن صلاحياته"
       },
       "none": "لا يلزم تسجيل الدخول"
+    },
+    "state": {
+      "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
+      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {متوقف} available {متاح} required {مطلوب} other {غير معروف}}",
+      "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
+      "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} removed_from_catalog {لم يعد Onyx يقدّم هذا المنتج.} other {}}",
+      "requiredSwitch": "جعل المسؤول هذا التكامل مطلوبًا."
     }
   },
   "customize": {
@@ -17333,16 +17316,6 @@
         "title": "لا توجد تكاملات مطابقة",
         "description": "جرّب بحثًا آخر.",
         "clear": "مسح البحث"
-      },
-      "row": {
-        "status": {
-          "notSetUp": "في انتظار المسؤول",
-          "off": "غير مثبّت",
-          "forYou": "مثبّت لك",
-          "forOrganization": "ثبّته المسؤول",
-          "signIn": "<warning>{problem, select, expired {انتهت صلاحية تسجيل الدخول} other {لم يتم تسجيل الدخول}}</warning> · {fix, select, install {ثبّت لتسجيل الدخول} signIn {سجّل الدخول لاستخدامه} onyxAgain {سجّل الدخول إلى Onyx مجددًا} onyxSso {سجّل الدخول إلى Onyx باستخدام الدخول الموحّد} other {في انتظار المسؤول}}",
-          "why": "{problem, select, expired {سبب انتهاء صلاحية تسجيل الدخول} other {سبب عدم تسجيل الدخول}}"
-        }
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
       "showAll": "عرض الكل ({count})",
@@ -17455,7 +17428,8 @@
         "url": "عنوان URL للخادم",
         "owner": "المالك",
         "you": "أنت",
-        "organization": "المؤسسة"
+        "organization": "المؤسسة",
+        "products": "المنتجات"
       },
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
@@ -17477,7 +17451,9 @@
     "installed": {
       "title": "المثبتة",
       "search": "البحث في المثبّت",
-      "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}"
+      "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
+      "connectedTitle": "متصلة",
+      "connectedSearch": "البحث في المتصلة"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (شخصي)} other {{name}}}",
@@ -17499,15 +17475,10 @@
       "state": {
         "installLabel": "تثبيت {name}",
         "required": "مطلوب",
-        "setUp": "إعداد",
-        "setUpLabel": "إعداد {name}",
         "menuLabel": "المزيد لـ {name}",
         "tryInChat": "جرّبه في المحادثة",
         "uninstall": "إلغاء التثبيت",
-        "needsSetup": "يحتاج إلى إعداد",
-        "alwaysOn": "مفعّل دائمًا",
-        "signIn": "تسجيل الدخول",
-        "signInLabel": "تسجيل الدخول إلى {name}"
+        "alwaysOn": "مفعّل دائمًا"
       },
       "discoverEmpty": "لا يوجد شيء من مؤسستك بعد.",
       "marketplaceFrom": "سوق · {repository}",
@@ -17809,10 +17780,6 @@
       "empty": "لا توجد عمليات تكامل أخرى متاحة للتوصيل.",
       "browse": "تصفح الكل في التخصيص",
       "done": "تم",
-      "turnOn": "تشغيل",
-      "turnOnLabel": "تشغيل {name}",
-      "turnOnFailed": "تعذر تشغيل {name}.",
-      "askAdmin": "اسأل المسؤول",
       "state": {
         "off": "متوقف في التخصيص",
         "signIn": "يحتاج إلى تسجيل الدخول"
