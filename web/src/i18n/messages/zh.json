@@ -17189,7 +17189,8 @@
       "presetArgument": "将 {name} 设为 {value}",
       "state": {
         "runs": "运行",
-        "skipped": "已跳过"
+        "skipped": "已跳过",
+        "paused": "已暂停"
       }
     }
   },

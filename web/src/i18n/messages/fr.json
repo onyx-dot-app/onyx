@@ -17189,7 +17189,8 @@
       "presetArgument": "Fixe {name} à {value}",
       "state": {
         "runs": "S’exécute",
-        "skipped": "Ignoré"
+        "skipped": "Ignoré",
+        "paused": "En pause"
       }
     }
   },

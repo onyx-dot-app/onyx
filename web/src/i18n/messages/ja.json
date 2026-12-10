@@ -17189,7 +17189,8 @@
       "presetArgument": "{name} を {value} に設定",
       "state": {
         "runs": "実行",
-        "skipped": "スキップ"
+        "skipped": "スキップ",
+        "paused": "一時停止中"
       }
     }
   },
