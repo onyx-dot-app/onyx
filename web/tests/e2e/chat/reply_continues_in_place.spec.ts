@@ -16,7 +16,12 @@ import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
-const API_KEY = "test-api-key-12345";
+const API_KEY = process.env.MCP_API_KEY || "test-api-key-12345";
+// A shared mock server gets a query string, so specs that clean up servers by
+// URL never delete this spec's server.
+const SHARED_SERVER_URL = process.env.MCP_API_KEY_TEST_URL
+  ? `${process.env.MCP_API_KEY_TEST_URL}?spec=reply-continues-in-place`
+  : null;
 const QUESTION_TOOL = "request_user_input";
 
 /**
@@ -35,7 +40,11 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
   let approvalHeadline: string;
 
   test.beforeAll(async ({ browser }) => {
-    approvalServer = await startMcpApiKeyServer({ apiKey: API_KEY });
+    let serverUrl = SHARED_SERVER_URL;
+    if (!serverUrl) {
+      approvalServer = await startMcpApiKeyServer({ apiKey: API_KEY });
+      serverUrl = `http://${approvalServer.address.host}:${approvalServer.address.port}/mcp`;
+    }
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
     });
@@ -54,7 +63,7 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
       oauth_client: null,
       config: {
         shape: "mcp_server",
-        server_url: `http://${approvalServer.address.host}:${approvalServer.address.port}/mcp`,
+        server_url: serverUrl,
         transport: "STREAMABLE_HTTP",
       },
     });
