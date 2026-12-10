@@ -84,6 +84,7 @@ function chatSkill(over: Partial<ChatSkill>): ChatSkill {
     description: "",
     short_description: null,
     version_id: "v1",
+    path: "",
     built_in_skill_id: null,
     plugin_id: null,
     ...over,
@@ -308,6 +309,65 @@ test("Try in chat opens a new chat with the skill as the @ menu names it", async
   );
 });
 
+test("Try in chat on a plugin's skill and command opens each one, also under a suffixed name", async () => {
+  open(
+    [
+      shared("kit", "kit", {
+        kind: "plugin",
+        enabled: true,
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/review", name: "review", description: "Skill." },
+            {
+              path: "onyx-commands/command-review",
+              name: "command-review",
+              description: "Command.",
+            },
+          ],
+        },
+      }),
+    ],
+    {
+      chatSkills: [
+        // Another plugin holds `kit:review`, so this skill has a suffix.
+        chatSkill({
+          name: "kit:review-1a2b3c",
+          path: "skills/review",
+          plugin_id: "kit",
+        }),
+        chatSkill({
+          name: "kit:command-review",
+          path: "onyx-commands/command-review",
+          plugin_id: "kit",
+        }),
+      ],
+    }
+  );
+  const u = user();
+  const plugins = await screen.findByRole("region", { name: sections.plugins });
+  const tryInChat = async (name: string) => {
+    await u.click(
+      within(plugins).getByRole("button", {
+        name: catalogCopy.state.menuLabel.replace("{name}", name),
+      })
+    );
+    await u.click(
+      await screen.findByRole("menuitem", {
+        name: catalogCopy.state.tryInChat,
+      })
+    );
+    return window.location.pathname + window.location.search;
+  };
+  expect(await tryInChat("review")).toBe("/app?skill=kit%3Areview-1a2b3c");
+  window.history.replaceState(null, "", "/app/customize/skills");
+  expect(await tryInChat("command-review")).toBe(
+    "/app?skill=kit%3Acommand-review"
+  );
+});
+
 test("a built-in that chat offers is From Onyx under its display name, always on, and a search finds it by that name", async () => {
   open([shared("on", "team-notes")], {
     builtins: [builtinFixture({ id: "pptx", name: "pptx" })],
@@ -525,6 +585,20 @@ describe("the list crumb returns to the list as the user left it", () => {
       `${window.location.origin}/app/customize/skills`
     );
     await user().type(screen.getByRole("searchbox"), "shared-01");
+    cleanup();
+
+    open(sharedSkills(2), { path: "/app/customize/skills/shared-1" });
+    await screen.findByRole("heading", { name: "shared-01" });
+    expect(listCrumb()).toHaveAttribute(
+      "href",
+      "/app/customize/skills?q=shared-01"
+    );
+  });
+
+  test("with the search, when the URL also has a parameter the list does not use", async () => {
+    open(sharedSkills(2), { path: "/app/customize/skills?utm_source=docs" });
+    await user().type(await screen.findByRole("searchbox"), "shared-01");
+    expect(window.location.search).toBe("?utm_source=docs&q=shared-01");
     cleanup();
 
     open(sharedSkills(2), { path: "/app/customize/skills/shared-1" });

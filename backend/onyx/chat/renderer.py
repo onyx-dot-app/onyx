@@ -50,7 +50,13 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import (
+    PYTHON_TOOL_NAME,
+    SKILL_APPLY_PATCH_TOOL_NAME,
+    SKILL_EDIT_TOOL_NAME,
+    SKILL_WRITE_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
+)
 from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
@@ -154,7 +160,14 @@ FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
     WriteTool.NAME: FileToolArguments(text="content", path="file_path"),
+    # The skill file tools take the same arguments; their paths are skill
+    # files (`<skill folder>/<file>`).
+    SKILL_APPLY_PATCH_TOOL_NAME: FileToolArguments(text="input", path=None),
+    SKILL_EDIT_TOOL_NAME: FileToolArguments(text="new_string", path="file_path"),
+    SKILL_WRITE_TOOL_NAME: FileToolArguments(text="content", path="file_path"),
 }
+# The file tools whose calls replace `old_string` with their text.
+_STRING_EDIT_TOOLS = frozenset({EditTool.NAME, SKILL_EDIT_TOOL_NAME})
 OwnEndPacket = (
     type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
 )
@@ -940,7 +953,7 @@ class ToolRenderer:
                 # end packet tells an added file from an updated one.
                 old = (
                     _STRING.validate_python(args.get("old_string", ""))
-                    if name == EditTool.NAME
+                    if name in _STRING_EDIT_TOOLS
                     else ""
                 )
                 # Without a file path the text is not a patch, so the card
@@ -1198,7 +1211,7 @@ class ToolRenderer:
             return []
         elif isinstance(details, ApplyPatchResult):
             self._last_details = details
-            obj = packets.ApplyPatchEnd(files=details.files)
+            obj = packets.ApplyPatchEnd(files=details.files, skills=details.skills)
         elif isinstance(details, PublishedFiles):
             self._last_details = details
             obj = packets.PublishFilesEnd(

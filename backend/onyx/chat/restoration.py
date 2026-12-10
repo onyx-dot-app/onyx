@@ -67,6 +67,7 @@ def restore_subagent(
     llm: LLM,
     tools: list[Tool],
     inject_memories: bool,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
@@ -87,6 +88,7 @@ def restore_subagent(
             with_subagents=True,
             is_subagent=True,
             depth=depth,
+            attach_tool_hooks=attach_tool_hooks,
         )[0]
     if isinstance(configuration, ResearchConfiguration):
         return ResearchFeature(

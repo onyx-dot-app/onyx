@@ -100,6 +100,12 @@ export interface Skill {
   published_version_number: number | null;
   /** The version that waits for an admin's review. */
   pending_version_number: number | null;
+  /** An admin's denial of the latest publish request, until a new request
+   * or a publish. Null for a user who cannot edit the skill. */
+  denied_review: SkillDeniedReview | null;
+  /** What a publish of the current version by the caller does, as the
+   * server decides it. Null for a built-in. */
+  publish_action: PublishAction | null;
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
@@ -130,6 +136,9 @@ export interface ChatSkill {
   /** `metadata.short-description` in the SKILL.md frontmatter. */
   short_description: string | null;
   version_id: string;
+  /** The skill's folder in its plugin or built-in bundle. With `plugin_id`,
+   * it identifies a plugin's skill whatever its display name. */
+  path: string;
   /** Set for a built-in, which needs the turn's sandbox tools. */
   built_in_skill_id: string | null;
   /** The plugin of a custom skill. Null for a built-in. */
@@ -139,6 +148,8 @@ export interface ChatSkill {
 export interface SkillsList {
   builtins: Skill[];
   customs: Skill[];
+  /** What a publish of a new skill by the caller does. */
+  publish_action: PublishAction;
 }
 
 export interface SkillPreview {
@@ -157,7 +168,18 @@ export type SkillEditableDetail = CustomSkill & {
   files: SkillBundleFile[];
 };
 
-export type SkillVersionReviewStatus = "draft" | "pending" | "published";
+export type PublishAction = "publish" | "review" | "off";
+
+export interface SkillDeniedReview {
+  version_number: number;
+  reason: string | null;
+}
+
+export type SkillVersionReviewStatus =
+  | "draft"
+  | "pending"
+  | "denied"
+  | "published";
 
 export interface SkillVersion {
   id: string;

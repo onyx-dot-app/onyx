@@ -19,6 +19,7 @@ import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useTranslations } from "next-intl";
 import { chatFindTextKey } from "@/lib/chatFind/match";
+import { selectedTileText } from "@/lib/contentEditable";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
@@ -56,10 +57,13 @@ export function HumanMessageBubble({
     for (const mention of placeMentions(content, mentions)) {
       parts.push(
         content.slice(textStart, mention.index),
+        // A rich tile, so a copy reads it as its `@name` (`selectedTileText`).
         <span
           key={mention.index}
           data-testid="mention-chip"
           data-mention-type={mention.type}
+          data-rich-tile=""
+          data-text={`${MENTION_TRIGGER}${mention.name}`}
           className="inline-block align-middle"
         >
           <Badge
@@ -86,8 +90,9 @@ export function HumanMessageBubble({
           const selection = window.getSelection();
           if (selection) {
             e.preventDefault();
-            const text = selection
-              .toString()
+            const text = (
+              selectedTileText(e.currentTarget) ?? selection.toString()
+            )
               .replace(/\n{2,}/g, "\n")
               .trim();
             e.clipboardData.setData("text/plain", text);
