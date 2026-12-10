@@ -68,7 +68,10 @@ sends the user's Pendo visitor ID in the `X-Visitor-Id` header. In Onyx:
    proxy's API key. Its [preset hooks](https://docs.onyx.app/overview/core_features/plugins#preset-hooks)
    set the `visitorId` argument of each Pendo tool that takes one to `{{header.X-Visitor-Id}}`. The
    model does not see that argument and cannot look up another visitor, whatever the user asks.
-3. Add the Pendo integration to the widget's agent.
+3. Add the Pendo integration to the widget's agent. In the agent's instructions, name the tool to
+   call, such as `getSessionActivity`, and say that the Pendo tools return only the current user's
+   activity. Without this, a model can guess tool names that do not exist, or answer a question about
+   another user as if the empty result were that user's.
 
 The plugin names Pendo's server `pendo`, so its presets apply only to the integration with that URL.
 If your Pendo region uses another host, change the URL in `examples/pendo-plugin/.mcp.json` to match
