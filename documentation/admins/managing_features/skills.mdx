@@ -191,8 +191,9 @@ Set the installation policy of one plugin to override the default.
 Only a user with the organization-wide `manage:plugins` permission manages a company marketplace.
 Members see it read-only.
 
-Onyx reads the repository with the GitHub connection of the login, the user who added the marketplace.
-A public repository needs no connection. If the login loses access or leaves, the sync fails with the reason.
+Onyx reads the repository with the login's connection to the [GitHub app](/admins/plugins/apps) from the catalog.
+The login is the user who added the marketplace. A public repository needs no connection.
+If the login loses access or leaves, the sync fails with the reason.
 Another manager can click **Replace login** to become the login.
 Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins,
 their versions and their shares stay.

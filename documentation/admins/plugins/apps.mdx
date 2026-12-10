@@ -24,7 +24,20 @@ Admins set up apps in **Admin Panel → Integrations**. Users connect their acco
 | **Notion** | Notion | Nothing. The sign-in registers Onyx with Notion. |
 
 To connect an application that is not in the catalog, add its MCP server (see [MCP](/admins/plugins/mcp)),
-or add its REST or GraphQL API (see [OpenAPI](/admins/plugins/openapi)).
+or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/openapi)).
+
+## Upgrade from an earlier release
+
+<Warning>
+  The upgrade deletes each built-in App and each URL-pattern custom App of earlier releases, such as Slack, Gmail,
+  or Zendesk. It also deletes their sign-ins, user connections, OAuth clients, and action policies. After the upgrade,
+  set up each app again from the catalog, and tell users to connect again. The action policies start from the defaults.
+  A scheduled task that used a deleted App keeps it as a deleted integration: runs go on without it,
+  and the task form shows **Remove from task** (see [Scheduled Tasks](/overview/core_features/scheduled_tasks)).
+  On Onyx Cloud too, admins set up each app again in **Admin Panel → Integrations** (see [Onyx Cloud](#onyx-cloud)).
+  The catalog has no Zendesk app. To call an API that has no app in the catalog,
+  add a custom API (see [OpenAPI](/admins/plugins/openapi)).
+</Warning>
 
 ## Requirements
 
@@ -219,13 +232,21 @@ An app that nobody set up shows **Ask your admin to set this up.** to users.
 
 ## Onyx Cloud
 
-On Onyx Cloud, Google Workspace can use the OAuth app of Onyx. Then you do not create an OAuth client in Google Cloud.
-The OAuth app of Onyx serves Docs, Sheets, Slides, Calendar, and Tasks. Gmail, Drive,
-and Chat show **Needs your own OAuth app.**
+On Onyx Cloud, admins set up each app in **Admin Panel → Integrations**, as on self-hosted Onyx.
+These apps and products need no OAuth app of your organization:
 
-To use all products, open **Advanced** on the setup page, turn on **Use Your Own OAuth App**,
-and do the [Google Workspace steps](#vendor-console-steps).
-The other apps of the catalog use your own OAuth app or need none, as on self-hosted Onyx.
+| App | Products | Sign-in |
+| --- | --- | --- |
+| **Google Workspace** | Calendar, Docs, Sheets, Slides, Tasks | The OAuth app of Onyx |
+| **Linear** | Linear | The sign-in registers Onyx with Linear |
+| **Notion** | Notion | The sign-in registers Onyx with Notion |
+
+Gmail, Drive, and Chat need the Google OAuth client of your organization.
+They show **Needs your own OAuth app.** To use them, open **Advanced** on the setup page of Google Workspace,
+turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
+
+Slack, GitHub, and HubSpot also need the OAuth app of your organization on Onyx Cloud.
+Set them up as on self-hosted Onyx.
 
 ## Set action policies
 
