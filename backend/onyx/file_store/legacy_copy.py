@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from enum import Enum
 from functools import partial
+from time import sleep
 from typing import IO, TYPE_CHECKING, TypedDict
 
 from botocore.exceptions import ClientError
@@ -468,7 +469,7 @@ def _copy_until_clean(
         settled = time.monotonic() - started >= settle_seconds
         if stats.copied == 0 and stats.retry == 0 and settled:
             return stats
-        time.sleep(_PASS_INTERVAL_SECONDS)
+        sleep(_PASS_INTERVAL_SECONDS)
 
 
 def copy_legacy_objects() -> None:
@@ -496,7 +497,7 @@ def replay_legacy_writes() -> None:
     source, target = _clients()
     ensured: set[str] = set()
     while not _retired(target):
-        time.sleep(_REPLAY_INTERVAL_SECONDS)
+        sleep(_REPLAY_INTERVAL_SECONDS)
         try:
             # The markers live in the object store, so its buckets are the ones
             # to replay, including a bucket first created while MinIO was down.
@@ -516,7 +517,7 @@ def retire_legacy_store() -> None:
     source, target = _clients()
     ensured: set[str] = set()
     _copy_until_clean(source, target, ensured, settle_seconds=0)
-    time.sleep(_RETIRE_QUIET_SECONDS)
+    sleep(_RETIRE_QUIET_SECONDS)
     stats = run_pass(
         source,
         target,
