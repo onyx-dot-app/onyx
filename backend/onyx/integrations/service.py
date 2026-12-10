@@ -2973,6 +2973,7 @@ def _member_views(
                     for server in servers
                     if server.enabled and server.product_key is not None
                 ],
+                created_by_you=integration.owner_user_id == user.id,
                 extra_server_urls=list(integration.extra_server_urls),
                 mcp_server_urls=[
                     server.server_url for server in servers if server.enabled

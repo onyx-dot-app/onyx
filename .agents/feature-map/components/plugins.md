@@ -112,8 +112,9 @@ Group or user restriction needs EE.
   component (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each
   page only maps its data to cards): a header with one explanatory line and
   the search, a filter row Discover · Created by you (`?filter=mine`, shown only
-  when the user can create on the tab; the user's own items show only
-  there; the Integrations tab has none), and on Discover one section per category
+  when the user can create on the tab: on Integrations, a user who can add
+  integrations; the user's own items show only there, by
+  `MemberIntegration.created_by_you` on Integrations), and on Discover one section per category
   (`lib/customize/catalog.ts:groupBySection`: From your organization
   for the Organization library and what others shared with the user, then
   one section per company marketplace by name, From your plugins, From Onyx),
@@ -203,8 +204,8 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
   `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns, in the organization's
-  section, and in From Onyx the apps of the catalog that nobody set up yet
-  (`GET /integrations/mcp-apps`). Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
+  section (or Created by you for the user's own), and in From Onyx the apps
+  of the catalog, set up or not (`GET /integrations/mcp-apps`). Members connect; admins set up. One verb pair, Connect and Disconnect, is on every member
   surface (cards, pages, the chat connect card and prompt, the composer menu
   and plugin needs). Each card shows the member state that the server computes
   (`access.state`, drawn by

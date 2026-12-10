@@ -1939,6 +1939,22 @@ def test_member_list_carries_the_craft_fields(
     assert mcp_view.external_app_id is None
 
 
+def test_the_member_list_marks_the_integrations_that_the_user_added(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    integration_id = created.add(_custom_app(db_session, admin, available=True))
+
+    by_admin = {
+        view.id: view for view in api.list_integrations_for_member(admin, db_session)
+    }
+    by_member = {
+        view.id: view for view in api.list_integrations_for_member(member, db_session)
+    }
+
+    assert by_admin[integration_id].created_by_you
+    assert not by_member[integration_id].created_by_you
+
+
 def test_member_cannot_reach_a_private_integration(
     db_session: Session, scoped: User, member: User, created: Created
 ) -> None:

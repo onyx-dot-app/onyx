@@ -140,6 +140,8 @@ class MemberIntegration(BaseModel):
     # The products of a catalog integration that are on. Empty for an
     # integration that is not from the Onyx catalog.
     products: list[MemberProductView] = []
+    # The user added this integration.
+    created_by_you: bool = False
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
     mcp_server_urls: list[str] = Field(default=[], exclude=True)

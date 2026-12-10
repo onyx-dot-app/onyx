@@ -403,6 +403,8 @@ export interface MemberIntegration {
   service_urls: string[];
   /** Null for an app of the catalog, which has a server for each product. */
   server_url: string | null;
+  /** The user added this integration. */
+  created_by_you: boolean;
 }
 
 export interface RequestedServer {

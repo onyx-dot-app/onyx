@@ -118,12 +118,16 @@ afterEach(() => {
   mockLoadPage.mockClear();
 });
 
-test("an integration is From your organization and an app is From Onyx, with no Created by you", async () => {
+test("Discover lists From your organization, then From Onyx; Created by you lists the user's own", async () => {
   mockGlobalHolder = true;
   mockFetch({
     "/api/integrations": [
       ...integrations,
-      makeMemberIntegration({ id: 8, name: "Shared Server" }),
+      makeMemberIntegration({
+        id: 8,
+        name: "My Server",
+        created_by_you: true,
+      }),
     ],
     "/api/integrations/mcp-apps": [NOTION_APP],
   });
@@ -132,13 +136,56 @@ test("an integration is From your organization and an app is From Onyx, with no 
   const organization = await screen.findByRole("region", {
     name: sections.organization,
   });
-  for (const name of ["Asana", "Box", "Canva", "Shared Server"])
+  for (const name of ["Asana", "Box", "Canva"])
     expect(within(organization).getByText(name)).toBeInTheDocument();
+  const builtin = screen.getByRole("region", { name: sections.builtin });
+  expect(within(builtin).getByText("Notion")).toBeInTheDocument();
   expect(
-    within(screen.getByRole("region", { name: sections.builtin })).getByText(
-      "Notion"
-    )
-  ).toBeInTheDocument();
+    organization.compareDocumentPosition(builtin) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  // The user's own integration is only under Created by you.
+  expect(screen.queryByText("My Server")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: catalogCopy.filters.mine })
+  ).toHaveAttribute("href", "/app/customize/integrations?filter=mine");
+});
+
+test("Created by you lists only the integrations that the user added", async () => {
+  mockGlobalHolder = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?filter=mine"
+  );
+  mockFetch({
+    "/api/integrations": [
+      ...integrations,
+      makeMemberIntegration({ id: 8, name: "My Server", created_by_you: true }),
+    ],
+    "/api/integrations/mcp-apps": [NOTION_APP],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(await screen.findByText("My Server")).toBeInTheDocument();
+  for (const name of ["Asana", "Notion"])
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+});
+
+test("a member who cannot add integrations gets no Discover and Created by you filters", async () => {
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/mcp-apps": [NOTION_APP],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const organization = await screen.findByRole("region", {
+    name: sections.organization,
+  });
+  expect(within(organization).getByText("Asana")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: catalogCopy.filters.discover })
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("link", { name: catalogCopy.filters.mine })
   ).not.toBeInTheDocument();

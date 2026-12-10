@@ -153,7 +153,9 @@ export default function CustomizeIntegrationsPage() {
       category:
         item.type === "app" || appOf.has(item.integration.id)
           ? "builtin"
-          : "organization",
+          : item.integration.created_by_you
+            ? "mine"
+            : "organization",
     }),
     locale
   ).map((section) => ({ ...section, items: section.items.map(card) }));
@@ -164,7 +166,9 @@ export default function CustomizeIntegrationsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate={false}
+      // Discover and Created by you, as on Skills and Plugins, for a user
+      // who can add integrations.
+      canCreate={canAdd}
       empty={items.length === 0}
       emptyState={
         <CustomizeEmpty
