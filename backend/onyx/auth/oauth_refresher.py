@@ -546,6 +546,25 @@ async def _refresh_if_still_stale(
         )
 
 
+async def _stored_token_backed_off(
+    db_session: AsyncSession, user: User, oauth_account: OAuthAccount
+) -> bool:
+    """True when the refresh token in the database is in backoff. A login
+    since this request loaded the user can store a new token and a new
+    oidc_expiry, so both are re-read before the skip."""
+    if not await asyncio.to_thread(_refresh_backed_off, oauth_account.refresh_token):
+        return False
+    try:
+        await db_session.refresh(oauth_account)
+    except Exception:
+        pass
+    await _reload_oidc_expiry(db_session, user)
+    stored_token = oauth_account.refresh_token
+    return not stored_token or await asyncio.to_thread(
+        _refresh_backed_off, stored_token
+    )
+
+
 async def check_and_refresh_oauth_tokens(
     user: User,
     db_session: AsyncSession,
@@ -572,9 +591,7 @@ async def check_and_refresh_oauth_tokens(
             and oauth_account.expires_at - now_timestamp < buffer_seconds
         ):
             # Skip quietly: the refusal was logged when it was cached.
-            if await asyncio.to_thread(
-                _refresh_backed_off, oauth_account.refresh_token
-            ):
+            if await _stored_token_backed_off(db_session, user, oauth_account):
                 continue
             try:
                 async with async_cache_shared_lock(

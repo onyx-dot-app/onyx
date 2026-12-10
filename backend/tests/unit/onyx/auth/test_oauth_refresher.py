@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onyx.auth import oauth_refresher
@@ -23,6 +24,7 @@ from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import OAuthAccount
 from onyx.utils.sensitive import make_mock_sensitive_value
+from tests.unit.fakes import FakeCache
 
 _ENV_DISCOVERY_URL = "https://idp.example.com/.well-known/openid-configuration"
 
@@ -1070,3 +1072,104 @@ def test_sync_refresh_skips_refused_refresh_token(
             )
 
     mock_client.post.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+async def test_login_during_backoff_renews_request_expiry(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+) -> None:
+    """A request loads the refused token and an expired oidc_expiry. A login
+    then stores a new token and a new expiry. The request re-reads both, so
+    double_check_user does not reject it, and the new token is not POSTed."""
+    refused = _idp_response(400, {"error": "invalid_grant"})
+    await _refresh_expiring_account(
+        mock_user, mock_oauth_account, mock_user_manager, mock_db_session, refused, 1
+    )
+
+    now_timestamp = datetime.now(timezone.utc).timestamp()
+    stale_expiry = datetime.fromtimestamp(now_timestamp - 30, tz=timezone.utc)
+    login_expiry = datetime.fromtimestamp(now_timestamp + 3600, tz=timezone.utc)
+    mock_user.oidc_expiry = stale_expiry
+
+    async def reread(obj: MagicMock, attribute_names: list[str] | None = None) -> None:
+        if attribute_names == ["oidc_expiry"]:
+            obj.oidc_expiry = login_expiry
+        else:
+            obj.refresh_token = "refresh-token-from-new-login"
+            obj.expires_at = login_expiry.timestamp()
+
+    db_session = MagicMock()
+    db_session.refresh = AsyncMock(side_effect=reread)
+    mock_client = AsyncMock()
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
+        client_class_mock.return_value.__aenter__.return_value = mock_client
+        await check_and_refresh_oauth_tokens(mock_user, db_session, mock_user_manager)
+
+    assert mock_user.oidc_expiry == login_expiry
+    mock_client.post.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+async def test_refresh_resumes_when_backoff_expires(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+    oauth_refresh_cache: FakeCache,
+) -> None:
+    """The refusal is cached for one hour. When the entry expires, the next
+    request POSTs the token again."""
+    refused = _idp_response(400, {"error": "invalid_grant"})
+    await _refresh_expiring_account(
+        mock_user, mock_oauth_account, mock_user_manager, mock_db_session, refused, 1
+    )
+    key = oauth_refresher._refresh_backoff_key(mock_oauth_account.refresh_token)
+    assert (
+        oauth_refresh_cache.expiries[key]
+        == oauth_refresher.OAUTH_REFRESH_FAILURE_BACKOFF_S
+        == 3600
+    )
+
+    oauth_refresh_cache.delete(key)
+    post = await _refresh_expiring_account(
+        mock_user, mock_oauth_account, mock_user_manager, mock_db_session, refused, 1
+    )
+
+    post.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_env_mode")
+@pytest.mark.parametrize("failing_call", ["exists", "set"])
+async def test_refresh_continues_when_backoff_cache_fails(
+    mock_user: MagicMock,
+    mock_oauth_account: MagicMock,
+    mock_user_manager: MagicMock,
+    mock_db_session: MagicMock,
+    oauth_refresh_cache: FakeCache,
+    monkeypatch: pytest.MonkeyPatch,
+    failing_call: str,
+) -> None:
+    """A cache outage does not block refresh: each request POSTs as before
+    the backoff existed."""
+    monkeypatch.setattr(
+        oauth_refresh_cache,
+        failing_call,
+        MagicMock(side_effect=RedisError("cache down")),
+    )
+
+    post = await _refresh_expiring_account(
+        mock_user,
+        mock_oauth_account,
+        mock_user_manager,
+        mock_db_session,
+        _idp_response(400, {"error": "invalid_grant"}),
+        calls=2,
+    )
+
+    assert post.call_count == 2
