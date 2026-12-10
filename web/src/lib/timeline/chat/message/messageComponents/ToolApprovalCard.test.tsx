@@ -663,7 +663,9 @@ describe("A scheduled task's creation request", () => {
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
     // The headline stays on one line; a cut one shows in a tooltip.
-    expect(screen.getByText("Create scheduled task")).toHaveClass("truncate");
+    expect(
+      screen.getByText("Onyx wants to create a scheduled task")
+    ).toHaveClass("truncate");
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
       "font-main-ui-muted"
     );

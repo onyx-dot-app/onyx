@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다"
-      },
       "toolConnect": {
         "refresh": {
           "error": "연결을 확인할 수 없습니다.",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {에이전트의 질문이 있습니다} other {에이전트의 질문이 #개 있습니다}}",
+        "header": "{count, plural, other {{requester}에서 질문 #개를 하려고 합니다}}",
         "other": {
           "placeholder": "기타: 직접 답변 입력",
           "ariaLabel": "{header}에 대한 기타 답변"
@@ -14638,7 +14635,9 @@
         "button": "거부"
       },
       "submitError": "결정을 제출할 수 없습니다. 다시 시도하세요.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester}에서 {headline}을(를) 실행하려고 합니다",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "이 예약 작업 다시 시작"
         }
       },
-      "openTask": "작업 열기"
+      "openTask": "작업 열기",
+      "title": {
+        "create": "{requester}에서 예약 작업을 만들려고 합니다",
+        "resume": "{requester}에서 예약 작업을 재개하려고 합니다"
+      }
     },
     "integrationProblems": {
       "kind": {

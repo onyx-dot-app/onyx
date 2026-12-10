@@ -25,6 +25,11 @@ export interface ApprovalCardProps {
   appName?: string;
   /** The request's details, below the action descriptions. */
   body: React.ReactNode;
+  /** Who asks: a background subagent's or a multi-model answer's name.
+   *  Defaults to Onyx. */
+  requester?: string;
+  /** The header's title. Defaults to "{requester} wants to run {headline}". */
+  title?: string;
   /** A second header line that stays visible while the card is collapsed. */
   subtitle?: string | RichStr;
   /**
@@ -58,6 +63,8 @@ export default function ApprovalCard({
   appName: rawAppName,
   body,
   subtitle: rawSubtitle,
+  requester: rawRequester,
+  title: rawTitle,
   approveLabel,
   collapsible = true,
   footerStart,
@@ -121,6 +128,17 @@ export default function ApprovalCard({
           count: actions.length,
           app: appName ?? "",
         });
+  const required = t("header.required", { headline });
+  // Every card names who asks the same way; requesters choose their names.
+  const title =
+    rawTitle ??
+    t("title", {
+      requester:
+        rawRequester === undefined
+          ? t("defaultRequester")
+          : stripBidiControls(rawRequester),
+      headline,
+    });
   const scopeCopy = {
     session: {
       decision: "approve_session",
@@ -152,7 +170,7 @@ export default function ApprovalCard({
       <HeadlineBox className="min-w-0 flex-1">
         {collapsible ? (
           <Text font="main-ui-muted" color="text-04" wordWrap="wrap-anywhere">
-            {headline}
+            {title}
           </Text>
         ) : (
           // A card that does not fold keeps its headline to one line; a cut
@@ -164,7 +182,7 @@ export default function ApprovalCard({
             maxLines={1}
             overflowTooltip
           >
-            {headline}
+            {title}
           </Text>
         )}
         {subtitle &&
@@ -245,7 +263,7 @@ export default function ApprovalCard({
     <div>
       <div role="status" className="sr-only">
         <Text as="p" font="main-ui-muted" color="text-04">
-          {t("header.required", { headline })}
+          {required}
         </Text>
       </div>
       <CometEdge active tone="info" speedSeconds={3.6}>
@@ -257,7 +275,7 @@ export default function ApprovalCard({
                 aria-label={
                   deadlineTime
                     ? t("header.requiredBy", { headline, time: deadlineTime })
-                    : t("header.required", { headline })
+                    : required
                 }
                 aria-describedby={subtitle ? subtitleId : undefined}
                 className="flex w-full items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"

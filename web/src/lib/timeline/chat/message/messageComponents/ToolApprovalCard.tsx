@@ -1,10 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
-import { Content, Section } from "@opal/layouts";
-import { getModelIcon } from "@/lib/languageModels/utils";
 import type { MultiModelResponse } from "@/lib/timeline/chat/message/types";
 import { useNudgedCard, useToolApprovalDecision } from "@/lib/chat/hooks";
 import type { ToolApprovalRequest } from "@/app/app/services/streamingModels";
@@ -21,7 +18,6 @@ interface ToolApprovalCardProps {
 
 /** A chat tool call's waiting approval request on the shared approval card. */
 function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
-  const t = useTranslations("chat.messages.toolApproval");
   const {
     ref: cardRef,
     shaking,
@@ -29,14 +25,9 @@ function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
   } = useNudgedCard(request.approval_id);
   const decide = useToolApprovalDecision(request.approval_id);
 
-  const agentRequest =
-    request.agent_name === null
-      ? undefined
-      : t("agentRequest", {
-          agent: request.agent_name,
-          tool: request.display_name,
-        });
-  const sourceTitle = model?.displayName ?? agentRequest;
+  // Who asks, when not the chat's own agent: a background subagent, or the
+  // answer's model of a multi-model turn.
+  const requester = request.agent_name ?? model?.displayName;
 
   return (
     <div
@@ -45,40 +36,31 @@ function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <Section gap={0.5} alignItems="stretch" height="auto">
-        {sourceTitle && (
-          <Content
-            font="secondary-body"
-            titleColor="text-03"
-            icon={model && getModelIcon(model.provider, model.modelName)}
-            title={sourceTitle}
-            description={model && agentRequest}
-          />
-        )}
-        {isScheduledTaskApproval(request.tool_name, request.arguments) ? (
-          <ScheduledTaskApprovalCard
-            task={request.arguments}
-            toolName={request.tool_name}
-            reason={request.reason}
-            expiresAt={request.expires_at}
-            onDecide={decide}
-          />
-        ) : (
-          <ApprovalCard
-            actions={[{ id: request.tool_name, name: request.display_name }]}
-            appName={request.app_name ?? undefined}
-            body={<PayloadView payload={request.arguments} />}
-            subtitle={request.reason ?? undefined}
-            expiresAt={request.expires_at}
-            sessionScope={request.can_approve_for_command ? "command" : "chat"}
-            canApproveForSession={
-              request.can_approve_for_command === true ||
-              request.can_approve_for_chat !== false
-            }
-            onDecide={decide}
-          />
-        )}
-      </Section>
+      {isScheduledTaskApproval(request.tool_name, request.arguments) ? (
+        <ScheduledTaskApprovalCard
+          task={request.arguments}
+          toolName={request.tool_name}
+          reason={request.reason}
+          requester={requester}
+          expiresAt={request.expires_at}
+          onDecide={decide}
+        />
+      ) : (
+        <ApprovalCard
+          actions={[{ id: request.tool_name, name: request.display_name }]}
+          appName={request.app_name ?? undefined}
+          body={<PayloadView payload={request.arguments} />}
+          subtitle={request.reason ?? undefined}
+          requester={requester}
+          expiresAt={request.expires_at}
+          sessionScope={request.can_approve_for_command ? "command" : "chat"}
+          canApproveForSession={
+            request.can_approve_for_command === true ||
+            request.can_approve_for_chat !== false
+          }
+          onDecide={decide}
+        />
+      )}
     </div>
   );
 }

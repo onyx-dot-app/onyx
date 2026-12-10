@@ -108,6 +108,27 @@ describe("pending", () => {
     ]);
   });
 
+  it("names who asks in its one title line", () => {
+    const { rerender, onDecide } = renderCard();
+    expect(
+      screen.getByText("Onyx wants to run Send message in Slack")
+    ).toBeVisible();
+
+    rerender(
+      <ApprovalCard
+        actions={[{ id: "send", name: "Send message" }]}
+        appName="Slack"
+        requester="Researcher"
+        body={null}
+        onDecide={onDecide}
+      />
+    );
+    expect(
+      screen.getByText("Researcher wants to run Send message in Slack")
+    ).toBeVisible();
+    expect(screen.queryByText(/Onyx/)).not.toBeInTheDocument();
+  });
+
   it("names a single action alone when there is no app", () => {
     renderCard({ appName: undefined });
     expect(
@@ -157,7 +178,9 @@ describe("pending", () => {
     expect(screen.getByText(description)).not.toHaveClass("truncate");
     const trigger = screen.getByRole("button", { name: header });
     // The step above says it waits, so the visible header is the headline.
-    const headline = within(trigger).getByText("Send message in Slack");
+    const headline = within(trigger).getByText(
+      "Onyx wants to run Send message in Slack"
+    );
     expect(headline).not.toHaveClass("truncate");
     expect(headline.parentElement).not.toHaveClass("truncate");
     unmount();

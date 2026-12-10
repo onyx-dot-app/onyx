@@ -100,7 +100,10 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     }
   }
 
-  const headline = t("header", { count: total });
+  const headline = t("header", {
+    count: total,
+    requester: tCommon("approvalCard.defaultRequester"),
+  });
   const item = request.questions[page];
   const choice = item ? choiceOf(item) : NO_CHOICE;
   const footerHint =

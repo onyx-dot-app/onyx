@@ -81,6 +81,8 @@ interface ScheduledTaskApprovalCardProps {
   toolName: string;
   /** A plugin hook's reason for asking. */
   reason?: string | null;
+  /** Who asks: a background subagent's name. Defaults to Onyx. */
+  requester?: string;
   expiresAt?: string | null;
   onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
 }
@@ -95,10 +97,12 @@ export default function ScheduledTaskApprovalCard({
   task,
   toolName,
   reason,
+  requester,
   expiresAt,
   onDecide,
 }: ScheduledTaskApprovalCardProps) {
   const t = useTranslations("scheduledTasks.approval");
+  const tCard = useTranslations("common.approvalCard");
   const tPolicies = useTranslations("actionPolicies");
   const tPayload = useTranslations("common.payloadView");
   const navigation = useNavigation();
@@ -314,6 +318,12 @@ export default function ScheduledTaskApprovalCard({
         )
       }
       canApproveForSession={false}
+      title={t(`title.${action}`, {
+        requester:
+          requester === undefined
+            ? tCard("defaultRequester")
+            : stripBidiControls(requester),
+      })}
       expiresAt={expiresAt}
       onDecide={onDecide}
       body={

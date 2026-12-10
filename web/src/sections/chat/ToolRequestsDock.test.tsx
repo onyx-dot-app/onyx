@@ -142,7 +142,7 @@ function shownTool(): string {
   return (
     screen.getByRole("button", { name: /^Approval requested: / }).textContent ??
     ""
-  ).replace(/^Approval requested: /, "");
+  ).replace(/^.+ wants to run /, "");
 }
 
 function renderDock() {
@@ -194,6 +194,13 @@ test("shows one waiting request at a time, newest first, with arrows between the
   expect(screen.getByText("4 of 4")).toBeVisible();
   expect(next).toBeDisabled();
   expect(screen.getByText("Researcher wants to run agent_tool")).toBeVisible();
+  // A subagent's request names the subagent in the card's one title line.
+  expect(
+    screen.getByTestId("tool-requests-dock").textContent?.match(/wants to/g)
+  ).toHaveLength(1);
+  await user.click(previous);
+  expect(screen.getByText("Onyx wants to run unresolved_tool")).toBeVisible();
+  await user.click(next);
 
   await user.click(previous);
   expect(shownTool()).toBe("unresolved_tool");
@@ -375,10 +382,16 @@ test("names the model of each answer in a multi-model turn", async () => {
 
   renderDock();
 
+  // The card's one title line names the model that asks.
   const dock = screen.getByTestId("tool-requests-dock");
-  expect(within(dock).getByText("Model B")).toBeVisible();
+  expect(
+    within(dock).getByText("Model B wants to run right_tool")
+  ).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Next request" }));
-  expect(within(dock).getByText("Model A")).toBeVisible();
+  expect(
+    within(dock).getByText("Model A wants to run left_tool")
+  ).toBeVisible();
+  expect(dock.textContent?.match(/wants to/g)).toHaveLength(1);
 });
 
 test("a nudge shows the request that it points at", () => {

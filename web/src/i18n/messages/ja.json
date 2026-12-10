@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "{agent} が {tool} を実行しようとしています"
-      },
       "toolConnect": {
         "refresh": {
           "error": "接続を確認できませんでした。",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
+        "header": "{count, plural, other {{requester} から # 件の質問があります}}",
         "other": {
           "placeholder": "その他: 独自の回答を入力",
           "ariaLabel": "{header} へのその他の回答"
@@ -14638,7 +14635,9 @@
         "button": "却下"
       },
       "submitError": "決定を送信できませんでした。もう一度お試しください。",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} が {headline} を実行しようとしています",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "このスケジュールタスクを再開"
         }
       },
-      "openTask": "タスクを開く"
+      "openTask": "タスクを開く",
+      "title": {
+        "create": "{requester} がスケジュールタスクを作成しようとしています",
+        "resume": "{requester} がスケジュールタスクを再開しようとしています"
+      }
     },
     "integrationProblems": {
       "kind": {

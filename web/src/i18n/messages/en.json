@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "{agent} wants to run {tool}"
-      },
       "toolConnect": {
         "refresh": {
           "error": "Could not check the connection.",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",
+        "header": "{count, plural, one {{requester} wants to ask you a question} other {{requester} wants to ask you # questions}}",
         "other": {
           "placeholder": "Other: type your own answer",
           "ariaLabel": "Other answer to {header}"
@@ -14638,7 +14635,9 @@
         "button": "Reject"
       },
       "submitError": "Could not submit your decision. Try again.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} wants to run {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "Resume this scheduled task"
         }
       },
-      "openTask": "Open task"
+      "openTask": "Open task",
+      "title": {
+        "create": "{requester} wants to create a scheduled task",
+        "resume": "{requester} wants to resume a scheduled task"
+      }
     },
     "integrationProblems": {
       "kind": {

@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "{agent} 想要运行 {tool}"
-      },
       "toolConnect": {
         "refresh": {
           "error": "无法检查连接。",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {智能体有一个问题} other {智能体有 # 个问题}}",
+        "header": "{count, plural, other {{requester} 想问你 # 个问题}}",
         "other": {
           "placeholder": "其他：输入您自己的答案",
           "ariaLabel": "{header} 的其他答案"
@@ -14638,7 +14635,9 @@
         "button": "拒绝"
       },
       "submitError": "无法提交你的决定。请重试。",
-      "actionWithDescription": "{action}：{description}"
+      "actionWithDescription": "{action}：{description}",
+      "title": "{requester} 想要运行 {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "恢复此计划任务"
         }
       },
-      "openTask": "打开任务"
+      "openTask": "打开任务",
+      "title": {
+        "create": "{requester} 想要创建计划任务",
+        "resume": "{requester} 想要恢复计划任务"
+      }
     },
     "integrationProblems": {
       "kind": {

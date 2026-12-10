@@ -152,8 +152,12 @@
   A decision or an answer moves to the next request; the focus moves to the
   next card's first action, or to the input when none waits. A click whose
   press started on the previous card does not reach the next one. A long
-  card scrolls inside its edge. A multi-model card names its model; a
-  subagent's card (`agent_name` set) names the subagent. The shared view has
+  card scrolls inside its edge. Every card's one title line names who
+  asks: "Onyx wants to run {headline}", with a background subagent's name
+  (`agent_name` set) or a multi-model answer's model name in place of Onyx
+  (`ApprovalCard` `requester`); a scheduled-task card reads "Onyx wants to
+  create a scheduled task", and a question card "Onyx wants to ask you a
+  question". The shared view has
   no dock.
   The transcript shows no approval or question cards and no records: the step
   of the call shows the request's state in place

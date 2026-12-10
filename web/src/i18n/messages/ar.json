@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "يريد {agent} تشغيل {tool}"
-      },
       "toolConnect": {
         "refresh": {
           "error": "تعذّر التحقق من الربط.",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",
+        "header": "{count, plural, one {يريد {requester} أن يطرح عليك سؤالاً} other {يريد {requester} أن يطرح عليك # أسئلة}}",
         "other": {
           "placeholder": "أخرى: اكتب إجابتك الخاصة",
           "ariaLabel": "إجابة أخرى عن {header}"
@@ -14638,7 +14635,9 @@
         "button": "رفض"
       },
       "submitError": "تعذر إرسال قرارك. حاول مرة أخرى.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "يريد {requester} تشغيل {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "استئناف هذه المهمة المجدولة"
         }
       },
-      "openTask": "فتح المهمة"
+      "openTask": "فتح المهمة",
+      "title": {
+        "create": "يريد {requester} إنشاء مهمة مجدولة",
+        "resume": "يريد {requester} استئناف مهمة مجدولة"
+      }
     },
     "integrationProblems": {
       "kind": {

@@ -55,8 +55,14 @@ export class ToolApprovalCard {
 
   /** The waiting card names the agent that asks. */
   async expectAgentRequest(agent: string, toolName: string): Promise<void> {
+    const escape = (value: string) =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await expect(
-      this.card.getByText(`${agent} wants to run ${toolName}`, { exact: true })
+      this.card.getByText(
+        new RegExp(
+          `^${escape(agent)} wants to run ${escape(toolName)}( in .+)?$`
+        )
+      )
     ).toBeVisible();
   }
 

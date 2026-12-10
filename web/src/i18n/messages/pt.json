@@ -12930,9 +12930,6 @@
           }
         }
       },
-      "toolApproval": {
-        "agentRequest": "{agent} quer executar {tool}"
-      },
       "toolConnect": {
         "refresh": {
           "error": "Não foi possível verificar a conexão.",
@@ -12959,7 +12956,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {O agente tem uma pergunta} other {O agente tem # perguntas}}",
+        "header": "{count, plural, one {{requester} quer fazer uma pergunta a você} other {{requester} quer fazer # perguntas a você}}",
         "other": {
           "placeholder": "Outra: digite sua própria resposta",
           "ariaLabel": "Outra resposta para {header}"
@@ -14638,7 +14635,9 @@
         "button": "Rejeitar"
       },
       "submitError": "Não foi possível enviar sua decisão. Tente novamente.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} quer executar {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17803,7 +17802,11 @@
           "ariaLabel": "Retomar esta tarefa agendada"
         }
       },
-      "openTask": "Abrir tarefa"
+      "openTask": "Abrir tarefa",
+      "title": {
+        "create": "{requester} quer criar uma tarefa agendada",
+        "resume": "{requester} quer retomar uma tarefa agendada"
+      }
     },
     "integrationProblems": {
       "kind": {
