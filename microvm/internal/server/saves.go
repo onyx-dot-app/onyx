@@ -25,6 +25,7 @@ import (
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/agent"
 	"github.com/onyx-dot-app/onyx/microvm/internal/apierr"
+	"github.com/onyx-dot-app/onyx/microvm/internal/archivecrypt"
 	"github.com/onyx-dot-app/onyx/microvm/internal/transfer"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
@@ -132,8 +133,11 @@ func saveErr(err error) error {
 }
 
 func transferErr(err error) error {
+	var ae *apierr.Error
 	switch {
-	case errors.Is(err, transfer.ErrMismatch):
+	case errors.As(err, &ae):
+		return err
+	case errors.Is(err, transfer.ErrMismatch), errors.Is(err, archivecrypt.ErrInvalid):
 		return apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "%v", err)
 	case errors.Is(err, context.Canceled):
 		return err
@@ -187,6 +191,13 @@ func (s *Saves) release(n int64) {
 	s.mu.Unlock()
 }
 
+func checkDataKey(key []byte) error {
+	if len(key) != 0 && len(key) != archivecrypt.KeySize {
+		return apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "data_key must be empty or %d bytes", archivecrypt.KeySize)
+	}
+	return nil
+}
+
 func newCaptureID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -210,6 +221,23 @@ func (w *hashWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+type hashReader struct {
+	r   io.Reader
+	h   hash.Hash
+	n   int64
+	max int64
+}
+
+func (r *hashReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	r.h.Write(p[:n])
+	r.n += int64(n)
+	if r.n > r.max {
+		return n, apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "the object has more than %d bytes", r.max)
+	}
+	return n, err
+}
+
 // Capture runs CaptureSession.
 func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.CaptureSessionResponse, error) {
 	start := time.Now()
@@ -220,15 +248,23 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 		}
 		maxBytes = v
 	}
+	key := r.GetDataKey()
+	if err := checkDataKey(key); err != nil {
+		return nil, err
+	}
+	spoolMax := maxBytes
+	if len(key) > 0 {
+		spoolMax = archivecrypt.SealedSize(maxBytes)
+	}
 	client, u, dctx, err := s.daemon(ctx, r.GetSandboxId(), r.GetAttempt(), r.GetGeneration(), r.GetSandboxdKey())
 	if err != nil {
 		return nil, err
 	}
 	vm := CaptureVM{SandboxID: r.GetSandboxId(), TenantID: s.M.Tenant(r.GetSandboxId()), Attempt: r.GetAttempt(), Generation: r.GetGeneration()}
-	if err := s.reserve(maxBytes); err != nil {
+	if err := s.reserve(spoolMax); err != nil {
 		return nil, err
 	}
-	defer s.release(maxBytes)
+	defer s.release(spoolMax)
 
 	id := newCaptureID()
 	part := filepath.Join(s.Dir, id+partSuffix)
@@ -256,7 +292,15 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 		return nil, s.PT.upstreamErr(ctx, u, r.GetSandboxId(), err, true)
 	}
 	bw := bufio.NewWriterSize(f, 1<<20)
-	hw := &hashWriter{w: bw, h: sha256.New(), max: maxBytes}
+	sw := &hashWriter{w: bw, h: sha256.New(), max: spoolMax}
+	var enc io.WriteCloser
+	hw := sw
+	if len(key) > 0 {
+		if enc, err = archivecrypt.NewWriter(sw, key); err != nil {
+			return nil, apierr.New(pb.ErrorReason_INTERNAL, "encrypt: %v", err)
+		}
+		hw = &hashWriter{w: enc, h: sha256.New(), max: maxBytes}
+	}
 	var sum *sdpb.CaptureSummary
 	for {
 		m, err := stream.Recv()
@@ -282,6 +326,12 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 	if sum == nil || sum.GetStoredBytes() != hw.n || sum.GetSha256() != got {
 		return nil, apierr.New(pb.ErrorReason_INTERNAL, "the capture stream does not match the daemon summary")
 	}
+	if enc != nil {
+		if err := enc.Close(); err != nil {
+			return nil, err
+		}
+	}
+	size, sha := sw.n, hex.EncodeToString(sw.h.Sum(nil))
 	if err := bw.Flush(); err != nil {
 		return nil, apierr.New(pb.ErrorReason_INTERNAL, "spool: %v", err)
 	}
@@ -293,16 +343,16 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 		return nil, apierr.New(pb.ErrorReason_INTERNAL, "spool: %v", err)
 	}
 	ok = true
-	sp := &spooled{id: id, path: final, sandboxID: r.GetSandboxId(), vm: vm, size: hw.n, sha: got, expires: time.Now().Add(s.TTL)}
+	sp := &spooled{id: id, path: final, sandboxID: r.GetSandboxId(), vm: vm, size: size, sha: sha, expires: time.Now().Add(s.TTL)}
 	s.mu.Lock()
 	s.caps[id] = sp
 	sp.timer = time.AfterFunc(s.TTL, func() { s.expire(id) })
 	s.mu.Unlock()
 	ms := time.Since(start).Milliseconds()
 	s.Log.Info("capture spooled", "sandbox_id", r.GetSandboxId(), "session_id", r.GetSessionId(), "capture_id", id,
-		"bytes", hw.n, "files", sum.GetFiles(), "expanded_bytes", sum.GetExpandedBytes(), "ms", ms)
+		"bytes", size, "encrypted", enc != nil, "files", sum.GetFiles(), "expanded_bytes", sum.GetExpandedBytes(), "ms", ms)
 	return &pb.CaptureSessionResponse{
-		CaptureId: id, SizeBytes: hw.n, Sha256: got, Files: sum.GetFiles(), Directories: sum.GetDirectories(),
+		CaptureId: id, SizeBytes: size, Sha256: sha, PlainSizeBytes: hw.n, PlainSha256: got, Files: sum.GetFiles(), Directories: sum.GetDirectories(),
 		ExpandedBytes: sum.GetExpandedBytes(), Excluded: sum.GetExcluded(), Skipped: sum.GetSkipped(),
 		Changed: sum.GetChanged(), Roots: sum.GetRoots(), CaptureMs: uint64(ms), ExpiresAt: timestamppb.New(sp.expires),
 	}, nil
@@ -430,8 +480,24 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sha256 must be 64 hex characters")
 	}
 	size := r.GetSizeBytes()
-	if size <= 0 || size > s.MaxBytes {
-		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "size_bytes must be 1 to %d", s.MaxBytes)
+	key := r.GetDataKey()
+	if err := checkDataKey(key); err != nil {
+		return nil, err
+	}
+	plainSize, plainSHA := size, want
+	maxSize := s.MaxBytes
+	if len(key) > 0 {
+		plainSize, plainSHA = r.GetPlainSizeBytes(), strings.ToLower(r.GetPlainSha256())
+		if !sha256RE.MatchString(plainSHA) {
+			return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "plain_sha256 must be 64 hex characters")
+		}
+		if plainSize <= 0 || plainSize > s.MaxBytes {
+			return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "plain_size_bytes must be 1 to %d", s.MaxBytes)
+		}
+		maxSize = archivecrypt.SealedSize(s.MaxBytes)
+	}
+	if size <= 0 || size > maxSize {
+		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "size_bytes must be 1 to %d", maxSize)
 	}
 	client, u, dctx, err := s.daemon(ctx, r.GetSandboxId(), r.GetAttempt(), r.GetGeneration(), r.GetSandboxdKey())
 	if err != nil {
@@ -452,27 +518,27 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 	}
 	lim := r.GetLimits()
 	if err := stream.Send(&sdpb.RestoreSessionRequest{Part: &sdpb.RestoreSessionRequest_Header{Header: &sdpb.RestoreSessionHeader{
-		SessionId: r.GetSessionId(), SizeBytes: size, Sha256: want, Roots: r.GetRoots(),
+		SessionId: r.GetSessionId(), SizeBytes: plainSize, Sha256: plainSHA, Roots: r.GetRoots(),
 		Limits: &sdpb.ArchiveLimits{
 			MaxStoredBytes: lim.GetMaxStoredBytes(), MaxExpandedBytes: lim.GetMaxExpandedBytes(), MaxEntries: lim.GetMaxEntries(),
 		},
 	}}}); err != nil {
 		return nil, s.restoreSendErr(ctx, u, r.GetSandboxId(), stream, err)
 	}
-	h := sha256.New()
-	var n int64
+	obj := &hashReader{r: body, h: sha256.New(), max: size}
+	src := io.Reader(obj)
+	if len(key) > 0 {
+		if src, err = archivecrypt.NewReader(obj, key); err != nil {
+			return nil, apierr.New(pb.ErrorReason_INTERNAL, "decrypt: %v", err)
+		}
+	}
 	var readWait, sendWait time.Duration
 	buf := make([]byte, restoreChunk)
 	for {
 		t0 := time.Now()
-		k, rerr := io.ReadFull(body, buf)
+		k, rerr := io.ReadFull(src, buf)
 		readWait += time.Since(t0)
 		if k > 0 {
-			n += int64(k)
-			if n > size {
-				return nil, apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "the object has more than %d bytes", size)
-			}
-			h.Write(buf[:k])
 			t1 := time.Now()
 			if err := stream.Send(&sdpb.RestoreSessionRequest{Part: &sdpb.RestoreSessionRequest_Data{Data: buf[:k]}}); err != nil {
 				return nil, s.restoreSendErr(ctx, u, r.GetSandboxId(), stream, err)
@@ -486,10 +552,10 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 			return nil, transferErr(rerr)
 		}
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); n != size || got != want {
+	if got := hex.EncodeToString(obj.h.Sum(nil)); obj.n != size || got != want {
 		// Returning cancels the daemon call, so it replaces nothing.
 		return nil, apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "downloaded %d bytes with sha256 %s, want %d bytes with %s",
-			n, got, size, want)
+			obj.n, got, size, want)
 	}
 	resp, err := stream.CloseAndRecv()
 	if err != nil {
@@ -497,7 +563,7 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 	}
 	ms := time.Since(start).Milliseconds()
 	s.Log.Info("session restored", "sandbox_id", r.GetSandboxId(), "session_id", r.GetSessionId(), "bytes", size,
-		"files", resp.GetFiles(), "url", transfer.Redacted(pr.GetUrl()), "ms", ms,
+		"encrypted", len(key) > 0, "files", resp.GetFiles(), "url", transfer.Redacted(pr.GetUrl()), "ms", ms,
 		"download_wait_ms", readWait.Milliseconds(), "send_wait_ms", sendWait.Milliseconds())
 	return &pb.RestoreSessionResponse{Files: resp.GetFiles(), Directories: resp.GetDirectories(),
 		ExpandedBytes: resp.GetExpandedBytes(), Roots: resp.GetRoots(), RestoreMs: uint64(ms)}, nil

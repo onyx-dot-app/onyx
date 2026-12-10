@@ -29,10 +29,10 @@ Nothing deploys the agent yet. The Helm DaemonSet adds it behind `SANDBOX_RUNTIM
 | `CloseConnections(sandbox_id, attempt, generation)` | Closes the VM's egress relay connections (see Egress relay). |
 | `Dial(sandbox_id, guest_port, generation)` | Byte stream to a guest vsock port (see below). |
 | `craft.sandboxd.v1.Sandboxd/*` | Any guest daemon call, forwarded to the VM named by `x-sandbox-id` (see Guest daemon pass-through). |
-| `CaptureSession(sandbox_id, attempt, generation, sandboxd_key, session_id, ...)` | Calls the daemon's `CaptureSession` and spools the archive on the node. Returns `capture_id`, `size_bytes` and `sha256` (see Session saves). |
+| `CaptureSession(sandbox_id, attempt, generation, sandboxd_key, session_id, data_key, ...)` | Calls the daemon's `CaptureSession`, encrypts the archive with `data_key` and spools it on the node. Returns `capture_id`, `size_bytes` and `sha256` of the spool, and `plain_size_bytes` and `plain_sha256` (see Session saves). |
 | `UploadCapture(capture_id, request)` | Sends a spooled capture with a presigned PUT. Deletes the spool on success. |
 | `DiscardCapture(capture_id)` | Deletes a spooled capture. |
-| `RestoreSession(sandbox_id, attempt, generation, sandboxd_key, session_id, request, size_bytes, sha256, ...)` | Streams a presigned GET into the daemon's `RestoreSession`. |
+| `RestoreSession(sandbox_id, attempt, generation, sandboxd_key, session_id, request, size_bytes, sha256, data_key, plain_size_bytes, plain_sha256, ...)` | Streams a presigned GET into the daemon's `RestoreSession` and decrypts it with `data_key`. |
 
 Errors are typed. Each error is a gRPC status with one `google.rpc.ErrorInfo` detail: the domain is
 `hostagent.craft.onyx.app` and the reason is an `ErrorReason` name, for example `CAPACITY_MEMORY`,
@@ -135,6 +135,18 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
   SHA-256 that `presign_upload` needs. A spool that is not uploaded is deleted after `--capture-ttl`
   (default 15 min); the agent also deletes all spools at start.
+- Encryption: the api_server sends a new random 32-byte `data_key` with each `CaptureSession`, and the
+  same key with `RestoreSession`. The agent encrypts the daemon's stream before it writes the spool, so
+  the spool and the object are ciphertext. `size_bytes` and `sha256` are of the ciphertext (the
+  presigned PUT pins them); `plain_size_bytes` and `plain_sha256` are of the archive, which the daemon
+  checks on restore. The agent does not keep or log the key. An empty key turns encryption off (for
+  archives saved before encryption). Format (`internal/archivecrypt`): a 12-byte header (`OXSA`,
+  version 1, a random 7-byte nonce prefix), then AES-256-GCM chunks of 64 KiB plaintext with a 16-byte
+  tag each. The last chunk is shorter or empty and is always there. The nonce of chunk `i` is the
+  prefix, `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the
+  additional data. A wrong key or a changed, missing, moved or added chunk fails with
+  `ARCHIVE_MISMATCH` before the daemon replaces a file. The ciphertext is 12 bytes, plus 16 bytes for
+  each chunk, larger than the archive. `--capture-max-bytes` limits the archive, not the ciphertext.
 - `UploadCapture` fails with `ARCHIVE_MISMATCH` if the signed `Content-Length` is not the spool size, and
   with `TRANSFER_FAILED` on a network error or a non-2xx status. The spool stays for a retry with a new
   URL. On success the agent deletes it. `CAPTURE_NOT_FOUND`: capture again.
