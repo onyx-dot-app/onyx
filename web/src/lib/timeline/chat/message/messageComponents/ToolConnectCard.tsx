@@ -125,7 +125,13 @@ export default function ToolConnectCard({
   // The response continues by itself only after this card saw the integration
   // not connected and then connected. A sign-in that already works when the
   // card shows gets a Continue button, so a call that keeps failing cannot loop.
-  const state = fresh ? (integration?.status.state ?? null) : null;
+  // An integration that an admin turned off, or that the user cannot reach,
+  // does not work even with a sign-in.
+  const usable =
+    integration !== null &&
+    integration.access.state !== "turned_off" &&
+    integration.access.state !== "no_access";
+  const state = fresh ? (usable ? integration.status.state : "unusable") : null;
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
   useEffect(() => {

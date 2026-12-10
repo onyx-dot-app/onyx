@@ -38,13 +38,14 @@ from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskSkipReason,
+    ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
-    connect_wait_chat_ids,
+    connect_wait_targets,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -57,6 +58,7 @@ from onyx.db.scheduled_task import (
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
+from onyx.integrations.craft import broken_task_integration_ids
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
@@ -137,6 +139,29 @@ def _sync_chat_runs(db_session: Session, tenant_id: str, now: datetime) -> None:
                 sync_chat_run__no_commit(db_session, run)
         except Exception:
             task_logger.exception("Error syncing scheduled run %s", run.id)
+
+
+def _integration_waits(db_session: Session, runs: list[ScheduledTaskRun]) -> set[UUID]:
+    """The chats of ``runs`` that still wait for an integration: a connect
+    card asks for one that still does not work for the task. Another wait,
+    for example one that the owner fixed from Customize, one for a deleted
+    integration, a deleted task or an owner who can no longer chat, follows
+    the approval rules instead."""
+    targets = connect_wait_targets(
+        db_session, [run.chat_session_id for run in runs if run.chat_session_id]
+    )
+    waits: set[UUID] = set()
+    for run in runs:
+        if run.chat_session_id is None or not (
+            wanted := targets.get(run.chat_session_id)
+        ):
+            continue
+        task = run.task
+        if task.deleted or not task.user.is_active:
+            continue
+        if wanted & broken_task_integration_ids(db_session, task.user, task.id):
+            waits.add(run.chat_session_id)
+    return waits
 
 
 def _cancel_parked_runs(
@@ -259,10 +284,7 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                     )
                     # A run that waits for an integration keeps waiting, and
                     # the fires skip until it ends.
-                    waits = connect_wait_chat_ids(
-                        db_session,
-                        [run.chat_session_id for run in parked if run.chat_session_id],
-                    )
+                    waits = _integration_waits(db_session, parked)
                     parked = [run for run in parked if run.chat_session_id not in waits]
                     _cancel_parked_runs(
                         db_session,
@@ -407,9 +429,7 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
         parked = list_chat_runs_in_flight(
             db_session=db_session, status=ScheduledTaskRunStatus.AWAITING_APPROVAL
         )
-        waits = connect_wait_chat_ids(
-            db_session, [run.chat_session_id for run in parked if run.chat_session_id]
-        )
+        waits = _integration_waits(db_session, parked)
         expired = [
             run
             for run in list_chat_runs_in_flight(
@@ -435,7 +455,12 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
             ScheduledTaskErrorClass.INTEGRATION_WAIT_TIMEOUT,
         )
         for run in waited:
-            if run.status == ScheduledTaskRunStatus.CANCELLED:
+            # A task that is paused, completed or deleted already does not fire.
+            if (
+                run.status == ScheduledTaskRunStatus.CANCELLED
+                and run.task.status == ScheduledTaskStatus.ACTIVE
+                and not run.task.deleted
+            ):
                 pause_scheduled_task__no_commit(db_session, run.task_id)
                 notify_run_owner__no_commit(
                     db_session, run, NotificationType.SCHEDULED_TASK_PAUSED

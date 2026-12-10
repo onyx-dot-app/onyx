@@ -12849,7 +12849,7 @@
           "title": "连接 {name} 以继续",
           "description": "连接后回复将继续。",
           "adminTitle": "{name} 需要管理员处理",
-          "adminDescription": "管理员必须重新连接它或使其可供您使用。之后在此继续，或选择“暂不”。"
+          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "正在等待你连接 {name}",
           "connected": "已连接 {name}",
-          "notConnected": "未连接 {name}"
+          "notConnected": "未连接 {name}",
+          "adminWaiting": "正在等待管理员修复 {name}",
+          "adminConnected": "{name} 现在可用"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
     "newTaskIntegrationsDescription": "选择此任务可以使用的已连接集成。在您更改之前，每个操作都使用集成的设置。",
     "emptyIntegrations": "您没有已连接的集成。",
-    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。",
+    "notRunnable": "{name} 现在无法运行。使用它的运行会等待，直到它可用。",
     "moreIntegrations": {
       "prompt": "需要其他集成？",
       "link": "连接一个"

@@ -73,12 +73,22 @@ Ask: the run shows "Awaiting approval" and the owner gets one "waiting"
 notification. In a scheduled run, `AppConnectTool` waits also for a fix that
 only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
 only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
-gives a task integration that the owner lost a connect tool. While the run
-waits, each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
-and the wait is not cancelled. A sign-in continues the run; **Not now**
-continues it without the integration. A run that waits 7 days is cancelled
-(`INTEGRATION_WAIT_TIMEOUT`), the task pauses and the owner gets a "paused"
-notification. A run never calls an integration it does not need, so an unused
+gives a task integration that the owner lost a connect tool (none for a link
+that blocks each action). A run asks once per integration: after any answer
+the resumed turn gets no connect tool for it
+(`db/question_request.py:answered_connect_integration_ids`). The answer
+endpoint accepts **Connect** only when the integration is on, the user has
+access, the run's task still links it and its sign-in resolves. While the
+run waits, and only while the integration still does not work for the task
+(`background/celery/tasks/scheduled_tasks/tasks.py:_integration_waits`, from `integrations/craft.py:broken_task_integration_ids`),
+each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
+and the wait is not cancelled. A wait whose integration works again (fixed
+from Customize), was deleted, or whose task was deleted or owner deactivated
+follows the approval rules: the next fire replaces it. A sign-in continues
+the run; **Not now** continues it without the integration. A run that waits
+7 days is cancelled
+(`INTEGRATION_WAIT_TIMEOUT`); an active task pauses and the owner gets a
+"paused" notification. A run never calls an integration it does not need, so an unused
 disconnected integration does not stop it. A deleted integration does not
 stop the run: the run goes on without it. The
 sidebar row and the Scheduled page row of the task show a warning icon (in the

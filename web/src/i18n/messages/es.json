@@ -12849,7 +12849,7 @@
           "title": "Conecta {name} para continuar",
           "description": "La respuesta continúa cuando te conectas.",
           "adminTitle": "{name} necesita un administrador",
-          "adminDescription": "Un administrador debe volver a conectarla o ponerla a tu disposición. Después continúa aquí, o selecciona Ahora no."
+          "adminDescription": "Un administrador debe configurarla, activarla o darte acceso. Después continúa aquí, o selecciona Ahora no."
         },
         "notNow": {
           "label": "Ahora no"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "Esperando a que conectes {name}",
           "connected": "{name} conectado",
-          "notConnected": "{name} no se conectó"
+          "notConnected": "{name} no se conectó",
+          "adminWaiting": "Esperando a que un administrador arregle {name}",
+          "adminConnected": "{name} ya funciona"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
     "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta tarea. Cada acción usa tu configuración de la integración hasta que la cambies.",
     "emptyIntegrations": "No tienes integraciones conectadas.",
-    "notRunnable": "La tarea omite {name} porque ahora no se puede ejecutar.",
+    "notRunnable": "{name} no puede ejecutarse ahora. Una ejecución que lo usa espera hasta que funcione.",
     "moreIntegrations": {
       "prompt": "¿Quieres otra integración?",
       "link": "Conectar una"

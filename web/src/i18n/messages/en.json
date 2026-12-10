@@ -12849,7 +12849,7 @@
           "title": "Connect {name} to continue",
           "description": "The response continues when you connect.",
           "adminTitle": "{name} needs an admin",
-          "adminDescription": "An admin must reconnect it or make it available to you. Then continue here, or select Not now."
+          "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
           "label": "Not now"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "Waiting for you to connect {name}",
           "connected": "Connected {name}",
-          "notConnected": "{name} was not connected"
+          "notConnected": "{name} was not connected",
+          "adminWaiting": "Waiting for an admin to fix {name}",
+          "adminConnected": "{name} works now"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "Workspace settings apply to this action, so Auto has no effect.",
     "newTaskIntegrationsDescription": "Choose the connected integrations this task can use. Each action uses your integration setting until you change it.",
     "emptyIntegrations": "You have no connected integrations.",
-    "notRunnable": "The task skips {name} because it cannot run now.",
+    "notRunnable": "{name} cannot run now. A run that uses it waits until it works.",
     "moreIntegrations": {
       "prompt": "Want another integration?",
       "link": "Connect one"

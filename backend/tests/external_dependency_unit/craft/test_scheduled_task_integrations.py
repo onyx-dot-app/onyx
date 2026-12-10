@@ -11,13 +11,14 @@ from sqlalchemy.orm import Session
 
 import onyx.integrations.craft as craft
 from onyx.agents.tools import InputMode, PendingToolInput, ToolInvocation
-from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
+from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType, NotificationType
 from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
     PluginInstallationPolicy,
+    QuestionOutcome,
     ScheduledTaskRunStatus,
     ScheduledTaskTriggerSource,
 )
@@ -26,8 +27,10 @@ from onyx.db.integration import (
     get_integration_by_id,
 )
 from onyx.db.models import (
+    ChatMessage,
     Integration,
     Notification,
+    QuestionRequest,
     ScheduledTask,
     ScheduledTask__RemovedIntegration,
     User,
@@ -317,6 +320,97 @@ def test_task_integration_problems_name_each_case(
     assert removed_id is not None
     remove_deleted_integration(db_session, owner, task_id, removed_id)
     assert removed.name not in problems()
+
+
+def _run_chat(db_session: Session, task_id: UUID, owner: User) -> UUID:
+    """The chat of a running run of the task."""
+    chat = create_chat_session(
+        db_session,
+        description="Report",
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task_id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.RUNNING,
+        chat_session_id=chat.id,
+    )
+    db_session.commit()
+    return chat.id
+
+
+def _connect_tool_ids(db_session: Session, owner: User, chat_id: UUID) -> set[str]:
+    return {
+        tool.name
+        for tool in build_integration_chat_tools(
+            db_session,
+            owner,
+            IntegrationChatRequest(
+                persona_id=DEFAULT_PERSONA_ID,
+                integration_links=[],
+                approval_mode=ApprovalMode.INTERACTIVE,
+                chat_session_id=chat_id,
+            ),
+        )
+    }
+
+
+@pytest.mark.parametrize("disabled", [False, True], ids=["sign-in", "turned off"])
+def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
+    db_session: Session, created: list[int], owner: User, disabled: bool
+) -> None:
+    blocked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
+    asked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
+    blocked.enabled = asked.enabled = not disabled
+    each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
+    task_id = _create(
+        db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
+    )
+    chat_id = _run_chat(db_session, task_id, owner)
+    assert _connect_tool_ids(db_session, owner, chat_id) & {
+        connect_tool_name(blocked.id),
+        connect_tool_name(asked.id),
+    } == {connect_tool_name(asked.id)}
+
+    response = db_session.scalars(
+        select(ChatMessage).where(ChatMessage.chat_session_id == chat_id)
+    ).first() or ChatMessage(
+        chat_session_id=chat_id,
+        message="Report",
+        token_count=1,
+        message_type=MessageType.USER,
+    )
+    db_session.add(response)
+    db_session.flush()
+    db_session.add(
+        QuestionRequest(
+            id=uuid4(),
+            chat_session_id=chat_id,
+            chat_message_id=response.id,
+            tool_call_id="call-1",
+            questions=[
+                {
+                    "id": "connect",
+                    "header": "Connect",
+                    "question": "Connect it to continue.",
+                    "options": [],
+                    "connect": {"integration_id": asked.id, "name": asked.name},
+                }
+            ],
+            outcome=QuestionOutcome.ANSWERED,
+        )
+    )
+    db_session.commit()
+
+    assert connect_tool_name(asked.id) not in _connect_tool_ids(
+        db_session, owner, chat_id
+    )
 
 
 @pytest.mark.parametrize(

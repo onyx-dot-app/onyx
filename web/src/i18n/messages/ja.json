@@ -12849,7 +12849,7 @@
           "title": "続行するには {name} を接続してください",
           "description": "接続すると応答が続行されます。",
           "adminTitle": "{name} には管理者の対応が必要です",
-          "adminDescription": "管理者が再接続するか、利用できるようにする必要があります。その後ここで続行するか、「今はしない」を選択してください。"
+          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "{name} の接続を待っています",
           "connected": "{name} を接続しました",
-          "notConnected": "{name} は接続されませんでした"
+          "notConnected": "{name} は接続されませんでした",
+          "adminWaiting": "管理者が {name} を修正するのを待っています",
+          "adminConnected": "{name} が使えるようになりました"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "このアクションにはワークスペースの設定が適用されるため、自動は効果がありません。",
     "newTaskIntegrationsDescription": "このタスクで使用できる接続済みの連携を選択します。変更するまで、各アクションは連携の設定を使用します。",
     "emptyIntegrations": "接続済みの連携はありません。",
-    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。",
+    "notRunnable": "{name} は現在実行できません。これを使う実行は、使えるようになるまで待機します。",
     "moreIntegrations": {
       "prompt": "別の連携が必要ですか？",
       "link": "接続する"

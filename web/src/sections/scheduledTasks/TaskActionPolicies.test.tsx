@@ -172,7 +172,9 @@ afterEach(() => {
 it("starts a new task with each integration on and turns one off", async () => {
   const user = setupUser();
   await renderLoaded();
-  expect(screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
   await expectSaved(user, link(7));
 
   await user.click(enableSwitch("Linear"));
@@ -191,7 +193,9 @@ it("keeps the stored settings of an existing task across turning it off and on",
   expect(fetchSpy).toHaveBeenCalledWith(
     "/api/scheduled-tasks/task-1/action-policies"
   );
-  expect(screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
   await expectSaved(user, link(7, stored));
 
   await user.click(enableSwitch("Linear"));
@@ -255,7 +259,9 @@ it("counts a locked task Allow with the integration policy", async () => {
     }),
   ];
   await renderLoaded({ taskId: "task-1" });
-  expect(screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
 });
 
 it("sets an action, sets all actions and resets to the integration settings", async () => {
@@ -271,7 +277,9 @@ it("sets an action, sets all actions and resets to the integration settings", as
     setting("Create issue").getByRole("button", { name: "Blocked" })
   );
   await saveChanges(user);
-  expect(screen.getByText("1 allow · 0 auto · 0 ask · 1 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 0 ask · 1 blocked")
+  ).toBeInTheDocument();
   await expectSaved(
     user,
     link(7, { default: "inherit", actions: { create: "blocked" } })
@@ -284,7 +292,9 @@ it("sets an action, sets all actions and resets to the integration settings", as
     })
   );
   await saveChanges(user);
-  expect(screen.getByText("0 allow · 0 auto · 2 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("0 allow · 0 auto · 2 ask · 0 blocked")
+  ).toBeInTheDocument();
 
   await openSettings(user);
   await user.click(
@@ -381,7 +391,9 @@ it("drops a stored action that a refetch no longer lists", async () => {
   ]);
   const trimmed = { default: "inherit", actions: { search: "allow" } } as const;
   await waitFor(() =>
-    expect(screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")).toBeInTheDocument()
+    expect(
+      screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
+    ).toBeInTheDocument()
   );
   await expectSaved(user, link(7, trimmed));
 
@@ -515,7 +527,7 @@ it.each([
   [
     "warns when a linked integration cannot run",
     { runnable: false },
-    "The task skips Linear because it cannot run now.",
+    "Linear cannot run now. A run that uses it waits until it works.",
   ],
 ] as const)("%s", async (_, overrides, text) => {
   mockData = [integrationView(overrides as Partial<TaskIntegrationView>)];

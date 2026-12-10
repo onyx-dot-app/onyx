@@ -5,7 +5,10 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -163,6 +166,25 @@ test("a request that only an admin can fix offers no sign-in", async () => {
   await act(async () => {});
   expect(
     screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("a turned-off integration offers no Continue, though its sign-in works", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turned_off" }),
+    }),
+  ];
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Continue" })
   ).not.toBeInTheDocument();
 });
 

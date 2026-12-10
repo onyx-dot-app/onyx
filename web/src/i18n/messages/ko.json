@@ -12849,7 +12849,7 @@
           "title": "계속하려면 {name}을(를) 연결하세요",
           "description": "연결하면 응답이 계속됩니다.",
           "adminTitle": "{name}에 관리자 조치가 필요합니다",
-          "adminDescription": "관리자가 다시 연결하거나 사용할 수 있게 해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
+          "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
           "label": "나중에"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "{name} 연결을 기다리는 중",
           "connected": "{name} 연결됨",
-          "notConnected": "{name}이(가) 연결되지 않았습니다"
+          "notConnected": "{name}이(가) 연결되지 않았습니다",
+          "adminWaiting": "관리자가 {name}을(를) 고치기를 기다리는 중",
+          "adminConnected": "{name}이(가) 이제 작동합니다"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
     "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
     "emptyIntegrations": "연결된 통합이 없습니다.",
-    "notRunnable": "{name}을(를) 지금 실행할 수 없으므로 작업에서 건너뜁니다.",
+    "notRunnable": "{name}은(는) 지금 실행할 수 없습니다. 이를 사용하는 실행은 작동할 때까지 기다립니다.",
     "moreIntegrations": {
       "prompt": "다른 통합이 필요하신가요?",
       "link": "연결하기"

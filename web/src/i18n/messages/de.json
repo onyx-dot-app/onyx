@@ -12849,7 +12849,7 @@
           "title": "Verbinden Sie {name}, um fortzufahren",
           "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
           "adminTitle": "{name} benötigt einen Administrator",
-          "adminDescription": "Ein Administrator muss die Verbindung erneuern oder die Integration für Sie verfügbar machen. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
+          "adminDescription": "Ein Administrator muss die Integration einrichten, einschalten oder Ihnen Zugriff geben. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -12857,7 +12857,9 @@
         "step": {
           "waiting": "Warten auf Ihre Verbindung mit {name}",
           "connected": "{name} verbunden",
-          "notConnected": "{name} wurde nicht verbunden"
+          "notConnected": "{name} wurde nicht verbunden",
+          "adminWaiting": "Warten, bis ein Administrator {name} behebt",
+          "adminConnected": "{name} funktioniert jetzt"
         }
       },
       "toolQuestion": {
@@ -17590,7 +17592,7 @@
     "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
     "newTaskIntegrationsDescription": "Wählen Sie die verbundenen Integrationen, die diese Aufgabe verwenden kann. Jede Aktion verwendet Ihre Integrationseinstellung, bis Sie sie ändern.",
     "emptyIntegrations": "Sie haben keine verbundenen Integrationen.",
-    "notRunnable": "Die Aufgabe überspringt {name}, weil es gerade nicht ausgeführt werden kann.",
+    "notRunnable": "{name} kann gerade nicht ausgeführt werden. Eine Ausführung, die es verwendet, wartet, bis es funktioniert.",
     "moreIntegrations": {
       "prompt": "Möchten Sie eine weitere Integration?",
       "link": "Eine verbinden"

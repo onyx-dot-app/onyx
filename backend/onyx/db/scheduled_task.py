@@ -299,6 +299,7 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
         .where(
             ScheduledTask.id == task_id,
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+            ScheduledTask.deleted.is_(False),
         )
         .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
         .execution_options(synchronize_session="fetch")
@@ -829,8 +830,8 @@ def notify_run_owner__no_commit(
     task = run.task
     title = f'Scheduled task "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
-        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "is waiting: connect an integration",
-        NotificationType.SCHEDULED_TASK_PAUSED: "is paused: an integration was not connected for 7 days",
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "is waiting for an integration",
+        NotificationType.SCHEDULED_TASK_PAUSED: "is paused: an integration did not work for 7 days",
     }.get(notif_type, "needs approval")
     try:
         with db_session.begin_nested():
@@ -931,19 +932,33 @@ def connect_wait_chat_ids(
 ) -> set[UUID]:
     """The chats of ``chat_session_ids`` whose response waits for the user to
     connect an integration."""
+    return set(connect_wait_targets(db_session, chat_session_ids))
+
+
+def connect_wait_targets(
+    db_session: Session, chat_session_ids: Collection[UUID]
+) -> dict[UUID, set[int]]:
+    """The integrations that each chat of ``chat_session_ids`` waits for the
+    user to connect, for the chats that wait on one."""
     if not chat_session_ids:
-        return set()
-    return set(
-        db_session.scalars(
-            select(QuestionRequest.chat_session_id).where(
-                QuestionRequest.chat_session_id.in_(chat_session_ids),
-                QuestionRequest.outcome.is_(None),
-                # Only a connect request has a connect target; the model's own
-                # questions can use any id.
-                QuestionRequest.questions.contains([{"connect": {}}]),
-            )
+        return {}
+    targets: dict[UUID, set[int]] = {}
+    for chat_session_id, questions in db_session.execute(
+        select(QuestionRequest.chat_session_id, QuestionRequest.questions).where(
+            QuestionRequest.chat_session_id.in_(chat_session_ids),
+            QuestionRequest.outcome.is_(None),
+            # Only a connect request has a connect target; the model's own
+            # questions can use any id.
+            QuestionRequest.questions.contains([{"connect": {}}]),
         )
-    )
+    ):
+        for question in questions:
+            connect = question.get("connect")
+            if isinstance(connect, dict) and isinstance(
+                integration_id := connect.get("integration_id"), int
+            ):
+                targets.setdefault(chat_session_id, set()).add(integration_id)
+    return targets
 
 
 def get_run_of_chat_session(

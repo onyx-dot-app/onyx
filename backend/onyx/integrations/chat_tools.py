@@ -31,6 +31,7 @@ from onyx.db.integration_policy import (
 )
 from onyx.db.llm import fetch_role_model
 from onyx.db.models import Integration, IntegrationAction, IntegrationConnection, User
+from onyx.db.question_request import answered_connect_integration_ids
 from onyx.integrations.actions import integration_actions_by_id
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionState
@@ -44,12 +45,14 @@ from onyx.integrations.models import (
     ApprovalMode,
     EffectivePolicy,
     IntegrationConfig,
+    LinkValue,
     PolicyRows,
 )
 from onyx.integrations.policy import (
     DEFAULT_ACTION_KEY,
     apply_tool_options,
     chat_integrations,
+    parse_action_settings,
     resolve_action_policies,
     unchosen_chat_integrations,
     with_chat_auto,
@@ -84,13 +87,15 @@ def _integration_tools(
     connect_only: bool = False,
     has_auto_approval_model: bool,
     task_run: bool = False,
+    asked_to_connect: bool = False,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
     narrowed by the tool options. ``connect_only``: only the tool that asks
     the user to connect, and only when the user can connect from its card.
     With no Auto Approve Model, Auto acts as Ask. ``task_run``: the
     integration is a link of the task of a scheduled run, whose calls wait for
-    each sign-in."""
+    each sign-in. ``asked_to_connect``: the user already answered a connect
+    card of the chat for it, so the run does not ask again."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -133,6 +138,7 @@ def _integration_tools(
         )
         if (
             acting_user is None
+            or (task_run and asked_to_connect)
             or not (offered or actions_not_loaded)
             or config is None
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
@@ -278,6 +284,11 @@ def build_integration_chat_tools(
     has_auto_approval_model = (
         fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
     )
+    asked = (
+        answered_connect_integration_ids(db_session, request.chat_session_id)
+        if request.chat_session_id is not None
+        else set()
+    )
     tools: list[Tool] = []
     for integration_id, agent_integration in offered.items():
         integration = agent_integration.integration
@@ -310,32 +321,48 @@ def build_integration_chat_tools(
                 connect_only=integration_id in unchosen,
                 has_auto_approval_model=has_auto_approval_model,
                 task_run=agent_integration.task_link,
+                asked_to_connect=integration_id in asked,
             )
         except Exception:
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )
-    return tools + _unavailable_task_integration_tools(db_session, request, selected)
+    return tools + _unavailable_task_integration_tools(
+        db_session, request, selected, asked
+    )
 
 
 def _unavailable_task_integration_tools(
     db_session: Session,
     request: IntegrationChatRequest,
     selected: Mapping[int, object],
+    asked: set[int],
 ) -> list[Tool]:
     """In the chat of a scheduled run, a tool for each integration of the task
     that the owner cannot use now: an admin turned it off or made it not
     available. Its call waits for the owner, as for a sign-in, so the run
-    does not go on without it."""
+    does not go on without it. A link that blocks each action, or one the
+    user already answered a connect card for, gets none."""
     if request.chat_session_id is None:
         return []
     links = list_chat_task_links(db_session, request.chat_session_id)
     allowed = request.allowed_integrations
-    missing = [
-        link.integration_id
+    candidates = {
+        link.integration_id: parse_action_settings(link.action_settings)
         for link in links or []
         if link.integration_id not in selected
+        and link.integration_id not in asked
         and (allowed is None or link.integration_id in allowed)
+    }
+    actions = integration_actions_by_id(list(candidates), db_session)
+    missing = [
+        integration_id
+        for integration_id, settings in candidates.items()
+        if not actions[integration_id]
+        or any(
+            settings.actions.get(action.key, settings.default) is not LinkValue.BLOCKED
+            for action in actions[integration_id]
+        )
     ]
     return [
         AppConnectTool(
