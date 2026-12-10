@@ -95,7 +95,7 @@ function plainText(node: ElementContent): string {
  * A citation link holds only text, as `[1]`. Links with images, math or
  * emphasis are never citations, which matches how the chat renders them.
  */
-function citationLabel(node: Element): string | null {
+export function citationLabel(node: Element): string | null {
   if (!node.children.every((child) => child.type === "text")) return null;
   const label = node.children.map(plainText).join("").trim();
   return CITATION_LABEL_PATTERN.test(label) ? label : null;

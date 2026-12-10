@@ -12191,6 +12191,11 @@
           "title": "Erreur de validation"
         }
       },
+      "navigation": {
+        "user": "Message de l’utilisateur",
+        "assistant": "Réponse de l’assistant",
+        "actions": "Accéder aux actions du message"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Modifier"
@@ -12223,9 +12228,21 @@
           "withAlt": "{alt} · Image indisponible"
         }
       },
+      "scrollableEquation": {
+        "label": "Équation à défilement horizontal"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Tableau à défilement horizontal"
+        },
         "copyButton": {
           "label": "Copier le tableau"
+        },
+        "expandButton": {
+          "label": "Agrandir le tableau"
+        },
+        "expandedDialog": {
+          "title": "Tableau agrandi"
         }
       },
       "memoizedLink": {

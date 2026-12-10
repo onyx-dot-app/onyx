@@ -17,7 +17,10 @@ import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
 import { MultiModelResponse } from "@/lib/timeline/chat/message/types";
-import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
+import {
+  getMultiModelChildren,
+  getMultiModelResponses,
+} from "@/lib/timeline/chat/message/multiModel";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import {
@@ -37,11 +40,9 @@ import ToolApprovalsRegion from "@/sections/chat/ToolApprovalsRegion";
 import ToolQuestionsRegion from "@/sections/chat/ToolQuestionsRegion";
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
-import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
+import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
-
-/** Width constraint for normal (non-multi-model) messages. */
 
 /**
  * Rows at the end of the chat mount on the first render. Rows above them
@@ -212,16 +213,6 @@ const ChatUI = React.memo(function ChatUI({
     []
   );
 
-  // Group a user message's sibling assistant responses into multi-model
-  // panels. The grouping itself lives in the shared util so the
-  // read-only shared view can reuse it.
-  const getMultiModelResponsesForMessage = (
-    userMessage: Message
-  ): MultiModelResponse[] | null =>
-    messageTree
-      ? getMultiModelResponses(userMessage, messageTree, modelProviderLookup)
-      : null;
-
   const savedRowIndex = savedRow
     ? messages.findIndex((message) => messageRowId(message) === savedRow.rowId)
     : -1;
@@ -239,7 +230,8 @@ const ChatUI = React.memo(function ChatUI({
       const ownRow = !(
         (message.type === "assistant" || message.type === "error") &&
         previous?.type === "user" &&
-        getMultiModelResponsesForMessage(previous)
+        messageTree &&
+        getMultiModelChildren(previous, messageTree)
       );
       if (ownRow) {
         covered +=
@@ -253,7 +245,11 @@ const ChatUI = React.memo(function ChatUI({
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
-  const renderRow = (message: Message, i: number) => {
+  const renderRow = (
+    message: Message,
+    i: number,
+    multiModelResponses: MultiModelResponse[] | null
+  ) => {
     const messageReactComponentKey = messageRowId(message);
     const rowsFromEnd = messages.length - i;
     const pinned =
@@ -270,13 +266,12 @@ const ChatUI = React.memo(function ChatUI({
       : null;
     if (message.type === "user") {
       const nextMessage = messages.length > i + 1 ? messages[i + 1] : null;
-      const multiModelResponses = getMultiModelResponsesForMessage(message);
 
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-12 w-full"
+          className="flex flex-col gap-3 w-full"
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -343,10 +338,7 @@ const ChatUI = React.memo(function ChatUI({
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
 
-      if (
-        previousMessage?.type === "user" &&
-        getMultiModelResponsesForMessage(previousMessage)
-      ) {
+      if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
       }
 
@@ -365,9 +357,7 @@ const ChatUI = React.memo(function ChatUI({
           key={messageReactComponentKey}
           className={cn(
             "w-full self-center",
-            previousMessage?.type === "agent_results"
-              ? "mt-4"
-              : previousMessage && "mt-12",
+            previousMessage && "mt-3",
             msgWidth
           )}
           pinned={pinned}
@@ -435,7 +425,7 @@ const ChatUI = React.memo(function ChatUI({
     <div
       className={cn(
         "p-4 w-full self-center",
-        messages.length > 0 && "mt-12",
+        messages.length > 0 && "mt-3",
         msgWidth
       )}
     >
@@ -448,31 +438,31 @@ const ChatUI = React.memo(function ChatUI({
   // less the 1rem anchor offset and the list's 2rem bottom padding: at the
   // end of the chat, its user message sits 1rem below the top. Pure layout,
   // so it is the same in every browser and tab.
-  const turns: { key: string; start: number; end: number }[] = [];
-  messages.forEach((message, i) => {
-    const last = turns[turns.length - 1];
-    if (!last || message.type === "user") {
-      turns.push({ key: messageRowId(message), start: i, end: i + 1 });
-    } else {
-      last.end = i + 1;
-    }
-  });
+  const turns = groupChatTurns(messages);
 
   return (
     <>
       <div
         className={cn(
-          "flex flex-col w-full h-full pt-4 pb-8 gap-12",
+          "flex flex-col w-full h-full pt-4 pb-8 gap-8",
           !wideChat && "md:pe-1"
         )}
       >
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {
+          const multiModelResponses =
+            turn.first.type === "user" && messageTree
+              ? getMultiModelResponses(
+                  turn.first,
+                  messageTree,
+                  modelProviderLookup
+                )
+              : null;
           const latest = turnIndex === turns.length - 1;
           return (
             <Section
-              key={turn.key}
+              key={messageRowId(turn.first)}
               data-chat-turn
               justifyContent="start"
               height="fit"
@@ -482,11 +472,13 @@ const ChatUI = React.memo(function ChatUI({
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"
               )}
             >
-              {messages
-                .slice(turn.start, turn.end)
-                .map((message, offset) =>
-                  renderRow(message, turn.start + offset)
-                )}
+              {turn.rows.map((message, offset) =>
+                renderRow(
+                  message,
+                  turn.startIndex + offset,
+                  multiModelResponses
+                )
+              )}
               {latest && (
                 <>
                   <ToolApprovalsRegion

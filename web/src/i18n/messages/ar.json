@@ -12191,6 +12191,11 @@
           "title": "خطأ في التحقق"
         }
       },
+      "navigation": {
+        "user": "رسالة المستخدم",
+        "assistant": "رد المساعد",
+        "actions": "انتقل إلى إجراءات الرسالة"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "تعديل"
@@ -12223,9 +12228,21 @@
           "withAlt": "{alt} · الصورة غير متاحة"
         }
       },
+      "scrollableEquation": {
+        "label": "معادلة قابلة للتمرير أفقياً"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "جدول قابل للتمرير أفقياً"
+        },
         "copyButton": {
           "label": "نسخ الجدول"
+        },
+        "expandButton": {
+          "label": "توسيع الجدول"
+        },
+        "expandedDialog": {
+          "title": "الجدول الموسّع"
         }
       },
       "memoizedLink": {

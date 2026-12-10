@@ -65,21 +65,24 @@ describe("MemoizedAnchor", () => {
     expect(link).toHaveAttribute("href", "https://example.com/page");
   });
 
-  test("plain citation label still renders as a citation", () => {
-    render(
-      <MemoizedAnchor
-        href={citedDoc.link}
-        updatePresentingDocument={jest.fn()}
-        docs={[citedDoc]}
-        citations={{ 1: citedDoc.document_id }}
-      >
-        [1]
-      </MemoizedAnchor>
-    );
+  test.each([ValidSources.Web, ValidSources.File])(
+    "names a citation from %s by its document title",
+    (sourceType) => {
+      render(
+        <MemoizedAnchor
+          href={citedDoc.link}
+          updatePresentingDocument={jest.fn()}
+          docs={[{ ...citedDoc, source_type: sourceType }]}
+          citations={{ 1: citedDoc.document_id }}
+        >
+          [1]
+        </MemoizedAnchor>
+      );
 
-    expect(screen.getByText("Quarterly Report")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
-  });
+      expect(screen.getByText("Quarterly Report")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    }
+  );
 });
 
 describe("MemoizedAnchor citation labels", () => {

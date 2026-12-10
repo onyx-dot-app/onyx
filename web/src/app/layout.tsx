@@ -50,6 +50,7 @@ const MONO_FALLBACK =
   "SF Mono, Monaco, Cascadia Code, Roboto Mono, Consolas, Courier New, var(--font-cjk-sans), monospace";
 
 const hankenGrotesk = Hanken_Grotesk({
+  style: ["normal", "italic"],
   subsets: ["latin"],
   display: "swap",
 });

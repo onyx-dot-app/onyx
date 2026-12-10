@@ -12191,6 +12191,11 @@
           "title": "검증 오류"
         }
       },
+      "navigation": {
+        "user": "사용자 메시지",
+        "assistant": "어시스턴트 답변",
+        "actions": "메시지 작업으로 이동"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "편집"
@@ -12223,9 +12228,21 @@
           "withAlt": "{alt} · 이미지를 사용할 수 없습니다"
         }
       },
+      "scrollableEquation": {
+        "label": "가로로 스크롤할 수 있는 수식"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "가로로 스크롤할 수 있는 표"
+        },
         "copyButton": {
           "label": "표 복사"
+        },
+        "expandButton": {
+          "label": "표 확대"
+        },
+        "expandedDialog": {
+          "title": "확대된 표"
         }
       },
       "memoizedLink": {

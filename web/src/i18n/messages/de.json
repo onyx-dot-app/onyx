@@ -12191,6 +12191,11 @@
           "title": "Validierungsfehler"
         }
       },
+      "navigation": {
+        "user": "Nachricht des Benutzers",
+        "assistant": "Antwort des Assistenten",
+        "actions": "Zu den Nachrichtenaktionen springen"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Bearbeiten"
@@ -12223,9 +12228,21 @@
           "withAlt": "{alt} · Bild nicht verfügbar"
         }
       },
+      "scrollableEquation": {
+        "label": "Horizontal scrollbare Gleichung"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Horizontal scrollbare Tabelle"
+        },
         "copyButton": {
           "label": "Tabelle kopieren"
+        },
+        "expandButton": {
+          "label": "Tabelle vergrößern"
+        },
+        "expandedDialog": {
+          "title": "Vergrößerte Tabelle"
         }
       },
       "memoizedLink": {

@@ -209,18 +209,17 @@ export const MemoizedLink = memo(
       }
 
       const displayName = document
-        ? getDisplayNameForSource(document)
+        ? (getDisplayNameForSource(document) ?? plainLabel)
         : question?.question || t("memoizedLink.questionFallback.label");
 
       return (
-        <span data-chat-find-ignore>
+        <span data-chat-find-ignore className="[&+&]:ms-0.5">
           <SourceTag
             variant="inlineCitation"
             displayName={displayName}
             sources={[sourceInfo]}
             onSourceClick={handleSourceClick}
             showDetailsCard
-            className="me-0.5"
           />
         </span>
       );
