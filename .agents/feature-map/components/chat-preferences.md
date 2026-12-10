@@ -1,7 +1,7 @@
 # Chat Preferences
 
-> Per-user preferences that reach the prompt (profile, language, memories) and
-> prompt shortcuts, plus the workspace `Settings` store that the admin Chat
+> Per-user preferences that reach the prompt (profile, language, memories),
+> plus the workspace `Settings` store that the admin Chat
 > Preferences page and other admin pages edit.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
@@ -56,8 +56,6 @@ chat retention needs Enterprise. The settings API enforces these tiers.
 - **A user** can turn off "reference memories". Saved memories then stay out
   of the prompt, but the memory tool can still write them. To stop new
   memories, the user turns off the memory tool.
-- **A user** saves prompt shortcuts in Settings > Chat Preferences and inserts them into
-  the message box. They can hide a shared shortcut for themselves.
 - **A user** picks a UI and answer language, or follows the workspace default.
 - **A user** chooses, in Settings > Chat Preferences, whether Enter and the send arrow wait
   for the current step or interrupt current work. Ctrl/Cmd+Enter always queues
@@ -94,7 +92,6 @@ This component owns:
 - the `user_preferences` table, its readers and writers, and how its values
   reach the prompt context each turn;
 - memory files and the memory tool;
-- input prompts (shortcuts);
 - the workspace `Settings` store: the stored record, its read path with env
   overrides, the partial admin PATCH under the write lock, and the public read.
   A feature that adds a field owns what the field means; this component owns
@@ -240,11 +237,10 @@ run, so the memory tool can still change memories, and uses
 memories when it is false, and the memory tool refuses `view`.
 `enable_memory_tool` is the write switch.
 
-**Input prompts.** A user creates only private prompts (`POST /input_prompt`
-sets `is_public=False`). No route creates a public prompt. The admin route can
-only delete one. `POST /input_prompt/{id}/hide` adds an `InputPrompt__User` row
-with `disabled=True`, and `fetch_input_prompts_by_user` excludes it for that
-user. A shortcut is message text. It never enters the prompt by itself.
+**Prompt shortcuts are gone.** Skills ([[skills]]) replace them. No code
+reads or writes them. The `inputprompt` tables and
+`user_preferences.shortcut_enabled` stay for one release; see
+[TECH-DEBT](../TECH-DEBT.md#prompt-shortcut-tables-are-kept-for-one-release).
 
 **The workspace `Settings` store.** One `Settings` record per tenant lives in
 the key-value store, so a new field needs no migration.
@@ -413,9 +409,6 @@ paths read it; find them with `git grep -n load_settings backend`.
   goes in topic files that load only when read.
 - **Users change memory only by chatting**, as in Devin. Settings shows the
   files read-only.
-- **No public prompt creation.** Publishing to everyone needs its own
-  authorization decision. `insert_input_prompt(is_public=True)` exists, but no
-  route calls it that way.
 - **The organization profile follows the IdP.** Users cannot edit it. A change
   in the IdP applies at the next login capture.
 - **Workspace settings are one key-value record, not a table.** A new option
@@ -497,8 +490,7 @@ paths read it; find them with `git grep -n load_settings backend`.
   font applies to answers in a chat) and
   `web/tests/e2e/settings/accessibility_preferences.spec.ts` (server-rendered
   reduced motion, a stay-on-screen toast, every row of a long chat mounted).
-- No integration test covers input prompt behaviour or
-  `auto_detect_search_filters`.
+- No integration test covers `auto_detect_search_filters`.
 - By hand: set a name and a preference, then ask "what do you know about me".
   Turn off reference memories and confirm that the next answer ignores them.
   Repeat a memory request in an incognito chat and confirm that nothing is

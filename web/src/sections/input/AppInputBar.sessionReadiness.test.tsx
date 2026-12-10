@@ -111,16 +111,24 @@ jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: false }),
 }));
 const mockNoChatSkills = {
-  entries: { skills: [], apps: [], mcpServers: [] },
+  entries: { skills: [], integrations: [] },
   onInputFocus: () => undefined,
 };
+jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
+  useAgentChatIntegrations: () => ({
+    integrationIds: [],
+    integrations: [],
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  }),
+}));
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual("@/lib/skills/hooks"),
   useChatSkills: () => mockNoChatSkills,
-}));
-jest.mock("@/hooks/usePromptShortcuts", () => ({
-  __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
 }));
 jest.mock("@/hooks/useDraft", () => ({
   ...jest.requireActual("@/hooks/useDraft"),
@@ -1444,7 +1452,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   pending = [
     {
       ...pending[0]!,
-      message: "@code-review queued",
+      message: "/code-review queued",
       mentions: [{ type: "skill", name: "code-review" }],
     },
   ];
@@ -1452,7 +1460,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   render(<ChatInput {...props("streaming")} initialContent={null} />);
   await user.click(
     await screen.findByRole("button", {
-      name: "Edit queued message: @code-review queued",
+      name: "Edit queued message: /code-review queued",
     })
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
@@ -1466,7 +1474,7 @@ test("an edited queued message keeps its picks, and a send carries them into the
   await user.type(textbox, "{Enter}");
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(pending[0]).toMatchObject({
-    message: "@code-review queued",
+    message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
   });

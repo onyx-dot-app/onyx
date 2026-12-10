@@ -6,7 +6,7 @@ from collections.abc import Generator
 from typing import Any
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import update
 
@@ -48,7 +48,7 @@ def unique_name(prefix: str) -> str:
 
 def share_skill(
     user: DATestUser, skill_id: UUID | str, body: dict[str, Any]
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/plugins/{skill_id}/share",
         json=body,

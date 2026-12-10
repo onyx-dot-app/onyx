@@ -19,7 +19,7 @@ from onyx.agents.models import (
     ToolExecutionRecord,
     agent_result_message_id,
 )
-from onyx.chat.mention_models import PickedSkillMessage
+from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     AgentToolApproval,
     ChatApprovals,
@@ -1017,6 +1017,9 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
         mentions = recorded_mentions(message)
         skill_messages: list[PickedSkillMessage] = []
         for mention in mentions:
+            # An integration's message is built from its record on load.
+            if not isinstance(mention, RecordedSkillMention):
+                continue
             skill = skills.get(
                 skill_message_id(message.id, mention.version_id, mention.path)
             )

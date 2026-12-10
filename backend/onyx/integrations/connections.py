@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import httpx2
 import requests
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.orm import Session
@@ -737,19 +738,35 @@ def _client_credentials(
     return credentials.client_id, credentials.client_secret
 
 
-def _send_token_request(request: httpx.Request, *, mcp: bool) -> httpx.Response:
-    """POST to a token endpoint through the SSRF guard of its kind."""
+def _send_token_request(
+    request: httpx.Request | httpx2.Request, *, mcp: bool
+) -> httpx.Response | httpx2.Response:
+    """POST to a token endpoint through the SSRF guard of its kind. An MCP
+    token endpoint goes through the client of the MCP SDK, so a refresh trusts
+    the same certificates and follows the same redirects as the sign-in."""
     if mcp:
+        mcp_request = (
+            request
+            if isinstance(request, httpx2.Request)
+            else httpx2.Request(
+                request.method,
+                str(request.url),
+                headers=list(request.headers.multi_items()),
+                content=request.content,
+            )
+        )
 
-        async def _send() -> httpx.Response:
+        async def _send() -> httpx2.Response:
             async with mcp_ssrf_httpx_client_factory(
-                timeout=httpx.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
+                timeout=httpx2.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
             ) as client:
-                response = await client.send(request)
+                response = await client.send(mcp_request)
                 await response.aread()
                 return response
 
         return run_async_sync_no_cancel(_send())
+    if isinstance(request, httpx2.Request):
+        raise RuntimeError("Bug: a token request outside MCP is an httpx request")
     validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
     with SSRFGuardClient(
         outbound_ssrf_params(get_security_settings().ssrf_protection_level),
@@ -769,11 +786,14 @@ def _expires_in(value: object) -> float | None:
 
 
 def _grant_from_token_response(
-    request: httpx.Request, mcp: bool, *, client_credentials: bool = False
+    request: httpx.Request | httpx2.Request,
+    mcp: bool,
+    *,
+    client_credentials: bool = False,
 ) -> RefreshedGrant:
     try:
         response = _send_token_request(request, mcp=mcp)
-    except (httpx.HTTPError, OnyxError, ValueError) as error:
+    except (httpx.HTTPError, httpx2.HTTPError, OnyxError, ValueError) as error:
         raise _RefreshTemporaryError(f"token request failed: {error}") from error
 
     oauth_error, _ = oauth_error_from_response(

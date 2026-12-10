@@ -684,7 +684,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // What a link puts in a new chat's composer: a message (`?user-prompt=`),
-  // or a skill picked as from the `@` menu (`?skill=`, `skillChatHref`).
+  // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
     if (skill)

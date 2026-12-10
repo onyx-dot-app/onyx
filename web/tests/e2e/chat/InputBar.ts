@@ -253,10 +253,10 @@ export class InputBar {
     await this.sendButton.click();
   }
 
-  /** Types `@query`, then opens Customize from the menu's Manage skills row. */
+  /** Types `/query`, then opens Customize from the menu's Manage skills row. */
   async openManageSkills(query: string): Promise<void> {
     await this.textbox.click();
-    await this.textbox.pressSequentially(`@${query}`);
+    await this.textbox.pressSequentially(`/${query}`);
     await expect(this.skillPicker).toBeVisible();
     await this.skillPicker.getByText("Manage skills", { exact: true }).click();
   }

@@ -1,4 +1,4 @@
-import type { ExternalAppType } from "@/lib/integrations/registry";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CaretText } from "@/lib/contentEditable";
 
 export interface PickerSkill {
@@ -15,31 +15,17 @@ export interface PickerSkill {
   builtInSkillId?: string | null;
 }
 
-export interface PickerApp {
-  kind: "app";
-  externalAppId: number;
-  name: string;
-  appType: ExternalAppType;
-  authenticated: boolean;
+/** A connected integration of the agent. */
+export interface PickerIntegration {
+  kind: "integration";
+  integration: MemberIntegration;
 }
 
-/** An MCP server. Kept a distinct kind from `PickerApp` rather
- * than folded in: the two are connected differently, reach the agent by
- * different channels, and the user is told which is which. */
-export interface PickerMcpServer {
-  kind: "mcp";
-  mcpServerId: number;
-  name: string;
-  serverUrl: string;
-  authenticated: boolean;
-}
-
-export type PickerEntry = PickerSkill | PickerApp | PickerMcpServer;
+export type PickerEntry = PickerSkill | PickerIntegration;
 
 export interface PickerSections {
   skills: PickerSkill[];
-  apps: PickerApp[];
-  mcpServers: PickerMcpServer[];
+  integrations: PickerIntegration[];
 }
 
 export interface PickerTrigger {
@@ -79,15 +65,13 @@ export function pickerEntryKey(entry: PickerEntry): string {
   switch (entry.kind) {
     case "skill":
       return `skill:${entry.name}`;
-    case "app":
-      return `app:${entry.externalAppId}`;
-    case "mcp":
-      return `mcp:${entry.mcpServerId}`;
+    case "integration":
+      return `integration:${entry.integration.id}`;
   }
 }
 
-// Skills, then apps, then MCP servers; must match the popover's visual render
-// order so keyboard nav indices line up.
+// Skills, then integrations; must match the popover's visual render order so
+// keyboard nav indices line up.
 export function flattenSections(sections: PickerSections): PickerEntry[] {
-  return [...sections.skills, ...sections.apps, ...sections.mcpServers];
+  return [...sections.skills, ...sections.integrations];
 }

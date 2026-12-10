@@ -12,6 +12,7 @@ import {
   connectAction,
   connectWithOAuth,
   needsAdmin,
+  RedirectRefusedError,
 } from "@/lib/integrations/connect";
 import { deleteUserConnection, startUserOAuth } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -26,6 +27,9 @@ interface ConnectOptions {
   /** Called when a connect attempt fails or is abandoned. The attempt stays
    * busy until a returned promise settles. */
   onConnectFailed?: () => void | Promise<void>;
+  /** Called before a blocked popup moves the sign-in to this tab. Returns
+   * false to stay on the page. */
+  onRedirect?: () => boolean | void;
   onBeforeConnect?: () => Promise<void>;
 }
 
@@ -34,7 +38,13 @@ interface ConnectOptions {
  * calls `connect`; focus returns to its button when the form closes. */
 export function useIntegrationConnect(
   integration: MemberIntegration,
-  { returnPath, onConnected, onConnectFailed, onBeforeConnect }: ConnectOptions
+  {
+    returnPath,
+    onConnected,
+    onConnectFailed,
+    onRedirect,
+    onBeforeConnect,
+  }: ConnectOptions
 ) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
@@ -73,13 +83,19 @@ export function useIntegrationConnect(
     try {
       // The sign-in tab opens inside the click; the work before sign-in runs
       // after it, so a popup blocker does not stop the tab.
-      const result = await connectWithOAuth(async (path) => {
-        await onBeforeConnect?.();
-        return startUserOAuth(integration.id, path);
-      }, returnPath);
+      const result = await connectWithOAuth(
+        async (path) => {
+          await onBeforeConnect?.();
+          return startUserOAuth(integration.id, path);
+        },
+        returnPath,
+        onRedirect
+      );
       if (result === "connected") await connected();
     } catch (error) {
-      if (!isSilentOAuthOutcome(error))
+      if (error instanceof RedirectRefusedError)
+        toast.error(t("redirectRefused", { name }));
+      else if (!isSilentOAuthOutcome(error))
         toast.error(
           oauthFailureDetail(error)?.description ??
             (error instanceof Error && error.message

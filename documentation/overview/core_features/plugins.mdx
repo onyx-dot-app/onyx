@@ -558,12 +558,18 @@ Open a private integration that you own or manage, then click **...** on its pag
 ## Use integrations in Chat
 
 Click the actions button in the message bar, then click **Integrations**.
-The menu lists the integrations of the current agent. Turn an integration on or off for the agent.
-Onyx keeps your choice for the agent, so new chats with the agent use it too.
-An existing chat in which you did not change an integration or tool also uses the choice for the agent.
-A **Required** integration is always on. An integration that needs sign-in shows **Connect** or **Reconnect**.
+The menu lists the connected integrations of the current agent. Every chat with the agent uses them.
+To turn an integration on or off, go to **Customize → Integrations**. A **Required** integration is always on.
+This setting applies to the default agent. A custom agent uses every integration linked to it that you can access.
 
 <img className="rounded-image" src="/assets/overview/core_features/plugins/chat_actions_plugins_flyout.webp" alt="The actions menu in Chat with the Integrations menu open"/>
+
+To ask the agent to use an integration for a message, mention it. Click the integration in the **Integrations** menu,
+or type `/` and the start of its name in the message bar, then pick it from the list.
+The integration shows as a chip in your message, and the agent is told to prefer its actions for that message.
+For example:
+"Use /DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication." Without a mention,
+the agent decides when to call an integration action.
 
 ### Set how actions run in one chat
 
@@ -577,9 +583,6 @@ Click the approvals menu in the message box, next to the voice button. Select a 
 The mode applies to this chat only. Other chats and new chats do not change.
 
 Some actions always ask, in each mode. An action that your admin locks at **Ask** also asks in **Auto**.
-
-The agent decides when to call an integration action. To guide it, name the integration or the service in your message.
-For example: "Use DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication."
 
 If Chat shows **integrations need sign-in**, click it and connect the listed integrations.
 Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.

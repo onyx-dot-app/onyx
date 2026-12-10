@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Literal, TypeVar
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 from pydantic import BaseModel
 
 from onyx.db.enums import PluginPublishingPolicy, SkillSharePermission
@@ -35,7 +35,7 @@ _ResponseModel = TypeVar("_ResponseModel", bound=BaseModel)
 
 
 def _response_model(
-    response: httpx.Response,
+    response: httpx2.Response,
     model: type[_ResponseModel],
 ) -> _ResponseModel:
     return model.model_validate(response.json())
@@ -65,7 +65,7 @@ class SkillManager:
     @staticmethod
     def _post_plugin_zip(
         user_performing_action: DATestUser, route: str, bundle_bytes: bytes
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         headers = dict(user_performing_action.headers)
         headers.pop("Content-Type", None)
         response = client.post(
@@ -142,7 +142,7 @@ class SkillManager:
         route: str,
         user_performing_action: DATestUser,
         params: dict[str, str] | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """GET `/plugins/{id}/versions/{version_id}/{route}`."""
         return client.get(
             f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/{route}",
@@ -168,7 +168,7 @@ class SkillManager:
         version_id: UUID,
         base_version_id: UUID,
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.post(
             f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/restore",
             json=SkillVersionRestoreRequest(base_version_id=base_version_id).model_dump(
@@ -195,7 +195,7 @@ class SkillManager:
         skill_id: UUID,
         user_performing_action: DATestUser,
         base_version_id: UUID | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.post(
             f"{API_SERVER_URL}/plugins/{skill_id}/publish",
             json=SkillPublishRequest(base_version_id=base_version_id).model_dump(
@@ -223,7 +223,7 @@ class SkillManager:
         decision: Literal["approve", "deny"],
         user_performing_action: DATestUser,
         reason: str | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.post(
             f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/{decision}",
             json={"reason": reason} if reason is not None else None,

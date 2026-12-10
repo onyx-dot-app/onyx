@@ -1,22 +1,59 @@
 "use client";
 
-import { useId, useState } from "react";
-import useSWR from "swr";
+import { useId, useRef, useState } from "react";
+import useSWR, { mutate as swrMutate } from "swr";
 import { useTranslations } from "next-intl";
-import { Text, useCreateModal } from "@opal/components";
-import { Section } from "@opal/layouts";
+import {
+  Card,
+  EmptyMessageCard,
+  Text,
+  TextButton,
+  useCreateModal,
+  Button,
+} from "@opal/components";
+import { Section, toast } from "@opal/layouts";
+import { SvgPlug } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   TaskActionSettings,
   TaskIntegrationLink,
+  TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
-import styles from "@/sections/plugins/PluginsPage.module.css";
-import TaskIntegrationCard from "@/sections/scheduledTasks/TaskIntegrationCard";
+import { INHERIT_ALL } from "@/lib/scheduledTasks/utils";
+import { removeDeletedIntegration } from "@/lib/scheduledTasks/svc";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import TaskIntegrationRow, {
+  IntegrationLine,
+} from "@/sections/scheduledTasks/TaskIntegrationRow";
 import TaskAppActionsModal from "@/sections/scheduledTasks/TaskAppActionsModal";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
+import TaskConnectIntegrationsModal from "@/sections/scheduledTasks/TaskConnectIntegrationsModal";
+import { useIntegrationProblemText } from "@/lib/scheduledTasks/hooks";
 
-const INHERIT_ALL: TaskActionSettings = { default: "inherit", actions: {} };
+/** The integrations of a form that a sign-in redirect left. */
+
+/** The settings without actions that the integration no longer has. */
+function fitSettings(
+  settings: TaskActionSettings,
+  integration: TaskIntegrationView
+): TaskActionSettings {
+  const keys = new Set(integration.actions.map((action) => action.key));
+  return {
+    ...settings,
+    actions: Object.fromEntries(
+      Object.entries(settings.actions).filter(([key]) => keys.has(key))
+    ),
+  };
+}
+
+export interface RestoredIntegrations {
+  /** Null: the list had not loaded, so the task's links start as usual. */
+  links: TaskIntegrationLink[] | null;
+  /** The integration whose sign-in left the page. */
+  connectingId: number;
+}
 
 interface TaskActionPoliciesProps {
   taskId: string | null;
@@ -24,6 +61,13 @@ interface TaskActionPoliciesProps {
   onChange: (value: TaskIntegrationLink[]) => void;
   /** The task's integrations, or the catalog for a new task. */
   url: string;
+  /** The task's integrations that a run cannot use; those without a row in
+   * the list (no access, removed) show as their own rows. */
+  problems?: readonly TaskIntegrationProblem[];
+  /** Replaces the starting value after a sign-in redirect. */
+  restored?: RestoredIntegrations | null;
+  /** Called before a blocked sign-in tab moves a sign-in to this page. */
+  onRedirect?: (integrationId: number) => boolean | void;
 }
 
 export default function TaskActionPolicies({
@@ -31,58 +75,220 @@ export default function TaskActionPolicies({
   value,
   onChange,
   url,
+  problems = [],
+  restored = null,
+  onRedirect,
 }: TaskActionPoliciesProps) {
   const t = useTranslations("actionPolicies");
   const openingId = useId();
-  const [catalog, setCatalog] = useState<TaskIntegrationView[] | null>(null);
-  const { error, mutate } = useSWR<TaskIntegrationView[], Error>(
+  const [seeded, setSeeded] = useState(false);
+  // The modal's ready handler; null while the modal is closed.
+  const [connectReady, setConnectReady] = useState<
+    ((integrationId: number) => void) | null
+  >(null);
+  // How often the user turned each integration on or off for the task.
+  const toggles = useRef(new Map<number, number>());
+  // Integrations made ready from the connect modal; the next list turns
+  // them on for the task.
+  const readied = useRef(new Set<number>());
+  // Links a refetch dropped because their integration left the list; they
+  // come back with their settings if it returns before a save.
+  const pruned = useRef(new Map<number, TaskIntegrationLink>());
+  // Refetched on focus, so an integration that the user connects in
+  // Customize in another tab shows here.
+  const { data, error, mutate } = useSWR<TaskIntegrationView[], Error>(
     [url, openingId],
     ([url]: [string, string]) => errorHandlingFetcher(url),
     {
-      revalidateOnFocus: false,
       revalidateOnMount: true,
-      onSuccess: (data) => {
-        if (catalog !== null) return;
-        setCatalog(data);
-        onChange(
-          data
-            .filter((integration) => integration.enabled)
-            .map((integration) => ({
-              integration_id: integration.id,
-              action_settings: integration.action_settings ?? INHERIT_ALL,
-            }))
+      onSuccess: (catalog) => {
+        const listed = new Map(
+          catalog.map((integration) => [integration.id, integration])
         );
+        // Settings kept from before the refetch drop actions that the
+        // integration no longer has, as the server would refuse them.
+        function fit(link: TaskIntegrationLink): TaskIntegrationLink {
+          const integration = listed.get(link.integration_id);
+          return integration
+            ? {
+                ...link,
+                action_settings: fitSettings(link.action_settings, integration),
+              }
+            : link;
+        }
+        function linkOf(integration: TaskIntegrationView): TaskIntegrationLink {
+          return {
+            integration_id: integration.id,
+            action_settings: integration.action_settings ?? INHERIT_ALL,
+          };
+        }
+        if (seeded) {
+          // A save must not send an integration that left the list.
+          const current = value ?? [];
+          const stillListed = current.filter((link) =>
+            listed.has(link.integration_id)
+          );
+          const kept = stillListed.map(fit);
+          const trimmed = kept.some(
+            (link, index) =>
+              Object.keys(link.action_settings.actions).length !==
+              Object.keys(stillListed[index]?.action_settings.actions ?? {})
+                .length
+          );
+          for (const link of current)
+            if (!listed.has(link.integration_id))
+              pruned.current.set(link.integration_id, link);
+          const returned = [...pruned.current.values()]
+            .filter(
+              (link) =>
+                listed.has(link.integration_id) &&
+                !kept.some(
+                  (item) => item.integration_id === link.integration_id
+                )
+            )
+            .map(fit);
+          for (const link of returned)
+            pruned.current.delete(link.integration_id);
+          kept.push(...returned);
+          // A readied integration already on the task is done; turning it
+          // off later must not add it back.
+          for (const link of kept) readied.current.delete(link.integration_id);
+          const added = catalog
+            .filter((integration) => readied.current.has(integration.id))
+            .map(linkOf);
+          for (const link of added) readied.current.delete(link.integration_id);
+          if (
+            kept.length !== current.length ||
+            trimmed ||
+            returned.length > 0 ||
+            added.length > 0
+          )
+            onChange([...kept, ...added]);
+          return;
+        }
+        setSeeded(true);
+        const defaults = catalog
+          .filter((integration) => integration.enabled)
+          .map(linkOf);
+        // The list can change during the sign-in, so the restored links
+        // keep only integrations that it still has.
+        const links =
+          !restored || restored.links === null
+            ? defaults
+            : restored.links
+                .filter((link) => listed.has(link.integration_id))
+                .map(fit);
+        // Integrations turned on while the list loaded, and the one that the
+        // sign-in connected, join the task. A failed sign-in adds nothing.
+        const added = catalog.filter(
+          (integration) =>
+            !links.some((link) => link.integration_id === integration.id) &&
+            (readied.current.has(integration.id) ||
+              (integration.id === restored?.connectingId &&
+                integration.status.state === "connected"))
+        );
+        for (const integration of catalog)
+          readied.current.delete(integration.id);
+        onChange([...links, ...added.map(linkOf)]);
       },
     }
   );
-  if (!catalog && error)
+  if (!data && error)
     return <ActionPoliciesLoadError retry={() => void mutate()} />;
   return (
     <Section height="auto" alignItems="stretch" gap={3}>
-      <Text font="main-content-emphasis">{t("taskAppsTitle")}</Text>
-      <Text font="secondary-body" color="text-03">
-        {t(taskId ? "taskDescription" : "newTaskIntegrationsDescription")}
-      </Text>
-      <IntegrationGrid
-        integrations={catalog}
+      <Section height="auto" alignItems="stretch" gap={1}>
+        <Text as="p" font="main-content-emphasis">
+          {t("taskAppsTitle")}
+        </Text>
+        <Text as="p" font="secondary-body" color="text-03">
+          {t(taskId ? "taskDescription" : "newTaskIntegrationsDescription")}
+        </Text>
+      </Section>
+      <IntegrationList
+        integrations={data ?? null}
         value={value ?? []}
-        onChange={onChange}
+        onChange={(next) => {
+          const before = (value ?? []).map((link) => link.integration_id);
+          const after = next.map((link) => link.integration_id);
+          for (const id of [...before, ...after])
+            if (before.includes(id) !== after.includes(id)) {
+              toggles.current.set(id, (toggles.current.get(id) ?? 0) + 1);
+              // The user's choice replaces a turn-on still waiting for a list.
+              readied.current.delete(id);
+            }
+          onChange(next);
+        }}
+        onConnected={() => void mutate()}
+        onRedirect={onRedirect}
+        taskId={taskId}
+        unavailable={problems.filter(
+          (problem) =>
+            problem.kind === "no_access" || problem.kind === "removed"
+        )}
       />
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="center"
+        height="auto"
+        gap={1}
+        wrap
+      >
+        <Text font="secondary-body" color="text-03">
+          {t("moreIntegrations.prompt")}
+        </Text>
+        <TextButton
+          font="secondary-action"
+          onClick={() => {
+            const seen = new Map(toggles.current);
+            // A turn-on that ends after the user turned the integration on
+            // or off for the task must not undo that choice.
+            setConnectReady(() => (integrationId: number) => {
+              if (
+                (toggles.current.get(integrationId) ?? 0) ===
+                (seen.get(integrationId) ?? 0)
+              )
+                readied.current.add(integrationId);
+              void mutate();
+            });
+          }}
+        >
+          {t("moreIntegrations.link")}
+        </TextButton>
+      </Section>
+      {connectReady && (
+        <TaskConnectIntegrationsModal
+          listedIds={new Set((data ?? []).map((integration) => integration.id))}
+          onReady={connectReady}
+          onRedirect={onRedirect}
+          onClose={() => setConnectReady(null)}
+        />
+      )}
     </Section>
   );
 }
 
-interface IntegrationGridProps {
+interface IntegrationListProps {
   integrations: TaskIntegrationView[] | null;
   value: TaskIntegrationLink[];
   onChange: (value: TaskIntegrationLink[]) => void;
+  onConnected: () => void;
+  onRedirect?: (integrationId: number) => boolean | void;
+  taskId: string | null;
+  unavailable: TaskIntegrationProblem[];
 }
-function IntegrationGrid({
+function IntegrationList({
   integrations,
   value,
   onChange,
-}: IntegrationGridProps) {
+  onConnected,
+  onRedirect,
+  taskId,
+  unavailable,
+}: IntegrationListProps) {
   const t = useTranslations("actionPolicies");
+  const members = useMemberIntegrations();
   const [editingId, setEditingId] = useState<number | null>(null);
   // The settings of an integration the user turned off, so turning it on
   // again restores them.
@@ -90,9 +296,14 @@ function IntegrationGrid({
     Record<number, TaskActionSettings>
   >({});
   const actionsModal = useCreateModal();
-  if (!integrations) return <Text font="secondary-body">{t("loading")}</Text>;
-  if (integrations.length === 0)
-    return <Text font="secondary-body">{t("emptyIntegrations")}</Text>;
+  if (!integrations)
+    return (
+      <Text as="p" font="secondary-body" color="text-03">
+        {t("loading")}
+      </Text>
+    );
+  if (integrations.length === 0 && unavailable.length === 0)
+    return <EmptyMessageCard icon={SvgPlug} title={t("emptyIntegrations")} />;
   const linkFor = (integrationId: number) =>
     value.find((link) => link.integration_id === integrationId);
   const editing = integrations.find(
@@ -106,15 +317,23 @@ function IntegrationGrid({
   }
   return (
     <>
-      <div className={styles.grid}>
+      <Card padding={1} rounding={4} border="solid" color="background-tint-01">
         {integrations.map((integration) => {
           const link = linkFor(integration.id);
           return (
-            <TaskIntegrationCard
+            <TaskIntegrationRow
               key={integration.id}
               integration={integration}
+              member={members.data?.find((item) => item.id === integration.id)}
+              onRetryMember={
+                members.error && !members.data
+                  ? () => void members.mutate()
+                  : undefined
+              }
               enabled={link !== undefined}
               settings={link?.action_settings ?? INHERIT_ALL}
+              onConnected={onConnected}
+              onRedirect={onRedirect && (() => onRedirect(integration.id))}
               onEdit={() => {
                 setEditingId(integration.id);
                 actionsModal.toggle(true);
@@ -123,9 +342,12 @@ function IntegrationGrid({
                 if (enabled) {
                   save(
                     integration.id,
-                    link?.action_settings ??
-                      turnedOff[integration.id] ??
-                      INHERIT_ALL
+                    fitSettings(
+                      link?.action_settings ??
+                        turnedOff[integration.id] ??
+                        INHERIT_ALL,
+                      integration
+                    )
                   );
                   return;
                 }
@@ -141,7 +363,14 @@ function IntegrationGrid({
             />
           );
         })}
-      </div>
+        {unavailable.map((problem) => (
+          <UnavailableRow
+            key={`${problem.kind}-${problem.removed_id ?? problem.integration_id}`}
+            problem={problem}
+            taskId={taskId}
+          />
+        ))}
+      </Card>
       <actionsModal.Provider>
         {editing && (
           <TaskAppActionsModal
@@ -154,12 +383,66 @@ function IntegrationGrid({
             }
             onClose={() => actionsModal.toggle(false)}
             onSave={(settings) => {
-              save(editing.id, settings);
+              // An action can leave the integration while the modal is open.
+              save(editing.id, fitSettings(settings, editing));
               actionsModal.toggle(false);
             }}
           />
         )}
       </actionsModal.Provider>
     </>
+  );
+}
+
+interface UnavailableRowProps {
+  problem: TaskIntegrationProblem;
+  taskId: string | null;
+}
+
+/** An integration the task linked that it cannot use: no access, or deleted
+ * by an admin. A deleted one stays until the owner removes it. */
+function UnavailableRow({ problem, taskId }: UnavailableRowProps) {
+  const t = useTranslations("scheduledTasks.integrationProblems");
+  const problemText = useIntegrationProblemText();
+  const [busy, setBusy] = useState(false);
+  const removable =
+    problem.kind === "removed" && problem.removed_id != null && taskId !== null;
+
+  async function remove() {
+    if (!taskId || problem.removed_id == null) return;
+    setBusy(true);
+    try {
+      const saved = await removeDeletedIntegration(taskId, problem.removed_id);
+      await Promise.all([
+        swrMutate(SWR_KEYS.chatScheduledTask(taskId), saved, {
+          revalidate: false,
+        }),
+        swrMutate(SWR_KEYS.chatScheduledTasks),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("removeFailed"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <IntegrationLine
+      icon={SvgPlug}
+      name={problem.name}
+      status={problemText(problem)}
+      warning
+    >
+      {removable && (
+        <Button
+          size="md"
+          prominence="secondary"
+          disabled={busy}
+          aria-label={t("removeLabel", { name: problem.name })}
+          onClick={() => void remove()}
+        >
+          {t("removeFromTask")}
+        </Button>
+      )}
+    </IntegrationLine>
   );
 }

@@ -154,3 +154,15 @@ export function claimSsoRestart(): boolean {
     return false;
   }
 }
+
+/** The playground's sign-in card offers only Google and the email link, so it
+ * shows on the multi-tenant playground with the link on. */
+export function showsPlaygroundCard(
+  authTypeMetadata: AuthTypeMetadata | null
+): boolean {
+  return (
+    authTypeMetadata?.multiTenant === true &&
+    authTypeMetadata.isPlayground &&
+    authTypeMetadata.magicLinkEnabled
+  );
+}

@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "Nome de exibição",
             "inputTypePlaceholder": "Tipo de entrada",
+            "inputTypeCatalog": {
+              "tooltip": "A lista de modelos do Onyx define o tipo de entrada dos modelos conhecidos."
+            },
             "maxTokensPlaceholder": "Padrão",
             "namePlaceholder": "Nome do modelo",
             "textImage": {
@@ -11405,6 +11408,61 @@
         "label": "Contém letra maiúscula."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Respostas com fontes a partir dos dados da sua empresa"
+          },
+          "models": {
+            "text": "Modelos incluídos, nada para configurar"
+          },
+          "people": {
+            "text": "Até 5 pessoas da sua empresa"
+          },
+          "trial": {
+            "text": "Teste de 14 dias, sem cartão"
+          }
+        },
+        "heading": {
+          "title": "O que o playground oferece"
+        },
+        "limits": {
+          "text": "O playground tem limites e termina após o teste; depois fica somente leitura por 7 dias. Ele não pode se tornar seu espaço de trabalho de longo prazo, mas podemos adicionar alguns dias se você precisar."
+        }
+      },
+      "factsLine": {
+        "text": "Teste de 14 dias · Sem cartão · Até 5 pessoas"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business ou Enterprise, fale conosco",
+          "title": "Onyx para sua empresa"
+        },
+        "compare": {
+          "text": "[Comparar edições]({url})"
+        },
+        "heading": {
+          "title": "Precisa do Onyx a longo prazo?"
+        },
+        "note": {
+          "text": "O playground termina após o teste e não pode se tornar seu espaço de trabalho de longo prazo."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratuita e de código aberto",
+          "title": "Hospede você mesmo"
+        }
+      },
+      "subtitle": {
+        "text": "Entre com seu e-mail de trabalho para iniciar seu teste de 14 dias."
+      },
+      "terms": {
+        "text": "Ao continuar com o Google ou por e-mail, você aceita os [termos do playground]({url}). Seu espaço de trabalho e os dados dele são excluídos 21 dias após o cadastro."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Voltar ao login](/auth/login)"
@@ -11774,9 +11832,6 @@
         "attachFilesButton": {
           "tooltip": "Anexar arquivos"
         },
-        "createPromptItem": {
-          "title": "Criar novo prompt"
-        },
         "deepResearchButton": {
           "disabledTooltip": "A pesquisa profunda está desativada no modo multimodelo",
           "incognitoTooltip": "A pesquisa profunda não está disponível no modo anônimo",
@@ -11851,26 +11906,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "Aplicativos"
-        },
-        "connectAction": {
-          "label": "Conectar"
-        },
-        "connectedRow": {
-          "description": "Conectado"
-        },
-        "connectionRequiredRow": {
-          "description": "Conexão necessária"
-        },
         "content": {
           "ariaLabel": "Seletor de habilidades"
         },
-        "mcpServersGroup": {
-          "label": "Servidores MCP"
-        },
         "skillsGroup": {
           "label": "Habilidades"
+        },
+        "integrationsGroup": {
+          "label": "Integrações"
         },
         "manageSkills": {
           "label": "Gerenciar habilidades"
@@ -12069,6 +12112,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} falhou"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, one {# arquivo não foi salvo} other {# arquivos não foram salvos}}: {notes}"
         }
       },
       "customToolAuth": {
@@ -12862,7 +12908,9 @@
         },
         "card": {
           "title": "Conecte {name} para continuar",
-          "description": "A resposta continua quando você se conecta."
+          "description": "A resposta continua quando você se conecta.",
+          "adminTitle": "{name} precisa de um administrador",
+          "adminDescription": "Um administrador precisa configurá-la, ativá-la ou dar acesso a você. Depois continue aqui, ou selecione Agora não."
         },
         "notNow": {
           "label": "Agora não"
@@ -12870,7 +12918,9 @@
         "step": {
           "waiting": "Aguardando você conectar {name}",
           "connected": "{name} conectado",
-          "notConnected": "{name} não foi conectado"
+          "notConnected": "{name} não foi conectado",
+          "adminWaiting": "Aguardando um administrador corrigir {name}",
+          "adminConnected": "{name} funciona agora"
         }
       },
       "toolQuestion": {
@@ -14809,6 +14859,223 @@
       },
       "title": "Conecte seus modelos de LLM"
     },
+    "playground": {
+      "back": {
+        "label": "Voltar"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Adicionar outra fonte"
+        },
+        "description": "Você já pode conversar. As respostas melhoram à medida que mais documentos chegam.",
+        "done": "Sua primeira fonte está indexada.",
+        "goToChat": {
+          "label": "Ir para o chat"
+        },
+        "inProgress": "Indexando sua primeira fonte…",
+        "title": "Indexação iniciada"
+      },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Serviços financeiros",
+          "healthcare": "Saúde",
+          "manufacturing": "Manufatura",
+          "retail": "Varejo",
+          "education": "Educação",
+          "professional_services": "Serviços profissionais",
+          "other": "Outra coisa"
+        },
+        "confirm": {
+          "description": "Encontramos pelo domínio do seu e-mail.",
+          "detail": "{industry} · {size} pessoas",
+          "no": "Não, quero escolher",
+          "size": "{size} pessoas",
+          "title": "Esta é a sua empresa?",
+          "yes": "Sim, está certo"
+        },
+        "lookingUp": "Procurando sua empresa pelo domínio do seu e-mail…",
+        "notFoundDescription": "Não a encontramos pelo domínio do seu e-mail.",
+        "pickDescription": "Escolha o mais próximo da sua empresa.",
+        "title": "Em que setor está sua empresa?"
+      },
+      "progress": {
+        "text": "Etapa {step} de {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Responsável por TI, engenharia ou conhecimento",
+          "manager_or_team_lead": "Gerente ou líder de equipe",
+          "individual_contributor": "Colaborador individual",
+          "other": "Outra coisa"
+        },
+        "description": "Para mostrarmos o que importa para você.",
+        "title": "Qual é a sua função?"
+      },
+      "saveFailed": {
+        "error": "Não foi possível salvar sua resposta. Tente novamente."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "Ver todos os 50+ conectores"
+        },
+        "continue": {
+          "label": "Continuar"
+        },
+        "description": {
+          "engineering": "O Onyx responde com base no que você conecta. Para documentação de engenharia, comece onde ela está.",
+          "hr": "O Onyx responde com base no que você conecta. Para políticas e RH, comece pelo seu manual.",
+          "other": "O Onyx responde com base no que você conecta. Comece com uma fonte; adicione mais depois.",
+          "sales": "O Onyx responde com base no que você conecta. Para vendas, comece pelo seu CRM.",
+          "support": "O Onyx responde com base no que você conecta. Para suporte, comece pela sua central de atendimento."
+        },
+        "fastest": {
+          "label": "Mais rápido"
+        },
+        "skip": {
+          "label": "Vou fazer isso depois"
+        },
+        "title": "Conecte sua primeira fonte",
+        "upload": {
+          "connectorName": "Arquivos enviados",
+          "files": {
+            "label": "Arquivos"
+          },
+          "start": {
+            "label": "Iniciar indexação"
+          },
+          "title": "Enviar arquivos"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Só eu",
+          "two_to_ten": "2 a 10",
+          "eleven_to_fifty": "11 a 50",
+          "fifty_one_to_two_hundred": "51 a 200",
+          "more_than_two_hundred": "Mais de 200"
+        },
+        "description": "As pessoas que usariam o Onyx com você.",
+        "title": "Qual o tamanho da sua equipe?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“Qual é a nossa política de licença parental?”",
+            "title": "Políticas e RH"
+          },
+          "engineering": {
+            "example": "“Como o serviço de cobrança faz novas tentativas?”",
+            "title": "Documentação de engenharia"
+          },
+          "support": {
+            "example": "“Como lidamos com reembolsos da Globex?”",
+            "title": "Suporte ao cliente"
+          },
+          "sales": {
+            "example": "“O que prometemos à Initech sobre preço?”",
+            "title": "Vendas"
+          },
+          "other": {
+            "example": "Comece com qualquer fonte.",
+            "title": "Outra coisa"
+          }
+        },
+        "description": "Configuramos sua primeira fonte para isso. Você pode adicionar qualquer coisa depois.",
+        "title": "O que você quer que o Onyx responda?"
+      },
+      "checklist": {
+        "title": "Primeiros passos",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Concluído",
+        "collapse": {
+          "ariaLabel": "Recolher a lista"
+        },
+        "expand": {
+          "ariaLabel": "Expandir a lista"
+        },
+        "steps": {
+          "source": {
+            "title": "Conectar uma fonte",
+            "hint": "Envie um arquivo ou conecte uma ferramenta"
+          },
+          "question": {
+            "title": "Fazer uma pergunta",
+            "hint": {
+              "hr": "Experimente: Qual é a nossa política de licença parental?",
+              "engineering": "Experimente: Como executo os testes localmente?",
+              "support": "Experimente: Como um cliente redefine a senha?",
+              "sales": "Experimente: O que prometemos ao nosso cliente mais recente?",
+              "other": "Experimente: Sobre o que são estes documentos?"
+            }
+          },
+          "file": {
+            "title": "Criar um arquivo a partir dos seus documentos",
+            "hint": {
+              "hr": "Um PDF de uma página sobre a política de licenças",
+              "engineering": "Uma visão geral da arquitetura em uma página",
+              "support": "Um FAQ de uma página a partir dos artigos de ajuda",
+              "sales": "Um resumo de uma página sobre sua maior conta",
+              "other": "Um resumo de uma página dos seus documentos"
+            },
+            "prompt": {
+              "hr": "Crie um PDF de uma página sobre a nossa política de licenças a partir do manual.",
+              "engineering": "Crie um PDF de uma página com uma visão geral da nossa arquitetura a partir da documentação de engenharia.",
+              "support": "Crie um PDF de FAQ de uma página a partir dos nossos artigos de ajuda mais comuns.",
+              "sales": "Crie um resumo em PDF de uma página sobre a nossa maior conta a partir das notas.",
+              "other": "Crie um PDF de uma página que resuma os principais temas dos meus documentos."
+            }
+          },
+          "agent": {
+            "title": "Criar um agente",
+            "hint": {
+              "hr": "Um Assistente de RH que responde com base no seu manual",
+              "engineering": "Um Assistente de engenharia que responde com base na sua documentação",
+              "support": "Um Assistente de suporte que responde com base nos seus artigos de ajuda",
+              "sales": "Um Assistente de negócios que responde com base nas suas notas de contas",
+              "other": "Um Assistente de conhecimento que responde com base nos seus documentos"
+            }
+          },
+          "scheduledTask": {
+            "title": "Agendar uma tarefa semanal",
+            "hint": {
+              "hr": "Uma atualização de sexta-feira sobre o que a equipe fez",
+              "engineering": "Uma atualização de sexta-feira sobre o que foi lançado",
+              "support": "Um resumo de sexta-feira do feedback dos clientes",
+              "sales": "Uma atualização de sexta-feira sobre o que a equipe fez",
+              "other": "Uma atualização de sexta-feira sobre o que a equipe fez"
+            }
+          },
+          "invite": {
+            "title": "Convidar um colega",
+            "hint": "Colegas com um e-mail @{domain}"
+          }
+        },
+        "agentName": {
+          "hr": "Assistente de RH",
+          "engineering": "Assistente de engenharia",
+          "support": "Assistente de suporte",
+          "sales": "Assistente de negócios",
+          "other": "Assistente de conhecimento"
+        },
+        "indexing": {
+          "note": "Ainda indexando. Crie seu {agent} enquanto espera.",
+          "build": {
+            "label": "Criar {agent}"
+          }
+        },
+        "done": {
+          "title": "Tudo pronto",
+          "description": "Você já viu o essencial do Onyx. Fale com a gente quando quiser usá-lo na sua empresa.",
+          "hide": {
+            "label": "Ocultar"
+          }
+        },
+        "rail": {
+          "label": "Primeiros passos: {done} de {total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Conecte um modelo para começar a conversar."
@@ -15448,24 +15715,6 @@
         "description": "O {appName} usa este nome quando fala com você.",
         "placeholder": "Adicione um nome",
         "title": "Apelido"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "Forneça um resumo conciso de 1 a 2 frases do seguinte:",
-        "promptPlaceholder": "Resumir",
-        "publicTooltip": "Não é possível excluir atalhos de prompt de toda a organização.",
-        "removeAriaLabel": "Remover atalho"
-      },
-      "toasts": {
-        "bothRequired": "O atalho e a expansão são obrigatórios",
-        "deleteFailed": "Falha ao excluir atalho",
-        "loadFailed": "Falha ao carregar atalhos",
-        "saveFailed": "Falha ao salvar atalho"
-      },
-      "toggle": {
-        "description": "Ative os atalhos para inserir rapidamente prompts comuns.",
-        "title": "Usar atalhos de prompt"
       }
     },
     "usage": {
@@ -16527,7 +16776,8 @@
         "disconnect": {
           "label": "Desconectar",
           "ariaLabel": "Desconectar {name}"
-        }
+        },
+        "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente."
       },
       "credentials": {
         "title": "Conectar {name}",
@@ -16587,9 +16837,6 @@
         },
         "browse": {
           "label": "Explorar integrações"
-        },
-        "toggle": {
-          "label": "Usar {name} com este agente"
         },
         "search": {
           "placeholder": "Pesquisar integrações"
@@ -16957,9 +17204,6 @@
       "turned_off": {
         "label": "Desativada",
         "reason": "Desativada por um administrador."
-      },
-      "switch": {
-        "required": "Seu administrador tornou esta integração obrigatória. Você não pode desativá-la."
       }
     },
     "menu": {
@@ -17299,7 +17543,8 @@
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução começou antes que alguém respondesse à aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a tarefa foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} other {Falhou: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a tarefa foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a tarefa foi pausada.} other {Falhou: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
       "retiredDetail": "Não está mais disponível",
       "errorDetail": "Falhou: {detail}",
       "columns": {
@@ -17322,8 +17567,8 @@
       }
     },
     "detail": {
-      "title": "Tarefa agendada",
-      "back": "Tarefas agendadas",
+      "title": "Tarefa",
+      "back": "Agendadas",
       "loadFailed": "Não foi possível carregar esta tarefa agendada.",
       "tabs": {
         "runs": "Execuções",
@@ -17339,18 +17584,14 @@
         "lastRun": "Última execução",
         "never": "Nunca"
       },
-      "switch": {
-        "title": "Executar conforme o agendamento",
-        "label": "Executar {name} conforme o agendamento"
-      },
       "menu": "Mais ações",
       "notFound": "Esta tarefa agendada foi excluída ou pertence a outro usuário."
     },
     "editor": {
-      "newTitle": "Nova tarefa agendada",
-      "editTitle": "Editar tarefa agendada",
+      "newTitle": "Nova tarefa",
+      "userLoadFailed": "Não foi possível carregar sua conta. Recarregue a página para tentar novamente.",
+      "editTitle": "Editar tarefa",
       "description": "Cada execução envia o prompt para um novo chat com o agente padrão.",
-      "back": "Voltar",
       "loadFailed": "Não foi possível carregar esta tarefa agendada.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
@@ -17387,13 +17628,23 @@
     },
     "banner": {
       "title": "Execução agendada de {task}",
-      "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda sua aprovação abaixo.} other {Esta execução está em andamento.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver tarefa"
     },
     "home": {
-      "title": "Agendar uma tarefa",
-      "description": "Execute um prompt de acordo com uma programação. Uma execução iniciada abre como um chat que você pode ler e continuar.",
+      "title": "Agendadas",
+      "explore": "Explorar tarefas",
+      "search": "Pesquisar tarefas",
+      "empty": "tarefas",
+      "sections": {
+        "mine": "Suas tarefas",
+        "suggested": "Sugestões"
+      },
+      "row": {
+        "nextRun": "{schedule} · Próxima execução {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "Tarefas",
       "noTasks": "Nenhuma tarefa agendada",
       "loadFailed": "Não foi possível carregar suas tarefas.",
@@ -17432,25 +17683,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "Os horários usam o fuso horário {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Horário",
-        "daysLabel": "Dias",
-        "runsEveryDay": "Executa todos os dias",
-        "runsOn": "Executa em {days}"
+        "daysLabel": "Dias"
       },
       "interval": {
-        "everyLabel": "Repetir a cada"
+        "everyLabel": "Repetir a cada",
+        "unitLabel": "Unidade"
       },
       "intervalUnits": {
         "days": "dias",
         "hours": "horas",
         "minutes": "minutos"
-      },
-      "tabs": {
-        "dailyWeekly": "Diário / Semanal",
-        "interval": "Intervalo",
-        "advanced": "Avançado"
       },
       "weekdays": {
         "fri": "Sex",
@@ -17463,7 +17707,6 @@
       },
       "advanced": {
         "cronLabel": "Expressão cron",
-        "hint": "Cinco campos: minuto, hora, dia, mês, dia da semana. A expressão é executada no fuso horário {timeZone}.",
         "placeholder": "Por exemplo, 0 9 * * 1-5"
       },
       "errors": {
@@ -17473,7 +17716,19 @@
         "weekdayOutOfRange": "Os dias da semana devem ser 0-6 (dom..sáb).",
         "cronRequired": "Insira uma expressão cron.",
         "cronFieldCount": "O cron deve ter exatamente 5 campos (minuto hora dia mês dia da semana)."
-      }
+      },
+      "frequency": {
+        "label": "Frequência",
+        "options": {
+          "hourly": "A cada hora",
+          "daily": "Todos os dias",
+          "weekdays": "Todo dia útil",
+          "weekly": "Nos dias escolhidos",
+          "interval": "Intervalo personalizado",
+          "cron": "Expressão cron"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17485,7 +17740,8 @@
       "integrations": {
         "count": "{count, plural, one {# integração} other {# integrações}}",
         "countNeedsSignIn": "{count, plural, one {# integração, requer login} other {# integrações, algumas requerem login}}",
-        "loadFailed": "Não foi possível carregar as integrações"
+        "loadFailed": "Não foi possível carregar as integrações",
+        "removeHint": "{count, plural, one {Esta tarefa pode usar # integração.} other {Esta tarefa pode usar # integrações.}} Remova as que ela não precisa na página da tarefa."
       },
       "skills": {
         "count": "{count, plural, one {# habilidade} other {# habilidades}}",
@@ -17502,6 +17758,39 @@
         }
       },
       "openTask": "Abrir tarefa"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} precisa de login.",
+        "needs_admin": "{name} precisa que um administrador o reconecte.",
+        "disabled": "Um administrador desativou {name}.",
+        "no_access": "{name} não está mais disponível para você.",
+        "removed": "{name} foi excluído."
+      },
+      "title": {
+        "waits": "Uma execução que usa essas integrações aguarda até que funcionem",
+        "without": "As execuções continuam sem essas integrações"
+      },
+      "fix": "Corrigir no editor",
+      "removeFromTask": "Remover da tarefa",
+      "removeLabel": "Remover {name} desta tarefa",
+      "removeFailed": "Não foi possível remover. Tente novamente."
+    },
+    "connectIntegrations": {
+      "title": "Conectar uma integração",
+      "description": "Ative uma integração ou faça login nela. Ela é adicionada a esta tarefa, e suas edições são mantidas.",
+      "loading": "Carregando integrações…",
+      "empty": "Não há outras integrações disponíveis para conectar.",
+      "browse": "Ver todas em Personalizar",
+      "done": "Concluído",
+      "turnOn": "Ativar",
+      "turnOnLabel": "Ativar {name}",
+      "turnOnFailed": "Não foi possível ativar {name}.",
+      "askAdmin": "Peça ao seu administrador",
+      "state": {
+        "off": "Desativada em Personalizar",
+        "signIn": "Precisa de login"
+      }
     }
   },
   "profile": {
@@ -17550,7 +17839,7 @@
   "actionPolicies": {
     "appTitle": "Configurações de aprovação de {name}",
     "title": "Configurações de aprovação",
-    "taskDescription": "Escolha as integrações que esta tarefa pode usar e depois gerencie quais ações são executadas automaticamente. As alterações se aplicam somente a esta tarefa.",
+    "taskDescription": "Escolha as integrações que esta tarefa pode usar e como cada ação é executada. As alterações se aplicam apenas a esta tarefa.",
     "userManagement": "Permitir que usuários gerenciem configurações de aprovação",
     "userManagementDescription": "Usuários podem alterar a aprovação de ações disponíveis.",
     "loading": "Carregando configurações de aprovação…",
@@ -17560,37 +17849,37 @@
     "cancel": "Cancelar",
     "emptyActions": "Nenhuma ação conhecida. Ações desconhecidas exigem aprovação.",
     "agentPermissionRequired": "Esta execução parou porque uma ação precisava de aprovação. Revise as permissões e execute a tarefa novamente.",
-    "enableForTask": "Ativar para esta tarefa",
     "enableAppForTask": "Ativar {app} para esta tarefa",
-    "enabledForTask": "Ativado para esta tarefa",
     "disabledForTask": "Desativado para esta tarefa",
     "taskAppsTitle": "Integrações",
     "taskAccessTitle": "Acesso a Integrações",
     "noEnabledApps": "Nenhuma integração ativada para esta tarefa.",
     "actionPolicies": "Configurações de aprovação",
-    "manageActions": "Gerenciar ações",
     "taskModalDescription": "As alterações se aplicam ao salvar a tarefa. As restrições do espaço de trabalho sempre se aplicam.",
     "searchActions": "Buscar ações",
     "setPermissions": "Definir permissões",
     "applyMatching": "{count} ações editáveis correspondentes",
     "close": "Fechar",
     "saveChanges": "Salvar alterações",
-    "resetDefaults": "Redefinir tudo para os padrões",
-    "resetAll": "Redefinir tudo para os padrões do espaço de trabalho",
+    "resetDefaults": "Redefinir para as configurações da integração",
     "needsSignIn": "{name} exige login.",
     "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} perguntar · {blocked} bloqueadas",
     "actionSetting": "Configuração de {action}",
     "lockedAllow": "As configurações do espaço de trabalho se aplicam a esta ação, então Permitir não tem efeito.",
     "lockedAuto": "As configurações do espaço de trabalho se aplicam a esta ação, então Automático não tem efeito.",
-    "value": {
-      "inherit": "Usar a configuração da integração ({policy})",
-      "allow": "Permitir",
-      "auto": "Automático",
-      "ask": "Perguntar",
-      "blocked": "Bloqueada"
+    "newTaskIntegrationsDescription": "Escolha as integrações conectadas que esta tarefa pode usar. Cada ação usa sua configuração da integração até você alterá-la.",
+    "emptyIntegrations": "Você não tem integrações conectadas.",
+    "notRunnable": "{name} não pode ser executado agora. Uma execução que o usa aguarda até que funcione.",
+    "moreIntegrations": {
+      "prompt": "Quer outra integração?",
+      "link": "Conectar uma"
     },
-    "newTaskIntegrationsDescription": "Ative as integrações que esta tarefa pode usar. Cada ação usa a configuração da integração até você alterá-la.",
-    "emptyIntegrations": "Nenhuma integração disponível.",
-    "notRunnable": "A tarefa ignora {name} porque ele não pode ser executado agora."
+    "setAll": "Definir tudo",
+    "groups": {
+      "read": "Leitura",
+      "write": "Escrita"
+    },
+    "adminBlocked": "{count, plural, one {# ação está bloqueada pelo seu administrador.} other {# ações estão bloqueadas pelo seu administrador.}}",
+    "taskPolicyCountsOffInChats": "{allow} permitir · {auto} automático · {ask} perguntar · {blocked} bloqueadas · desativada nos seus chats"
   }
 }

@@ -465,7 +465,8 @@ class SavedProgram(BaseModel):
 
     state: ProgramState
     dump: SavedChatFile
-    # The Monty version that made the dump; another version cannot load it.
+    # The Monty and host interface versions that made the dump
+    # (cells.py:PROGRAM_VERSION); another version cannot continue it.
     monty_version: str
     # The parameters schema of each waiting call's tool, by tool name; a
     # restored call runs only with an unchanged schema.

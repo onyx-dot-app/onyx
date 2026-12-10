@@ -5,7 +5,10 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -15,6 +18,7 @@ import {
 } from "@/lib/chat/toolQuestions";
 import {
   PacketType,
+  type ConnectTarget,
   type ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -46,8 +50,14 @@ jest.mock("@/lib/integrations/hooks", () => ({
 const mockRead: { current: () => Promise<unknown> } = {
   current: async () => mockIntegrations.current,
 };
+jest.mock("@/lib/fetcher", () => ({
+  ...jest.requireActual("@/lib/fetcher"),
+  errorHandlingFetcher: () => mockRead.current(),
+}));
 // One function, as SWR gives: a new one each render would rerun the read.
-const mockMutate = () => mockRead.current();
+// As in SWR, a call with no read gives the cached list, also after a failure.
+const mockMutate = async (_key: string, read?: () => Promise<unknown>) =>
+  read ? read() : mockIntegrations.current;
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   useSWRConfig: () => ({ mutate: mockMutate }),
@@ -72,15 +82,25 @@ const request: ToolQuestionRequest = {
   ],
 };
 
-function Harness({ ended }: { ended?: ToolQuestionStatus }) {
+function Harness({
+  ended,
+  connect,
+}: {
+  ended?: ToolQuestionStatus;
+  connect?: ConnectTarget;
+}) {
   const status = useToolRequestUi((state) =>
     state.localAnswers.get(request.question_request_id)
   );
+  const [question] = request.questions;
   return (
     <ToolQuestionCard
       question={{
         turnIndex: 1,
-        request,
+        request:
+          connect && question
+            ? { ...request, questions: [{ ...question, connect }] }
+            : request,
         status: ended ?? status ?? PENDING_QUESTION,
       }}
     />
@@ -132,6 +152,55 @@ test("a connect request shows the connect card, not the agent's options", async 
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a request that only an admin can fix offers no sign-in", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({ access: makeAccess({ state: "turned_off" }) }),
+  ];
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  // The status read that would show the sign-in button.
+  await act(async () => {});
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an admin card offers the sign-in once the integration needs only the user's", async () => {
+  // An admin turned it on again; the user's own sign-in is missing.
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: "Connect Linear" })
+  ).toBeInTheDocument();
+});
+
+test("a turned-off integration offers no Continue, though its sign-in works", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      status: { state: "connected", reason: null },
+      access: makeAccess({ state: "turned_off" }),
+    }),
+  ];
+  render(
+    <Harness
+      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
+    />
+  );
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Continue" })
+  ).not.toBeInTheDocument();
 });
 
 /** The class that sets an Opal button's height. */
@@ -198,6 +267,82 @@ test("a sign-in that already works waits for the user's Continue", async () => {
       { question_id: "connect", option_labels: ["Connect"], user_note: null },
     ],
   });
+});
+
+test("a Continue that the server refuses reads the status again", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
+        status: 400,
+      })
+  );
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  // Only a new read shows that the sign-in stopped working.
+  mockRead.current = async () => {
+    mockIntegrations.current = [
+      makeMemberIntegration({
+        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+      }),
+    ];
+    return mockIntegrations.current;
+  };
+  await user.click(proceed);
+  expect(
+    await screen.findByRole("button", { name: "Reconnect Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Linear is not connected"
+  );
+  expect(followChatStream).not.toHaveBeenCalled();
+});
+
+test("Not now does not wait for the status read after a refused Continue", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
+        status: 400,
+      })
+  );
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  // The read does not end.
+  mockRead.current = () => new Promise(() => {});
+  await user.click(proceed);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Linear is not connected"
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Not now" })).toBeEnabled()
+  );
+});
+
+test("a sign-in that only an admin makes says so and has no link", async () => {
+  mockIntegrations.current = [makeMemberIntegration({ auth_mode: "shared" })];
+  render(<Harness />);
+  expect(await screen.findByText("Ask your admin")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+});
+
+test("an integration that left the user's list links to its page", async () => {
+  mockIntegrations.current = [];
+  render(<Harness />);
+  expect(await screen.findByRole("link", { name: "Connect" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/1"
+  );
 });
 
 test("a failed status read offers a retry, not a stale Continue", async () => {

@@ -20,10 +20,7 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useActiveAgent } from "@/lib/agents/hooks";
 import { toast } from "@opal/layouts";
-import {
-  useAgentIntegrationIds,
-  useAgentIntegrationPreferences,
-} from "@/lib/integrations/hooks";
+import { useAgentIntegrationIds } from "@/lib/integrations/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
@@ -74,8 +71,6 @@ export function useAvailableTools() {
 }
 
 type ToolConfiguration = Readonly<Record<number, ToolState>>;
-/** The integrations switched off, by integration id. One not listed is on. */
-type IntegrationConfiguration = Readonly<Record<number, "disabled">>;
 /**
  * The action keys that saved options keep for an integration, by integration
  * id. One not listed keeps each action. No control edits them; they come from
@@ -86,7 +81,6 @@ type IntegrationActions = Readonly<Record<number, readonly string[]>>;
 /** Everything a chat's next message is configured with. */
 interface ChatConfiguration {
   tools: ToolConfiguration;
-  integrations: IntegrationConfiguration;
   integrationActions: IntegrationActions;
   approvalMode: ChatApprovalMode;
   /** Applies only while no built-in tool is preferred. */
@@ -103,7 +97,6 @@ const NEUTRAL_FILTERS: ChatSearchFilters = {
 
 const NEUTRAL: ChatConfiguration = {
   tools: {},
-  integrations: {},
   integrationActions: {},
   approvalMode: "default",
   preferredAction: null,
@@ -122,7 +115,6 @@ function isNeutralFilters(filters: ChatSearchFilters): boolean {
 function isNeutralConfiguration(configuration: ChatConfiguration): boolean {
   return (
     Object.keys(configuration.tools).length === 0 &&
-    Object.keys(configuration.integrations).length === 0 &&
     Object.keys(configuration.integrationActions).length === 0 &&
     configuration.approvalMode === "default" &&
     configuration.preferredAction === null &&
@@ -267,19 +259,6 @@ function parseTools(entries: Record<string, unknown>): ToolConfiguration {
   return configuration;
 }
 
-/** The integration half of {@link parseConfiguration}, on an already-checked
- * object. A key that is not an integration id goes. */
-function parseIntegrations(
-  entries: Record<string, unknown>
-): IntegrationConfiguration {
-  const integrations: Record<number, "disabled"> = {};
-  for (const key of Object.keys(entries)) {
-    if (/^\d+$/.test(key) && entries[key] === "disabled")
-      integrations[Number(key)] = "disabled";
-  }
-  return integrations;
-}
-
 /** The preferred action of {@link parseConfiguration}, on an already-checked object. */
 function parsePreferredAction(
   entries: Record<string, unknown>
@@ -321,9 +300,6 @@ function parseConfiguration(raw: string): ChatConfiguration {
   if (isRecord(value.tools)) {
     return {
       tools: parseTools(value.tools),
-      integrations: isRecord(value.integrations)
-        ? parseIntegrations(value.integrations)
-        : {},
       integrationActions: {},
       approvalMode: value.approvalMode === "auto" ? "auto" : "default",
       preferredAction: parsePreferredAction(value),
@@ -334,7 +310,6 @@ function parseConfiguration(raw: string): ChatConfiguration {
   }
   return {
     tools: parseTools(value),
-    integrations: {},
     integrationActions: {},
     approvalMode: "default",
     preferredAction: null,
@@ -395,19 +370,15 @@ function effectiveOptions(
 }
 
 /**
- * Reads saved options as the composer's tool and integration states and
- * filters. `integrationIds` is every integration the composer knows: one that
- * `allowed` leaves out is off.
+ * Reads saved options as the composer's tool states and filters. Every
+ * integration of the agent is on: an integration that saved options leave out
+ * comes back, since no control turns one off for a chat.
  */
 function configurationFrom(
   options: ChatToolOptions,
-  agentTools: readonly ToolSnapshot[],
-  integrationIds: readonly number[],
-  preferredIntegrations: IntegrationConfiguration
+  agentTools: readonly ToolSnapshot[]
 ): ChatConfiguration {
   const tools: Record<number, ToolState> = {};
-  const integrations: Record<number, "disabled"> =
-    options.allowed === null ? { ...preferredIntegrations } : {};
   const integrationActions: Record<number, string[] | null> = {};
   const allowed = options.allowed;
   if (allowed !== null) {
@@ -429,17 +400,6 @@ function configurationFrom(
         tools[tool.id] = "disabled";
       }
     }
-    for (const integrationId of integrationIds) {
-      if (
-        !allowed.some(
-          (entry) =>
-            entry.type === "integration" &&
-            entry.integration_id === integrationId
-        )
-      ) {
-        integrations[integrationId] = "disabled";
-      }
-    }
   }
   if (options.preferred?.type === "capability") {
     tools[options.preferred.tool_id] = "preferred";
@@ -452,7 +412,6 @@ function configurationFrom(
   }
   return {
     tools,
-    integrations,
     integrationActions: limited,
     approvalMode: options.approval_mode ?? "default",
     preferredAction:
@@ -471,19 +430,17 @@ function configurationFrom(
 
 /**
  * The allowed tools and integrations, or null when nothing is off. Only sent then:
- * to the server a list is a whitelist, and this one holds only the built-in
- * tools and the integrations that the frontend knows.
+ * to the server a list is a whitelist, so it names every integration of the
+ * agent that the frontend knows, or the server would drop the others.
  */
 function allowedEntries(
   tools: ToolConfiguration,
-  integrations: IntegrationConfiguration,
   integrationActions: IntegrationActions,
   agent: MinimalAgent,
   integrationIds: readonly number[]
 ): ToolOptionsEntry[] | null {
   if (
     !Object.values(tools).includes("disabled") &&
-    Object.keys(integrations).length === 0 &&
     Object.keys(integrationActions).length === 0
   ) {
     return null;
@@ -497,18 +454,16 @@ function allowedEntries(
           tool_id: tool.id,
         })
       ),
-    ...integrationIds
-      .filter((integrationId) => integrations[integrationId] !== "disabled")
-      .map((integrationId): ToolOptionsEntry => {
-        const actions = integrationActions[integrationId];
-        return actions === undefined
-          ? { type: "integration", integration_id: integrationId }
-          : {
-              type: "integration",
-              integration_id: integrationId,
-              actions: [...actions],
-            };
-      }),
+    ...integrationIds.map((integrationId): ToolOptionsEntry => {
+      const actions = integrationActions[integrationId];
+      return actions === undefined
+        ? { type: "integration", integration_id: integrationId }
+        : {
+            type: "integration",
+            integration_id: integrationId,
+            actions: [...actions],
+          };
+    }),
   ];
 }
 
@@ -544,22 +499,15 @@ function withTools(
 function toolFields(
   configuration: Pick<
     ChatConfiguration,
-    "tools" | "integrations" | "integrationActions" | "preferredAction"
+    "tools" | "integrationActions" | "preferredAction"
   >,
   agent: MinimalAgent,
   integrationIds: readonly number[]
 ): Pick<ChatToolOptions, "allowed" | "preferred"> {
-  const { tools, integrations, integrationActions, preferredAction } =
-    configuration;
+  const { tools, integrationActions, preferredAction } = configuration;
   const preferred = preferredToolIdOf(tools);
   return {
-    allowed: allowedEntries(
-      tools,
-      integrations,
-      integrationActions,
-      agent,
-      integrationIds
-    ),
+    allowed: allowedEntries(tools, integrationActions, agent, integrationIds),
     preferred:
       preferred === null
         ? preferredAction
@@ -717,13 +665,8 @@ export interface ToolConfigurationHandle {
   preferredAction: ActionPreference | null;
   /** The built-in tools the model may not use in this chat. */
   disabledToolIds: number[];
-  /** Whether an integration is on for this chat. */
+  /** Whether an integration is one of the agent's, so this chat uses it. */
   isIntegrationEnabled: (integrationId: number) => boolean;
-  /** Switches integrations on or off for this chat. */
-  setIntegrationEnabled: (
-    integrationIds: readonly number[],
-    enabled: boolean
-  ) => void;
   /**
    * The tools and integrations a send allows, or null for every tool and
    * integration of the agent.
@@ -740,9 +683,8 @@ export interface ToolConfigurationHandle {
   ready: boolean;
 
   /**
-   * False while an existing chat's saved options, the integrations a new
-   * chat starts with turned off, or the agent's integrations have not
-   * loaded. A send then would carry a wrong allow-list.
+   * False while an existing chat's saved options or the agent's integrations
+   * have not loaded. A send then would carry a wrong allow-list.
    */
   optionsLoaded: boolean;
 
@@ -834,23 +776,7 @@ export function useToolConfiguration(
 
   const { user } = useUser();
   const signedIn = user !== null && !user.is_anonymous_user;
-  // The integrations the user turned off for this agent. A chat that does not
-  // exist yet starts with them; a switch in any chat saves them.
-  const preferences = useAgentIntegrationPreferences(signedIn);
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
-  const preferredOff =
-    configAgentId === undefined
-      ? null
-      : preferences.disabledIntegrationIds(configAgentId);
-  const preferredOffKey = preferredOff === null ? null : preferredOff.join(",");
-  const preferredIntegrations = useMemo((): IntegrationConfiguration | null => {
-    if (preferredOffKey === null) return null;
-    const integrations: Record<number, "disabled"> = {};
-    for (const id of preferredOffKey.split(",")) {
-      if (id !== "") integrations[Number(id)] = "disabled";
-    }
-    return integrations;
-  }, [preferredOffKey]);
   const chatSessionId =
     newChatWithAgentId === undefined ? appPosition.chat() : null;
   // The server's copy of an existing chat's options, undefined until its
@@ -939,39 +865,19 @@ export function useToolConfiguration(
     () =>
       chatOptions === undefined || agentTools === undefined
         ? null
-        : configurationFrom(
-            chatOptions,
-            agentTools,
-            integrationIds ?? [],
-            preferredIntegrations ?? {}
-          ),
-    [chatOptions, agentTools, integrationIds, preferredIntegrations]
+        : configurationFrom(chatOptions, agentTools),
+    [chatOptions, agentTools]
   );
 
   const isChat = key !== null && isChatKey(key);
-  const newChatConfiguration = useMemo(
-    () =>
-      entry.key !== key
-        ? NEUTRAL
-        : signedIn
-          ? {
-              ...entry.configuration,
-              integrations: preferredIntegrations ?? {},
-            }
-          : entry.configuration,
-    [entry, key, signedIn, preferredIntegrations]
-  );
+  const newChatConfiguration =
+    entry.key !== key ? NEUTRAL : entry.configuration;
   const configuration = isChat
     ? (chatConfiguration ?? NEUTRAL)
     : newChatConfiguration;
   const ready = isChat
-    ? chatConfiguration !== null &&
-      integrationIds !== null &&
-      (chatOptions?.allowed !== null || preferredIntegrations !== null)
-    : key !== null &&
-      entry.key === key &&
-      integrationIds !== null &&
-      preferredIntegrations !== null;
+    ? chatConfiguration !== null && integrationIds !== null
+    : key !== null && entry.key === key && integrationIds !== null;
   const savedAllowed =
     isChat && integrationIds === null && chatOptions !== undefined
       ? chatOptions.allowed
@@ -999,20 +905,13 @@ export function useToolConfiguration(
         session?.toolOptionsEdits
       );
       if (options === undefined) return;
-      const fields = change(
-        configurationFrom(
-          options,
-          activeAgent.tools,
-          integrationIds,
-          preferredIntegrations ?? {}
-        )
-      );
+      const fields = change(configurationFrom(options, activeAgent.tools));
       if (fields === null) return;
       store.updateSessionData(chatSessionId, {
         toolOptionsEdits: { ...session?.toolOptionsEdits, ...fields },
       });
     },
-    [chatSessionId, activeAgent, integrationIds, preferredIntegrations]
+    [chatSessionId, activeAgent, integrationIds]
   );
 
   const setToolState = useCallback(
@@ -1051,64 +950,6 @@ export function useToolConfiguration(
       });
     },
     [key, editChat, activeAgent, integrationIds]
-  );
-
-  const { setIntegrationsDisabled } = preferences;
-  const setIntegrationEnabled = useCallback(
-    (ids: readonly number[], enabled: boolean) => {
-      if (key === null || configAgentId === undefined) return;
-      if (signedIn)
-        setIntegrationsDisabled(configAgentId, ids, !enabled).catch(() =>
-          toast.error(t("toolsPopover.selectionSaveFailed"))
-        );
-      const change = (
-        current: IntegrationConfiguration
-      ): IntegrationConfiguration => {
-        if (ids.every((id) => (current[id] === "disabled") !== enabled)) {
-          return current;
-        }
-        const next: Record<number, "disabled"> = { ...current };
-        for (const id of ids) {
-          if (enabled) delete next[id];
-          else next[id] = "disabled";
-        }
-        return next;
-      };
-      if (isChatKey(key)) {
-        editChat((current) => {
-          const integrations = change(current.integrations);
-          return integrations === current.integrations ||
-            activeAgent === undefined ||
-            integrationIds === null
-            ? null
-            : toolFields(
-                { ...current, integrations },
-                activeAgent,
-                integrationIds
-              );
-        });
-        return;
-      }
-      // A signed-in user's new chat reads the saved choice instead.
-      if (signedIn) return;
-      setEntry((previous) => {
-        if (previous.key !== key) return previous;
-        const current = previous.configuration;
-        const integrations = change(current.integrations);
-        if (integrations === current.integrations) return previous;
-        return { key, configuration: { ...current, integrations } };
-      });
-    },
-    [
-      key,
-      editChat,
-      activeAgent,
-      configAgentId,
-      integrationIds,
-      signedIn,
-      setIntegrationsDisabled,
-      t,
-    ]
   );
 
   const setFilters = useCallback(
@@ -1195,9 +1036,7 @@ export function useToolConfiguration(
       // An integration removed from the agent is off, so a saved action of it is
       // not sent.
       isIntegrationEnabled: (integrationId: number) =>
-        (integrationIds === null || integrationIds.includes(integrationId)) &&
-        configuration.integrations[integrationId] !== "disabled",
-      setIntegrationEnabled,
+        integrationIds === null || integrationIds.includes(integrationId),
       allowed:
         activeAgent === undefined
           ? null
@@ -1205,7 +1044,6 @@ export function useToolConfiguration(
             ? savedAllowed
             : allowedEntries(
                 configuration.tools,
-                configuration.integrations,
                 configuration.integrationActions,
                 activeAgent,
                 integrationIds ?? []
@@ -1214,7 +1052,7 @@ export function useToolConfiguration(
       // The allow-list names the agent's integrations, so a send also waits
       // for them: without them it would leave each integration out.
       optionsLoaded:
-        (isChat ? chatConfiguration !== null : preferences.loaded) &&
+        (!isChat || chatConfiguration !== null) &&
         (activeAgent === undefined || integrationIds !== null),
       filters: configuration.filters,
       setFilters,
@@ -1228,12 +1066,10 @@ export function useToolConfiguration(
     ready,
     isChat,
     chatConfiguration,
-    preferences.loaded,
     savedAllowed,
     activeAgent,
     integrationIds,
     setToolState,
-    setIntegrationEnabled,
     setFilters,
     setApprovalMode,
     handOffTo,

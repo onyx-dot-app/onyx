@@ -5,14 +5,15 @@ import type { TaskIntegrationView } from "@/lib/scheduledTasks/taskTypes";
 function integration(
   id: number,
   name: string,
-  enabled: boolean
+  enabled: boolean,
+  state: TaskIntegrationView["status"]["state"] = "connected"
 ): TaskIntegrationView {
   return {
     id,
     name,
     kind: "mcp",
     app_type: null,
-    status: { state: "connected", reason: null },
+    status: { state, reason: null },
     actions: [],
     enabled,
     action_settings: enabled ? { default: "inherit", actions: {} } : null,
@@ -24,7 +25,10 @@ let mockData: TaskIntegrationView[] = [];
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   __esModule: true,
-  default: () => ({ data: mockData, mutate: jest.fn() }),
+  default: (key: string) => ({
+    data: key === "/api/integrations" ? [] : mockData,
+    mutate: jest.fn(),
+  }),
 }));
 
 it("lists only enabled integrations as passive task context", () => {
@@ -50,4 +54,12 @@ it("shows an explicit empty state when no integrations are enabled", () => {
     screen.getByText("No integrations turned on for this task.")
   ).toBeInTheDocument();
   expect(screen.queryByText("Slack")).not.toBeInTheDocument();
+});
+
+it("warns about an enabled integration that needs sign-in", () => {
+  mockData = [integration(1, "Braintrust", true, "not_connected")];
+  render(
+    <TaskActionPoliciesSummary url="/api/scheduled-tasks/task/action-policies" />
+  );
+  expect(screen.getByText("Braintrust needs sign-in.")).toBeInTheDocument();
 });

@@ -753,6 +753,7 @@ class _Run:
         on_yield: Callable[[], None],
         on_call_started: Callable[[Future[object]], None] | None = None,
         elapsed_seconds: float = 0.0,
+        global_values: Mapping[str, object] | None = None,
     ) -> None:
         self.limits = limits
         self.on_call_started = on_call_started
@@ -777,6 +778,8 @@ class _Run:
         # Results of async host function calls, until the program awaits them.
         self.host_results: dict[int, ExternalSettledResult] = {}
         self.host_names = frozenset(functions) | frozenset(async_functions)
+        # Globals that hold data, such as `ALL_TOOLS`.
+        self.global_values = dict(global_values or {})
         # Every function a program can call, as the type checker names it; it
         # stops calls to these with wrong arguments.
         self.checked_names = self.host_names | frozenset(
@@ -841,11 +844,12 @@ class _Run:
             self.check()
             if isinstance(state, NameLookupSnapshot):
                 name = state.variable_name
-                state = (
-                    state.resume(value=_function_reference(name))
-                    if name in self.host_names
-                    else state.resume()
-                )
+                if name in self.host_names:
+                    state = state.resume(value=_function_reference(name))
+                elif name in self.global_values:
+                    state = state.resume(value=self.global_values[name])
+                else:
+                    state = state.resume()
             elif isinstance(state, FunctionSnapshot):
                 if state.is_os_function and state.function_name in _IMPORT_CALLS:
                     if (
@@ -1437,6 +1441,7 @@ def execute_program(
     handler: ExternalCallHandler,
     cancellation: CancellationSignal,
     limits: SandboxLimits,
+    global_values: Mapping[str, object],
     on_print: Callable[[str], None],
     on_yield: Callable[[], None],
     on_call_started: Callable[[Future[object]], None] | None = None,
@@ -1448,6 +1453,8 @@ def execute_program(
     worker. Raises the handler's BaseException.
 
     `stubs` types the program's functions and includes PRELUDE_STUBS.
+    `global_values` holds the data globals, such as `ALL_TOOLS`, that `stubs`
+    declares.
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
     both on the driver thread. `on_call_started` receives the future of each
@@ -1482,6 +1489,7 @@ def execute_program(
         on_yield=on_yield,
         on_call_started=on_call_started,
         elapsed_seconds=parked.state.elapsed_seconds if parked is not None else 0.0,
+        global_values=global_values,
     )
     if parked is not None:
         run.tool_calls = parked.state.tool_calls

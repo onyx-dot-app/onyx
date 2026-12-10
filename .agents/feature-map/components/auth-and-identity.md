@@ -146,7 +146,11 @@ should do: the address, the `start_new_team` choice and the next URL
 copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
 sign-in and sign-up pages ask for the link
 (`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
-password form's place. The link opens a web page
+password form's place. On the playground, `GET /auth/type` reports `is_playground`;
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
+the link beside a panel with the trial facts, its limits and the ways to run
+Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
+short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
 playground's join-or-new question itself. The request sets an HttpOnly cookie in
@@ -223,7 +227,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    connect time, on every redirect hop, with the same `localhost` and
    DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
    goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
-   addresses, keeps the host name after its addresses are checked. Connectors with a
+   addresses, keeps the host name after its addresses are checked. An httpx2
+   client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
+   a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
    The name `localhost` follows the loopback flags; the other
    `BLOCKED_HOSTNAMES` stay refused at every level.

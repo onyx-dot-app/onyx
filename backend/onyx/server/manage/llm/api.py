@@ -52,6 +52,7 @@ from onyx.llm.api_surfaces import (
     SURFACE_SELECTION_CONFIG_KEYS,
     resolve_serving_provider,
 )
+from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import (
     AUTO_UPDATE_PROVIDERS,
     PROVIDER_DISPLAY_NAMES,
@@ -119,6 +120,7 @@ from onyx.server.manage.llm.models import (
     BedrockModelsRequest,
     BifrostFinalModelResponse,
     BifrostModelsRequest,
+    CatalogModelCapabilities,
     CustomProviderOption,
     DecisionProviderConnection,
     DecisionProviderUpsertRequest,
@@ -552,6 +554,30 @@ def fetch_custom_provider_names(
         ),
         key=lambda o: o.label.lower(),
     )
+
+
+@admin_router.get("/catalog-capabilities")
+def fetch_catalog_capabilities(
+    provider_type: str,
+    model_names: list[str] = Query(default_factory=list),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+) -> list[CatalogModelCapabilities]:
+    """For each model name, whether Onyx's model catalog sets its
+    capabilities, and the catalog's image input support. The custom provider
+    form reads this for models an admin types in before they are saved."""
+    results: list[CatalogModelCapabilities] = []
+    for model_name in model_names:
+        flows = static_capabilities(provider_type, model_name)
+        results.append(
+            CatalogModelCapabilities(
+                model_name=model_name,
+                capabilities_from_catalog=flows is not None,
+                supports_image_input=(
+                    None if flows is None else LLMModelFlowType.VISION in flows
+                ),
+            )
+        )
+    return results
 
 
 @admin_router.get("/built-in/options")

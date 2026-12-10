@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import httpx
+import httpx2
 import pytest
 import requests
 from fastapi import Request
@@ -319,11 +319,11 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
         ),
     )
     user = make_test_user("oauth_mcp")
-    seen: list[httpx.Request] = []
+    seen: list[httpx2.Request] = []
 
-    def token_handler(request: httpx.Request) -> httpx.Response:
+    def token_handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
-        return httpx.Response(
+        return httpx2.Response(
             200,
             content=json.dumps(
                 {
@@ -336,8 +336,8 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
             headers={"content-type": "application/json"},
         )
 
-    def client_factory(**kwargs: Any) -> httpx.AsyncClient:  # noqa: ARG001
-        return httpx.AsyncClient(transport=httpx.MockTransport(token_handler))
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
 
     url = start_integration_oauth(integration, user, db_session)
     query = _query(url)
@@ -378,20 +378,20 @@ def test_mcp_server_change_during_the_token_exchange_is_refused(
     )
     user = make_test_user("oauth_mcp_changed_during_exchange")
 
-    def token_handler(_: httpx.Request) -> httpx.Response:
+    def token_handler(_: httpx2.Request) -> httpx2.Response:
         with get_session_with_current_tenant() as other_session:
             server = get_mcp_server_for_integration(integration.id, other_session)
             assert server is not None
             server.server_url = "https://other.example.test/mcp"
             other_session.commit()
-        return httpx.Response(
+        return httpx2.Response(
             200,
             content=json.dumps({"access_token": "old-grant", "token_type": "Bearer"}),
             headers={"content-type": "application/json"},
         )
 
-    def client_factory(**kwargs: Any) -> httpx.AsyncClient:  # noqa: ARG001
-        return httpx.AsyncClient(transport=httpx.MockTransport(token_handler))
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
 
     state = _query(start_integration_oauth(integration, user, db_session))["state"]
     with (
@@ -446,11 +446,11 @@ def test_first_mcp_discovery_sign_in_registers_a_client_and_completes(
             )
         raise AssertionError("discovery did not stop at the browser boundary")
 
-    seen: list[httpx.Request] = []
+    seen: list[httpx2.Request] = []
 
-    def token_handler(request: httpx.Request) -> httpx.Response:
+    def token_handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
-        return httpx.Response(
+        return httpx2.Response(
             200,
             content=json.dumps(
                 {
@@ -463,8 +463,8 @@ def test_first_mcp_discovery_sign_in_registers_a_client_and_completes(
             headers={"content-type": "application/json"},
         )
 
-    def client_factory(**kwargs: Any) -> httpx.AsyncClient:  # noqa: ARG001
-        return httpx.AsyncClient(transport=httpx.MockTransport(token_handler))
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
 
     with patch("onyx.integrations.oauth.run_oauth_discovery", discover_and_register):
         url = start_integration_oauth(integration, user, db_session)

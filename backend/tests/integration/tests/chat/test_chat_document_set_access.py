@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -94,7 +94,7 @@ def _send_message_with_document_set_filter(
     chat_session_id: UUID,
     document_set_names: list[str],
     preferred_tool_id: int,
-) -> Iterator[httpx.Response]:
+) -> Iterator[httpx2.Response]:
     with client.stream(
         "POST",
         f"{API_SERVER_URL}/chat/send-chat-message",
@@ -113,7 +113,7 @@ def _send_message_with_document_set_filter(
         yield response
 
 
-def _stream_contains_error(response: httpx.Response, needle: str) -> bool:
+def _stream_contains_error(response: httpx2.Response, needle: str) -> bool:
     needle_lower = needle.lower()
     for raw_line in response.iter_lines():
         if not raw_line:

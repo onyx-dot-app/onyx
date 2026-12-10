@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "표시 이름",
             "inputTypePlaceholder": "입력 유형",
+            "inputTypeCatalog": {
+              "tooltip": "알려진 모델의 입력 유형은 Onyx 모델 목록에서 설정됩니다."
+            },
             "maxTokensPlaceholder": "기본값",
             "namePlaceholder": "모델 이름",
             "textImage": {
@@ -11405,6 +11408,61 @@
         "label": "대문자를 포함합니다."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "회사 데이터를 바탕으로 출처가 있는 답변"
+          },
+          "models": {
+            "text": "모델 포함, 설정 불필요"
+          },
+          "people": {
+            "text": "회사 사람 최대 5명"
+          },
+          "trial": {
+            "text": "14일 체험, 카드 불필요"
+          }
+        },
+        "heading": {
+          "title": "플레이그라운드에서 할 수 있는 것"
+        },
+        "limits": {
+          "text": "플레이그라운드에는 제한이 있으며 체험이 끝나면 7일 동안 읽기 전용으로 유지됩니다. 장기 워크스페이스로 전환할 수는 없지만, 필요하면 며칠 연장해 드릴 수 있습니다."
+        }
+      },
+      "factsLine": {
+        "text": "14일 체험 · 카드 불필요 · 최대 5명"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 또는 Enterprise, 문의하기",
+          "title": "회사용 Onyx"
+        },
+        "compare": {
+          "text": "[에디션 비교]({url})"
+        },
+        "heading": {
+          "title": "Onyx를 장기적으로 사용하려면?"
+        },
+        "note": {
+          "text": "플레이그라운드는 체험이 끝나면 종료되며 장기 워크스페이스가 될 수 없습니다."
+        },
+        "selfHost": {
+          "description": "Community Edition, 무료 오픈 소스",
+          "title": "직접 호스팅"
+        }
+      },
+      "subtitle": {
+        "text": "회사 이메일로 로그인하고 14일 체험을 시작하세요."
+      },
+      "terms": {
+        "text": "Google 또는 이메일로 계속하면 [플레이그라운드 약관]({url})에 동의하게 됩니다. 워크스페이스와 데이터는 가입 21일 후 삭제됩니다."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[로그인으로 돌아가기](/auth/login)"
@@ -11774,9 +11832,6 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
-        "createPromptItem": {
-          "title": "새 프롬프트 만들기"
-        },
         "deepResearchButton": {
           "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
           "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
@@ -11851,26 +11906,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "앱"
-        },
-        "connectAction": {
-          "label": "연결"
-        },
-        "connectedRow": {
-          "description": "연결됨"
-        },
-        "connectionRequiredRow": {
-          "description": "연결 필요"
-        },
         "content": {
           "ariaLabel": "스킬 선택기"
         },
-        "mcpServersGroup": {
-          "label": "MCP 서버"
-        },
         "skillsGroup": {
           "label": "스킬"
+        },
+        "integrationsGroup": {
+          "label": "통합"
         },
         "manageSkills": {
           "label": "스킬 관리"
@@ -12069,6 +12112,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 실패"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {파일 #개가 저장되지 않았습니다}}: {notes}"
         }
       },
       "customToolAuth": {
@@ -12862,7 +12908,9 @@
         },
         "card": {
           "title": "계속하려면 {name}을(를) 연결하세요",
-          "description": "연결하면 응답이 계속됩니다."
+          "description": "연결하면 응답이 계속됩니다.",
+          "adminTitle": "{name}에 관리자 조치가 필요합니다",
+          "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
           "label": "나중에"
@@ -12870,7 +12918,9 @@
         "step": {
           "waiting": "{name} 연결을 기다리는 중",
           "connected": "{name} 연결됨",
-          "notConnected": "{name}이(가) 연결되지 않았습니다"
+          "notConnected": "{name}이(가) 연결되지 않았습니다",
+          "adminWaiting": "관리자가 {name}을(를) 고치기를 기다리는 중",
+          "adminConnected": "{name}이(가) 이제 작동합니다"
         }
       },
       "toolQuestion": {
@@ -14809,6 +14859,223 @@
       },
       "title": "LLM 모델 연결"
     },
+    "playground": {
+      "back": {
+        "label": "뒤로"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "다른 소스 추가"
+        },
+        "description": "지금 바로 채팅할 수 있습니다. 문서가 더 들어올수록 답변이 좋아집니다.",
+        "done": "첫 번째 소스의 색인이 끝났습니다.",
+        "goToChat": {
+          "label": "채팅으로 이동"
+        },
+        "inProgress": "첫 번째 소스를 색인하는 중…",
+        "title": "색인을 시작했습니다"
+      },
+      "industry": {
+        "choices": {
+          "software": "소프트웨어",
+          "financial_services": "금융 서비스",
+          "healthcare": "헬스케어",
+          "manufacturing": "제조",
+          "retail": "소매",
+          "education": "교육",
+          "professional_services": "전문 서비스",
+          "other": "기타"
+        },
+        "confirm": {
+          "description": "이메일 도메인으로 찾았습니다.",
+          "detail": "{industry} · {size}명",
+          "no": "아니요, 직접 고를게요",
+          "size": "{size}명",
+          "title": "이 회사가 맞나요?",
+          "yes": "네, 맞아요"
+        },
+        "lookingUp": "이메일 도메인으로 회사를 찾는 중…",
+        "notFoundDescription": "이메일 도메인으로 찾지 못했습니다.",
+        "pickDescription": "가장 가까운 업종을 고르세요.",
+        "title": "회사의 업종은 무엇인가요?"
+      },
+      "progress": {
+        "text": "{total}단계 중 {step}단계"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT, 엔지니어링 또는 지식 관리 책임자",
+          "manager_or_team_lead": "매니저 또는 팀 리더",
+          "individual_contributor": "실무 담당자",
+          "other": "기타"
+        },
+        "description": "관련 있는 부분을 보여 드리기 위해서입니다.",
+        "title": "어떤 역할을 맡고 계신가요?"
+      },
+      "saveFailed": {
+        "error": "답변을 저장하지 못했습니다. 다시 시도하세요."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "50개 이상의 커넥터 모두 보기"
+        },
+        "continue": {
+          "label": "계속"
+        },
+        "description": {
+          "engineering": "Onyx는 연결한 내용으로 답변합니다. 엔지니어링 문서는 문서가 있는 곳부터 시작하세요.",
+          "hr": "Onyx는 연결한 내용으로 답변합니다. 정책과 HR은 직원 핸드북부터 시작하세요.",
+          "other": "Onyx는 연결한 내용으로 답변합니다. 소스 하나로 시작하고 나중에 더 추가하세요.",
+          "sales": "Onyx는 연결한 내용으로 답변합니다. 영업은 CRM부터 시작하세요.",
+          "support": "Onyx는 연결한 내용으로 답변합니다. 지원은 헬프데스크부터 시작하세요."
+        },
+        "fastest": {
+          "label": "가장 빠름"
+        },
+        "skip": {
+          "label": "나중에 할게요"
+        },
+        "title": "첫 번째 소스 연결",
+        "upload": {
+          "connectorName": "업로드한 파일",
+          "files": {
+            "label": "파일"
+          },
+          "start": {
+            "label": "색인 시작"
+          },
+          "title": "파일 업로드"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "나만",
+          "two_to_ten": "2~10명",
+          "eleven_to_fifty": "11~50명",
+          "fifty_one_to_two_hundred": "51~200명",
+          "more_than_two_hundred": "200명 초과"
+        },
+        "description": "함께 Onyx를 사용할 사람 수입니다.",
+        "title": "팀 규모는 어떻게 되나요?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“육아휴직 정책은 무엇인가요?”",
+            "title": "정책 및 HR"
+          },
+          "engineering": {
+            "example": "“결제 서비스는 어떻게 재시도하나요?”",
+            "title": "엔지니어링 문서"
+          },
+          "support": {
+            "example": "“Globex 환불은 어떻게 처리했나요?”",
+            "title": "고객 지원"
+          },
+          "sales": {
+            "example": "“Initech에 가격으로 무엇을 약속했나요?”",
+            "title": "영업"
+          },
+          "other": {
+            "example": "어떤 소스로든 시작합니다.",
+            "title": "기타"
+          }
+        },
+        "description": "이에 맞춰 첫 번째 소스를 설정합니다. 나중에 무엇이든 추가할 수 있습니다.",
+        "title": "Onyx가 무엇에 답하길 원하세요?"
+      },
+      "checklist": {
+        "title": "시작하기",
+        "progressShort": "{done}/{total}",
+        "stepDone": "완료",
+        "collapse": {
+          "ariaLabel": "체크리스트 접기"
+        },
+        "expand": {
+          "ariaLabel": "체크리스트 펼치기"
+        },
+        "steps": {
+          "source": {
+            "title": "소스 연결",
+            "hint": "파일을 업로드하거나 도구를 연결하세요"
+          },
+          "question": {
+            "title": "질문하기",
+            "hint": {
+              "hr": "예: 육아휴직 정책은 어떻게 되나요?",
+              "engineering": "예: 테스트를 로컬에서 어떻게 실행하나요?",
+              "support": "예: 고객은 비밀번호를 어떻게 재설정하나요?",
+              "sales": "예: 가장 최근 고객에게 무엇을 약속했나요?",
+              "other": "예: 이 문서들은 무엇에 관한 것인가요?"
+            }
+          },
+          "file": {
+            "title": "문서로 파일 만들기",
+            "hint": {
+              "hr": "휴가 정책에 대한 한 페이지 PDF",
+              "engineering": "한 페이지 아키텍처 개요",
+              "support": "도움말 문서로 만든 한 페이지 FAQ",
+              "sales": "가장 큰 고객사에 대한 한 페이지 브리핑",
+              "other": "문서 내용의 한 페이지 요약"
+            },
+            "prompt": {
+              "hr": "핸드북을 바탕으로 휴가 정책에 대한 한 페이지 PDF를 만들어 줘.",
+              "engineering": "엔지니어링 문서를 바탕으로 아키텍처 개요를 담은 한 페이지 PDF를 만들어 줘.",
+              "support": "가장 많이 쓰이는 도움말 문서로 한 페이지 FAQ PDF를 만들어 줘.",
+              "sales": "메모를 바탕으로 가장 큰 고객사에 대한 한 페이지 PDF 브리핑을 만들어 줘.",
+              "other": "내 문서의 주요 주제를 요약한 한 페이지 PDF를 만들어 줘."
+            }
+          },
+          "agent": {
+            "title": "에이전트 만들기",
+            "hint": {
+              "hr": "핸드북을 바탕으로 답하는 HR 도우미",
+              "engineering": "문서를 바탕으로 답하는 엔지니어링 도우미",
+              "support": "도움말 문서를 바탕으로 답하는 고객 지원 도우미",
+              "sales": "고객사 메모를 바탕으로 답하는 영업 딜 도우미",
+              "other": "문서를 바탕으로 답하는 지식 도우미"
+            }
+          },
+          "scheduledTask": {
+            "title": "주간 작업 예약",
+            "hint": {
+              "hr": "팀이 한 일을 정리하는 금요일 업데이트",
+              "engineering": "출시된 내용을 정리하는 금요일 업데이트",
+              "support": "고객 피드백을 모은 금요일 요약",
+              "sales": "팀이 한 일을 정리하는 금요일 업데이트",
+              "other": "팀이 한 일을 정리하는 금요일 업데이트"
+            }
+          },
+          "invite": {
+            "title": "팀원 초대",
+            "hint": "@{domain} 이메일을 쓰는 동료"
+          }
+        },
+        "agentName": {
+          "hr": "HR 도우미",
+          "engineering": "엔지니어링 도우미",
+          "support": "고객 지원 도우미",
+          "sales": "영업 딜 도우미",
+          "other": "지식 도우미"
+        },
+        "indexing": {
+          "note": "아직 색인 중입니다. 기다리는 동안 {agent}를 만들어 보세요.",
+          "build": {
+            "label": "{agent} 만들기"
+          }
+        },
+        "done": {
+          "title": "모든 준비가 끝났습니다",
+          "description": "Onyx의 핵심을 모두 살펴보셨습니다. 회사에서 사용하고 싶으시면 문의해 주세요.",
+          "hide": {
+            "label": "숨기기"
+          }
+        },
+        "rail": {
+          "label": "시작하기: {total}개 중 {done}개"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "모델을 연결해 채팅을 시작하세요."
@@ -15448,24 +15715,6 @@
         "description": "{appName}이(가) 대화할 때 이 이름을 사용합니다.",
         "placeholder": "이름 추가",
         "title": "닉네임"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "다음 내용을 1~2문장으로 간결하게 요약하세요:",
-        "promptPlaceholder": "요약",
-        "publicTooltip": "조직 전체 프롬프트 단축어는 삭제할 수 없습니다.",
-        "removeAriaLabel": "단축어 제거"
-      },
-      "toasts": {
-        "bothRequired": "단축어와 확장 내용을 모두 입력해야 합니다",
-        "deleteFailed": "단축어를 삭제하지 못했습니다",
-        "loadFailed": "단축어를 불러오지 못했습니다",
-        "saveFailed": "단축어를 저장하지 못했습니다"
-      },
-      "toggle": {
-        "description": "단축어를 활성화하면 자주 쓰는 프롬프트를 빠르게 넣을 수 있습니다.",
-        "title": "프롬프트 단축어 사용"
       }
     },
     "usage": {
@@ -16527,7 +16776,8 @@
         "disconnect": {
           "label": "연결 해제",
           "ariaLabel": "{name} 연결 해제"
-        }
+        },
+        "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요."
       },
       "credentials": {
         "title": "{name} 연결",
@@ -16587,9 +16837,6 @@
         },
         "browse": {
           "label": "통합 둘러보기"
-        },
-        "toggle": {
-          "label": "이 에이전트에서 {name} 사용"
         },
         "search": {
           "placeholder": "통합 검색"
@@ -16957,9 +17204,6 @@
       "turned_off": {
         "label": "꺼짐",
         "reason": "관리자가 껐습니다."
-      },
-      "switch": {
-        "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다."
       }
     },
     "menu": {
@@ -17299,7 +17543,8 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 누군가 승인에 응답하기 전에 다음 실행이 시작되었습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} other {실패: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 작업이 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 작업을 일시 중지했습니다.} other {실패: {errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
       "retiredDetail": "더 이상 사용할 수 없음",
       "errorDetail": "실패: {detail}",
       "columns": {
@@ -17322,8 +17567,8 @@
       }
     },
     "detail": {
-      "title": "예약된 작업",
-      "back": "예약된 작업",
+      "title": "작업",
+      "back": "예약됨",
       "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
       "tabs": {
         "runs": "실행",
@@ -17339,18 +17584,14 @@
         "lastRun": "마지막 실행",
         "never": "없음"
       },
-      "switch": {
-        "title": "일정에 따라 실행",
-        "label": "일정에 따라 {name} 실행"
-      },
       "menu": "추가 작업",
       "notFound": "이 예약 작업은 삭제되었거나 다른 사용자의 작업입니다."
     },
     "editor": {
-      "newTitle": "새 예약된 작업",
-      "editTitle": "예약된 작업 편집",
+      "newTitle": "새 작업",
+      "userLoadFailed": "계정을 불러올 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
+      "editTitle": "작업 편집",
       "description": "각 실행은 기본 에이전트와 함께 새 채팅으로 프롬프트를 보냅니다.",
-      "back": "뒤로",
       "loadFailed": "이 예약된 작업을 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
@@ -17387,13 +17628,23 @@
     },
     "banner": {
       "title": "{task}의 예약 실행",
-      "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 승인을 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "작업 보기"
     },
     "home": {
-      "title": "작업 예약",
-      "description": "일정에 따라 프롬프트를 실행합니다. 시작된 실행은 읽고 이어 갈 수 있는 채팅으로 열립니다.",
+      "title": "예약됨",
+      "explore": "작업 둘러보기",
+      "search": "작업 검색",
+      "empty": "작업",
+      "sections": {
+        "mine": "내 작업",
+        "suggested": "추천"
+      },
+      "row": {
+        "nextRun": "{schedule} · 다음 실행 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "작업",
       "noTasks": "예약된 작업이 없습니다",
       "loadFailed": "작업을 불러올 수 없습니다.",
@@ -17432,25 +17683,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "시간은 {timeZone} 시간대를 사용합니다.",
       "dailyWeekly": {
         "atLabel": "시간",
-        "daysLabel": "요일",
-        "runsEveryDay": "매일 실행됩니다",
-        "runsOn": "{days}에 실행됩니다"
+        "daysLabel": "요일"
       },
       "interval": {
-        "everyLabel": "반복 간격"
+        "everyLabel": "반복 간격",
+        "unitLabel": "단위"
       },
       "intervalUnits": {
         "days": "일",
         "hours": "시간",
         "minutes": "분"
-      },
-      "tabs": {
-        "dailyWeekly": "매일 / 매주",
-        "interval": "간격",
-        "advanced": "고급"
       },
       "weekdays": {
         "fri": "금",
@@ -17463,7 +17707,6 @@
       },
       "advanced": {
         "cronLabel": "Cron 표현식",
-        "hint": "다섯 개의 필드: 분, 시, 일, 월, 요일. 표현식은 {timeZone} 시간대로 실행됩니다.",
         "placeholder": "예: 0 9 * * 1-5"
       },
       "errors": {
@@ -17473,7 +17716,19 @@
         "weekdayOutOfRange": "요일 값은 0-6(일..토)이어야 합니다.",
         "cronRequired": "Cron 표현식을 입력하세요.",
         "cronFieldCount": "Cron에는 정확히 5개의 필드(분 시 일 월 요일)가 있어야 합니다."
-      }
+      },
+      "frequency": {
+        "label": "빈도",
+        "options": {
+          "hourly": "매시간",
+          "daily": "매일",
+          "weekdays": "평일마다",
+          "weekly": "선택한 요일",
+          "interval": "사용자 지정 간격",
+          "cron": "Cron 표현식"
+        }
+      },
+      "summary": "{schedule} ({timeZone})"
     },
     "approval": {
       "headline": {
@@ -17485,7 +17740,8 @@
       "integrations": {
         "count": "{count, plural, one {통합 #개} other {통합 #개}}",
         "countNeedsSignIn": "{count, plural, =1 {통합 #개, 로그인 필요} other {통합 #개, 일부 로그인 필요}}",
-        "loadFailed": "통합을 불러올 수 없습니다"
+        "loadFailed": "통합을 불러올 수 없습니다",
+        "removeHint": "{count, plural, other {이 작업은 통합 #개를 사용할 수 있습니다.}} 필요 없는 통합은 작업 페이지에서 제거하세요."
       },
       "skills": {
         "count": "{count, plural, one {스킬 #개} other {스킬 #개}}",
@@ -17502,6 +17758,39 @@
         }
       },
       "openTask": "작업 열기"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name}에 로그인해야 합니다.",
+        "needs_admin": "{name}은(는) 관리자가 다시 연결해야 합니다.",
+        "disabled": "관리자가 {name}을(를) 껐습니다.",
+        "no_access": "{name}을(를) 더 이상 사용할 수 없습니다.",
+        "removed": "{name}이(가) 삭제되었습니다."
+      },
+      "title": {
+        "waits": "이 통합을 사용하는 실행은 작동할 때까지 기다립니다",
+        "without": "이 통합 없이 실행이 계속됩니다"
+      },
+      "fix": "편집기에서 수정",
+      "removeFromTask": "작업에서 제거",
+      "removeLabel": "이 작업에서 {name} 제거",
+      "removeFailed": "제거할 수 없습니다. 다시 시도하세요."
+    },
+    "connectIntegrations": {
+      "title": "통합 연결",
+      "description": "통합을 켜거나 로그인하세요. 이 작업에 추가되며 편집 내용은 유지됩니다.",
+      "loading": "통합을 불러오는 중…",
+      "empty": "연결할 수 있는 다른 통합이 없습니다.",
+      "browse": "사용자 지정에서 모두 보기",
+      "done": "완료",
+      "turnOn": "켜기",
+      "turnOnLabel": "{name} 켜기",
+      "turnOnFailed": "{name}을(를) 켤 수 없습니다.",
+      "askAdmin": "관리자에게 문의하세요",
+      "state": {
+        "off": "사용자 지정에서 꺼짐",
+        "signIn": "로그인 필요"
+      }
     }
   },
   "profile": {
@@ -17550,7 +17839,7 @@
   "actionPolicies": {
     "appTitle": "{name} 승인 설정",
     "title": "승인 설정",
-    "taskDescription": "이 작업에서 사용할 수 있는 통합을 선택한 다음 자동으로 실행되는 작업을 관리하세요. 변경 사항은 이 작업에만 적용됩니다.",
+    "taskDescription": "이 작업에서 사용할 수 있는 통합과 각 작업의 실행 방식을 선택하세요. 변경 사항은 이 작업에만 적용됩니다.",
     "userManagement": "사용자가 승인 설정을 관리하도록 허용",
     "userManagementDescription": "사용자는 사용 가능한 작업의 승인 설정을 변경할 수 있습니다.",
     "loading": "승인 설정 로드 중…",
@@ -17560,37 +17849,37 @@
     "cancel": "취소",
     "emptyActions": "알려진 작업이 없습니다. 알 수 없는 작업은 승인이 필요합니다.",
     "agentPermissionRequired": "작업에 승인이 필요하여 실행이 중지되었습니다. 권한을 검토한 후 다시 실행하세요.",
-    "enableForTask": "이 작업에서 활성화",
     "enableAppForTask": "이 작업에서 {app} 활성화",
-    "enabledForTask": "이 작업에서 활성화됨",
     "disabledForTask": "이 작업에서 비활성화됨",
     "taskAppsTitle": "통합",
     "taskAccessTitle": "통합 액세스",
     "noEnabledApps": "이 작업에 켜진 통합이 없습니다.",
     "actionPolicies": "승인 설정",
-    "manageActions": "작업 관리",
     "taskModalDescription": "변경 사항은 예약 작업을 저장할 때 적용됩니다. 워크스페이스 제한은 항상 적용됩니다.",
     "searchActions": "작업 검색",
     "setPermissions": "권한 설정",
     "applyMatching": "일치하는 편집 가능한 작업 {count}개",
     "close": "닫기",
     "saveChanges": "변경 사항 저장",
-    "resetDefaults": "모두 기본값으로 재설정",
-    "resetAll": "모두 워크스페이스 기본값으로 재설정",
+    "resetDefaults": "통합 설정으로 재설정",
     "needsSignIn": "{name}에 로그인해야 합니다.",
     "taskPolicyCounts": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked}",
     "actionSetting": "{action} 설정",
     "lockedAllow": "이 작업에는 워크스페이스 설정이 적용되므로 허용은 효과가 없습니다.",
     "lockedAuto": "이 작업에는 워크스페이스 설정이 적용되므로 자동은 효과가 없습니다.",
-    "value": {
-      "inherit": "통합 설정 사용 ({policy})",
-      "allow": "허용",
-      "auto": "자동",
-      "ask": "확인",
-      "blocked": "차단됨"
+    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 연결된 통합을 선택하세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
+    "emptyIntegrations": "연결된 통합이 없습니다.",
+    "notRunnable": "{name}은(는) 지금 실행할 수 없습니다. 이를 사용하는 실행은 작동할 때까지 기다립니다.",
+    "moreIntegrations": {
+      "prompt": "다른 통합이 필요하신가요?",
+      "link": "연결하기"
     },
-    "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 통합을 켜세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
-    "emptyIntegrations": "사용할 수 있는 통합이 없습니다.",
-    "notRunnable": "{name}을(를) 지금 실행할 수 없으므로 작업에서 건너뜁니다."
+    "setAll": "모두 설정",
+    "groups": {
+      "read": "읽기",
+      "write": "쓰기"
+    },
+    "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
+    "taskPolicyCountsOffInChats": "허용 {allow} · 자동 {auto} · 확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
   }
 }

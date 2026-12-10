@@ -79,10 +79,10 @@ async def _post_model(
 
 
 _READ_ONLY_CLOSED_WORLD = ToolAnnotations(
-    readOnlyHint=True, idempotentHint=True, openWorldHint=False
+    read_only_hint=True, idempotent_hint=True, open_world_hint=False
 )
 _READ_ONLY_OPEN_WORLD = ToolAnnotations(
-    readOnlyHint=True, idempotentHint=True, openWorldHint=True
+    read_only_hint=True, idempotent_hint=True, open_world_hint=True
 )
 
 

@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "显示名称",
             "inputTypePlaceholder": "输入类型",
+            "inputTypeCatalog": {
+              "tooltip": "已知模型的输入类型由 Onyx 的模型列表设置。"
+            },
             "maxTokensPlaceholder": "默认",
             "namePlaceholder": "模型名称",
             "textImage": {
@@ -11405,6 +11408,61 @@
         "label": "包含大写字母。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "基于公司数据、附带来源的回答"
+          },
+          "models": {
+            "text": "已包含模型，无需设置"
+          },
+          "people": {
+            "text": "最多 5 位公司同事"
+          },
+          "trial": {
+            "text": "14 天试用，无需银行卡"
+          }
+        },
+        "heading": {
+          "title": "Playground 包含什么"
+        },
+        "limits": {
+          "text": "Playground 有使用限制，试用结束后会保持只读 7 天。它无法成为你的长期工作区，但如有需要，我们可以延长几天。"
+        }
+      },
+      "factsLine": {
+        "text": "14 天试用 · 无需银行卡 · 最多 5 人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 或 Enterprise，联系我们",
+          "title": "为你的公司使用 Onyx"
+        },
+        "compare": {
+          "text": "[比较版本]({url})"
+        },
+        "heading": {
+          "title": "需要长期使用 Onyx？"
+        },
+        "note": {
+          "text": "Playground 在试用结束后关闭，无法成为你的长期工作区。"
+        },
+        "selfHost": {
+          "description": "Community Edition，免费开源",
+          "title": "自行托管"
+        }
+      },
+      "subtitle": {
+        "text": "使用工作邮箱登录，开始 14 天试用。"
+      },
+      "terms": {
+        "text": "使用 Google 或邮箱继续，即表示你同意 [Playground 条款]({url})。你的工作区及其数据会在注册 21 天后删除。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[返回登录](/auth/login)"
@@ -11774,9 +11832,6 @@
         "attachFilesButton": {
           "tooltip": "附加文件"
         },
-        "createPromptItem": {
-          "title": "创建新提示词"
-        },
         "deepResearchButton": {
           "disabledTooltip": "多模型模式下无法使用深度研究",
           "incognitoTooltip": "无痕模式下无法使用深度研究",
@@ -11851,26 +11906,14 @@
         }
       },
       "entryPickerPopover": {
-        "appsGroup": {
-          "label": "应用"
-        },
-        "connectAction": {
-          "label": "连接"
-        },
-        "connectedRow": {
-          "description": "已连接"
-        },
-        "connectionRequiredRow": {
-          "description": "需要连接"
-        },
         "content": {
           "ariaLabel": "技能选择器"
         },
-        "mcpServersGroup": {
-          "label": "MCP 服务器"
-        },
         "skillsGroup": {
           "label": "技能"
+        },
+        "integrationsGroup": {
+          "label": "集成"
         },
         "manageSkills": {
           "label": "管理技能"
@@ -12069,6 +12112,9 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 失败"
+        },
+        "omittedFiles": {
+          "text": "{count, plural, other {# 个文件未保存}}：{notes}"
         }
       },
       "customToolAuth": {
@@ -12862,7 +12908,9 @@
         },
         "card": {
           "title": "连接 {name} 以继续",
-          "description": "连接后回复将继续。"
+          "description": "连接后回复将继续。",
+          "adminTitle": "{name} 需要管理员处理",
+          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -12870,7 +12918,9 @@
         "step": {
           "waiting": "正在等待你连接 {name}",
           "connected": "已连接 {name}",
-          "notConnected": "未连接 {name}"
+          "notConnected": "未连接 {name}",
+          "adminWaiting": "正在等待管理员修复 {name}",
+          "adminConnected": "{name} 现在可用"
         }
       },
       "toolQuestion": {
@@ -14809,6 +14859,223 @@
       },
       "title": "连接您的 LLM 模型"
     },
+    "playground": {
+      "back": {
+        "label": "返回"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "添加其他来源"
+        },
+        "description": "现在就可以聊天。随着更多文档进入，回答会越来越好。",
+        "done": "你的第一个来源已索引完成。",
+        "goToChat": {
+          "label": "前往聊天"
+        },
+        "inProgress": "正在索引你的第一个来源…",
+        "title": "已开始索引"
+      },
+      "industry": {
+        "choices": {
+          "software": "软件",
+          "financial_services": "金融服务",
+          "healthcare": "医疗健康",
+          "manufacturing": "制造业",
+          "retail": "零售",
+          "education": "教育",
+          "professional_services": "专业服务",
+          "other": "其他"
+        },
+        "confirm": {
+          "description": "我们根据你的邮箱域名找到了它。",
+          "detail": "{industry} · {size} 人",
+          "no": "不是，我来选",
+          "size": "{size} 人",
+          "title": "这是你的公司吗？",
+          "yes": "是的，没错"
+        },
+        "lookingUp": "正在根据你的邮箱域名查找公司…",
+        "notFoundDescription": "无法根据你的邮箱域名找到公司。",
+        "pickDescription": "选择最接近你公司的行业。",
+        "title": "你的公司属于哪个行业？"
+      },
+      "progress": {
+        "text": "第 {step} 步，共 {total} 步"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT、工程或知识管理负责人",
+          "manager_or_team_lead": "经理或团队负责人",
+          "individual_contributor": "个人贡献者",
+          "other": "其他"
+        },
+        "description": "以便为你展示相关的内容。",
+        "title": "你的角色是什么？"
+      },
+      "saveFailed": {
+        "error": "无法保存你的回答，请重试。"
+      },
+      "source": {
+        "allConnectors": {
+          "label": "查看全部 50+ 个连接器"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "description": {
+          "engineering": "Onyx 根据你连接的内容回答。工程文档类问题，从文档所在的地方开始。",
+          "hr": "Onyx 根据你连接的内容回答。政策与人事类问题，先从员工手册开始。",
+          "other": "Onyx 根据你连接的内容回答。先连接一个来源，之后再添加更多。",
+          "sales": "Onyx 根据你连接的内容回答。销售类问题，先从你的 CRM 开始。",
+          "support": "Onyx 根据你连接的内容回答。客户支持类问题，先从你的服务台开始。"
+        },
+        "fastest": {
+          "label": "最快"
+        },
+        "skip": {
+          "label": "稍后再说"
+        },
+        "title": "连接你的第一个来源",
+        "upload": {
+          "connectorName": "已上传的文件",
+          "files": {
+            "label": "文件"
+          },
+          "start": {
+            "label": "开始索引"
+          },
+          "title": "上传文件"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "只有我",
+          "two_to_ten": "2 到 10 人",
+          "eleven_to_fifty": "11 到 50 人",
+          "fifty_one_to_two_hundred": "51 到 200 人",
+          "more_than_two_hundred": "超过 200 人"
+        },
+        "description": "会和你一起使用 Onyx 的人数。",
+        "title": "你的团队有多大？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“我们的育儿假政策是什么？”",
+            "title": "政策与人事"
+          },
+          "engineering": {
+            "example": "“计费服务如何重试？”",
+            "title": "工程文档"
+          },
+          "support": {
+            "example": "“我们如何处理 Globex 的退款？”",
+            "title": "客户支持"
+          },
+          "sales": {
+            "example": "“我们在价格上向 Initech 承诺了什么？”",
+            "title": "销售"
+          },
+          "other": {
+            "example": "从任意来源开始。",
+            "title": "其他"
+          }
+        },
+        "description": "我们会据此设置你的第一个来源。之后可以添加任何内容。",
+        "title": "你希望 Onyx 回答什么？"
+      },
+      "checklist": {
+        "title": "快速入门",
+        "progressShort": "{done}/{total}",
+        "stepDone": "已完成",
+        "collapse": {
+          "ariaLabel": "收起清单"
+        },
+        "expand": {
+          "ariaLabel": "展开清单"
+        },
+        "steps": {
+          "source": {
+            "title": "连接来源",
+            "hint": "上传文件或连接工具"
+          },
+          "question": {
+            "title": "提一个问题",
+            "hint": {
+              "hr": "试试：我们的育儿假政策是什么？",
+              "engineering": "试试：如何在本地运行测试？",
+              "support": "试试：客户如何重置密码？",
+              "sales": "试试：我们对最新的客户做了哪些承诺？",
+              "other": "试试：这些文档讲的是什么？"
+            }
+          },
+          "file": {
+            "title": "用你的文档生成文件",
+            "hint": {
+              "hr": "一页关于休假政策的 PDF",
+              "engineering": "一页架构概览",
+              "support": "根据帮助文章整理的一页常见问题",
+              "sales": "一页关于最大客户的简报",
+              "other": "一页文档摘要"
+            },
+            "prompt": {
+              "hr": "根据员工手册，生成一页关于我们休假政策的 PDF。",
+              "engineering": "根据工程文档，生成一页概述我们架构的 PDF。",
+              "support": "根据最常用的帮助文章，生成一页常见问题 PDF。",
+              "sales": "根据笔记，生成一页关于我们最大客户的 PDF 简报。",
+              "other": "生成一页 PDF，总结我的文档中的主要主题。"
+            }
+          },
+          "agent": {
+            "title": "创建智能体",
+            "hint": {
+              "hr": "根据员工手册回答问题的 HR 助手",
+              "engineering": "根据工程文档回答问题的工程助手",
+              "support": "根据帮助文章回答问题的客服助手",
+              "sales": "根据客户笔记回答问题的商机助手",
+              "other": "根据你的文档回答问题的知识助手"
+            }
+          },
+          "scheduledTask": {
+            "title": "安排每周任务",
+            "hint": {
+              "hr": "每周五总结团队完成的工作",
+              "engineering": "每周五总结已发布的内容",
+              "support": "每周五汇总客户反馈",
+              "sales": "每周五总结团队完成的工作",
+              "other": "每周五总结团队完成的工作"
+            }
+          },
+          "invite": {
+            "title": "邀请同事",
+            "hint": "使用 @{domain} 邮箱的同事"
+          }
+        },
+        "agentName": {
+          "hr": "HR 助手",
+          "engineering": "工程助手",
+          "support": "客服助手",
+          "sales": "商机助手",
+          "other": "知识助手"
+        },
+        "indexing": {
+          "note": "仍在建立索引。等待时可以先创建你的{agent}。",
+          "build": {
+            "label": "创建{agent}"
+          }
+        },
+        "done": {
+          "title": "一切就绪",
+          "description": "你已体验了 Onyx 的核心功能。想在公司使用时，欢迎联系我们。",
+          "hide": {
+            "label": "隐藏"
+          }
+        },
+        "rail": {
+          "label": "快速入门：{done}/{total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "连接一个模型即可开始聊天。"
@@ -15448,24 +15715,6 @@
         "description": "{appName} 与您交流时会使用这个名字。",
         "placeholder": "添加名字",
         "title": "昵称"
-      }
-    },
-    "promptShortcuts": {
-      "row": {
-        "contentPlaceholder": "请用 1–2 句话对以下内容做简明总结：",
-        "promptPlaceholder": "总结",
-        "publicTooltip": "无法删除组织范围的提示词快捷方式。",
-        "removeAriaLabel": "移除快捷方式"
-      },
-      "toasts": {
-        "bothRequired": "快捷方式和展开内容都必须填写",
-        "deleteFailed": "删除快捷方式失败",
-        "loadFailed": "加载快捷方式失败",
-        "saveFailed": "保存快捷方式失败"
-      },
-      "toggle": {
-        "description": "启用快捷方式以快速插入常用提示词。",
-        "title": "使用提示词快捷方式"
       }
     },
     "usage": {
@@ -16527,7 +16776,8 @@
         "disconnect": {
           "label": "断开连接",
           "ariaLabel": "断开 {name}"
-        }
+        },
+        "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。"
       },
       "credentials": {
         "title": "连接 {name}",
@@ -16587,9 +16837,6 @@
         },
         "browse": {
           "label": "浏览集成"
-        },
-        "toggle": {
-          "label": "在此智能体中使用 {name}"
         },
         "search": {
           "placeholder": "搜索集成"
@@ -16957,9 +17204,6 @@
       "turned_off": {
         "label": "已关闭",
         "reason": "已被管理员关闭。"
-      },
-      "switch": {
-        "required": "管理员已将此集成设为必需。你无法将其关闭。"
       }
     },
     "menu": {
@@ -17299,7 +17543,8 @@
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
       "trigger": "{source, select, MANUAL_RUN_NOW {运行一次} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：在有人回应批准之前，下一次运行已开始。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此任务已暂停。} rate_limited {失败：已达到使用上限。} other {失败：{errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：下一次计划运行取代了此运行。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此任务已暂停。} rate_limited {失败：已达到使用上限。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此任务已被暂停。} other {失败：{errorClass}}}",
+      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成。} prior_in_flight {已跳过：上一次运行仍在进行中。} other {已跳过。}}",
       "retiredDetail": "已不可用",
       "errorDetail": "失败：{detail}",
       "columns": {
@@ -17322,8 +17567,8 @@
       }
     },
     "detail": {
-      "title": "计划任务",
-      "back": "计划任务",
+      "title": "任务",
+      "back": "已计划",
       "loadFailed": "无法加载此计划任务。",
       "tabs": {
         "runs": "运行",
@@ -17339,18 +17584,14 @@
         "lastRun": "上次运行",
         "never": "从未"
       },
-      "switch": {
-        "title": "按计划运行",
-        "label": "按计划运行 {name}"
-      },
       "menu": "更多操作",
       "notFound": "此计划任务已被删除，或属于其他用户。"
     },
     "editor": {
-      "newTitle": "新建计划任务",
-      "editTitle": "编辑计划任务",
+      "newTitle": "新建任务",
+      "userLoadFailed": "无法加载您的账户。请重新加载页面后重试。",
+      "editTitle": "编辑任务",
       "description": "每次运行都会将提示词发送到使用默认智能体的新聊天。",
-      "back": "返回",
       "loadFailed": "无法加载此计划任务。",
       "save": "保存",
       "saveAndRun": "保存并立即运行",
@@ -17387,13 +17628,23 @@
     },
     "banner": {
       "title": "{task} 的计划运行",
-      "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在等待您在下方批准。} other {此运行正在进行中。}}",
+      "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在下方等待您。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看任务"
     },
     "home": {
-      "title": "安排任务",
-      "description": "按计划运行提示词。已开始的运行会以聊天的形式打开，你可以阅读并继续。",
+      "title": "已计划",
+      "explore": "探索任务",
+      "search": "搜索任务",
+      "empty": "任务",
+      "sections": {
+        "mine": "你的任务",
+        "suggested": "推荐"
+      },
+      "row": {
+        "nextRun": "{schedule} · 下次运行 {time}",
+        "suggestion": "{schedule} · {description}"
+      },
       "sidebarTitle": "任务",
       "noTasks": "没有定时任务",
       "loadFailed": "无法加载你的任务。",
@@ -17432,25 +17683,18 @@
       }
     },
     "scheduleEditor": {
-      "timeZoneHint": "时间使用 {timeZone} 时区。",
       "dailyWeekly": {
         "atLabel": "运行时间",
-        "daysLabel": "日期",
-        "runsEveryDay": "每天运行",
-        "runsOn": "在{days}运行"
+        "daysLabel": "日期"
       },
       "interval": {
-        "everyLabel": "重复间隔"
+        "everyLabel": "重复间隔",
+        "unitLabel": "单位"
       },
       "intervalUnits": {
         "days": "天",
         "hours": "小时",
         "minutes": "分钟"
-      },
-      "tabs": {
-        "dailyWeekly": "每日 / 每周",
-        "interval": "间隔",
-        "advanced": "高级"
       },
       "weekdays": {
         "fri": "周五",
@@ -17463,7 +17707,6 @@
       },
       "advanced": {
         "cronLabel": "Cron 表达式",
-        "hint": "五个字段：分钟、小时、日、月、星期。表达式按 {timeZone} 时区运行。",
         "placeholder": "例如 0 9 * * 1-5"
       },
       "errors": {
@@ -17473,7 +17716,19 @@
         "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
-      }
+      },
+      "frequency": {
+        "label": "频率",
+        "options": {
+          "hourly": "每小时",
+          "daily": "每天",
+          "weekdays": "每个工作日",
+          "weekly": "在所选星期几",
+          "interval": "自定义间隔",
+          "cron": "Cron 表达式"
+        }
+      },
+      "summary": "{schedule}（{timeZone}）"
     },
     "approval": {
       "headline": {
@@ -17485,7 +17740,8 @@
       "integrations": {
         "count": "{count, plural, one {# 个集成} other {# 个集成}}",
         "countNeedsSignIn": "{count, plural, =1 {# 个集成，需要登录} other {# 个集成，部分需要登录}}",
-        "loadFailed": "无法加载集成"
+        "loadFailed": "无法加载集成",
+        "removeHint": "{count, plural, other {此任务可以使用 # 个集成。}} 请在任务页面移除不需要的集成。"
       },
       "skills": {
         "count": "{count, plural, one {# 个技能} other {# 个技能}}",
@@ -17502,6 +17758,39 @@
         }
       },
       "openTask": "打开任务"
+    },
+    "integrationProblems": {
+      "kind": {
+        "needs_sign_in": "{name} 需要登录。",
+        "needs_admin": "{name} 需要管理员重新连接。",
+        "disabled": "管理员已关闭 {name}。",
+        "no_access": "{name} 已不再对您可用。",
+        "removed": "{name} 已被删除。"
+      },
+      "title": {
+        "waits": "使用这些集成的运行会等待，直到它们可用",
+        "without": "运行将在没有这些集成的情况下继续"
+      },
+      "fix": "在编辑器中修复",
+      "removeFromTask": "从任务中移除",
+      "removeLabel": "从此任务中移除 {name}",
+      "removeFailed": "无法移除。请重试。"
+    },
+    "connectIntegrations": {
+      "title": "连接集成",
+      "description": "打开集成或登录。它会添加到此任务，您的编辑会保留。",
+      "loading": "正在加载集成…",
+      "empty": "没有其他可连接的集成。",
+      "browse": "在自定义中浏览全部",
+      "done": "完成",
+      "turnOn": "打开",
+      "turnOnLabel": "打开 {name}",
+      "turnOnFailed": "无法打开 {name}。",
+      "askAdmin": "请联系管理员",
+      "state": {
+        "off": "在自定义中已关闭",
+        "signIn": "需要登录"
+      }
     }
   },
   "profile": {
@@ -17550,7 +17839,7 @@
   "actionPolicies": {
     "appTitle": "{name} 审批设置",
     "title": "审批设置",
-    "taskDescription": "选择此任务可以使用的集成，然后管理哪些操作自动运行。更改仅适用于此任务。",
+    "taskDescription": "选择此任务可以使用的集成以及每个操作的运行方式。更改仅适用于此任务。",
     "userManagement": "允许用户管理审批设置",
     "userManagementDescription": "用户可以更改可用操作的审批设置。",
     "loading": "正在加载审批设置…",
@@ -17560,37 +17849,37 @@
     "cancel": "取消",
     "emptyActions": "没有已知操作。未知操作需要审批。",
     "agentPermissionRequired": "某项操作需要审批，因此本次运行已停止。请检查权限，然后重新运行任务。",
-    "enableForTask": "为此任务启用",
     "enableAppForTask": "为此任务启用 {app}",
-    "enabledForTask": "已为此任务启用",
     "disabledForTask": "已为此任务禁用",
     "taskAppsTitle": "集成",
     "taskAccessTitle": "集成访问",
     "noEnabledApps": "此任务未开启任何集成。",
     "actionPolicies": "审批设置",
-    "manageActions": "管理操作",
     "taskModalDescription": "更改将在保存任务时生效。工作区限制始终适用。",
     "searchActions": "搜索操作",
     "setPermissions": "设置权限",
     "applyMatching": "{count} 个匹配的可编辑操作",
     "close": "关闭",
     "saveChanges": "保存更改",
-    "resetDefaults": "全部重置为默认值",
-    "resetAll": "全部重置为工作区默认值",
+    "resetDefaults": "重置为集成设置",
     "needsSignIn": "{name} 需要登录。",
     "taskPolicyCounts": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked}",
     "actionSetting": "{action} 的设置",
     "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
     "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
-    "value": {
-      "inherit": "使用集成设置（{policy}）",
-      "allow": "允许",
-      "auto": "自动",
-      "ask": "询问",
-      "blocked": "已阻止"
+    "newTaskIntegrationsDescription": "选择此任务可以使用的已连接集成。在您更改之前，每个操作都使用集成的设置。",
+    "emptyIntegrations": "您没有已连接的集成。",
+    "notRunnable": "{name} 现在无法运行。使用它的运行会等待，直到它可用。",
+    "moreIntegrations": {
+      "prompt": "需要其他集成？",
+      "link": "连接一个"
     },
-    "newTaskIntegrationsDescription": "开启此任务可以使用的集成。在你更改之前，每个操作都使用其集成的设置。",
-    "emptyIntegrations": "没有可用的集成。",
-    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。"
+    "setAll": "全部设置",
+    "groups": {
+      "read": "读取",
+      "write": "写入"
+    },
+    "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
+    "taskPolicyCountsOffInChats": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
   }
 }

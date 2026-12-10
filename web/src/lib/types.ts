@@ -28,7 +28,6 @@ export interface UserPreferences {
   default_model: string | null;
   recent_assistants: number[];
   auto_scroll: boolean;
-  shortcut_enabled: boolean;
   temperature_override_enabled: boolean;
   temperature_default?: number | null;
   reasoning_effort_default?: ReasoningEffortOverride | null;
