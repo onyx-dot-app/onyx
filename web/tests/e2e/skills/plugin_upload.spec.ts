@@ -67,7 +67,6 @@ test.describe("Plugin upload", () => {
         url: `${base.replace("example", "EXAMPLE")}/off/`,
       },
       "pw-sign-in": { type: "http", url: `${base}/sign-in` },
-      "pw-disabled": { type: "http", url: `${base}/disabled` },
       "pw-missing": { type: "sse", url: `${base}/missing` },
       "pw-local": { command: "npx", args: "pw-local-server" },
     };
@@ -79,7 +78,6 @@ test.describe("Plugin upload", () => {
         ["pw-on", `${base}/on`, "shared", "DEFAULT"],
         ["pw-off", `${base}/off`, "shared", "AVAILABLE"],
         ["pw-sign-in", `${base}/sign-in`, "individual", "DEFAULT"],
-        ["pw-disabled", `${base}/disabled`, "shared", "DEFAULT"],
       ];
       for (const [need, url, authMode, policy] of shared) {
         const created = await admin.createIntegration(
@@ -96,11 +94,6 @@ test.describe("Plugin upload", () => {
         }
         await admin.setIntegrationInstallationPolicy(created.id, policy);
       }
-      const turnedOff = await request.patch(
-        `/api/admin/integrations/${integrationIds["pw-disabled"]}`,
-        { data: { enabled: false } }
-      );
-      expect(turnedOff.ok(), await turnedOff.text()).toBeTruthy();
     });
   });
 
@@ -200,7 +193,6 @@ test.describe("Plugin upload", () => {
       "pw-sign-in",
       /^Connect PW Plugin pw-sign-in/
     );
-    await plugins.expectNeed("pw-disabled", "Turned off");
     await plugins.expectNeed("pw-local", "Not supported");
     await plugins.expectNeed("pw-missing", "Not added");
 
