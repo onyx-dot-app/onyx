@@ -14863,6 +14863,30 @@
       "back": {
         "label": "رجوع"
       },
+      "industry": {
+        "choices": {
+          "software": "البرمجيات",
+          "financial_services": "الخدمات المالية",
+          "healthcare": "الرعاية الصحية",
+          "manufacturing": "التصنيع",
+          "retail": "التجزئة",
+          "education": "التعليم",
+          "professional_services": "الخدمات المهنية",
+          "other": "شيء آخر"
+        },
+        "confirm": {
+          "description": "عثرنا عليها من نطاق بريدك الإلكتروني.",
+          "detail": "{industry} · {size} شخص",
+          "no": "لا، سأختار بنفسي",
+          "size": "{size} شخص",
+          "title": "هل هذه شركتك؟",
+          "yes": "نعم، هذا صحيح"
+        },
+        "lookingUp": "نبحث عن شركتك من نطاق بريدك الإلكتروني…",
+        "notFoundDescription": "لم نعثر عليها من نطاق بريدك الإلكتروني.",
+        "pickDescription": "اختر الأقرب إلى شركتك.",
+        "title": "ما مجال عمل شركتك؟"
+      },
       "progress": {
         "text": "الخطوة {step} من {total}"
       },

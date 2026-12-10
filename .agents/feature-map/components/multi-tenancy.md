@@ -232,9 +232,11 @@ plane's `/company-info` with a 5 s timeout and returns None on any failure, so
 the web asks for the industry instead. Writers and GET hold a lock and read
 Postgres, so an unlocked cache refill cannot bring back an older record; the
 lookup has its own lock, so it runs once without blocking answers. The web asks role,
-team size and use case in a full-screen dialog over `/app`
+team size, use case and industry in a full-screen dialog over `/app`
 (`web/src/sections/playground-onboarding/PlaygroundOnboardingGate.tsx`), only
-for the creator; it shows nothing from the `industry` step on yet. `use_case_for` in
+for the creator; it shows nothing from the `source` step on yet. It starts the
+company lookup when it opens, so the industry step can ask "Is this your
+company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables

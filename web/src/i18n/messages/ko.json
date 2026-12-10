@@ -14863,6 +14863,30 @@
       "back": {
         "label": "뒤로"
       },
+      "industry": {
+        "choices": {
+          "software": "소프트웨어",
+          "financial_services": "금융 서비스",
+          "healthcare": "헬스케어",
+          "manufacturing": "제조",
+          "retail": "소매",
+          "education": "교육",
+          "professional_services": "전문 서비스",
+          "other": "기타"
+        },
+        "confirm": {
+          "description": "이메일 도메인으로 찾았습니다.",
+          "detail": "{industry} · {size}명",
+          "no": "아니요, 직접 고를게요",
+          "size": "{size}명",
+          "title": "이 회사가 맞나요?",
+          "yes": "네, 맞아요"
+        },
+        "lookingUp": "이메일 도메인으로 회사를 찾는 중…",
+        "notFoundDescription": "이메일 도메인으로 찾지 못했습니다.",
+        "pickDescription": "가장 가까운 업종을 고르세요.",
+        "title": "회사의 업종은 무엇인가요?"
+      },
       "progress": {
         "text": "{total}단계 중 {step}단계"
       },

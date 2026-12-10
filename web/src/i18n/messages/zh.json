@@ -14863,6 +14863,30 @@
       "back": {
         "label": "返回"
       },
+      "industry": {
+        "choices": {
+          "software": "软件",
+          "financial_services": "金融服务",
+          "healthcare": "医疗健康",
+          "manufacturing": "制造业",
+          "retail": "零售",
+          "education": "教育",
+          "professional_services": "专业服务",
+          "other": "其他"
+        },
+        "confirm": {
+          "description": "我们根据你的邮箱域名找到了它。",
+          "detail": "{industry} · {size} 人",
+          "no": "不是，我来选",
+          "size": "{size} 人",
+          "title": "这是你的公司吗？",
+          "yes": "是的，没错"
+        },
+        "lookingUp": "正在根据你的邮箱域名查找公司…",
+        "notFoundDescription": "无法根据你的邮箱域名找到公司。",
+        "pickDescription": "选择最接近你公司的行业。",
+        "title": "你的公司属于哪个行业？"
+      },
       "progress": {
         "text": "第 {step} 步，共 {total} 步"
       },

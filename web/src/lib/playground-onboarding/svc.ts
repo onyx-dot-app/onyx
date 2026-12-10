@@ -17,3 +17,11 @@ export function updateOnboarding(
     }
   );
 }
+
+/** Asks the server to look up the creator's company. It asks once per workspace. */
+export function runCompanyLookup(): Promise<PlaygroundOnboarding> {
+  return errorHandlingFetchWith<PlaygroundOnboarding>(
+    `${SWR_KEYS.playgroundOnboarding}/company-lookup`,
+    { method: "POST" }
+  );
+}

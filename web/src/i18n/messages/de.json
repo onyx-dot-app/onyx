@@ -14863,6 +14863,30 @@
       "back": {
         "label": "Zurück"
       },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Finanzdienstleistungen",
+          "healthcare": "Gesundheitswesen",
+          "manufacturing": "Fertigung",
+          "retail": "Einzelhandel",
+          "education": "Bildung",
+          "professional_services": "Professionelle Dienstleistungen",
+          "other": "Etwas anderes"
+        },
+        "confirm": {
+          "description": "Wir haben es anhand Ihrer E-Mail-Domain gefunden.",
+          "detail": "{industry} · {size} Personen",
+          "no": "Nein, ich wähle selbst",
+          "size": "{size} Personen",
+          "title": "Ist das Ihr Unternehmen?",
+          "yes": "Ja, das stimmt"
+        },
+        "lookingUp": "Wir suchen Ihr Unternehmen anhand Ihrer E-Mail-Domain…",
+        "notFoundDescription": "Wir konnten es anhand Ihrer E-Mail-Domain nicht finden.",
+        "pickDescription": "Wählen Sie die Branche, die am besten passt.",
+        "title": "In welcher Branche ist Ihr Unternehmen tätig?"
+      },
       "progress": {
         "text": "Schritt {step} von {total}"
       },

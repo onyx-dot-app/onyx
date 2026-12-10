@@ -14863,6 +14863,30 @@
       "back": {
         "label": "Back"
       },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Financial services",
+          "healthcare": "Healthcare",
+          "manufacturing": "Manufacturing",
+          "retail": "Retail",
+          "education": "Education",
+          "professional_services": "Professional services",
+          "other": "Something else"
+        },
+        "confirm": {
+          "description": "We found this from your email domain.",
+          "detail": "{industry} · {size} people",
+          "no": "No, let me pick",
+          "size": "{size} people",
+          "title": "Is this your company?",
+          "yes": "Yes, that's right"
+        },
+        "lookingUp": "Looking up your company from your email domain…",
+        "notFoundDescription": "We could not find it from your email domain.",
+        "pickDescription": "Pick the one closest to your company.",
+        "title": "What industry is your company in?"
+      },
       "progress": {
         "text": "Step {step} of {total}"
       },

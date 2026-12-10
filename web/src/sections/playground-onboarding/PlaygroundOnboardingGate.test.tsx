@@ -79,4 +79,126 @@ describe("playground onboarding gate", () => {
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  test("confirming the company found saves its industry", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({
+        step: "industry",
+        company: {
+          company_name: "Acme",
+          industry: "computer software",
+          employee_count: 120,
+          size: "51-200",
+        },
+      }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "source" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes, that's right" }));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        company_confirmed: true,
+        industry: "computer software",
+        step: "source",
+      })
+    );
+  });
+
+  test("asks for the industry when no company was found", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "industry" }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "source" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await user.click(await screen.findByText("Healthcare"));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        industry: "healthcare",
+        step: "source",
+      })
+    );
+  });
+
+  test("runs the company lookup when it has not run yet", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ lookup_done: false }),
+      [`POST ${ONBOARDING_URL}/company-lookup`]: record({ lookup_done: true }),
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${ONBOARDING_URL}/company-lookup`,
+        expect.objectContaining({ method: "POST" })
+      )
+    );
+  });
+
+  test("an answer saved while the lookup runs still moves on", async () => {
+    let finishLookup: (body: unknown) => void = () => {};
+    let finishSave: (body: unknown) => void = () => {};
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ lookup_done: false }),
+      [`POST ${ONBOARDING_URL}/company-lookup`]: () =>
+        new Promise((resolve) => {
+          finishLookup = resolve;
+        }),
+      [`PATCH ${ONBOARDING_URL}`]: () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    // The lookup answers while the save is still on its way.
+    await user.click(await screen.findByText("Something else"));
+    await act(async () => {
+      finishLookup(record({ lookup_done: true }));
+    });
+    await act(async () => {
+      finishSave(record({ role: "other", step: "team_size" }));
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "How big is your team?" })
+    ).toBeInTheDocument();
+  });
+
+  test("a confirmed company without an industry asks for one", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({
+        step: "industry",
+        company: {
+          company_name: "Acme",
+          industry: null,
+          employee_count: null,
+          size: "11-50",
+        },
+      }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "source" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Yes, that's right" })
+    );
+    await user.click(await screen.findByText("Retail"));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        industry: "retail",
+        company_confirmed: true,
+        step: "source",
+      })
+    );
+  });
 });
