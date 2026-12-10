@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  BasicModalFooter,
   Button,
   Card,
   Collapsible,
@@ -18,10 +17,11 @@ import {
   InputErrorText,
   InputVertical,
   Section,
+  SettingsLayouts,
   toast,
 } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgUploadCloud, SvgX } from "@opal/icons";
+import { SvgArrowExchange, SvgUploadCloud, SvgX } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
@@ -63,8 +63,8 @@ import {
   SignInModeField,
 } from "@/sections/integrations/IntegrationSignInFields";
 import PresetSetupPanel from "@/sections/integrations/PresetSetupPanel";
-import { CreatePage } from "@/sections/customize/CustomizePanel";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useIntegrationDescription } from "@/lib/customize/hooks";
+import { Logo } from "@/lib/app/components/Logo";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
 import {
   EndpointLinesField,
@@ -175,7 +175,7 @@ export default function AddIntegrationForm({
 }: AddIntegrationFormProps) {
   const t = useTranslations("admin.integrations.add");
   const navigation = useNavigation();
-  const listCrumb = useListCrumb("integrations");
+  const describe = useIntegrationDescription();
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   // Built-in Apps are added from the Customize catalog too, so a global
@@ -823,8 +823,14 @@ export default function AddIntegrationForm({
     </Button>
   );
 
-  const description =
-    step !== "setup" && flow !== "preset"
+  // A catalog app, picked or detected, shows as its card does.
+  const preset = detection?.shape === "preset" ? detection.preset : null;
+  const appIcon = preset
+    ? getAppTypeLogo(appType(preset.id))
+    : INTEGRATION_SHAPE_ICONS[flow === "mcp_server" ? "mcp_server" : "openapi"];
+  const description = preset
+    ? describe({ preset_id: preset.id })
+    : step !== "setup" && flow !== "preset"
       ? t(`modal.${flow}.description`)
       : undefined;
   const body = flowAtCap ? (
@@ -868,24 +874,23 @@ export default function AddIntegrationForm({
       {step === "setup" && detection && setupStep(detection)}
     </>
   );
-  const footer = flowAtCap ? (
-    <BasicModalFooter
-      cancel={
-        <Button prominence="secondary" onClick={onClose}>
+  const actions = flowAtCap
+    ? [
+        <Button key="cancel" prominence="secondary" onClick={onClose}>
           {t("cancel")}
-        </Button>
-      }
-    />
-  ) : (
-    <BasicModalFooter
-      cancel={backButton}
-      submit={
+        </Button>,
+      ]
+    : [
+        <Section key="back" width="auto" height="auto">
+          {backButton}
+        </Section>,
         step === "setup" ? (
-          <Button disabled={busy} onClick={() => void add()}>
+          <Button key="add" disabled={busy} onClick={() => void add()}>
             {busy ? t("adding") : t("submit")}
           </Button>
         ) : (
           <Button
+            key="continue"
             disabled={
               step === "detecting" ||
               readingFile ||
@@ -895,15 +900,23 @@ export default function AddIntegrationForm({
           >
             {t("continue")}
           </Button>
-        )
-      }
-    />
-  );
+        ),
+      ];
   return (
-    <CreatePage
-      trail={[listCrumb]}
-      canLeave={() => !busy}
-      parts={{ title, description, body, footer }}
-    />
+    <SettingsLayouts.Root width="lg">
+      <SettingsLayouts.Header
+        icon={appIcon}
+        moreIcon1={SvgArrowExchange}
+        moreIcon2={Logo}
+        title={title}
+        description={description}
+        actions={actions}
+      />
+      <SettingsLayouts.Body>
+        <Section gap={2} alignItems="stretch" height="auto">
+          {body}
+        </Section>
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
   );
 }
