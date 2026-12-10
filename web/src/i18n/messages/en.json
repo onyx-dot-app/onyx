@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "Display name",
             "inputTypePlaceholder": "Input type",
+            "inputTypeCatalog": {
+              "tooltip": "Onyx's model list sets the input type for known models."
+            },
             "maxTokensPlaceholder": "Default",
             "namePlaceholder": "Model name",
             "textImage": {

@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "표시 이름",
             "inputTypePlaceholder": "입력 유형",
+            "inputTypeCatalog": {
+              "tooltip": "알려진 모델의 입력 유형은 Onyx 모델 목록에서 설정됩니다."
+            },
             "maxTokensPlaceholder": "기본값",
             "namePlaceholder": "모델 이름",
             "textImage": {

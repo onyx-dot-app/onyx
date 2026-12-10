@@ -6354,6 +6354,9 @@
           "modelRow": {
             "displayNamePlaceholder": "显示名称",
             "inputTypePlaceholder": "输入类型",
+            "inputTypeCatalog": {
+              "tooltip": "已知模型的输入类型由 Onyx 的模型列表设置。"
+            },
             "maxTokensPlaceholder": "默认",
             "namePlaceholder": "模型名称",
             "textImage": {

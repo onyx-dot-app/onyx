@@ -16,6 +16,7 @@ from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.api_surfaces import resolve_api_surface, resolve_serving_provider
+from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import DYNAMIC_LLM_PROVIDERS, LlmProviderNames
 from onyx.llm.model_capabilities import (
     anthropic_supports_thinking,
@@ -143,6 +144,16 @@ class CustomProviderOption(BaseModel):
 
     value: str
     label: str
+
+
+class CatalogModelCapabilities(BaseModel):
+    """Whether Onyx's model catalog sets a model's capabilities. When it does,
+    the catalog's values win over what an admin saves for the model."""
+
+    model_name: str
+    capabilities_from_catalog: bool
+    # The catalog's value, or null when the catalog does not know the model.
+    supports_image_input: bool | None
 
 
 class TestLLMRequest(BaseModel):
@@ -456,6 +467,8 @@ class ModelConfigurationUpsertRequest(EnabledModelFields):
     supports_stt: bool | None = None
     supports_tts: bool | None = None
     max_input_tokens: int | None = None
+    # Stored for every model, but used only when the catalog does not know
+    # the model (see `ModelConfigurationView.capabilities_from_catalog`).
     supports_image_input: bool | None = None
     supports_reasoning: bool | None = None
     # The admin's name for the model; null shows its suggested name. Omitted
@@ -564,6 +577,9 @@ class ModelConfigurationView(EnabledModelFields):
     # limit from a fallback inferred from the display model name.
     configured_max_input_tokens: int | None = Field(default=None, exclude=True)
     supports_image_input: bool
+    # The catalog knows the model, so its capabilities come from the catalog
+    # and the admin's saved values for them have no effect.
+    capabilities_from_catalog: bool = False
     supports_reasoning: bool = False
     # Effort levels this model tells apart, ascending. Read alongside
     # supports_reasoning: an empty list on a reasoning model means the model
@@ -613,6 +629,11 @@ class ModelConfigurationView(EnabledModelFields):
         )
 
         flows = model_configuration_model.llm_model_flow_types
+        # The same lookup `llm_model_flow_types` resolves with.
+        capabilities_from_catalog = (
+            static_capabilities(provider_name, model_configuration_model.name)
+            is not None
+        )
         if (LLMModelFlowType.STT in flows or LLMModelFlowType.TTS in flows) and not (
             set(flows) - {LLMModelFlowType.STT, LLMModelFlowType.TTS}
         ):
@@ -629,6 +650,7 @@ class ModelConfigurationView(EnabledModelFields):
                 is_enabled=model_configuration_model.is_enabled,
                 max_input_tokens=None,
                 supports_image_input=False,
+                capabilities_from_catalog=capabilities_from_catalog,
                 display_name=model_configuration_model.display_name,
                 custom_display_name=model_configuration_model.custom_display_name,
             )
@@ -697,6 +719,7 @@ class ModelConfigurationView(EnabledModelFields):
                 reasoning_effort_default=model_configuration_model.reasoning_effort_default,
                 temperature_default=model_configuration_model.temperature_default,
                 is_router=model_configuration_model.is_router,
+                capabilities_from_catalog=capabilities_from_catalog,
                 display_name=model_configuration_model.display_name,
                 custom_display_name=model_configuration_model.custom_display_name,
                 vendor=vendor,
@@ -770,6 +793,7 @@ class ModelConfigurationView(EnabledModelFields):
             reasoning_effort_default=model_configuration_model.reasoning_effort_default,
             temperature_default=model_configuration_model.temperature_default,
             is_router=model_configuration_model.is_router,
+            capabilities_from_catalog=capabilities_from_catalog,
             display_name=model_configuration_model.display_name,
             custom_display_name=model_configuration_model.custom_display_name,
             vendor=parsed.vendor,

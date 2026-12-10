@@ -96,6 +96,7 @@
   "GET /admin/llm/auto-config": "manage:llms",
   "GET /admin/llm/built-in/options": "manage:llms",
   "GET /admin/llm/built-in/options/{provider_name}": "manage:llms",
+  "GET /admin/llm/catalog-capabilities": "manage:llms",
   "GET /admin/llm/custom-provider-names": "manage:llms",
   "GET /admin/llm/provider": "manage:llms",
   "GET /admin/llm/provider-contextual-cost": "manage:llms",
