@@ -1,9 +1,10 @@
 """Pooled Redis clients retry only errors where the command did not run."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
+from types import FunctionType
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -13,14 +14,16 @@ from redis.exceptions import BusyLoadingError
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
-from onyx.redis.redis_pool import RedisPool
+from onyx.configs.app_configs import REDIS_HOST, REDIS_PASSWORD, REDIS_PORT
+from onyx.redis.redis_pool import RedisPool, _pool_retry_kwargs, _SentinelConnection
 
 
 @contextmanager
-def _fail_first_send(error: Exception) -> Iterator[list[int]]:
-    """Raise *error* on the first command sent, then send normally."""
+def _fail_first_send(
+    error: Exception, send: FunctionType = Connection.send_packed_command
+) -> Iterator[list[int]]:
+    """Raise *error* on the first call of *send*, then send normally."""
     calls: list[int] = []
-    send: Callable[..., Any] = Connection.send_packed_command
 
     def flaky_send(self: Connection, *args: Any, **kwargs: Any) -> Any:
         calls.append(1)
@@ -28,7 +31,7 @@ def _fail_first_send(error: Exception) -> Iterator[list[int]]:
             raise error
         return send(self, *args, **kwargs)
 
-    with patch.object(Connection, "send_packed_command", flaky_send):
+    with patch.object(Connection, send.__name__, flaky_send):
         yield calls
 
 
@@ -72,3 +75,34 @@ def test_timeout_pool_retries_busy_loading(key: str) -> None:
     with _fail_first_send(BusyLoadingError("loading")):
         client.incr(key)
     assert client.get(key) == b"1"
+
+
+def test_health_check_ping_reconnects_after_connection_error(key: str) -> None:
+    pool = RedisPool.create_pool()
+    client = redis.Redis(connection_pool=pool)
+    client.ping()
+    conn = pool.get_connection()
+    conn.next_health_check = 0
+    pool.release(conn)
+    with _fail_first_send(
+        RedisConnectionError("reset"), Connection._send_ping
+    ) as pings:
+        client.incr(key)
+    assert len(pings) == 2
+    assert client.get(key) == b"1"
+
+
+def test_sentinel_reconnect_retries_connection_error() -> None:
+    sentinel_pool = MagicMock(is_master=True, check_connection=False)
+    sentinel_pool.get_master_address.side_effect = [
+        ("127.0.0.1", 1),
+        (REDIS_HOST, REDIS_PORT),
+    ]
+    conn = _SentinelConnection(
+        connection_pool=sentinel_pool,
+        password=REDIS_PASSWORD or None,
+        **_pool_retry_kwargs(),
+    )
+    conn.connect()
+    assert sentinel_pool.get_master_address.call_count == 2
+    conn.disconnect()
