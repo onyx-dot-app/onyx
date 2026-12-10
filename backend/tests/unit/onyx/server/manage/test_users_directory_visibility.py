@@ -4,9 +4,15 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.enums import AccountType, Permission
+from onyx.db.users import _get_accepted_user_where_clause
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.manage.users import list_all_users_basic_info, verify_user_logged_in
+from onyx.server.manage.users import (
+    list_accepted_users,
+    list_all_accepted_users,
+    list_all_users_basic_info,
+    verify_user_logged_in,
+)
 from onyx.server.security.models import SecuritySettings
 from onyx.server.security.store import _build_env_defaults
 
@@ -143,3 +149,52 @@ def test_me_service_account_skips_tenant_mapping_lookup() -> None:
     assert kwargs["team_name"] == "tenant_current"
     assert kwargs["tenant_info"].new_tenant is None
     assert kwargs["tenant_info"].invitation is None
+
+
+@patch("onyx.server.manage.users.get_all_accepted_users", return_value=[])
+def test_list_all_accepted_users_includes_external_users(
+    mock_get_all_accepted_users: MagicMock,
+) -> None:
+    db_session = MagicMock()
+    result = list_all_accepted_users(_=MagicMock(), db_session=db_session)
+
+    assert result == []
+    mock_get_all_accepted_users.assert_called_once_with(
+        db_session=db_session,
+        include_external=True,
+    )
+
+
+@patch("onyx.server.manage.users.get_total_filtered_users_count", return_value=0)
+@patch("onyx.server.manage.users.get_page_of_filtered_users", return_value=[])
+def test_list_accepted_users_includes_external_when_filtered(
+    mock_get_page: MagicMock,
+    mock_get_count: MagicMock,
+) -> None:
+    db_session = MagicMock()
+    list_accepted_users(
+        account_types=[AccountType.EXT_PERM_USER],
+        roles=[],
+        _=MagicMock(),
+        db_session=db_session,
+    )
+
+    assert mock_get_page.call_args.kwargs["include_external"] is True
+    assert mock_get_count.call_args.kwargs["include_external"] is True
+
+
+def test_accepted_user_where_clause_respects_ext_perm_filter() -> None:
+    without_filter = [
+        str(clause)
+        for clause in _get_accepted_user_where_clause(include_external=False)
+    ]
+    with_ext_filter = [
+        str(clause)
+        for clause in _get_accepted_user_where_clause(
+            include_external=False,
+            account_type_filter=[AccountType.EXT_PERM_USER],
+        )
+    ]
+
+    assert any("account_type !=" in clause for clause in without_filter)
+    assert not any("account_type !=" in clause for clause in with_ext_filter)
