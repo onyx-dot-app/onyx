@@ -3792,6 +3792,8 @@ def _sent_tool_call_ids(llm: LitellmLLM) -> tuple[list[str], list[str]]:
     with (
         patch("litellm.completion") as mock_completion,
         patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        # Keeps the security-settings lookup (and its DB load) out of the test.
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
     ):
         mock_completion.return_value = []
         list(llm.stream_raw(_mixed_provider_tool_prompt()))
