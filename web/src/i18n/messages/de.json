@@ -12917,11 +12917,21 @@
             "paused": "{schedule} · Pausiert",
             "open": "Öffnen"
           }
+        },
+        "request": {
+          "waitingForApproval": "Wartet auf deine Genehmigung",
+          "waitingForAnswer": "Wartet auf deine Antwort",
+          "waitingForOwnerApproval": "Wartet auf die Genehmigung des Eigentümers",
+          "waitingForOwnerAnswer": "Wartet auf die Antwort des Eigentümers",
+          "notRun": {
+            "rejected": "Nicht ausgeführt: abgelehnt",
+            "disabled": "Nicht ausgeführt: durch Richtlinie blockiert",
+            "cancelled": "Nicht ausgeführt: abgebrochen"
+          }
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} möchte {tool} ausführen",
-        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
+        "agentRequest": "{agent} möchte {tool} ausführen"
       },
       "toolConnect": {
         "refresh": {
@@ -12968,7 +12978,6 @@
           "answeredCount": "{count, plural, one {# Frage beantwortet} other {# Fragen beantwortet}}",
           "answeredInChat": "Im Chat beantwortet",
           "cancelled": "Nicht beantwortet",
-          "closed": "Wartet nicht mehr",
           "optionAndNote": "{option} ({note})"
         }
       },
@@ -13934,6 +13943,16 @@
         "year": "Letzte 12 Monate"
       },
       "noMatch": "Keine passenden Quellen."
+    },
+    "requestsDock": {
+      "label": "Anfragen, die auf dich warten",
+      "position": "{current} von {total}",
+      "previous": {
+        "ariaLabel": "Vorherige Anfrage"
+      },
+      "next": {
+        "ariaLabel": "Nächste Anfrage"
+      }
     }
   },
   "common": {
@@ -14609,17 +14628,6 @@
       "reject": {
         "ariaLabel": "Diese Aktion ablehnen",
         "button": "Ablehnen"
-      },
-      "record": {
-        "approved": "Freigegeben: {headline}",
-        "closed": "Wartet nicht mehr: {headline}",
-        "disabled": "Deaktiviert: {headline}",
-        "expired": "Zeitüberschreitung: {headline}",
-        "rejected": "Nicht freigegeben: {headline}",
-        "approvedForChat": "Für diesen Chat freigegeben: {headline}",
-        "approvedForCommand": "Für diesen Befehl freigegeben: {headline}",
-        "approvedForSession": "Für diese Sitzung freigegeben: {headline}",
-        "autoApproved": "Automatisch freigegeben: {headline}"
       },
       "submitError": "Ihre Entscheidung konnte nicht gesendet werden. Versuchen Sie es erneut.",
       "actionWithDescription": "{action}: {description}"

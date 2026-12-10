@@ -2,6 +2,7 @@
 
 import React, {
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -37,7 +38,12 @@ import {
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 import { ChatStep } from "@/lib/timeline/chat/ChatStep";
 import type { TimelineEntryStatus } from "@/lib/timeline/types";
-import type { AwaitingUser } from "@/lib/chat/toolApprovals";
+import {
+  type AwaitingUser,
+  stepRequestState,
+  ToolRequestDeciderContext,
+  useToolRequestUi,
+} from "@/lib/chat/toolApprovals";
 
 /**
  * A run with at most this many steps shows each step as a hoisted run card
@@ -109,6 +115,8 @@ interface ChatRunStep {
   id: string;
   status: TimelineEntryStatus;
   step: TransformedStep;
+  /** What the step's request waits for, or why its call did not run. */
+  note?: string;
 }
 
 /** One run of a chat response's steps, on the shared run card. */
@@ -133,14 +141,43 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   );
   const memoryChanges = useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
+  const tRequest = useTranslations("chat.messages.timeline.request");
+  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const localStatuses = useToolRequestUi((state) => state.localStatuses);
+  const localAnswers = useToolRequestUi((state) => state.localAnswers);
 
+  // A step whose request waits shows that in place of its running state; a
+  // call whose approval did not pass says that it did not run.
   const steps: ChatRunStep[] = groupSpawnSteps(
     turnGroups.flatMap((group) => group.steps)
-  ).map((step) => ({
-    id: step.key,
-    status: runStatus(step.packets, stopPacketSeen, userStopped),
-    step,
-  }));
+  ).map((step) => {
+    const status = runStatus(step.packets, stopPacketSeen, userStopped);
+    const request = stepRequestState(step.packets, localStatuses, localAnswers);
+    if (request === null) return { id: step.key, status, step };
+    if (request.kind === "notRun")
+      return {
+        id: step.key,
+        status,
+        step,
+        note: tRequest(`notRun.${request.reason}`),
+      };
+    return {
+      id: step.key,
+      status: "waiting",
+      step,
+      note: tRequest(
+        request.awaits === "approval"
+          ? viewerDecides
+            ? "waitingForApproval"
+            : "waitingForOwnerApproval"
+          : viewerDecides
+            ? "waitingForAnswer"
+            : "waitingForOwnerAnswer"
+      ),
+    };
+  });
+  // A request whose call shows no step keeps the run's waiting card.
+  const waitShownByStep = steps.some((step) => step.status === "waiting");
   // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
@@ -309,10 +346,11 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 chatState={chatState}
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
+                note={runStep.note}
               />
             </Presence>
           ))}
-          <Presence show={awaitingUser !== null} grow>
+          <Presence show={awaitingUser !== null && !waitShownByStep} grow>
             <RunCard
               steps={[]}
               workingText={headerText}
@@ -362,6 +400,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                   chatState={chatState}
                   stopPacketSeen={stopPacketSeen}
                   stopReason={stopReason}
+                  note={runStep.note}
                 />
               )}
             />

@@ -1,31 +1,27 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 
 /**
- * The approval cards of a chat. A card that waits for a decision shows in the
- * region after the last message; a decided request leaves a one-line record
- * in its reply.
+ * The approval requests of a chat. A request that waits for a decision shows
+ * in the requests dock above the input bar, one at a time. The transcript
+ * shows no card: the step of the call says what it waits for, and later how
+ * it ended.
  */
 export class ToolApprovalCard {
   readonly page: Page;
-  /** Every card and record in the chat. */
+  /** Every approval card on the page; only the dock shows them. */
   readonly cards: Locator;
-  readonly region: Locator;
-  /** The newest card that waits for a decision. */
+  readonly dock: Locator;
+  /** The card that the dock shows. */
   readonly card: Locator;
-  /** The newest record in a reply. */
-  readonly record: Locator;
+  readonly transcript: Locator;
   readonly approveButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.cards = page.getByTestId("tool-approval-card");
-    this.region = page.getByTestId("tool-approvals-region");
-    this.card = this.region.getByTestId("tool-approval-card").last();
-    this.record = page
-      .getByTestId("chat-scroll-container")
-      .locator('[id^="message-"]')
-      .getByTestId("tool-approval-card")
-      .last();
+    this.dock = page.getByTestId("tool-requests-dock");
+    this.card = this.dock.getByTestId("tool-approval-card");
+    this.transcript = page.getByTestId("chat-scroll-container");
     this.approveButton = this.card.getByRole("button", {
       name: "Approve this action once",
       exact: true,
@@ -33,7 +29,7 @@ export class ToolApprovalCard {
   }
 
   /** `headline` is the visible header: "{action} in {integration}". A
-   * command's request adds its deadline. */
+   * command's request adds its deadline. The transcript shows no card. */
   async expectPending(headline: string): Promise<void> {
     const name = headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await expect(
@@ -41,6 +37,9 @@ export class ToolApprovalCard {
         name: new RegExp(`^Approval requested: ${name}(\\.? ?Approve by .+)?$`),
       })
     ).toBeVisible({ timeout: 30_000 });
+    await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
+      0
+    );
   }
 
   /** The input bar does not cover the waiting card. */
@@ -59,6 +58,25 @@ export class ToolApprovalCard {
     await expect(
       this.card.getByText(`${agent} wants to run ${toolName}`, { exact: true })
     ).toBeVisible();
+  }
+
+  /** The dock's position, such as "1 of 2", for more than one request. */
+  async expectPosition(current: number, total: number): Promise<void> {
+    await expect(
+      this.dock.getByText(`${current} of ${total}`, { exact: true })
+    ).toBeVisible();
+  }
+
+  async next(): Promise<void> {
+    await this.dock
+      .getByRole("button", { name: "Next request", exact: true })
+      .click();
+  }
+
+  async previous(): Promise<void> {
+    await this.dock
+      .getByRole("button", { name: "Previous request", exact: true })
+      .click();
   }
 
   async approve(): Promise<void> {
@@ -90,33 +108,34 @@ export class ToolApprovalCard {
     await this.expectPendingInView();
   }
 
-  /**
-   * A decided request leaves a one-line record with the card's headline, in its
-   * reply once the resolution arrives. The saved response shows the same
-   * record after the answer settles and after a reload. Nothing waits after
-   * it.
-   */
-  async expectRecord(
-    record: string,
-    headline: string,
-    timeout = 30_000
-  ): Promise<void> {
-    await expect(this.record.getByRole("status")).toHaveText(
-      `${record}: ${headline}`,
-      { timeout }
+  /** The step of the call in the reply shows `note`, such as "Waiting for
+   * your approval" or "Not run: rejected". */
+  async expectStepNote(note: string, timeout = 30_000): Promise<void> {
+    await expect(
+      this.transcript.getByText(note, { exact: true }).first()
+    ).toBeVisible({ timeout });
+  }
+
+  /** Nothing waits, and the reply keeps no card and no record of the
+   * decision: the approved call's step shows as any other step. */
+  async expectApproved(timeout = 30_000): Promise<void> {
+    await expect(this.dock).toHaveCount(0, { timeout });
+    await expect(
+      this.transcript.getByText("Waiting for your approval", { exact: true })
+    ).toHaveCount(0);
+    await expect(this.transcript.getByText(/^Not run: /)).toHaveCount(0);
+    await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
+      0
     );
-    await expect(this.region).toHaveCount(0);
+    await expect(this.transcript.getByText(/^Approved/)).toHaveCount(0);
   }
 
-  async expectApproved(headline: string): Promise<void> {
-    await this.expectRecord("Approved", headline);
-  }
-
-  async expectApprovedForChat(headline: string): Promise<void> {
-    await this.expectRecord("Approved for this chat", headline);
-  }
-
-  async expectNotApproved(headline: string, timeout?: number): Promise<void> {
-    await this.expectRecord("Not approved", headline, timeout);
+  /** The call did not run: its step says so, and nothing waits. */
+  async expectNotRun(timeout = 30_000): Promise<void> {
+    await this.expectStepNote("Not run: rejected", timeout);
+    await expect(this.dock).toHaveCount(0);
+    await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
+      0
+    );
   }
 }

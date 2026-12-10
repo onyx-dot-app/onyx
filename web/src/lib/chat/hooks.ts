@@ -88,16 +88,11 @@ import {
   readToolApprovals,
   readWaitingQuestions,
   readWaitingToolRequests,
-  type ToolRequestRecord,
-  toolApprovalStatus,
   ToolRequestDeciderContext,
   useToolRequestUi,
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
-import {
-  readToolQuestions,
-  toolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
+import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import type {
   Packet,
   PublishedFile,
@@ -162,20 +157,12 @@ function isApprovalPendingError(error: unknown): boolean {
   );
 }
 
-export interface ResponseToolRequests {
-  /** Requests and questions that wait no more, as records in the reply's
-   * timeline. */
-  records: ToolRequestRecord[];
-  /** What the reply's own requests wait for, if anything. */
-  awaiting: AwaitingUser | null;
-}
-
 /**
- * The approval requests and questions of one response, as its timeline
- * shows them. Cards that wait for the user show in the transcript's trailing
- * regions.
+ * What the reply's own requests wait for, for its timeline header, if
+ * anything. Once a resolution arrives, this client's local status for the
+ * request is dropped.
  */
-export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
+export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
   const approvals = readToolApprovals(rawPackets).entries;
   const questions = readToolQuestions(rawPackets).entries;
   const viewerDecides = useContext(ToolRequestDeciderContext);
@@ -206,47 +193,19 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
     if (resolvedIds)
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
   }, [resolvedIds]);
-  return useMemo(() => {
-    const records: ToolRequestRecord[] = [];
-    let awaitingApproval = false;
-    let awaitingAnswer = false;
-    approvals.forEach((entry, index) => {
-      const status = toolApprovalStatus(entry, localStatuses[index]);
-      if (!awaitsDecision(entry))
-        records.push({
-          kind: "approval",
-          turnIndex: entry.turnIndex,
-          tabIndex: entry.tabIndex,
-          subTurnIndex: entry.subTurnIndex,
-          request: entry.request,
-          status,
-          ...(entry.reason !== null && { reason: entry.reason }),
-        });
-      else if (entry.request.agent_name === null && status === "pending")
-        awaitingApproval = true;
-    });
-    questions.forEach((entry, index) => {
-      const status = toolQuestionStatus(entry, localAnswers[index]);
-      if (entry.resolution !== null)
-        records.push({
-          kind: "question",
-          turnIndex: entry.turnIndex,
-          request: entry.request,
-          status,
-        });
-      else if (status.kind === "pending") awaitingAnswer = true;
-    });
-    const awaiting: AwaitingUser | null = awaitingApproval
-      ? viewerDecides
-        ? "approval"
-        : "ownerApproval"
-      : awaitingAnswer
-        ? viewerDecides
-          ? "answer"
-          : "ownerAnswer"
-        : null;
-    return { records, awaiting };
-  }, [approvals, questions, localStatuses, localAnswers, viewerDecides]);
+  const awaitingApproval = approvals.some(
+    (entry, index) =>
+      awaitsDecision(entry) &&
+      entry.request.agent_name === null &&
+      localStatuses[index] === undefined
+  );
+  const awaitingAnswer = questions.some(
+    (entry, index) =>
+      entry.resolution === null && localAnswers[index] === undefined
+  );
+  if (awaitingApproval) return viewerDecides ? "approval" : "ownerApproval";
+  if (awaitingAnswer) return viewerDecides ? "answer" : "ownerAnswer";
+  return null;
 }
 
 /**

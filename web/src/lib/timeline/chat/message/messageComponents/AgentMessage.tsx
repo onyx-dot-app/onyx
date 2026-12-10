@@ -21,8 +21,6 @@ import {
   type GeneratedImage,
 } from "@/app/app/services/streamingModels";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
-import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
-import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { FeedbackType } from "@/app/app/types";
 import { Section } from "@opal/layouts";
@@ -53,12 +51,10 @@ import {
   type AuthError,
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
-import { useToolRequests } from "@/lib/chat/hooks";
+import { useAwaitingUser } from "@/lib/chat/hooks";
+import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { useRunStepOpenState } from "@/lib/timeline/components/RunStep";
-import type {
-  ToolCallPlacement,
-  ToolRequestRecord,
-} from "@/lib/chat/toolApprovals";
+import type { ToolCallPlacement } from "@/lib/chat/toolApprovals";
 import { getMessageSwitching } from "@/lib/timeline/chat/message/messageComponents/messageSwitching";
 import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
@@ -123,7 +119,6 @@ interface ResponseSection {
   images: PlacedImage[];
   publishedFiles: PlacedPublishedFile[];
   authErrors: AuthError[];
-  toolRequests: ToolRequestRecord[];
 }
 
 // TODO: Consider more robust comparisons:
@@ -254,7 +249,8 @@ const AgentMessage = React.memo(function AgentMessage({
     );
 
   const authErrors = useAuthErrors(rawPackets);
-  const toolRequests = useToolRequests(rawPackets);
+  const awaitingUser = useAwaitingUser(rawPackets);
+  const questions = readToolQuestions(rawPackets).entries;
   const stepOpenState = useRunStepOpenState();
 
   const sections = useMemo(() => {
@@ -268,7 +264,6 @@ const AgentMessage = React.memo(function AgentMessage({
         images: [],
         publishedFiles: [],
         authErrors: [],
-        toolRequests: [],
       },
     ];
     let current = sections[0]!;
@@ -284,7 +279,6 @@ const AgentMessage = React.memo(function AgentMessage({
           images: [],
           publishedFiles: [],
           authErrors: [],
-          toolRequests: [],
         };
         sections.push(current);
       } else {
@@ -292,41 +286,39 @@ const AgentMessage = React.memo(function AgentMessage({
       }
     }
     // A message that the user typed to answer questions shows as the user's
-    // message after the questions' records; later output follows it. One
+    // message after the questions' step; later output follows it. One
     // message answers every question that waits, and those were asked in
     // one turn.
-    for (const record of toolRequests.records) {
+    for (const { turnIndex, request, resolution } of questions) {
+      const message = resolution?.message ?? null;
       if (
-        record.kind !== "question" ||
-        record.status.kind !== "answered" ||
-        record.status.message === null ||
-        sections.some((section) => section.turnIndex === record.turnIndex)
+        message === null ||
+        sections.some((section) => section.turnIndex === turnIndex)
       )
         continue;
       const position = sections.findLastIndex(
-        (section) => section.turnIndex < record.turnIndex
+        (section) => section.turnIndex < turnIndex
       );
       const before = sections[position]!;
       sections.splice(position + 1, 0, {
         userMessage: {
           type: PacketType.USER_MESSAGE,
-          id: `question:${record.request.question_request_id}`,
-          message: record.status.message,
+          id: `question:${request.question_request_id}`,
+          message,
           mentions: [],
         },
-        turnIndex: record.turnIndex,
+        turnIndex,
         toolGroups: [],
         interimGroups: [],
         displayGroups: before.displayGroups.filter(
-          (group) => group.turn_index > record.turnIndex
+          (group) => group.turn_index > turnIndex
         ),
         images: [],
         publishedFiles: [],
         authErrors: [],
-        toolRequests: [],
       });
       before.displayGroups = before.displayGroups.filter(
-        (group) => group.turn_index <= record.turnIndex
+        (group) => group.turn_index <= turnIndex
       );
     }
     let index = 0;
@@ -361,11 +353,6 @@ const AgentMessage = React.memo(function AgentMessage({
         .findLast((section) => section.turnIndex < error.turnIndex)!
         .authErrors.push(error);
     }
-    for (const record of toolRequests.records) {
-      sections
-        .findLast((section) => section.turnIndex < record.turnIndex)!
-        .toolRequests.push(record);
-    }
     return sections;
   }, [
     pacedDisplayGroups,
@@ -374,7 +361,7 @@ const AgentMessage = React.memo(function AgentMessage({
     generatedImages,
     publishedFiles,
     authErrors,
-    toolRequests.records,
+    questions,
   ]);
   const lastAnswerGroup = sections.at(-1)!.displayGroups.at(-1);
 
@@ -639,7 +626,7 @@ const AgentMessage = React.memo(function AgentMessage({
           shows the work, and while the turn waits for the user. */}
       <ResponseCursorScope
         working={!isComplete}
-        hidden={toolRequests.awaiting !== null || stepRunning}
+        hidden={awaitingUser !== null || stepRunning}
       >
         <div
           className="flex flex-col gap-3"
@@ -714,25 +701,6 @@ const AgentMessage = React.memo(function AgentMessage({
                               ),
                             };
                           }
-                          case "record":
-                            return {
-                              kind: "card",
-                              // A decided request is a step row, as in T3 Code.
-                              flush:
-                                segment.record.kind === "approval"
-                                  ? segment.record.status !== "pending"
-                                  : segment.record.status.kind !== "pending",
-                              key:
-                                segment.record.kind === "approval"
-                                  ? segment.record.request.approval_id
-                                  : segment.record.request.question_request_id,
-                              node:
-                                segment.record.kind === "approval" ? (
-                                  <ToolApprovalCard approval={segment.record} />
-                                ) : (
-                                  <ToolQuestionCard question={segment.record} />
-                                ),
-                            };
                           case "images":
                             return {
                               kind: "card",
@@ -769,15 +737,15 @@ const AgentMessage = React.memo(function AgentMessage({
                               ),
                             };
                           case "run": {
-                            const awaitingUser = isLastSection
-                              ? toolRequests.awaiting
+                            const runAwaitingUser = isLastSection
+                              ? awaitingUser
                               : null;
                             // Before its first step, a working response shows
                             // the cursor. A wait for the user and a
                             // running program keep their card.
                             if (
                               segment.turnGroups.length === 0 &&
-                              awaitingUser === null &&
+                              runAwaitingUser === null &&
                               !(isLastSection && codeModeWorking)
                             ) {
                               // After images, the trailing cursor is the one.
@@ -794,7 +762,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               ) === index;
                             if (!isLiveRun) {
                               // A run that text follows has settled. A run that
-                              // an image or a record split off can still have a
+                              // an image split off can still have a
                               // running parallel step, which keeps its own
                               // status. Only the live run's header works.
                               const settled =
@@ -852,7 +820,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                   codeModeWorking={
                                     isLastSection && codeModeWorking
                                   }
-                                  awaitingUser={awaitingUser}
+                                  awaitingUser={runAwaitingUser}
                                   stepOpenState={stepOpenState}
                                   isFirstRun={
                                     sectionIndex === 0 &&
@@ -873,7 +841,7 @@ const AgentMessage = React.memo(function AgentMessage({
                       .filter((item): item is ResponseItem => item !== null),
                     ...(isLastSection &&
                     !stopPacketSeen &&
-                    toolRequests.awaiting === null &&
+                    awaitingUser === null &&
                     endsWithRun(sectionSegments)
                       ? [responseCursorItem()]
                       : []),
@@ -981,7 +949,6 @@ function endsWithRun(segments: SectionSegment[]): boolean {
   );
   return (
     last?.kind === "images" ||
-    last?.kind === "record" ||
     (last?.kind === "run" && last.turnGroups.length > 0)
   );
 }
@@ -989,8 +956,6 @@ function endsWithRun(segments: SectionSegment[]): boolean {
 type SectionSegment =
   | { kind: "run"; key: string; turnGroups: TurnGroup[] }
   | { kind: "text"; key: string; group: GroupedPacket }
-  /** An approval or a question card. */
-  | { kind: "record"; record: ToolRequestRecord }
   /** The images that one turn's image step generated, right after it. */
   | { kind: "images"; key: string; images: GeneratedImage[] }
   /** Auth cards, which lead the section's answer. */
@@ -1016,11 +981,9 @@ function callStepKey(call: ToolCallPlacement): string {
 }
 
 /**
- * Lays out one response section in turn order: steps, generated images, text,
- * and approval and question records. Consecutive steps form one run. An
- * approval record shows right before the step of its call, since the user
- * decided before the call ran, and starts a new run there; an image ends the
- * run of its step to show right after it.
+ * Lays out one response section in turn order: steps, generated images and
+ * text. Consecutive steps form one run; an image ends the run of its step to
+ * show right after it.
  */
 function buildSectionSegments(
   section: ResponseSection,
@@ -1058,30 +1021,13 @@ function buildSectionSegments(
       ]);
     }
   }
-  // An approval record goes with the step of its call the same way, but
-  // before it. A question call has no step, so its record always follows its
-  // turn.
-  const recordsByStep = new Map<string, ToolRequestRecord[]>();
-  const recordsByTurn: ToolRequestRecord[] = [];
-  for (const record of section.toolRequests) {
-    const stepKey = record.kind === "approval" ? callStepKey(record) : null;
-    if (stepKey !== null && revealed.has(stepKey)) {
-      recordsByStep.set(stepKey, [
-        ...(recordsByStep.get(stepKey) ?? []),
-        record,
-      ]);
-    } else {
-      recordsByTurn.push(record);
-    }
-  }
 
-  // At one turn, the steps come first, each after its records and before its
-  // images, then the turn's other images, its text, and its other records.
+  // At one turn, the steps come first, each before its images, then the
+  // turn's other images and its text.
   type Item =
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; images: GeneratedImage[] }
-    | { turn: number; rank: 2; text: GroupedPacket }
-    | { turn: number; rank: 3; record: ToolRequestRecord };
+    | { turn: number; rank: 2; text: GroupedPacket };
   const items: Item[] = [
     ...section.toolGroups.map((group) => ({
       turn: packetTurn(group),
@@ -1097,11 +1043,6 @@ function buildSectionSegments(
       turn: text.turn_index,
       rank: 2 as const,
       text,
-    })),
-    ...recordsByTurn.map((record) => ({
-      turn: record.turnIndex,
-      rank: 3 as const,
-      record,
     })),
   ].sort((a, b) => a.turn - b.turn || a.rank - b.rank);
 
@@ -1119,8 +1060,6 @@ function buildSectionSegments(
         key: `images-${item.turn}`,
         images: item.images,
       });
-    } else if ("record" in item) {
-      segments.push({ kind: "record", record: item.record });
     } else {
       const pushRun = (group: TurnGroup) => {
         const last = segments[segments.length - 1];
@@ -1139,14 +1078,6 @@ function buildSectionSegments(
       };
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
-        // The decision on the call, then the call.
-        const records = recordsByStep.get(step.key);
-        if (records !== undefined) {
-          if (steps.length > 0) pushRun({ ...item.group, steps });
-          for (const record of records)
-            segments.push({ kind: "record", record });
-          steps = [];
-        }
         steps.push(step);
         const images = imagesByStep.get(step.key);
         if (images === undefined) continue;

@@ -18,7 +18,6 @@ function renderCard(props: Partial<ApprovalCardProps> = {}) {
       appName="Slack"
       body={<PayloadView payload={{ channel: "#general" }} />}
       expiresAt="2099-01-01T00:00:00Z"
-      status="pending"
       onDecide={onDecide}
       {...props}
     />
@@ -77,7 +76,6 @@ describe("pending", () => {
           actions={[{ id: "send", name: "Send message" }]}
           body={null}
           expiresAt="2099-01-01T00:00:00Z"
-          status="pending"
           onDecide={async () => {}}
         />
       </NextIntlClientProvider>
@@ -141,7 +139,6 @@ describe("pending", () => {
       <ApprovalCard
         actions={[{ id: "send", name: "Send message" }]}
         body={null}
-        status="pending"
         canApproveForSession={false}
         onDecide={onDecide}
       />
@@ -250,60 +247,10 @@ describe("pending", () => {
     ).toBeEnabled();
   });
 
-  it("announces the wait, then the decided record, in one live region", () => {
-    const { rerender, onDecide } = renderCard();
-    const region = screen.getByRole("status");
-    expect(region).toHaveTextContent(
+  it("announces the wait in a live region", () => {
+    renderCard();
+    expect(screen.getByRole("status")).toHaveTextContent(
       "Approval requested: Send message in Slack"
     );
-
-    rerender(
-      <ApprovalCard
-        actions={[{ id: "send", name: "Send message" }]}
-        appName="Slack"
-        body={null}
-        status="approved"
-        onDecide={onDecide}
-      />
-    );
-
-    expect(screen.getByRole("status")).toBe(region);
-    expect(region).toHaveTextContent("Approved: Send message in Slack");
   });
-});
-
-describe("decided", () => {
-  it.each([
-    ["chat", "Approved for this chat: Send message in Slack"],
-    ["session", "Approved for this session: Send message in Slack"],
-  ] as const)("records an approval for the %s", (sessionScope, text) => {
-    renderCard({ status: "approvedForSession", sessionScope });
-    expect(screen.getByRole("status")).toHaveTextContent(text);
-  });
-
-  it.each([
-    ["approved", "Approved: Send message in Slack"],
-    ["rejected", "Not approved: Send message in Slack"],
-    ["expired", "Timed out: Send message in Slack"],
-    ["disabled", "Disabled: Send message in Slack"],
-    ["closed", "No longer waiting: Send message in Slack"],
-  ] as const)(
-    "leaves a %s request as a closed step that opens onto its details",
-    async (status, text) => {
-      const user = setupUser();
-      renderCard({ status });
-
-      expect(screen.getByRole("status")).toHaveTextContent(text);
-      expect(
-        screen.queryByRole("button", { name: copy.reject.ariaLabel })
-      ).not.toBeInTheDocument();
-      const toggle = screen.getByRole("button", { name: `Expand ${text}` });
-      expect(toggle).toHaveAttribute("aria-expanded", "false");
-
-      await user.click(toggle);
-
-      expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(screen.getByText("#general")).toBeVisible();
-    }
-  );
 });

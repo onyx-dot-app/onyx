@@ -11,6 +11,8 @@ export interface TimelineStepComposerProps {
   status?: TimelineEntryStatus;
   /** The step's key: its rows keep their open state in the run card. */
   stepId?: string;
+  /** A short status on the first row, such as what the step waits for. */
+  note?: string;
 }
 
 /**
@@ -21,6 +23,7 @@ export function TimelineStepComposer({
   results,
   status = "done",
   stepId,
+  note,
 }: TimelineStepComposerProps) {
   return (
     <>
@@ -39,6 +42,7 @@ export function TimelineStepComposer({
             defaultExpanded={result.isExpanded}
             body={result.content}
             headerAccessory={result.headerAccessory}
+            note={index === 0 ? note : undefined}
           />
         )
       )}

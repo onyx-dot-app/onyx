@@ -25,6 +25,8 @@ import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
+import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import AppInputBar, {
   type AppInputBarHandle,
   type ComposerSubmission,
@@ -1289,6 +1291,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                                 reasoningManager={llmManager}
                               />
                             </div>
+                          )}
+                          {appPosition.isChat() && (
+                            <ToolRequestsDock
+                              modelProviderLookup={buildModelProviderLookup(
+                                llmManager.llmProviders
+                              )}
+                            />
                           )}
                           <AppInputBar
                             queue={queue}

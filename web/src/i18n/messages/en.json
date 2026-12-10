@@ -12917,11 +12917,21 @@
             "paused": "{schedule} · Paused",
             "open": "Open"
           }
+        },
+        "request": {
+          "waitingForApproval": "Waiting for your approval",
+          "waitingForAnswer": "Waiting for your answer",
+          "waitingForOwnerApproval": "Waiting for the owner's approval",
+          "waitingForOwnerAnswer": "Waiting for the owner's answer",
+          "notRun": {
+            "rejected": "Not run: rejected",
+            "disabled": "Not run: blocked by policy",
+            "cancelled": "Not run: cancelled"
+          }
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}"
+        "agentRequest": "{agent} wants to run {tool}"
       },
       "toolConnect": {
         "refresh": {
@@ -12968,7 +12978,6 @@
           "answeredCount": "{count, plural, one {Answered # question} other {Answered # questions}}",
           "answeredInChat": "Answered in the chat",
           "cancelled": "Not answered",
-          "closed": "No longer waiting",
           "optionAndNote": "{option} ({note})"
         }
       },
@@ -13934,6 +13943,16 @@
         "year": "Past year"
       },
       "noMatch": "No sources match."
+    },
+    "requestsDock": {
+      "label": "Requests waiting for you",
+      "position": "{current} of {total}",
+      "previous": {
+        "ariaLabel": "Previous request"
+      },
+      "next": {
+        "ariaLabel": "Next request"
+      }
     }
   },
   "common": {
@@ -14609,17 +14628,6 @@
       "reject": {
         "ariaLabel": "Reject this action",
         "button": "Reject"
-      },
-      "record": {
-        "approved": "Approved: {headline}",
-        "closed": "No longer waiting: {headline}",
-        "disabled": "Disabled: {headline}",
-        "expired": "Timed out: {headline}",
-        "rejected": "Not approved: {headline}",
-        "approvedForChat": "Approved for this chat: {headline}",
-        "approvedForCommand": "Approved for this command: {headline}",
-        "approvedForSession": "Approved for this session: {headline}",
-        "autoApproved": "Auto-approved: {headline}"
       },
       "submitError": "Could not submit your decision. Try again.",
       "actionWithDescription": "{action}: {description}"

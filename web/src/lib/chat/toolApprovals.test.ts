@@ -10,13 +10,15 @@ import {
   asksUser,
   decidedStatus,
   readToolApprovals,
+  readDockRequests,
   readWaitingToolRequests,
-  toolApprovalStatus,
+  stepRequestState,
+  toolRequestId,
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
 import {
   readToolQuestions,
-  toolQuestionStatus,
+  type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
 import type { ApprovalStatus } from "@/lib/approvals/types";
 
@@ -99,16 +101,6 @@ function stopPacket(stopReason?: StopReason): Packet {
   };
 }
 
-/** Each request's status in one response, with these local statuses. */
-function statuses(
-  packets: Packet[],
-  local = new Map<string, ApprovalStatus>()
-) {
-  return readToolApprovals(packets).entries.map((entry) =>
-    toolApprovalStatus(entry, local.get(entry.request.approval_id))
-  );
-}
-
 beforeEach(() =>
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -184,47 +176,6 @@ describe("readToolQuestions", () => {
   });
 });
 
-describe("toolQuestionStatus", () => {
-  it("uses a local answer until the resolution arrives, then the resolution", () => {
-    const local = { kind: "closed" } as const;
-    const [waiting] = readToolQuestions([question("q")]).entries;
-    expect(toolQuestionStatus(waiting!, undefined)).toEqual({
-      kind: "pending",
-    });
-    expect(toolQuestionStatus(waiting!, local)).toBe(local);
-
-    const [ended] = readToolQuestions([question("q"), answered("q")]).entries;
-    expect(toolQuestionStatus(ended!, local)).toEqual({
-      kind: "answered",
-      answers: [
-        {
-          question_id: "scope",
-          option_labels: ["Docs"],
-          user_note: "and tests",
-        },
-      ],
-      message: null,
-    });
-  });
-
-  it("shows a question that its run stopped as cancelled", () => {
-    const [ended] = readToolQuestions([
-      question("q"),
-      {
-        placement: { turn_index: 1, tab_index: 0 },
-        obj: {
-          type: PacketType.TOOL_QUESTION_RESOLVED,
-          question_request_id: "q",
-          outcome: "cancelled",
-        },
-      },
-    ]).entries;
-    expect(toolQuestionStatus(ended!, undefined)).toEqual({
-      kind: "cancelled",
-    });
-  });
-});
-
 describe("asksUser", () => {
   it("finds approval requests and questions", () => {
     expect(asksUser([stopPacket()])).toBe(false);
@@ -296,23 +247,35 @@ describe("forgetStatuses", () => {
   });
 });
 
-describe("toolApprovalStatus", () => {
+describe("stepRequestState", () => {
+  function state(
+    packets: Packet[],
+    local = new Map<string, ApprovalStatus>(),
+    answers = new Map<string, ToolQuestionStatus>()
+  ) {
+    return stepRequestState(packets, local, answers);
+  }
+
   it.each([
-    ["approved", "approved"],
-    ["approved_for_chat", "approvedForSession"],
-    ["rejected", "rejected"],
-    ["disabled", "disabled"],
-    ["cancelled", "closed"],
-  ] as const)("shows the %s outcome as %s", (outcome, status) => {
-    expect(statuses([request("a"), resolved("a", outcome)])).toEqual([status]);
+    ["approved", null],
+    ["approved_for_chat", null],
+    ["rejected", { kind: "notRun", reason: "rejected" }],
+    ["disabled", { kind: "notRun", reason: "disabled" }],
+    ["cancelled", { kind: "notRun", reason: "cancelled" }],
+  ] as const)("shows the %s outcome as %j", (outcome, expected) => {
+    expect(state([request("a"), resolved("a", outcome)])).toEqual(expected);
   });
 
-  it("uses a local decision until the resolution arrives, then the resolution", () => {
-    const local = new Map([["a", "approved" as const]]);
-    expect(statuses([request("a")], local)).toEqual(["approved"]);
-    expect(statuses([request("a"), resolved("a", "rejected")], local)).toEqual([
-      "rejected",
-    ]);
+  it("ends the wait with a local decision, before its resolution arrives", () => {
+    expect(state([request("a")])).toEqual({
+      kind: "waiting",
+      awaits: "approval",
+    });
+    expect(state([request("a")], new Map([["a", "approved"]]))).toBeNull();
+    expect(state([request("a")], new Map([["a", "rejected"]]))).toEqual({
+      kind: "notRun",
+      reason: "rejected",
+    });
   });
 
   it("ignores a resolution without a known outcome", () => {
@@ -324,33 +287,96 @@ describe("toolApprovalStatus", () => {
         outcome: "deferred",
       },
     } as unknown as Packet;
-    const local = new Map<string, ApprovalStatus>([["a", "approved"]]);
 
-    expect(statuses([request("a"), unknown], local)).toEqual(["approved"]);
-    expect(statuses([request("a"), unknown])).toEqual(["pending"]);
+    expect(state([request("a"), unknown])).toEqual({
+      kind: "waiting",
+      awaits: "approval",
+    });
   });
 
   it.each([
-    ["a server stop for another reason", StopReason.FINISHED, null],
-    ["a server stop for another reason", StopReason.FINISHED, "Researcher"],
-    ["the approval wait's stop", StopReason.AWAITING_USER, null],
-    ["a stop this client added", undefined, null],
+    ["a server stop for another reason", StopReason.FINISHED],
+    ["the approval wait's stop", StopReason.AWAITING_USER],
+    ["a stop this client added", undefined],
   ])(
-    "keeps a request pending after %s (agent %s) until its outcome arrives",
-    (_, stopReason, agent) => {
-      const packets = [request("a", agent), stopPacket(stopReason)];
-      expect(statuses(packets)).toEqual(["pending"]);
-      expect(statuses([...packets, resolved("a", "cancelled")])).toEqual([
-        "closed",
-      ]);
+    "keeps a request waiting after %s until its outcome arrives",
+    (_, stopReason) => {
+      const packets = [request("a"), stopPacket(stopReason)];
+      expect(state(packets)).toEqual({ kind: "waiting", awaits: "approval" });
+      expect(state([...packets, resolved("a", "cancelled")])).toEqual({
+        kind: "notRun",
+        reason: "cancelled",
+      });
     }
   );
 
-  it("keeps a local decision after a stop until the outcome arrives", () => {
-    const local = new Map([["a", "rejected" as const]]);
+  it("shows a background agent's request waiting, but not as a call that did not run", () => {
+    expect(state([request("a", "Researcher")])).toEqual({
+      kind: "waiting",
+      awaits: "approval",
+    });
     expect(
-      statuses([request("a"), stopPacket(StopReason.FINISHED)], local)
-    ).toEqual(["rejected"]);
+      state([request("a", "Researcher"), resolved("a", "rejected")])
+    ).toBeNull();
+  });
+
+  it("waits for an answer until this client answers or the resolution arrives", () => {
+    expect(state([question("q")])).toEqual({
+      kind: "waiting",
+      awaits: "answer",
+    });
+    expect(
+      state([question("q")], undefined, new Map([["q", { kind: "closed" }]]))
+    ).toBeNull();
+    expect(state([question("q"), answered("q")])).toBeNull();
+  });
+});
+
+describe("readDockRequests", () => {
+  function message(
+    nodeId: number,
+    type: Message["type"],
+    packets: Packet[],
+    parentNodeId: number | null,
+    childNodeId: number | null = nodeId + 1
+  ): Message {
+    return {
+      nodeId,
+      messageId: nodeId,
+      type,
+      message: "",
+      files: [],
+      packets,
+      toolCall: null,
+      parentNodeId,
+      latestChildNodeId: childNodeId,
+      childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    };
+  }
+
+  const tree = new Map(
+    [
+      message(1, "user", [], null),
+      message(2, "assistant", [request("older"), question("q", 2)], 1),
+      message(3, "user", [], 2),
+      message(4, "assistant", [request("newest", "Researcher")], 3, null),
+    ].map((item) => [item.nodeId, item])
+  );
+
+  it("lists every waiting request newest first", () => {
+    expect(
+      readDockRequests(tree, new Map(), new Map()).map(toolRequestId)
+    ).toEqual(["newest", "q", "older"]);
+  });
+
+  it("leaves out the requests that this client decided or answered", () => {
+    expect(
+      readDockRequests(
+        tree,
+        new Map([["newest", "approved"]]),
+        new Map([["q", { kind: "answered", answers: null, message: "Docs" }]])
+      ).map(toolRequestId)
+    ).toEqual(["older"]);
   });
 });
 

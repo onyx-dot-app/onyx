@@ -51,8 +51,10 @@
   Allow, Auto, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
   (see "Policy order" under Chat approvals). When no row sets it, a read-only
   MCP tool and an OpenAPI GET are Allow, and each other action is Ask. A
-  Blocked action is not offered to the model. For an Ask tool the chat shows an approval
-  card with the call's arguments, and when nothing but such
+  Blocked action is not offered to the model. For an Ask tool the web chat
+  shows an approval card with the call's arguments in the requests dock
+  above the input bar, and the call's step reads "Waiting for your
+  approval"; when nothing but such
   requests remains, the response stops: its stream ends with the stop reason
   `awaiting_user`, and the response waits, saved, with no server holding
   it and no time limit. The user picks Approve once, Approve for this chat, or
@@ -65,7 +67,8 @@
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
-  model a "did not run" result. Once no request of the response waits, the
+  model a "did not run" result, and the call's step reads "Not run:
+  rejected". The transcript keeps no record of the approval. Once no request of the response waits, the
   response continues in a new stream, on any server, and the answer continues.
   A policy change applies from the next message.
   Web, mobile, the widget, the CLI and API callers all show requests; a
@@ -110,7 +113,8 @@ Its neighbours own:
 - [[auth-and-identity]]: the OAuth attempt store.
 - [[craft-external-apps]]: action policy storage and precedence, and the
   sandbox proxy gate.
-- [[chat-frontend]]: the approval card.
+- [[chat-frontend]]: the requests dock, its approval and question cards, and
+  the step states of a call that waits or did not run.
 - [[mcp-server]]: the opposite direction, Onyx as an MCP server. Check who
   connects to whom before you change "MCP" code.
 
@@ -411,8 +415,8 @@ person and a shared sign-in get the auth error and the sign-in card
 links to the integration's page where only that page can fix the sign-in. In
 code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
 its call is the model's own and waits.
-The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
-connects in place and answers "Connect" once the integration, seen not
+The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`,
+shown in the requests dock) connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
 works when the card shows gets a Continue button. When the answers route
 refuses "Connect", the card reads the status again, so a sign-in that stopped

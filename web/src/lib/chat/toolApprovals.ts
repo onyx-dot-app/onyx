@@ -1,8 +1,8 @@
 /**
  * The tool requests of a chat that wait on the user: approval requests and
- * the questions that the agent asks. Both read from a response's packets,
- * wait in the region after the last message, and leave a record in the
- * reply's timeline once their resolution arrives.
+ * the questions that the agent asks. Both read from a response's packets and
+ * wait in the requests dock above the input bar; the step of the call that
+ * asked shows its request's state in place.
  */
 import { createContext } from "react";
 import { create } from "zustand";
@@ -49,14 +49,6 @@ export type ToolCallPlacement = Pick<
   ToolApprovalEntry,
   "turnIndex" | "tabIndex" | "subTurnIndex"
 >;
-
-export interface ToolApproval {
-  turnIndex: number;
-  request: ToolApprovalRequest;
-  status: ApprovalStatus;
-  /** The Auto Approve Model's reason, for an "autoApproved" status. */
-  reason?: string | null;
-}
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolApprovalResolved["outcome"]>([
   "approved",
@@ -144,27 +136,59 @@ export function awaitsDecision(entry: ToolApprovalEntry): boolean {
   return entry.outcome === null;
 }
 
+/** Why a call did not run: its approval request ended without approval. */
+export type NotRunReason = "rejected" | "disabled" | "cancelled";
+
 /**
- * The resolution packet decides the status. Before it arrives, a decision this
- * client made decides it.
+ * What a step shows of the requests that its call made: a request that still
+ * waits for this client, or the reason the call did not run. Only the
+ * resolution packet ends a request; before it arrives, a decision or answer
+ * that this client sent ends the wait.
  */
-export function toolApprovalStatus(
-  entry: ToolApprovalEntry,
-  localStatus: ApprovalStatus | undefined
-): ApprovalStatus {
-  switch (entry.outcome) {
-    case null:
-      return localStatus ?? "pending";
-    case "approved_for_chat":
-    case "approved_for_command":
-      return "approvedForSession";
-    case "approved":
-      return entry.autoApproved ? "autoApproved" : "approved";
-    case "cancelled":
-      return "closed";
-    default:
-      return entry.outcome;
+export type StepRequestState =
+  | { kind: "waiting"; awaits: "approval" | "answer" }
+  | { kind: "notRun"; reason: NotRunReason }
+  | null;
+
+export function stepRequestState(
+  packets: Packet[],
+  localStatuses: ReadonlyMap<string, ApprovalStatus>,
+  localAnswers: ReadonlyMap<string, ToolQuestionStatus>
+): StepRequestState {
+  const approvals = readToolApprovals(packets).entries;
+  if (
+    approvals.some(
+      (entry) =>
+        entry.outcome === null && !localStatuses.has(entry.request.approval_id)
+    )
+  )
+    return { kind: "waiting", awaits: "approval" };
+  if (
+    readToolQuestions(packets).entries.some(
+      (entry) =>
+        entry.resolution === null &&
+        !localAnswers.has(entry.request.question_request_id)
+    )
+  )
+    return { kind: "waiting", awaits: "answer" };
+  // A background agent's request shows on the call that started the agent,
+  // which ran.
+  for (const entry of approvals) {
+    if (entry.request.agent_name !== null) continue;
+    const local = localStatuses.get(entry.request.approval_id);
+    const reason =
+      entry.outcome === null
+        ? local === "rejected" || local === "disabled"
+          ? local
+          : null
+        : entry.outcome === "rejected" ||
+            entry.outcome === "disabled" ||
+            entry.outcome === "cancelled"
+          ? entry.outcome
+          : null;
+    if (reason !== null) return { kind: "notRun", reason };
   }
+  return null;
 }
 
 /**
@@ -244,6 +268,32 @@ export function readWaitingToolRequests(
   return waiting;
 }
 
+/** The approval or question request ID of a waiting request. */
+export function toolRequestId(item: WaitingToolRequest): string {
+  return item.kind === "approval"
+    ? item.request.approval_id
+    : item.request.question_request_id;
+}
+
+/**
+ * The requests that the requests dock shows: every request on the selected
+ * branch that waits and that this client has not decided or answered,
+ * newest first.
+ */
+export function readDockRequests(
+  tree: MessageTreeState,
+  localStatuses: ReadonlyMap<string, ApprovalStatus>,
+  localAnswers: ReadonlyMap<string, ToolQuestionStatus>
+): WaitingToolRequest[] {
+  return readWaitingToolRequests(tree)
+    .filter((item) =>
+      item.kind === "approval"
+        ? !localStatuses.has(item.request.approval_id)
+        : !localAnswers.has(item.request.question_request_id)
+    )
+    .reverse();
+}
+
 /**
  * The question calls on the selected branch that the server has not
  * resolved, oldest first, each with the status that this client knows. A
@@ -269,14 +319,6 @@ export function readWaitingQuestions(
       : []
   );
 }
-
-/**
- * The record of an approval request or a question call in a reply's
- * timeline.
- */
-export type ToolRequestRecord =
-  | ({ kind: "approval" } & ToolApproval & ToolCallPlacement)
-  | ({ kind: "question" } & ToolQuestionCall);
 
 /** The status the server's answer to this client's decision shows. */
 export function decidedStatus(

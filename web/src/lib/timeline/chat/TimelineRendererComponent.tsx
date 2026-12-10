@@ -69,7 +69,10 @@ function arePropsEqual(
     prev.isLastStep === next.isLastStep &&
     prev.isHover === next.isHover &&
     prev.defaultExpanded === next.defaultExpanded &&
-    prev.renderTypeOverride === next.renderTypeOverride
+    prev.renderTypeOverride === next.renderTypeOverride &&
+    // The render function carries the step's status and note; callers keep
+    // it stable while those stay the same.
+    prev.children === next.children
     // Skipping chatState (memoized upstream)
   );
 }

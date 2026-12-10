@@ -1,6 +1,6 @@
 /**
  * The questions that the agent asks the user: how one response's packets
- * show them and how a question call shows.
+ * show them and what this client knows of a question call.
  */
 import {
   ConnectTarget,
@@ -90,13 +90,13 @@ export function saysConnected(
 }
 
 /**
- * How a question call shows. "closed": nothing waits for an answer any more,
- * and this client does not know how it ended.
+ * What this client knows of a question call before its resolution arrives.
+ * "closed": nothing waits for an answer any more, and this client does not
+ * know how it ended.
  */
 export type ToolQuestionStatus =
   | { kind: "pending" }
   | { kind: "closed" }
-  | { kind: "cancelled" }
   | {
       kind: "answered";
       /** The card's answers, in the order of the questions. */
@@ -106,29 +106,10 @@ export type ToolQuestionStatus =
     };
 
 export const PENDING_QUESTION: ToolQuestionStatus = { kind: "pending" };
-const CANCELLED_QUESTION: ToolQuestionStatus = { kind: "cancelled" };
 
-/** A question call, as the card or its record shows it. */
+/** A question call that waits, as its card shows it. */
 export interface ToolQuestionCall {
   turnIndex: number;
   request: ToolQuestionRequest;
   status: ToolQuestionStatus;
-}
-
-/**
- * As with approvals, the resolution packet decides the status. Before it
- * arrives, an answer this client sent decides it.
- */
-export function toolQuestionStatus(
-  entry: ToolQuestionEntry,
-  localStatus: ToolQuestionStatus | undefined
-): ToolQuestionStatus {
-  const { resolution } = entry;
-  if (resolution === null) return localStatus ?? PENDING_QUESTION;
-  if (resolution.outcome === "cancelled") return CANCELLED_QUESTION;
-  return {
-    kind: "answered",
-    answers: resolution.answers ?? null,
-    message: resolution.message ?? null,
-  };
 }

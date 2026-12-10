@@ -61,6 +61,9 @@ export interface RunStepProps {
   titleKey?: React.Key;
   /** Rendered at the end of the header, before the chevron. */
   headerAccessory?: React.ReactNode;
+  /** A short status at the end of the header, such as what the step waits
+   *  for. */
+  note?: string;
   /** The step's body; `null` for a step with nothing to show. */
   body?: React.ReactNode;
   /** Start open. */
@@ -96,6 +99,7 @@ export function RunStep({
   doneTitle,
   titleKey,
   headerAccessory,
+  note,
   body = null,
   defaultExpanded = false,
   hideHeader = false,
@@ -144,16 +148,27 @@ export function RunStep({
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}
-        // A failed step says so in one red word. The row is not tinted. Any
-        // other step passes its accessory alone, so a row without one keeps
-        // the whole width for its title.
+        // A failed step says so in one red word. The row is not tinted. A
+        // step without an accessory or a note keeps the whole width for its
+        // title.
         rightChildren={
-          status === "error" ? (
+          status === "error" || note ? (
             <>
               {headerAccessory}
-              <Text font="secondary-body" color="status-error-05" maxLines={1}>
-                {t("stepFailed.label")}
-              </Text>
+              {note && (
+                <Text font="secondary-body" color="text-03" maxLines={1}>
+                  {note}
+                </Text>
+              )}
+              {status === "error" && (
+                <Text
+                  font="secondary-body"
+                  color="status-error-05"
+                  maxLines={1}
+                >
+                  {t("stepFailed.label")}
+                </Text>
+              )}
             </>
           ) : (
             headerAccessory

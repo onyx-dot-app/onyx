@@ -12,10 +12,7 @@ import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import type {
-  ApprovalStatus,
-  ApprovalSubmitDecision,
-} from "@/lib/approvals/types";
+import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
@@ -85,7 +82,6 @@ interface ScheduledTaskApprovalCardProps {
   /** A plugin hook's reason for asking. */
   reason?: string | null;
   expiresAt?: string | null;
-  status: ApprovalStatus;
   onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
 }
 
@@ -100,7 +96,6 @@ export default function ScheduledTaskApprovalCard({
   toolName,
   reason,
   expiresAt,
-  status,
   onDecide,
 }: ScheduledTaskApprovalCardProps) {
   const t = useTranslations("scheduledTasks.approval");
@@ -303,8 +298,7 @@ export default function ScheduledTaskApprovalCard({
         ariaLabel: t(`approve.${action}.ariaLabel`),
       }}
       collapsible={false}
-      // While the request waits, the summary sits in the footer across from
-      // the decisions; a decided record shows it under the prompt.
+      // The summary sits in the footer across from the decisions.
       footerStart={
         metaParts && (
           <Section
@@ -321,7 +315,6 @@ export default function ScheduledTaskApprovalCard({
       }
       canApproveForSession={false}
       expiresAt={expiresAt}
-      status={status}
       onDecide={onDecide}
       body={
         <Section gap={0.5} alignItems="stretch" height="auto">
@@ -336,25 +329,13 @@ export default function ScheduledTaskApprovalCard({
             </Text>
           )}
           <div className="py-1">{prompt}</div>
-          {status === "pending" &&
-            action === "create" &&
+          {action === "create" &&
             integrations !== null &&
             integrations.length > 0 && (
               <Text as="p" font="secondary-body" color="text-03">
                 {t("integrations.removeHint", { count: integrations.length })}
               </Text>
             )}
-          {status !== "pending" && metaParts && (
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              gap={0.5}
-              wrap
-              height="auto"
-            >
-              {metaParts}
-            </Section>
-          )}
         </Section>
       }
     />

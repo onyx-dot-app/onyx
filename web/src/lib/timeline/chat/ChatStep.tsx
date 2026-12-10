@@ -24,6 +24,8 @@ export interface ChatStepProps {
   chatState: FullChatState;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
+  /** A short status on the step's row, such as what it waits for. */
+  note?: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export const ChatStep = React.memo(function ChatStep({
   chatState,
   stopPacketSeen,
   stopReason,
+  note,
 }: ChatStepProps) {
   const renderStep = useCallback(
     (results: TimelineRendererOutput) => (
@@ -44,9 +47,10 @@ export const ChatStep = React.memo(function ChatStep({
         results={results}
         status={status}
         stepId={step.key}
+        note={note}
       />
     ),
-    [status, step.key]
+    [status, step.key, note]
   );
 
   return (

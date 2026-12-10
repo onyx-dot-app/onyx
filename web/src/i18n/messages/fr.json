@@ -12917,11 +12917,21 @@
             "paused": "{schedule} · En pause",
             "open": "Ouvrir"
           }
+        },
+        "request": {
+          "waitingForApproval": "En attente de votre approbation",
+          "waitingForAnswer": "En attente de votre réponse",
+          "waitingForOwnerApproval": "En attente de l'approbation du propriétaire",
+          "waitingForOwnerAnswer": "En attente de la réponse du propriétaire",
+          "notRun": {
+            "rejected": "Non exécuté : refusé",
+            "disabled": "Non exécuté : bloqué par une règle",
+            "cancelled": "Non exécuté : annulé"
+          }
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} veut exécuter {tool}",
-        "autoApprovedReason": "Modèle d'approbation automatique : {reason}"
+        "agentRequest": "{agent} veut exécuter {tool}"
       },
       "toolConnect": {
         "refresh": {
@@ -12968,7 +12978,6 @@
           "answeredCount": "{count, plural, one {# question répondue} other {# questions répondues}}",
           "answeredInChat": "Répondu dans le chat",
           "cancelled": "Sans réponse",
-          "closed": "N'attend plus",
           "optionAndNote": "{option} ({note})"
         }
       },
@@ -13934,6 +13943,16 @@
         "year": "12 derniers mois"
       },
       "noMatch": "Aucune source ne correspond."
+    },
+    "requestsDock": {
+      "label": "Demandes en attente de votre réponse",
+      "position": "{current} sur {total}",
+      "previous": {
+        "ariaLabel": "Demande précédente"
+      },
+      "next": {
+        "ariaLabel": "Demande suivante"
+      }
     }
   },
   "common": {
@@ -14609,17 +14628,6 @@
       "reject": {
         "ariaLabel": "Rejeter cette action",
         "button": "Rejeter"
-      },
-      "record": {
-        "approved": "Approuvé : {headline}",
-        "closed": "N'attend plus : {headline}",
-        "disabled": "Désactivé : {headline}",
-        "expired": "Délai dépassé : {headline}",
-        "rejected": "Non approuvé : {headline}",
-        "approvedForChat": "Approuvé pour ce chat : {headline}",
-        "approvedForCommand": "Approuvé pour cette commande : {headline}",
-        "approvedForSession": "Approuvé pour cette session : {headline}",
-        "autoApproved": "Approuvé automatiquement : {headline}"
       },
       "submitError": "Impossible d'envoyer votre décision. Réessayez.",
       "actionWithDescription": "{action} : {description}"

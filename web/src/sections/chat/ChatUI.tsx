@@ -36,8 +36,6 @@ import WindowedRow, {
 } from "@/lib/chatScroll/components/WindowedRow";
 import OlderMessagesLoader from "@/sections/chat/OlderMessagesLoader";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
-import ToolApprovalsRegion from "@/sections/chat/ToolApprovalsRegion";
-import ToolQuestionsRegion from "@/sections/chat/ToolQuestionsRegion";
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
@@ -479,18 +477,7 @@ const ChatUI = React.memo(function ChatUI({
                   multiModelResponses
                 )
               )}
-              {latest && (
-                <>
-                  <ToolApprovalsRegion
-                    modelProviderLookup={modelProviderLookup}
-                    className={cn("w-full self-center mt-3", msgWidth)}
-                  />
-                  <ToolQuestionsRegion
-                    className={cn("w-full self-center mt-3", msgWidth)}
-                  />
-                  {errorBanner}
-                </>
-              )}
+              {latest && errorBanner}
             </Section>
           );
         })}

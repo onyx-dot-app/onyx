@@ -7,22 +7,20 @@ import { Content, Section } from "@opal/layouts";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import type { MultiModelResponse } from "@/lib/timeline/chat/message/types";
 import { useNudgedCard, useToolApprovalDecision } from "@/lib/chat/hooks";
-import type { ToolApproval } from "@/lib/chat/toolApprovals";
+import type { ToolApprovalRequest } from "@/app/app/services/streamingModels";
 import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import PayloadView from "@/sections/approvals/PayloadView";
 import ScheduledTaskApprovalCard from "@/sections/scheduledTasks/ScheduledTaskApprovalCard";
-import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 interface ToolApprovalCardProps {
-  approval: ToolApproval;
+  request: ToolApprovalRequest;
   /** The answer of a multi-model turn that made the request. */
   model?: Pick<MultiModelResponse, "provider" | "modelName" | "displayName">;
 }
 
-/** A chat tool call's approval request on the shared approval card. */
-function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
-  const { request } = approval;
+/** A chat tool call's waiting approval request on the shared approval card. */
+function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
   const t = useTranslations("chat.messages.toolApproval");
   const {
     ref: cardRef,
@@ -48,7 +46,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
       onAnimationEnd={onAnimationEnd}
     >
       <Section gap={0.5} alignItems="stretch" height="auto">
-        {approval.status === "pending" && sourceTitle && (
+        {sourceTitle && (
           <Content
             font="secondary-body"
             titleColor="text-03"
@@ -63,7 +61,6 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             toolName={request.tool_name}
             reason={request.reason}
             expiresAt={request.expires_at}
-            status={approval.status}
             onDecide={decide}
           />
         ) : (
@@ -71,20 +68,13 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             actions={[{ id: request.tool_name, name: request.display_name }]}
             appName={request.app_name ?? undefined}
             body={<PayloadView payload={request.arguments} />}
-            subtitle={
-              approval.status === "autoApproved" && approval.reason
-                ? t("autoApprovedReason", {
-                    reason: stripBidiControls(approval.reason),
-                  })
-                : (request.reason ?? undefined)
-            }
+            subtitle={request.reason ?? undefined}
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}
             canApproveForSession={
               request.can_approve_for_command === true ||
               request.can_approve_for_chat !== false
             }
-            status={approval.status}
             onDecide={decide}
           />
         )}
@@ -93,14 +83,12 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
   );
 }
 
-// Callers rebuild approvals on every streamed packet; the request object,
-// status and model stay the same until something changes.
+// Callers rebuild requests on every streamed packet; the request object and
+// model stay the same until something changes.
 export default memo(
   ToolApprovalCard,
   (prev, next) =>
-    prev.approval.request === next.approval.request &&
-    prev.approval.status === next.approval.status &&
-    prev.approval.reason === next.approval.reason &&
+    prev.request === next.request &&
     prev.model?.displayName === next.model?.displayName &&
     prev.model?.provider === next.model?.provider &&
     prev.model?.modelName === next.model?.modelName
