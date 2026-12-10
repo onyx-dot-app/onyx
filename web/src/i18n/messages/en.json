@@ -11408,6 +11408,61 @@
         "label": "Contains uppercase letter."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Cited answers from your company's data"
+          },
+          "models": {
+            "text": "Models included, nothing to set up"
+          },
+          "people": {
+            "text": "Up to 5 people from your company"
+          },
+          "trial": {
+            "text": "14-day trial, no card needed"
+          }
+        },
+        "heading": {
+          "title": "What's in the playground"
+        },
+        "limits": {
+          "text": "The playground has limits and ends after the trial, then stays read-only for 7 days. It can't become your long-term workspace, but we can add a few days if you need them."
+        }
+      },
+      "factsLine": {
+        "text": "14-day trial · No card needed · Up to 5 people"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business or Enterprise, talk to us",
+          "title": "Onyx for your company"
+        },
+        "compare": {
+          "text": "[Compare editions]({url})"
+        },
+        "heading": {
+          "title": "Need Onyx long term?"
+        },
+        "note": {
+          "text": "The playground ends after the trial and can't become your long-term workspace."
+        },
+        "selfHost": {
+          "description": "Community Edition, free and open source",
+          "title": "Host it yourself"
+        }
+      },
+      "subtitle": {
+        "text": "Sign in with your work email to start your 14-day trial."
+      },
+      "terms": {
+        "text": "By continuing with Google or email, you agree to the [playground terms]({url}). Your workspace and its data are deleted 21 days after sign-up."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Back to Login](/auth/login)"
@@ -14803,6 +14858,223 @@
         "settingsLoadError": "Couldn't load this provider's settings. Try again."
       },
       "title": "Connect your LLM models"
+    },
+    "playground": {
+      "back": {
+        "label": "Back"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Add another source"
+        },
+        "description": "You can chat now. Answers get better as more documents come in.",
+        "done": "Your first source is indexed.",
+        "goToChat": {
+          "label": "Go to chat"
+        },
+        "inProgress": "Indexing your first source…",
+        "title": "Indexing started"
+      },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Financial services",
+          "healthcare": "Healthcare",
+          "manufacturing": "Manufacturing",
+          "retail": "Retail",
+          "education": "Education",
+          "professional_services": "Professional services",
+          "other": "Something else"
+        },
+        "confirm": {
+          "description": "We found this from your email domain.",
+          "detail": "{industry} · {size} people",
+          "no": "No, let me pick",
+          "size": "{size} people",
+          "title": "Is this your company?",
+          "yes": "Yes, that's right"
+        },
+        "lookingUp": "Looking up your company from your email domain…",
+        "notFoundDescription": "We could not find it from your email domain.",
+        "pickDescription": "Pick the one closest to your company.",
+        "title": "What industry is your company in?"
+      },
+      "progress": {
+        "text": "Step {step} of {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Head of IT, engineering or knowledge",
+          "manager_or_team_lead": "Manager or team lead",
+          "individual_contributor": "Individual contributor",
+          "other": "Something else"
+        },
+        "description": "So we can show you the parts that matter to you.",
+        "title": "What is your role?"
+      },
+      "saveFailed": {
+        "error": "Could not save your answer. Try again."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "See all 50+ connectors"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "description": {
+          "engineering": "Onyx answers from what you connect. For engineering docs, start where they live.",
+          "hr": "Onyx answers from what you connect. For policies and HR, start with your handbook.",
+          "other": "Onyx answers from what you connect. Start with one source; add more later.",
+          "sales": "Onyx answers from what you connect. For sales, start with your CRM.",
+          "support": "Onyx answers from what you connect. For support, start with your help desk."
+        },
+        "fastest": {
+          "label": "Fastest"
+        },
+        "skip": {
+          "label": "I'll do this later"
+        },
+        "title": "Connect your first source",
+        "upload": {
+          "connectorName": "Uploaded files",
+          "files": {
+            "label": "Files"
+          },
+          "start": {
+            "label": "Start indexing"
+          },
+          "title": "Upload files"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Just me",
+          "two_to_ten": "2 to 10",
+          "eleven_to_fifty": "11 to 50",
+          "fifty_one_to_two_hundred": "51 to 200",
+          "more_than_two_hundred": "More than 200"
+        },
+        "description": "The people who would use Onyx with you.",
+        "title": "How big is your team?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“What's our policy on parental leave?”",
+            "title": "Policies and HR"
+          },
+          "engineering": {
+            "example": "“How does the billing service retry?”",
+            "title": "Engineering docs"
+          },
+          "support": {
+            "example": "“How did we handle refunds for Globex?”",
+            "title": "Customer support"
+          },
+          "sales": {
+            "example": "“What did we promise Initech on pricing?”",
+            "title": "Sales"
+          },
+          "other": {
+            "example": "Start from any source.",
+            "title": "Something else"
+          }
+        },
+        "description": "We set up your first source for this. You can add anything later.",
+        "title": "What do you want Onyx to answer?"
+      },
+      "checklist": {
+        "title": "Get started",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Done",
+        "collapse": {
+          "ariaLabel": "Collapse the checklist"
+        },
+        "expand": {
+          "ariaLabel": "Expand the checklist"
+        },
+        "steps": {
+          "source": {
+            "title": "Connect a source",
+            "hint": "Upload a file or connect a tool"
+          },
+          "question": {
+            "title": "Ask a question",
+            "hint": {
+              "hr": "Try: What is our parental leave policy?",
+              "engineering": "Try: How do I run the tests locally?",
+              "support": "Try: How does a customer reset their password?",
+              "sales": "Try: What did we promise our newest customer?",
+              "other": "Try: What are these documents about?"
+            }
+          },
+          "file": {
+            "title": "Make a file from your documents",
+            "hint": {
+              "hr": "A one-page PDF of the leave policy",
+              "engineering": "A one-page architecture overview",
+              "support": "A one-page FAQ from the help articles",
+              "sales": "A one-page brief on your largest account",
+              "other": "A one-page summary of your documents"
+            },
+            "prompt": {
+              "hr": "Make a one-page PDF of our leave policy from the handbook.",
+              "engineering": "Make a one-page PDF overview of our architecture from the engineering docs.",
+              "support": "Make a one-page FAQ PDF from our most common help articles.",
+              "sales": "Make a one-page PDF brief on our largest account from the notes.",
+              "other": "Make a one-page PDF summary of the main topics in my documents."
+            }
+          },
+          "agent": {
+            "title": "Build an agent",
+            "hint": {
+              "hr": "An HR helper that answers from your handbook",
+              "engineering": "An engineering helper that answers from your docs",
+              "support": "A support helper that answers from your help articles",
+              "sales": "A deal assistant that answers from your account notes",
+              "other": "A knowledge assistant that answers from your documents"
+            }
+          },
+          "scheduledTask": {
+            "title": "Schedule a weekly task",
+            "hint": {
+              "hr": "A Friday update on what the team did",
+              "engineering": "A Friday update on what shipped",
+              "support": "A Friday digest of customer feedback",
+              "sales": "A Friday update on what the team did",
+              "other": "A Friday update on what the team did"
+            }
+          },
+          "invite": {
+            "title": "Invite a teammate",
+            "hint": "Colleagues with an @{domain} email"
+          }
+        },
+        "agentName": {
+          "hr": "HR helper",
+          "engineering": "Engineering helper",
+          "support": "Support helper",
+          "sales": "Deal assistant",
+          "other": "Knowledge assistant"
+        },
+        "indexing": {
+          "note": "Still indexing. Build your {agent} while you wait.",
+          "build": {
+            "label": "Build {agent}"
+          }
+        },
+        "done": {
+          "title": "You are all set",
+          "description": "You have seen the core of Onyx. Talk to us when you want it for your company.",
+          "hide": {
+            "label": "Hide"
+          }
+        },
+        "rail": {
+          "label": "Get started: {done} of {total}"
+        }
+      }
     },
     "steps": {
       "llmSetup": {

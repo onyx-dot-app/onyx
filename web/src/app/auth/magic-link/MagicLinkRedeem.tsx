@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { Button, Text } from "@opal/components";
-import { AuthLayouts, InputVertical, Section } from "@opal/layouts";
+import { Text } from "@opal/components";
+import { AuthLayouts, InputVertical } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useTranslations } from "next-intl";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import { authErrorPath, loginPath } from "@/lib/auth/paths";
+import { authErrorPath } from "@/lib/auth/paths";
 import { redeemMagicLink } from "@/lib/auth/svc";
 import { MagicLinkRefusal } from "@/lib/auth/types";
 import { validateInternalRedirect } from "@/lib/auth/utils";
+import AuthNotice from "@/sections/auth/AuthNotice";
+import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoice";
 import { FetchError } from "@/lib/fetcher";
 
 const CONFIRM_EMAIL_FIELD = "magicLinkConfirmEmail";
@@ -33,7 +35,6 @@ export default function MagicLinkRedeem() {
   const started = useRef(false);
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const [teamChoiceToken, setTeamChoiceToken] = useState<string | null>(null);
-  const [joinChosen, setJoinChosen] = useState(false);
   const [startingTeam, setStartingTeam] = useState(false);
 
   const confirmSchema = Yup.object({
@@ -87,13 +88,10 @@ export default function MagicLinkRedeem() {
   if (confirmingEmail && token) {
     return (
       <AuthFlowContainer>
-        <Section flexDirection="column" gap={4}>
-          <Text as="p" font="heading-headline" color="text-05">
-            {t("magicLink.confirmEmail.title")}
-          </Text>
-          <Text as="p" font="main-content-body" color="text-03">
-            {t("magicLink.confirmEmail.description")}
-          </Text>
+        <AuthNotice
+          title={t("magicLink.confirmEmail.title")}
+          description={t("magicLink.confirmEmail.description")}
+        >
           <Formik
             initialValues={{ [CONFIRM_EMAIL_FIELD]: "" }}
             validationSchema={confirmSchema}
@@ -126,7 +124,7 @@ export default function MagicLinkRedeem() {
               </AuthLayouts.FormBody>
             )}
           </Formik>
-        </Section>
+        </AuthNotice>
       </AuthFlowContainer>
     );
   }
@@ -143,46 +141,15 @@ export default function MagicLinkRedeem() {
 
   return (
     <AuthFlowContainer>
-      <Section flexDirection="column" gap={4}>
-        <Text as="p" font="heading-headline" color="text-05">
-          {t("error.playgroundHeading.title")}
-        </Text>
-        <Text as="p" font="main-content-body" color="text-05">
-          {joinChosen
-            ? t("error.code.playgroundAskAdmin")
-            : t("error.code.playgroundActiveTenant")}
-        </Text>
-        {joinChosen ? (
-          <Button
-            prominence="secondary"
-            width="full"
-            {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
-          >
-            {t("error.returnToLoginButton.label")}
-          </Button>
-        ) : (
-          <>
-            <Button
-              width="full"
-              disabled={startingTeam}
-              onClick={() => {
-                setStartingTeam(true);
-                void redeem(teamChoiceToken);
-              }}
-            >
-              {t("error.startNewTeamButton.label")}
-            </Button>
-            <Button
-              prominence="secondary"
-              width="full"
-              disabled={startingTeam}
-              onClick={() => setJoinChosen(true)}
-            >
-              {t("error.joinTeamButton.label")}
-            </Button>
-          </>
-        )}
-      </Section>
+      <PlaygroundTeamChoice
+        disabled={startingTeam}
+        startNewTeam={{
+          onClick: () => {
+            setStartingTeam(true);
+            void redeem(teamChoiceToken);
+          },
+        }}
+      />
     </AuthFlowContainer>
   );
 }

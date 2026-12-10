@@ -31,6 +31,10 @@ def fetch_federated_connector_by_id(
     return result.scalar_one_or_none()
 
 
+def has_federated_connectors(db_session: Session) -> bool:
+    return bool(db_session.scalar(select(select(FederatedConnector.id).exists())))
+
+
 def fetch_all_federated_connectors(db_session: Session) -> list[FederatedConnector]:
     """Fetch all federated connectors with their OAuth tokens and document sets."""
     stmt = select(FederatedConnector).options(
