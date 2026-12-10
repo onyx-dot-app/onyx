@@ -241,7 +241,8 @@ goes back there once the connector is added (the federated setup too; the Google
 connector, indexed or federated, then moves the step to `indexing`, once by
 itself and again with "Continue". Without one, "I'll do this later" ends
 onboarding with `source_skipped`. The `indexing` step polls the connector
-list until a first run succeeds; "Go to chat" sets the step to `done` at any
+list while a connector pair waits for its first run; a federated source has no
+run, so the step shows no indexing line and nothing polls; "Go to chat" sets the step to `done` at any
 time, which ends onboarding. It starts the
 company lookup when it opens, so the industry step can ask "Is this your
 company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
