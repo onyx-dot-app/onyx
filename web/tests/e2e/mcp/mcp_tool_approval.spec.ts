@@ -338,16 +338,15 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     ).toBe(true);
   });
 
-  test("Two waiting requests show one at a time, with arrows between them", async ({
-    page,
-  }) => {
+  test("Two waiting requests show one at a time", async ({ page }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const { nonce, answer } = await askForToolCall(page, { twoCalls: true });
 
     const card = new ToolApprovalCard(page);
     await card.expectPending(cardHeadline);
-    await card.expectCount(2);
+    await card.expectWaitingSteps(2);
+    await expect(card.cards).toHaveCount(1);
     // The calls ask at the same time, so either can arrive first, and the
     // card on screen stays when the other arrives.
     const second = `second-${nonce}`;
@@ -357,15 +356,10 @@ test.describe("MCP tool approval in chat @code-mode", () => {
         : nonce;
     const other = shown === nonce ? second : nonce;
     await card.expectArgument(shown);
-    await card.showOther();
-    await card.expectArgument(other);
-    await card.showOther();
-    await card.expectArgument(shown);
 
     // A decision moves to the other request; the dock leaves after the last.
     await card.approve();
     await card.expectArgument(other);
-    await expect(card.dock.getByText(/ of /)).toHaveCount(0);
     await card.approve();
     await card.expectApproved();
     const chat = new ChatPage(page);
@@ -437,13 +431,12 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.inputBar.fill(`Ask me ${nonce}`);
     await chat.inputBar.send();
 
-    // The question arrives while the approval shows: only the count changes.
-    await card.expectPosition(2, 2, 30_000);
+    // The question arrives while the approval shows, and the approval stays.
+    await questions.expectStepWaits();
     await card.expectPending(cardHeadline);
 
-    // The newer question comes first in the dock.
-    await card.previous();
-    await card.expectPosition(1, 2);
+    // The activity card's row opens the question in the dock.
+    await questions.openFromActivity();
     await questions.expectPending(`Which files, ${nonce}?`);
     await questions.choose("Docs");
     await questions.submit();

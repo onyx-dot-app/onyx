@@ -105,6 +105,19 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+test("the card's title is the question it shows, with no requester line", async () => {
+  const user = setupUser();
+  render(<Harness questions={threeQuestions} />);
+
+  expect(screen.getByText("Which files should I change?")).toBeVisible();
+  expect(screen.queryByText(/wants to/)).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("How should the notes look?")).toBeVisible();
+  expect(screen.queryByText("Which files should I change?")).toBeNull();
+  expect(screen.getAllByText("How should the notes look?")).toHaveLength(1);
+});
+
 test("the Other note is one of the choices and the answer follows the continuation", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "question-1",

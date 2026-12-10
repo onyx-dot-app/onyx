@@ -139,10 +139,10 @@
   the blocked-send nudge all read it, through `readWaitingToolRequests` or
   `useToolRequestStates`. A background agent's request waits in the dock and
   the activity panel, never on a step, in the header or as a blocked send.
-  The dock shows one request at a time; with more than one, it shows "N of
-  M" and previous and next arrows, and the left and right keys move between
-  them. A request that arrives never replaces the card on screen: only the
-  count changes, and a polite live region names the new request. The
+  The dock shows one request at a time, with no navigation between requests.
+  A request that arrives never replaces the card on screen: it waits behind
+  it, and a polite live region names the new request. A nudge (a blocked
+  send or an activity panel row) shows the request that it points at. The
   requests that a chat's load brings are not new. With
   nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`);
   each chat keeps its own selection, so another chat opens on its newest
@@ -156,8 +156,8 @@
   asks: "Onyx wants to run {headline}", with a background subagent's name
   (`agent_name` set) or a multi-model answer's model name in place of Onyx
   (`ApprovalCard` `requester`); a scheduled-task card reads "Onyx wants to
-  create a scheduled task", and a question card "Onyx wants to ask you a
-  question". The shared view has
+  create a scheduled task". A question card has no requester line: its title
+  is the text of the question that its page shows. The shared view has
   no dock.
   The transcript shows no approval or question cards and no records: the step
   of the call shows the request's state in place

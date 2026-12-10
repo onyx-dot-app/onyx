@@ -12956,7 +12956,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {{requester} quer fazer uma pergunta a você} other {{requester} quer fazer # perguntas a você}}",
         "other": {
           "placeholder": "Outra: digite sua própria resposta",
           "ariaLabel": "Outra resposta para {header}"
@@ -13946,13 +13945,6 @@
     },
     "requestsDock": {
       "label": "Solicitações aguardando você",
-      "position": "{current} de {total}",
-      "previous": {
-        "ariaLabel": "Solicitação anterior"
-      },
-      "next": {
-        "ariaLabel": "Próxima solicitação"
-      },
       "resolvedElsewhere": {
         "toast": "Esta solicitação já foi respondida em outro lugar."
       },

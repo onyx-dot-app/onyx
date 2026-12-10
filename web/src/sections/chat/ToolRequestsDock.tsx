@@ -2,9 +2,6 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
-import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
-import { Section } from "@opal/layouts";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
@@ -45,9 +42,6 @@ const FIRST_ACTION = [
 ]
   .map((control) => `[data-dock-card] ${control}`)
   .join(", ");
-// Arrow keys that a control inside the card uses itself.
-const OWN_ARROW_KEYS =
-  'input, textarea, [contenteditable="true"], [role="radiogroup"]';
 
 interface ToolRequestsDockProps {
   /** Model name to provider slug, for the icons of multi-model answers. */
@@ -83,7 +77,7 @@ function ChatRequestsDock({
   const nudged = useToolRequestUi((state) => state.nudge?.requestId ?? null);
 
   // Keep the request on screen at its current position, so a newer request
-  // only changes the count. An empty dock picks the newest next time.
+  // waits behind it. An empty dock picks the newest next time.
   useEffect(() => {
     if (shownId === null) {
       if (selected !== null) setSelected(null);
@@ -144,11 +138,6 @@ function ChatRequestsDock({
     else dockRef.current?.querySelector<HTMLElement>(FIRST_ACTION)?.focus();
   }, [shownId]);
 
-  // The dock's delegated listeners read the list as it shows now.
-  const showing = useRef({ ids, index });
-  useLayoutEffect(() => {
-    showing.current = { ids, index };
-  });
   const hasCard = shownId !== null;
   useEffect(() => {
     const dock = dockRef.current;
@@ -169,40 +158,15 @@ function ChatRequestsDock({
         event.stopPropagation();
       }
     };
-    // Left and right move between the requests, unless a control in the
-    // card uses the arrow keys itself.
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        (event.target instanceof Element &&
-          event.target.closest(OWN_ARROW_KEYS))
-      )
-        return;
-      const { ids: current, index: at } = showing.current;
-      const rtl = getComputedStyle(dock).direction === "rtl";
-      const next = (event.key === "ArrowRight") !== rtl ? at + 1 : at - 1;
-      const id = current[next];
-      if (id === undefined) return;
-      event.preventDefault();
-      setSelected({ id, index: next });
-    };
     dock.addEventListener("pointerdown", onPointerDown, true);
     dock.addEventListener("click", onClick, true);
-    dock.addEventListener("keydown", onKeyDown);
     return () => {
       dock.removeEventListener("pointerdown", onPointerDown, true);
       dock.removeEventListener("click", onClick, true);
-      dock.removeEventListener("keydown", onKeyDown);
     };
   }, [hasCard]);
 
   if (shown === undefined) return null;
-  const total = requests.length;
-  const select = (next: number) => {
-    const id = ids[next];
-    if (id !== undefined) setSelected({ id, index: next });
-  };
   return (
     <div
       ref={dockRef}
@@ -214,52 +178,20 @@ function ChatRequestsDock({
       <div aria-live="polite" className="sr-only">
         <span key={announcement.seq}>{announcement.text}</span>
       </div>
-      <Section gap={0.5} alignItems="stretch" height="auto">
-        {total > 1 && (
-          <Section
-            flexDirection="row"
-            justifyContent="end"
-            gap={0.25}
-            height="auto"
-          >
-            <Text font="secondary-body" color="text-03">
-              {t("position", { current: index + 1, total })}
-            </Text>
-            <Button
-              icon={SvgChevronLeft}
-              prominence="tertiary"
-              size="xs"
-              disabled={index === 0}
-              aria-label={t("previous.ariaLabel")}
-              tooltip={t("previous.ariaLabel")}
-              onClick={() => select(index - 1)}
-            />
-            <Button
-              icon={SvgChevronRight}
-              prominence="tertiary"
-              size="xs"
-              disabled={index === total - 1}
-              aria-label={t("next.ariaLabel")}
-              tooltip={t("next.ariaLabel")}
-              onClick={() => select(index + 1)}
-            />
-          </Section>
+      <div data-dock-card="" key={shown.id}>
+        {shown.kind === "approval" ? (
+          <ToolApprovalCard
+            request={shown.request}
+            model={
+              shown.multiModel
+                ? getMultiModelLabel(shown.response, modelProviderLookup)
+                : undefined
+            }
+          />
+        ) : (
+          <ToolQuestionCard request={shown.request} />
         )}
-        <div data-dock-card="" key={shown.id}>
-          {shown.kind === "approval" ? (
-            <ToolApprovalCard
-              request={shown.request}
-              model={
-                shown.multiModel
-                  ? getMultiModelLabel(shown.response, modelProviderLookup)
-                  : undefined
-              }
-            />
-          ) : (
-            <ToolQuestionCard request={shown.request} />
-          )}
-        </div>
-      </Section>
+      </div>
     </div>
   );
 }

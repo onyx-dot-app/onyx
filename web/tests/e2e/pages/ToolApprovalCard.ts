@@ -66,44 +66,11 @@ export class ToolApprovalCard {
     ).toBeVisible();
   }
 
-  /** The dock's position, such as "1 of 2", for more than one request. */
-  async expectPosition(
-    current: number,
-    total: number,
-    timeout?: number
-  ): Promise<void> {
+  /** The steps of `count` calls in the transcript wait for approval. */
+  async expectWaitingSteps(count: number): Promise<void> {
     await expect(
-      this.dock.getByText(`${current} of ${total}`, { exact: true })
-    ).toBeVisible({ timeout });
-  }
-
-  /** The dock holds `total` requests, whichever one it shows. */
-  async expectCount(total: number): Promise<void> {
-    await expect(
-      this.dock.getByText(new RegExp(`^\\d+ of ${total}$`))
-    ).toBeVisible();
-  }
-
-  /** With two requests, shows the one that the dock does not show. */
-  async showOther(): Promise<void> {
-    const previous = this.dock.getByRole("button", {
-      name: "Previous request",
-      exact: true,
-    });
-    if (await previous.isEnabled()) await previous.click();
-    else await this.next();
-  }
-
-  async next(): Promise<void> {
-    await this.dock
-      .getByRole("button", { name: "Next request", exact: true })
-      .click();
-  }
-
-  async previous(): Promise<void> {
-    await this.dock
-      .getByRole("button", { name: "Previous request", exact: true })
-      .click();
+      this.transcript.getByText("Waiting for your approval", { exact: true })
+    ).toHaveCount(count, { timeout: 30_000 });
   }
 
   async approve(): Promise<void> {

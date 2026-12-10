@@ -100,10 +100,6 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     }
   }
 
-  const headline = t("header", {
-    count: total,
-    requester: tCommon("approvalCard.defaultRequester"),
-  });
   const item = request.questions[page];
   const choice = item ? choiceOf(item) : NO_CHOICE;
   const footerHint =
@@ -149,8 +145,13 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 height="auto"
               >
                 <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                <Text as="p" font="main-ui-muted" color="text-04" role="status">
-                  {headline}
+                <Text
+                  as="p"
+                  font="main-ui-action"
+                  color="text-05"
+                  wordWrap="wrap-anywhere"
+                >
+                  {item?.question}
                 </Text>
               </Section>
               {total > 1 && (
@@ -173,11 +174,6 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 className="outline-none"
               >
                 <Section gap={3} alignItems="stretch" height="auto">
-                  <Content
-                    font="main-ui-action"
-                    title={item.question}
-                    description={item.header}
-                  />
                   <QuestionOptions
                     key={item.id}
                     question={item}

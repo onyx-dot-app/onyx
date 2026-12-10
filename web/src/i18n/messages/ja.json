@@ -12956,7 +12956,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, other {{requester} から # 件の質問があります}}",
         "other": {
           "placeholder": "その他: 独自の回答を入力",
           "ariaLabel": "{header} へのその他の回答"
@@ -13946,13 +13945,6 @@
     },
     "requestsDock": {
       "label": "あなたの対応を待っているリクエスト",
-      "position": "{current} / {total}",
-      "previous": {
-        "ariaLabel": "前のリクエスト"
-      },
-      "next": {
-        "ariaLabel": "次のリクエスト"
-      },
       "resolvedElsewhere": {
         "toast": "このリクエストは別の場所で既に回答されています。"
       },

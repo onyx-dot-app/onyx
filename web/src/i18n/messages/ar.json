@@ -12956,7 +12956,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {يريد {requester} أن يطرح عليك سؤالاً} other {يريد {requester} أن يطرح عليك # أسئلة}}",
         "other": {
           "placeholder": "أخرى: اكتب إجابتك الخاصة",
           "ariaLabel": "إجابة أخرى عن {header}"
@@ -13946,13 +13945,6 @@
     },
     "requestsDock": {
       "label": "طلبات بانتظارك",
-      "position": "{current} من {total}",
-      "previous": {
-        "ariaLabel": "الطلب السابق"
-      },
-      "next": {
-        "ariaLabel": "الطلب التالي"
-      },
       "resolvedElsewhere": {
         "toast": "تمت الإجابة عن هذا الطلب في مكان آخر."
       },

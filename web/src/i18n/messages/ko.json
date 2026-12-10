@@ -12956,7 +12956,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, other {{requester}에서 질문 #개를 하려고 합니다}}",
         "other": {
           "placeholder": "기타: 직접 답변 입력",
           "ariaLabel": "{header}에 대한 기타 답변"
@@ -13946,13 +13945,6 @@
     },
     "requestsDock": {
       "label": "응답을 기다리는 요청",
-      "position": "{current} / {total}",
-      "previous": {
-        "ariaLabel": "이전 요청"
-      },
-      "next": {
-        "ariaLabel": "다음 요청"
-      },
       "resolvedElsewhere": {
         "toast": "이 요청은 이미 다른 곳에서 답변되었습니다."
       },

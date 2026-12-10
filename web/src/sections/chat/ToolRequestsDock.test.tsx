@@ -159,7 +159,7 @@ beforeEach(() => {
   useChatSessionStore.getState().createSession("s");
 });
 
-test("shows one waiting request at a time, newest first, with arrows between them", async () => {
+test("shows one waiting request at a time, newest first, with no navigation between them", async () => {
   const user = setupUser();
   showChat([
     question(1, null, [2]),
@@ -181,33 +181,34 @@ test("shows one waiting request at a time, newest first, with arrows between the
   renderDock();
 
   expect(screen.getAllByTestId("tool-approval-card")).toHaveLength(1);
-  expect(screen.getByText("1 of 4")).toBeVisible();
   expect(shownTool()).toBe("second_tool");
-  const previous = screen.getByRole("button", { name: "Previous request" });
-  const next = screen.getByRole("button", { name: "Next request" });
-  expect(previous).toBeDisabled();
+  expect(screen.queryByText(/^\d+ of \d+$/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /request$/ })
+  ).not.toBeInTheDocument();
+  screen.getByRole("button", { name: "Approve this action once" }).focus();
+  await user.keyboard("{ArrowRight}{ArrowLeft}");
+  expect(shownTool()).toBe("second_tool");
 
-  for (const tool of ["first_tool", "unresolved_tool", "agent_tool"]) {
-    await user.click(next);
-    expect(shownTool()).toBe(tool);
+  const seen = [shownTool()];
+  for (const tool of ["second_tool", "first_tool", "unresolved_tool"]) {
+    act(() => useToolRequestUi.getState().recordStatus(tool, "approved"));
+    seen.push(shownTool());
   }
-  expect(screen.getByText("4 of 4")).toBeVisible();
-  expect(next).toBeDisabled();
-  expect(screen.getByText("Researcher wants to run agent_tool")).toBeVisible();
+  expect(seen).toEqual([
+    "second_tool",
+    "first_tool",
+    "unresolved_tool",
+    "agent_tool",
+  ]);
   // A subagent's request names the subagent in the card's one title line.
+  expect(screen.getByText("Researcher wants to run agent_tool")).toBeVisible();
   expect(
     screen.getByTestId("tool-requests-dock").textContent?.match(/wants to/g)
   ).toHaveLength(1);
-  await user.click(previous);
-  expect(screen.getByText("Onyx wants to run unresolved_tool")).toBeVisible();
-  await user.click(next);
-
-  await user.click(previous);
-  expect(shownTool()).toBe("unresolved_tool");
 });
 
-test("a decision moves to the next request, and the dock leaves when none waits", async () => {
-  const user = setupUser();
+test("a decision moves to the next request, and the dock leaves when none waits", () => {
   showChat([
     question(1, null, [2]),
     answer(2, 1, [
@@ -217,24 +218,21 @@ test("a decision moves to the next request, and the dock leaves when none waits"
     ]),
   ]);
   renderDock();
-  await user.click(screen.getByRole("button", { name: "Next request" }));
+  expect(shownTool()).toBe("third_tool");
+
+  act(() => useToolRequestUi.getState().recordStatus("third_tool", "approved"));
   expect(shownTool()).toBe("second_tool");
 
   act(() =>
-    useToolRequestUi.getState().recordStatus("second_tool", "approved")
+    useToolRequestUi.getState().recordStatus("second_tool", "rejected")
   );
   expect(shownTool()).toBe("first_tool");
-  expect(screen.getByText("2 of 2")).toBeVisible();
 
-  act(() => useToolRequestUi.getState().recordStatus("first_tool", "rejected"));
-  expect(shownTool()).toBe("third_tool");
-  expect(screen.queryByText(/ of /)).not.toBeInTheDocument();
-
-  act(() => useToolRequestUi.getState().recordStatus("third_tool", "approved"));
+  act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
   expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
 });
 
-test("a newer request never replaces the card on screen; only the count changes", async () => {
+test("a newer request never replaces the card on screen", () => {
   const packets = [request("first_tool")];
   showChat([question(1, null, [2]), answer(2, 1, packets)]);
   renderDock();
@@ -243,13 +241,14 @@ test("a newer request never replaces the card on screen; only the count changes"
   const withSecond = [...packets, request("second_tool")];
   act(() => showChat([question(1, null, [2]), answer(2, 1, withSecond)]));
   expect(shownTool()).toBe("first_tool");
-  expect(screen.getByText("2 of 2")).toBeVisible();
+  // The newer request shows once the user decides the one on screen.
+  act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
+  expect(shownTool()).toBe("second_tool");
 
   // Once the dock empties, the next pick is the newest again.
-  act(() => {
-    useToolRequestUi.getState().recordStatus("first_tool", "approved");
-    useToolRequestUi.getState().recordStatus("second_tool", "approved");
-  });
+  act(() =>
+    useToolRequestUi.getState().recordStatus("second_tool", "approved")
+  );
   expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
   act(() =>
     showChat([
@@ -262,10 +261,9 @@ test("a newer request never replaces the card on screen; only the count changes"
     ])
   );
   expect(shownTool()).toBe("fourth_tool");
-  expect(screen.getByText("1 of 2")).toBeVisible();
 });
 
-test("a new request is announced politely, and the position is not", () => {
+test("a new request is announced politely", () => {
   const packets = [request("first_tool")];
   showChat([question(1, null, [2]), answer(2, 1, packets)]);
   renderDock();
@@ -280,28 +278,7 @@ test("a new request is announced politely, and the position is not", () => {
     ])
   );
   expect(live).toHaveTextContent("New request: second_tool");
-  expect(screen.getByText("2 of 2")).not.toHaveAttribute("aria-live");
   expect(dock.querySelectorAll("[aria-live]")).toHaveLength(1);
-});
-
-test("left and right arrow keys move between requests", async () => {
-  const user = setupUser();
-  showChat([
-    question(1, null, [2]),
-    answer(2, 1, [request("first_tool"), request("second_tool")]),
-  ]);
-  renderDock();
-  const approve = () =>
-    screen.getByRole("button", { name: "Approve this action once" });
-  approve().focus();
-
-  await user.keyboard("{ArrowRight}");
-  expect(shownTool()).toBe("first_tool");
-  // The focus stays on the card that shows.
-  expect(approve()).toHaveFocus();
-  await user.keyboard("{ArrowLeft}");
-  expect(shownTool()).toBe("second_tool");
-  expect(approve()).toHaveFocus();
 });
 
 test("after a decision the focus moves to the next card's first action, or to the input", async () => {
@@ -363,11 +340,10 @@ test("shows a waiting question with its answers", () => {
 
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
   expect(screen.getByText("Which files?")).toBeVisible();
-  expect(screen.getByText("1 of 2")).toBeVisible();
+  expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
 });
 
-test("names the model of each answer in a multi-model turn", async () => {
-  const user = setupUser();
+test("names the model of each answer in a multi-model turn", () => {
   showChat([
     question(1, null, [2, 3]),
     answer(2, 1, [request("left_tool")], {
@@ -387,7 +363,7 @@ test("names the model of each answer in a multi-model turn", async () => {
   expect(
     within(dock).getByText("Model B wants to run right_tool")
   ).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Next request" }));
+  act(() => useToolRequestUi.getState().recordStatus("right_tool", "approved"));
   expect(
     within(dock).getByText("Model A wants to run left_tool")
   ).toBeVisible();
@@ -408,8 +384,8 @@ test("a nudge shows the request that it points at", () => {
   expect(shownTool()).toBe("first_tool");
 });
 
-test("switching chats opens the other chat on its newest request and announces nothing", async () => {
-  const user = setupUser();
+test("switching chats opens the other chat on its newest request and announces nothing", () => {
+  Element.prototype.scrollIntoView = jest.fn();
   useChatSessionStore.getState().createSession("t");
   showChat([
     question(1, null, [2]),
@@ -423,13 +399,12 @@ test("switching chats opens the other chat on its newest request and announces n
     "t"
   );
   renderDock();
-  await user.click(screen.getByRole("button", { name: "Next request" }));
+  act(() => useToolRequestUi.getState().nudgeRequest("first_tool"));
   expect(shownTool()).toBe("first_tool");
 
   act(() => useChatSessionStore.setState({ currentSessionId: "t" }));
 
   expect(shownTool()).toBe("other_new");
-  expect(screen.getByText("1 of 2")).toBeVisible();
   expect(
     screen
       .getByTestId("tool-requests-dock")

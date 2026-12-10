@@ -12956,7 +12956,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, other {{requester} 想问你 # 个问题}}",
         "other": {
           "placeholder": "其他：输入您自己的答案",
           "ariaLabel": "{header} 的其他答案"
@@ -13946,13 +13945,6 @@
     },
     "requestsDock": {
       "label": "等待你处理的请求",
-      "position": "第 {current} 个，共 {total} 个",
-      "previous": {
-        "ariaLabel": "上一个请求"
-      },
-      "next": {
-        "ariaLabel": "下一个请求"
-      },
       "resolvedElsewhere": {
         "toast": "此请求已在其他地方得到回答。"
       },

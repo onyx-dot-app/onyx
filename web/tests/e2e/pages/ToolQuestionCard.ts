@@ -39,6 +39,22 @@ export class ToolQuestionCard {
     );
   }
 
+  /** The question's step waits for the answer, whichever request the dock
+   * shows. */
+  async expectStepWaits(): Promise<void> {
+    await expect(
+      this.transcript.getByText("Waiting for your answer", { exact: true })
+    ).toBeVisible({ timeout: 30_000 });
+  }
+
+  /** The activity card's row of the waiting question opens it in the dock. */
+  async openFromActivity(): Promise<void> {
+    await this.page
+      .getByRole("region", { name: "Activity" })
+      .getByText("Answer a question", { exact: true })
+      .click();
+  }
+
   /** The options, in the order the card shows them. */
   async expectOptions(options: string[]): Promise<void> {
     await expect(this.card.getByRole("radio")).toHaveCount(options.length);
