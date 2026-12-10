@@ -11408,6 +11408,61 @@
         "label": "Contient une lettre majuscule."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Des réponses sourcées à partir des données de votre entreprise"
+          },
+          "models": {
+            "text": "Modèles inclus, rien à configurer"
+          },
+          "people": {
+            "text": "Jusqu'à 5 personnes de votre entreprise"
+          },
+          "trial": {
+            "text": "Essai de 14 jours, aucune carte requise"
+          }
+        },
+        "heading": {
+          "title": "Ce que propose le playground"
+        },
+        "limits": {
+          "text": "Le playground a des limites et se termine après l'essai, puis reste en lecture seule pendant 7 jours. Il ne peut pas devenir votre espace de travail à long terme, mais nous pouvons ajouter quelques jours si besoin."
+        }
+      },
+      "factsLine": {
+        "text": "Essai de 14 jours · Aucune carte requise · Jusqu'à 5 personnes"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business ou Enterprise, parlez-nous",
+          "title": "Onyx pour votre entreprise"
+        },
+        "compare": {
+          "text": "[Comparer les éditions]({url})"
+        },
+        "heading": {
+          "title": "Besoin d'Onyx à long terme ?"
+        },
+        "note": {
+          "text": "Le playground se termine après l'essai et ne peut pas devenir votre espace de travail à long terme."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratuite et open source",
+          "title": "L'héberger vous-même"
+        }
+      },
+      "subtitle": {
+        "text": "Connectez-vous avec votre e-mail professionnel pour démarrer votre essai de 14 jours."
+      },
+      "terms": {
+        "text": "En continuant avec Google ou par e-mail, vous acceptez les [conditions du playground]({url}). Votre espace de travail et ses données sont supprimés 21 jours après l'inscription."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Retour à la connexion](/auth/login)"

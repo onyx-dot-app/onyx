@@ -11408,6 +11408,61 @@
         "label": "包含大写字母。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "基于公司数据、附带来源的回答"
+          },
+          "models": {
+            "text": "已包含模型，无需设置"
+          },
+          "people": {
+            "text": "最多 5 位公司同事"
+          },
+          "trial": {
+            "text": "14 天试用，无需银行卡"
+          }
+        },
+        "heading": {
+          "title": "Playground 包含什么"
+        },
+        "limits": {
+          "text": "Playground 有使用限制，试用结束后会保持只读 7 天。它无法成为你的长期工作区，但如有需要，我们可以延长几天。"
+        }
+      },
+      "factsLine": {
+        "text": "14 天试用 · 无需银行卡 · 最多 5 人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 或 Enterprise，联系我们",
+          "title": "为你的公司使用 Onyx"
+        },
+        "compare": {
+          "text": "[比较版本]({url})"
+        },
+        "heading": {
+          "title": "需要长期使用 Onyx？"
+        },
+        "note": {
+          "text": "Playground 在试用结束后关闭，无法成为你的长期工作区。"
+        },
+        "selfHost": {
+          "description": "Community Edition，免费开源",
+          "title": "自行托管"
+        }
+      },
+      "subtitle": {
+        "text": "使用工作邮箱登录，开始 14 天试用。"
+      },
+      "terms": {
+        "text": "使用 Google 或邮箱继续，即表示你同意 [Playground 条款]({url})。你的工作区及其数据会在注册 21 天后删除。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[返回登录](/auth/login)"

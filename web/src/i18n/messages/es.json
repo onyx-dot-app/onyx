@@ -11408,6 +11408,61 @@
         "label": "Contiene una letra mayúscula."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Respuestas con fuentes a partir de los datos de tu empresa"
+          },
+          "models": {
+            "text": "Modelos incluidos, nada que configurar"
+          },
+          "people": {
+            "text": "Hasta 5 personas de tu empresa"
+          },
+          "trial": {
+            "text": "Prueba de 14 días, sin tarjeta"
+          }
+        },
+        "heading": {
+          "title": "Qué incluye el playground"
+        },
+        "limits": {
+          "text": "El playground tiene límites y termina después de la prueba; luego queda en solo lectura durante 7 días. No puede convertirse en tu espacio de trabajo a largo plazo, pero podemos añadir unos días si los necesitas."
+        }
+      },
+      "factsLine": {
+        "text": "Prueba de 14 días · Sin tarjeta · Hasta 5 personas"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business o Enterprise, habla con nosotros",
+          "title": "Onyx para tu empresa"
+        },
+        "compare": {
+          "text": "[Comparar ediciones]({url})"
+        },
+        "heading": {
+          "title": "¿Necesitas Onyx a largo plazo?"
+        },
+        "note": {
+          "text": "El playground termina después de la prueba y no puede convertirse en tu espacio de trabajo a largo plazo."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratis y de código abierto",
+          "title": "Alójalo tú mismo"
+        }
+      },
+      "subtitle": {
+        "text": "Inicia sesión con tu correo de trabajo para empezar tu prueba de 14 días."
+      },
+      "terms": {
+        "text": "Al continuar con Google o por correo, aceptas los [términos del playground]({url}). Tu espacio de trabajo y sus datos se eliminan 21 días después del registro."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Volver al inicio de sesión](/auth/login)"

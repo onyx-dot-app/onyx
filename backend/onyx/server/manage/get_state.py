@@ -43,7 +43,7 @@ from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
 
 logger = setup_logger()
 
@@ -247,6 +247,7 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         magic_link_enabled=MAGIC_LINK_ENABLED
         and EMAIL_CONFIGURED
         and not is_sso_only(allow_fallback=True),
+        is_playground=IS_PLAYGROUND,
         sso_providers=await run_in_threadpool(_fetch_sso_provider_options),
         default_language=(
             None

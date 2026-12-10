@@ -11408,6 +11408,61 @@
         "label": "Contém letra maiúscula."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Respostas com fontes a partir dos dados da sua empresa"
+          },
+          "models": {
+            "text": "Modelos incluídos, nada para configurar"
+          },
+          "people": {
+            "text": "Até 5 pessoas da sua empresa"
+          },
+          "trial": {
+            "text": "Teste de 14 dias, sem cartão"
+          }
+        },
+        "heading": {
+          "title": "O que o playground oferece"
+        },
+        "limits": {
+          "text": "O playground tem limites e termina após o teste; depois fica somente leitura por 7 dias. Ele não pode se tornar seu espaço de trabalho de longo prazo, mas podemos adicionar alguns dias se você precisar."
+        }
+      },
+      "factsLine": {
+        "text": "Teste de 14 dias · Sem cartão · Até 5 pessoas"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business ou Enterprise, fale conosco",
+          "title": "Onyx para sua empresa"
+        },
+        "compare": {
+          "text": "[Comparar edições]({url})"
+        },
+        "heading": {
+          "title": "Precisa do Onyx a longo prazo?"
+        },
+        "note": {
+          "text": "O playground termina após o teste e não pode se tornar seu espaço de trabalho de longo prazo."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratuita e de código aberto",
+          "title": "Hospede você mesmo"
+        }
+      },
+      "subtitle": {
+        "text": "Entre com seu e-mail de trabalho para iniciar seu teste de 14 dias."
+      },
+      "terms": {
+        "text": "Ao continuar com o Google ou por e-mail, você aceita os [termos do playground]({url}). Seu espaço de trabalho e os dados dele são excluídos 21 dias após o cadastro."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Voltar ao login](/auth/login)"

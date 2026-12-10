@@ -11408,6 +11408,61 @@
         "label": "대문자를 포함합니다."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "회사 데이터를 바탕으로 출처가 있는 답변"
+          },
+          "models": {
+            "text": "모델 포함, 설정 불필요"
+          },
+          "people": {
+            "text": "회사 사람 최대 5명"
+          },
+          "trial": {
+            "text": "14일 체험, 카드 불필요"
+          }
+        },
+        "heading": {
+          "title": "플레이그라운드에서 할 수 있는 것"
+        },
+        "limits": {
+          "text": "플레이그라운드에는 제한이 있으며 체험이 끝나면 7일 동안 읽기 전용으로 유지됩니다. 장기 워크스페이스로 전환할 수는 없지만, 필요하면 며칠 연장해 드릴 수 있습니다."
+        }
+      },
+      "factsLine": {
+        "text": "14일 체험 · 카드 불필요 · 최대 5명"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 또는 Enterprise, 문의하기",
+          "title": "회사용 Onyx"
+        },
+        "compare": {
+          "text": "[에디션 비교]({url})"
+        },
+        "heading": {
+          "title": "Onyx를 장기적으로 사용하려면?"
+        },
+        "note": {
+          "text": "플레이그라운드는 체험이 끝나면 종료되며 장기 워크스페이스가 될 수 없습니다."
+        },
+        "selfHost": {
+          "description": "Community Edition, 무료 오픈 소스",
+          "title": "직접 호스팅"
+        }
+      },
+      "subtitle": {
+        "text": "회사 이메일로 로그인하고 14일 체험을 시작하세요."
+      },
+      "terms": {
+        "text": "Google 또는 이메일로 계속하면 [플레이그라운드 약관]({url})에 동의하게 됩니다. 워크스페이스와 데이터는 가입 21일 후 삭제됩니다."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[로그인으로 돌아가기](/auth/login)"

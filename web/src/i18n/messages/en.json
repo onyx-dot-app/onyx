@@ -11408,6 +11408,61 @@
         "label": "Contains uppercase letter."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Cited answers from your company's data"
+          },
+          "models": {
+            "text": "Models included, nothing to set up"
+          },
+          "people": {
+            "text": "Up to 5 people from your company"
+          },
+          "trial": {
+            "text": "14-day trial, no card needed"
+          }
+        },
+        "heading": {
+          "title": "What's in the playground"
+        },
+        "limits": {
+          "text": "The playground has limits and ends after the trial, then stays read-only for 7 days. It can't become your long-term workspace, but we can add a few days if you need them."
+        }
+      },
+      "factsLine": {
+        "text": "14-day trial · No card needed · Up to 5 people"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business or Enterprise, talk to us",
+          "title": "Onyx for your company"
+        },
+        "compare": {
+          "text": "[Compare editions]({url})"
+        },
+        "heading": {
+          "title": "Need Onyx long term?"
+        },
+        "note": {
+          "text": "The playground ends after the trial and can't become your long-term workspace."
+        },
+        "selfHost": {
+          "description": "Community Edition, free and open source",
+          "title": "Host it yourself"
+        }
+      },
+      "subtitle": {
+        "text": "Sign in with your work email to start your 14-day trial."
+      },
+      "terms": {
+        "text": "By continuing with Google or email, you agree to the [playground terms]({url}). Your workspace and its data are deleted 21 days after sign-up."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Back to Login](/auth/login)"

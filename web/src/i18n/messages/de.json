@@ -11408,6 +11408,61 @@
         "label": "Enthält einen Großbuchstaben."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Antworten mit Quellen aus den Daten Ihres Unternehmens"
+          },
+          "models": {
+            "text": "Modelle inklusive, nichts einzurichten"
+          },
+          "people": {
+            "text": "Bis zu 5 Personen aus Ihrem Unternehmen"
+          },
+          "trial": {
+            "text": "14-tägige Testphase, keine Karte nötig"
+          }
+        },
+        "heading": {
+          "title": "Das bietet der Playground"
+        },
+        "limits": {
+          "text": "Der Playground hat Limits und endet nach der Testphase. Danach ist er 7 Tage lang schreibgeschützt. Er kann nicht Ihr dauerhafter Workspace werden, aber wir können bei Bedarf ein paar Tage hinzufügen."
+        }
+      },
+      "factsLine": {
+        "text": "14-tägige Testphase · Keine Karte nötig · Bis zu 5 Personen"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business oder Enterprise, sprechen Sie mit uns",
+          "title": "Onyx für Ihr Unternehmen"
+        },
+        "compare": {
+          "text": "[Editionen vergleichen]({url})"
+        },
+        "heading": {
+          "title": "Onyx langfristig nutzen?"
+        },
+        "note": {
+          "text": "Der Playground endet nach der Testphase und kann nicht Ihr dauerhafter Workspace werden."
+        },
+        "selfHost": {
+          "description": "Community Edition, kostenlos und Open Source",
+          "title": "Selbst hosten"
+        }
+      },
+      "subtitle": {
+        "text": "Melden Sie sich mit Ihrer geschäftlichen E-Mail an, um Ihre 14-tägige Testphase zu starten."
+      },
+      "terms": {
+        "text": "Wenn Sie mit Google oder per E-Mail fortfahren, stimmen Sie den [Playground-Bedingungen]({url}) zu. Ihr Workspace und seine Daten werden 21 Tage nach der Anmeldung gelöscht."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Zurück zur Anmeldung](/auth/login)"

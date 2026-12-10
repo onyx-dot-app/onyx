@@ -7,6 +7,8 @@ import { validateInternalRedirect } from "@/lib/auth/utils";
 import { SSO_AUTO_REDIRECT_PARAM } from "@/lib/auth/paths";
 import type { Route } from "next";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
+import PlaygroundSignInCard from "@/sections/auth/playground/PlaygroundSignInCard";
+import PlaygroundSignInForm from "@/sections/auth/playground/PlaygroundSignInForm";
 import LoginPage from "./LoginPage";
 
 export interface PageProps {
@@ -72,6 +74,19 @@ export default async function Page(props: PageProps) {
     } catch (e) {
       console.log(`Some fetch failed for the login page - ${e}`);
     }
+  }
+
+  // The card offers only Google and the email link, so it needs the link on.
+  if (authTypeMetadata?.isPlayground && authTypeMetadata.magicLinkEnabled) {
+    return (
+      <PlaygroundSignInCard>
+        <PlaygroundSignInForm
+          authUrl={authUrl}
+          nextUrl={nextUrl}
+          verified={verified}
+        />
+      </PlaygroundSignInCard>
+    );
   }
 
   return (
