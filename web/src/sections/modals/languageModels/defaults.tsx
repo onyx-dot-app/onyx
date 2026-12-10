@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
+import { SvgSlash } from "@opal/icons";
 import { InputHorizontal, Section } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import type { ModelRoleName } from "@/lib/badges/components";
@@ -47,6 +48,7 @@ const ROLE_ORDER: DefaultRole[] = [
   "chat_naming",
   "search_selection",
   "memory_dreaming",
+  "auto_approval",
   "stt",
   "tts",
 ];
@@ -59,6 +61,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
     defaultMemoryDreaming,
+    defaultAutoApproval,
     defaultStt,
     defaultTts,
   } = useAdminLanguageModels();
@@ -71,6 +74,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
       memory_dreaming: defaultMemoryDreaming,
+      auto_approval: defaultAutoApproval,
       stt: defaultStt,
       tts: defaultTts,
       image_generation: defaultImageGeneration,
@@ -93,6 +97,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
     defaultMemoryDreaming,
+    defaultAutoApproval,
     defaultStt,
     defaultTts,
     defaultImageGeneration,
@@ -106,7 +111,9 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
     return model.supports_image_generation === true;
   if (role === "stt") return model.supports_stt === true;
   if (role === "tts") return model.supports_tts === true;
-  // Search Decision takes a chat or a decision model.
+  // Search Decision takes a chat or a decision model; Auto Approval only a
+  // decision model.
+  if (role === "auto_approval") return model.supports_decisions === true;
   if (role === "search_selection" && model.supports_decisions === true)
     return true;
   if (model.supports_chat === false) return false;
@@ -234,8 +241,14 @@ function effectiveChoice(
   const models = candidateModels(candidates, role);
   const picked = choices[role]?.id;
   if (picked != null && models.some((m) => m.id === picked)) return picked;
-  if (OPTIONAL_ROLES.has(role)) return null;
+  if (OPTIONAL_ROLES.has(role) || disabledByChoice(role, choices)) return null;
   return models.length === 1 ? (models[0]?.id ?? null) : null;
+}
+
+/** The admin picked the Disable row of a role that a model can be turned
+ *  off for. */
+function disabledByChoice(role: DefaultRole, choices: DefaultChoices): boolean {
+  return DISABLEABLE_ROLES.has(role) && choices[role]?.id === null;
 }
 
 /** The backend's role changes for the chosen replacements: a model, or null
@@ -264,6 +277,7 @@ export function choicesComplete(
   return affected.every(
     (d) =>
       OPTIONAL_ROLES.has(d.role) ||
+      disabledByChoice(d.role, choices) ||
       candidateModels(candidates, d.role).length < 2 ||
       effectiveChoice(d.role, candidates, choices) !== null
   );
@@ -310,6 +324,11 @@ function useRoleCopy(): Record<
       title: chatPreferences("memoryDreamingModel.title"),
       description: chatPreferences("memoryDreamingModel.description"),
     },
+    auto_approval: {
+      title: chatPreferences("autoApprovalModel.title"),
+      description: chatPreferences("autoApprovalModel.description"),
+      lost: t("flows.autoApproval.lost"),
+    },
     stt: {
       title: voice("stt.title"),
       description: voice("stt.description"),
@@ -333,8 +352,13 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
   "memory_dreaming",
 ]);
 
+/** Roles whose feature an admin can turn off here (a Disable row); unset,
+ *  the feature is off rather than on the chat model. */
+const DISABLEABLE_ROLES: ReadonlySet<DefaultRole> = new Set(["auto_approval"]);
+
 const CHAT: readonly ModelCapability[] = ["chat"];
 const CHAT_OR_DECISION: readonly ModelCapability[] = ["chat", "decision"];
+const DECISION: readonly ModelCapability[] = ["decision"];
 const VISION: readonly ModelCapability[] = ["vision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 const STT: readonly ModelCapability[] = ["stt"];
@@ -398,6 +422,24 @@ function RoleSelect({
           capabilities={IMAGE}
           providers={providers}
           value={value}
+          disabled={disabled}
+          onChange={pick}
+        />
+      );
+    case "auto_approval":
+      return (
+        <SimpleModelSelector
+          nullable
+          capabilities={DECISION}
+          globalDefault={{
+            icon: SvgSlash,
+            label: chatPreferences("taskModels.disableAutoApproval.label"),
+          }}
+          // Picking Disable must record a choice even while none is made.
+          emitNullWhenEmpty={choice === undefined}
+          providers={providers}
+          value={value}
+          grouped={grouped}
           disabled={disabled}
           onChange={pick}
         />

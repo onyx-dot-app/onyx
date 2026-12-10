@@ -733,19 +733,37 @@ def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:
         "list_tickets",
         "get_uptime",
     ]
-    stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
-    search = stubs.async_functions["tool_search"]
-    [match] = cast(list[dict[str, str]], search("tickets", limit=1))
+    stub = index.search("tickets", 1)[0].stub
+    search = build_tool_stubs(CLAUDE_CODE_MODE, tools).async_functions["search_tools"]
+    [match] = cast(list[dict[str, str]], search("tickets", max=1))
     assert match == {
         "name": "list_tickets",
         "description": "List support tickets.",
-        "stub": index.search("tickets", 1)[0].stub,
+        "stub": stub,
     }
     assert search("weather") == []
     with pytest.raises(TypeError):
         search(1)
+
+    # The Codex shape: `{"tools": [{name, description}]}`, each description
+    # ending with the stub.
+    stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
+    search = stubs.async_functions["tool_search"]
+    assert search("tickets", limit=1) == {
+        "tools": [
+            {"name": "list_tickets", "description": f"List support tickets.\n\n{stub}"}
+        ]
+    }
+    assert search("weather") == {"tools": []}
     with pytest.raises(ValueError):
         search("tickets", limit=0)
+    all_tools = cast(list[dict[str, str]], stubs.global_values["ALL_TOOLS"])
+    assert [tool["name"] for tool in all_tools] == [
+        "get_uptime",
+        "list_tickets",
+        "send_email",
+    ]
+    assert build_tool_stubs(CLAUDE_CODE_MODE, tools).global_values == {}
 
     many = [
         FakeTool(f"ticket_{n}", _unused, exposure=CodeModeExposure.DEFERRED)
@@ -759,7 +777,12 @@ def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:
         search = build_tool_stubs(shape, many).async_functions[shape.search_name]
         assert list(inspect.signature(search).parameters) == ["query", limit]
         found = search("ticket", **{limit: 100})
-        assert isinstance(found, list) and len(found) == MAX_TOOL_SEARCH_LIMIT
+        matches = (
+            cast(dict[str, list[object]], found)["tools"]
+            if shape.codex_discovery
+            else cast(list[object], found)
+        )
+        assert len(matches) == MAX_TOOL_SEARCH_LIMIT
     with pytest.raises(ValueError, match="max must be at least 1"):
         build_tool_stubs(CLAUDE_CODE_MODE, many).async_functions["search_tools"](
             "ticket", max=0
@@ -1136,7 +1159,9 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     }
     stubs = build_tool_stubs(OPENAI_CODE_MODE, [tool(items)])
     [function] = stubs.functions.values()
-    assert "class Mcp13dListItemsResult(TypedDict):" in function.declarations[0]
+    assert (
+        "class Mcp13dListItemsStructuredContent(TypedDict):" in function.declarations[0]
+    )
     ast.parse(_full_text(stubs))
 
     compatibility: dict[str, JsonValue] = {
@@ -1146,8 +1171,11 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     [function] = build_tool_stubs(
         OPENAI_CODE_MODE, [tool(compatibility)]
     ).functions.values()
-    assert function.declarations == ()
-    assert ") -> dict[str, Any]:" in function.stub
+    # The structured content falls back to a dict; only the CallToolResult
+    # wrapper is declared.
+    [declaration] = function.declarations
+    assert "structuredContent: NotRequired[dict[str, Any]]" in declaration
+    assert ") -> Mcp13dListItemsResult:" in function.stub
 
 
 def _titled_item() -> type[BaseModel]:
@@ -1199,7 +1227,7 @@ def test_soft_keywords_keep_their_names_as_arguments_and_fields() -> None:
         in (function.stub)
     )
     assert (
-        "class Mcp1AcmeListItemsResult(TypedDict):\n    type: str"
+        "class Mcp1AcmeListItemsStructuredContent(TypedDict):\n    type: str"
         in (function.declarations[0])
     )
     assert function.argument_names == {"type": "type"}

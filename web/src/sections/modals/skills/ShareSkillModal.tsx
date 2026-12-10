@@ -48,13 +48,16 @@ import {
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
 import type {
   CustomSkill,
+  OrganizationLibraryDefaultAccess,
   SkillSharePermission,
   SkillInstallationPolicy,
 } from "@/lib/skills/types";
 import {
   canChangeOrganizationAccess,
+  companyPolicyLevels,
   groupAccessRows,
   groupSettingChanges,
+  hiddenFromOrganization,
   serializeSkillSharing,
   type GroupSettingRow,
   type SkillSharingDraft,
@@ -65,6 +68,7 @@ import {
   SvgArrowExchange,
   SvgArrowLeft,
   SvgBubbleText,
+  SvgEyeOff,
   SvgLock,
   SvgOrganization,
   SvgShare,
@@ -73,11 +77,8 @@ import {
   SvgUsers,
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
-import {
-  usePolicyOptions,
-  usePublishAction,
-  useSharingAllowed,
-} from "@/lib/skills/hooks";
+import useUserSkills from "@/hooks/useUserSkills";
+import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import {
   INHERIT,
   fromPolicyChoice,
@@ -102,7 +103,8 @@ type ShareSkillModalProps = {
   | {
       mode: "edit";
       skillId: string;
-      fallbackTitle?: string | RichStr;
+      /** The title until the skill loads. */
+      fallbackTitle: string | RichStr;
       onSaved: () => void;
     }
 );
@@ -133,6 +135,9 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       ? ("share.plugin" as const)
       : ("share" as const);
   const skillCopy = useTranslations("skills");
+  const defaultAccessCopy = useTranslations(
+    "admin.skillPublishing.defaultAccess"
+  );
   const permissionOptions = useSharePermissionOptions();
   const scopeOptions = useShareScopeOptions();
   const { data: shareableUsersData } = useShareableUsers({
@@ -155,14 +160,15 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
-  const companyOptions = usePolicyOptions({
-    inherit: {
-      scope: "skill",
-      policy: loadedSkill?.default_installation_policy ?? null,
-    },
-  });
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction();
+  // A new skill has no publish_action of its own; the skills list carries
+  // the user's.
+  const newSkillList = useUserSkills(props.mode === "create");
+  const newSkillListFailed = !newSkillList.data && !!newSkillList.error;
+  const publishAction =
+    props.mode === "create"
+      ? newSkillList.data?.publish_action
+      : loadedSkill?.publish_action;
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
   const publishedVersion = loadedSkill?.published_version_number ?? null;
@@ -194,13 +200,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const [view, setView] = useState<ShareModalView>("share");
   const [installationPolicy, setInstallationPolicy] =
     useState<SkillInstallationPolicy | null>(null);
-  const groupPolicyOptions = usePolicyOptions({
-    inherit: {
-      scope: "group",
-      policy:
-        installationPolicy ?? loadedSkill?.default_installation_policy ?? null,
-    },
-  });
   const [initialPolicy, setInitialPolicy] =
     useState<SkillInstallationPolicy | null>(null);
   const [groupSettings, setGroupSettings] = useState<GroupSettingRow[]>([]);
@@ -277,7 +276,42 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const canEditOrgVisibility =
     !!skill && canChangeOrganizationAccess(skill, isOrganizationManager);
   const isPublished = props.mode === "edit" && initialState?.isPublic === true;
-  const isPublishing = !!effectiveState?.isPublic && !isPublished;
+  const isPublic = !!effectiveState?.isPublic;
+  const isPublishing = isPublic && !isPublished;
+  // With publishing off, a skill set to the organization stays private.
+  const staysPrivate = !isPublic || publishAction === "off";
+  // A publish moves a private skill to the Organization library, so after
+  // the save it follows that library's Default Access. It loads before the
+  // publish, so the outcome shows at once.
+  const {
+    data: libraryDefault,
+    error: libraryDefaultError,
+    mutate: refreshLibraryDefault,
+  } = useSWR<OrganizationLibraryDefaultAccess>(
+    open && hydrated && isOrganizationManager && !isPublished
+      ? SWR_KEYS.organizationLibraryDefaultAccess
+      : null,
+    errorHandlingFetcher
+  );
+  const defaultPolicy = isPublishing
+    ? (libraryDefault?.installation_policy ?? null)
+    : (loadedSkill?.default_installation_policy ?? null);
+  // A manager's publish with no own setting has a known outcome only when
+  // Default Access is loaded. Members cannot read it.
+  const publishOutcomeUnknown =
+    isOrganizationManager &&
+    isPublishing &&
+    installationPolicy === null &&
+    libraryDefault === undefined;
+  const companyOptions = usePolicyOptions({
+    levels: companyPolicyLevels(isPublic, installationPolicy),
+    inherit: { scope: "skill", policy: defaultPolicy },
+  });
+  const groupPolicyOptions = usePolicyOptions({
+    inherit: { scope: "group", policy: installationPolicy ?? defaultPolicy },
+  });
+  const isHidden =
+    isPublic && hiddenFromOrganization(installationPolicy, defaultPolicy);
   const canSetGroupSettings = props.mode === "edit" && isOrganizationManager;
   const shownGroupRows = useMemo(
     () => groupAccessRows(groupSettings, effectiveState?.groupShares ?? []),
@@ -565,6 +599,24 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       };
     }
 
+    // General access of a skill that is not published yet.
+    function publishingAccessDescription(): string | undefined {
+      if (staysPrivate) return t("share.privateDescription");
+      if (publishOutcomeUnknown)
+        return libraryDefaultError ? undefined : t("share.loading.message");
+      if (isHidden) return t(`${shareCopy}.hidden.description`);
+      return publishAction === "review"
+        ? t(`${shareCopy}.published.reviewDescription`)
+        : t(`${shareCopy}.published.draftDescription`);
+    }
+
+    function publishWarningDescription(): string {
+      if (publishAction === "review")
+        return t(`${shareCopy}.publishWarning.reviewDescription`);
+      if (publishOutcomeUnknown) return t("share.loading.message");
+      return t(`${shareCopy}.publishWarning.description`);
+    }
+
     const userTitle = (user: { id: string; email: string }) =>
       user.id === currentUser?.id
         ? t("share.currentUserLabel", { email: user.email })
@@ -659,7 +711,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   prominence="secondary"
                   onClick={() => void refreshShareableGroups()}
                 >
-                  {t("share.groupsRetry")}
+                  {t("share.retry")}
                 </Button>
               </Section>
             ) : canEditShares && groupSharesLocked ? (
@@ -749,9 +801,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           />
           {isPublished ? (
             <ShareAccessRow
-              icon={SvgOrganization}
+              icon={isHidden ? SvgEyeOff : SvgOrganization}
               title={t("share.published.title")}
-              description={t(`${shareCopy}.published.description`)}
+              description={
+                isHidden
+                  ? t(`${shareCopy}.hidden.description`)
+                  : t(`${shareCopy}.published.description`)
+              }
               rightChildren={
                 viewerLabel ? (
                   <StaticPermissionLabel
@@ -763,14 +819,10 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             />
           ) : (
             <ShareAccessRow
-              icon={effectiveState.isPublic ? SvgOrganization : SvgLock}
-              description={
-                !effectiveState.isPublic
-                  ? t("share.privateDescription")
-                  : publishAction === "review"
-                    ? t(`${shareCopy}.published.reviewDescription`)
-                    : t(`${shareCopy}.published.description`)
+              icon={
+                staysPrivate ? SvgLock : isHidden ? SvgEyeOff : SvgOrganization
               }
+              description={publishingAccessDescription()}
               titleSlot={
                 <SharePermissionMenu
                   ariaLabel={t("share.scopeMenu.ariaLabel")}
@@ -812,6 +864,24 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               {t("versions.locked")}
             </Text>
           )}
+          {isPublishing && newSkillListFailed && (
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              gap={2}
+              height="auto"
+            >
+              <Text as="p" font="secondary-body" color="text-03" role="alert">
+                {t("share.publishActionLoadFailed")}
+              </Text>
+              <Button
+                prominence="secondary"
+                onClick={() => void newSkillList.refresh()}
+              >
+                {t("share.retry")}
+              </Button>
+            </Section>
+          )}
           {isPublishing && publishAction === "off" && (
             <MessageCard
               variant="error"
@@ -821,19 +891,35 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               description={t(`${shareCopy}.publishOff.description`)}
             />
           )}
-          {isPublishing && publishAction !== "off" && (
+          {publishOutcomeUnknown && libraryDefaultError && (
             <MessageCard
-              variant="warning"
+              variant="error"
               outerPadding={1}
               innerPadding={1}
-              title={t("share.publishWarning.title")}
-              description={
-                publishAction === "review"
-                  ? t(`${shareCopy}.publishWarning.reviewDescription`)
-                  : t(`${shareCopy}.publishWarning.description`)
+              title={defaultAccessCopy("loadFailed")}
+              description={t("share.defaultAccessError.description")}
+              rightChildren={
+                <Button
+                  prominence="secondary"
+                  onClick={() => void refreshLibraryDefault()}
+                >
+                  {defaultAccessCopy("retry")}
+                </Button>
               }
             />
           )}
+          {isPublishing &&
+            !!publishAction &&
+            publishAction !== "off" &&
+            !(publishOutcomeUnknown && libraryDefaultError) && (
+              <MessageCard
+                variant="warning"
+                outerPadding={1}
+                innerPadding={1}
+                title={t("share.publishWarning.title")}
+                description={publishWarningDescription()}
+              />
+            )}
           {isOrganizationManager && (
             <ContentAction
               font="main-ui-action"
@@ -874,7 +960,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           title={
             !skill
               ? props.mode === "edit"
-                ? (props.fallbackTitle ?? t("preview.fallbackTitle"))
+                ? props.fallbackTitle
                 : t("share.accessTitle")
               : view === "transfer"
                 ? markdown(
@@ -967,7 +1053,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   !isDirty ||
                   saving ||
                   !!loadError ||
-                  (isPublishing && publishAction === "off")
+                  publishOutcomeUnknown ||
+                  (isPublishing && (!publishAction || publishAction === "off"))
                 }
                 onClick={handleSave}
               >

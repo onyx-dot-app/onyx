@@ -153,6 +153,11 @@ export const SWR_KEYS = {
     `/api/admin/llm/provider/${providerId}`,
   llmRouterModels: "/api/admin/llm/router-models",
   customProviderNames: "/api/admin/llm/custom-provider-names",
+  catalogCapabilities: (providerType: string, modelNames: string[]) =>
+    `/api/admin/llm/catalog-capabilities?${new URLSearchParams([
+      ["provider_type", providerType],
+      ...modelNames.map((name): [string, string] => ["model_names", name]),
+    ]).toString()}`,
   wellKnownLlmProviders: "/api/admin/llm/built-in/options",
   wellKnownLlmProvider: (providerEndpoint: string) =>
     `/api/admin/llm/built-in/options/${providerEndpoint}`,
@@ -288,7 +293,6 @@ export const SWR_KEYS = {
     `/api/integrations/${integrationId}/access`,
   integrationActionPolicies: (integrationId: number) =>
     `/api/action-policies/integration/${integrationId}`,
-  assistantPreferences: "/api/user/assistant/preferences",
 
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
@@ -336,8 +340,6 @@ export const SWR_KEYS = {
   webSearchSearchProviders: "/api/admin/web-search/search-providers",
 
   tracingProviders: "/api/admin/tracing/providers",
-
-  promptShortcuts: "/api/input_prompt",
 
   adminBanner: "/api/admin/banner",
 

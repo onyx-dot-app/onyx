@@ -1,7 +1,7 @@
 import time
 from typing import Any
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID
 from onyx.db.enums import ConnectorCredentialPairStatus, SwitchoverType
@@ -75,7 +75,7 @@ class ReindexPortManager:
         passage_prefix: str | None = None,
         index_name: str | None = None,
         settings_overrides: dict[str, Any] | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Reindex to the current embedding model (a new ALT index). With no vector
         setting changed, the port copies the stored vectors; a changed
         `passage_prefix` makes it re-embed. Unset `vector_quantization` /
@@ -194,7 +194,7 @@ class ReindexPortManager:
     @staticmethod
     def cancel_reindex_response(
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Revert the in-progress reindex, returning the raw response so a caller can
         assert on a rejection; use `cancel_reindex` when it must succeed."""
         return client.post(

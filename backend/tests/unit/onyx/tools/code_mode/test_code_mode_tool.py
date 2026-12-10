@@ -819,7 +819,9 @@ def test_without_deferred_functions_there_is_no_tool_search() -> None:
 
 def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     tool = _make_tool(FakeMCPTool("list-tickets", _list_tickets, _TICKET_PARAMETERS))
-    _, found, _ = _run(tool, "print((await tool_search('tickets'))[0]['name'])\n")
+    _, found, _ = _run(
+        tool, "print((await tool_search('tickets'))['tools'][0]['name'])\n"
+    )
     assert found.stdout == "mcp__1__acme__list_tickets\n", found
     _, wrong, _ = _run(tool, "await tools.mcp__1__acme__list_tickets(servise='a')\n")
     assert wrong.status == "failed"
@@ -827,9 +829,61 @@ def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     assert wrong.calls == []
     _, right, _ = _run(
         tool,
-        "print((await tools.mcp__1__acme__list_tickets(service='a'))['tickets'][0])\n",
+        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "print(result['structuredContent']['tickets'][0])\n",
     )
     assert right.stdout == "{'id': 1, 'service': 'a'}\n", right
+
+
+def test_an_mcp_tool_error_returns_its_call_result_and_other_failures_raise() -> None:
+    def failing(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        message = "No such ticket."
+        return ToolResult(
+            content=json.dumps({"error": message}),
+            is_error=True,
+            details=CustomToolCallSummary(
+                tool_name="get-ticket",
+                response_type="error",
+                tool_result={"error": message},
+                # Set for a server's own isError result; not for an auth failure.
+                call_result=(
+                    {"content": [{"type": "text", "text": message}], "isError": True}
+                    if invocation.arguments["id"] == "server"
+                    else None
+                ),
+            ),
+        )
+
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"id": {"type": "string"}},
+        "required": ["id"],
+    }
+    tool = _make_tool(FakeMCPTool("get-ticket", failing, parameters))
+    _, server, _ = _run(
+        tool,
+        "r = await tools.mcp__1__acme__get_ticket(id='server')\n"
+        "print(r['isError'], r['content'][0]['text'])\n",
+    )
+    assert server.status == "completed", server
+    assert server.stdout == "True No such ticket.\n"
+
+    _, auth, _ = _run(tool, "await tools.mcp__1__acme__get_ticket(id='auth')\n")
+    assert auth.status == "failed"
+    assert "No such ticket." in (auth.error or "")
+
+
+def test_a_program_filters_all_tools_to_find_a_deferred_function() -> None:
+    tool = _make_tool(FakeMCPTool("list-tickets", _list_tickets, _TICKET_PARAMETERS))
+    _, found, _ = _run(
+        tool,
+        "[match] = [t for t in ALL_TOOLS if 'tickets' in t['name']]\n"
+        "print(match['name'], match['description'])\n"
+        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "print(result['structuredContent']['tickets'][0]['id'])\n",
+    )
+    assert found.status == "completed", found
+    assert found.stdout == ("mcp__1__acme__list_tickets MCP tool list-tickets.\n1\n")
 
 
 def test_non_citing_calls_do_not_reserve_citation_numbers() -> None:
@@ -1095,12 +1149,12 @@ def test_saved_calls_keep_only_the_saved_type_of_their_details() -> None:
     assert durable_details(Progress(step="x")) is None
 
 
-def test_saving_details_leaves_the_live_structured_result() -> None:
+def test_saving_details_leaves_the_live_call_result() -> None:
     live = CustomToolCallSummary(
         tool_name="lookup",
         response_type="json",
         tool_result={"a": 1},
-        structured_result={"a": 1},
+        call_result={"a": 1},
     )
     durable_details(live)
-    assert live.structured_result == {"a": 1}
+    assert live.call_result == {"a": 1}

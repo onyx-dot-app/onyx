@@ -2,7 +2,7 @@ import json
 from typing import Any, Literal, TypedDict, cast
 from uuid import UUID
 
-import httpx
+import httpx2
 from pydantic import TypeAdapter
 
 from onyx.chat.mention_models import Mention, RecordedMention
@@ -231,7 +231,7 @@ class ChatSessionManager:
         return None
 
     @staticmethod
-    def analyze_response(response: httpx.Response) -> StreamedResponse:
+    def analyze_response(response: httpx2.Response) -> StreamedResponse:
         response_data = cast(
             list[StreamPacketData],
             [json.loads(line) for line in response.iter_lines() if line],
@@ -258,10 +258,9 @@ class ChatSessionManager:
                     error_code=data.get("error_code"),
                     details=data.get("details") or {},
                 )
-            elif (error_obj := data.get("obj")) and (
-                error_obj.get("error")
-                or error_obj.get("type") == StreamingType.ERROR.value
-            ):
+            elif (error_obj := data.get("obj")) and error_obj.get(
+                "type"
+            ) == StreamingType.ERROR.value:
                 error = ErrorResponse(
                     error=str(error_obj.get("error") or "Streaming error"),
                     stack_trace=str(

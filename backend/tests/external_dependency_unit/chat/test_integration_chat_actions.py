@@ -161,7 +161,7 @@ def test_a_chat_calls_an_mcp_action(
         code_step(
             OPENAI_CODE_MODE,
             "call",
-            f"r = await tools.{integration_agent.hello}(name='alpha')\nprint(r['result'])\n",
+            f"r = await tools.{integration_agent.hello}(name='alpha')\nprint(r['structuredContent']['result'])\n",
         )
         if code_mode
         else tool_step(integration_agent.hello, "call", {"name": "alpha"})

@@ -7,8 +7,14 @@ import pytest
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.mention_models import SkillMention
-from onyx.chat.models import picked_skill_messages
+from onyx.chat.mention_models import (
+    IntegrationMention,
+    RecordedIntegrationMention,
+    RecordedSkillMention,
+    SkillMention,
+)
+from onyx.chat.models import mention_messages
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -17,7 +23,7 @@ from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.skills.chat import (
     MAX_CATALOG_DESCRIPTION_CHARS,
     MAX_SKILL_PROMPT_BYTES,
-    accept_picked_skills,
+    accept_picks,
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
@@ -227,7 +233,7 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
         patch("onyx.skills.chat.read_chat_skills_md", read),
         patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
     ):
-        accepted = accept_picked_skills(
+        accepted = accept_picks(
             [
                 [
                     SkillMention(name="report"),
@@ -239,6 +245,7 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
                 [SkillMention(name="triage")],
             ],
             [triage, report, unreadable],
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
@@ -252,7 +259,11 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
     }
     # A repeat counts once; a skill the user cannot use or read is left out.
     assert [
-        [(mention.name, mention.version_id) for mention in message.mentions]
+        [
+            (mention.name, mention.version_id)
+            for mention in message.mentions
+            if isinstance(mention, RecordedSkillMention)
+        ]
         for message in accepted
     ] == [
         [("report", report.version_id), ("triage", triage.version_id)],
@@ -302,21 +313,24 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
         patch("onyx.skills.chat.read_chat_skills_md", read),
         patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
     ):
-        [accepted] = accept_picked_skills(
+        [accepted] = accept_picks(
             [[SkillMention(name="kit:review"), SkillMention(name="kit:lint")]],
             [review, lint],
+            {},
             uuid4(),
             Mock(),
             with_sandbox=False,
         )
 
-    assert [(mention.name, mention.path) for mention in accepted.mentions] == [
+    assert [
+        (mention.name, mention.path)
+        for mention in accepted.mentions
+        if isinstance(mention, RecordedSkillMention)
+    ] == [
         ("kit:review", "skills/review"),
         ("kit:lint", "skills/lint"),
     ]
-    history = picked_skill_messages(
-        "chat:1", accepted.mentions, accepted.skill_messages
-    )
+    history = mention_messages("chat:1", accepted.mentions, accepted.skill_messages)
     assert [(message.id, message.text) for message in history] == [
         (
             f"chat:1:skill:{version_id}:skills/review",
@@ -327,6 +341,65 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
             "<skill>\n<name>kit:lint</name>\nLint it.\n</skill>",
         ),
     ]
+
+
+def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
+    version_id = uuid4()
+    review = ChatSkill(
+        name="review",
+        folder="review",
+        description="Review.",
+        version_id=version_id,
+    )
+    github = RecordedIntegrationMention(
+        integration_id=7, name="GitHub", kind=IntegrationKind.MCP
+    )
+    stripe = RecordedIntegrationMention(
+        integration_id=8, name="Stripe", kind=IntegrationKind.API
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = list
+    with (
+        patch(
+            "onyx.skills.chat.read_chat_skills_md",
+            Mock(return_value={(version_id, ""): "Review it."}),
+        ),
+        patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
+    ):
+        [accepted] = accept_picks(
+            [
+                [
+                    IntegrationMention(integration_id=7),
+                    SkillMention(name="review"),
+                    IntegrationMention(integration_id=9),
+                    IntegrationMention(integration_id=8),
+                    # The same integration with a name: still one pick.
+                    IntegrationMention(integration_id=7, name="GitHub"),
+                ]
+            ],
+            [review],
+            {7: github, 8: stripe},
+            uuid4(),
+            Mock(),
+            with_sandbox=False,
+        )
+
+    assert [mention.type for mention in accepted.mentions] == [
+        "integration",
+        "skill",
+        "integration",
+    ]
+    assert accepted.mentions[0] == github
+    assert accepted.mentions[2] == stripe
+    history = mention_messages("chat:1", accepted.mentions, accepted.skill_messages)
+    assert [message.id for message in history] == [
+        "chat:1:integration:7",
+        f"chat:1:skill:{version_id}:",
+        "chat:1:integration:8",
+    ]
+    assert "<name>GitHub</name>" in history[0].text
+    assert "`mcp__7__` or `app__7__`" in history[0].text
+    assert "`app__8__` or `custom__8__`" in history[2].text
 
 
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:

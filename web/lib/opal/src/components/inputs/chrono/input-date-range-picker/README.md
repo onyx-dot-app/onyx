@@ -4,7 +4,7 @@
 
 A preset-strip date-range control: 1D / 7D / 1M / 3M buttons plus a "Custom" trigger that opens
 the Opal `Calendar` in a popover for an arbitrary range. The active custom range renders as its
-formatted span (e.g. "Mar 3 – Apr 1"). Built on `SelectButton`, `Popover`, and `Calendar`.
+formatted span (e.g. "Mar 3 – Apr 1"). Built on `InputChoiceStrip`, `SelectButton`, `Popover`, and `Calendar`.
 
 ## Props
 

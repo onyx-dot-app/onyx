@@ -5,10 +5,17 @@ reports is a tool error."""
 import json
 import logging
 from unittest.mock import patch
+from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
-from mcp.types import AudioContent, CallToolResult, ImageContent, TextContent
+from mcp.types import (
+    AudioContent,
+    BlobResourceContents,
+    EmbeddedResource,
+    ImageContent,
+    TextContent,
+)
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
@@ -17,11 +24,16 @@ from onyx.db.enums import IntegrationAuthMethod
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolCall, ToolResult, ToolResultMessage
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta
 from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.results import (
+    program_call_result,
+    result_view,
+)
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -29,6 +41,7 @@ def _reject_non_finite_number(constant: str) -> float:
 
 
 MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+RESULTS = "onyx.tools.tool_implementations.mcp.results"
 
 
 _CREDENTIALS = CallCredentials(
@@ -44,7 +57,7 @@ def _github_tool() -> MCPTool:
     return MCPTool(
         integration_id=1,
         integration_name="GitHub",
-        integration_description=None,
+        namespace_description=None,
         server_url="https://mcp.example",
         transport=None,
         tool_name="list_issues",
@@ -69,12 +82,12 @@ def _run(tool: MCPTool) -> ToolResult:
     return response
 
 
-def _text_result(text: str) -> CallToolResult:
-    return CallToolResult(content=[TextContent(type="text", text=text)])
+def _text_result(text: str) -> MCPCallResult:
+    return MCPCallResult(content=[TextContent(type="text", text=text)])
 
 
 def _run_with_server_result(
-    result: CallToolResult,
+    result: MCPCallResult,
 ) -> tuple[ToolResult, CustomToolDelta]:
     tool = _github_tool()
     with patch(f"{MODULE}.call_mcp_tool", return_value=result):
@@ -146,26 +159,59 @@ def test_json_object_reaches_the_model_without_extra_escaping() -> None:
     assert len(response.text) < len(old_response)
 
 
-def test_text_content_takes_precedence_over_structured_content() -> None:
-    result = CallToolResult(
+def test_text_and_structured_content_both_reach_the_model() -> None:
+    result = MCPCallResult(
         content=[TextContent(type="text", text="2 open issues")],
-        structuredContent={"open": 2},
+        structured_content={"open": 2},
     )
     response, delta = _run_with_server_result(result)
-    assert json.loads(response.text) == {"tool_result": "2 open issues"}
-    assert delta.data == {"tool_result": "2 open issues"}
+    expected = {"structured_content": {"open": 2}, "text": "2 open issues"}
+    assert json.loads(response.text) == expected
+    assert delta.data == expected
 
 
-def test_structured_content_is_the_text_when_the_server_sends_no_text() -> None:
-    result = CallToolResult(content=[], structuredContent={"open": 2})
+def test_text_that_repeats_the_structured_content_is_sent_once() -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"open": 2}')],
+        structured_content={"open": 2},
+    )
 
     response, _ = _run_with_server_result(result)
 
-    assert json.loads(response.text) == {"tool_result": {"open": 2}}
+    assert response.text == '{"structured_content": {"open": 2}}'
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param({"structuredContent": [1, 2]}, id="array"),
+        pytest.param({"structuredContent": "done"}, id="string"),
+        pytest.param({"structuredContent": 3}, id="number"),
+        pytest.param({"structuredContent": None}, id="explicit-null"),
+    ],
+)
+def test_structured_content_can_be_any_json_value(raw: dict[str, JsonValue]) -> None:
+    result = MCPCallResult.model_validate({"content": [], **raw})
+
+    response, _ = _run_with_server_result(result)
+
+    assert json.loads(response.text) == {"structured_content": raw["structuredContent"]}
+    assert (
+        program_call_result(result, {})["structuredContent"] == raw["structuredContent"]
+    )
+
+
+def test_absent_structured_content_differs_from_null() -> None:
+    result = MCPCallResult.model_validate({"content": []})
+
+    response, _ = _run_with_server_result(result)
+
+    assert json.loads(response.text) == {"tool_result": ""}
+    assert "structuredContent" not in program_call_result(result, {})
 
 
 def test_empty_result_does_not_invent_none_text() -> None:
-    response, _ = _run_with_server_result(CallToolResult(content=[]))
+    response, _ = _run_with_server_result(MCPCallResult(content=[]))
     assert json.loads(response.text) == {"tool_result": ""}
 
 
@@ -176,8 +222,8 @@ def test_server_reported_error_is_a_tool_error_not_an_auth_error(
     with (
         patch(
             f"{MODULE}.call_mcp_tool",
-            return_value=CallToolResult(
-                content=[TextContent(type="text", text=message)], isError=True
+            return_value=MCPCallResult(
+                content=[TextContent(type="text", text=message)], is_error=True
             ),
         ),
         patch(f"{MODULE}.mark_credential_rejected") as mark,
@@ -196,10 +242,10 @@ def test_server_reported_error_is_a_tool_error_not_an_auth_error(
 
 
 def test_rejected_user_credentials_still_require_reauthentication() -> None:
-    error = httpx.HTTPStatusError(
+    error = httpx2.HTTPStatusError(
         "upstream rejected request",
-        request=httpx.Request("POST", "https://mcp.example"),
-        response=httpx.Response(401),
+        request=httpx2.Request("POST", "https://mcp.example"),
+        response=httpx2.Response(401),
     )
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=error),
@@ -212,11 +258,11 @@ def test_rejected_user_credentials_still_require_reauthentication() -> None:
     mark.assert_called_once_with(_CREDENTIALS, rejected_token_fingerprint=None)
 
 
-def _status_error(status: int) -> httpx.HTTPStatusError:
-    return httpx.HTTPStatusError(
+def _status_error(status: int) -> httpx2.HTTPStatusError:
+    return httpx2.HTTPStatusError(
         f"status {status}",
-        request=httpx.Request("POST", "https://mcp.example"),
-        response=httpx.Response(status),
+        request=httpx2.Request("POST", "https://mcp.example"),
+        response=httpx2.Response(status),
     )
 
 
@@ -233,7 +279,7 @@ def test_a_401_anywhere_in_the_error_group_requires_reauthentication() -> None:
 
 
 def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() -> None:
-    error = httpx.ConnectError("could not connect to auth.example: unauthorized")
+    error = httpx2.ConnectError("could not connect to auth.example: unauthorized")
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=error),
         patch(f"{MODULE}.mark_credential_rejected") as mark,
@@ -249,33 +295,33 @@ def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() 
     ("result", "expected"),
     [
         pytest.param(
-            CallToolResult(
-                content=[], structuredContent={"code": "not_found"}, isError=True
+            MCPCallResult(
+                content=[], structured_content={"code": "not_found"}, is_error=True
             ),
-            {"code": "not_found"},
+            {"structured_content": {"code": "not_found"}},
             id="structured-only",
         ),
         pytest.param(
-            CallToolResult(
+            MCPCallResult(
                 content=[TextContent(type="text", text='[{"code": "not_found"}]')],
-                isError=True,
+                is_error=True,
             ),
             [{"code": "not_found"}],
             id="json-text-array",
         ),
         pytest.param(
-            CallToolResult(
+            MCPCallResult(
                 content=[TextContent(type="text", text="Failure details")],
-                structuredContent={"code": "not_found"},
-                isError=True,
+                structured_content={"code": "not_found"},
+                is_error=True,
             ),
-            "Failure details",
-            id="text-takes-precedence",
+            {"structured_content": {"code": "not_found"}, "text": "Failure details"},
+            id="text-and-structured",
         ),
     ],
 )
 def test_server_error_details_are_encoded_once(
-    result: CallToolResult, expected: JsonValue
+    result: MCPCallResult, expected: JsonValue
 ) -> None:
     response, delta = _run_with_server_result(result)
     assert response.is_error
@@ -296,8 +342,8 @@ def test_cancelled_call_has_separate_metric_and_propagates() -> None:
 @pytest.mark.parametrize(
     "media",
     [
-        ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
-        AudioContent(type="audio", mimeType="audio/wav", data="aGVsbG8="),
+        ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+        AudioContent(type="audio", mime_type="audio/wav", data="aGVsbG8="),
     ],
 )
 @pytest.mark.parametrize("structured", [False, True])
@@ -305,12 +351,171 @@ def test_media_does_not_change_json_tool_result(
     media: ImageContent | AudioContent, structured: bool
 ) -> None:
     payload = {"answer": 42}
-    result = CallToolResult(content=[media])
+    result = MCPCallResult(content=[media])
     if structured:
-        result.structuredContent = payload
+        result.structured_content = payload
     else:
         result.content.append(TextContent(type="text", text=json.dumps(payload)))
     response, delta = _run_with_server_result(result)
-    expected = {"tool_result": payload}
+    expected = {
+        "structured_content" if structured else "tool_result": payload,
+        # The test tool has no chat session to keep the file in.
+        "media": [
+            f"{media.type} {media.mime_type} omitted: this chat cannot keep files"
+        ],
+    }
     assert json.loads(response.text) == expected
     assert delta.data == expected
+
+
+def test_a_program_gets_the_call_result_without_media_bytes() -> None:
+    result = MCPCallResult(
+        content=[
+            TextContent(type="text", text="Chart attached."),
+            ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+            EmbeddedResource(
+                type="resource",
+                resource=BlobResourceContents(
+                    uri="file:///chart.png", mime_type="image/png", blob="aGVsbG8="
+                ),
+            ),
+        ],
+        structured_content={"rows": 3},
+    )
+
+    call_result = program_call_result(result, {})
+
+    assert call_result == {
+        "content": [
+            {"type": "text", "text": "Chart attached."},
+            {"type": "image", "mimeType": "image/png"},
+            {
+                "type": "resource",
+                "resource": {"uri": "file:///chart.png", "mimeType": "image/png"},
+            },
+        ],
+        "structuredContent": {"rows": 3},
+        "isError": False,
+    }
+
+
+def _png_result() -> MCPCallResult:
+    return MCPCallResult(
+        content=[
+            TextContent(type="text", text="Chart attached."),
+            # Wrapped as a MIME base64 encoder does.
+            ImageContent(type="image", mime_type="image/png", data="aGVs\nbG8="),
+        ]
+    )
+
+
+def test_wrapped_base64_is_saved() -> None:
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save:
+        view = result_view(_png_result(), tool_name="chart", chat_session_id=uuid4())
+
+    assert save.call_args.args[0] == b"hello"
+    assert [file.file_id for file in view.files] == ["file-1"]
+
+
+def test_a_file_store_failure_keeps_the_result() -> None:
+    with patch(f"{RESULTS}.save_chat_output_file", side_effect=OSError("down")):
+        view = result_view(_png_result(), tool_name="chart", chat_session_id=uuid4())
+
+    assert view.files == []
+    assert view.payload == {
+        "tool_result": "Chart attached.",
+        "media": ["image image/png omitted: Onyx could not save it"],
+    }
+
+
+def test_media_past_the_result_total_are_not_saved() -> None:
+    block = ImageContent(type="image", mime_type="image/png", data="aGVsbG8=")
+    result = MCPCallResult(content=[block, block, block])
+    with (
+        patch(f"{RESULTS}.MAX_MCP_RESULT_FILE_BYTES", 10),
+        patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save,
+    ):
+        view = result_view(result, tool_name="chart", chat_session_id=uuid4())
+
+    # Each image is 5 bytes: two fit in 10.
+    assert save.call_count == 2
+    assert view.payload["media"] == [
+        "image image/png saved as the file 'chart-1.png', which the user can open",
+        "image image/png saved as the file 'chart-2.png', which the user can open",
+        "image image/png omitted: larger than the file limit",
+    ]
+
+
+def test_media_past_the_file_count_are_not_saved() -> None:
+    block = ImageContent(type="image", mime_type="image/png", data="aGVsbG8=")
+    result = MCPCallResult(content=[block, block, block])
+    with (
+        patch(f"{RESULTS}.MAX_MCP_RESULT_FILES", 2),
+        patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save,
+    ):
+        view = result_view(result, tool_name="chart", chat_session_id=uuid4())
+
+    assert save.call_count == 2
+    assert view.payload["media"] == [
+        "image image/png saved as the file 'chart-1.png', which the user can open",
+        "image image/png saved as the file 'chart-2.png', which the user can open",
+        "image image/png omitted: more files than the limit",
+    ]
+
+
+def test_text_with_other_data_than_the_structured_content_stays() -> None:
+    # As Python values True == 1, but they are different JSON.
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"count": 1}')],
+        structured_content={"count": True},
+    )
+
+    response, _ = _run_with_server_result(result)
+
+    assert json.loads(response.text) == {
+        "structured_content": {"count": True},
+        "text": '{"count": 1}',
+    }
+
+
+def test_text_that_repeats_a_wrapped_object_is_left_out() -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"ok":true}')],
+        structured_content={"result": {"ok": True}},
+    )
+
+    view = result_view(result, tool_name="check", chat_session_id=None)
+
+    assert view.payload == {"structured_content": {"result": {"ok": True}}}
+
+
+def test_a_program_gets_the_note_of_each_media_block() -> None:
+    result = MCPCallResult(
+        content=[
+            TextContent(type="text", text="Two files."),
+            ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+            EmbeddedResource(
+                type="resource",
+                resource=BlobResourceContents(
+                    uri="file:///out.bin", mime_type="image/png", blob="not base64!"
+                ),
+            ),
+        ]
+    )
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1"):
+        view = result_view(result, tool_name="files", chat_session_id=uuid4())
+
+    assert view.call_result["content"] == [
+        {"type": "text", "text": "Two files."},
+        {
+            "type": "image",
+            "mimeType": "image/png",
+            "note": "image image/png saved as the file 'files-2.png', "
+            "which the user can open",
+        },
+        {
+            "type": "resource",
+            "resource": {"uri": "file:///out.bin", "mimeType": "image/png"},
+            "note": "resource image/png omitted: the server sent invalid base64",
+        },
+    ]

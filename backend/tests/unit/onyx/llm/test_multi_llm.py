@@ -1,7 +1,8 @@
 import os
+import re
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
@@ -3268,6 +3269,34 @@ def test_bedrock_claude_keeps_thinking_when_no_tool_history() -> None:
         assert kwargs["thinking"]["type"] == "enabled"
 
 
+def test_aliased_claude_deployment_keeps_thinking() -> None:
+    """LiteLLM drops thinking for a model name it does not know; the alias of a
+    Claude deployment is such a name."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        api_base="https://my-resource.services.ai.azure.com/anthropic",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="prod-chat",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(
+            llm.stream_raw(
+                [UserMessage(content="Hi")], reasoning_effort=ReasoningEffort.HIGH
+            )
+        )
+
+    kwargs = mock_completion.call_args.kwargs
+    assert kwargs["thinking"]["type"] == "enabled"
+    assert "thinking" in kwargs["allowed_openai_params"]
+
+
 def test_bifrost_claude_includes_allowed_openai_params() -> None:
     llm = LitellmLLM(
         api_key="test_key",
@@ -3725,6 +3754,94 @@ def test_tool_user_bridge_not_inserted_for_other_models() -> None:
     assert roles[tool_idx + 1 :] == ["user"]
 
 
+_OPENAI_CALL_ID = "call_OJrFWAt12WXiZj4vIbUsxXrh"
+_MISTRAL_CALL_ID = "D681PevKs"
+
+
+def _mixed_provider_tool_prompt() -> list[ChatCompletionMessage]:
+    """History from a chat that used GPT and Anthropic, then Mistral."""
+    return [
+        UserMessage(content="Find the docs."),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=call_id,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+                for call_id in (_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9")
+            ],
+        ),
+        ToolMessage(content="doc 1", tool_call_id=_OPENAI_CALL_ID),
+        ToolMessage(content="doc 2", tool_call_id="toolu_01A09q90qw90lq917835lq9"),
+        AssistantMessage(
+            content=None,
+            tool_calls=[
+                ToolCall(
+                    id=_MISTRAL_CALL_ID,
+                    function=RequestFunctionCall(name="search", arguments="{}"),
+                )
+            ],
+        ),
+        ToolMessage(content="doc 3", tool_call_id=_MISTRAL_CALL_ID),
+    ]
+
+
+def _sent_tool_call_ids(llm: LitellmLLM) -> tuple[list[str], list[str]]:
+    """The assistant tool call IDs and tool result IDs sent to LiteLLM."""
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        # Keeps the security-settings lookup (and its DB load) out of the test.
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(llm.stream_raw(_mixed_provider_tool_prompt()))
+        messages = mock_completion.call_args.kwargs["messages"]
+    call_ids = [
+        call["id"]
+        for message in messages
+        if message["role"] == "assistant"
+        for call in message.get("tool_calls") or []
+    ]
+    result_ids = [m["tool_call_id"] for m in messages if m["role"] == "tool"]
+    return call_ids, result_ids
+
+
+# Factories, not instances: building an LLM at collection time warms model
+# map caches that other test modules rely on being cold.
+@pytest.mark.parametrize(
+    "make_llm",
+    [
+        lambda: _azure_llm("mistral-large-3", api_version="2025-03-01-preview"),
+        lambda: _openai_compatible_llm("mistralai/Mistral-Small-3.2-24B-Instruct"),
+    ],
+    ids=["azure", "openai_compatible"],
+)
+def test_mistral_gets_valid_paired_tool_call_ids(
+    make_llm: Callable[[], LitellmLLM],
+) -> None:
+    """Mistral accepts only 9-character alphanumeric tool call IDs, so IDs
+    from other providers are mapped and stay paired with their results."""
+    llm = make_llm()
+    call_ids, result_ids = _sent_tool_call_ids(llm)
+
+    assert all(re.fullmatch(r"[a-zA-Z0-9]{9}", call_id) for call_id in call_ids)
+    assert len(set(call_ids)) == 3
+    assert result_ids == call_ids
+    assert call_ids[2] == _MISTRAL_CALL_ID
+    # Same history, same IDs: the prompt prefix stays cacheable.
+    assert _sent_tool_call_ids(llm) == (call_ids, result_ids)
+
+
+def test_tool_call_ids_unchanged_for_other_models() -> None:
+    call_ids, result_ids = _sent_tool_call_ids(_openai_compatible_llm("glm-4.7"))
+
+    expected = [_OPENAI_CALL_ID, "toolu_01A09q90qw90lq917835lq9", _MISTRAL_CALL_ID]
+    assert call_ids == expected
+    assert result_ids == expected
+
+
 class _PingStream:
     """A stream that emits an empty keepalive 'ping' forever, like a stalled LLM call."""
 
@@ -3965,6 +4082,52 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
     assert increment_usage.call_args.args[2] == pytest.approx(1.05)
 
 
+def test_track_llm_cost_prices_an_aliased_deployment_as_its_base_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = LitellmLLM(
+        api_key="managed-key",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="my-sonnet",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+    db_session = MagicMock()
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield db_session
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
+    )
+    monkeypatch.setattr(
+        "onyx.llm.cost.cost_overrides.get_override",
+        lambda _session, _model_configuration_id: None,
+    )
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=3000,
+            completion_tokens=0,
+            total_tokens=3000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=2000,
+        )
+    )
+
+    # The same price as claude-sonnet-4-5 itself (see the test above).
+    assert increment_usage.call_args.args[2] == pytest.approx(1.05)
+
+
 @pytest.mark.parametrize(("playground", "counted"), [(True, True), (False, False)])
 def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
     monkeypatch: pytest.MonkeyPatch, playground: bool, counted: bool
@@ -4143,7 +4306,8 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert priced == [
         ("openrouter/auto", "deepseek/deepseek-v4-flash", 7),
-        ("openrouter/auto", None, 7),
+        # An unrouted call is priced by the configured model itself.
+        ("openrouter/auto", "openrouter/auto", 7),
     ]
 
 

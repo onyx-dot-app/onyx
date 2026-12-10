@@ -96,6 +96,13 @@ interface ContentBaseProps {
   /** Clamp the description to N lines; a cut one shows in a tooltip. */
   descriptionMaxLines?: number;
 
+  /**
+   * With `descriptionMaxLines`: show a cut description in full in a
+   * tooltip. Turn it off where the full text is one click away, such as a
+   * row that opens its item. Default: `true`.
+   */
+  descriptionOverflowTooltip?: boolean;
+
   /** Strike the title through, for an option that is switched off. */
   strikethrough?: boolean;
 
@@ -210,6 +217,7 @@ type ContentFontProps =
       orientation?: ContentOrientation;
       description?: never;
       descriptionMaxLines?: never;
+      descriptionOverflowTooltip?: never;
     } & NoExtras &
       NoMoreIcons);
 
@@ -324,12 +332,15 @@ function ContentIcon({
 interface ContentDescriptionProps {
   description: string | RichStr | RichNodes;
   maxLines?: number;
+  /** Show a cut description in full in a tooltip. @default true */
+  overflowTooltip?: boolean;
 }
 
 /** The description: `secondary-body` in the secondary foreground. */
 function ContentDescription({
   description,
   maxLines,
+  overflowTooltip = true,
 }: ContentDescriptionProps) {
   return (
     <div className="opal-content-description">
@@ -350,7 +361,7 @@ function ContentDescription({
           color="inherit"
           as="p"
           maxLines={maxLines}
-          overflowTooltip={maxLines !== undefined}
+          overflowTooltip={overflowTooltip && maxLines !== undefined}
         >
           {description}
         </Text>
@@ -374,6 +385,7 @@ function Content({
   titleTooltip,
   titleOverflowTooltip = true,
   descriptionMaxLines,
+  descriptionOverflowTooltip = true,
   strikethrough,
   suffix,
   auxIcon,
@@ -561,6 +573,7 @@ function Content({
             <ContentDescription
               description={description}
               maxLines={descriptionMaxLines}
+              overflowTooltip={descriptionOverflowTooltip}
             />
           )}
         </div>

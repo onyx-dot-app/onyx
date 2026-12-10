@@ -390,7 +390,7 @@ def get_provider_display_name(provider_name: str) -> str:
         OLLAMA_PROVIDER_NAME: "Ollama",
         LM_STUDIO_PROVIDER_NAME: "LM Studio",
         ANTHROPIC_PROVIDER_NAME: "Claude (Anthropic)",
-        AZURE_PROVIDER_NAME: "Azure OpenAI",
+        AZURE_PROVIDER_NAME: "Azure",
         BEDROCK_PROVIDER_NAME: "Amazon Bedrock",
         VERTEXAI_PROVIDER_NAME: "Google Vertex AI",
         OPENROUTER_PROVIDER_NAME: "OpenRouter",

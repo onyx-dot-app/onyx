@@ -1,7 +1,7 @@
 import asyncio
 import secrets
 
-import httpx
+import httpx2
 from mcp.client.auth import PKCEParameters
 from mcp.client.auth.exceptions import OAuthRegistrationError
 from mcp.client.auth.utils import (
@@ -37,7 +37,7 @@ async def discover_oauth_capabilities(
     try:
         async with asyncio.timeout(15):
             return await _discover_oauth_capabilities(server_url, challenge_url)
-    except (httpx.HTTPError, TimeoutError, ValueError, SSRFException):
+    except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
         return MCPOAuthDiscoveryResponse(status="unreachable")
 
 
@@ -52,10 +52,10 @@ async def authorization_request_accepted(authorization_url: str) -> bool | None:
             client.stream("GET", authorization_url, follow_redirects=False) as response,
         ):
             status_code = response.status_code
-    except (httpx.HTTPError, SSRFException, TimeoutError):
+    except (httpx2.HTTPError, SSRFException, TimeoutError):
         logger.warning("Could not pre-check the MCP OAuth authorization request")
         return None
-    if status_code == httpx.codes.TOO_MANY_REQUESTS:
+    if status_code == httpx2.codes.TOO_MANY_REQUESTS:
         return None
     return status_code < 400
 
@@ -66,7 +66,7 @@ async def _client_metadata_accepted(
     client_id = validated_mcp_oauth_client_metadata_url()
     if client_id is None:
         return False
-    authorization_url = httpx.URL(authorization_endpoint).copy_merge_params(
+    authorization_url = httpx2.URL(authorization_endpoint).copy_merge_params(
         {
             "response_type": CODE_RESPONSE_TYPE,
             "client_id": client_id,
@@ -84,7 +84,7 @@ async def _discover_oauth_capabilities(
     server_url: str, challenge_url: str | None
 ) -> MCPOAuthDiscoveryResponse:
     saw_server_error = False
-    async with mcp_ssrf_httpx_client_factory(timeout=httpx.Timeout(5)) as client:
+    async with mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client:
         if challenge_url is None:
             # An SSE endpoint can keep a GET body open forever.
             async with client.stream("GET", server_url) as response:
@@ -148,7 +148,7 @@ def oauth_setup_error(error: Exception) -> OnyxError:
             "Automatic OAuth client registration failed. Use your own OAuth client, or check the provider's registration requirements.",
             extra={"oauth_error": "client_registration_failed"},
         )
-    if isinstance(error, (httpx.HTTPError, TimeoutError)):
+    if isinstance(error, (httpx2.HTTPError, TimeoutError)):
         return OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Could not reach the OAuth provider. Check the server URL and try again.",

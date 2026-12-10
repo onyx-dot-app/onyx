@@ -112,8 +112,8 @@ It turns a failure in setup or start into one `StreamingError` line.
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.
 The two ID lines also carry `mentions`, what the saved question tagged with
-`@` as its turn recorded it ([[skills]]). Each mention has a `type`; `skill`
-is the only kind. A queued or interrupting turn sends them in the first line
+`/` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`
+or `integration`. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
 details and on replayed `user_message` packets. Packets and ID lines carry
@@ -195,8 +195,13 @@ cursor. Saved-session replay does not rebuild them, because they have no
 earlier one), `approved_for_command` (a command grant; command requests
 only), `rejected` (also a user Stop of a live turn), `disabled` (an
 approval of a tool that the policy now disables, or a request deleted with its
-tool's server), or `cancelled` for a call that stopped waiting without a
-decision. Tool requests have no deadline. A command request expires after
+tool's server), `cancelled` for a call that stopped waiting without a
+decision. The Auto Approve Model's approval is `approved` with
+`auto_approved: true` and a `reason` field (null: the decision model gives
+none), so a client that does not know
+the flag shows a usual approval. An auto-approved call sends its request and
+its resolution together, live from a `ToolAutoApproval` progress update and on
+replay from its `AUTO_MODEL` row. Tool requests have no deadline. A command request expires after
 `SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS` (180 s by default) and resolves as
 `cancelled` in the same stream; it never suspends the turn. A turn whose run has
 nothing left but tool approval waits ends its stream with its requests, then

@@ -5,8 +5,7 @@ from __future__ import annotations
 import httpx
 from fastmcp.exceptions import ResourceError
 from fastmcp.resources import ResourceContent
-from mcp.shared.exceptions import McpError
-from mcp.types import ErrorData
+from mcp.shared.exceptions import MCPError
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.mcp_server.api import mcp_server
@@ -70,11 +69,9 @@ async def document_resource(document_id: str) -> list[ResourceContent]:
     # NOT_FOUND also covers documents the user cannot access, so their
     # existence does not leak. The error code tells it from an unknown route.
     if _is_document_not_found(response):
-        raise McpError(
-            ErrorData(
-                code=_RESOURCE_NOT_FOUND,
-                message=f"Document not found: {document_id}",
-            )
+        raise MCPError(
+            code=_RESOURCE_NOT_FOUND,
+            message=f"Document not found: {document_id}",
         )
     if not response.is_success:
         logger.error("Onyx MCP Server: document read returned %s", response.status_code)

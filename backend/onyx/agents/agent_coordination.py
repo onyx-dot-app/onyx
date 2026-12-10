@@ -39,6 +39,7 @@ from onyx.agents.tools import (
     AgentLifetime,
     PendingToolInput,
     SpawnResult,
+    ToolProgress,
 )
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
@@ -113,10 +114,12 @@ class ToolApprovals(Protocol):
 
     def request_approval(
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
-    ) -> PendingToolInput | ToolResult | None:
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
         """A request to wait for, a result for a call that cannot wait, or None
         when a standing grant approves the call or the call needs no approval.
-        The call is `nested_call`
+        A `ToolProgress` approves the call, and its card shows the progress
+        first, such as an approval that no person gave. The call is
+        `nested_call`
         when `tool_call`, a call of the run's step, makes it for the model, and
         `tool_call` otherwise."""
         ...

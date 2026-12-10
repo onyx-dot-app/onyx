@@ -48,7 +48,11 @@ from onyx.tools.tool_implementations.code_mode.store import (
     json_value,
 )
 from onyx.tools.tool_implementations.code_mode.tool_search import (
+    ALL_TOOLS_NAME,
+    ALL_TOOLS_STUB,
+    CODEX_TOOL_MATCH_STUB,
     TOOL_MATCH_STUB,
+    TOOL_SEARCH_RESULT_STUB,
     ToolIndex,
 )
 from onyx.utils.pydantic_util import as_base
@@ -86,6 +90,21 @@ _TOOLS_CLASS = (
     f"class {TOOLS_NAMESPACE}:\n"
     f'    """The tool functions. Call each one as `await {TOOLS_NAMESPACE}.<name>(...)`."""'
 )
+
+# What an MCP tool function returns: the server's CallToolResult as MCP
+# sends it. A tool with an output schema gets its own copy with a typed
+# `structuredContent`.
+CALL_TOOL_RESULT_TYPE = "CallToolResult"
+
+
+def _call_tool_result_stub(type_name: str, structured_content: str) -> str:
+    return (
+        f"class {type_name}(TypedDict):\n"
+        "    content: list[dict[str, Any]]\n"
+        f"    structuredContent: NotRequired[{structured_content}]\n"
+        "    isError: NotRequired[bool]"
+    )
+
 
 _DECLARED_TYPE = re.compile(r"^class (\w+)", re.MULTILINE)
 _NAME = re.compile(r"\w+")
@@ -182,11 +201,25 @@ class ToolStubs(BaseModel):
         functions: dict[str, HostFunction] = {}
         if self.tool_index is not None:
             functions[self.shape.search_name] = SearchHost(
-                self.tool_index, self.shape.search_limit_argument
+                self.tool_index,
+                self.shape.search_limit_argument,
+                codex=self.shape.codex_discovery,
             )
         if self.shape.describe is not None:
             functions[self.shape.describe.name] = self.describe_tool
         return functions
+
+    @property
+    def global_values(self) -> dict[str, object]:
+        """Globals that hold data: `ALL_TOOLS` in a Codex shape."""
+        if not self.shape.codex_discovery:
+            return {}
+        return {
+            ALL_TOOLS_NAME: [
+                {"name": name, "description": function.description}
+                for name, function in self.functions.items()
+            ]
+        }
 
     def describe_tool(self, name: object) -> dict[str, str]:
         """Answer a program's describe call: the match of the function named
@@ -692,23 +725,26 @@ def _model_result_type(spec: CodeModeResultSpec) -> StubResultType:
     )
 
 
-def _type_name(function_name: str, taken: set[str]) -> str:
+def _type_name(function_name: str, taken: set[str], suffix: str = "Result") -> str:
     """A unique result type name for a function, such as `ListTicketsResult`."""
     base = "".join(part[:1].upper() + part[1:] for part in function_name.split("_"))
     if not base.isidentifier():
         # Parts after leading underscores can start with a digit.
         base = f"Tool{base}"
-    candidate = f"{base}Result"
+    candidate = f"{base}{suffix}"
     number = 2
     while candidate in taken:
-        candidate = f"{base}Result{number}"
+        candidate = f"{base}{suffix}{number}"
         number += 1
     taken.add(candidate)
     return candidate
 
 
 def _schema_result_type(
-    function_name: str, schema: dict[str, JsonValue], taken: set[str]
+    function_name: str,
+    schema: dict[str, JsonValue],
+    taken: set[str],
+    suffix: str = "Result",
 ) -> StubResultType:
     """The result type that a JSON Schema describes. A top-level object is a
     TypedDict; its nested objects stay `dict[str, Any]`."""
@@ -730,7 +766,7 @@ def _schema_result_type(
             annotation=schema_type(schema, schema).annotation, declarations=()
         )
     required = _required_names(schema)
-    type_name = _type_name(function_name, taken)
+    type_name = _type_name(function_name, taken, suffix)
     budget = SchemaRefBudget()
     fields = []
     for name, prop in properties.items():
@@ -741,6 +777,29 @@ def _schema_result_type(
     return StubResultType(
         annotation=type_name,
         declarations=("\n".join([f"class {type_name}(TypedDict):", *fields]),),
+    )
+
+
+def _mcp_result_type(
+    function_name: str, schema: dict[str, JsonValue] | None, taken: set[str]
+) -> StubResultType:
+    """An MCP tool's CallToolResult; `structuredContent` takes the type of
+    the tool's output schema."""
+    if schema is None:
+        return StubResultType(
+            annotation=CALL_TOOL_RESULT_TYPE,
+            declarations=(_call_tool_result_stub(CALL_TOOL_RESULT_TYPE, ANY),),
+        )
+    structured = _schema_result_type(
+        function_name, schema, taken, suffix="StructuredContent"
+    )
+    type_name = _type_name(function_name, taken)
+    return StubResultType(
+        annotation=type_name,
+        declarations=(
+            *structured.declarations,
+            _call_tool_result_stub(type_name, structured.annotation),
+        ),
     )
 
 
@@ -868,7 +927,7 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
                         f"Two result models are named {name}; the stub module "
                         "declares one TypedDict per name."
                     )
-    declared_types = frozenset(declarations)
+    declared_types = frozenset({*declarations, CALL_TOOL_RESULT_TYPE})
     named = unique_identifiers(
         tools,
         lambda tool: tool.code_mode_function_name.qualified,
@@ -882,11 +941,14 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
     # The description lists the functions in tool order; the name order above
     # only gives repeated names their suffixes.
     for name, tool in sorted(named.items(), key=lambda item: tool_order(item[1])):
-        schema = tool.code_mode_result.output_schema
+        spec = tool.code_mode_result
+        schema = spec.output_schema
         functions[name] = tool_function(
             name,
             tool,
-            _schema_result_type(name, schema, taken)
+            _mcp_result_type(name, schema, taken)
+            if spec.kind is CodeModeResultKind.MCP
+            else _schema_result_type(name, schema, taken)
             if schema is not None
             else model_types[id(tool)],
             lambda tool_name: called_names.get(tool_name, tool_name),
@@ -897,9 +959,14 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
         for function in (shape.search if deferred else None, shape.describe)
         if function is not None
     ]
-    header = "\n\n\n".join(
-        [_STUB_HEADER, *([TOOL_MATCH_STUB, *search_stubs] if search_stubs else [])]
+    search_types = (
+        [CODEX_TOOL_MATCH_STUB, TOOL_SEARCH_RESULT_STUB, ALL_TOOLS_STUB]
+        if shape.codex_discovery
+        else [TOOL_MATCH_STUB]
+        if search_stubs
+        else []
     )
+    header = "\n\n\n".join([_STUB_HEADER, *search_types, *search_stubs])
     return ToolStubs(
         functions=functions,
         called_names=called_names,
@@ -940,7 +1007,8 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
 
 def program_value(function: ToolFunction, result: ToolResult) -> object:
     """The value a program receives for a tool result, from its full value
-    when it has one; raises RuntimeError for errors."""
+    when it has one; raises RuntimeError for errors, except the CallToolResult
+    of an MCP tool that reports `isError`."""
     kind = function.result.kind
     full = result.full_value
     text = full if isinstance(full, str) else result.content
@@ -954,6 +1022,13 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
                 result.content or f"{function.function_name} returned no details"
             )
         return as_base(details, model).model_dump(mode="json")
+    if (
+        kind is CodeModeResultKind.MCP
+        and isinstance(result.details, CustomToolCallSummary)
+        and result.details.call_result is not None
+    ):
+        # The server's CallToolResult, also when it reports `isError`.
+        return result.details.call_result
     value: object
     if isinstance(full, BaseModel):
         value, parsed = full.model_dump(mode="json"), True
@@ -973,11 +1048,4 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
         parsed and isinstance(value, dict)
     ):
         raise RuntimeError(result.content)
-    if (
-        isinstance(result.details, CustomToolCallSummary)
-        and result.details.structured_result is not None
-    ):
-        return result.details.structured_result
-    if kind is CodeModeResultKind.MCP and isinstance(value, dict):
-        return value.get("tool_result", value)
     return value

@@ -1,6 +1,7 @@
 import type { BackendChatSession, Message } from "@/app/app/types";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { CHAT_PAGE_SIZE, chatPageUrl } from "@/lib/chat/pageUrl";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   addLoadedPublishedFiles,
@@ -9,9 +10,6 @@ import {
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
 import { readWaitingToolRequests } from "@/lib/chat/toolApprovals";
 import type { ChatHistoryPage } from "@/lib/chat/types";
-
-/** Messages of the current branch that one page of a chat holds. */
-export const CHAT_PAGE_SIZE = 20;
 
 /**
  * Keep loaded history when the latest page attaches to the selected branch.
@@ -77,26 +75,6 @@ export function mergeLatestChatPage(
     });
   }
   return { messageTree, hasOlderMessages: current.hasOlderMessages };
-}
-
-/**
- * URL of a page of a chat: its last messages, or those before a message.
- * With `shared`, the server returns the chat only when its owner shared it,
- * also to a user who does not own it.
- */
-export function chatPageUrl(
-  sessionId: string,
-  {
-    beforeMessageId,
-    shared = false,
-  }: { beforeMessageId?: number; shared?: boolean } = {}
-): string {
-  const params = new URLSearchParams({ limit: String(CHAT_PAGE_SIZE) });
-  if (beforeMessageId !== undefined) {
-    params.set("before_message_id", String(beforeMessageId));
-  }
-  if (shared) params.set("is_shared", "true");
-  return `/api/chat/get-chat-session/${sessionId}?${params}`;
 }
 
 /**
@@ -256,3 +234,5 @@ function latestMessageNodeId(sessionId: string): number | undefined {
     .sessions.get(sessionId)?.messageTree;
   return tree ? getLatestMessageChain(tree).at(-1)?.nodeId : undefined;
 }
+
+export { CHAT_PAGE_SIZE, chatPageUrl };

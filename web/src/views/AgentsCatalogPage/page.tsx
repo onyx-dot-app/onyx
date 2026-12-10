@@ -16,7 +16,7 @@ import { Button, InputTypeIn } from "@opal/components";
 import { SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
-import { CustomizeGroup } from "@/sections/customize/CustomizeList";
+import CustomizeGroup from "@/sections/customize/CustomizeGroup";
 
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
 

@@ -421,7 +421,9 @@ def enqueue_marketplace_sync(
 def enqueue_due_marketplace_syncs(tenant_id: str) -> int:
     """Queue a sync of each GitHub marketplace that has not synced for
     ``MARKETPLACE_RESYNC_INTERVAL`` and is not syncing. Returns the count.
-    Runs on a Celery worker, so Onyx Lite does not resync on its own."""
+    Each sync is ``full``, because a remote that tracks a branch can change at
+    the same marketplace commit. Runs on a Celery worker, so Onyx Lite does
+    not resync on its own."""
     with get_session_with_current_tenant() as db_session:
         due = list_marketplaces_due_for_sync(
             datetime.now(timezone.utc) - MARKETPLACE_RESYNC_INTERVAL, db_session
@@ -434,7 +436,7 @@ def enqueue_due_marketplace_syncs(tenant_id: str) -> int:
             _queued_key(marketplace_id), b"1", ex=SYNC_TASK_EXPIRES_SECONDS
         )
         try:
-            _send_sync_task(marketplace_id, tenant_id, full=False)
+            _send_sync_task(marketplace_id, tenant_id, full=True)
         except Exception:
             logger.exception(
                 "Could not queue the sync of marketplace %s", marketplace_id

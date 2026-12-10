@@ -60,6 +60,8 @@ class LLMConfig(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
+    # The model behind an aliased deployment; its identity when set.
+    base_model: str | None = None
     custom_config: dict[str, str] | None = None
     max_input_tokens: int
     supports_images: bool | None = None
@@ -83,12 +85,22 @@ class LLMConfig(BaseModel):
         return endpoint if isinstance(endpoint, str) else None
 
     @property
+    def catalog_model(self) -> str:
+        """The name the model catalog prices this model by: the model behind
+        an aliased deployment, else the model name (model_identity_names)."""
+        return model_identity_names(
+            self.model_name, self.deployment_name, self.base_model
+        )[0]
+
+    @property
     def tool_family(self) -> ToolFamily:
         """The tool shapes that this model gets."""
         return (
             ToolFamily.CLAUDE
             if is_claude_model(
-                model_identity_names(self.model_name, self.deployment_name)
+                model_identity_names(
+                    self.model_name, self.deployment_name, self.base_model
+                )
             )
             else ToolFamily.OPENAI
         )

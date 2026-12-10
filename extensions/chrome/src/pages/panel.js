@@ -190,7 +190,10 @@ import { getInstallationId, getOnyxDomain } from "../utils/storage.js";
   iframe.addEventListener("load", sendActiveTab);
 
   // An open port tells the service worker that this panel lives.
+  // Skip when browser-control permissions are withheld: the worker does not
+  // register an onConnect listener in that state, so a port disconnects at once.
   function connectPort() {
+    if (!chrome.debugger || !chrome.tabGroups || !chrome.alarms) return;
     const port = chrome.runtime.connect({ name: SIDE_PANEL_PORT });
     port.postMessage({ window_id: panelWindowId });
     port.onDisconnect.addListener(connectPort);

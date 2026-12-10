@@ -49,7 +49,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import KeyedColumnElement
-from sqlalchemy.sql.selectable import Select, Subquery
+from sqlalchemy.sql.selectable import LateralFromClause, Select, Subquery
 
 from onyx.auth.permissions import has_permission
 from onyx.db.enums import (
@@ -58,6 +58,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
+    PluginReviewStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -66,6 +67,7 @@ from onyx.db.models import (
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
+    PluginReviewRequest,
     PluginSkill,
     PluginVersion,
     User,
@@ -827,6 +829,42 @@ class PluginGroupShare(BaseModel):
     permission: SkillSharePermission
 
 
+def review_state() -> LateralFromClause:
+    """The review state of the ``Plugin`` in the enclosing query, from its
+    newest review request: the pending version, and the denied version with
+    the reason. A denial stands until a newer request, or until a publish of
+    that version or a newer one. Join it on ``true()``."""
+    reviewed: type[PluginVersion] = aliased(PluginVersion)
+    published: type[PluginVersion] = aliased(PluginVersion)
+    denied = and_(
+        PluginReviewRequest.status == PluginReviewStatus.DENIED,
+        or_(
+            published.version_number.is_(None),
+            published.version_number < reviewed.version_number,
+        ),
+    )
+    return (
+        select(
+            case(
+                (
+                    PluginReviewRequest.status == PluginReviewStatus.PENDING,
+                    reviewed.version_number,
+                )
+            ).label("pending_version_number"),
+            case((denied, reviewed.version_number)).label("denied_version_number"),
+            case((denied, PluginReviewRequest.reason)).label("denied_reason"),
+        )
+        .join(reviewed, reviewed.id == PluginReviewRequest.version_id)
+        .outerjoin(published, published.id == Plugin.published_version_id)
+        .where(PluginReviewRequest.plugin_id == Plugin.id)
+        .order_by(
+            PluginReviewRequest.requested_at.desc(), PluginReviewRequest.id.desc()
+        )
+        .limit(1)
+        .lateral("review_state")
+    )
+
+
 class PluginGroupRowAccess(BaseModel):
     """One plugin__user_group row. A row with no permission holds only a
     setting."""
@@ -854,8 +892,12 @@ class PluginAccess(BaseModel):
     installation_policy: PluginInstallationPolicy | None
     current_version_id: UUID
     current_version_number: int
+    published_version_id: UUID | None
     published_version_number: int | None
     pending_version_number: int | None
+    # The denied version and the admin's reason, while the denial stands.
+    denied_version_number: int | None
+    denied_reason: str | None
     version_user_runs: UUID
     name: str
     description: str
@@ -900,7 +942,7 @@ def load_plugin_access(
     runs = version_user_runs(Plugin, user_id)
     current: type[PluginVersion] = aliased(PluginVersion)
     published: type[PluginVersion] = aliased(PluginVersion)
-    pending: type[PluginVersion] = aliased(PluginVersion)
+    review = review_state()
     author = User.__table__.alias("author")
     user_email: KeyedColumnElement[str] = User.__table__.c.email
     plugin_rows = db_session.execute(
@@ -915,7 +957,7 @@ def load_plugin_access(
             Plugin.current_version_id,
             current.version_number,
             published.version_number,
-            pending.version_number,
+            review.c.pending_version_number,
             runs,
             Plugin.name,
             func.coalesce(
@@ -936,11 +978,14 @@ def load_plugin_access(
             Marketplace.name,
             Marketplace.repository,
             Marketplace.owner_user_id,
+            review.c.denied_version_number,
+            review.c.denied_reason,
+            Plugin.published_version_id,
         )
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
         .join(current, current.id == Plugin.current_version_id)
         .outerjoin(published, published.id == Plugin.published_version_id)
-        .outerjoin(pending, pending.id == Plugin.pending_version_id)
+        .outerjoin(review, true())
         .outerjoin(author, author.c.id == Plugin.author_user_id)
         .where(Plugin.id.in_(ids))
     ).all()
@@ -1007,6 +1052,9 @@ def load_plugin_access(
             marketplace_name=row[19],
             marketplace_repository=row[20],
             marketplace_owner_user_id=row[21],
+            denied_version_number=row[22],
+            denied_reason=row[23],
+            published_version_id=row[24],
             user_shares=tuple(user_shares.get(row[0], ())),
             group_rows=tuple(group_rows.get(row[0], ())),
         )

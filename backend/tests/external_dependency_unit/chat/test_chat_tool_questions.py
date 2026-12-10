@@ -20,14 +20,22 @@ from onyx.chat.process_message import (
     handle_stream_message_objects,
     run_chat_turn,
 )
+from onyx.chat.tool_questions import CONNECT_QUESTION_ID, CONNECTED_LABEL
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
+    QuestionAnsweredVia,
+    QuestionOutcome,
+)
+from onyx.db.integration_access import load_user_integration_states
 from onyx.db.models import ChatSession, QuestionRequest, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.hooks.points.query_processing import QueryProcessingResponse
+from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import (
@@ -49,6 +57,7 @@ from onyx.server.query_and_chat.models import (
 from onyx.server.query_and_chat.streaming_models import (
     Packet,
     PacketObj,
+    ToolQuestionRequest,
 )
 from onyx.tools.constants import REQUEST_USER_INPUT_TOOL_NAME
 from onyx.tools.tool_implementations.question.models import (
@@ -60,6 +69,12 @@ from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    give_access,
+    make_mcp_integration,
+)
+from tests.external_dependency_unit.integrations.conftest import add_connection
 
 _NO_HEADERS = Request({"type": "http", "headers": []})
 QUESTIONS: list[dict[str, JsonValue]] = [
@@ -391,3 +406,84 @@ def test_the_same_typed_text_answers_a_question_asked_after_it(
     assert [(row.outcome, row.answered_via, row.message) for row in turns.rows()] == [
         (QuestionOutcome.ANSWERED, QuestionAnsweredVia.MESSAGE, "Yes")
     ] * 2
+
+
+def test_the_default_agent_asks_to_connect_an_integration_that_is_not_turned_on(
+    turns: QuestionTurns, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An Available integration that the user did not turn on gives the model
+    the connect tool. Its call opens the connect request, and the Connect
+    answer turns the integration on for the user."""
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    give_access(db_session, [integration], published=True)
+    db_session.commit()
+    connect_name = f"app__{integration.id}__connect"
+    requests: list[GenerationRequest] = []
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append(request)
+        if any(isinstance(message, ToolResultMessage) for message in request.messages):
+            return AssistantMessage(content=[TextContent(text="done")])
+        return AssistantMessage(
+            content=[ToolCall(id="connect", name=connect_name, arguments={})]
+        )
+
+    model = ScriptedLLM(generate)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
+    )
+    try:
+        packets = [
+            packet.obj
+            for packet in handle_stream_message_objects(
+                new_msg_req=SendMessageRequest(
+                    message="List my issues", chat_session_id=turns.chat_session_id
+                ),
+                user=turns.user,
+                approval_mode=ApprovalMode.INTERACTIVE,
+            )
+            if isinstance(packet, Packet)
+        ]
+        assert connect_name in [tool.name for tool in requests[0].tools]
+        assert any(isinstance(packet, ToolQuestionRequest) for packet in packets)
+        [row] = turns.rows()
+        assert row.outcome is None
+
+        add_connection(
+            db_session,
+            integration,
+            turns.user.id,
+            ConnectionSecret(fields={"api_key": "mine"}),
+        )
+        db_session.commit()
+        turns.answer(
+            row.id,
+            ChatQuestionAnswersRequest(
+                answers=[
+                    ToolQuestionAnswer(
+                        question_id=CONNECT_QUESTION_ID,
+                        option_labels=[CONNECTED_LABEL],
+                    )
+                ]
+            ),
+        )
+        assert chat_turn_work.wait_idle(timeout=30)
+        [state] = load_user_integration_states(
+            [turns.user.id], db_session, [integration.id]
+        )
+        assert state.turned_on
+        # The resumed run got the integration's tools in place of the connect tool.
+        resumed = [tool.name for tool in requests[-1].tools]
+        assert connect_name not in resumed
+        assert any(name.startswith(f"mcp__{integration.id}__") for name in resumed)
+    finally:
+        assert chat_turn_work.wait_idle(timeout=30)
+        delete_integrations(db_session, [integration.id])
+        db_session.commit()

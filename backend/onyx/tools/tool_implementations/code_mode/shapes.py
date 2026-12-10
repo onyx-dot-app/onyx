@@ -22,9 +22,11 @@ from onyx.tools.constants import (
 from onyx.tools.models import ToolArguments
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.tool_search import (
+    ALL_TOOLS_NAME,
     DEFAULT_TOOL_SEARCH_LIMIT,
     MAX_TOOL_SEARCH_LIMIT,
     TOOL_MATCH_TYPE,
+    TOOL_SEARCH_RESULT_TYPE,
     ToolIndex,
 )
 from onyx.tools.tool_implementations.utils import output_chars_from_tokens
@@ -156,9 +158,10 @@ class SearchHost:
     """The host function of a shape's search function: its arguments are the
     stub's, `query` and the shape's limit argument."""
 
-    def __init__(self, index: ToolIndex, limit_argument: str) -> None:
+    def __init__(self, index: ToolIndex, limit_argument: str, *, codex: bool) -> None:
         self._index = index
         self._limit_argument = limit_argument
+        self._codex = codex
         # The sandbox binds a program's call to this signature.
         self.__signature__ = inspect.Signature(
             [
@@ -171,14 +174,27 @@ class SearchHost:
             ]
         )
 
-    def __call__(self, *args: object, **kwargs: object) -> list[dict[str, str]]:
+    def __call__(
+        self, *args: object, **kwargs: object
+    ) -> list[dict[str, str]] | dict[str, list[dict[str, str]]]:
         bound = self.__signature__.bind(*args, **kwargs)
         bound.apply_defaults()
-        return self._index.matches(
+        matches = self._index.matches(
             bound.arguments["query"],
             bound.arguments[self._limit_argument],
             self._limit_argument,
         )
+        if not self._codex:
+            return matches
+        return {
+            "tools": [
+                {
+                    "name": match["name"],
+                    "description": f"{match['description']}\n\n{match['stub']}",
+                }
+                for match in matches
+            ]
+        }
 
 
 class CodeModeShape(NamedTuple):
@@ -197,10 +213,27 @@ class CodeModeShape(NamedTuple):
     search_name: str
     search_limit_argument: str
     describe: ProgramFunction | None
+    # Discovery as Codex has it: the search returns `{"tools": [{name,
+    # description}]}`, each description ending with the function's stub, and
+    # programs get `ALL_TOOLS`, every function's name and description.
+    codex_discovery: bool = False
 
     @property
     def search(self) -> ProgramFunction:
         limit = self.search_limit_argument
+        if self.codex_discovery:
+            return ProgramFunction(
+                self.search_name,
+                f'''(query: str, {limit}: int = {DEFAULT_TOOL_SEARCH_LIMIT}) -> {TOOL_SEARCH_RESULT_TYPE}:
+    """BM25-ranked discovery of tool functions that this description does not
+    list, best match first: `{{"tools": [{{name, description}}]}}`. Each description
+    ends with the function's full stub. Call a match as
+    `await {TOOLS_NAMESPACE}.<name>(...)`. At most `{limit}` matches, up to
+    {MAX_TOOL_SEARCH_LIMIT}. `{ALL_TOOLS_NAME}` lists every function's name and
+    description.
+    """
+    ...''',
+            )
         return ProgramFunction(
             self.search_name,
             f'''(query: str, {limit}: int = {DEFAULT_TOOL_SEARCH_LIMIT}) -> list[{TOOL_MATCH_TYPE}]:
@@ -223,6 +256,7 @@ OPENAI_CODE_MODE = CodeModeShape(
     search_name="tool_search",
     search_limit_argument="limit",
     describe=None,
+    codex_discovery=True,
 )
 CLAUDE_CODE_MODE = CodeModeShape(
     run_name=EXECUTE_CODE_TOOL_NAME,
@@ -252,6 +286,8 @@ CODE_MODE_TOOL_NAMES = RUN_TOOL_NAMES | WAIT_TOOL_NAMES
 PROGRAM_SEARCH_NAMES = frozenset(
     {
         TOOL_MATCH_TYPE,
+        TOOL_SEARCH_RESULT_TYPE,
+        ALL_TOOLS_NAME,
         *(
             function.name
             for shape in CODE_MODE_SHAPES.values()

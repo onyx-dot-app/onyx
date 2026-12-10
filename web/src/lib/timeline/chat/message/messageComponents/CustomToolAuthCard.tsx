@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
-import { locationKey } from "@/app/app/services/submitLocation";
+import { locationKey } from "@/lib/routes";
 import { connectAction } from "@/lib/integrations/connect";
 import { useToolIntegration } from "@/lib/integrations/hooks";
 import { integrationHref } from "@/lib/customize/paths";

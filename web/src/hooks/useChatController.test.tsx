@@ -136,8 +136,9 @@ const toolConfiguration: ToolConfigurationHandle = {
   preferredAction: null,
   disabledToolIds: [],
   isIntegrationEnabled: jest.fn(() => true),
-  setIntegrationEnabled: jest.fn(),
   allowed: null,
+  approvalMode: "default",
+  setApprovalMode: jest.fn(),
   ready: true,
   optionsLoaded: true,
   filters: {
@@ -1102,6 +1103,7 @@ test.each([false, true])(
           allowed: null,
           preferred: { type: "capability", tool_id: 3 },
           internal_search_filters: expect.anything(),
+          approval_mode: "default",
         },
       })
     );

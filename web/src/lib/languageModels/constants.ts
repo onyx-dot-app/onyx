@@ -170,7 +170,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
   },
   [LLMProviderName.AZURE]: {
     icon: SvgAzure,
-    productName: "Azure OpenAI",
+    productName: "Azure",
     companyName: "Microsoft Azure",
     Modal: AzureModal,
   },

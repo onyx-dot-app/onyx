@@ -21,7 +21,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgPlug, SvgUploadCloud, SvgX } from "@opal/icons";
+import { SvgUploadCloud, SvgX } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
@@ -902,7 +902,6 @@ export default function AddIntegrationForm({
   return (
     <CreatePage
       trail={[listCrumb]}
-      icon={SvgPlug}
       canLeave={() => !busy}
       parts={{ title, description, body, footer }}
     />

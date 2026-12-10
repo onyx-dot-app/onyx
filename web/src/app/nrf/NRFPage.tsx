@@ -24,7 +24,11 @@ import { SettingsPanel } from "@/app/components/nrf/SettingsPanel";
 import LoginPage from "@/app/auth/login/LoginPage";
 import { useAgents } from "@/lib/agents/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import type { MessageEdit, UnsentMessage } from "@/lib/chat/types";
+import type {
+  ComposedMessage,
+  MessageEdit,
+  UnsentMessage,
+} from "@/lib/chat/types";
 import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import useChatController from "@/hooks/useChatController";
@@ -159,7 +163,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const tabReading =
     isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
-  const [message, setMessage] = useState("");
+  const [linkContent, setLinkContent] = useState<ComposedMessage | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [tabReadingEnabled, setTabReadingEnabled] = useState<boolean>(false);
   const [currentTabUrl, setCurrentTabUrl] = useState<string | null>(null);
@@ -207,7 +211,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     const urlParams = new URLSearchParams(window.location.search);
     const userPrompt = urlParams.get("user-prompt");
     if (userPrompt) {
-      setMessage(userPrompt);
+      setLinkContent({ message: userPrompt, mentions: [] });
     }
   }, []);
 
@@ -318,10 +322,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   // Reset input bar after sending
   const resetInputBar = useCallback(() => {
-    setMessage("");
+    setLinkContent(null);
     setCurrentMessageFiles([]);
     chatInputBarRef.current?.reset();
-  }, [setMessage, setCurrentMessageFiles]);
+  }, [setCurrentMessageFiles]);
 
   const restoreInputBar = useCallback((unsent: UnsentMessage) => {
     chatInputBarRef.current?.restore(unsent);
@@ -612,7 +616,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     toggleDeepResearch={toggleDeepResearch}
                     isMultiModelActive={multiModel.isMultiModelActive}
                     llmManager={llmManager}
-                    initialMessage={message}
+                    initialContent={linkContent}
                     stopGenerating={stopGenerating}
                     onSubmit={handleChatInputSubmit}
                     chatState={currentChatState}

@@ -19,10 +19,16 @@ export type ReasoningEffortOverride =
 export interface ModelConfiguration {
   id?: number;
   name: string;
+  /** The model behind an aliased deployment (Azure). Null means the name is
+   *  the model. */
+  base_model?: string | null;
   is_enabled: boolean;
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
+  /** Onyx's model catalog knows the model, so its capabilities come from
+   *  the catalog and saved values for them have no effect. */
+  capabilities_from_catalog?: boolean;
   supports_chat?: boolean;
   supports_decisions?: boolean;
   /** Connected for image generation. Only listings that ask for image
@@ -234,6 +240,7 @@ export interface LLMProviderResponse<T> {
   default_text: DefaultModel | null;
   default_vision: DefaultModel | null;
   default_search_selection: DefaultModel | null;
+  default_auto_approval?: DefaultModel | null;
   default_chat_naming: DefaultModel | null;
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;
@@ -326,6 +333,9 @@ export interface OpenAICompatibleModelResponse {
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
+  base_model?: string | null;
+  /** An image generation model, for opt-in image generation, not chat. */
+  supports_image_generation?: boolean;
 }
 
 export interface NebiusTokenfactoryFetchParams {
@@ -455,6 +465,14 @@ export interface FilterModelConfigurationsOptions {
 export interface CustomProviderOption {
   value: string;
   label: string;
+}
+
+/** Whether Onyx's model catalog sets a model's capabilities, and its image
+ *  input value (null when the catalog does not know the model). */
+export interface CatalogModelCapabilities {
+  model_name: string;
+  capabilities_from_catalog: boolean;
+  supports_image_input: boolean | null;
 }
 
 export interface DefaultLlmReference {

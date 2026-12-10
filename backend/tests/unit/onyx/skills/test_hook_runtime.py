@@ -7,6 +7,11 @@ from uuid import UUID, uuid4
 import pytest
 
 from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+)
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import HarnessSandboxRef, HookCommandResult
 from onyx.server.settings.models import Settings
@@ -23,13 +28,15 @@ def _active(
     command: str = "check.sh",
     *,
     plugin_id: UUID | None = None,
+    version_id: UUID | None = None,
     plugin_name: str = "guard",
     block_on_failure: bool = False,
+    timeout_seconds: float | None = None,
 ) -> ActivePluginHook:
     return ActivePluginHook(
         plugin_id=plugin_id or uuid4(),
         plugin_name=plugin_name,
-        version_id=uuid4(),
+        version_id=version_id or uuid4(),
         bundle_file_id="bundle",
         hook=PluginHook(
             event=event,
@@ -37,8 +44,27 @@ def _active(
             type="command",
             command=command,
             block_on_failure=block_on_failure,
+            timeout_seconds=timeout_seconds,
         ),
     )
+
+
+def _hooks_setting(
+    monkeypatch: pytest.MonkeyPatch, policy: PluginHooksPolicy | None
+) -> None:
+    """The admin Plugin hooks setting; None makes it unreadable."""
+
+    def load(raise_on_error: bool = False) -> Settings:
+        if policy is None:
+            raise RuntimeError(f"kv down ({raise_on_error})")
+        return Settings(plugin_hooks=policy)
+
+    monkeypatch.setattr(hook_runtime, "load_settings", load)
+
+
+@pytest.fixture(autouse=True)
+def _hooks_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hooks_setting(monkeypatch, PluginHooksPolicy.ALL)
 
 
 @pytest.mark.parametrize(
@@ -61,6 +87,10 @@ def _active(
         ("^claude-security:review$", "claude-security:review", True),
         ("[unclosed", "[unclosed", True),
         ("[unclosed", "Bash", False),
+        # Patterns that the regex engine cannot compile are literal too.
+        ("a{99999999999}", "a{99999999999}", True),
+        ("a{99999999999}", "Bash", False),
+        ("(" * 2000 + "a" + ")" * 2000, "a", False),
     ],
 )
 def test_matcher_follows_claude_code(
@@ -141,11 +171,13 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
 ) -> None:
     monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
     monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
-    plugin_id = uuid4()
+    plugin_id, version_id = uuid4(), uuid4()
     hooks = [
-        _active(matcher="Bash", command="a.sh", plugin_id=plugin_id),
+        _active(
+            matcher="Bash", command="a.sh", plugin_id=plugin_id, version_id=version_id
+        ),
         _active(matcher="Edit", command="skipped.sh"),
-        _active(command="b.sh", plugin_id=plugin_id),
+        _active(command="b.sh", plugin_id=plugin_id, version_id=version_id),
         _active(event="Stop", command="stop.sh"),
     ]
     sandbox = _FakeSandbox(
@@ -156,7 +188,8 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
         _REF,
         hooks,
         "PreToolUse",
-        {"tool_name": "Bash", "tool_input": {"command": "ls"}},
+        # The payload cannot replace the common fields.
+        {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": "/etc"},
         match="Bash",
     )
 
@@ -165,10 +198,12 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
         ("b.sh", 2),
     ]
     assert runs[1].blocks and runs[1].block_reason == "No."
-    # One install per plugin, keyed by the version.
-    folder = f"plugin.{plugin_id.hex}.{hooks[0].version_id.hex}"
-    assert sandbox.installs == [(folder, str(hooks[0].version_id))]
-    stdin = json.loads(sandbox.calls[0]["stdin"])
+    # One install per plugin version.
+    folder = f"plugin.{plugin_id.hex}.{version_id.hex}"
+    assert sandbox.installs == [(folder, str(version_id))]
+    # The hooks run at the same time, so find the call by its command.
+    (call,) = [call for call in sandbox.calls if call["command"] == "a.sh"]
+    stdin = json.loads(call["stdin"])
     assert stdin == {
         "session_id": str(_REF.session_id),
         "cwd": f"/home/onyx/workspaces/{_REF.session_id}",
@@ -177,11 +212,87 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
         "tool_name": "Bash",
         "tool_input": {"command": "ls"},
     }
-    assert sandbox.calls[0]["env"] == {
+    assert call["env"] == {
         "CLAUDE_PLUGIN_ROOT": f"/var/lib/onyx/skills/{folder}",
         "CLAUDE_PROJECT_DIR": f"/home/onyx/workspaces/{_REF.session_id}",
     }
-    assert sandbox.calls[0]["timeout_seconds"] == 60
+    assert call["timeout_seconds"] == 60
+
+
+def test_each_version_of_a_plugin_installs_its_own_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    plugin_id = uuid4()
+    old = _active(command="old.sh", plugin_id=plugin_id)
+    new = _active(command="new.sh", plugin_id=plugin_id)
+    sandbox = _FakeSandbox({"old.sh": _result(0), "new.sh": _result(0)})
+    runs = run_plugin_hooks(
+        cast(HarnessSandbox, sandbox), _REF, [old, new], "PreToolUse", {}
+    )
+    assert [run.error for run in runs] == [None, None]
+    assert sorted(sandbox.installs) == sorted(
+        (hook_runtime.plugin_root_folder(hook), str(hook.version_id))
+        for hook in (old, new)
+    )
+
+
+def test_a_tiny_timeout_does_not_become_the_sandbox_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sandbox reads a deadline that rounds to 0 ns as no deadline."""
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    sandbox = _FakeSandbox({"check.sh": _result(0)})
+    run_plugin_hooks(
+        cast(HarnessSandbox, sandbox),
+        _REF,
+        [_active(timeout_seconds=1e-10)],
+        "PreToolUse",
+        {},
+    )
+    assert sandbox.calls[0]["timeout_seconds"] >= 1e-9
+
+
+def test_turning_hooks_off_stops_hooks_already_selected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A response selects its hooks once; the setting applies to each event."""
+    _hooks_setting(monkeypatch, PluginHooksPolicy.OFF)
+    sandbox = MagicMock()
+    assert run_plugin_hooks(sandbox, _REF, [_active()], "PreToolUse", {}) == []
+    sandbox.install_skill.assert_not_called()
+    sandbox.run_hook_command.assert_not_called()
+
+
+def test_a_setting_that_cannot_be_read_fails_each_hook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed hook, not no hook: a hook with onFailure block still blocks."""
+    _hooks_setting(monkeypatch, None)
+    sandbox = MagicMock()
+    hook = _active(block_on_failure=True)
+    runs = run_plugin_hooks(sandbox, _REF, [hook], "PreToolUse", {})
+    assert [(run.hook, run.exit_code, bool(run.error)) for run in runs] == [
+        (hook, None, True)
+    ]
+    sandbox.install_skill.assert_not_called()
+    sandbox.run_hook_command.assert_not_called()
+
+
+def test_a_stop_during_a_failed_install_cancels_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    signal = CancellationSignal()
+
+    def load(*_: object) -> object:
+        signal.cancel("user")
+        raise RuntimeError("file store is down")
+
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", load)
+    with cancellation_scope(signal), pytest.raises(AgentCancelled):
+        run_plugin_hooks(MagicMock(), _REF, [_active()], "PreToolUse", {})
 
 
 def test_a_hook_that_cannot_run_is_an_error_not_a_crash(
@@ -370,8 +481,9 @@ def test_only_organization_plugins_skips_a_version_that_waits_for_review(
 def test_a_setting_that_cannot_be_read_runs_no_hook(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def unreadable(raise_on_error: bool = False) -> Settings:
-        raise RuntimeError(f"kv down ({raise_on_error})")
-
-    monkeypatch.setattr(hook_runtime, "load_settings", unreadable)
+    _hooks_setting(monkeypatch, None)
     assert hook_runtime.active_plugin_hooks(uuid4(), MagicMock()) == []
+    with pytest.raises(RuntimeError):
+        hook_runtime.active_plugin_hooks(
+            uuid4(), MagicMock(), raise_on_unreadable_setting=True
+        )

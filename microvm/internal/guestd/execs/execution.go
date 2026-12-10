@@ -2,6 +2,7 @@ package execs
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -200,6 +201,13 @@ func (e *Execution) WriteStdin(data []byte, closeStdin bool) (int, error) {
 	}
 	_ = e.stdin.SetWriteDeadline(time.Now().Add(stdinWriteTimeout))
 	n, err := e.stdin.Write(data)
+	if errors.Is(err, syscall.EPIPE) {
+		// The command closed its stdin, so it reads no more input. A write
+		// timeout stays a separate error.
+		_ = e.stdin.Close()
+		e.stdin = nil
+		return n, fmt.Errorf("%w: %v", ErrStdinNotOpen, err)
+	}
 	if err != nil {
 		return n, err
 	}

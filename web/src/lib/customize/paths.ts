@@ -10,30 +10,19 @@ export function customizeTabHref(
   return `/app/customize/${tab}`;
 }
 
-/** The full list of what the user installed from a Customize tab. */
-export function installedHref(
-  tab: CustomizeTab
-): `/app/customize/${CustomizeTab}/installed` {
-  return `/app/customize/${tab}/installed`;
-}
-
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }
 
-/** A skill of a plugin: under Skills in Customize, and on the plugin's
- * page in the admin panel. */
-export function pluginSkillHref(
-  pluginId: string,
+/** A skill of a plugin, on the page of the plugin at `base`: under Plugins
+ * in Customize or in the admin panel. */
+export function pluginSkillHref<B extends PluginPagePath>(
+  base: B,
   path: string,
-  panel: CustomizePanel = "customize"
-):
-  | `/app/customize/skills/${string}?skill=${string}`
-  | `/admin/plugins/${string}?skill=${string}` {
-  const skill = encodeURIComponent(path);
-  return panel === "admin"
-    ? `/admin/plugins/${pluginId}?skill=${skill}`
-    : `${skillHref(pluginId)}?skill=${skill}`;
+  tab: "overview" | "contents" = "overview"
+): `${B}?skill=${string}` {
+  const href = `${base}?skill=${encodeURIComponent(path)}` as const;
+  return tab === "contents" ? `${href}&tab=contents` : href;
 }
 
 export function adminSkillHref(skillId: string): `/admin/skills/${string}` {
@@ -100,11 +89,19 @@ export function pluginsHref(
   return panel === "admin" ? "/admin/plugins" : "/app/customize/plugins";
 }
 
+/** The URL params that open a subview on a Customize list's own path, such
+ * as the Plugins upload and marketplaces pages. A list keeps its search for
+ * its crumb only off these, so every such param belongs here. */
+export const CUSTOMIZE_SUBVIEW_PARAMS = {
+  create: "create",
+  marketplaces: "marketplaces",
+} as const;
+
 /** The upload page of a Plugins page. */
 export function createPluginHref(
   panel: CustomizePanel
-): `${ReturnType<typeof pluginsHref>}?create=` {
-  return `${pluginsHref(panel)}?create=`;
+): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=` {
+  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
 }
 
 /** The marketplaces pages of a Plugins page: the list (empty),
@@ -112,8 +109,8 @@ export function createPluginHref(
 export function marketplacesHref(
   panel: CustomizePanel,
   view: "new" | (string & {}) = ""
-): `${ReturnType<typeof pluginsHref>}?marketplaces=${string}` {
-  return `${pluginsHref(panel)}?marketplaces=${encodeURIComponent(view)}`;
+): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${string}` {
+  return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${encodeURIComponent(view)}`;
 }
 
 const PLUGIN_ID =

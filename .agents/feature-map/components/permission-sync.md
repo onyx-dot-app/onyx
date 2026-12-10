@@ -319,7 +319,10 @@ runs.
   widens the run feed to the whole source.
 - **Two clocks.** Doc sync, group sync and the metadata sync run on separate
   schedules. A document's group ID and that group's members can update at
-  different times.
+  different times. A group's public flag is part of each document's index
+  access, so when group sync adds or removes a public group, it marks the
+  pair's indexed documents that carry the group for metadata sync
+  (`ee/onyx/db/external_perm.py`).
 - **Group sync errors go to `BackgroundError`**, which no API reads
   ([[background-jobs]]).
 
