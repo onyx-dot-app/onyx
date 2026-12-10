@@ -51,17 +51,30 @@ To add per-user values to each chat, implement `getChatContext(user)`:
   short-lived token. Onyx does not save them.
 - `requestHeaders`: headers that the proxy adds to the chat request to Onyx. An agent's
   [tool argument override](https://docs.onyx.app/overview/core_features/agents#tool-argument-overrides)
-  reads one with `{{header.Name}}`. The model does not see that argument, so it cannot change the
+  or a plugin's [preset hook](https://docs.onyx.app/overview/core_features/plugins#preset-hooks) reads
+  one with `{{header.Name}}`. The model does not see that argument, so it cannot change the
   value. Use this, not `additionalContext`, for a value that limits what a tool can read, such as the
   user's ID.
 
 `examples/pendo-hooks.ts` shows `getChatContext` for an agent with Pendo's Agent Toolkit MCP server. It
 sends the user's Pendo visitor ID in the `X-Visitor-Id` header. In Onyx:
 
-1. Add the Pendo MCP server with the **Client credentials** sign-in method, so Onyx gets the Pendo
-   token itself and the proxy sends no `mcpHeaders`.
-2. In the agent editor, open **Advanced Options > Tool Argument Overrides**. For each Pendo tool that
-   takes a visitor ID, set that argument to `{{header.X-Visitor-Id}}`.
+1. Add the Pendo MCP server at `https://app.pendo.io/mcp/visitor/shttp`, with **Shared** access and
+   the **Client credentials (machine to machine)** sign-in method. Use the token URL
+   `https://app.pendo.io/oauth/v1/token` and the scope `mcp:tools mcp:resources`. Onyx then gets and
+   renews the Pendo token itself, and the proxy sends no `mcpHeaders`.
+2. Upload the plugin in `examples/pendo-plugin/` as a ZIP under **Plugins**. Publish it, share it with
+   the organization, and set its install setting to **Required**, so that it also applies to the
+   proxy's API key. Its [preset hooks](https://docs.onyx.app/overview/core_features/plugins#preset-hooks)
+   set the `visitorId` argument of each Pendo tool that takes one to `{{header.X-Visitor-Id}}`. The
+   model does not see that argument and cannot look up another visitor, whatever the user asks.
+3. Add the Pendo integration to the widget's agent.
+
+The plugin names Pendo's server `pendo`, so its presets apply only to the integration with that URL.
+If your Pendo region uses another host, change the URL in `examples/pendo-plugin/.mcp.json` to match
+the integration. To use one agent only, you can set the same values as
+[tool argument overrides](https://docs.onyx.app/overview/core_features/agents#tool-argument-overrides)
+of that agent instead of the plugin.
 
 ## 2. Set up Onyx
 

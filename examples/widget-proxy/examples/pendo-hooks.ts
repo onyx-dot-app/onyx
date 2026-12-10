@@ -9,7 +9,7 @@
 // In Onyx:
 // - Add the Pendo MCP server with the client credentials sign-in method, so
 //   Onyx gets and renews the Pendo token itself.
-// - In the agent editor, under Advanced Options > Tool Argument Overrides, set
+// - Upload examples/pendo-plugin/ as a Required plugin. Its preset hooks set
 //   the visitor ID argument of each Pendo tool that takes one to
 //   {{header.X-Visitor-Id}}. The model then does not see the argument and
 //   cannot look up another visitor, whatever the user asks.
