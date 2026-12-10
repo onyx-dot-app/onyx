@@ -80,22 +80,31 @@ function windowOfUrl(url: string): SidebarWindow {
  * where the sidebar's logo and the New Session tab go. Chats' home is a new
  * session; on a new session, it clears the query shown.
  */
-export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
-  const navigation = useNavigation();
+/** A link to a fresh new session, optionally with its input filled in. A
+ * click clears the session being left, as the New Session tab does. */
+export function useNewSessionLink(): (userPrompt?: string) => LinkProps {
   const appPosition = useAppPosition();
   const resetNewSession = useResetNewSession();
-  const { adminCapabilities } = useUser();
-  const page = (path: Route) => navigation.linkTo(path, { scroll: false });
-  const newSession = appPosition.linkToNewSession();
-  return {
-    chat: {
+  return (userPrompt) => {
+    const newSession = appPosition.linkToNewSession(userPrompt);
+    return {
       href: newSession.href,
       onClick: (event) => {
         const handledBefore = event.defaultPrevented;
         newSession.onClick(event);
         if (!handledBefore && event.defaultPrevented) resetNewSession();
       },
-    },
+    };
+  };
+}
+
+export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
+  const navigation = useNavigation();
+  const newSessionLink = useNewSessionLink();
+  const { adminCapabilities } = useUser();
+  const page = (path: Route) => navigation.linkTo(path, { scroll: false });
+  return {
+    chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
     customize: page(CUSTOMIZE_PATH),

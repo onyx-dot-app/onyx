@@ -14983,6 +14983,73 @@
         },
         "description": "Configuramos tu primera fuente para esto. Puedes añadir lo que quieras después.",
         "title": "¿Qué quieres que responda Onyx?"
+      },
+      "checklist": {
+        "title": "Primeros pasos",
+        "progressShort": "{done}/{total}",
+        "collapse": {
+          "ariaLabel": "Contraer la lista"
+        },
+        "expand": {
+          "ariaLabel": "Expandir la lista"
+        },
+        "steps": {
+          "source": {
+            "title": "Conectar una fuente",
+            "hint": "Sube un archivo o conecta una herramienta"
+          },
+          "question": {
+            "title": "Hacer una pregunta",
+            "hint": {
+              "hr": "Prueba: ¿Cuál es nuestra política de baja parental?",
+              "engineering": "Prueba: ¿Cómo ejecuto las pruebas en local?",
+              "support": "Prueba: ¿Cómo restablece un cliente su contraseña?",
+              "sales": "Prueba: ¿Qué le prometimos a nuestro cliente más reciente?",
+              "other": "Prueba: ¿De qué tratan estos documentos?"
+            }
+          },
+          "file": {
+            "title": "Crear un archivo a partir de tus documentos",
+            "hint": {
+              "hr": "Un PDF de una página sobre la política de permisos",
+              "engineering": "Una visión general de la arquitectura en una página",
+              "support": "Unas preguntas frecuentes de una página a partir de los artículos de ayuda",
+              "sales": "Un informe de una página sobre tu mayor cliente",
+              "other": "Un resumen de una página de tus documentos"
+            },
+            "prompt": {
+              "hr": "Haz un PDF de una página sobre nuestra política de permisos a partir del manual.",
+              "engineering": "Haz un PDF de una página con una visión general de nuestra arquitectura a partir de la documentación técnica.",
+              "support": "Haz un PDF de una página con preguntas frecuentes a partir de nuestros artículos de ayuda más comunes.",
+              "sales": "Haz un informe en PDF de una página sobre nuestro mayor cliente a partir de las notas.",
+              "other": "Haz un PDF de una página que resuma los temas principales de mis documentos."
+            }
+          },
+          "agent": {
+            "title": "Crear un agente",
+            "hint": {
+              "hr": "Un Asistente de RR. HH. que responde a partir de tu manual",
+              "engineering": "Un Asistente de ingeniería que responde a partir de tu documentación",
+              "support": "Un Asistente de soporte que responde a partir de tus artículos de ayuda",
+              "sales": "Un Asistente de oportunidades que responde a partir de tus notas de cuentas",
+              "other": "Un Asistente de conocimiento que responde a partir de tus documentos"
+            }
+          },
+          "scheduledTask": {
+            "title": "Programar una tarea semanal",
+            "hint": {
+              "hr": "Un resumen del viernes de lo que hizo el equipo",
+              "engineering": "Un resumen del viernes de lo que se lanzó",
+              "support": "Un resumen del viernes de los comentarios de clientes",
+              "sales": "Un resumen del viernes de lo que hizo el equipo",
+              "other": "Un resumen del viernes de lo que hizo el equipo"
+            }
+          },
+          "invite": {
+            "title": "Invitar a un compañero",
+            "hint": "Compañeros con un correo @{domain}"
+          }
+        }
       }
     },
     "steps": {

@@ -188,6 +188,19 @@ def has_perm_synced_cc_pairs(db_session: Session) -> bool:
     )
 
 
+def _added_cc_pair_clause() -> ColumnElement[bool]:
+    """A pair the workspace added, not the built-in ingestion pair, that is not
+    being deleted."""
+    return and_(
+        ConnectorCredentialPair.id != DEFAULT_CC_PAIR_ID,
+        ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+    )
+
+
+def has_added_cc_pairs(db_session: Session) -> bool:
+    return _has_cc_pair_matching(db_session, _added_cc_pair_clause())
+
+
 def has_guarded_cc_pairs(db_session: Session) -> bool:
     """False when the restricted guard can hide nothing, so readers skip it."""
     return _has_cc_pair_matching(db_session, _guarded_cc_pair_clause())

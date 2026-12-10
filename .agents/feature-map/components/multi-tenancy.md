@@ -247,6 +247,14 @@ time, which ends onboarding. It starts the
 company lookup when it opens, so the industry step can ask "Is this your
 company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.
+Once onboarding is done, the creator's Chats panel shows a getting-started card
+(`web/src/sections/playground-onboarding/GettingStartedCard.tsx`, mounted in
+`web/src/sections/sidebar/AppSidebar.tsx`). `GET /playground/onboarding/checklist`
+(creator only) computes each step from what exists now, in
+`backend/onyx/db/playground_checklist.py`: a connector or federated source, a sent question, a
+published file, a custom agent, a scheduled task, and an invite or a second
+active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
+shows only while `sandbox_tools_available()` is true.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`

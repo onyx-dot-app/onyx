@@ -14983,6 +14983,73 @@
         },
         "description": "We set up your first source for this. You can add anything later.",
         "title": "What do you want Onyx to answer?"
+      },
+      "checklist": {
+        "title": "Get started",
+        "progressShort": "{done}/{total}",
+        "collapse": {
+          "ariaLabel": "Collapse the checklist"
+        },
+        "expand": {
+          "ariaLabel": "Expand the checklist"
+        },
+        "steps": {
+          "source": {
+            "title": "Connect a source",
+            "hint": "Upload a file or connect a tool"
+          },
+          "question": {
+            "title": "Ask a question",
+            "hint": {
+              "hr": "Try: What is our parental leave policy?",
+              "engineering": "Try: How do I run the tests locally?",
+              "support": "Try: How does a customer reset their password?",
+              "sales": "Try: What did we promise our newest customer?",
+              "other": "Try: What are these documents about?"
+            }
+          },
+          "file": {
+            "title": "Make a file from your documents",
+            "hint": {
+              "hr": "A one-page PDF of the leave policy",
+              "engineering": "A one-page architecture overview",
+              "support": "A one-page FAQ from the help articles",
+              "sales": "A one-page brief on your largest account",
+              "other": "A one-page summary of your documents"
+            },
+            "prompt": {
+              "hr": "Make a one-page PDF of our leave policy from the handbook.",
+              "engineering": "Make a one-page PDF overview of our architecture from the engineering docs.",
+              "support": "Make a one-page FAQ PDF from our most common help articles.",
+              "sales": "Make a one-page PDF brief on our largest account from the notes.",
+              "other": "Make a one-page PDF summary of the main topics in my documents."
+            }
+          },
+          "agent": {
+            "title": "Build an agent",
+            "hint": {
+              "hr": "An HR helper that answers from your handbook",
+              "engineering": "An engineering helper that answers from your docs",
+              "support": "A support helper that answers from your help articles",
+              "sales": "A deal assistant that answers from your account notes",
+              "other": "A knowledge assistant that answers from your documents"
+            }
+          },
+          "scheduledTask": {
+            "title": "Schedule a weekly task",
+            "hint": {
+              "hr": "A Friday update on what the team did",
+              "engineering": "A Friday update on what shipped",
+              "support": "A Friday digest of customer feedback",
+              "sales": "A Friday update on what the team did",
+              "other": "A Friday update on what the team did"
+            }
+          },
+          "invite": {
+            "title": "Invite a teammate",
+            "hint": "Colleagues with an @{domain} email"
+          }
+        }
       }
     },
     "steps": {

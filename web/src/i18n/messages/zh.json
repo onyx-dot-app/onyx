@@ -14983,6 +14983,73 @@
         },
         "description": "我们会据此设置你的第一个来源。之后可以添加任何内容。",
         "title": "你希望 Onyx 回答什么？"
+      },
+      "checklist": {
+        "title": "快速入门",
+        "progressShort": "{done}/{total}",
+        "collapse": {
+          "ariaLabel": "收起清单"
+        },
+        "expand": {
+          "ariaLabel": "展开清单"
+        },
+        "steps": {
+          "source": {
+            "title": "连接来源",
+            "hint": "上传文件或连接工具"
+          },
+          "question": {
+            "title": "提一个问题",
+            "hint": {
+              "hr": "试试：我们的育儿假政策是什么？",
+              "engineering": "试试：如何在本地运行测试？",
+              "support": "试试：客户如何重置密码？",
+              "sales": "试试：我们对最新的客户做了哪些承诺？",
+              "other": "试试：这些文档讲的是什么？"
+            }
+          },
+          "file": {
+            "title": "用你的文档生成文件",
+            "hint": {
+              "hr": "一页关于休假政策的 PDF",
+              "engineering": "一页架构概览",
+              "support": "根据帮助文章整理的一页常见问题",
+              "sales": "一页关于最大客户的简报",
+              "other": "一页文档摘要"
+            },
+            "prompt": {
+              "hr": "根据员工手册，生成一页关于我们休假政策的 PDF。",
+              "engineering": "根据工程文档，生成一页概述我们架构的 PDF。",
+              "support": "根据最常用的帮助文章，生成一页常见问题 PDF。",
+              "sales": "根据笔记，生成一页关于我们最大客户的 PDF 简报。",
+              "other": "生成一页 PDF，总结我的文档中的主要主题。"
+            }
+          },
+          "agent": {
+            "title": "创建智能体",
+            "hint": {
+              "hr": "根据员工手册回答问题的 HR 助手",
+              "engineering": "根据工程文档回答问题的工程助手",
+              "support": "根据帮助文章回答问题的客服助手",
+              "sales": "根据客户笔记回答问题的商机助手",
+              "other": "根据你的文档回答问题的知识助手"
+            }
+          },
+          "scheduledTask": {
+            "title": "安排每周任务",
+            "hint": {
+              "hr": "每周五总结团队完成的工作",
+              "engineering": "每周五总结已发布的内容",
+              "support": "每周五汇总客户反馈",
+              "sales": "每周五总结团队完成的工作",
+              "other": "每周五总结团队完成的工作"
+            }
+          },
+          "invite": {
+            "title": "邀请同事",
+            "hint": "使用 @{domain} 邮箱的同事"
+          }
+        }
       }
     },
     "steps": {

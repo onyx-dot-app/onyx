@@ -14983,6 +14983,73 @@
         },
         "description": "Dafür richten wir Ihre erste Quelle ein. Sie können später alles hinzufügen.",
         "title": "Worauf soll Onyx antworten?"
+      },
+      "checklist": {
+        "title": "Erste Schritte",
+        "progressShort": "{done}/{total}",
+        "collapse": {
+          "ariaLabel": "Checkliste einklappen"
+        },
+        "expand": {
+          "ariaLabel": "Checkliste ausklappen"
+        },
+        "steps": {
+          "source": {
+            "title": "Quelle verbinden",
+            "hint": "Laden Sie eine Datei hoch oder verbinden Sie ein Tool"
+          },
+          "question": {
+            "title": "Frage stellen",
+            "hint": {
+              "hr": "Zum Beispiel: Wie ist unsere Regelung zur Elternzeit?",
+              "engineering": "Zum Beispiel: Wie führe ich die Tests lokal aus?",
+              "support": "Zum Beispiel: Wie setzt ein Kunde sein Passwort zurück?",
+              "sales": "Zum Beispiel: Was haben wir unserem neuesten Kunden zugesagt?",
+              "other": "Zum Beispiel: Worum geht es in diesen Dokumenten?"
+            }
+          },
+          "file": {
+            "title": "Datei aus Ihren Dokumenten erstellen",
+            "hint": {
+              "hr": "Ein einseitiges PDF zur Urlaubsregelung",
+              "engineering": "Ein einseitiger Architekturüberblick",
+              "support": "Eine einseitige FAQ aus den Hilfeartikeln",
+              "sales": "Ein einseitiges Briefing zu Ihrem größten Kunden",
+              "other": "Eine einseitige Zusammenfassung Ihrer Dokumente"
+            },
+            "prompt": {
+              "hr": "Erstelle aus dem Handbuch ein einseitiges PDF zu unserer Urlaubsregelung.",
+              "engineering": "Erstelle aus der Entwicklungsdokumentation ein einseitiges PDF mit einem Überblick über unsere Architektur.",
+              "support": "Erstelle aus unseren häufigsten Hilfeartikeln ein einseitiges FAQ-PDF.",
+              "sales": "Erstelle aus den Notizen ein einseitiges PDF-Briefing zu unserem größten Kunden.",
+              "other": "Erstelle ein einseitiges PDF, das die Hauptthemen meiner Dokumente zusammenfasst."
+            }
+          },
+          "agent": {
+            "title": "Agent erstellen",
+            "hint": {
+              "hr": "Ein HR-Assistent, der aus Ihrem Handbuch antwortet",
+              "engineering": "Ein Engineering-Assistent, der aus Ihrer Dokumentation antwortet",
+              "support": "Ein Support-Assistent, der aus Ihren Hilfeartikeln antwortet",
+              "sales": "Ein Deal-Assistent, der aus Ihren Account-Notizen antwortet",
+              "other": "Ein Wissensassistent, der aus Ihren Dokumenten antwortet"
+            }
+          },
+          "scheduledTask": {
+            "title": "Wöchentliche Aufgabe planen",
+            "hint": {
+              "hr": "Ein Freitagsupdate dazu, was das Team erledigt hat",
+              "engineering": "Ein Freitagsupdate dazu, was ausgeliefert wurde",
+              "support": "Eine Freitagsübersicht über Kundenfeedback",
+              "sales": "Ein Freitagsupdate dazu, was das Team erledigt hat",
+              "other": "Ein Freitagsupdate dazu, was das Team erledigt hat"
+            }
+          },
+          "invite": {
+            "title": "Teammitglied einladen",
+            "hint": "Kollegen mit einer @{domain}-E-Mail-Adresse"
+          }
+        }
       }
     },
     "steps": {

@@ -2,13 +2,17 @@
 Only admins reach it; the web shows the questions to the creator."""
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.playground_onboarding.checklist import checklist_status
 from onyx.server.features.playground_onboarding.models import (
+    ChecklistStatus,
     CompanyInfo,
     OnboardingUpdate,
     PlaygroundOnboarding,
@@ -69,3 +73,13 @@ def lookup_company(
     if record.lookup_done:
         return record
     return lookup_company_once(lambda: _lookup_company(user.email))
+
+
+@router.get("/checklist")
+def get_checklist(
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> ChecklistStatus:
+    """The creator's getting-started steps, from what exists now."""
+    record = _owned_record(user)
+    return checklist_status(db_session, record.owner_user_id)
