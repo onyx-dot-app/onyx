@@ -65,6 +65,7 @@ from onyx.db.scoped_permissions import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
@@ -2298,7 +2299,9 @@ def update_default_assistant_configuration(
     persona = lock_default_assistant__no_commit(db_session)
 
     if update_system_prompt:
-        persona.system_prompt = system_prompt
+        persona.system_prompt = (
+            None if system_prompt == DEFAULT_SYSTEM_PROMPT else system_prompt
+        )
 
     if tool_ids is not None:
         tools = _get_selectable_tools(db_session, tool_ids)
