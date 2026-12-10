@@ -1,5 +1,6 @@
 "use client";
 
+import { useReturnPath } from "@/lib/scheduledTasks/hooks";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -24,7 +25,6 @@ import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButto
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
 import { IntegrationLine } from "@/sections/scheduledTasks/TaskIntegrationRow";
-import { useReturnPath } from "@/sections/scheduledTasks/useReturnPath";
 
 interface TaskConnectIntegrationsModalProps {
   /** The integrations the task list shows already. */

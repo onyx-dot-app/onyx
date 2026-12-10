@@ -31,9 +31,11 @@ def ask_to_connect_or(
     `failure` where no user can answer: a run with no person, a subagent, or
     a program's call, which cannot wait on a card. A scheduled run also
     waits for a fix that only an admin can make, so its later fires skip
-    instead of running without the integration."""
+    instead of running without the integration. A sign-in of the user's own
+    that the card cannot make, such as an expired Onyx login, fails with its
+    repair instruction."""
     if (
-        not (user_can_connect or task_run)
+        not (user_can_connect or (task_run and needs_admin))
         or context.ask_to_connect is None
         or context.program_call
     ):

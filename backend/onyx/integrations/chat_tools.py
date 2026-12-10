@@ -355,14 +355,27 @@ def _unavailable_task_integration_tools(
         and (allowed is None or link.integration_id in allowed)
     }
     actions = integration_actions_by_id(list(candidates), db_session)
+
+    def usable(integration_id: int, settings: ActionSettings) -> bool:
+        """Whether the link and the tool options leave an action to call. An
+        integration whose actions were never loaded has the link default."""
+        keys = (allowed or {}).get(integration_id)
+        known = [
+            action.key
+            for action in actions[integration_id]
+            if keys is None or action.key in keys
+        ]
+        if not actions[integration_id]:
+            return settings.default is not LinkValue.BLOCKED and keys != frozenset()
+        return any(
+            settings.actions.get(key, settings.default) is not LinkValue.BLOCKED
+            for key in known
+        )
+
     missing = [
         integration_id
         for integration_id, settings in candidates.items()
-        if not actions[integration_id]
-        or any(
-            settings.actions.get(action.key, settings.default) is not LinkValue.BLOCKED
-            for action in actions[integration_id]
-        )
+        if usable(integration_id, settings)
     ]
     return [
         AppConnectTool(

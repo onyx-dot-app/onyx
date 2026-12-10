@@ -7,8 +7,10 @@ import { ContentAction, Section } from "@opal/layouts";
 import { SvgShield } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { richNodes } from "@opal/utils";
-import { useReturnPath } from "@/sections/scheduledTasks/useReturnPath";
-import { useIntegrationViewProblem } from "@/lib/scheduledTasks/hooks";
+import {
+  useIntegrationViewProblem,
+  useReturnPath,
+} from "@/lib/scheduledTasks/hooks";
 import type { MemberIntegration, PolicyValue } from "@/lib/integrations/types";
 import type {
   TaskActionSettings,
@@ -44,6 +46,7 @@ export function IntegrationLine({
         warning
           ? richNodes(
               <Text
+                as="p"
                 font="secondary-body"
                 color="status-warning-05"
                 maxLines={2}

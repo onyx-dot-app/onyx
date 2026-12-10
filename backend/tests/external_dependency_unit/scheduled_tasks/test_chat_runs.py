@@ -1502,3 +1502,34 @@ def test_a_7_day_wait_of_a_task_that_does_not_fire_sends_no_pause_notice(
         assert stale.status == ScheduledTaskRunStatus.CANCELLED
         assert stale.error_class == ScheduledTaskErrorClass.APPROVAL_TIMEOUT
         assert task.status == ScheduledTaskStatus.ACTIVE
+
+
+def test_the_wait_notification_follows_a_run_from_an_approval_to_a_connect(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    _approval_request(db_session, response, datetime.now(timezone.utc))
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    # The approval resumed the response, which parked on a connect card before
+    # any sync saw it running.
+    _connect_request(db_session, response, integration.id)
+    db_session.commit()
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    open_notifications = {
+        notification.notif_type
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == owner.id,
+                Notification.dismissed.is_(False),
+            )
+        )
+    }
+    assert open_notifications == {NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN}

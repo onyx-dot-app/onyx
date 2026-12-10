@@ -85,8 +85,11 @@ each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
 and the wait is not cancelled. A wait whose integration works again (fixed
 from Customize), was deleted, or whose task was deleted or owner deactivated
 follows the approval rules: the next fire replaces it. A sign-in continues
-the run; **Not now** continues it without the integration. A run that waits
-7 days is cancelled
+the run; **Not now** continues it without the integration. An MCP call whose
+shared sign-in the server rejects during the call does not wait
+(`tools/tool_implementations/mcp/mcp_tool.py:_sign_in_failed` has no task-run flag): it fails, and the next
+run waits at the needs-admin card. A run that still waits 7 days after its
+`started_at` (an earlier approval wait counts) is cancelled
 (`INTEGRATION_WAIT_TIMEOUT`); an active task pauses and the owner gets a
 "paused" notification. A run never calls an integration it does not need, so an unused
 disconnected integration does not stop it. A deleted integration does not

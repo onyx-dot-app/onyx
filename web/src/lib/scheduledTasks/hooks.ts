@@ -3,7 +3,9 @@
 import { useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
+import { usePathname, useSearchParams } from "@opal/navigation";
 import { subscribeToNothing } from "@/lib/app/hooks";
+import { locationKey } from "@/lib/routes";
 import type { SettingsTrailItem } from "@opal/layouts";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
@@ -203,4 +205,11 @@ export function useIntegrationViewProblem(): (
       : integration.runnable
         ? null
         : t("notRunnable", { name: integration.name });
+}
+
+/** Where a sign-in returns: this page with its query, such as a template. */
+export function useReturnPath(): string {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  return locationKey(pathname, searchParams.toString());
 }

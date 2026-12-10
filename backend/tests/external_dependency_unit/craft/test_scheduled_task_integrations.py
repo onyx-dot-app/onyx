@@ -378,6 +378,27 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
         connect_tool_name(asked.id),
     } == {connect_tool_name(asked.id)}
 
+    def connect_request(outcome: QuestionOutcome) -> None:
+        db_session.add(
+            QuestionRequest(
+                id=uuid4(),
+                chat_session_id=chat_id,
+                chat_message_id=response.id,
+                tool_call_id=f"call-{uuid4().hex}",
+                questions=[
+                    {
+                        "id": "connect",
+                        "header": "Connect",
+                        "question": "Connect it to continue.",
+                        "options": [],
+                        "connect": {"integration_id": asked.id, "name": asked.name},
+                    }
+                ],
+                outcome=outcome,
+            )
+        )
+        db_session.commit()
+
     response = db_session.scalars(
         select(ChatMessage).where(ChatMessage.chat_session_id == chat_id)
     ).first() or ChatMessage(
@@ -388,25 +409,10 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
     )
     db_session.add(response)
     db_session.flush()
-    db_session.add(
-        QuestionRequest(
-            id=uuid4(),
-            chat_session_id=chat_id,
-            chat_message_id=response.id,
-            tool_call_id="call-1",
-            questions=[
-                {
-                    "id": "connect",
-                    "header": "Connect",
-                    "question": "Connect it to continue.",
-                    "options": [],
-                    "connect": {"integration_id": asked.id, "name": asked.name},
-                }
-            ],
-            outcome=QuestionOutcome.ANSWERED,
-        )
-    )
-    db_session.commit()
+    # A request that a cancel closed is no answer: the run asks again.
+    connect_request(QuestionOutcome.CANCELLED)
+    assert connect_tool_name(asked.id) in _connect_tool_ids(db_session, owner, chat_id)
+    connect_request(QuestionOutcome.ANSWERED)
 
     assert connect_tool_name(asked.id) not in _connect_tool_ids(
         db_session, owner, chat_id
@@ -539,3 +545,61 @@ def test_deleting_a_task_deletes_its_removed_integration_records(
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=owner.id)
     db_session.commit()
     assert records() == []
+
+
+@pytest.mark.parametrize(
+    "default, allowed, offered",
+    [
+        (LinkValue.INHERIT, None, True),
+        (LinkValue.BLOCKED, None, False),
+        (LinkValue.INHERIT, frozenset(), False),
+    ],
+    ids=["unloaded actions", "blocked default", "no allowed action"],
+)
+def test_a_turned_off_integration_gets_a_connect_tool_only_with_an_action_left(
+    db_session: Session,
+    created: list[int],
+    owner: User,
+    default: LinkValue,
+    allowed: frozenset[str] | None,
+    offered: bool,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url=f"https://api-{uuid4().hex[:8]}.example.com/mcp",
+        name=f"task-mcp-{uuid4().hex[:8]}",
+        tools=(),
+    )
+    created.append(integration.id)
+    give_access(db_session, [integration], published=True)
+    task_id = _create(
+        db_session,
+        owner,
+        [
+            IntegrationLinkConfiguration(
+                integration_id=integration.id,
+                action_settings=ActionSettings(default=default),
+            )
+        ],
+    )
+    integration.enabled = False
+    db_session.commit()
+    chat_id = _run_chat(db_session, task_id, owner)
+
+    names = {
+        tool.name
+        for tool in build_integration_chat_tools(
+            db_session,
+            owner,
+            IntegrationChatRequest(
+                persona_id=DEFAULT_PERSONA_ID,
+                integration_links=[],
+                approval_mode=ApprovalMode.INTERACTIVE,
+                chat_session_id=chat_id,
+                allowed_integrations=(
+                    None if allowed is None else {integration.id: allowed}
+                ),
+            ),
+        )
+    }
+    assert (connect_tool_name(integration.id) in names) is offered

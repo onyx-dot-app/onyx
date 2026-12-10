@@ -176,18 +176,11 @@ def test_the_connect_tool_fails_for_a_sign_in_only_an_admin_can_fix() -> None:
     "code, shared, auth_method, needs_admin",
     [
         (ConnectionState.NOT_CONNECTED, False, IntegrationAuthMethod.API_KEY, False),
-        (
-            ConnectionState.NEEDS_RECONNECT,
-            False,
-            IntegrationAuthMethod.ONYX_LOGIN,
-            False,
-        ),
         (ConnectionState.NOT_CONNECTED, True, IntegrationAuthMethod.API_KEY, True),
         (ConnectionState.NOT_SET_UP, False, IntegrationAuthMethod.API_KEY, True),
     ],
     ids=[
         "the owner can connect",
-        "the owner's sign-in has no card",
         "a shared sign-in",
         "not set up",
     ],
@@ -452,3 +445,17 @@ def test_a_live_run_does_not_take_the_answer_of_a_connect_request() -> None:
     assert not _is_connect_request(question)
     approval = REQUEST.model_copy(update={"approval": True})
     assert not _is_connect_request(approval)
+
+
+def test_a_scheduled_run_does_not_wait_for_a_sign_in_the_card_cannot_make() -> None:
+    asked: list[tuple[str, int, str, bool]] = []
+    tool = _connect_tool(
+        ConnectionState.NEEDS_RECONNECT,
+        auth_method=IntegrationAuthMethod.ONYX_LOGIN,
+        task_run=True,
+    )
+    outcome = tool.run(_invocation(), _asks(asked))
+    assert isinstance(outcome, ToolResult) and outcome.is_error
+    assert asked == []
+    # The model reads how the user repairs it.
+    assert "Sign in to GitHub." in outcome.text

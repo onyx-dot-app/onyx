@@ -247,6 +247,7 @@ function ActionRow({ action, value, onChange }: ActionRowProps) {
     >
       <Section alignItems="start" height="auto" grow={1} basis={0}>
         <Text
+          as="p"
           font="main-ui-body"
           color="text-04"
           wordWrap="wrap-anywhere"

@@ -270,7 +270,7 @@ it("names why a run was skipped or waited too long for an integration", async ()
 
   expect(
     await screen.findByText(
-      "Cancelled: an integration did not work for 7 days, so the task is paused."
+      "Cancelled: an integration did not work for 7 days, so the task was paused."
     )
   ).toBeInTheDocument();
   expect(

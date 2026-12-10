@@ -114,12 +114,13 @@ def answered_connect_integration_ids(
     db_session: Session, chat_session_id: UUID
 ) -> set[int]:
     """The integrations that a connect request of the chat asked for and the
-    user answered, either way."""
+    user answered, either way. A request that a cancel closed is not an
+    answer."""
     ids: set[int] = set()
     for questions in db_session.scalars(
         select(QuestionRequest.questions).where(
             QuestionRequest.chat_session_id == chat_session_id,
-            QuestionRequest.outcome.is_not(None),
+            QuestionRequest.outcome == QuestionOutcome.ANSWERED,
             QuestionRequest.questions.contains([{"connect": {}}]),
         )
     ):

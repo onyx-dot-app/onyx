@@ -45,6 +45,7 @@ from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatSession,
+    Notification,
     QuestionRequest,
     ScheduledTask,
     ScheduledTask__Integration,
@@ -893,6 +894,8 @@ def sync_chat_run__no_commit(
         else _RUN_STATUS_BY_RESPONSE_STATUS[response.response_status]
     )
     if status == run.status:
+        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
+            _follow_wait_notice__no_commit(db_session, run)
         return None
     mark_run_status(
         db_session=db_session,
@@ -919,12 +922,43 @@ def sync_chat_run__no_commit(
         ),
     )
     if notif_type := _NOTIFICATION_BY_RUN_STATUS.get(status):
-        if run.chat_session_id in connect_wait_chat_ids(
-            db_session, [run.chat_session_id]
-        ):
-            notif_type = NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
+            notif_type = _wait_notice(db_session, run)
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
+
+
+def _wait_notice(db_session: Session, run: ScheduledTaskRun) -> NotificationType:
+    """The notification of what the waiting run waits for now."""
+    if run.chat_session_id in connect_wait_chat_ids(
+        db_session, [run.chat_session_id] if run.chat_session_id else []
+    ):
+        return NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    return NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
+
+
+def _follow_wait_notice__no_commit(db_session: Session, run: ScheduledTaskRun) -> None:
+    """A run can move from an approval wait to a connect wait, or back, with
+    no sync in between, so its status stays the same. Its open notification
+    then names the other wait; replace it with the current one."""
+    current = _wait_notice(db_session, run)
+    stale = (
+        NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
+        if current is NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+        else NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+    )
+    if not db_session.scalar(
+        select(
+            exists().where(
+                Notification.notif_type == stale,
+                Notification.dismissed.is_(False),
+                Notification.additional_data["run_id"].astext == str(run.id),
+            )
+        )
+    ):
+        return
+    dismiss_notifications_by_data_value(stale, "run_id", str(run.id), db_session)
+    notify_run_owner__no_commit(db_session, run, current)
 
 
 def connect_wait_chat_ids(

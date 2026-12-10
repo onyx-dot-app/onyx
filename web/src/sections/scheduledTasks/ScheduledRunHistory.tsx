@@ -334,12 +334,13 @@ export default function ScheduledRunHistory({
             height="auto"
             gap={1}
           >
-            {/* The keyboard reaches a sign-in step that the cell cuts off. */}
-            {row.skip_reason === "needs_sign_in" && row.error_detail && (
+            {/* The keyboard reaches a skip reason that the cell cuts off; the
+                cell's own tooltip says why the run does not open. */}
+            {row.status === "SKIPPED" && runDetail(row) && (
               <IconTooltip
                 icon={SvgAlertTriangle}
                 status="warning"
-                tooltip={row.error_detail}
+                tooltip={runDetail(row)}
               />
             )}
             <Text

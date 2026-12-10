@@ -182,16 +182,20 @@ export default function ToolConnectCard({
               >
                 {t("continue.label")}
               </Button>
-            ) : !fresh || target.needs_admin ? null : integration ? (
-              // For a sign-in that only an admin makes, it says so.
-              <IntegrationConnectButton
-                integration={integration}
-                returnPath={locationKey(pathname, searchParams.toString())}
-                // The look of Continue and Try again, which take its place.
-                size="lg"
-                prominence="primary"
-              />
-            ) : (
+            ) : !fresh ? null : integration ? (
+              // The current state decides, not the card's saved one: an
+              // integration an admin turned on again can need the user's
+              // sign-in. For a sign-in that only an admin makes, it says so.
+              usable ? (
+                <IntegrationConnectButton
+                  integration={integration}
+                  returnPath={locationKey(pathname, searchParams.toString())}
+                  // The look of Continue and Try again, which take its place.
+                  size="lg"
+                  prominence="primary"
+                />
+              ) : null
+            ) : target.needs_admin ? null : (
               // The integration left the user's list, so only its page can
               // say why. The response continues when the status shows as
               // connected.
