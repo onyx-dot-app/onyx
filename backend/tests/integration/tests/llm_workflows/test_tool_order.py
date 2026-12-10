@@ -217,9 +217,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             ]
         ]
         assert listed == sorted(listed)
-        # The OpenAPI function is deferred: the program search finds it, and
-        # the description only notes that more functions exist.
-        assert "More functions are available than the ones in the Functions list" in (
-            description
-        )
-        assert custom_name not in description
+        # One OpenAPI function is a small set, so the description lists it.
+        # It is an integration, so it comes last.
+        assert description.index(f"async def {custom_name}") > max(listed)

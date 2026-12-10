@@ -663,7 +663,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
     assert [
         tool_name in request.tools
-        or "tool_search(" in json.dumps(request.body.get("tools", []))
+        or f"def {tool_name}(" in json.dumps(request.body.get("tools", []))
         for request in mock_llm.requests_in(nonce)
     ] == [False, True, False]
 
