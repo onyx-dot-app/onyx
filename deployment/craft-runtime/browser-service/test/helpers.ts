@@ -376,6 +376,16 @@ export const startSite = async (): Promise<Site> => {
       );
       return;
     }
+    if (path === "/spin-frame") {
+      // A site of its own (Chrome sends *.localhost to loopback), so its busy renderer holds no
+      // other test's frames.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Spin frame</title>
+        <iframe src="http://spin.localhost:${port}/spin-a-while"></iframe>`,
+      );
+      return;
+    }
     if (path === "/cross-frame") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       const inner = url.searchParams.get("inner") ?? "";
