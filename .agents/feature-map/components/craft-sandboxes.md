@@ -524,11 +524,14 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
 - Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant table
-  `sandbox_archive_cleanup`: file ID and `delete_after`): an upload start
-  (`FileStoreArchiveStore.presign_upload`, `FileStoreArchives.save`) adds a
-  row due after twice `SESSION_SAVE_MAX_SECONDS`, and the save's commit in
-  `save_session` removes it, so an upload whose finalize or commit fails is
-  deleted later. Every archive delete (the `delete` of both archive stores:
+  `sandbox_archive_cleanup`: file ID, `delete_after`, and for an upload its
+  `session_id`): an upload start (`FileStoreArchiveStore.presign_upload`,
+  `FileStoreArchives.save`) adds a row due after twice
+  `SESSION_SAVE_MAX_SECONDS`, and `save_session` removes it after it writes
+  the save record, so an upload whose finalize or commit fails is deleted
+  later. The task keeps an upload that its session's save names (a commit
+  whose reply was lost, or a stop before the row went) and drops its row.
+  Clear browser data removes the save record before it deletes the archive. Every archive delete (the `delete` of both archive stores:
   old save, purge, clear browser data, profile TTL) adds a row due now,
   deletes, then removes the row; a failure logs the file ID and keeps the row.
   A user delete (`delete_user_from_db__no_commit`) adds rows for every

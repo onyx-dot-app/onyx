@@ -27,6 +27,9 @@ from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.file_store.models import PresignedUpload
 from onyx.server.features.sandbox.firecracker import purge as purge_module
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    schedule_archive_deletes,
+)
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
     SESSION_SAVE_PREFIX,
@@ -109,7 +112,9 @@ def test_an_orphaned_upload_is_deleted_after_its_time(
     monkeypatch.setattr(store, "presign_upload", record)
     content = b"orphaned archive"
     _, request = FileStoreArchiveStore(store).presign_upload(
-        size=len(content), sha256=hashlib.sha256(content).hexdigest()
+        size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        session_id=uuid4(),
     )
     requests.request(
         request.method,
@@ -146,6 +151,74 @@ def test_an_orphaned_upload_is_deleted_after_its_time(
 
     assert store._stat_object(bucket, key) is None
     assert _cleanup_row(db_session, file_id) is None
+
+
+def test_an_upload_that_its_session_save_names_stays(
+    db_session: Session,
+    store: PresignableFileStore,
+) -> None:
+    """A save that committed but stopped before it dropped its upload's row,
+    or whose commit reply was lost."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    session_id = uuid4()
+    kept, orphaned = _save_archive(store), _save_archive(store)
+    schedule_archive_deletes([kept, orphaned], delay_seconds=-1, session_id=session_id)
+    set_session_save(
+        tenant_cache,
+        session_id,
+        SessionSave(
+            file_id=kept, size_bytes=7, sha256="0" * 64, roots=["work"], saved_at=0.0
+        ),
+    )
+    try:
+        _run_cleanup_task()
+
+        assert _has_file(store, kept)
+        assert _cleanup_row(db_session, kept) is None
+        assert not _has_file(store, orphaned)
+        assert _cleanup_row(db_session, orphaned) is None
+    finally:
+        tenant_cache.delete(SESSION_SAVE_PREFIX + str(session_id))
+
+
+def test_a_clear_whose_delete_fails_leaves_no_save_that_names_the_archive(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    sandbox_id = uuid4()
+    file_id = _save_archive(store)
+    set_session_save(
+        tenant_cache,
+        sandbox_id,
+        SessionSave(
+            file_id=file_id,
+            size_bytes=7,
+            sha256="0" * 64,
+            roots=["chrome"],
+            saved_at=0.0,
+        ),
+    )
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("file store down")
+
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(store, "delete_file", fail)
+            with pytest.raises(RuntimeError):
+                delete_session_archives(
+                    tenant_cache, FileStoreArchiveStore(store), sandbox_id, sandbox_id
+                )
+        assert get_session_save(tenant_cache, sandbox_id) is None
+        assert _cleanup_row(db_session, file_id) is not None
+
+        _run_cleanup_task()
+
+        assert not _has_file(store, file_id)
+    finally:
+        tenant_cache.delete(SESSION_SAVE_PREFIX + str(sandbox_id))
 
 
 def test_a_failed_delete_keeps_its_row_and_the_task_deletes_the_file(

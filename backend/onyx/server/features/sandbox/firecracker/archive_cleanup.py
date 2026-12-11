@@ -4,7 +4,9 @@ An archive gets a cleanup row before an upload makes it and before each
 delete of it. The row goes when its save commits or when the delete
 succeeds. `delete_due_archives` deletes each archive whose row is due, so an
 archive that a failed delete, a lost background purge or a failed save left
-in the file store is deleted later.
+in the file store is deleted later. An upload's row names its session: while
+that session's save names the archive, the save committed, and the row goes
+instead.
 """
 
 import datetime
@@ -14,6 +16,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.sandbox import (
@@ -30,6 +33,7 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
 )
 from onyx.server.features.sandbox.firecracker.models import SessionInstanceTable
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -40,10 +44,17 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def schedule_archive_deletes(file_ids: list[str], delay_seconds: float = 0.0) -> None:
+def schedule_archive_deletes(
+    file_ids: list[str],
+    delay_seconds: float = 0.0,
+    session_id: UUID | None = None,
+) -> None:
     with get_session_with_current_tenant() as db_session:
         schedule_archive_deletes__no_commit(
-            db_session, file_ids, _now() + datetime.timedelta(seconds=delay_seconds)
+            db_session,
+            file_ids,
+            _now() + datetime.timedelta(seconds=delay_seconds),
+            session_id,
         )
         db_session.commit()
 
@@ -106,11 +117,17 @@ def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose cleanup rows are due, until `deadline`
     (monotonic). A failed delete keeps its row for the next run."""
     with get_session_with_current_tenant() as db_session:
-        file_ids = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
-    for file_id in file_ids:
+        due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
+    cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    for file_id, session_id in due:
         if time.monotonic() >= deadline:
             return
         try:
+            if session_id is not None:
+                save = get_session_save(cache, session_id)
+                if save is not None and save.file_id == file_id:
+                    forget_archive(file_id)
+                    continue
             _delete_stored_archive(file_id)
             forget_archive(file_id)
         except Exception:
