@@ -178,6 +178,16 @@ func TestIsolationKVM(t *testing.T) {
 	downloadCall(ctx, t, v, a, "http://127.0.0.1:8765/report.bin")
 	expect("the download is A's", in(a, `for i in $(seq 100); do [ -s downloads/report.bin ] && break; sleep 0.1; done
 cat downloads/report.bin; echo; stat -c '%U %a' downloads/report.bin`), "report-a\nonyx-browser 644\n")
+
+	// A chat that only uses the browser has no folder until BrowserStart names it.
+	const c3 = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+	if _, err := c.BrowserStart(kctx, &pb.BrowserStartRequest{ProfileSessionId: profile, ChatSessionId: c3}); err != nil {
+		t.Fatalf("browser start for a new chat: %v", err)
+	}
+	serviceCall(ctx, t, v, c3, "open", map[string]any{"url": "about:blank"})
+	downloadCall(ctx, t, v, c3, "http://127.0.0.1:8765/report.bin")
+	expect("the download is the browser-only chat's", in(c3, `for i in $(seq 100); do [ -s downloads/report.bin ] && break; sleep 0.1; done
+cat downloads/report.bin`), "report-a")
 }
 
 // downloadCall opens a URL that starts a download. The service answers it

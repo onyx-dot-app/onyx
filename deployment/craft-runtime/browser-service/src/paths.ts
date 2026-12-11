@@ -1,5 +1,7 @@
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeStream from "node:stream/promises";
 import { OperationError } from "./errors.ts";
 
 const MAX_ECHO_CHARS = 200;
@@ -86,8 +88,50 @@ const safeFileName = (suggested: string) => {
   return fitBytes(name.slice(0, name.length - ext.length), MAX_NAME_BYTES - Buffer.byteLength(ext)) + ext;
 };
 
-/** Creates an empty file with a name not yet used in dir and returns its name. */
-export const reserveUniqueFile = async (dir: string, suggested: string): Promise<string> => {
+/** Where an open file really is, whatever links its path went through. */
+const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/fd/${handle.fd}`);
+
+/**
+ * Copies chat files into `dir` (private to the browser user) and returns the copies. The chat owns
+ * its folder and can put a link where a checked path was, so each file is opened once, checked
+ * where it really is, and read only through that handle. Chrome reads an upload later, from the copy.
+ */
+export const copyChatFiles = async (
+  root: string,
+  chat: string,
+  relatives: ReadonlyArray<string>,
+  dir: string,
+): Promise<Array<string>> => {
+  const realBase = await NodeFSP.realpath(chatDir(root, chat));
+  const copies: Array<string> = [];
+  for (const relative of relatives) {
+    const full = await resolveInChat(root, chat, relative);
+    // O_NONBLOCK: a FIFO in place of the file must not block the open.
+    const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK);
+    try {
+      if (!isWithin(realBase, await realPathOf(source)) || !(await source.stat()).isFile()) throw outside(relative);
+      const copy = NodePath.join(await NodeFSP.mkdtemp(NodePath.join(dir, "upload-")), NodePath.basename(full));
+      await NodeStream.pipeline(
+        source.createReadStream({ autoClose: false }),
+        NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
+      );
+      copies.push(copy);
+    } finally {
+      await source.close().catch(() => {});
+    }
+  }
+  return copies;
+};
+
+/**
+ * Creates an empty file with a name not yet used in dir, opened for writing. `expectedDir` is where
+ * the file must really be: a chat can put a link where `dir` was after the caller checked it.
+ */
+export const reserveUniqueFile = async (
+  dir: string,
+  suggested: string,
+  expectedDir: string,
+): Promise<{ name: string; handle: NodeFSP.FileHandle }> => {
   await NodeFSP.mkdir(dir, { recursive: true });
   const name = safeFileName(suggested);
   const ext = NodePath.extname(name);
@@ -95,13 +139,20 @@ export const reserveUniqueFile = async (dir: string, suggested: string): Promise
   const suffix = ext.length < name.length ? ext : "";
   for (let attempt = 0; attempt < 1000; attempt++) {
     const candidate = attempt === 0 ? name : `${stem} (${attempt})${suffix}`;
+    let handle: NodeFSP.FileHandle;
     try {
-      const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx");
-      await handle.close();
-      return candidate;
+      handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx", 0o644);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      continue;
     }
+    const real = await realPathOf(handle);
+    if (NodePath.dirname(real) !== expectedDir) {
+      await handle.close().catch(() => {});
+      await NodeFSP.rm(real, { force: true }).catch(() => {});
+      throw new Error("The downloads folder moved while the file was saved.");
+    }
+    return { name: candidate, handle };
   }
   throw new Error("Could not find a free download file name.");
 };

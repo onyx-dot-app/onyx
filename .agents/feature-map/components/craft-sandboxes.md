@@ -123,9 +123,11 @@ root-owned folder `/var/lib/onyx/skills`, shared by every session, which
 writable `/var` overlay, outside the sandbox user's home, so the sandbox user
 can read it but not change it; a VM restart empties it. Each session has
 `/home/onyx/workspaces/<session-id>`, the default working directory of its
-commands; commands can still reach any path in the VM. The template boot
-makes `/tmp/onyx/{tool-results,artifacts}` on the `/tmp` tmpfs,
-owned by the sandbox user, and the template snapshot keeps them. Chat writes
+commands. Each session runs as its own user, so its commands cannot read
+other sessions. The template boot makes `/tmp/onyx` and
+`/tmp/onyx/tool-results` (root, 0711) and `/tmp/onyx/renders` (root, 1733)
+on the `/tmp` tmpfs, and the template snapshot keeps them; the daemon gives
+`tool-results/<session>` to that session's user. Chat writes
 large tool results to `tool-results` ([[code-execution]]). A VM has
 8 GiB of guest memory by default; the host agent charges a starting VM half
 of it in memory admission (`--starting-mem-divisor`) and owns admission;

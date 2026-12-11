@@ -60,7 +60,34 @@ func sessionUserName(uid int) string { return "onyx-" + strconv.Itoa(uid) }
 
 func (s *Store) isSessionUID(uid int) bool {
 	su := s.cfg.SessionUsers
-	return su != nil && uid >= su.FirstUID && uid < su.FirstUID+MaxSessionUsers
+	return su != nil && su.InRange(uid)
+}
+
+// InRange reports whether id is one of the session uids.
+func (su SessionUsers) InRange(id int) bool {
+	return id >= su.FirstUID && id < su.FirstUID+MaxSessionUsers
+}
+
+// BrowserChat makes the directory of a chat that uses the browser, if it is
+// missing, and makes sure that it has its downloads folder.
+func (s *Store) BrowserChat(id string) error {
+	sr, err := s.openSession(id, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sr.Close() }()
+	su := s.cfg.SessionUsers
+	if su == nil || su.Browser == nil {
+		return nil
+	}
+	o, err := s.sessionOwner(sr)
+	if err != nil {
+		return err
+	}
+	if !s.isSessionUID(o.UID) {
+		return fmt.Errorf("%w: session %s belongs to uid %d, which is not a session user", ErrInvalid, id, o.UID)
+	}
+	return s.ensureDownloads(sr, o.UID)
 }
 
 // CommandUser returns the user that runs the commands of a session, and

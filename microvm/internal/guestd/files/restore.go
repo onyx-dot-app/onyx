@@ -166,9 +166,9 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	if su := s.cfg.SessionUsers; su != nil && su.Browser != nil && s.isSessionUID(owner.UID) {
-		if err := s.ensureDownloads(root, owner.UID); err != nil {
-			return sum, err
-		}
+		// The roots are in place already, so this is no restore failure;
+		// BrowserChat repairs the folder before the browser uses it.
+		_ = s.ensureDownloads(root, owner.UID)
 	}
 	if x.liftedTop {
 		// The files are at the top level now. An empty TopFilesRoot that a
