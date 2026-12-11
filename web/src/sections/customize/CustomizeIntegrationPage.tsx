@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Text } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { richNodes } from "@opal/utils";
 import {
   integrationInstallState,
@@ -14,9 +13,8 @@ import { integrationHref } from "@/lib/customize/paths";
 import {
   useMemberActionPolicies,
   useMemberIntegrations,
+  useSaveIntegrationDescription,
 } from "@/lib/integrations/hooks";
-import { updateIntegration } from "@/lib/integrations/svc";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -88,6 +86,8 @@ export default function CustomizeIntegrationPage({
               {
                 value: "overview" as const,
                 label: tabCopy("overview"),
+                // An open description draft stays across a tab change.
+                keepMounted: true,
                 content: <IntegrationOverview integration={integration} />,
               },
               ...(showActions
@@ -126,29 +126,13 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
-  const { mutate } = useSWRConfig();
+  const saveDescription = useSaveIntegrationDescription(integration.id);
   // The server hides the owner of an integration the user has no access to.
   const owner = integration.access.is_owner
     ? t("overview.you")
     : integration.access.shared_with_everyone
       ? t("overview.organization")
       : integration.access.owner_email;
-
-  async function saveDescription(next: string | null) {
-    try {
-      await updateIntegration(integration.id, { description: next });
-      await Promise.all([
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminIntegrations),
-      ]);
-      toast.success(overviewCopy("descriptionSaved"));
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : overviewCopy("saveFailed")
-      );
-      throw error;
-    }
-  }
 
   return (
     <>

@@ -1,12 +1,10 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { MessageCard, Text } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { updateIntegration } from "@/lib/integrations/svc";
+import { Section } from "@opal/layouts";
+import { useSaveIntegrationDescription } from "@/lib/integrations/hooks";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
@@ -15,7 +13,6 @@ import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
-  onChanged: () => Promise<AdminIntegrationDetail | undefined>;
 }
 
 /** The description beside the facts of the integration and the plugins
@@ -23,7 +20,6 @@ interface IntegrationOverviewTabProps {
  * settings. */
 export default function IntegrationOverviewTab({
   integration,
-  onChanged,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
@@ -31,22 +27,7 @@ export default function IntegrationOverviewTab({
   const groupCopy = useTranslations("skills.groups");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
-  const { mutate } = useSWRConfig();
-
-  async function saveDescription(next: string | null) {
-    try {
-      await updateIntegration(integration.id, { description: next });
-      await Promise.all([
-        mutate(SWR_KEYS.adminIntegrations),
-        mutate(SWR_KEYS.integrations),
-        onChanged(),
-      ]);
-      toast.success(t("descriptionSaved"));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("saveFailed"));
-      throw error;
-    }
-  }
+  const saveDescription = useSaveIntegrationDescription(integration.id);
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
