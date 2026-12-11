@@ -482,7 +482,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   with `encrypt_string_to_bytes` (a no-op in CE, so there the key sits only
   in the cache, apart from the bucket), and the ciphertext and plaintext
   size and SHA-256. A restore sends the key back. A record without a key
-  (a save from before encryption) restores without one. A busy sandbox (running command, turn, background file
+  (a save from before encryption, or a capture by an agent from before
+  encryption, which returns no plaintext SHA-256) restores without one. The
+  container backend decrypts a keyed save in the API server
+  (`onyx/microvm/archive_crypt.py`) before it sends it to its daemon. EE key
+  rotation (`rotate_session_save_keys`) wraps the saved keys again. A busy sandbox (running command, turn, background file
   copy, parked approval) or a
   failed save keeps the VM. A session's first use on a new VM instance
   restores its last save, once across pods (cache lock + session-instance

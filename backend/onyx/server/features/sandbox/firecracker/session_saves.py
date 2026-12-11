@@ -360,7 +360,9 @@ class AgentSessionTransfer(SessionTransfer):
             size_bytes=capture.size_bytes,
             sha256=capture.sha256,
             roots=capture.roots,
-            wrapped_data_key=wrap_data_key(data_key),
+            # An agent from before encryption ignores the key and spools the
+            # plaintext archive, with no plaintext digest.
+            wrapped_data_key=wrap_data_key(data_key) if capture.plain_sha256 else "",
             plain_size_bytes=capture.plain_size_bytes,
             plain_sha256=capture.plain_sha256,
         )

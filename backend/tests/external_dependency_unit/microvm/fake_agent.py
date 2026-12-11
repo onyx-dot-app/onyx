@@ -183,6 +183,8 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         # The data_key of each CaptureSession and RestoreSession call.
         self.capture_keys: list[bytes] = []
         self.restore_keys: list[bytes] = []
+        # Act as an agent from before encryption: no data_key, no plain_* fields.
+        self.ignores_data_key = False
         self.upload_headers: list[dict[str, str]] = []
         self.managed_images: dict[str, bytes] = {}
         self.managed_active: dict[tuple[str, str], int] = {}
@@ -508,9 +510,10 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 )
             }
             plain = _zip(members)
+            data_key = b"" if self.ignores_data_key else request.data_key
             # Not real encryption: the object carries a tag of the data key,
             # so a restore with another key fails as with the agent.
-            archive = _key_tag(request.data_key) + plain
+            archive = _key_tag(data_key) + plain
             capture_id = self.next_id("cap")
             self.captures[capture_id] = archive
             self.capture_keys.append(request.data_key)
@@ -518,8 +521,10 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 capture_id=capture_id,
                 size_bytes=len(archive),
                 sha256=hashlib.sha256(archive).hexdigest(),
-                plain_size_bytes=len(plain),
-                plain_sha256=hashlib.sha256(plain).hexdigest(),
+                plain_size_bytes=0 if self.ignores_data_key else len(plain),
+                plain_sha256=""
+                if self.ignores_data_key
+                else hashlib.sha256(plain).hexdigest(),
                 files=len(members),
                 expanded_bytes=sum(len(d) for d in members.values()),
                 excluded=len(selected) - len(members),

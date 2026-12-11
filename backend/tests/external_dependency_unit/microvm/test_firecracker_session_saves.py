@@ -298,6 +298,24 @@ def test_a_save_stores_its_data_key_wrapped_and_restores_with_it(
     assert node.agent.restore_keys == [key]
 
 
+def test_a_save_through_an_agent_from_before_encryption_restores_after_its_upgrade(
+    tenant_cache: CacheBackend,
+    make_sandbox: MakeSandbox,
+    node: RunningFakeAgent,
+    ref: HarnessSandboxRef,
+) -> None:
+    node.agent.ignores_data_key = True
+    sandbox = make_sandbox()
+    sandbox.write_file(ref, "src/a.txt", b"one")
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+    save = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert save is not None and save.wrapped_data_key == ""
+
+    node.agent.ignores_data_key = False
+    assert make_sandbox().read_file(ref, "src/a.txt", max_bytes=100) == b"one"
+    assert node.agent.restore_keys == [b""]
+
+
 def test_a_save_from_before_encryption_restores_without_a_key(
     tenant_cache: CacheBackend,
     make_sandbox: MakeSandbox,
