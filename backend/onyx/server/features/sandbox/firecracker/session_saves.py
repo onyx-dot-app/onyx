@@ -477,19 +477,15 @@ def save_session(
         else None
     )
     if superseded is not None:
-        # Recorded before the write, so an error or a stop after it still
-        # deletes the old archive; the cleanup task keeps it while the
-        # session's save names it.
+        # Before the write, so a stop after it still deletes the old archive.
         schedule_archive_deletes([superseded], session_id=session_id)
-    # A failed write can still have committed, so the upload's cleanup row
-    # stays until this write is known; the cleanup task keeps a named archive.
+    # A failed write can still have committed, so the upload's row goes only
+    # after it; the cleanup task keeps an archive that the save names.
     set_session_save(cache, session_id, save)
     if save.file_id is not None:
         try:
             forget_archive(save.file_id, session_id)
         except Exception:
-            # The row stays; the cleanup task keeps the archive that the save
-            # names. The steps below must still run.
             logger.warning(
                 "sandbox_fc_upload_row_kept file=%s", save.file_id, exc_info=True
             )
@@ -530,9 +526,8 @@ def _drop_purged_save(
             store.delete(candidate.file_id)
         except Exception:
             logger.warning(
-                "sandbox_fc_archive_delete_failed session=%s file=%s",
+                "sandbox_fc_archive_delete_failed session=%s",
                 session_id,
-                candidate.file_id,
                 exc_info=True,
             )
             kept = candidate
@@ -556,10 +551,7 @@ def _delete_archive(store: ArchiveStorage, file_id: str, session_id: UUID) -> No
     except Exception:
         # The cleanup task deletes it later.
         logger.warning(
-            "sandbox_fc_archive_delete_failed session=%s file=%s",
-            session_id,
-            file_id,
-            exc_info=True,
+            "sandbox_fc_archive_delete_failed session=%s", session_id, exc_info=True
         )
 
 
@@ -573,12 +565,12 @@ def delete_session_archives(
     sandbox purged first. A failed delete raises; the cleanup task deletes
     the archive later, and no record names it meanwhile."""
     save = get_session_save(cache, session_id)
-    if save is not None and save.file_id is not None and store is None:
-        raise SessionSaveError(
-            f"archive {save.file_id} of session {session_id} not deleted: "
-            "the file store cannot sign URLs"
-        )
     if save is not None and save.file_id is not None:
+        if store is None:
+            raise SessionSaveError(
+                f"archive {save.file_id} of session {session_id} not deleted: "
+                "the file store cannot sign URLs"
+            )
         schedule_archive_deletes([save.file_id])
     pop_session_save(cache, session_id)
     remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
