@@ -748,24 +748,21 @@ export class BrowserService {
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
-        const screenshotPath = optString(params, "screenshotPath");
-        const file =
-          screenshotPath === undefined ? undefined : await resolveInChat(this.sessionsRoot, chat.id, screenshotPath);
-        const text = await this.agentRead(tab, deadlineMs, async () => {
+        const wantScreenshot = optBoolean(params, "screenshot") === true;
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          if (file !== undefined) {
-            const png = await this.withScreencastsPaused(tab, () =>
-              BrowserPage.captureViewport(tab.cdp, { format: "png" }),
-            );
-            await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
-            await NodeFSP.writeFile(file, Buffer.from(png, "base64"));
-          }
-          return `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-            0,
-            BrowserPage.MAX_SNAPSHOT_CHARS,
-          );
+          const png = wantScreenshot
+            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+            : undefined;
+          return {
+            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+              0,
+              BrowserPage.MAX_SNAPSHOT_CHARS,
+            ),
+            screenshot: png,
+          };
         });
-        return { tab: await this.freshTabJson(tab), text };
+        return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
