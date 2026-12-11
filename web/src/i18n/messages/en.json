@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Cancelling will revert to the previous embedding model and all re-indexing progress will be lost.",
-        "submit": {
-          "label": "Cancel"
+        "cancel": {
+          "label": "Continue Re-indexing"
         },
-        "title": "Cancel Re-index"
+        "description": "Re-indexing will stop and settings will revert to their previous values.",
+        "submit": {
+          "label": "Cancel & Revert"
+        },
+        "title": "Cancel Re-indexing",
+        "warning": "Newly re-indexed documents will be discarded, and previously deleted indexes cannot be recovered."
       },
       "captioningModel": {
         "description": "This model will be used to analyze images during indexing.",

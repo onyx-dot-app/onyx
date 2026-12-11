@@ -1307,16 +1307,24 @@ export default function IndexSettingsPage() {
       <cancelReindexModal.Provider>
         <ConfirmationModalLayout
           icon={SvgRevert}
+          color="error"
+          titleColor="text-04"
           title={t("cancelReindexModal.title")}
+          cancelLabel={t("cancelReindexModal.cancel.label")}
           submit={
             <Button variant="danger" onClick={handleCancelReindex}>
               {t("cancelReindexModal.submit.label")}
             </Button>
           }
         >
-          <Text font="main-ui-body" color="text-03" as="p">
-            {t("cancelReindexModal.description")}
-          </Text>
+          <Section gap={2} alignItems="start">
+            <Text font="main-ui-body" color="text-03" as="p">
+              {t("cancelReindexModal.description")}
+            </Text>
+            <Text font="main-ui-body" color="text-03" as="p">
+              {t("cancelReindexModal.warning")}
+            </Text>
+          </Section>
         </ConfirmationModalLayout>
       </cancelReindexModal.Provider>
 
