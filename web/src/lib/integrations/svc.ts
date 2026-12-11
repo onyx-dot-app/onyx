@@ -163,12 +163,16 @@ export async function setIntegrationInstallationPolicy(
 
 /** Set the install setting of some groups. A group left out keeps its
  * setting. */
+/** `installationPolicy`: a company setting to save in the same request, so
+ * the server checks the two against the stored settings. */
 export async function setIntegrationGroupSettings(
   id: number,
-  groupSettings: IntegrationGroupSettingChange[]
+  groupSettings: IntegrationGroupSettingChange[],
+  installationPolicy?: InstallationPolicy
 ): Promise<AdminIntegrationDetail> {
   const res = await request(SWR_KEYS.adminIntegrationGroupSettings(id), "PUT", {
     group_settings: groupSettings,
+    installation_policy: installationPolicy,
   });
   return res.json();
 }

@@ -124,7 +124,7 @@ test("shows the overview with no on/off switch", async () => {
   expect(screen.queryByRole("switch", { name: "Enabled" })).toBeNull();
 });
 
-test("Share holds the install setting and the group settings, and Save stores both", async () => {
+test("Share holds the install setting and the group settings, and Save stores both in one request", async () => {
   mockGlobalHolder = true;
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({
@@ -174,11 +174,18 @@ test("Share holds the install setting and the group settings, and Save stores bo
   await waitFor(() =>
     expect(
       requestBody(fetchMock, "PUT", `${URL_DETAIL}/group-settings`)
-    ).toEqual({ group_settings: [{ group_id: 3, installation_policy: null }] })
+    ).toEqual({
+      group_settings: [{ group_id: 3, installation_policy: null }],
+      installation_policy: "REQUIRED",
+    })
   );
+  // Two requests would check the group change against the new company
+  // setting, not the stored one.
   expect(
-    requestBody(fetchMock, "PUT", `${URL_DETAIL}/installation-policy`)
-  ).toEqual({ installation_policy: "REQUIRED" });
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).endsWith("/installation-policy")
+    )
+  ).toBe(false);
 });
 
 test("lists the URL patterns of a URL-pattern app", async () => {
@@ -1462,6 +1469,56 @@ test("connects the organization account with an API key", async () => {
     ).toEqual({ fields: { api_key: "secret-1" } })
   );
 });
+
+test.each([
+  ["the company has it as Required", "REQUIRED", "AVAILABLE", true],
+  ["a group has it as Required", "AVAILABLE", "REQUIRED", true],
+  ["no one has it as Required", "AVAILABLE", "DEFAULT", false],
+] as const)(
+  "the disconnect of an organization account when %s",
+  async (_case, companyPolicy, groupPolicy, blocked) => {
+    const fetchMock = mockFetch({
+      [URL_DETAIL]: makeDetail({
+        auth_mode: "shared",
+        auth_method: "api_key",
+        oauth_client: null,
+        installation_policy: companyPolicy,
+        group_settings: [
+          {
+            group_id: 3,
+            group_name: "Sales",
+            installation_policy: groupPolicy,
+          },
+        ],
+        organization_status: { state: "connected", reason: null },
+      }),
+      [`DELETE ${URL_DETAIL}/organization-connection`]: {
+        state: "not_set_up",
+        reason: null,
+      },
+      "/api/admin/integrations": [],
+    });
+    const disconnected = () =>
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url).endsWith("/organization-connection") &&
+          init?.method === "DELETE"
+      );
+    open("configuration");
+    const view = await inPanel();
+    const button = await view.findByRole("button", {
+      name: detailCopy.configuration.organization.disconnect,
+    });
+
+    if (blocked) {
+      expect(button).toBeDisabled();
+      expect(disconnected()).toBe(false);
+    } else {
+      await user().click(button);
+      await waitFor(() => expect(disconnected()).toBe(true));
+    }
+  }
+);
 
 test("client credentials get a new organization token and cannot disconnect", async () => {
   const shared = makeDetail({

@@ -116,8 +116,8 @@ and deletes its connections and action settings.
 Each integration has a company install setting.
 Set it in the **Install Setting** column of **Admin Panel → Integrations**,
 or on the **Overview** tab of the integration. While an integration shows **Needs setup**,
-its install setting shows **Not available**, and you cannot change it or its **Group Access**.
-When you finish the setup, the setting that you chose when you added it applies.
+its install setting and its **Group Access** still show the settings that you chose, and you can only lower them.
+When you finish the setup, those settings apply.
 
 | Install setting | Effect |
 | --- | --- |
@@ -127,6 +127,8 @@ When you finish the setup, the setting that you chose when you added it applies.
 | **Not available** | Private. Only its owner and the people it is shared with can use it. |
 
 Only users with the organization-wide **Manage Actions** permission can change the install setting.
+You cannot disconnect the organization account of a **Required** integration,
+because users who must have the integration would lose it. Lower the install setting first.
 If a user signs in to an integration with their own account and did not turn it off,
 it stays on for that user when you later change it to **Available**. An integration has no separate on/off switch.
 To take an integration away from the company, set it to **Not available**. **Not available** is the company setting.

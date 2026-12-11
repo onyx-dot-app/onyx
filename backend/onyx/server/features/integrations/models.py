@@ -266,9 +266,12 @@ class IntegrationGroupSettingChange(BaseModel):
 
 
 class IntegrationGroupSettingsUpdate(BaseModel):
-    """The groups to change. A group left out keeps its setting."""
+    """The groups to change. A group left out keeps its setting.
+    ``installation_policy``: a company setting to save in the same
+    transaction, so the two are checked against the stored settings."""
 
     group_settings: list[IntegrationGroupSettingChange]
+    installation_policy: PluginInstallationPolicy | None = None
 
     @field_validator("group_settings")
     @classmethod

@@ -10291,7 +10291,8 @@
             "connected": "Das Organisationskonto wurde verbunden.",
             "disconnected": "Das Organisationskonto wurde getrennt.",
             "failed": "Die Organisationsverbindung konnte nicht geändert werden.",
-            "newToken": "Neues Token abrufen"
+            "newToken": "Neues Token abrufen",
+            "disconnectBlocked": "Diese Integration ist erforderlich. Setzen Sie die Installationseinstellung herab, bevor Sie das Organisationskonto trennen."
           },
           "preset": {
             "title": "Kontoeinstellungen",
@@ -10341,7 +10342,7 @@
         "description": "Wer in der Organisation diese Integration erhält.",
         "notAvailable": "Privat. Nur der Eigentümer und die Personen, mit denen sie geteilt ist, nutzen sie.",
         "required": "Mitglieder, die sich mit ihrem eigenen Konto anmelden, müssen sie verbinden, bevor sie den Chat nutzen können.",
-        "needsSetup": "Nicht verfügbar, bis die Einrichtung abgeschlossen ist."
+        "needsSetup": "Schließen Sie die Einrichtung ab, bevor Sie diese Integration weiteren Personen geben. Sie können die Einstellung herabsetzen."
       },
       "ownedBy": "Eigentümer: {owner}",
       "groupAccess": {

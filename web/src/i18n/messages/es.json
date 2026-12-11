@@ -10291,7 +10291,8 @@
             "connected": "Se conectó la cuenta de la organización.",
             "disconnected": "Se desconectó la cuenta de la organización.",
             "failed": "No se pudo cambiar la conexión de la organización.",
-            "newToken": "Obtener un token nuevo"
+            "newToken": "Obtener un token nuevo",
+            "disconnectBlocked": "Esta integración es obligatoria. Reduce su configuración de instalación antes de desconectar la cuenta de la organización."
           },
           "preset": {
             "title": "Configuración de la cuenta",
@@ -10341,7 +10342,7 @@
         "description": "Quién recibe esta integración en la organización.",
         "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
         "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat.",
-        "needsSetup": "No disponible hasta que termine su configuración."
+        "needsSetup": "Termina la configuración antes de dar esta integración a más personas. Puedes bajar el ajuste."
       },
       "ownedBy": "Propiedad de {owner}",
       "groupAccess": {

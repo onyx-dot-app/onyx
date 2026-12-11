@@ -10291,7 +10291,8 @@
             "connected": "Le compte de l’organisation a été connecté.",
             "disconnected": "Le compte de l’organisation a été déconnecté.",
             "failed": "Impossible de modifier la connexion de l’organisation.",
-            "newToken": "Obtenir un nouveau jeton"
+            "newToken": "Obtenir un nouveau jeton",
+            "disconnectBlocked": "Cette intégration est obligatoire. Abaissez son paramètre d'installation avant de déconnecter le compte de l'organisation."
           },
           "preset": {
             "title": "Paramètres du compte",
@@ -10341,7 +10342,7 @@
         "description": "Qui reçoit cette intégration dans l’organisation.",
         "notAvailable": "Privée. Seuls le propriétaire et les personnes avec qui elle est partagée l’utilisent.",
         "required": "Les membres qui se connectent avec leur propre compte doivent la connecter avant d'utiliser le chat.",
-        "needsSetup": "Non disponible tant que la configuration n'est pas terminée."
+        "needsSetup": "Terminez la configuration avant de donner cette intégration à plus de personnes. Vous pouvez abaisser le paramètre."
       },
       "ownedBy": "Propriété de {owner}",
       "groupAccess": {

@@ -259,6 +259,12 @@ export default function IntegrationConfigurationTab({
   }
 
   const organizationState = integration.organization_status?.state;
+  // The server refuses the disconnect of a Required integration.
+  const requiredForSomeone =
+    integration.installation_policy === "REQUIRED" ||
+    integration.group_settings.some(
+      (setting) => setting.installation_policy === "REQUIRED"
+    );
   const shared =
     integration.auth_mode === "shared" && integration.auth_method !== null;
   const disabled = busy || readOnly;
@@ -439,7 +445,12 @@ export default function IntegrationConfigurationTab({
                 organizationState === "needs_reconnect" ? (
                 <Button
                   prominence="secondary"
-                  disabled={disabled}
+                  disabled={disabled || requiredForSomeone}
+                  tooltip={
+                    requiredForSomeone
+                      ? t("organization.disconnectBlocked")
+                      : undefined
+                  }
                   onClick={() => void disconnect()}
                 >
                   {t("organization.disconnect")}

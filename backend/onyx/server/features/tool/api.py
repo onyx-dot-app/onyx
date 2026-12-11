@@ -56,6 +56,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.service import (
     check_api_document_size,
+    check_company_setting_change,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -182,6 +183,9 @@ def _set_default_chat(
         return
     is_default_chat = integration.installation_policy in _DEFAULT_CHAT_POLICIES
     if enabled and not is_default_chat:
+        check_company_setting_change(
+            integration, PluginInstallationPolicy.DEFAULT, db_session
+        )
         integration.installation_policy = PluginInstallationPolicy.DEFAULT
     elif not enabled and is_default_chat:
         integration.installation_policy = PluginInstallationPolicy.AVAILABLE

@@ -10291,7 +10291,8 @@
             "connected": "已连接组织账户。",
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
-            "newToken": "获取新令牌"
+            "newToken": "获取新令牌",
+            "disconnectBlocked": "此集成为必需项。请先降低其安装设置，然后再断开组织账户。"
           },
           "preset": {
             "title": "账户设置",
@@ -10341,7 +10342,7 @@
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
         "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
-        "needsSetup": "完成设置之前不可用。"
+        "needsSetup": "请先完成设置，再将此集成提供给更多人。您可以降低该设置。"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {

@@ -82,6 +82,7 @@ from onyx.db.models import (
     IntegrationOAuthClient,
     User,
 )
+from onyx.db.plugin_access import policy_rank
 from onyx.db.scheduled_task import record_removed_task_integration__no_commit
 from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
@@ -1762,6 +1763,64 @@ def organization_status(
     integration: Integration, db_session: Session
 ) -> IntegrationStatus:
     return _organization_statuses([integration], db_session)[integration.id]
+
+
+def refuse_wider_access_while_needs_setup(
+    integration: Integration,
+    db_session: Session,
+    message: str = (
+        "Finish the setup of this integration before you give it to more people."
+    ),
+) -> None:
+    if organization_status(integration, db_session).state is ConnectionState.NOT_SET_UP:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, message)
+
+
+def refuse_disconnect_while_required(
+    integration: Integration, db_session: Session
+) -> None:
+    """Without the organization connection a Required integration needs
+    setup, and each user who must have it loses it."""
+    if integration.installation_policy is PluginInstallationPolicy.REQUIRED or any(
+        setting.installation_policy is PluginInstallationPolicy.REQUIRED
+        for setting in load_integration_group_settings(integration.id, db_session)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This integration is Required. Lower its install setting before you "
+            "disconnect the organization account.",
+        )
+
+
+def check_company_setting_change(
+    integration: Integration, policy: PluginInstallationPolicy, db_session: Session
+) -> None:
+    """An integration that needs setup takes only a lower company install
+    setting, so an admin can take back one that lost its setup."""
+    if policy_rank(policy) > policy_rank(integration.installation_policy):
+        refuse_wider_access_while_needs_setup(integration, db_session)
+
+
+def check_group_setting_changes(
+    integration: Integration,
+    changes: Mapping[int, PluginInstallationPolicy | None],
+    db_session: Session,
+    company_after: PluginInstallationPolicy | None = None,
+) -> None:
+    """As ``check_company_setting_change``, for each group. A group with no
+    own setting uses the company setting. ``company_after``: the company
+    setting that the same request saves."""
+    company = integration.installation_policy
+    current = {
+        setting.group_id: setting.installation_policy
+        for setting in load_integration_group_settings(integration.id, db_session)
+    }
+    if any(
+        policy_rank(policy or company_after or company)
+        > policy_rank(current.get(group_id) or company)
+        for group_id, policy in changes.items()
+    ):
+        refuse_wider_access_while_needs_setup(integration, db_session)
 
 
 def _owner_emails(

@@ -10291,7 +10291,8 @@
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
-            "newToken": "Get new token"
+            "newToken": "Get new token",
+            "disconnectBlocked": "This integration is Required. Lower its install setting before you disconnect the organization account."
           },
           "preset": {
             "title": "Account settings",
@@ -10341,7 +10342,7 @@
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
         "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Not available until its setup is finished."
+        "needsSetup": "Finish the setup before you give this integration to more people. You can lower the setting."
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {

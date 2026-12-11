@@ -31,9 +31,8 @@ Group or user restriction needs EE.
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, filtered by the page search, with an
-  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting is shown as Not
-  available and locked while `needs_setup`; `PUT .../installation-policy`
-  and `PUT .../group-settings` refuse a change then, and the stored setting applies after setup); a type filter and
+  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting shows the stored setting while `needs_setup`, beside the Needs setup badge; `PUT .../installation-policy`
+  and `PUT .../group-settings` then accept only a lower setting (`integrations/service.py:check_company_setting_change`, `check_group_setting_changes`), `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Installed by default (`default_chat_enabled`). The old MCP server routes do not check it, for the Terraform provider. `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`), and `sections/integrations/IntegrationConfigurationTab.tsx` turns Disconnect off for one); a type filter and
   search. The "Add"
   menu (here and on the Customize Integrations tab) has MCP server, Custom
   API and From catalog. Built-in apps (presets) are added from From catalog
@@ -65,8 +64,9 @@ Group or user restriction needs EE.
   `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
   shares of a private integration, and for a global action manager the
   install setting and Group Access (`SkillGroupAccess`, through
-  `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
-  order; Overview shows them as facts. The member list shows an integration with a group setting as No
+  `PUT /admin/integrations/{id}/group-settings`). Save stores the shares, then the
+  install setting and the group settings in one `group-settings` request (its `installation_policy`), so the
+  server checks both against the stored settings; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private
   integration stays hidden. The detail page
   `/admin/integrations/[id]` has Overview (name, description, owner, install
