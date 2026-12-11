@@ -283,10 +283,7 @@ export default function MemberPluginDetailPage({
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
   const enablement = usePluginEnablement(skills.refresh, (updated) => {
-    if (isPlugin) {
-      void detail.refresh();
-      void mutate(SWR_KEYS.integrations);
-    }
+    if (isPlugin) void mutate(SWR_KEYS.integrations);
     if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
   });
   // An in-flight install or uninstall shows at once.
@@ -373,7 +370,9 @@ export default function MemberPluginDetailPage({
                 content: (
                   <HooksTab
                     plugin={plugin}
-                    paused={detail.data?.hooks_paused ?? false}
+                    paused={
+                      detail.data?.hooks_paused ?? entry.skill.hooks_paused
+                    }
                   />
                 ),
               },

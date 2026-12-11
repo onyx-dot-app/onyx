@@ -536,6 +536,16 @@ export function usePluginEnablement(
         },
         { revalidate: false }
       );
+      // The detail page reads hooks_paused from the detail.
+      void mutate<Skill>(
+        SWR_KEYS.userSkill(updated.id),
+        (current) =>
+          current && {
+            ...current,
+            enabled: updated.enabled,
+            hooks_paused: updated.hooks_paused,
+          }
+      );
       void refreshSkillListsChecked(mutate, cache).then((ok) => {
         if (!ok)
           toast.error(t("page.toasts.refreshFailed", { name: item.name }));

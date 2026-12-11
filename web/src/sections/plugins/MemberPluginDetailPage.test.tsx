@@ -792,3 +792,74 @@ describe("a plugin deleted in another tab", () => {
     expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
   });
 });
+
+describe("a shared plugin whose new hooks are paused", () => {
+  const PAUSED_NOTICE = messages.plugins.hooks.pausedNotice;
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    enabled: true,
+    hooks_paused: true,
+    plugin: {
+      manifest: null,
+      skills: [],
+      needs: [],
+      hooks: [
+        {
+          event: "PreToolUse",
+          matcher: null,
+          type: "command",
+          command: "echo hi",
+          arguments: null,
+          timeout_seconds: null,
+          block_on_failure: false,
+          unsupported_reason: null,
+          supported: true,
+        },
+      ],
+    },
+  });
+
+  beforeEach(() =>
+    window.history.replaceState(
+      null,
+      "",
+      `/app/customize/plugins/${PLUGIN_ID}?tab=hooks`
+    )
+  );
+
+  test("shows the notice from the list while the detail loads", async () => {
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin] },
+      [`/api/plugins/${PLUGIN_ID}`]: () => new Promise<never>(() => {}),
+    });
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+    expect(await screen.findByText(PAUSED_NOTICE)).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+  });
+
+  test("Uninstall removes the notice", async () => {
+    let enabled = true;
+    const current = () => ({ ...plugin, enabled, hooks_paused: enabled });
+    mockFetch({
+      "/api/plugins": () => ({ builtins: [], customs: [current()] }),
+      [`/api/plugins/${PLUGIN_ID}`]: current,
+      [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: () => {
+        enabled = false;
+        return current();
+      },
+    });
+    const user = setupUser();
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+    expect(await screen.findByText(PAUSED_NOTICE)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Uninstall" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText(PAUSED_NOTICE)).not.toBeInTheDocument()
+    );
+    expect(screen.queryByText("Paused")).not.toBeInTheDocument();
+  });
+});

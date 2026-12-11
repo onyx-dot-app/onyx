@@ -1120,8 +1120,11 @@ the app from the same rule
     `db/plugin.py:set_plugin_preferences__no_commit`) is the version they
     run (`UserPluginState.runs_current_hooks`). Skills still follow
     `current_version_id`. `SkillResponse.hooks_paused` (set only under ALL)
-    makes the plugin page's Hooks tab tell the recipient to install the
-    plugin again and mark those hooks Paused. Under OPEN publishing,
+    makes the plugin page's Hooks tab say that the plugin was updated, tell
+    the recipient to install it again and mark all its hooks Paused. The
+    page reads it from the detail, or from the list entry while the detail
+    loads; `usePluginEnablement` writes it into the detail cache after each
+    install and uninstall. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
