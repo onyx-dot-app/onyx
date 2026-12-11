@@ -10269,7 +10269,7 @@
             "disconnected": "組織アカウントの接続を解除しました。",
             "failed": "組織の接続を変更できませんでした。",
             "newToken": "新しいトークンを取得",
-            "disconnectBlocked": "この連携は必須です。組織アカウントを切断する前に、インストール設定を下げてください。"
+            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。"
           },
           "preset": {
             "title": "アカウント設定",
@@ -17225,7 +17225,7 @@
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
       "admin": "{state, select, needs_setup {要セットアップ} off {オフ} available {利用可能} required {必須} other {不明}}",
-      "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
+      "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
       "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} removed_from_catalog {Onyx はこのプロダクトを提供しなくなりました。} other {}}",
       "requiredSwitch": "管理者がこの連携を必須にしました。"
     }

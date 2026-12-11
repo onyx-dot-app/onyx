@@ -41,6 +41,7 @@ export function makeMemberIntegration(
     service_urls: [],
     server_url: "https://mcp.linear.app/mcp",
     catalog_key: null,
+    products: [],
     created_by_you: false,
     used_by_plugins: [],
     ...overrides,

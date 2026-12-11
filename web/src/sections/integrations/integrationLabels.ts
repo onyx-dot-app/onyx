@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import type { BadgeProps } from "@opal/components";
 import { SvgBlocks, SvgCodeFile, SvgServer } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import { connectStep } from "@/lib/integrations/connect";
 import {
   INTEGRATION_STATE_REASONS,
   type AdminIntegration,
@@ -13,7 +12,6 @@ import {
   type IntegrationAccess,
   type IntegrationShape,
   type IntegrationStateReason,
-  type MemberIntegration,
 } from "@/lib/integrations/types";
 import { needUnmet } from "@/lib/plugins/needs";
 
@@ -100,19 +98,13 @@ export function useIntegrationStateCopy() {
         access.state === "not_available" &&
         (access.reason === null || SETUP_REASONS.includes(access.reason)),
       memberReason,
-      /** The reason line of an integration on every surface. For a
-       * connection that Connect cannot fix, the server's words say how to fix
-       * it. */
-      integrationReason: (
-        integration: Pick<
-          MemberIntegration,
-          "access" | "status" | "auth_method" | "auth_mode"
-        >
-      ): string | null =>
-        (integration.access.state === "not_connected" &&
-        connectStep(integration) === null
-          ? integration.status.reason
-          : null) ?? memberReason(integration.access),
+      /** The one text color of a member reason on every surface. Only a new
+       * Onyx sign-in fixes an Onyx login that does not work, so it shows as
+       * an error. */
+      memberReasonColor: (reason: IntegrationStateReason | null) =>
+        reason === "onyx_login_unavailable"
+          ? ("status-error-05" as const)
+          : ("text-03" as const),
       adminLabel: (state: AdminState) => t("admin", { state }),
       adminBadge: (state: AdminState): BadgeProps => ({
         title: t("admin", { state }),

@@ -1855,52 +1855,6 @@ test("connects the organization account with an API key", async () => {
   );
 });
 
-test.each([
-  ["the company has it as Required", "required", "available", true],
-  ["a group has it as Required", "available", "required", true],
-  ["no one has it as Required", "available", "off", false],
-] as const)(
-  "the disconnect of an organization account when %s",
-  async (_case, companyState, groupState, blocked) => {
-    const fetchMock = mockFetch({
-      [URL_DETAIL]: makeDetail({
-        auth_mode: "shared",
-        auth_method: "api_key",
-        oauth_client: null,
-        state: companyState,
-        group_settings: [
-          { group_id: 3, group_name: "Sales", state: groupState },
-        ],
-        organization_status: { state: "connected", reason: null },
-      }),
-      [`DELETE ${URL_DETAIL}/organization-connection`]: {
-        state: "not_set_up",
-        reason: null,
-      },
-      "/api/admin/integrations": [],
-    });
-    const disconnected = () =>
-      fetchMock.mock.calls.some(
-        ([url, init]) =>
-          String(url).endsWith("/organization-connection") &&
-          init?.method === "DELETE"
-      );
-    open("configuration");
-    const view = await inPanel();
-    const button = await view.findByRole("button", {
-      name: detailCopy.configuration.organization.disconnect,
-    });
-
-    if (blocked) {
-      expect(button).toBeDisabled();
-      expect(disconnected()).toBe(false);
-    } else {
-      await user().click(button);
-      await waitFor(() => expect(disconnected()).toBe(true));
-    }
-  }
-);
-
 test("client credentials get a new organization token and cannot disconnect", async () => {
   const shared = makeDetail({
     auth_mode: "shared",
@@ -1961,6 +1915,44 @@ test("client credentials get a new organization token and cannot disconnect", as
     view.getByRole("textbox", { name: copy.signIn.oauth.tokenUrl })
   ).toHaveValue("https://auth.example.com/oauth/v1/token");
 });
+
+test.each([
+  ["Required for everyone", false, { state: "required" as const }],
+  [
+    "Required for a group",
+    false,
+    {
+      group_settings: [
+        { group_id: 3, group_name: "Sales", state: "required" as const },
+      ],
+    },
+  ],
+  ["Available", true, { state: "available" as const }],
+])(
+  "an integration that is %s can disconnect its organization account: %s",
+  async (_label, canDisconnect, access) => {
+    mockFetch({
+      [URL_DETAIL]: makeDetail({
+        auth_mode: "shared",
+        organization_status: { state: "connected", reason: null },
+        ...access,
+      }),
+    });
+    open("configuration");
+    const view = await inPanel();
+    await view.findByText(detailCopy.configuration.organization.title);
+    expect(
+      view.queryByRole("button", {
+        name: detailCopy.configuration.organization.disconnect,
+      }) !== null
+    ).toBe(canDisconnect);
+    expect(
+      view.queryByText(
+        detailCopy.configuration.organization.requiredNoDisconnect
+      ) !== null
+    ).toBe(!canDisconnect);
+  }
+);
 
 test("shows each header of the template and saves the headers shown", async () => {
   const detail = makeDetail({

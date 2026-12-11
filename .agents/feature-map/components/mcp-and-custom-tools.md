@@ -285,6 +285,8 @@ OpenAPI tool, external app). Queries are in `db/integration_connection.py`.
   `unauthorized_client`, `invalid_scope` and `invalid_grant` set
   `needs_reconnect`. An MCP 401 deletes the row, so the next call gets a new
   token. `PUT .../organization-connection` with no fields gets a new token.
+  `DELETE .../organization-connection` is refused while the integration is
+  Required for the company or a group.
 - `render_headers(header_template, secret)` fills `{placeholder}` from the token
   values and `secret.fields`; `{{` and `}}` are literal braces. The template is
   `secret.headers` (headers the connection itself sends) with `header_template`
@@ -383,13 +385,17 @@ it.
   turns it off and deletes the user's connection of an individual sign-in.
   `PATCH /tool/{id}/preferences` uses the same path. A sign-in overwrites a
   saved Off. A member cannot disconnect a Required integration on any of
-  these routes; a member can still sign in again when the sign-in expired
-  or was revoked. A sign-in of a user with no access raises before the
-  credentials are saved.
+  these routes: Disconnect, `PUT .../enabled` false and
+  `PATCH /tool/{id}/preferences` false give 400 "Your admin made <name>
+  Required. You cannot disconnect it.", which the web shows in the toast; a
+  member can still sign in again when the sign-in expired or was revoked. A
+  sign-in of a user with no access raises before the credentials are saved.
   The web decides what Connect does in
   `web/src/lib/integrations/connect.ts:connectStep`: an `onyx_login`
   integration whose status is not connected has no Connect, and the Required
-  gate does not block on it. A turn-on whose returned access is not connected
+  gate does not block on it. Its access reason is `onyx_login_unavailable`,
+  and the web shows its own copy (sign in again with SSO), not the status
+  text. A turn-on whose returned access is not connected
   takes the failed path.
 - Off is the company setting NOT_AVAILABLE: only the granted users and the
   groups whose own setting is not off keep the integration. No other switch

@@ -14,6 +14,9 @@ import {
 } from "@tests/setup/memberIntegrationTestUtils";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
+const SSO_REASON =
+  "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.";
+
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
@@ -163,11 +166,16 @@ test("Connect shows a loader until the integration is on", async () => {
   );
 });
 
-test("an Onyx login that needs a new Onyx sign-in shows the server's reason, not Connect", () => {
-  const reason = "Sign in to Onyx with single sign-on to use Linear.";
+test("an Onyx login that needs a new Onyx sign-in says how to fix it as an error, not Connect", () => {
+  const serverReason = "Sign in to Onyx with single sign-on to use Linear.";
+  const reason = SSO_REASON;
   const integration = makeMemberIntegration({
     auth_method: "onyx_login",
-    status: { state: "not_connected", reason },
+    status: { state: "not_connected", reason: serverReason },
+    access: makeAccess({
+      reason: "onyx_login_unavailable",
+      message: serverReason,
+    }),
   });
   const { rerender } = render(
     <IntegrationConnectButton
@@ -175,7 +183,8 @@ test("an Onyx login that needs a new Onyx sign-in shows the server's reason, not
       returnPath="/app/customize/integrations/1"
     />
   );
-  expect(screen.getByText(reason)).toBeVisible();
+  expect(screen.getByText(reason)).toHaveClass("text-status-error-05");
+  expect(screen.queryByText(serverReason)).not.toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 
   // A surface that shows the reason itself hides it here.
@@ -191,14 +200,16 @@ test("an Onyx login that needs a new Onyx sign-in shows the server's reason, not
 });
 
 test("a turn-on that leaves the integration not connected fails with its reason", async () => {
-  const reason = "Sign in to Onyx again to use Linear.";
   const error = jest.spyOn(toast, "error");
   const success = jest.spyOn(toast, "success");
   mockFetch({
     "PUT /api/integrations/1/enabled": makeMemberIntegration({
       auth_method: "onyx_login",
-      status: { state: "needs_reconnect", reason },
-      access: makeAccess({ reason: "sign_in_expired" }),
+      status: {
+        state: "needs_reconnect",
+        reason: "Sign in to Onyx with single sign-on to use this integration.",
+      },
+      access: makeAccess({ reason: "onyx_login_unavailable" }),
     }),
     "/api/integrations": [],
     "/api/integrations/catalog": [],
@@ -221,7 +232,7 @@ test("a turn-on that leaves the integration not connected fails with its reason"
   await user().click(screen.getByRole("button", { name: "Connect Linear" }));
 
   await waitFor(() => expect(onConnectFailed).toHaveBeenCalled());
-  expect(error).toHaveBeenCalledWith(reason);
+  expect(error).toHaveBeenCalledWith(SSO_REASON);
   expect(success).not.toHaveBeenCalled();
   expect(onConnected).not.toHaveBeenCalled();
 });
@@ -258,6 +269,32 @@ test("Disconnect sends one request that turns the integration off and deletes th
       screen.getByRole("button", { name: "Disconnect Linear" })
     ).toBeEnabled()
   );
+});
+
+test("a refused Disconnect shows the server's reason", async () => {
+  const reason = "Your admin made Linear Required. You cannot disconnect it.";
+  const error = jest.spyOn(toast, "error");
+  mockFetch({
+    "DELETE /api/integrations/1/connection": new Response(
+      JSON.stringify({ error_code: "INVALID_INPUT", detail: reason }),
+      { status: 400 }
+    ),
+    "/api/integrations": [],
+  });
+  render(
+    <IntegrationConnectButton
+      integration={makeMemberIntegration({
+        status: { state: "connected", reason: null },
+        access: makeAccess({ state: "connected", reason: null }),
+      })}
+      returnPath="/app/customize/integrations/1"
+      allowDisconnect
+    />
+  );
+
+  await user().click(screen.getByRole("button", { name: "Disconnect Linear" }));
+
+  await waitFor(() => expect(error).toHaveBeenCalledWith(reason));
 });
 
 test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async () => {

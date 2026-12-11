@@ -177,8 +177,10 @@ test("a row that only an admin can fix says why once", () => {
   expect(screen.getAllByText("Ask your admin to set this up.")).toHaveLength(1);
 });
 
-test("a row that only a new Onyx sign-in fixes gives the server's words once", () => {
-  const reason = "Sign in to Onyx again to use Wiki.";
+test("a row that only a new Onyx sign-in fixes says to sign in with SSO, as an error", () => {
+  const reason = "Sign in to Onyx with single sign-on to use this integration.";
+  const sso =
+    "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.";
   render(
     <IntegrationConnectModal
       integrations={[
@@ -186,15 +188,18 @@ test("a row that only a new Onyx sign-in fixes gives the server's words once", (
           name: "Wiki",
           auth_method: "onyx_login",
           status: { state: "needs_reconnect", reason },
-          access: makeAccess({ reason: "sign_in_expired", message: reason }),
+          access: makeAccess({
+            reason: "onyx_login_unavailable",
+            message: reason,
+          }),
         }),
       ]}
       returnPath="/app"
       onClose={() => {}}
     />
   );
-  expect(screen.getAllByText(reason)).toHaveLength(1);
-  expect(screen.queryByText("Your sign-in expired.")).not.toBeInTheDocument();
+  expect(screen.getByText(sso)).toHaveClass("text-status-error-05");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Connect Wiki" })
   ).not.toBeInTheDocument();

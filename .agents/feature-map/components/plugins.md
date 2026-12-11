@@ -106,7 +106,9 @@ Group or user restriction needs EE.
   `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes), the preset
-  account settings and the organization connection; a catalog integration keeps its
+  account settings and the organization connection (no Disconnect while the
+  integration is Required for the company or a group: a line says to change
+  the access first, and the server refuses the DELETE); a catalog integration keeps its
   DISCOVERY sign-in and shows who signs in and, when it needs a client, the
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
@@ -259,7 +261,10 @@ Group or user restriction needs EE.
   it up gets Set up (the integration's configuration or the entry's setup page). The copy of each state and reason code comes from
   `sections/integrations/integrationLabels.ts:useIntegrationStateCopy`, the
   same words on every surface; a code the client does not know shows the
-  service's `message`. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
+  service's `message`. `onyx_login_unavailable` (an Onyx login with no
+  working Onyx token) has no Connect and tells the user to sign in again with
+  SSO; `memberReasonColor` shows it in the error color on cards, the page,
+  the chat connect cards, the connect modal and plugin needs. Connect (`sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`)
   is the user's own sign-in when the integration needs one
   (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
   inside the click, or the API key form); the server turns the integration
@@ -269,7 +274,9 @@ Group or user restriction needs EE.
   Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
-  catalog integration names its products in place of a server URL. Logos of
+  catalog integration names the products that are on
+  (`MemberIntegration.products`, not the catalog entry) in place of a server
+  URL. Logos of
   catalog entries and of the integrations from them come from
   `sections/integrations/integrationLogo.ts:catalogLogo`.
   The integration page's status line (`IntegrationStatus`) shows the state

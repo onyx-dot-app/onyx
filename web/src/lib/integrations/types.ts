@@ -66,6 +66,7 @@ export const INTEGRATION_STATE_REASONS = [
   "sign_in_revoked",
   "sign_in_settings_changed",
   "needs_more_access",
+  "onyx_login_unavailable",
   // Admin needs_setup, and products.
   "needs_own_client",
   "tools_not_loaded",
@@ -383,6 +384,12 @@ export interface IntegrationActionsUpdate {
   actions: Record<string, PolicyValue | null>;
 }
 
+/** A product of a catalog integration that is on. */
+export interface MemberProductView {
+  key: string;
+  name: string;
+}
+
 export interface MemberIntegration {
   id: number;
   kind: IntegrationKind;
@@ -405,6 +412,9 @@ export interface MemberIntegration {
   /** The key of the catalog entry that the integration was set up from, or
    * null for an integration that is not from the Onyx catalog. */
   catalog_key: string | null;
+  /** The products that are on. Empty for an integration that is not from the
+   * Onyx catalog. */
+  products: MemberProductView[];
   /** The user added this integration. */
   created_by_you: boolean;
   /** The user's installed plugins that need this integration. The user

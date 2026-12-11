@@ -10269,7 +10269,7 @@
             "disconnected": "Se desconectó la cuenta de la organización.",
             "failed": "No se pudo cambiar la conexión de la organización.",
             "newToken": "Obtener un token nuevo",
-            "disconnectBlocked": "Esta integración es obligatoria. Reduce su configuración de instalación antes de desconectar la cuenta de la organización."
+            "requiredNoDisconnect": "No puedes desconectar la cuenta de la organización de una integración obligatoria. Cambia primero su acceso."
           },
           "preset": {
             "title": "Configuración de la cuenta",
@@ -17225,7 +17225,7 @@
     "state": {
       "member": "{state, select, not_available {No disponible} not_connected {No conectado} connected {Conectado} other {Desconocido}}",
       "admin": "{state, select, needs_setup {Requiere configuración} off {Desactivado} available {Disponible} required {Obligatorio} other {Desconocido}}",
-      "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
+      "memberReason": "{reason, select, not_set_up {Pide a tu administrador que lo configure.} no_access {Pide acceso a tu administrador.} organization_not_connected {Pide a tu administrador que lo arregle.} sign_in_expired {Tu inicio de sesión caducó.} sign_in_revoked {Tu inicio de sesión se revocó.} sign_in_settings_changed {La configuración de inicio de sesión cambió.} needs_more_access {Conecta de nuevo para dar más acceso.} onyx_login_unavailable {Esta integración usa tu inicio de sesión único. Cierra sesión en Onyx y vuelve a iniciar sesión con SSO para usarla.} not_supported {Onyx no puede usar este servidor.} product_off {Un producto que usa este plugin está desactivado.} other {}}",
       "adminReason": "{reason, select, not_set_up {Termina la configuración.} missing_client {Añade el ID y el secreto del cliente OAuth.} missing_header_template {Añade la plantilla de encabezado.} organization_not_connected {Conecta la cuenta de la organización.} needs_own_client {Necesita tu propia app OAuth.} tools_not_loaded {Las herramientas se cargan tras el primer inicio de sesión.} removed_from_catalog {Onyx ya no ofrece este producto.} other {}}",
       "requiredSwitch": "Tu administrador hizo obligatoria esta integración."
     }

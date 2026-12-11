@@ -285,7 +285,7 @@ test("Overview of a custom integration with no description shows its kind and ho
   expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
 });
 
-test("Overview of a catalog integration lists its products, not a server URL", async () => {
+test("Overview of a catalog integration lists the products that are on, not the catalog's", async () => {
   const product = {
     url: "https://mcp.example.com/mcp",
     default_on: true,
@@ -298,8 +298,10 @@ test("Overview of a catalog integration lists its products, not a server URL", a
       name: "Google",
       server_url: null,
       catalog_key: "google",
+      products: [{ key: "gmail", name: "Gmail" }],
     }),
     {
+      // The catalog entry has more products than the integration has on.
       "/api/integrations/catalog": [
         {
           key: "google",
@@ -323,8 +325,38 @@ test("Overview of a catalog integration lists its products, not a server URL", a
   );
 
   expect(await screen.findByText(copy.overview.products)).toBeVisible();
-  expect(screen.getByText("Google Drive and Gmail")).toBeVisible();
+  expect(screen.getByText("Gmail")).toBeVisible();
+  expect(screen.queryByText(/Google Drive/)).not.toBeInTheDocument();
   expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
+});
+
+test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
+  const sso =
+    "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.";
+  const serverReason =
+    "Sign in to Onyx with single sign-on to use this integration.";
+  open(
+    makeMemberIntegration({
+      auth_mode: "individual",
+      auth_method: "onyx_login",
+      status: { state: "not_connected", reason: serverReason },
+      access: makeAccess({
+        reason: "onyx_login_unavailable",
+        message: serverReason,
+      }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+    }
+  );
+  expect(await screen.findByText(sso)).toHaveClass("text-status-error-05");
+  expect(screen.queryByText(serverReason)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
 });
 
 test("Disconnect shows after the API key form connects", async () => {

@@ -332,8 +332,9 @@ export default function IntegrationConfigurationTab({
   }
 
   const organizationState = integration.organization_status?.state;
-  // The server refuses the disconnect of a Required integration.
-  const requiredForSomeone =
+  // The users of a Required integration call with the organization account,
+  // so the server keeps it connected.
+  const required =
     integration.state === "required" ||
     integration.group_settings.some((setting) => setting.state === "required");
   const shared =
@@ -632,21 +633,20 @@ export default function IntegrationConfigurationTab({
                 >
                   {t("organization.newToken")}
                 </Button>
-              ) : organizationState === "connected" ||
-                organizationState === "needs_reconnect" ? (
+              ) : organizationState !== "connected" &&
+                organizationState !== "needs_reconnect" ? null : required ? (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("organization.requiredNoDisconnect")}
+                </Text>
+              ) : (
                 <Button
                   prominence="secondary"
-                  disabled={disabled || requiredForSomeone}
-                  tooltip={
-                    requiredForSomeone
-                      ? t("organization.disconnectBlocked")
-                      : undefined
-                  }
+                  disabled={disabled}
                   onClick={() => void disconnect()}
                 >
                   {t("organization.disconnect")}
                 </Button>
-              ) : null}
+              )}
               {organizationState !== "connected" &&
                 (integration.auth_method === "oauth2" ? (
                   <Button disabled={disabled} onClick={connectOrganization}>

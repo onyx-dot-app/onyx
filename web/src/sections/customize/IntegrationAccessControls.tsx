@@ -122,7 +122,7 @@ interface IntegrationStatusProps {
 export function IntegrationStatus({ integration }: IntegrationStatusProps) {
   const stateCopy = useIntegrationStateCopy();
   const { access } = integration;
-  const reason = stateCopy.integrationReason(integration);
+  const reason = stateCopy.memberReason(access);
   const serviceMessage = stateCopy.serviceMessage(access);
   return (
     <Section gap={0.5} alignItems="start" height="auto">
@@ -141,7 +141,11 @@ export function IntegrationStatus({ integration }: IntegrationStatusProps) {
           gap={0.25}
           height="auto"
         >
-          <Text as="p" font="secondary-body" color="text-03">
+          <Text
+            as="p"
+            font="secondary-body"
+            color={stateCopy.memberReasonColor(access.reason)}
+          >
             {reason}
           </Text>
           {serviceMessage && (

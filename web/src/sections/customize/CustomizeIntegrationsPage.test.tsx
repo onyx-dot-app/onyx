@@ -148,6 +148,36 @@ test("Discover lists From your organization, then From Onyx; Created by you list
   ).toHaveAttribute("href", "/app/customize/integrations?filter=mine");
 });
 
+test("a card of an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
+  const sso =
+    "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.";
+  const serverReason =
+    "Sign in to Onyx with single sign-on to use this integration.";
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 5,
+        name: "Wiki",
+        auth_method: "onyx_login",
+        status: { state: "not_connected", reason: serverReason },
+        access: makeAccess({
+          reason: "onyx_login_unavailable",
+          message: serverReason,
+        }),
+      }),
+    ],
+    "/api/integrations/catalog": [],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const card = within(await findCard("Wiki"));
+  expect(card.getByText(sso)).toHaveClass("text-status-error-05");
+  expect(card.queryByText(serverReason)).not.toBeInTheDocument();
+  expect(
+    card.queryByRole("button", { name: "Connect Wiki" })
+  ).not.toBeInTheDocument();
+});
+
 test("Created by you lists only the integrations that the user added", async () => {
   mockGlobalHolder = true;
   window.history.replaceState(

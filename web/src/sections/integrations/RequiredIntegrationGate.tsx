@@ -257,7 +257,7 @@ function GateRow({ integration, returnPath }: GateRowProps) {
   const connected = integration.access.state === "connected";
   const note = connected
     ? stateCopy.memberLabel("connected")
-    : stateCopy.integrationReason(integration);
+    : stateCopy.memberReason(integration.access);
   return (
     <Section
       role="group"
@@ -282,7 +282,11 @@ function GateRow({ integration, returnPath }: GateRowProps) {
             <Text
               as="p"
               font="secondary-body"
-              color={connected ? "status-success-05" : "text-03"}
+              color={
+                connected
+                  ? "status-success-05"
+                  : stateCopy.memberReasonColor(integration.access.reason)
+              }
             >
               {note}
             </Text>

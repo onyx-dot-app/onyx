@@ -2,6 +2,8 @@
 
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { Text } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useParams, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
@@ -103,8 +105,7 @@ export default function CustomizeIntegrationsPage() {
     return (
       (access.can_manage && stateCopy.needsSetup(access)
         ? null
-        : stateCopy.integrationReason(item.integration)) ??
-      describe(item.integration)
+        : stateCopy.memberReason(access)) ?? describe(item.integration)
     );
   }
 
@@ -122,6 +123,8 @@ export default function CustomizeIntegrationsPage() {
       };
     }
     const { integration } = item;
+    const text = description(item);
+    const textColor = stateCopy.memberReasonColor(integration.access.reason);
     const entry =
       integration.catalog_key === null
         ? undefined
@@ -130,7 +133,10 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
-      description: description(item),
+      description:
+        text === undefined || textColor === "text-03"
+          ? text
+          : richNodes(<Text color={textColor}>{text}</Text>),
       href: integrationHref(integration.id),
       control: (
         <IntegrationCardControl

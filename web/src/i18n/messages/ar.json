@@ -10269,7 +10269,7 @@
             "disconnected": "تم قطع اتصال حساب المؤسسة.",
             "failed": "تعذّر تغيير اتصال المؤسسة.",
             "newToken": "الحصول على رمز جديد",
-            "disconnectBlocked": "هذا التكامل مطلوب. اخفض إعداد التثبيت قبل فصل حساب المؤسسة."
+            "requiredNoDisconnect": "لا يمكنك فصل حساب المؤسسة لتكامل مطلوب. غيّر الوصول إليه أولًا."
           },
           "preset": {
             "title": "إعدادات الحساب",
@@ -17225,7 +17225,7 @@
     "state": {
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
       "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {متوقف} available {متاح} required {مطلوب} other {غير معروف}}",
-      "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
+      "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} onyx_login_unavailable {يستخدم هذا التكامل تسجيل الدخول الموحّد الخاص بك. سجّل الخروج من Onyx ثم سجّل الدخول مرة أخرى باستخدام SSO لاستخدامه.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
       "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} removed_from_catalog {لم يعد Onyx يقدّم هذا المنتج.} other {}}",
       "requiredSwitch": "جعل المسؤول هذا التكامل مطلوبًا."
     }

@@ -493,7 +493,7 @@ If an installed plugin needs the connected integration,
 the page shows **Used by** and the plugin names in place of **Disconnect**. Uninstall those plugins first,
 then disconnect the integration. The **Overview** tab shows the description, the type, the sign-in, the server URL,
 and the plugins that use it. For an integration from the Onyx catalog,
-the **Overview** tab shows its products in place of the server URL. The **Actions** tab lists the actions,
+the **Overview** tab shows the products that are on in place of the server URL. The **Actions** tab lists the actions,
 and shows when the integration has actions. If the actions do not load, the tab shows an error and **Retry**.
 Click **Integrations** in the path at the top to go back.
 
@@ -505,8 +505,9 @@ so the integration can do only what you can do.
   For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
   the sign-in continues in the same tab. For an API key, enter the values that the form asks for.
   If you cancel the sign-in, the integration stays not connected.
-- An integration with Onyx login shows why it is not connected in place of **Connect**.
-  Sign in to Onyx again to connect it.
+- An integration with Onyx login uses your single sign-on. If you signed in to Onyx without single sign-on,
+  or your sign-in cannot be renewed, the integration shows an error in place of **Connect**.
+  Sign out of Onyx and sign in again with SSO to use it.
 - **Disconnect** turns the integration off and removes your own sign-in. To use it again, connect it again.
   If your sign-in expires or the service revokes it, the integration shows **Not connected** with the reason.
   Click **Connect** to sign in again.

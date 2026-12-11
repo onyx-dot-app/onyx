@@ -5,7 +5,6 @@ import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { integrationHref } from "@/lib/customize/paths";
 import {
-  useIntegrationCatalog,
   useMemberActionPolicies,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
@@ -113,11 +112,6 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
   const format = useFormatter();
-  // A catalog integration has a server for each product: the Overview names
-  // the products, not one server.
-  const entry = useIntegrationCatalog(
-    integration.catalog_key !== null
-  ).data?.find((candidate) => candidate.key === integration.catalog_key);
 
   return (
     <>
@@ -129,17 +123,20 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
             label: t("overview.signIn"),
             value: richNodes(<AccessMode integration={integration} />),
           },
-          !!entry && {
+          // A catalog integration has a server for each product: the
+          // Overview names the products that are on, not one server.
+          integration.products.length > 0 && {
             label: t("overview.products"),
-            value: format.list(entry.products.map((product) => product.name)),
+            value: format.list(
+              integration.products.map((product) => product.name)
+            ),
           },
-          !entry &&
-            !!integration.server_url && {
-              label: t("overview.url"),
-              value: integration.server_url,
-              mono: true,
-              oneLine: true,
-            },
+          !!integration.server_url && {
+            label: t("overview.url"),
+            value: integration.server_url,
+            mono: true,
+            oneLine: true,
+          },
         ]}
       />
       <UsedByPlugins integrationId={integration.id} panel="customize" />

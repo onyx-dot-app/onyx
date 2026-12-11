@@ -92,7 +92,11 @@ function NeedControl({
       {setUpCopy("setUp")}
     </Button>
   ) : (
-    <Text as="p" font="secondary-body" color="text-03">
+    <Text
+      as="p"
+      font="secondary-body"
+      color={stateCopy.memberReasonColor(access.reason)}
+    >
       {stateCopy.memberReason(access) ?? ""}
     </Text>
   );

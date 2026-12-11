@@ -19,6 +19,10 @@ const MEMBER_REASONS: [IntegrationStateReason, string][] = [
   ["sign_in_revoked", "Your sign-in was revoked."],
   ["sign_in_settings_changed", "The sign-in settings changed."],
   ["needs_more_access", "Connect again to give more access."],
+  [
+    "onyx_login_unavailable",
+    "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.",
+  ],
 ];
 
 describe("useIntegrationStateCopy", () => {
@@ -34,6 +38,15 @@ describe("useIntegrationStateCopy", () => {
       ).toBe(text);
     }
   );
+
+  it("shows only an Onyx login that does not work in the error color", () => {
+    const copy = stateCopy();
+    expect(copy.memberReasonColor("onyx_login_unavailable")).toBe(
+      "status-error-05"
+    );
+    for (const reason of ["sign_in_expired", "no_access", null] as const)
+      expect(copy.memberReasonColor(reason)).toBe("text-03");
+  });
 
   it("gives no line to a member who never connected or turned it off", () => {
     const copy = stateCopy();

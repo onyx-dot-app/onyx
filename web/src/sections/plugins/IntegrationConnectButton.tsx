@@ -92,7 +92,7 @@ export function useIntegrationConnect(
         const updated = await setIntegrationEnabled(integration.id, true);
         if (updated.access.state === "connected") await connected();
         else {
-          toast.error(stateCopy.integrationReason(updated) ?? t("failed"));
+          toast.error(stateCopy.memberReason(updated.access) ?? t("failed"));
           await failed();
         }
       } else if (integration.auth_method === "api_key") {
@@ -256,8 +256,12 @@ export default function IntegrationConnectButton({
   ) {
     if (access.can_manage && stateCopy.needsSetup(access)) return setUpButton;
     return hideReason ? null : (
-      <Text as="p" font="secondary-body" color="text-03">
-        {stateCopy.integrationReason(integration) ?? ""}
+      <Text
+        as="p"
+        font="secondary-body"
+        color={stateCopy.memberReasonColor(access.reason)}
+      >
+        {stateCopy.memberReason(access) ?? ""}
       </Text>
     );
   }
