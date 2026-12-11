@@ -61,10 +61,7 @@ from onyx.db.enums import (
     SyncEntityKind,
 )
 from onyx.db.models import ConnectorCredentialPair, User
-from onyx.db.permission_sync_attempt import (
-    get_open_doc_permission_sync_attempt,
-    get_open_external_group_sync_attempt,
-)
+from onyx.db.permission_sync_attempt import SyncNotQueued
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.documents.models import PaginatedReturn, manage_access_by_group
@@ -138,17 +135,11 @@ def sync_cc_pair(
     _assert_perm_synced(cc_pair)
 
     # Attempt creation refuses a paused pair. Give the reason here instead of
-    # the generic creation failure below.
+    # the generic conflict below.
     if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "The connector is paused. Resume it to sync permissions.",
-        )
-
-    if get_open_doc_permission_sync_attempt(cc_pair_id, db_session) is not None:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT,
-            "Permissions sync task already in progress.",
         )
 
     logger.info(
@@ -159,10 +150,18 @@ def sync_cc_pair(
         cc_pair.connector.name,
     )
     attempt_id = try_creating_permissions_sync_task(client_app, cc_pair_id, tenant_id)
-    if attempt_id is None:
+    if attempt_id == SyncNotQueued.DISPATCH_FAILED:
         raise OnyxError(
-            OnyxErrorCode.INTERNAL_ERROR,
-            "Permissions sync task creation failed.",
+            OnyxErrorCode.INTERNAL_ERROR, "Permissions sync task creation failed."
+        )
+    if attempt_id == SyncNotQueued.CONNECTOR_BUSY:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "The connector is being deleted or pruned. Try again when it finishes.",
+        )
+    if isinstance(attempt_id, SyncNotQueued):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT, "Permissions sync task already in progress."
         )
 
     logger.info(
@@ -222,12 +221,6 @@ def sync_cc_pair_groups(
         )
     _assert_perm_synced(cc_pair)
 
-    if get_open_external_group_sync_attempt(cc_pair_id, db_session) is not None:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT,
-            "External group sync task already in progress.",
-        )
-
     logger.info(
         "External group sync cc_pair=%s connector_id=%s credential_id=%s %s connector.",
         cc_pair_id,
@@ -238,10 +231,13 @@ def sync_cc_pair_groups(
     attempt_id = try_creating_external_group_sync_task(
         client_app, cc_pair_id, tenant_id
     )
-    if attempt_id is None:
+    if attempt_id == SyncNotQueued.DISPATCH_FAILED:
         raise OnyxError(
-            OnyxErrorCode.INTERNAL_ERROR,
-            "External group sync task creation failed.",
+            OnyxErrorCode.INTERNAL_ERROR, "External group sync task creation failed."
+        )
+    if isinstance(attempt_id, SyncNotQueued):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT, "External group sync task already in progress."
         )
 
     logger.info(

@@ -66,10 +66,7 @@ from ee.onyx.server.scim.schema_definitions import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
-from onyx.db.permissions import (
-    recompute_permissions_for_group__no_commit,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.users import assign_user_to_default_groups__no_commit, user_is_admin
 from onyx.db.utils import is_unique_violation
 from onyx.utils.audit import (
@@ -1406,9 +1403,11 @@ def replace_group(
     dal.replace_group_members(group.id, member_uuids)
     dal.sync_group_external_id(group.id, group_resource.externalId)
 
-    recompute_permissions_for_group__no_commit(group.id, db_session)
     removed_ids = list(old_member_ids - set(member_uuids))
-    recompute_user_permissions__no_commit(removed_ids, db_session)
+    # One call, so the user rows lock in one ordered pass.
+    recompute_user_permissions__no_commit(
+        list(old_member_ids | set(member_uuids)), db_session
+    )
 
     dal.commit()
 

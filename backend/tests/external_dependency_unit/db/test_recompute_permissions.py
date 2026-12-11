@@ -1,14 +1,28 @@
 """LIMITED service accounts hold chat scope derived from their role, not
 from groups, so any recompute converges them to it instead of wiping it."""
 
+from collections.abc import Generator
 from uuid import UUID
 
+import pytest
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import AccountType
-from onyx.db.models import User__UserGroup, UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
-from tests.external_dependency_unit.conftest import create_test_user
+from ee.onyx.db.user_group import set_group_permissions_bulk__no_commit
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import AccountType, Permission
+from onyx.db.models import PermissionGrant, User, User__UserGroup, UserGroup
+from onyx.db.permissions import (
+    recompute_permissions_for_group__no_commit,
+    recompute_user_permissions__no_commit,
+)
+from onyx.db.users import DEFAULT_BASIC_GROUP_NAME, fetch_default_group
+from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
+from tests.external_dependency_unit.conftest import (
+    create_test_user,
+    delete_test_user,
+    wait_for_lock_waiter,
+)
 
 
 def test_recompute_derives_limited_key_scope(db_session: Session) -> None:
@@ -70,3 +84,83 @@ def test_recompute_accepts_non_canonical_uuid_string(db_session: Session) -> Non
 
         db_session.refresh(manager)
         assert manager.is_group_manager is True, spelling
+
+
+@pytest.fixture
+def basic_member_in_group(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[tuple[User, UserGroup], None, None]:
+    """A user in the Basic default group and in one more group."""
+    user = create_test_user(db_session, "grant_race")
+    group = UserGroup(name=f"grant-race-{user.id.hex[:10]}")
+    db_session.add(group)
+    db_session.flush()
+    db_session.add(User__UserGroup(user_id=user.id, user_group_id=group.id))
+    db_session.commit()
+    try:
+        yield user, group
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(PermissionGrant).where(PermissionGrant.group_id == group.id)
+        )
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == group.id)
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
+        delete_test_user(db_session, user)
+        db_session.commit()
+
+
+def test_grant_survives_a_concurrent_basic_group_recompute(
+    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
+) -> None:
+    """A recompute of the Basic group, which holds every user, runs while a
+    grant to another group of the user is not yet committed. The recompute
+    waits for the grant and keeps it."""
+    user, group = basic_member_in_group
+    basic_group_id = fetch_default_group(db_session, DEFAULT_BASIC_GROUP_NAME).id
+
+    def recompute_basic_group() -> None:
+        with get_session_with_current_tenant() as session:
+            recompute_permissions_for_group__no_commit(basic_group_id, session)
+            session.commit()
+
+    set_group_permissions_bulk__no_commit(
+        group.id, {Permission.MANAGE_CONNECTORS}, user.id, db_session
+    )
+    recompute = run_in_background(recompute_basic_group)
+    wait_for_lock_waiter(db_session)
+    db_session.commit()
+    wait_on_background(recompute)
+
+    db_session.refresh(user)
+    assert Permission.MANAGE_CONNECTORS.value in user.effective_permissions
+
+
+def test_concurrent_grants_of_a_new_permission_both_succeed(
+    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
+) -> None:
+    """Two admins grant the same permission to a group at once. The second
+    waits for the first, sees its grant and does not insert it again."""
+    user, group = basic_member_in_group
+    user_id, group_id = user.id, group.id
+
+    def grant_in_own_session() -> None:
+        with get_session_with_current_tenant() as session:
+            set_group_permissions_bulk__no_commit(
+                group_id, {Permission.MANAGE_CONNECTORS}, user_id, session
+            )
+            session.commit()
+
+    set_group_permissions_bulk__no_commit(
+        group_id, {Permission.MANAGE_CONNECTORS}, user_id, db_session
+    )
+    second_grant = run_in_background(grant_in_own_session)
+    wait_for_lock_waiter(db_session)
+    db_session.commit()
+    wait_on_background(second_grant)
+
+    db_session.refresh(user)
+    assert Permission.MANAGE_CONNECTORS.value in user.effective_permissions

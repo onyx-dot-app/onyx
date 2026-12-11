@@ -2,6 +2,7 @@ import time
 from collections.abc import Sequence
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -90,6 +91,23 @@ def _perform_index_swap(
 
     Returns the old search settings if the swap was successful, otherwise None.
     """
+    # Startup and the indexing beat can both get here. The row lock serializes
+    # them; a caller that waited sees the committed flip, the row no longer
+    # matches FUTURE, and it does nothing. NO KEY UPDATE leaves
+    # inserts that reference the row (index attempts) unblocked.
+    if (
+        db_session.scalar(
+            select(SearchSettings.id)
+            .where(
+                SearchSettings.id == new_search_settings.id,
+                SearchSettings.status == IndexModelStatus.FUTURE,
+            )
+            .with_for_update(key_share=True)
+        )
+        is None
+    ):
+        return None
+
     current_search_settings = get_current_search_settings(db_session)
     if len(all_cc_pairs) > 0:
         kv_store = get_kv_store()

@@ -80,6 +80,17 @@ def recompute_user_permissions__no_commit(
         uid if isinstance(uid, UUID) else UUID(str(uid)) for uid in raw_ids
     ]
 
+    # Lock the users before reading their grants. A concurrent recompute that
+    # read the grants first would otherwise write its stale set over this one.
+    # ORDER BY keeps the lock order stable across callers; NO KEY UPDATE leaves
+    # inserts that reference the user (chat sessions, files) unblocked.
+    db_session.execute(
+        select(User.id)  # ty: ignore[no-matching-overload]
+        .where(User.id.in_(uid_list))  # ty: ignore[unresolved-attribute]
+        .order_by(User.id)
+        .with_for_update(key_share=True)
+    )
+
     # Single query to fetch ALL permissions for these users across ALL their
     # groups (a user may belong to multiple groups with different grants).
     rows = db_session.execute(

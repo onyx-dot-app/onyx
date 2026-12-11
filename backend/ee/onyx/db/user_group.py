@@ -1311,6 +1311,13 @@ def set_group_permissions_bulk__no_commit(
     re-stamps `granted_by`/`granted_at`, so a row is INSERTed only once per group and the
     grant history survives. Readers must filter `is_deleted.is_(False)`.
     """
+    # A missing grant row cannot be locked, so two concurrent setters would both
+    # insert it. The group row serializes them.
+    db_session.execute(
+        select(UserGroup.id)
+        .where(UserGroup.id == group_id)
+        .with_for_update(key_share=True)
+    )
 
     existing_grants = (
         db_session.execute(

@@ -19,6 +19,7 @@ from onyx.configs.constants import PERMISSION_SYNC_TASK_EXPIRES, DocumentSource
 from onyx.db.enums import AccessType, PermissionSyncStatus
 from onyx.db.models import ConnectorCredentialPair, ExternalGroupPermissionSyncAttempt
 from onyx.db.permission_sync_attempt import (
+    SyncNotQueued,
     cancel_open_external_group_sync_attempt,
     get_cc_pair_ids_with_open_external_group_sync_attempt,
     get_external_group_sync_attempt,
@@ -77,7 +78,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     attempt_id = group_tasks.try_creating_external_group_sync_task(
         app, cc_pair.id, TEST_TENANT_ID
     )
-    assert attempt_id is not None
+    assert isinstance(attempt_id, int)
     sent = app.send_task.call_args.kwargs
     assert sent["kwargs"]["attempt_id"] == attempt_id
     assert sent["expires"] == PERMISSION_SYNC_TASK_EXPIRES
@@ -91,7 +92,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
         group_tasks.try_creating_external_group_sync_task(
             app, cc_pair.id, TEST_TENANT_ID
         )
-        is None
+        == SyncNotQueued.ALREADY_RUNNING
     )
     app.send_task.assert_not_called()
 

@@ -18,16 +18,19 @@ from ee.onyx.external_permissions.perm_sync_types import (
     FetchAllDocumentsIdsFunction,
 )
 from ee.onyx.external_permissions.sync_params import DocSyncConfig, SyncConfig
+from ee.onyx.server.documents.cc_pair import sync_cc_pair
 from onyx.access.models import (
     DocExternalAccess,
     ElementExternalAccess,
     ExternalAccess,
 )
 from onyx.configs.constants import PERMISSION_SYNC_TASK_EXPIRES, DocumentSource
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, PermissionSyncStatus
 from onyx.db.models import ConnectorCredentialPair, DocPermissionSyncAttempt, Document
 from onyx.db.permission_sync_attempt import (
     PermissionSyncAttemptLostError,
+    SyncNotQueued,
     cancel_open_doc_permission_sync_attempt,
     get_cc_pair_ids_with_open_doc_permission_sync_attempt,
     get_doc_permission_sync_attempt,
@@ -36,10 +39,13 @@ from onyx.db.permission_sync_attempt import (
     mark_doc_permission_sync_attempt_in_progress,
     try_create_doc_permission_sync_attempt,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from shared_configs.configs import (
     POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE as TEST_TENANT_ID,
 )
+from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
 )
@@ -109,7 +115,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     attempt_id = perm_tasks.try_creating_permissions_sync_task(
         app, cc_pair.id, TEST_TENANT_ID
     )
-    assert attempt_id is not None
+    assert isinstance(attempt_id, int)
     sent = app.send_task.call_args.kwargs
     assert sent["kwargs"]["attempt_id"] == attempt_id
     assert sent["expires"] == PERMISSION_SYNC_TASK_EXPIRES
@@ -123,7 +129,7 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     app.send_task.reset_mock()
     assert (
         perm_tasks.try_creating_permissions_sync_task(app, cc_pair.id, TEST_TENANT_ID)
-        is None
+        == SyncNotQueued.ALREADY_RUNNING
     )
     app.send_task.assert_not_called()
 
@@ -136,9 +142,41 @@ def test_failed_dispatch_releases_the_lock(
 
     assert (
         perm_tasks.try_creating_permissions_sync_task(app, cc_pair.id, TEST_TENANT_ID)
-        is None
+        == SyncNotQueued.DISPATCH_FAILED
     )
     assert get_open_doc_permission_sync_attempt(cc_pair.id, db_session) is None
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_manual_sync_that_loses_the_race_to_the_beat_is_a_conflict(
+    cc_pair: ConnectorCredentialPair, db_session: Session
+) -> None:
+    """The beat can open an attempt after the endpoint's checks and before its
+    own insert. The request then gets a conflict, not a server error."""
+    admin = create_test_user(db_session, "perm_sync_admin", is_admin=True)
+    create_attempt = perm_tasks.try_create_doc_permission_sync_attempt
+
+    def beat_opens_an_attempt_first(
+        cc_pair_id: int, celery_task_id: str, session: Session
+    ) -> int | None:
+        with get_session_with_current_tenant() as beat_session:
+            assert create_attempt(cc_pair_id, _task_id(), beat_session) is not None
+        return create_attempt(cc_pair_id, celery_task_id, session)
+
+    try:
+        with (
+            patch.object(
+                perm_tasks,
+                "try_create_doc_permission_sync_attempt",
+                side_effect=beat_opens_an_attempt_first,
+            ),
+            pytest.raises(OnyxError) as raised,
+        ):
+            sync_cc_pair(cc_pair.id, user=admin, db_session=db_session)
+        assert raised.value.error_code == OnyxErrorCode.CONFLICT
+    finally:
+        delete_test_user(db_session, admin)
+        db_session.commit()
 
 
 def test_task_skips_an_attempt_closed_while_queued(
