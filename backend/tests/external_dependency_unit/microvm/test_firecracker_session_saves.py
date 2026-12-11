@@ -269,30 +269,33 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     assert store.downloads == 1
 
 
-def test_a_failure_after_a_new_save_keeps_the_old_archive_recorded(
+def test_a_failed_upload_row_removal_still_finishes_the_save(
     tenant_cache: CacheBackend,
     make_sandbox: MakeSandbox,
+    store: FakeArchiveStore,
     ref: HarnessSandboxRef,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The superseded archive is recorded for the cleanup task before the
-    new save replaces the record that names it."""
+    new save replaces the record that names it, and a failure to drop the
+    upload's row does not skip its delete."""
     sandbox = make_sandbox()
     sandbox.write_file(ref, "src/a.txt", b"one")
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
     first = harness_state.get_session_save(tenant_cache, ref.session_id)
     assert first is not None and first.file_id is not None
 
-    def fail(_file_id: str) -> None:
+    def fail(_file_id: str, _session_id: UUID | None = None) -> None:
         raise RuntimeError("database down")
 
     monkeypatch.setattr(session_saves, "forget_archive", fail)
     sandbox = make_sandbox()
     sandbox.write_file(ref, "src/a.txt", b"two")
-    _sleep(sandbox, ref.sandbox_id)
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
 
     second = harness_state.get_session_save(tenant_cache, ref.session_id)
     assert second is not None and second.file_id != first.file_id
+    assert first.file_id in store.deleted
     with get_session_with_current_tenant() as db_session:
         row = db_session.get(SandboxArchiveCleanup, first.file_id)
         assert row is not None and row.session_id == ref.session_id

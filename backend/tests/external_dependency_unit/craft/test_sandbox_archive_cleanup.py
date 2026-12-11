@@ -184,6 +184,40 @@ def test_an_upload_that_its_session_save_names_stays(
         tenant_cache.delete(SESSION_SAVE_PREFIX + str(session_id))
 
 
+def test_a_delete_request_written_after_an_upload_row_is_kept(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A user delete turns a committed upload's row into a plain delete while
+    the task checks the save: the task must not drop that request."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    session_id = uuid4()
+    file_id = _save_archive(store)
+    schedule_archive_deletes([file_id], delay_seconds=-1, session_id=session_id)
+    set_session_save(
+        tenant_cache,
+        session_id,
+        SessionSave(
+            file_id=file_id, size_bytes=7, sha256="0" * 64, roots=["work"], saved_at=0.0
+        ),
+    )
+    real_get = archive_cleanup.get_session_save
+
+    def user_deletes_meanwhile(cache: Any, sid: UUID) -> SessionSave | None:
+        save = real_get(cache, sid)
+        schedule_archive_deletes([file_id])
+        return save
+
+    monkeypatch.setattr(archive_cleanup, "get_session_save", user_deletes_meanwhile)
+    try:
+        _run_cleanup_task()
+        row = _cleanup_row(db_session, file_id)
+        assert row is not None and row.session_id is None
+    finally:
+        tenant_cache.delete(SESSION_SAVE_PREFIX + str(session_id))
+
+
 def test_a_clear_whose_delete_fails_leaves_no_save_that_names_the_archive(
     db_session: Session,
     store: PresignableFileStore,
