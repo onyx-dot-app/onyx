@@ -65,9 +65,7 @@ def test_reindex_port_happy_path(
     contents = [f"reindex port happy path {marker} doc {i}" for i in range(3)]
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-
-    for content in contents:
-        assert _search_finds(content, admin_user)
+    DocumentManager.wait_until_searchable(contents, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
@@ -167,6 +165,7 @@ def test_reindex_port_preserves_acls(
     doc_content = f"restricted port acl doc {marker}"
     DocumentManager.seed_doc_with_content(restricted_cc_pair, doc_content, api_key)
 
+    DocumentManager.wait_until_searchable([doc_content], privileged_user)
     assert _search_finds(doc_content, privileged_user)
     assert not _search_finds(doc_content, blocked_user)
 
@@ -196,9 +195,7 @@ def test_reindex_port_multiple_connectors(
         content = f"multi connector port {marker} conn {i}"
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
         contents.append(content)
-
-    for content in contents:
-        assert _search_finds(content, admin_user)
+    DocumentManager.wait_until_searchable(contents, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
@@ -226,7 +223,7 @@ def test_cancel_reindex_during_port(
     marker = uuid4().hex[:8]
     content = f"cancel reindex doc {marker}"
     DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    assert _search_finds(content, admin_user)
+    DocumentManager.wait_until_searchable([content], admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"
@@ -314,7 +311,7 @@ def test_connector_deletion_during_reindex(
     delete_content = f"deletion during reindex remove {marker}"
     DocumentManager.seed_doc_with_content(keep_cc_pair, keep_content, api_key)
     DocumentManager.seed_doc_with_content(delete_cc_pair, delete_content, api_key)
-    assert _search_finds(keep_content, admin_user)
+    DocumentManager.wait_until_searchable([keep_content, delete_content], admin_user)
     assert _search_finds(delete_content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
@@ -368,8 +365,7 @@ def test_reindex_port_instant_switchover(
     contents = [f"instant switchover port {marker} doc {i}" for i in range(3)]
     for content in contents:
         DocumentManager.seed_doc_with_content(cc_pair, content, api_key)
-    for content in contents:
-        assert _search_finds(content, admin_user)
+    DocumentManager.wait_until_searchable(contents, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"

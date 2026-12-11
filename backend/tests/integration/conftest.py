@@ -86,8 +86,8 @@ from tests.integration.common_utils.managers.llm_provider import (  # noqa: E402
 )
 from tests.integration.common_utils.managers.mock_llm import (  # noqa: E402
     CLAUDE_MOCK_LLM_MODEL_NAME,
-    MockLLMManager,
     MockLLMScript,
+    set_mock_llm_api_base,
 )
 from tests.integration.common_utils.managers.user import (  # noqa: E402
     DEFAULT_PASSWORD,
@@ -526,37 +526,66 @@ def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
 
 @pytest.fixture
 def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
+    """The default provider: the mock LLM, answering every turn."""
     return LLMProviderManager.create(user_performing_action=admin_user)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="session", autouse=True)
 def mock_llm_server() -> Generator[str, None, None]:
+    """Serve the mock LLM for the session. Providers that
+    `LLMProviderManager.create` makes without an `api_base` use a script that
+    answers every turn with the default reply."""
     with run_in_thread() as base_url:
-        yield base_url
+        answer_any_turn = MockLLMScript(base_url, "answer-any-turn")
+        set_mock_llm_api_base(answer_any_turn.api_base)
+        try:
+            yield base_url
+        finally:
+            set_mock_llm_api_base(None)
+            answer_any_turn.close()
+
+
+@pytest.fixture
+def new_mock_llm_script(
+    mock_llm_server: str,
+) -> Generator[Callable[[], MockLLMScript], None, None]:
+    """Make scripts on the mock LLM server for one test. Teardown fails on
+    unmatched requests or unused required replies, and deletes the scripts."""
+    scripts: list[MockLLMScript] = []
+
+    def make() -> MockLLMScript:
+        script = MockLLMScript(mock_llm_server, uuid4().hex)
+        scripts.append(script)
+        return script
+
+    yield make
+    try:
+        for script in scripts:
+            script.verify()
+    finally:
+        for script in scripts:
+            script.close()
 
 
 @pytest.fixture
 def mock_llm(
-    mock_llm_server: str, admin_user: DATestUser
+    new_mock_llm_script: Callable[[], MockLLMScript], admin_user: DATestUser
 ) -> Generator[MockLLMScript, None, None]:
     """Make a new script on the mock LLM server the default LLM for one test.
-    Teardown restores the previous default provider and fails on unmatched
-    requests or unused required replies."""
-    handle = MockLLMScript(mock_llm_server, uuid4().hex)
-    try:
-        previous_default = LLMProviderManager.get_default_model(admin_user)
-        provider = MockLLMManager.create(handle.api_base, admin_user)
-    except Exception:
-        handle.close()
-        raise
+    Teardown restores the previous default provider."""
+    script = new_mock_llm_script()
+    previous_default = LLMProviderManager.get_default_model(admin_user)
+    provider = LLMProviderManager.create(admin_user, api_base=script.api_base)
 
-    yield handle
+    yield script
 
-    try:
-        MockLLMManager.delete(provider, previous_default, admin_user)
-        handle.verify()
-    finally:
-        handle.close()
+    # With no previous default, the mock provider stays the default, so the
+    # delete is forced.
+    if previous_default is not None:
+        LLMProviderManager.set_default(previous_default, admin_user)
+    LLMProviderManager.delete(
+        provider, user_performing_action=admin_user, force=previous_default is None
+    )
 
 
 @pytest.fixture
@@ -565,11 +594,11 @@ def claude_mock_llm(
 ) -> Generator[DATestLLMProvider, None, None]:
     """A provider of a Claude-named model on the test's mock LLM script, beside
     the default. Chats that pick it get the Claude tool family."""
-    provider = MockLLMManager.create(
-        mock_llm.api_base,
+    provider = LLMProviderManager.create(
         admin_user,
-        model_name=CLAUDE_MOCK_LLM_MODEL_NAME,
-        make_default=False,
+        api_base=mock_llm.api_base,
+        default_model_name=CLAUDE_MOCK_LLM_MODEL_NAME,
+        set_as_default=False,
     )
     yield provider
     LLMProviderManager.delete(provider, user_performing_action=admin_user)

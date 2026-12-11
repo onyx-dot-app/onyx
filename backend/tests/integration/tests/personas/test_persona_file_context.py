@@ -19,6 +19,7 @@ from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.file import FileManager
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.test_file_utils import create_test_text_file
@@ -128,10 +129,9 @@ def test_persona_without_files_still_works(
 
 
 def test_persona_and_project_files_are_combined(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    """A custom persona inside a project can answer from both file sets."""
+    """A custom persona inside a project gives the LLM both file sets."""
 
     persona_file = create_test_text_file("The persona's secret word is ALBATROSS.")
     persona_fds, err1 = FileManager.upload_files(
@@ -180,18 +180,13 @@ def test_persona_and_project_files_are_combined(
     )
 
     assert response.error is None, f"Chat should succeed, got error: {response.error}"
-    message_lower = response.full_message.lower()
-    assert "albatross" in message_lower, (
-        f"Response should reference the persona file's secret word (ALBATROSS), but got: {response.full_message}"
-    )
-    assert "flamingo" in message_lower, (
-        f"Response should also reference the project file's secret word (FLAMINGO), but got: {response.full_message}"
-    )
+    prompts = "\n".join(request.prompt_text for request in mock_llm.requests)
+    assert "The persona's secret word is ALBATROSS." in prompts
+    assert "The project's secret word is FLAMINGO." in prompts
 
 
 def test_default_persona_in_project_uses_project_files(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """When the default persona (id=0) is used inside a project,
     the project's files should be used for context."""
@@ -225,14 +220,14 @@ def test_default_persona_in_project_uses_project_files(
     )
 
     assert response.error is None
-    assert "pangolin" in response.full_message.lower(), (
-        f"Response should reference the project file content (PANGOLIN), but got: {response.full_message}"
-    )
+    assert any(
+        "The project mascot is a PANGOLIN." in request.prompt_text
+        for request in mock_llm.requests
+    ), "The LLM request should contain the project file content"
 
 
 def test_custom_persona_no_files_in_project_uses_project_files(
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """A custom persona without files still receives the project's files."""
 
@@ -273,8 +268,7 @@ def test_custom_persona_no_files_in_project_uses_project_files(
     )
 
     assert response.error is None
-    assert len(response.full_message) > 0
-    assert "capybara" in response.full_message.lower(), (
-        "A custom persona without files should still use project content (CAPYBARA), "
-        f"but got: {response.full_message}"
-    )
+    assert any(
+        "The project secret is CAPYBARA." in request.prompt_text
+        for request in mock_llm.requests
+    ), "A custom persona without files should still get the project content"

@@ -36,6 +36,7 @@ Full Onyx deployment running. Do not mock Onyx code. Faking an external service
 (for example the scripted LLM server behind the `mock_llm` fixture) is fine.
 Prefer this over other test types when possible. Most integration tests exercise
 the product through HTTP API manager helpers under `tests/integration/common_utils`.
+For the mock LLM server, see `tests/integration/README.md`.
 
 ```bash
 uv run --env-file .vscode/.env pytest backend/tests/integration

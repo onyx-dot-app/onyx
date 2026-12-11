@@ -1,10 +1,21 @@
 import time
+from uuid import uuid4
 
 from onyx.configs.constants import MessageType
 from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.document import DocumentManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    tool_call_reply,
+)
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.conftest import DocumentBuilderType
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+    ToolCall,
+)
 
 TERMINATED_RESPONSE_MESSAGE = (
     "Response was terminated prior to completion, try regenerating."
@@ -82,12 +93,44 @@ def test_send_message__basic_searches(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
     document_builder: DocumentBuilderType,
+    mock_llm: MockLLMScript,
 ) -> None:
     MESSAGE = "run a search for 'test'. Use the internal search tool."
     SHORT_DOC_CONTENT = "test"
-    LONG_DOC_CONTENT = "blah blah blah blah" * 100
+    # The index keeps documents of earlier tests, so the wait looks for a unique
+    # marker.
+    long_doc_marker = f"marker{uuid4().hex[:12]}"
+    LONG_DOC_CONTENT = f"{long_doc_marker} " + "blah blah blah blah" * 100
 
-    LLMProviderManager.create(user_performing_action=admin_user)
+    searches = [
+        ToolCall(
+            id=f"call_search_{n}",
+            name="internal_search",
+            arguments={"queries": ["test"]},
+        )
+        for n in (1, 2)
+    ]
+    mock_llm.conversation(
+        "chat",
+        *(
+            reply
+            for search in searches
+            for reply in (
+                tool_call_reply(search),
+                Reply(
+                    text="Search done.",
+                    conditions=RequestConditions(has_results_for=[search.id]),
+                ),
+            )
+        ),
+    )
+    # Query expansion and the other search steps without tools get the query
+    # back, so the ranking is the ranking for "test" alone.
+    mock_llm.conversation(
+        "search steps",
+        *[Reply(text="test", required=False)] * 20,
+        conditions=RequestConditions(has_tools=False),
+    )
 
     short_doc = document_builder([SHORT_DOC_CONTENT])[0]
 
@@ -107,6 +150,7 @@ def test_send_message__basic_searches(
 
     # make sure this doc is really long so that it will be split into multiple chunks
     long_doc = document_builder([LONG_DOC_CONTENT])[0]
+    DocumentManager.wait_until_searchable([long_doc_marker], admin_user)
 
     test_chat_session = ChatSessionManager.create(user_performing_action=admin_user)
     response = ChatSessionManager.send_message(

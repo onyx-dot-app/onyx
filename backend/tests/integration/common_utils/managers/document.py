@@ -168,14 +168,15 @@ class DocumentManager:
         timeout: float = 30,
     ) -> None:
         """Block until a search for each content string returns it. The index
-        makes new writes searchable only after its next refresh."""
+        makes new writes searchable only after its next refresh. Raw search
+        calls no LLM, so the wait works when the default LLM cannot answer."""
         deadline = time.monotonic() + timeout
         pending = list(contents)
         while pending:
             content = pending[0]
             response = client.post(
-                f"{API_SERVER_URL}/search",
-                json={"query": content, "skip_query_expansion": True},
+                f"{API_SERVER_URL}/search/raw",
+                json={"query": content},
                 headers=user_performing_action.headers,
             )
             response.raise_for_status()
