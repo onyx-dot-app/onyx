@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import {
@@ -30,7 +31,7 @@ import {
   useCurrentChatState,
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
-import { publishedFilesOf, usePublishedFiles } from "@/lib/chat/hooks";
+import { publishedFileVersionsOf, usePublishedFiles } from "@/lib/chat/hooks";
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
@@ -98,6 +99,8 @@ interface ChatRightPanelProps {
   dispatch: (action: ChatRightPanelAction) => void;
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
+  // Where a file tab finds its file's newest version; by default `files`
+  versions?: PublishedFile[];
   // False while the chat loads, before `files` holds its files
   filesLoaded?: boolean;
   // The Sources tab's content; `hasSources` says whether it has any
@@ -141,6 +144,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   state,
   dispatch,
   files,
+  versions = files,
   filesLoaded = true,
   sources,
   hasSources,
@@ -164,7 +168,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       state.tabs.flatMap((tab) => {
         if (typeof tab === "string" || isDocumentTab(tab)) return [];
         const { file, pinned } = tab;
-        const newest = newestVersion(file, files);
+        const newest = newestVersion(file, versions);
         const version = pinned ? file : newest;
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
@@ -252,7 +256,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         ];
       }
     );
-  }, [state.tabs, files, t]);
+  }, [state.tabs, files, versions, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
 
   const showFilesList = useCallback(
@@ -932,7 +936,12 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const state = useCurrentRightPanelState();
   const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const chatFiles = usePublishedFiles("current");
-  const files = useLibraryDraftFiles(sessionId) ?? chatFiles;
+  const chatVersions = useChatSessionStore(
+    useShallow((store) =>
+      publishedFileVersionsOf(store.sessions.get(store.currentSessionId ?? ""))
+    )
+  );
+  const draftFiles = useLibraryDraftFiles(sessionId);
   const filesLoaded = useChatSessionStore(
     (store) =>
       store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined
@@ -970,7 +979,8 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       sessionId={sessionId}
       state={state}
       dispatch={dispatch}
-      files={files}
+      files={draftFiles ?? chatFiles}
+      versions={draftFiles ?? chatVersions}
       filesLoaded={filesLoaded}
       reloadFiles={reloadFiles}
       browserAvailable={browserAvailable}
@@ -992,7 +1002,7 @@ export function openPublishedFileInChat(
   store.updateCurrentRightPanel(
     openCardFileAction(
       file,
-      publishedFilesOf(store.sessions.get(store.currentSessionId ?? "")),
+      publishedFileVersionsOf(store.sessions.get(store.currentSessionId ?? "")),
       pinVersion
     )
   );

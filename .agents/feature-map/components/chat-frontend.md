@@ -871,7 +871,10 @@ object is missing. So a live publish on a message that a reload's page
 leaves out does not come back after a delete. Without a list, the packets give all the
 files. A version that the chat added to another chat's artifact (its
 `chat_id` is that chat) stays out, as the list leaves it out; its reply
-card shows it.
+card shows it. An open tab still follows it: a tab finds its newest version
+among the list and every version that the chat's replies hold
+(`chatFileVersions`), so a Library file opened with Ask Onyx shows the
+version that the chat saves.
 A shared chat has no live publishes, so its load's list alone gives its
 files, until the panel's reload adds a newer page's list. A file tab (in `ChatRightPanelState.tabs`, keyed by
 `rightPanelFileTab`, the artifact) keeps the file that it opened with and

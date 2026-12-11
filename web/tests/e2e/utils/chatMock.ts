@@ -176,6 +176,8 @@ export interface MockPublishedFile {
   version: number | null;
   // The JPEG of a document's first page; none when it did not render
   thumbnailFileId?: string;
+  // The chat that made the file; none for a file of the open chat
+  chatId?: string;
 }
 
 /** The packets of one publishing call, the same live and on replay. */
@@ -208,7 +210,7 @@ export function publishFilesPackets(
           artifact_id: file.artifactId,
           version: file.version,
           thumbnail_file_id: file.thumbnailFileId ?? null,
-          chat_id: null,
+          chat_id: file.chatId ?? null,
         })),
         error: null,
       },

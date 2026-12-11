@@ -7,6 +7,11 @@ import {
   mockLibraryFile,
   mockLibraryFolder,
 } from "@tests/e2e/utils/libraryMock";
+import {
+  buildMockPublishFilesStream,
+  mockChatEndpoint,
+} from "@tests/e2e/utils/chatMock";
+import { sendMessage } from "@tests/e2e/utils/chatActions";
 
 test.use({ storageState: "admin_auth.json" });
 
@@ -49,6 +54,54 @@ test("the Library rail tab shows the user's folders and files", async ({
     `About my Library file “plan.md” (url: /app/artifacts/${PLAN.id}, library_file_id: ${PLAN.id})`
   );
   await library.expectFilePage("plan.md", PLAN_TEXT);
+});
+
+test("the open file's tab shows the version that Ask Onyx's chat saves", async ({
+  page,
+}) => {
+  // Another chat made the file, so the new chat's Files list leaves it out
+  const plan = { ...PLAN, chat_id: "6f1c1b8e-1d2a-4c3b-9e4f-5a6b7c8d9e10" };
+  const newText = "Ship the Library in two releases.";
+  const reply = "I updated the plan.";
+  await mockLibrary(page, {
+    files: [plan],
+    texts: { [plan.file_id]: `# Plan\n\n${PLAN_TEXT}\n` },
+  });
+  const second = `${plan.id}-v2`;
+  await page.route(`**/api/chat/file/${second}*`, (route) =>
+    route.fulfill({
+      contentType: "text/markdown",
+      body: `# Plan\n\n${newText}\n`,
+    })
+  );
+  await mockChatEndpoint(
+    page,
+    buildMockPublishFilesStream(
+      [
+        {
+          fileId: second,
+          name: "plan.md",
+          title: null,
+          path: "/plan.md",
+          displayPath: "plan.md",
+          size: 64,
+          mimeType: "text/markdown",
+          artifactId: plan.id,
+          version: 2,
+          chatId: plan.chat_id,
+        },
+      ],
+      reply
+    )
+  );
+  const library = new LibraryPage(page);
+  await new AppShellPage(page).goto(`/app?libraryFile=${plan.id}`);
+  await library.expectFilePage("plan.md", PLAN_TEXT);
+
+  await library.askOnyx();
+  await sendMessage(page, "Plan two releases");
+  await expect(new ChatPage(page).answerText(reply)).toBeVisible();
+  await library.expectFilePage("plan.md", newText);
 });
 
 test("a card without a preview shows a placeholder page with the extension", async ({

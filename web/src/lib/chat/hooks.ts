@@ -84,6 +84,7 @@ import {
 } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatArtifactFile,
+  chatFileVersions,
   chatPublishedFiles,
   type LoadedPublishedFiles,
   parseArtifactLink,
@@ -1225,6 +1226,22 @@ export function publishedFilesOf(
   const files = chatPublishedFiles(loaded, messageTree, sessionId);
   publishedFilesByTree.set(messageTree, { loaded, files });
   return files;
+}
+
+const fileVersionsByFiles = new WeakMap<PublishedFile[], PublishedFile[]>();
+
+/** A chat's `chatFileVersions`, built once per list of its files. */
+export function publishedFileVersionsOf(
+  source: PublishedFilesSource | undefined | null
+): PublishedFile[] {
+  const files = publishedFilesOf(source);
+  if (!source) return files;
+  let versions = fileVersionsByFiles.get(files);
+  if (!versions) {
+    versions = chatFileVersions(files, source.messageTree);
+    fileVersionsByFiles.set(files, versions);
+  }
+  return versions;
 }
 
 const NO_SUBAGENTS: ChatSubagent[] = [];

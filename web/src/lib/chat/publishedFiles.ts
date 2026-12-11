@@ -174,6 +174,23 @@ export function chatPublishedFiles(
 }
 
 /**
+ * The chat's files and every version that its replies hold, also the
+ * versions that the chat added to other chats' files, which `files` leaves
+ * out: a file tab finds its file's newest version among them.
+ */
+export function chatFileVersions(
+  files: readonly PublishedFile[],
+  messageTree: MessageTreeState
+): PublishedFile[] {
+  return [
+    ...files,
+    ...[...messageTree.values()].flatMap((message) =>
+      readPublishedFiles(message.packets)
+    ),
+  ];
+}
+
+/**
  * A published file's shown name: its title, unless blank, else its name,
  * without bidi controls. Show it in an element with `dir="auto"`, unless it
  * is the only text of its flex item.
