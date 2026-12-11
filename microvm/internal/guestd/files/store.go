@@ -167,6 +167,10 @@ type Store struct {
 
 	uidMu   sync.Mutex
 	nextUID int // 0: not read yet
+
+	// makeDir holds it, so a call that gets EEXIST finds the directory with
+	// its owner and mode.
+	dirMu sync.Mutex
 }
 
 // New checks cfg and returns a Store.
@@ -301,6 +305,8 @@ func (s *Store) ownFile(f *os.File, name string, o *Owner) error {
 // makeDir makes the directory name in root, gives it to o (nil: the daemon
 // user) and sets mode. No other user can open it before that.
 func (s *Store) makeDir(root *os.Root, name string, o *Owner, mode fs.FileMode) error {
+	s.dirMu.Lock()
+	defer s.dirMu.Unlock()
 	if err := root.Mkdir(name, 0o700); err != nil {
 		return err
 	}

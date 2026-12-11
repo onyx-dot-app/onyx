@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 const browserID = 900
@@ -263,6 +264,13 @@ func TestSessionUsersConfig(t *testing.T) {
 func TestConcurrentFirstOpensSeeTheSessionUser(t *testing.T) {
 	for round := 0; round < 50; round++ {
 		u := newUserStore(t, t.TempDir(), true)
+		chown := u.chown
+		u.chown = func(f *os.File, name string, uid, gid int) error {
+			if filepath.Base(name) == "a" {
+				time.Sleep(time.Millisecond) // widens the time before the folder has its owner
+			}
+			return chown(f, name, uid, gid)
+		}
 		var wg sync.WaitGroup
 		errs := make(chan error, 32)
 		for range 16 {
@@ -277,6 +285,13 @@ func TestConcurrentFirstOpensSeeTheSessionUser(t *testing.T) {
 				name := filepath.Join(u.onyx, "tool-results", "a", fmt.Sprintf("f%d.txt", i))
 				if _, _, err := u.Write(context.Background(), "", WriteSpec{Path: name, Size: 1, MakeParents: true}, strings.NewReader("x")); err != nil {
 					errs <- err
+					return
+				}
+				// A write that returns must find its folder already given to the session user.
+				if fi, err := os.Lstat(filepath.Dir(name)); err != nil {
+					errs <- err
+				} else if uid, _ := u.owners.get(fi); uid < DefaultFirstSessionUID {
+					errs <- fmt.Errorf("f%d.txt was written while uid %d owns its folder", i, uid)
 				}
 			})
 		}
