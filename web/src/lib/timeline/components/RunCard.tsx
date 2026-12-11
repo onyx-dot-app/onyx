@@ -8,10 +8,10 @@ import React, {
   useState,
 } from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { Line, Presence, Text } from "@opal/components";
+import { FOLD_OPEN_MS, Line, Presence, Text } from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import { Section } from "@opal/layouts";
@@ -86,10 +86,22 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/** How far the list must scroll to bring `row` into view: the part hidden
+ *  below, or less, so a row taller than the list keeps its top at the top. */
+function revealDelta(list: HTMLElement, row: HTMLElement): number {
+  const rowBox = row.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
+}
+
 /**
  * Scrolls the step list as its content grows. While the run works and the
  * user is at the end, the list stays at the end. Otherwise it keeps the step
  * the user last opened in view. A scroll up stops both.
+ *
+ * A step that opens glides into view once, after its fold reaches its full
+ * height (`FOLD_OPEN_MS`), as the chat reveals an opened row. Following the
+ * fold frame by frame moved the step up while it grew.
  */
 function useStepListScroll(isRunning: boolean) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
@@ -100,6 +112,13 @@ function useStepListScroll(isRunning: boolean) {
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
   const revealIdRef = useRef<string | null>(null);
+  // The timer of the glide that waits for a step's fold to open.
+  const pendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPending = useCallback(() => {
+    if (pendingRef.current !== null) clearTimeout(pendingRef.current);
+    pendingRef.current = null;
+  }, []);
+  useEffect(() => cancelPending, [cancelPending]);
 
   useEffect(() => {
     if (!list) return;
@@ -114,17 +133,14 @@ function useStepListScroll(isRunning: boolean) {
         lastTopRef.current = list.scrollTop;
         return;
       }
+      // A step that is opening glides into view once its fold has opened.
+      if (pendingRef.current !== null) return;
       const row =
         revealIdRef.current === null
           ? null
           : findRunStepRow(list, revealIdRef.current);
       if (!row) return;
-      const rowBox = row.getBoundingClientRect();
-      const listBox = list.getBoundingClientRect();
-      const delta = Math.min(
-        rowBox.bottom - listBox.bottom,
-        rowBox.top - listBox.top
-      );
+      const delta = revealDelta(list, row);
       if (delta > 0) {
         list.scrollTop += delta;
         lastTopRef.current = list.scrollTop;
@@ -153,11 +169,30 @@ function useStepListScroll(isRunning: boolean) {
   // Closing one at the end follows again: no scroll happens to say so.
   const reveal = useCallback(
     (id: string | null) => {
+      cancelPending();
       revealIdRef.current = id;
-      if (id !== null) atEndRef.current = false;
-      else if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+      if (id === null) {
+        if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
+        return;
+      }
+      atEndRef.current = false;
+      const reduced = prefersReducedMotion();
+      pendingRef.current = setTimeout(
+        () => {
+          pendingRef.current = null;
+          const row = list ? findRunStepRow(list, id) : null;
+          if (!list || !row) return;
+          const delta = revealDelta(list, row);
+          if (delta > 0)
+            list.scrollBy({
+              top: delta,
+              behavior: reduced ? "auto" : "smooth",
+            });
+        },
+        reduced ? 0 : FOLD_OPEN_MS
+      );
     },
-    [list]
+    [list, cancelPending]
   );
 
   return { listRef: setList, onScroll, reveal };
