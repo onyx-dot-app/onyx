@@ -25,14 +25,21 @@ export class LibraryPage {
     return this.container.getByRole("button", { name: `Open ${name}` });
   }
 
+  /** The card of a file or folder, for its menu. */
+  card(kind: "file" | "folder", name: string): Locator {
+    return this.container
+      .getByTestId(kind === "file" ? "LibraryFileCard" : "LibraryFolderCard")
+      .filter({ hasText: name });
+  }
+
   starter(kind: string): Locator {
     return this.page.getByTestId(`LibraryStarter/${kind}`);
   }
 
   async expectShown(): Promise<void> {
     await expect(
-      this.container.getByRole("tab", { name: "My Library" })
-    ).toHaveAttribute("aria-selected", "true");
+      this.container.getByRole("heading", { name: "Library", exact: true })
+    ).toBeVisible();
   }
 
   async expectEmpty(): Promise<void> {
@@ -58,6 +65,17 @@ export class LibraryPage {
     await expect(
       this.page.getByRole("region", { name: `Preview of ${name}` })
     ).toContainText(text);
+  }
+
+  /** Chooses Delete in a card's menu; the confirm dialog opens. */
+  async chooseDelete(kind: "file" | "folder", name: string): Promise<Locator> {
+    const card = this.card(kind, name);
+    await card.hover();
+    await card.getByRole("button", { name: "More actions" }).click();
+    await this.page.getByRole("menuitem", { name: "Delete" }).click();
+    const dialog = this.page.getByRole("dialog");
+    await expect(dialog).toContainText(`Delete “${name}”?`);
+    return dialog;
   }
 
   /** Asks Onyx about the open file: its question starts in the composer. */

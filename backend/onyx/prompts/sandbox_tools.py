@@ -220,7 +220,7 @@ Usage:
 - The user sees a download card for the new version. `title` defaults to the current version's title. `version_reason` is a short note on why the version exists.
 """
 
-LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames, moves and trashes the user's Library files, makes folders, restores older versions, and adds stored files as new versions.
+LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames, moves and deletes the user's Library files, makes folders, restores older versions, and adds stored files as new versions.
 
 Usage:
 - `operations` runs up to {MANAGE_LIBRARY_MAX_OPERATIONS} operations in order. Each gives one result; a failed operation does not stop the others.
@@ -229,7 +229,7 @@ Usage:
 - update: `{{{{"operation": "update", "library_file_id": ..., "file_uri": {{{{"file_id": ...}}}}}}}}` adds a copy of a version of any published file of the user, of the same type, as the file's newest version. `file_id` takes a file ID or a url. `file_name` renames the file, with the same extension.
 - create_folder: `{{{{"operation": "create_folder", "name": "Reports"}}}}` makes a folder in My Library, or in `parent_folder_id`. The result has its `folder_id`.
 - move: `{{{{"operation": "move", "target": {{{{"library_file_id": ...}}}}, "folder_id": ...}}}}` puts the file in that folder. `"target": {{{{"kind": "folder", "folder_id": ...}}}}` moves a folder with everything in it. {{list}} gives the folder_ids.
-- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` moves the file with all its versions to the Trash, where the user can restore it. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
+- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` deletes the file with all its versions. The delete cannot be undone. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
 - A delete asks the user, and the whole call waits for the answer. Put deletes in their own call.
 """
 
@@ -257,7 +257,7 @@ Usage:
 
 # The artifact tool (sandbox_tools.ArtifactTool). The code mode program search
 # matches its first sentence.
-ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore, move and trash the user's published files (artifacts) in their Library. A published file shows as a download card in your reply, and its url opens it for the user.
+ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore, move and delete the user's published files (artifacts) in their Library. A published file shows as a download card in your reply, and its url opens it for the user.
 
 Actions:
 - publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user; all are published, or none. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply.
@@ -273,7 +273,7 @@ Actions:
 - restore: adds a copy of the version at `url`, which ends in /v<N>, as the newest version. Earlier versions stay.
 - create_folder: makes a Library folder named `name`, in `folder_id` or My Library. The result has its folder_id.
 - move: puts the file at `url`, or the folder `move_folder_id` with everything in it, in the folder `folder_id`.
-- delete: moves the file at `url` (the url of its newest version, or one without /v<N>) with all its versions to the Trash, after the user approves. The user can restore it.
+- delete: deletes the file at `url` (the url of its newest version, or one without /v<N>) with all its versions, after the user approves. The delete cannot be undone.
 - A url is a link the user can open; give it to the user to point at a file.
 """
 ARTIFACT_RESULTS = (
@@ -293,7 +293,7 @@ ARTIFACT_RESULTS = (
     "path, file_size_bytes, mime_type, url, status, error}]}. rename, restore "
     "and publish with path: {results: [{operation, ok, library_file_id, "
     "file_id, version_number, file_name, url, version_reason}]}. delete: "
-    "{results: [{operation, ok, library_file_id, file_name, trashed}]}. "
+    "{results: [{operation, ok, library_file_id, file_name, deleted}]}. "
     "create_folder and move: {results: [{operation, ok, folder_id, "
     "folder_name, moved_folder_id, ...}]}."
 )

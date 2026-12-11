@@ -460,8 +460,8 @@ class LibraryFileSource(str, PyEnum):
 class ChatArtifactIndexStatus(str, PyEnum):
     """Where a published file's newest version stands in the search index.
     INDEXED means its document holds that version. REMOVED means it has no
-    document because it is trashed or not searchable; a restore or Searchable
-    on makes it PENDING again."""
+    document because it is not searchable; Searchable on makes it PENDING
+    again."""
 
     PENDING = "PENDING"
     INDEXED = "INDEXED"

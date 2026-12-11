@@ -18043,10 +18043,6 @@
     "page": {
       "title": "资料库"
     },
-    "tabs": {
-      "files": "我的资料库",
-      "trash": "回收站"
-    },
     "toolbar": {
       "search": {
         "label": "搜索",
@@ -18089,9 +18085,6 @@
       "title": "此文件夹为空",
       "description": "把文件移到这里，或新建一个。"
     },
-    "folderTrashed": {
-      "notice": "此文件夹在回收站中。恢复后才能打开其中的内容。"
-    },
     "search": {
       "noResults": "没有与“{query}”匹配的文件"
     },
@@ -18124,16 +18117,12 @@
       "rename": "重命名",
       "move": "移动",
       "download": "下载",
-      "trash": "移到回收站",
-      "restore": "恢复",
-      "deleteForever": "永久删除"
+      "delete": "删除"
     },
     "toasts": {
       "renamed": "已重命名为“{name}”",
       "moved": "已将“{name}”移到“{folder}”",
-      "trashed": "已将“{name}”移到回收站",
-      "restored": "已恢复“{name}”",
-      "deleted": "已永久删除“{name}”",
+      "deleted": "已删除“{name}”",
       "folderCreated": "已创建文件夹“{name}”",
       "searchable": "{on, select, true {对话可以找到“{name}”} other {对话无法找到“{name}”}}",
       "error": "操作失败。{detail}"
@@ -18159,18 +18148,11 @@
         "empty": "这里没有文件夹",
         "openFolder": "打开 {name}"
       },
-      "deleteForever": {
-        "title": "永久删除？",
-        "description": "“{name}”及其所有版本将被删除。此操作无法撤销。",
-        "submit": "永久删除"
-      }
-    },
-    "trash": {
-      "note": "回收站中的项目会在 30 天后被永久删除。",
-      "trashedAgo": "{time}移到回收站",
-      "empty": {
-        "title": "回收站为空",
-        "description": "移到回收站的项目会在这里保留 30 天。"
+      "delete": {
+        "title": "删除“{name}”？",
+        "file": "此文件及其所有版本将被删除。此操作无法撤销。",
+        "folder": "此文件夹及其中的所有内容将被删除。此操作无法撤销。",
+        "submit": "删除"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "没有更改。这些版本的文本相同。",
         "title": "版本历史"
       },
-      "trashed": "此文件在回收站中。恢复后才能更改。",
       "unavailable": "此文件不可用。"
     },
     "errors": {

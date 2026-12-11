@@ -128,7 +128,7 @@ function LibraryCardFrame({
 
 interface LibraryFileCardProps {
   file: LibraryFile;
-  // The time under the name: when it changed, or when it went to trash
+  // The line under the name: its kind and when it changed
   meta: string;
   onOpen?: () => void;
   menu: DropdownMenuItem[];
@@ -173,8 +173,6 @@ export function LibraryFileCard({
 
 interface LibraryFolderCardProps {
   folder: LibraryFolder;
-  // The line under the name; when it changed by default
-  meta?: string;
   onOpen?: () => void;
   menu: DropdownMenuItem[];
 }
@@ -182,7 +180,6 @@ interface LibraryFolderCardProps {
 /** A folder: a compact card with its icon, name and item count. */
 export function LibraryFolderCard({
   folder,
-  meta,
   onOpen,
   menu,
 }: LibraryFolderCardProps) {
@@ -209,7 +206,7 @@ export function LibraryFolderCard({
               icon={SvgFolder}
               title={folder.name}
               titleMaxLines={1}
-              description={meta ?? cardMeta("folder", folder.updated_at)}
+              description={cardMeta("folder", folder.updated_at)}
               descriptionMaxLines={1}
             />
           </div>

@@ -20,7 +20,6 @@ Select **Library** in the rail at the left of the app.
 The rail shows **Library** only when chats on your deployment have sandbox tools. Without them,
 you can still open your Library at `/app/library`. The **My Library** tab shows your folders, then your files.
 Each file shows as a card with a preview of its first page, its kind, and the time of its last change.
-The **Trash** tab shows the items that you moved to the trash.
 
 In a chat, open a file in the file panel and select **Open in Library** to open the file from your Library.
 A link to a file in a chat message also opens the file from your Library.
@@ -64,10 +63,16 @@ Open the menu of a card to use these actions:
 | **Rename**          | Files, folders   | Changes the name.                                               |
 | **Move**            | Files, folders   | Moves the item into a folder that you select. A folder moves with everything in it. |
 | **Download**        | Files            | Downloads the newest version.                                   |
-| **Move to trash**   | Files, folders   | Moves the item to the Trash. A folder goes with everything in it. |
+| **Delete**          | Files, folders   | Deletes the item and all its versions. A folder is deleted with everything in it. |
 
-You can also ask Onyx in a chat to make folders, move files, rename files, or move files to the trash.
-Onyx asks you to approve each move to the trash.
+Before Onyx deletes an item, it asks you to confirm. Only you can delete the files and folders of your Library.
+
+<Warning>
+  You cannot undo a delete. Onyx does not keep a copy of a deleted file or folder.
+</Warning>
+
+You can also ask Onyx in a chat to make folders, move files, rename files, or delete files.
+Onyx asks you to approve each delete.
 
 ## Open a file
 
@@ -79,7 +84,7 @@ such as **Download**, then **Ask Onyx** and the actions menu.
 Finish the prompt, then send it. Onyx can then read or change the file, and the chat keeps the file in its panel.
 On a small screen, the chat replaces the panel. Select the panel button to see the file again.
 
-The actions menu has **Details**, **Version history**, **Rename**, **Move**, and **Move to trash**. **Details** shows:
+The actions menu has **Details**, **Version history**, **Rename**, **Move**, and **Delete**. **Details** shows:
 
 - **Location**: the folder path of the file.
 - **Modified**, **Created**, and **Size**.
@@ -116,25 +121,6 @@ Files that are not text, such as images and slide decks, do not merge.
 Text files larger than 2 MB or longer than 20,000 lines also do not merge. When such a file has a newer version,
 the agent must read the newest version and make its change again.
 
-## Trash
-
-Items in the Trash do not show in **My Library** or in search, and chats cannot open them.
-A file in the Trash is read-only until you restore it. Select a folder in the Trash to open it.
-A folder in the Trash shows a notice with **Restore** and does not show its items.
-
-<Warning>
-  Onyx deletes items that are in the Trash for more than 30 days, with all their versions.
-  You cannot get them back after that.
-</Warning>
-
-- Select **Restore** to put an item back where it was. You can also restore one file or folder
-  that went to the Trash with its folder: open its page, then select **Restore**. If its folder is still in the Trash,
-  the item goes to the top of **My Library**. If an item in that place has the same name,
-  Onyx adds a number to the name, for example `Report (2).docx`. The confirmation message shows the new name.
-- Select **Delete forever** to delete the item and all its versions at once. You cannot undo this.
-
-When you move an item to the trash, the confirmation message also has **Restore**.
-
 ## What happens to files when a chat or user is deleted
 
 | Event                                             | What happens to the files                                                                  |
@@ -142,10 +128,9 @@ When you move an item to the trash, the confirmation message also has **Restore*
 | You delete a chat                                 | The files stay in your Library with all their versions.                                    |
 | The chat retention period deletes a chat          | The files stay in your Library with all their versions.                                    |
 | An admin deletes your user                        | Onyx deletes your Library and all its files.                                               |
-| Your organization upgrades to a release with the Library | Files of chats that you deleted before the upgrade go to the Trash. Restore them within 30 days, or Onyx deletes them. |
+| Your organization upgrades to a release with the Library | Files of chats that you deleted before the upgrade show in **My Library**, as your other files do. |
 
 ## Files in shared chats
 
 When you share a chat, the people who open it can see the versions of files that this chat made.
-They cannot see other versions, your Library, or files in your Trash. After you delete the chat,
-they cannot open its files.
+They cannot see other versions or your Library. After you delete the chat, they cannot open its files.

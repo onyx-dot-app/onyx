@@ -33,8 +33,7 @@ from onyx.library.models import (
 )
 from onyx.server.features.library import api as library_api
 from onyx.server.features.library.api import (
-    restore_library_items,
-    trash_library_items,
+    delete_library_items,
     update_library_file,
 )
 from onyx.server.features.library.models import (
@@ -202,29 +201,35 @@ def test_a_deleted_chat_keeps_its_files_in_search(
         delete_chat_artifacts_from_index([artifact_id])
 
 
-def test_trash_and_searchable_off_take_a_file_out_of_search(
+def test_searchable_off_and_a_delete_take_a_file_out_of_search(
     db_session: Session, make_test_user: MakeTestUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The test indexes the restored file itself, not a running worker.
+    # The test indexes the file itself, not a running worker.
     sent: list[UUID] = []
     monkeypatch.setattr(
         library_api,
         "send_chat_artifact_index_tasks",
         lambda artifact_ids: sent.extend(artifact_ids),
     )
-    owner = make_test_user("artifact_search_trash")
+    owner = make_test_user("artifact_search_delete")
     word = f"quokka{uuid4().hex[:8]}"
     artifact_id = _publish_and_index(db_session, owner, word)
     document_id = str(artifact_id)
-    items = LibraryItemsRequest(
-        items=[LibraryItemReference(kind=LibraryItemKind.FILE, id=artifact_id)]
-    )
+
+    def searchable(value: bool) -> None:
+        update_library_file(
+            artifact_id,
+            UpdateLibraryFileRequest(searchable=value),
+            user=owner,
+            db_session=db_session,
+        )
+
     try:
         assert _found(db_session, owner, word, document_id)
-        trash_library_items(items, user=owner, db_session=db_session)
+        searchable(False)
         assert not _found(db_session, owner, word, document_id)
 
-        restore_library_items(items, user=owner, db_session=db_session)
+        searchable(True)
         assert sent == [artifact_id]
         db_session.expire_all()
         assert db_session.get_one(ChatArtifact, artifact_id).index_status == (
@@ -233,11 +238,11 @@ def test_trash_and_searchable_off_take_a_file_out_of_search(
         _index_now(artifact_id)
         assert _found(db_session, owner, word, document_id)
 
-        update_library_file(
-            artifact_id,
-            UpdateLibraryFileRequest(searchable=False),
+        delete_library_items(
+            LibraryItemsRequest(
+                items=[LibraryItemReference(kind=LibraryItemKind.FILE, id=artifact_id)]
+            ),
             user=owner,
-            db_session=db_session,
         )
         assert not _found(db_session, owner, word, document_id)
     finally:

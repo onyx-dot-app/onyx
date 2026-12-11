@@ -262,7 +262,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         description="publish (the default) gives files from the VM to the user; "
         "list finds published files, by content with query; read shows their "
         "text, finds text in them with query, or copies them into the VM with "
-        "out_dir; delete moves a file to the Trash, after the user approves; "
+        "out_dir; delete deletes a file, after the user approves, and it "
+        "cannot be undone; "
         "rename renames a file; restore makes an older version the newest; "
         "create_folder makes a Library folder; move puts a file or a folder in "
         "a folder.",
@@ -290,8 +291,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         description="read: the url of a published file from an earlier result; "
         "one that ends in /v<N> names that version. publish with file_path: "
         "the file to add a version to; its /v<N> is the version your file is "
-        "based on, and newer versions merge in. delete: the file to move to "
-        "the Trash, by the url of its newest version. rename, move: the file. "
+        "based on, and newer versions merge in. delete: the file to delete, "
+        "by the url of its newest version. rename, move: the file. "
         "restore: the version to restore, ending in /v<N>.",
     )
     name: EchoedText | None = Field(

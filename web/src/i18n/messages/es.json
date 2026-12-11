@@ -18043,10 +18043,6 @@
     "page": {
       "title": "Biblioteca"
     },
-    "tabs": {
-      "files": "Mi biblioteca",
-      "trash": "Papelera"
-    },
     "toolbar": {
       "search": {
         "label": "Buscar",
@@ -18089,9 +18085,6 @@
       "title": "Esta carpeta está vacía",
       "description": "Mueve archivos aquí o crea uno nuevo."
     },
-    "folderTrashed": {
-      "notice": "Esta carpeta está en la papelera. Restáurala para abrir su contenido."
-    },
     "search": {
       "noResults": "Ningún archivo coincide con «{query}»"
     },
@@ -18124,16 +18117,12 @@
       "rename": "Cambiar nombre",
       "move": "Mover",
       "download": "Descargar",
-      "trash": "Mover a la papelera",
-      "restore": "Restaurar",
-      "deleteForever": "Eliminar para siempre"
+      "delete": "Eliminar"
     },
     "toasts": {
       "renamed": "Nombre cambiado a «{name}»",
       "moved": "«{name}» movido a «{folder}»",
-      "trashed": "«{name}» movido a la papelera",
-      "restored": "«{name}» restaurado",
-      "deleted": "«{name}» eliminado para siempre",
+      "deleted": "«{name}» eliminado",
       "folderCreated": "Carpeta «{name}» creada",
       "searchable": "{on, select, true {Los chats pueden encontrar «{name}»} other {Los chats no pueden encontrar «{name}»}}",
       "error": "No funcionó. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "No hay carpetas aquí",
         "openFolder": "Abrir {name}"
       },
-      "deleteForever": {
-        "title": "¿Eliminar para siempre?",
-        "description": "Se eliminarán «{name}» y todas sus versiones. No se puede deshacer.",
-        "submit": "Eliminar para siempre"
-      }
-    },
-    "trash": {
-      "note": "Los elementos de la papelera se eliminan para siempre después de 30 días.",
-      "trashedAgo": "En la papelera {time}",
-      "empty": {
-        "title": "La papelera está vacía",
-        "description": "Los elementos que mueves a la papelera se quedan aquí 30 días."
+      "delete": {
+        "title": "¿Eliminar «{name}»?",
+        "file": "Este archivo y todas sus versiones se eliminarán. No se puede deshacer.",
+        "folder": "Esta carpeta y todo su contenido se eliminarán. No se puede deshacer.",
+        "submit": "Eliminar"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "Sin cambios. Estas versiones tienen el mismo texto.",
         "title": "Historial de versiones"
       },
-      "trashed": "Este archivo está en la papelera. Restáuralo para cambiarlo.",
       "unavailable": "Este archivo no está disponible."
     },
     "errors": {

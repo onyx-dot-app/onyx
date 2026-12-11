@@ -82,9 +82,7 @@ from onyx.db.enums import (
 )
 from onyx.db.library import (
     LibraryItemRef,
-    collect_library_purge_targets__no_commit,
-    purge_library_targets,
-    trash_library_items__no_commit,
+    delete_owned_library_items,
 )
 from onyx.db.models import (
     ApprovalRequest,
@@ -2374,14 +2372,11 @@ def _remaining_file_ids(db_session: Session, file_ids: list[str]) -> list[str]:
     )
 
 
-def _purge(db_session: Session, user: User, artifact_id: UUID) -> list[UUID]:
-    """Move a Library file to the Trash and delete it forever; the ids of the
-    files whose stored files failed to delete."""
+def _purge(user: User, artifact_id: UUID) -> list[UUID]:
+    """Delete a Library file; the ids of the files whose stored files failed
+    to delete."""
     items = [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
-    trash_library_items__no_commit(db_session, user.id, items)
-    targets = collect_library_purge_targets__no_commit(db_session, user.id, items)
-    db_session.commit()
-    return purge_library_targets(targets).failed_ids
+    return delete_owned_library_items(user.id, items).failed_ids
 
 
 def _answer_file_ids(db_session: Session, chat_session_id: UUID) -> list[str]:
@@ -2802,8 +2797,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_purge(
     chat: SandboxChat,
 ) -> None:
     """A thumbnail goes before its file, so a failed thumbnail delete keeps
-    the file and its version's link in the Trash, and the next purge removes
-    both."""
+    the file and its version's link, and the next delete removes both."""
     sandbox.write_file(chat.ref(db_session), "report.pdf", b"%PDF-1.7 report")
     chat.send(
         ChatLLM(
@@ -2834,7 +2828,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_purge(
         delete_file(self, file_id, *args, **kwargs)
 
     monkeypatch.setattr(store_type, "delete_file", failing_delete)
-    assert _purge(db_session, chat.user, version.artifact_id) == [version.artifact_id]
+    assert _purge(chat.user, version.artifact_id) == [version.artifact_id]
 
     assert sorted(_remaining_file_ids(db_session, [file_id, thumbnail_id])) == sorted(
         [file_id, thumbnail_id]
@@ -2849,13 +2843,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_purge(
     )
 
     store_down[0] = False
-    targets = collect_library_purge_targets__no_commit(
-        db_session,
-        chat.user.id,
-        [LibraryItemRef(kind=LibraryItemKind.FILE, id=version.artifact_id)],
-    )
-    db_session.commit()
-    assert purge_library_targets(targets).failed_ids == []
+    assert _purge(chat.user, version.artifact_id) == []
     assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 
@@ -2869,7 +2857,7 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
 ) -> None:
     """The clean-up of a failed publish deletes a thumbnail before its file.
     When the thumbnail delete fails, the file, its version and its artifact
-    stay, and a purge from the Trash removes them."""
+    stay, and a delete removes them."""
     chat_session = create_chat_session(
         db_session, "published", user.id, persona_id=DEFAULT_PERSONA_ID
     )
@@ -2914,7 +2902,7 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
 
     store_down[0] = False
     file_id = version.file_id
-    assert _purge(db_session, user, version.artifact_id) == []
+    assert _purge(user, version.artifact_id) == []
     assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 

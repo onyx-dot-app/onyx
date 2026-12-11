@@ -18043,10 +18043,6 @@
     "page": {
       "title": "ライブラリ"
     },
-    "tabs": {
-      "files": "マイライブラリ",
-      "trash": "ゴミ箱"
-    },
     "toolbar": {
       "search": {
         "label": "検索",
@@ -18089,9 +18085,6 @@
       "title": "このフォルダは空です",
       "description": "ファイルをここに移動するか、新しく作成してください。"
     },
-    "folderTrashed": {
-      "notice": "このフォルダーはゴミ箱にあります。中身を開くには復元してください。"
-    },
     "search": {
       "noResults": "「{query}」に一致するファイルはありません"
     },
@@ -18124,16 +18117,12 @@
       "rename": "名前を変更",
       "move": "移動",
       "download": "ダウンロード",
-      "trash": "ゴミ箱に移動",
-      "restore": "復元",
-      "deleteForever": "完全に削除"
+      "delete": "削除"
     },
     "toasts": {
       "renamed": "名前を「{name}」に変更しました",
       "moved": "「{name}」を「{folder}」に移動しました",
-      "trashed": "「{name}」をゴミ箱に移動しました",
-      "restored": "「{name}」を復元しました",
-      "deleted": "「{name}」を完全に削除しました",
+      "deleted": "「{name}」を削除しました",
       "folderCreated": "フォルダ「{name}」を作成しました",
       "searchable": "{on, select, true {チャットは「{name}」を検索できます} other {チャットは「{name}」を検索できません}}",
       "error": "うまくいきませんでした。{detail}"
@@ -18159,18 +18148,11 @@
         "empty": "ここにフォルダはありません",
         "openFolder": "{name} を開く"
       },
-      "deleteForever": {
-        "title": "完全に削除しますか？",
-        "description": "「{name}」とそのすべてのバージョンが削除されます。元に戻せません。",
-        "submit": "完全に削除"
-      }
-    },
-    "trash": {
-      "note": "ゴミ箱の項目は 30 日後に完全に削除されます。",
-      "trashedAgo": "{time}にゴミ箱へ移動",
-      "empty": {
-        "title": "ゴミ箱は空です",
-        "description": "ゴミ箱に移動した項目は 30 日間ここに残ります。"
+      "delete": {
+        "title": "「{name}」を削除しますか？",
+        "file": "このファイルとそのすべてのバージョンが削除されます。元に戻せません。",
+        "folder": "このフォルダとその中のすべてが削除されます。元に戻せません。",
+        "submit": "削除"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "変更はありません。これらのバージョンのテキストは同じです。",
         "title": "バージョン履歴"
       },
-      "trashed": "このファイルはゴミ箱にあります。変更するには復元してください。",
       "unavailable": "このファイルは利用できません。"
     },
     "errors": {

@@ -5,7 +5,6 @@ import type {
   LibraryFolder,
   LibraryFolderContents,
   LibraryRoot,
-  LibraryTrash,
 } from "@/lib/library/types";
 
 const NOW = new Date().toISOString();
@@ -24,7 +23,6 @@ export function mockLibraryFolder(
     is_root: parentId === null,
     created_at: NOW,
     updated_at: NOW,
-    trashed_at: null,
   };
 }
 
@@ -48,7 +46,6 @@ export function mockLibraryFile(
     chat_id: null,
     uploaded: false,
     searchable: true,
-    trashed_at: null,
     ...overrides,
   };
 }
@@ -56,7 +53,6 @@ export function mockLibraryFile(
 interface LibraryMock {
   folders?: LibraryFolder[];
   files?: LibraryFile[];
-  trash?: LibraryTrash;
   // Each file's text, by its file_id
   texts?: Record<string, string>;
 }
@@ -67,7 +63,7 @@ interface LibraryMock {
  */
 export async function mockLibrary(
   page: Page,
-  { folders = [], files = [], trash, texts = {} }: LibraryMock
+  { folders = [], files = [], texts = {} }: LibraryMock
 ): Promise<void> {
   const root: LibraryRoot = {
     folder: LIBRARY_ROOT,
@@ -102,11 +98,6 @@ export async function mockLibrary(
       route.fulfill({ json: inside })
     );
   }
-  await page.route("**/api/library/trash", (route) =>
-    route.fulfill({
-      json: trash ?? { folders: [], files: [], next_cursor: null },
-    })
-  );
   for (const file of files) {
     const detail: LibraryFileDetail = {
       file,

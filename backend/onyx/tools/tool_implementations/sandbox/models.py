@@ -762,8 +762,7 @@ class LibraryFolderTarget(BaseModel):
 # A delete removes every version, so a target that names a version names
 # the newest one.
 DELETE_OF_A_VERSION = (
-    "delete moves the file with every version to the Trash, so name the file "
-    "by its newest version"
+    "delete deletes the file with every version, so name the file by its newest version"
 )
 
 
@@ -891,8 +890,8 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the file is in the Trash, where the user can restore it.
-    trashed: Annotated[bool | None, OMITTED_WHEN_NONE] = None
+    # A delete's: the file and all its versions are deleted.
+    deleted: Annotated[bool | None, OMITTED_WHEN_NONE] = None
     # A create_folder's folder, or the folder that a move moved into.
     folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None

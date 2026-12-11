@@ -25,7 +25,6 @@ import {
   SvgExternalLink,
   SvgFolder,
   SvgFolderPlus,
-  SvgRevert,
   SvgTrash,
 } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
@@ -37,11 +36,10 @@ import {
   useLibraryRoot,
 } from "@/lib/library/hooks";
 import { libraryFileHref, libraryFolderHref } from "@/lib/library/paths";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   createFolder,
-  deleteForever,
-  moveToTrash,
-  restoreFromTrash,
+  deleteItems,
   updateFile,
   updateFolder,
 } from "@/lib/library/svc";
@@ -61,7 +59,7 @@ type Dialog =
   | { kind: "rename"; target: LibraryItem }
   | { kind: "move"; target: LibraryItem }
   | { kind: "newFolder"; parentId: string }
-  | { kind: "deleteForever"; target: LibraryItem };
+  | { kind: "delete"; target: LibraryItem };
 
 function ref(target: LibraryItem): LibraryItemRef {
   return { kind: target.kind, id: target.item.id };
@@ -73,34 +71,36 @@ function parentOf(target: LibraryItem): string | null {
 
 /**
  * The commands on Library items, and the dialogs they open. A page renders
- * `dialogs` once and builds each card's menu from `fileMenu`, `folderMenu`
- * or `trashMenu`.
+ * `dialogs` once and builds each card's menu from `fileMenu` or
+ * `folderMenu`.
  */
 export function useLibraryItemActions({
-  onTrashed,
+  onDeleted,
 }: {
-  // After a move to trash, as a file page that must leave the file
-  onTrashed?: () => void;
+  // After a delete, as a file page that must leave the file
+  onDeleted?: () => void;
 } = {}) {
   const t = useTranslations("library");
   const navigation = useNavigation();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
 
-  /** Runs `work` with a toast for its outcome; true when it succeeded. */
-  async function run<T>(
-    work: () => Promise<T>,
-    success: string | ((result: T) => string)
+  /** Runs `work` with a toast for its outcome; true when it succeeded.
+   * `keep` names a key not to refetch: a deleted file's details would 404. */
+  async function run(
+    work: () => Promise<void>,
+    success: string,
+    keep?: string
   ): Promise<boolean> {
     try {
-      const result = await work();
-      toast.success(typeof success === "string" ? success : success(result));
+      await work();
+      toast.success(success);
       return true;
     } catch (error) {
       toast.error(errorText(error));
       return false;
     } finally {
-      await revalidateLibrary();
+      await revalidateLibrary(keep);
     }
   }
 
@@ -108,40 +108,6 @@ export function useLibraryItemActions({
     return t("toasts.error", {
       detail: error instanceof Error ? error.message : "",
     });
-  }
-
-  /** Restore from the Trash; the toast names the item as it came back, with
-   * " (n)" when a live item took its name. */
-  function restore(target: LibraryItem) {
-    return run(
-      () => restoreFromTrash([ref(target)]),
-      ({ items }) =>
-        t("toasts.restored", { name: items[0]?.name ?? target.item.name })
-    );
-  }
-
-  function trash(target: LibraryItem) {
-    const name = target.item.name;
-    void (async () => {
-      try {
-        await moveToTrash([ref(target)]);
-        onTrashed?.();
-        const id = toast.success(t("toasts.trashed", { name }), {
-          action: {
-            icon: SvgRevert,
-            label: t("actions.restore"),
-            onClick: () => {
-              toast.dismiss(id);
-              void restore(target);
-            },
-          },
-        });
-      } catch (error) {
-        toast.error(errorText(error));
-      } finally {
-        await revalidateLibrary();
-      }
-    })();
   }
 
   function fileMenu(file: LibraryFile): DropdownMenuItem[] {
@@ -178,11 +144,11 @@ export function useLibraryItemActions({
       },
       {
         kind: "action",
-        id: "trash",
-        title: t("actions.trash"),
+        id: "delete",
+        title: t("actions.delete"),
         icon: SvgTrash,
         danger: true,
-        onSelect: () => trash(target),
+        onSelect: () => setDialog({ kind: "delete", target }),
       },
     ];
   }
@@ -213,31 +179,11 @@ export function useLibraryItemActions({
       },
       {
         kind: "action",
-        id: "trash",
-        title: t("actions.trash"),
+        id: "delete",
+        title: t("actions.delete"),
         icon: SvgTrash,
         danger: true,
-        onSelect: () => trash(target),
-      },
-    ];
-  }
-
-  function trashMenu(target: LibraryItem): DropdownMenuItem[] {
-    return [
-      {
-        kind: "action",
-        id: "restore",
-        title: t("actions.restore"),
-        icon: SvgRevert,
-        onSelect: () => void restore(target),
-      },
-      {
-        kind: "action",
-        id: "deleteForever",
-        title: t("actions.deleteForever"),
-        icon: SvgTrash,
-        danger: true,
-        onSelect: () => setDialog({ kind: "deleteForever", target }),
+        onSelect: () => setDialog({ kind: "delete", target }),
       },
     ];
   }
@@ -297,35 +243,37 @@ export function useLibraryItemActions({
       <ConfirmationModalLayout
         icon={SvgTrash}
         color="error"
-        title={t("modals.deleteForever.title")}
+        title={t("modals.delete.title", { name: dialog.target.item.name })}
         onClose={close}
         submit={
           <Button
             variant="danger"
-            onClick={() => {
+            onClick={async () => {
               const target = dialog.target;
               close();
-              void run(
-                () => deleteForever([ref(target)]),
-                t("toasts.deleted", { name: target.item.name })
+              const deleted = await run(
+                () => deleteItems([ref(target)]),
+                t("toasts.deleted", { name: target.item.name }),
+                target.kind === "file"
+                  ? SWR_KEYS.libraryFile(target.item.id)
+                  : undefined
               );
+              if (deleted) onDeleted?.();
             }}
           >
-            {t("modals.deleteForever.submit")}
+            {t("modals.delete.submit")}
           </Button>
         }
       >
-        {t("modals.deleteForever.description", {
-          name: dialog.target.item.name,
-        })}
+        {dialog.target.kind === "folder"
+          ? t("modals.delete.folder")
+          : t("modals.delete.file")}
       </ConfirmationModalLayout>
     );
 
   return {
     fileMenu,
     folderMenu,
-    trashMenu,
-    restore,
     newFolder: (parentId: string) => setDialog({ kind: "newFolder", parentId }),
     dialogs,
   };

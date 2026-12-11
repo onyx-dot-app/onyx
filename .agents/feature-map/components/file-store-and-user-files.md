@@ -199,8 +199,7 @@ open it (`access`): `owner` of the drive for any version; `chat_reader` for a
 reader of the origin chat (`db/access.py:user_can_read_chat_session`, a public
 share), who gets the newest version that chat wrote; or, for an explicit
 version, `file_only` for a reader of the other chat that wrote it
-(`db/library.py:can_read_version`). A trashed file opens for its owner
-alone; otherwise 404. The web opens an artifact link
+(`db/library.py:can_read_version`); otherwise 404. The web opens an artifact link
 (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`) with it. A chat delete
 keeps its published files; a saved response also lists them in
 `ChatMessage.files` ([[chat-persistence]]), which grants no access to them.
@@ -237,7 +236,7 @@ the newest available version. Rows that existed before the column started
 `REMOVED`. An email change makes the owner's artifacts that are not `REMOVED`
 `PENDING` (`db/users.py:reconcile_user_email__no_commit`), so their
 ACL gets the new email. An artifact with nothing to index has no document
-and is never `INDEXED`: a trash or Searchable off makes it `REMOVED`
+and is never `INDEXED`: Searchable off makes it `REMOVED`
 ([[library]]), and one with no available version ends `FAILED`
 after its pickups. The text cache is `ARTIFACT_TEXT_FILE_PREFIX` + `file_id`
 (`FileOrigin.PLAINTEXT_CACHE`), written by
@@ -433,7 +432,7 @@ own id, so `/chat/file/{preview id}` is a 404.
 13. `artifact-cleanup-levels` **A published file has two cleanup levels.**
     Per version, `db/library.py:delete_chat_artifact_files` deletes the
     thumbnail and the preview PDF, then the text cache, then the file. Per artifact, the search
-    document goes after the commit that trashes, hides or removes the
+    document goes after the commit that deletes, hides or removes the
     artifact, or deletes its owner
     (`indexing/chat_artifact_index.py:delete_chat_artifacts_from_index`, a
     plain delete: a write that committed within the second before it can

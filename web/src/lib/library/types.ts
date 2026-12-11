@@ -16,7 +16,6 @@ export interface LibraryFolder {
   is_root: boolean;
   created_at: string;
   updated_at: string;
-  trashed_at: string | null;
 }
 
 export interface LibraryFile {
@@ -40,7 +39,6 @@ export interface LibraryFile {
   // The user uploaded it: it gets no new version
   uploaded: boolean;
   searchable: boolean;
-  trashed_at: string | null;
 }
 
 export interface LibraryRoot {
@@ -95,22 +93,4 @@ export type LibraryItemKind = "file" | "folder";
 export interface LibraryItemRef {
   kind: LibraryItemKind;
   id: string;
-}
-
-export interface LibraryRestoredItem extends LibraryItemRef {
-  // The name it came back under: " (n)" when a live item took the old one
-  name: string;
-}
-
-export interface LibraryRestoreResult {
-  // In request order
-  items: LibraryRestoredItem[];
-}
-
-export interface LibraryTrash {
-  // Newest trash first; files follow every folder
-  folders: LibraryFolder[];
-  files: LibraryFile[];
-  // Null: no more items
-  next_cursor: string | null;
 }

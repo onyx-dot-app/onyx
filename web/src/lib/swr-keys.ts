@@ -541,8 +541,4 @@ export const SWR_KEYS = {
     return `/api/library/recent?${params}`;
   },
   libraryFile: (fileId: string) => `/api/library/files/${fileId}`,
-  libraryTrash: (cursor: string | null) =>
-    cursor
-      ? `/api/library/trash?${new URLSearchParams({ cursor })}`
-      : "/api/library/trash",
 } as const;

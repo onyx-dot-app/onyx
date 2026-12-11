@@ -18043,10 +18043,6 @@
     "page": {
       "title": "Bibliothek"
     },
-    "tabs": {
-      "files": "Meine Bibliothek",
-      "trash": "Papierkorb"
-    },
     "toolbar": {
       "search": {
         "label": "Suchen",
@@ -18089,9 +18085,6 @@
       "title": "Dieser Ordner ist leer",
       "description": "Verschiebe Dateien hierher oder erstelle eine neue."
     },
-    "folderTrashed": {
-      "notice": "Dieser Ordner liegt im Papierkorb. Stelle ihn wieder her, um seinen Inhalt zu öffnen."
-    },
     "search": {
       "noResults": "Keine Dateien passen zu „{query}“"
     },
@@ -18124,16 +18117,12 @@
       "rename": "Umbenennen",
       "move": "Verschieben",
       "download": "Herunterladen",
-      "trash": "In den Papierkorb",
-      "restore": "Wiederherstellen",
-      "deleteForever": "Endgültig löschen"
+      "delete": "Löschen"
     },
     "toasts": {
       "renamed": "Umbenannt in „{name}“",
       "moved": "„{name}“ nach „{folder}“ verschoben",
-      "trashed": "„{name}“ in den Papierkorb verschoben",
-      "restored": "„{name}“ wiederhergestellt",
-      "deleted": "„{name}“ endgültig gelöscht",
+      "deleted": "„{name}“ gelöscht",
       "folderCreated": "Ordner „{name}“ erstellt",
       "searchable": "{on, select, true {Chats können „{name}“ finden} other {Chats können „{name}“ nicht finden}}",
       "error": "Das hat nicht funktioniert. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "Keine Ordner hier",
         "openFolder": "{name} öffnen"
       },
-      "deleteForever": {
-        "title": "Endgültig löschen?",
-        "description": "„{name}“ und alle Versionen werden gelöscht. Das lässt sich nicht rückgängig machen.",
-        "submit": "Endgültig löschen"
-      }
-    },
-    "trash": {
-      "note": "Elemente im Papierkorb werden nach 30 Tagen endgültig gelöscht.",
-      "trashedAgo": "Gelöscht {time}",
-      "empty": {
-        "title": "Der Papierkorb ist leer",
-        "description": "Elemente im Papierkorb bleiben 30 Tage hier."
+      "delete": {
+        "title": "„{name}“ löschen?",
+        "file": "Diese Datei und alle ihre Versionen werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "folder": "Dieser Ordner und sein gesamter Inhalt werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "submit": "Löschen"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text.",
         "title": "Versionsverlauf"
       },
-      "trashed": "Diese Datei liegt im Papierkorb. Stelle sie wieder her, um sie zu ändern.",
       "unavailable": "Diese Datei ist nicht verfügbar."
     },
     "errors": {

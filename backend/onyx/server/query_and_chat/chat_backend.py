@@ -1386,9 +1386,8 @@ def get_chat_artifact(
     open it: the owner of its drive gets any version; a reader of the chat
     that made it (a public share) gets, by default, the newest version that
     chat wrote; anyone who can read the chat that wrote an explicit version
-    gets that version (`file_only` when that chat is another one). A file in
-    the Trash opens only for its owner. 404 otherwise; the web opens an
-    artifact link with it."""
+    gets that version (`file_only` when that chat is another one). 404
+    otherwise; the web opens an artifact link with it."""
     file = get_library_file(db_session, artifact_id)
     if file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
@@ -1399,10 +1398,8 @@ def get_chat_artifact(
         found = get_chat_artifact_file(db_session, artifact_id, version)
     elif version is None:
         access = "chat_reader"
-        if (
-            file.trashed_at is None
-            and file.chat_session_id is not None
-            and user_can_read_chat_session(db_session, file.chat_session_id, user.id)
+        if file.chat_session_id is not None and user_can_read_chat_session(
+            db_session, file.chat_session_id, user.id
         ):
             found = get_chat_artifact_file(
                 db_session, artifact_id, None, written_by_chat=file.chat_session_id

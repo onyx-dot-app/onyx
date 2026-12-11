@@ -47,7 +47,7 @@ from onyx.db.library import (
     LibraryItemRef,
     delete_chat_artifact,
     delete_chat_artifact_files,
-    trash_library_items__no_commit,
+    set_library_searchable__no_commit,
 )
 from onyx.db.models import ChatArtifact, ChatSession, FileRecord, User
 from onyx.db.search_settings import get_current_search_settings
@@ -167,13 +167,14 @@ def _chunks(
     )
 
 
-def _trash(db_session: Session, owner: User, artifact_id: UUID) -> None:
-    """Move the file to the Trash as the Library page does; it has no
+def _unsearchable(db_session: Session, owner: User, artifact_id: UUID) -> None:
+    """Turn Searchable off as the Library page does; the file has no
     document yet."""
-    trash_library_items__no_commit(
+    set_library_searchable__no_commit(
         db_session,
         owner.id,
-        [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)],
+        LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id),
+        False,
     )
     db_session.commit()
 
@@ -495,8 +496,8 @@ def test_the_beat_sends_each_pending_artifact_once(
     pending = _artifact_id(_publish(chat, b"Pending\n", name="pending.md"))
     done = _artifact_id(_publish(chat, b"Done\n", name="done.md"))
     failed = _artifact_id(_publish(chat, b"Failed\n", name="failed.md"))
-    trashed = _artifact_id(_publish(_chat(db_session, owner), b"Gone\n"))
-    _trash(db_session, owner, trashed)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"Gone\n"))
+    _unsearchable(db_session, owner, hidden)
     for artifact_id, status in (
         (done, ChatArtifactIndexStatus.INDEXED),
         (failed, ChatArtifactIndexStatus.FAILED),
@@ -539,7 +540,7 @@ def test_the_beat_sends_each_pending_artifact_once(
         sent_ids = beat()
         assert str(pending) in sent_ids
         assert str(done) not in sent_ids and str(failed) not in sent_ids
-        assert str(trashed) not in sent_ids
+        assert str(hidden) not in sent_ids
         [sent] = [
             call
             for call in app.send_task.mock_calls
@@ -600,8 +601,8 @@ def test_a_model_swap_makes_every_artifact_pending_again(
         _artifact_id(_publish(chat, b"x\n", name=name))
         for name in ("indexed.md", "failed.md")
     ]
-    trashed = _artifact_id(_publish(_chat(db_session, owner), b"x\n"))
-    _trash(db_session, owner, trashed)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"x\n"))
+    _unsearchable(db_session, owner, hidden)
     for artifact_id, status in zip(
         artifact_ids,
         (ChatArtifactIndexStatus.INDEXED, ChatArtifactIndexStatus.FAILED),
@@ -624,7 +625,7 @@ def test_a_model_swap_makes_every_artifact_pending_again(
                 ChatArtifactIndexStatus.PENDING,
                 0,
             )
-        artifact = db_session.get_one(ChatArtifact, trashed)
+        artifact = db_session.get_one(ChatArtifact, hidden)
         db_session.refresh(artifact)
         assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
     finally:
@@ -636,8 +637,8 @@ def test_an_email_change_reindexes_the_owners_artifacts_with_the_new_email(
 ) -> None:
     artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Tern notes\n"))
     indexed_artifacts.append(artifact_id)
-    trashed = _artifact_id(_publish(_chat(db_session, owner), b"Gull notes\n"))
-    _trash(db_session, owner, trashed)
+    hidden = _artifact_id(_publish(_chat(db_session, owner), b"Gull notes\n"))
+    _unsearchable(db_session, owner, hidden)
     _index(artifact_id)
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.INDEXED
@@ -653,7 +654,7 @@ def test_an_email_change_reindexes_the_owners_artifacts_with_the_new_email(
         ChatArtifactIndexStatus.PENDING,
         0,
     )
-    assert _artifact(db_session, trashed).index_status == (
+    assert _artifact(db_session, hidden).index_status == (
         ChatArtifactIndexStatus.REMOVED
     )
 

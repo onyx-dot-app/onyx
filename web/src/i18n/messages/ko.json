@@ -18043,10 +18043,6 @@
     "page": {
       "title": "라이브러리"
     },
-    "tabs": {
-      "files": "내 라이브러리",
-      "trash": "휴지통"
-    },
     "toolbar": {
       "search": {
         "label": "검색",
@@ -18089,9 +18085,6 @@
       "title": "이 폴더는 비어 있습니다",
       "description": "파일을 여기로 옮기거나 새로 만드세요."
     },
-    "folderTrashed": {
-      "notice": "이 폴더는 휴지통에 있습니다. 내용을 열려면 복원하세요."
-    },
     "search": {
       "noResults": "“{query}”와 일치하는 파일이 없습니다"
     },
@@ -18124,16 +18117,12 @@
       "rename": "이름 바꾸기",
       "move": "이동",
       "download": "다운로드",
-      "trash": "휴지통으로 이동",
-      "restore": "복원",
-      "deleteForever": "영구 삭제"
+      "delete": "삭제"
     },
     "toasts": {
       "renamed": "이름을 “{name}”(으)로 바꿨습니다",
       "moved": "“{name}”을(를) “{folder}”(으)로 옮겼습니다",
-      "trashed": "“{name}”을(를) 휴지통으로 옮겼습니다",
-      "restored": "“{name}”을(를) 복원했습니다",
-      "deleted": "“{name}”을(를) 영구 삭제했습니다",
+      "deleted": "“{name}”을(를) 삭제했습니다",
       "folderCreated": "“{name}” 폴더를 만들었습니다",
       "searchable": "{on, select, true {채팅에서 “{name}”을(를) 찾을 수 있습니다} other {채팅에서 “{name}”을(를) 찾을 수 없습니다}}",
       "error": "작업에 실패했습니다. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "여기에 폴더가 없습니다",
         "openFolder": "{name} 열기"
       },
-      "deleteForever": {
-        "title": "영구 삭제할까요?",
-        "description": "“{name}”과(와) 모든 버전이 삭제됩니다. 되돌릴 수 없습니다.",
-        "submit": "영구 삭제"
-      }
-    },
-    "trash": {
-      "note": "휴지통의 항목은 30일 후 영구 삭제됩니다.",
-      "trashedAgo": "{time} 휴지통으로 이동",
-      "empty": {
-        "title": "휴지통이 비어 있습니다",
-        "description": "휴지통으로 옮긴 항목은 30일 동안 여기에 있습니다."
+      "delete": {
+        "title": "“{name}”을(를) 삭제할까요?",
+        "file": "이 파일과 모든 버전이 삭제됩니다. 되돌릴 수 없습니다.",
+        "folder": "이 폴더와 그 안의 모든 항목이 삭제됩니다. 되돌릴 수 없습니다.",
+        "submit": "삭제"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "변경 사항이 없습니다. 이 버전들의 텍스트가 같습니다.",
         "title": "버전 기록"
       },
-      "trashed": "이 파일은 휴지통에 있습니다. 변경하려면 복원하세요.",
       "unavailable": "이 파일을 사용할 수 없습니다."
     },
     "errors": {

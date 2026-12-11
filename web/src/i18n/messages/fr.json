@@ -18043,10 +18043,6 @@
     "page": {
       "title": "Bibliothèque"
     },
-    "tabs": {
-      "files": "Ma bibliothèque",
-      "trash": "Corbeille"
-    },
     "toolbar": {
       "search": {
         "label": "Rechercher",
@@ -18089,9 +18085,6 @@
       "title": "Ce dossier est vide",
       "description": "Déplacez des fichiers ici, ou créez-en un."
     },
-    "folderTrashed": {
-      "notice": "Ce dossier est dans la corbeille. Restaurez-le pour ouvrir son contenu."
-    },
     "search": {
       "noResults": "Aucun fichier ne correspond à « {query} »"
     },
@@ -18124,16 +18117,12 @@
       "rename": "Renommer",
       "move": "Déplacer",
       "download": "Télécharger",
-      "trash": "Mettre à la corbeille",
-      "restore": "Restaurer",
-      "deleteForever": "Supprimer définitivement"
+      "delete": "Supprimer"
     },
     "toasts": {
       "renamed": "Renommé en « {name} »",
       "moved": "« {name} » déplacé dans « {folder} »",
-      "trashed": "« {name} » mis à la corbeille",
-      "restored": "« {name} » restauré",
-      "deleted": "« {name} » supprimé définitivement",
+      "deleted": "« {name} » supprimé",
       "folderCreated": "Dossier « {name} » créé",
       "searchable": "{on, select, true {Les discussions peuvent trouver « {name} »} other {Les discussions ne peuvent pas trouver « {name} »}}",
       "error": "Cela n’a pas fonctionné. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "Aucun dossier ici",
         "openFolder": "Ouvrir {name}"
       },
-      "deleteForever": {
-        "title": "Supprimer définitivement ?",
-        "description": "« {name} » et toutes ses versions seront supprimés. Cette action est irréversible.",
-        "submit": "Supprimer définitivement"
-      }
-    },
-    "trash": {
-      "note": "Les éléments de la corbeille sont supprimés définitivement après 30 jours.",
-      "trashedAgo": "Mis à la corbeille {time}",
-      "empty": {
-        "title": "La corbeille est vide",
-        "description": "Les éléments mis à la corbeille y restent 30 jours."
+      "delete": {
+        "title": "Supprimer « {name} » ?",
+        "file": "Ce fichier et toutes ses versions seront supprimés. Cette action est irréversible.",
+        "folder": "Ce dossier et tout son contenu seront supprimés. Cette action est irréversible.",
+        "submit": "Supprimer"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "Aucune modification. Ces versions ont le même texte.",
         "title": "Historique des versions"
       },
-      "trashed": "Ce fichier est dans la corbeille. Restaurez-le pour le modifier.",
       "unavailable": "Ce fichier n’est pas disponible."
     },
     "errors": {

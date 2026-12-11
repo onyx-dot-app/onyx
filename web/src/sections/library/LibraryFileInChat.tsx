@@ -8,7 +8,6 @@ import {
   SvgArrowRight,
   SvgHistory,
   SvgInfoSmall,
-  SvgRevert,
   SvgSparkle,
 } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
@@ -121,8 +120,7 @@ export function useLibraryFileDraft(sessionId: string | null): void {
       seenFileIds: [file.file_id],
       seenInitialized: true,
     });
-    if (detail.file.trashed_at) toast.info(t("file.trashed"));
-  }, [sessionId, fileId, version, detail, t]);
+  }, [sessionId, fileId, version, detail]);
 
   useEffect(() => {
     if (!fileId || !error || sessionId !== null) return;
@@ -162,7 +160,7 @@ interface LibraryFileActionsProps {
 
 /**
  * A Library file's actions in the chat panel's URL bar: Ask Onyx, and a menu
- * with its details, version history, rename, move and trash.
+ * with its details, version history, rename, move and delete.
  */
 export function LibraryFileActions({
   fileId,
@@ -173,12 +171,11 @@ export function LibraryFileActions({
   const navigation = useNavigation();
   const { data: detail } = useLibraryFile(fileId);
   const actions = useLibraryItemActions({
-    onTrashed: () => navigation.go(LIBRARY_PATH),
+    onDeleted: () => navigation.go(LIBRARY_PATH),
   });
   const [dialog, setDialog] = useState<"details" | "history" | null>(null);
   if (!detail) return null;
   const { file } = detail;
-  const trashed = !!file.trashed_at;
   const shown = version ?? file.version;
   const close = () => setDialog(null);
 
@@ -199,31 +196,24 @@ export function LibraryFileActions({
             />
             <Modal.Body padding={1} alignItems="stretch">
               {dialog === "details" ? (
-                <FileDetails detail={detail} readOnly={trashed} />
+                <FileDetails detail={detail} />
               ) : (
-                <FileVersions
-                  detail={detail}
-                  shown={shown}
-                  readOnly={trashed}
-                  onOpened={close}
-                />
+                <FileVersions detail={detail} shown={shown} onOpened={close} />
               )}
             </Modal.Body>
           </Modal.Content>
         </Modal>
       )}
-      {!trashed && (
-        <Button
-          size="sm"
-          prominence="secondary"
-          icon={SvgSparkle}
-          onClick={() =>
-            onAsk(t("file.askPrompt", { name: file.name, id: file.id }))
-          }
-        >
-          {t("file.askOnyx")}
-        </Button>
-      )}
+      <Button
+        size="sm"
+        prominence="secondary"
+        icon={SvgSparkle}
+        onClick={() =>
+          onAsk(t("file.askPrompt", { name: file.name, id: file.id }))
+        }
+      >
+        {t("file.askOnyx")}
+      </Button>
       <MoreMenu
         label={t("card.menu")}
         items={[
@@ -257,24 +247,13 @@ export function LibraryFileActions({
                 },
               ]
             : []),
-          ...(trashed
-            ? [
-                {
-                  kind: "action" as const,
-                  id: "restore",
-                  title: t("actions.restore"),
-                  icon: SvgRevert,
-                  onSelect: () =>
-                    void actions.restore({ kind: "file", item: file }),
-                },
-              ]
-            : actions
-                .fileMenu(file)
-                .filter(
-                  (item) =>
-                    item.kind === "action" &&
-                    ["rename", "move", "trash"].includes(item.id)
-                )),
+          ...actions
+            .fileMenu(file)
+            .filter(
+              (item) =>
+                item.kind === "action" &&
+                ["rename", "move", "delete"].includes(item.id)
+            ),
         ]}
       />
     </>

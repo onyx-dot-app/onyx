@@ -846,7 +846,7 @@ class _LibraryTool(SandboxTool):
     CODE_MODE_NAMESPACE = "library"
     CODE_MODE_NAMESPACE_DESCRIPTION = (
         "Find and read the user's Library files, copy them into this chat, "
-        "add versions to them, organize them in folders, and change or trash "
+        "add versions to them, organize them in folders, and change or delete "
         "them; create a file here to give it to the user."
     )
     CODE_MODE_NAME: str
@@ -1020,7 +1020,7 @@ class ArtifactTool(_LibraryTool, _FileTool):
     CODE_MODE_NAMESPACE = "artifact"
     CODE_MODE_NAMESPACE_DESCRIPTION = (
         "Give files from the VM to the user, and find, read, copy, change, "
-        "organize and trash the files in the user's Library."
+        "organize and delete the files in the user's Library."
     )
     CODE_MODE_NAME = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION

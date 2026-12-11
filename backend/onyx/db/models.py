@@ -5816,15 +5816,14 @@ class LibraryFolder(Base):
 
     __tablename__ = "library_folder"
     __table_args__ = (
-        # Names are unique among live siblings, in any case.
+        # Names are unique among siblings, in any case.
         Index(
             "ix_library_folder_parent_id_name",
             "parent_id",
             func.lower(text("name")),
             unique=True,
-            postgresql_where=text("trashed_at IS NULL"),
         ),
-        # Child lists and the CASCADE when a trashed folder is purged.
+        # Child lists and the CASCADE when a folder is deleted.
         Index("ix_library_folder_parent_id", "parent_id"),
         # One My Library for each user.
         Index(
@@ -5834,13 +5833,6 @@ class LibraryFolder(Base):
             postgresql_where=text("owner_user_id IS NOT NULL"),
         ),
         Index("ix_library_folder_ancestor_ids", "ancestor_ids", postgresql_using="gin"),
-        # The Trash view and the purge beat.
-        Index(
-            "ix_library_folder_root_id_trashed_at",
-            "root_id",
-            "trashed_at",
-            postgresql_where=text("trashed_at IS NOT NULL"),
-        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -5867,13 +5859,6 @@ class LibraryFolder(Base):
     searchable: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=true()
     )
-    trashed_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    # The item that the user moved to the Trash, which took this one with it.
-    trash_root_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), nullable=True
-    )
     quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -5898,23 +5883,22 @@ class ChatArtifact(Base):
     no folder until the indexing beat places it
     (db/library.py:adopt_unplaced_files). Its newest available version is
     one search document, visible only to the drive owner; every path that
-    trashes or purges it removes the document after its commit
+    deletes it removes the document after its commit
     (indexing/chat_artifact_index.py:delete_chat_artifacts_from_index)."""
 
     __tablename__ = "chat_artifact"
     __table_args__ = (
         # A chat's VM path to its file, and the old publish's ON CONFLICT
-        # target. A trashed file has no path.
+        # target.
         UniqueConstraint("chat_session_id", "path"),
-        # Names are unique among the live files of a folder, in any case.
+        # Names are unique among the files of a folder, in any case.
         Index(
             "ix_chat_artifact_folder_id_name",
             "folder_id",
             func.lower(text("name")),
             unique=True,
-            postgresql_where=text("trashed_at IS NULL"),
         ),
-        # A folder's files, trashed ones included, and the folder FK check.
+        # A folder's files, and the folder FK check.
         Index("ix_chat_artifact_folder_id", "folder_id"),
         # The rows that adopt_unplaced_files places.
         Index(
@@ -5924,13 +5908,6 @@ class ChatArtifact(Base):
         ),
         # Recent and drive lists.
         Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
-        # The Trash view and the purge beat.
-        Index(
-            "ix_chat_artifact_root_id_trashed_at",
-            "root_id",
-            "trashed_at",
-            postgresql_where=text("trashed_at IS NOT NULL"),
-        ),
         Index(
             "ix_chat_artifact_needs_acl_sync",
             "id",
@@ -5950,7 +5927,7 @@ class ChatArtifact(Base):
         PGUUID(as_uuid=True), primary_key=True, default=uuid4
     )
     # NULL only until adopt_unplaced_files places a row that old code
-    # inserted. NO ACTION: a folder's purge deletes its files first.
+    # inserted. NO ACTION: a folder's delete deletes its files first.
     folder_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("library_folder.id"), nullable=True
     )
@@ -5967,7 +5944,7 @@ class ChatArtifact(Base):
     user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
-    # The absolute, normalized VM path in the origin chat. NULL after a trash.
+    # The absolute, normalized VM path in the origin chat.
     path: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The file's name, unique in its folder. New code sets it at create and
     # changes it only by a rename. NULL only on a row that old code inserted:
@@ -5976,13 +5953,6 @@ class ChatArtifact(Base):
     name: Mapped[str | None] = mapped_column(String, nullable=True)
     searchable: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=true()
-    )
-    trashed_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    # The item that the user moved to the Trash, which took this one with it.
-    trash_root_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), nullable=True
     )
     quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -6005,8 +5975,8 @@ class ChatArtifact(Base):
     )
     # The search index's copy of the newest available version. Every publish
     # sets PENDING (save_chat_artifact), the indexing task sets INDEXED
-    # (background/celery/tasks/chat_artifact_indexing), and a trash or
-    # Searchable off sets REMOVED (db/library.py).
+    # (background/celery/tasks/chat_artifact_indexing), and Searchable off
+    # sets REMOVED (db/library.py).
     index_status: Mapped[ChatArtifactIndexStatus] = mapped_column(
         Enum(
             ChatArtifactIndexStatus,

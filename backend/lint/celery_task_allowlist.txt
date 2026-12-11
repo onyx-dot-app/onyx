@@ -63,7 +63,6 @@ task CHECK_FOR_INCOGNITO_FILE_CLEANUP: Beat check that retries teardown of incog
 # Published files (chat artifacts)
 task CHECK_FOR_CHAT_ARTIFACT_INDEXING: Beat check that sends an indexing task for each published file waiting to be indexed.
 task PROCESS_SINGLE_CHAT_ARTIFACT: Extracts and indexes one published file, on the user file worker.
-task LIBRARY_PURGE_TRASH: Daily purge of Library files and folders trashed more than 30 days ago, with their stored files.
 
 # Connector capability checks and edits
 task CHECK_FOR_SCHEDULED_CAPABILITY_CHECKS: Beat check that starts the checks of every pair whose check is due.
@@ -147,7 +146,6 @@ beat check-for-user-file-project-sync: Finds user files to sync every 20 seconds
 beat check-for-user-file-delete: Finds user files to delete every 20 seconds.
 beat check-for-incognito-file-cleanup: Retries incognito teardown every 10 minutes.
 beat check-for-chat-artifact-indexing: Finds published files to index every 20 seconds.
-beat library-purge-trash: Purges expired Library trash daily.
 beat check-for-scheduled-capability-checks: Starts due capability checks every 5 minutes.
 beat check-for-stale-capability-runs: Retires stale check runs every 10 minutes.
 beat cleanup-old-capability-check-runs: Deletes old check runs daily.

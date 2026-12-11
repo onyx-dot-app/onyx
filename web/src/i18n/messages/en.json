@@ -18043,10 +18043,6 @@
     "page": {
       "title": "Library"
     },
-    "tabs": {
-      "files": "My Library",
-      "trash": "Trash"
-    },
     "toolbar": {
       "search": {
         "label": "Search",
@@ -18089,9 +18085,6 @@
       "title": "This folder is empty",
       "description": "Move files here, or make a new one."
     },
-    "folderTrashed": {
-      "notice": "This folder is in Trash. Restore it to open what is in it."
-    },
     "search": {
       "noResults": "No files match “{query}”"
     },
@@ -18124,16 +18117,12 @@
       "rename": "Rename",
       "move": "Move",
       "download": "Download",
-      "trash": "Move to trash",
-      "restore": "Restore",
-      "deleteForever": "Delete forever"
+      "delete": "Delete"
     },
     "toasts": {
       "renamed": "Renamed to “{name}”",
       "moved": "Moved “{name}” to “{folder}”",
-      "trashed": "Moved “{name}” to Trash",
-      "restored": "Restored “{name}”",
-      "deleted": "Deleted “{name}” forever",
+      "deleted": "Deleted “{name}”",
       "folderCreated": "Created the folder “{name}”",
       "searchable": "{on, select, true {Chats can find “{name}”} other {Chats cannot find “{name}”}}",
       "error": "That did not work. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "No folders in here",
         "openFolder": "Open {name}"
       },
-      "deleteForever": {
-        "title": "Delete forever?",
-        "description": "“{name}” and all its versions will be deleted. You cannot undo this.",
-        "submit": "Delete forever"
-      }
-    },
-    "trash": {
-      "note": "Items in Trash are deleted forever after 30 days.",
-      "trashedAgo": "Trashed {time}",
-      "empty": {
-        "title": "Trash is empty",
-        "description": "Items you move to trash stay here for 30 days."
+      "delete": {
+        "title": "Delete “{name}”?",
+        "file": "This file and all its versions will be deleted. You cannot undo this.",
+        "folder": "This folder and everything in it will be deleted. You cannot undo this.",
+        "submit": "Delete"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "No changes. These versions have the same text.",
         "title": "Version history"
       },
-      "trashed": "This file is in Trash. Restore it to change it.",
       "unavailable": "This file is not available."
     },
     "errors": {

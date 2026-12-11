@@ -26,14 +26,13 @@ from onyx.db.enums import LibraryFileSource, LibraryItemKind, Permission
 from onyx.db.library import (
     LibraryError,
     LibraryIndexChanges,
-    LibraryInvalidOperation,
     LibraryItemRef,
     LibraryNameTaken,
     LibraryNotFound,
     LibraryPagePosition,
-    collect_library_purge_targets__no_commit,
     count_library_items,
     create_library_folder__no_commit,
+    delete_owned_library_items,
     get_library_file_row,
     get_library_root,
     get_owned_library_file,
@@ -43,17 +42,12 @@ from onyx.db.library import (
     list_library_child_folders,
     list_library_file_versions,
     list_library_folder_files,
-    list_library_trash_files,
-    list_library_trash_folders,
     list_recent_library_files,
     move_library_file__no_commit,
     move_library_folder__no_commit,
-    purge_library_targets,
     rename_library_file__no_commit,
     rename_library_folder__no_commit,
-    restore_library_items__no_commit,
     set_library_searchable__no_commit,
-    trash_library_items__no_commit,
 )
 from onyx.db.models import ChatArtifact, LibraryFolder, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -81,11 +75,8 @@ from onyx.server.features.library.models import (
     LibraryFolderSnapshot,
     LibraryItemsRequest,
     LibraryOkResponse,
-    LibraryRestoredItemSnapshot,
-    LibraryRestoreResponse,
     LibraryRootResponse,
     LibrarySort,
-    LibraryTrash,
     RestoreLibraryVersionRequest,
     UpdateLibraryFileRequest,
     UpdateLibraryFolderRequest,
@@ -102,7 +93,7 @@ def _library_errors() -> Iterator[None]:
     except LibraryNotFound as error:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
     except ArtifactNotFound as error:
-        # The file was trashed or purged while the request ran.
+        # The file was deleted while the request ran.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found") from error
     except LibraryNameTaken as error:
         raise OnyxError(OnyxErrorCode.DUPLICATE_RESOURCE, str(error)) from error
@@ -125,7 +116,6 @@ def _folder_snapshot(folder: LibraryFolder) -> LibraryFolderSnapshot:
         is_root=folder.parent_id is None,
         created_at=folder.created_at,
         updated_at=folder.updated_at,
-        trashed_at=folder.trashed_at,
     )
 
 
@@ -143,7 +133,6 @@ def _file_snapshot(row: Row) -> LibraryFileSnapshot:
         chat_id=row.chat_session_id,
         uploaded=row.source == LibraryFileSource.UPLOAD,
         searchable=row.searchable,
-        trashed_at=row.trashed_at,
     )
 
 
@@ -295,20 +284,10 @@ def get_library_folder(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFolderContents:
-    """One page of the folder's live child folders, then its live files,
-    newest change first (`recent`) or by name. A trashed folder lists
-    nothing: everything in it is trashed too, and the page shows it read
-    only with its `trashed_at`."""
+    """One page of the folder's child folders, then its files, newest
+    change first (`recent`) or by name."""
     with _library_errors():
         folder = get_owned_library_folder(db_session, user.id, folder_id)
-    if folder.trashed_at is not None:
-        return LibraryFolderContents(
-            folder=_folder_snapshot(folder),
-            breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
-            folders=[],
-            files=[],
-            next_cursor=None,
-        )
     by_name = sort == "name"
     folders, files, next_cursor = _folders_then_files(
         cursor,
@@ -339,7 +318,7 @@ def get_recent_library_files(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFilePage:
-    """The live files of the whole drive whose name holds `q`, newest change
+    """The files of the whole drive whose name holds `q`, newest change
     first (`recent`) or by name, a page at a time."""
     by_name = sort == "name"
     after = None
@@ -374,34 +353,6 @@ def get_library_file(
     with _library_errors():
         file = get_owned_library_file(db_session, user.id, file_id)
     return _file_detail(db_session, user.id, file)
-
-
-@router.get("/trash")
-def get_library_trash(
-    cursor: str | None = Query(None, max_length=1000),
-    limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> LibraryTrash:
-    """One page of the items that the user moved to the Trash: folders,
-    then files, newest trash first."""
-    root_id = library_root_id(user.id)
-    folders, files, next_cursor = _folders_then_files(
-        cursor,
-        limit,
-        by_name=False,
-        list_folders=lambda after, most: list_library_trash_folders(
-            db_session, root_id, after=after, limit=most
-        ),
-        list_files=lambda after, most: list_library_trash_files(
-            db_session, root_id, after=after, limit=most
-        ),
-    )
-    return LibraryTrash(
-        folders=[_folder_snapshot(folder) for folder in folders],
-        files=[_file_snapshot(row) for row in files],
-        next_cursor=next_cursor,
-    )
 
 
 @router.post("/folders")
@@ -511,9 +462,7 @@ def update_library_file(
 ) -> LibraryFileSnapshot:
     changes = LibraryIndexChanges()
     with _library_errors():
-        file = get_owned_library_file(db_session, user.id, file_id)
-        if file.trashed_at is not None:
-            raise LibraryInvalidOperation("A file in the Trash cannot be changed")
+        get_owned_library_file(db_session, user.id, file_id)
         if request.name is not None:
             rename_library_file__no_commit(db_session, user.id, file_id, request.name)
             changes.index_ids.append(file_id)
@@ -582,61 +531,18 @@ def restore_library_file_version(
     return _file_detail(db_session, user.id, file)
 
 
-@router.post("/trash")
-def trash_library_items(
+@router.post("/delete")
+def delete_library_items(
     request: LibraryItemsRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> LibraryOkResponse:
+    """Delete files and folders for good, with every file below a folder and
+    every version and stored file."""
     with _library_errors():
-        changes = trash_library_items__no_commit(
-            db_session, user.id, _item_refs(request)
-        )
-        db_session.commit()
-    _apply_index_changes(changes)
-    return LibraryOkResponse()
-
-
-@router.post("/trash/restore")
-def restore_library_items(
-    request: LibraryItemsRequest,
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> LibraryRestoreResponse:
-    """Restore trashed items; a name that a live sibling took gets " (n)",
-    so the response has each item's final name."""
-    with _library_errors():
-        result = restore_library_items__no_commit(
-            db_session, user.id, _item_refs(request)
-        )
-        db_session.commit()
-    _apply_index_changes(result)
-    return LibraryRestoreResponse(
-        items=[
-            LibraryRestoredItemSnapshot(kind=item.kind, id=item.id, name=item.name)
-            for item in result.restored
-        ]
-    )
-
-
-@router.delete("/trash")
-def delete_library_items_forever(
-    request: LibraryItemsRequest,
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> LibraryOkResponse:
-    """Delete items in the Trash for good, with every version and stored
-    file. The file store deletes hold no lock and no transaction."""
-    with _library_errors():
-        targets = collect_library_purge_targets__no_commit(
-            db_session, user.id, _item_refs(request)
-        )
-    db_session.commit()
-    result = purge_library_targets(targets)
-    delete_chat_artifacts_from_index(result.purged_ids)
+        result = delete_owned_library_items(user.id, _item_refs(request))
     if result.failed_ids:
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
-            "Some files could not be deleted yet. Try again shortly.",
+            "Some items were not deleted completely. Delete them again to finish.",
         )
     return LibraryOkResponse()

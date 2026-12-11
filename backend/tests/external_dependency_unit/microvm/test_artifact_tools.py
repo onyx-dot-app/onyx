@@ -49,7 +49,10 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ApprovalDecision, LibraryItemKind
-from onyx.db.library import LibraryItemRef, trash_library_items__no_commit
+from onyx.db.library import (
+    LibraryItemRef,
+    delete_owned_library_items,
+)
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -232,8 +235,8 @@ def user(
     _forget_sandboxes(db_session, tenant_cache, user.id)
 
 
-def _trash(db_session: Session, user: User, file_id: str | UUID) -> None:
-    """Move a published file to the Trash, by any of its file or artifact ids."""
+def _delete(db_session: Session, user: User, file_id: str | UUID) -> None:
+    """Delete a published file, by any of its file or artifact ids."""
     artifact_id = (
         file_id
         if isinstance(file_id, UUID)
@@ -243,15 +246,13 @@ def _trash(db_session: Session, user: User, file_id: str | UUID) -> None:
             )
         ).one()
     )
-    trash_library_items__no_commit(
-        db_session, user.id, [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
-    )
-    db_session.commit()
+    items = [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
+    assert delete_owned_library_items(user.id, items).failed_ids == []
 
 
-def _trashed(db_session: Session, artifact_id: UUID) -> bool:
+def _deleted(db_session: Session, artifact_id: UUID) -> bool:
     db_session.expire_all()
-    return db_session.get_one(ChatArtifact, artifact_id).trashed_at is not None
+    return db_session.get(ChatArtifact, artifact_id) is None
 
 
 def _chat(db_session: Session, owner: User, title: str = "A chat") -> UUID:
@@ -712,7 +713,7 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
     stranger = make_test_user("artifact_tools_stranger")
     theirs = _publish(_chat(db_session, stranger), "theirs.txt", b"theirs")
     in_deleted = _publish(_chat(db_session, user), "gone.txt", b"gone")
-    _trash(db_session, user, in_deleted)
+    _delete(db_session, user, in_deleted)
     tool = LibraryPrepareMaterializeTool(_turn(user, calling))
 
     for directory, refusal in (
@@ -2565,7 +2566,7 @@ def test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm(
     stranger = make_test_user("artifact_tools_replace_stranger")
     theirs = _artifact_id(_publish(_chat(db_session, stranger), "a.md", b"a"))
     in_deleted = _artifact_id(_publish(_chat(db_session, user), "b.md", b"b"))
-    _trash(db_session, user, in_deleted)
+    _delete(db_session, user, in_deleted)
     calling = _chat(db_session, user)
     tool = LibraryReplaceLibraryFileTool(_turn(user, calling))
     for artifact_id in (theirs, in_deleted, uuid4()):
@@ -2646,15 +2647,15 @@ def _report(chat_session_id: UUID, data: bytes) -> PublishedFile:
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_delete_from_another_chat_asks_then_moves_the_file_to_the_trash(
+def test_a_delete_from_another_chat_asks_then_deletes_the_file(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
     family: _Family,
 ) -> None:
     """The card names the file, its version count and its chat; after the
-    approval, the file is in the Trash with its versions, and the owning
-    chat's panel leaves it out."""
+    approval, the file, its versions and their stored files are gone, and
+    the owning chat's panel leaves it out."""
     chat_a = _chat(db_session, user, "Q3 planning")
     first = _report(chat_a, b"v1")
     second = _report(chat_a, b"v2")
@@ -2670,12 +2671,8 @@ def test_a_delete_from_another_chat_asks_then_moves_the_file_to_the_trash(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        "Move report.pdf to the Trash",
-        {
-            "Move to the Trash": [
-                "report.pdf (2 versions) from chat \u201cQ3 planning\u201d"
-            ]
-        },
+        "Delete report.pdf. This cannot be undone.",
+        {"Delete": ["report.pdf (2 versions) from chat \u201cQ3 planning\u201d"]},
     )
     assert (
         request.integration_id,
@@ -2686,15 +2683,13 @@ def test_a_delete_from_another_chat_asks_then_moves_the_file_to_the_trash(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.file_name, result.trashed) == (
+    assert (result.ok, result.file_name, result.deleted) == (
         True,
         "report.pdf",
         True,
     )
-    db_session.expire_all()
-    trashed = db_session.get_one(ChatArtifact, artifact_id)
-    assert trashed.trashed_at is not None
-    assert db_session.scalars(
+    assert _deleted(db_session, artifact_id)
+    assert not db_session.scalars(
         select(FileRecord.file_id).where(
             FileRecord.file_id.in_([first.file_id, second.file_id])
         )
@@ -2723,8 +2718,8 @@ def test_a_delete_of_a_file_that_is_not_yours_asks_with_only_its_id(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        f"Move {theirs} to the Trash",
-        {"Move to the Trash": [f"{theirs} (not found yet)"]},
+        f"Delete {theirs}. This cannot be undone.",
+        {"Delete": [f"{theirs} (not found yet)"]},
     )
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     assert f"No published file {theirs} in your chats" in last_tool_text(llm, "theirs")
@@ -2759,8 +2754,8 @@ def test_a_chat_grant_from_one_family_covers_a_delete_of_the_other(
 
     assert '"ok":true' in last_tool_text(artifact_llm, "two")
     db_session.expire_all()
-    assert _trashed(db_session, first)
-    assert _trashed(db_session, second)
+    assert _deleted(db_session, first)
+    assert _deleted(db_session, second)
     [request] = _requests(db_session, chat.chat_session_id)
     assert request.decision is ApprovalDecision.APPROVED
 
@@ -2793,15 +2788,15 @@ def test_a_turn_that_runs_without_asking_deletes_without_a_card(
     assert '"ok":true' in last_tool_text(llm, "delete")
     assert _requests(db_session, chat_session_id) == []
     db_session.expire_all()
-    assert _trashed(db_session, artifact_id)
+    assert _deleted(db_session, artifact_id)
 
 
 @pytest.mark.usefixtures("sandbox")
 def test_a_publish_after_a_delete_makes_a_new_file(
     db_session: Session, user: User
 ) -> None:
-    """A trashed file loses its VM path, so a publish of that path makes a
-    new file: no link of the trashed file opens the new content."""
+    """A publish of a deleted file's VM path makes a new file: no link of
+    the deleted file opens the new content."""
     source = _chat(db_session, user, "Reports")
     artifact_id = _artifact_id(_publish(source, "a.md", b"v1"))
     result = _call(
@@ -2816,7 +2811,7 @@ def test_a_publish_after_a_delete_makes_a_new_file(
         },
     )
     assert not result.is_error, result.content
-    assert _trashed(db_session, artifact_id)
+    assert _deleted(db_session, artifact_id)
     file_id = _publish(source, "a.md", b"v2")
     version = db_session.scalars(
         select(ChatArtifactVersion).where(ChatArtifactVersion.file_id == file_id)
@@ -2835,15 +2830,17 @@ def test_a_stop_after_the_first_delete_keeps_the_next_file(
     first = _artifact_id(_publish(source, "a.md", b"a"))
     second = _artifact_id(_publish(source, "b.md", b"b"))
     signal = CancellationSignal()
-    real_trash = artifact_operations.trash_library_items__no_commit
+    real_delete = artifact_operations.delete_owned_library_items
 
-    def trash_then_stop(*args: Any) -> library_db.LibraryIndexChanges:
-        trashed = real_trash(*args)
+    def delete_then_stop(
+        user_id: UUID, items: list[library_db.LibraryItemRef]
+    ) -> library_db.LibraryDeleteResult:
+        deleted = real_delete(user_id, items)
         signal.cancel("user")
-        return trashed
+        return deleted
 
     monkeypatch.setattr(
-        artifact_operations, "trash_library_items__no_commit", trash_then_stop
+        artifact_operations, "delete_owned_library_items", delete_then_stop
     )
     with pytest.raises(AgentCancelled):
         _call(
@@ -2857,8 +2854,8 @@ def test_a_stop_after_the_first_delete_keeps_the_next_file(
             signal,
         )
 
-    assert _trashed(db_session, first)
-    assert not _trashed(db_session, second)
+    assert _deleted(db_session, first)
+    assert not _deleted(db_session, second)
 
 
 def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
@@ -2907,14 +2904,14 @@ def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
 
     assert both is not None and one is not None
     assert both.payload == {
-        "Move to the Trash": [
+        "Delete": [
             "q3/report.md (1 version) from chat \u201cReports\u201d",
             "q4/report (2).md (1 version) from chat \u201cReports\u201d",
         ]
     }
-    assert one.display_name == "Move q3/report.md to the Trash"
+    assert one.display_name == "Delete q3/report.md. This cannot be undone."
     assert one.payload == {
-        "Move to the Trash": ["q3/report.md (1 version) from chat \u201cReports\u201d"],
+        "Delete": ["q3/report.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename q4/report (2).md from chat \u201cReports\u201d to a.md"
         ],
@@ -2950,7 +2947,7 @@ def test_the_delete_card_names_the_chat_of_each_other_operations_file(
 
     assert card is not None
     assert card.payload == {
-        "Move to the Trash": ["notes.md (1 version) from chat \u201cReports\u201d"],
+        "Delete": ["notes.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename notes (2).md from chat \u201cDrafts\u201d to final.md"
         ],
@@ -2985,10 +2982,10 @@ def test_a_delete_of_a_file_that_is_not_found_yet_still_asks(
     )
 
     assert card is not None
-    assert card.display_name == "Move 2 published files to the Trash"
+    assert card.display_name == "Delete 2 published files. This cannot be undone."
     assert card.payload == {
-        "Move to the Trash": [
-            "a.md (version 2 not published yet; the file moves to the Trash with every version)",
+        "Delete": [
+            "a.md (version 2 not published yet; the file is deleted with every version)",
             f"{missing} (not found yet)",
         ]
     }
@@ -3037,9 +3034,9 @@ def test_the_delete_card_cuts_a_long_path_and_chat_title_as_the_list_does(
     )
 
     assert card is not None
-    assert card.display_name == f"Move {shown[0]} to the Trash"
+    assert card.display_name == f"Delete {shown[0]}. This cannot be undone."
     assert card.payload == {
-        "Move to the Trash": [
+        "Delete": [
             f"{shown[0]} (1 version) from chat "
             f"\u201c{title[:ARTIFACTS_CHAT_TITLE_MAX_CHARS]}\u201d"
         ],
@@ -3082,8 +3079,8 @@ def test_a_delete_of_the_version_that_an_earlier_update_makes_asks(
 
     assert card is not None
     assert card.payload == {
-        "Move to the Trash": [
-            "a.md (version 2 not published yet; the file moves to the Trash with every version)"
+        "Delete": [
+            "a.md (version 2 not published yet; the file is deleted with every version)"
         ],
         "Also in this call": [
             f"add {other} as a new version of a.md from chat \u201cReports\u201d"
@@ -3238,9 +3235,8 @@ def test_a_delete_by_the_newest_version_asks_then_removes_the_file(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.trashed) == (True, True)
-    db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, artifact_id).trashed_at is not None
+    assert (result.ok, result.deleted) == (True, True)
+    assert _deleted(db_session, artifact_id)
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -3264,10 +3260,10 @@ def test_a_delete_by_an_older_version_asks_and_is_refused(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        "Move a.md to the Trash",
+        "Delete a.md. This cannot be undone.",
         {
-            "Move to the Trash": [
-                "a.md version 1 (not its newest version, 2; the move to the Trash refuses it "
+            "Delete": [
+                "a.md version 1 (not its newest version, 2; the delete refuses it "
                 "while it is not the newest)"
             ]
         },
@@ -3315,31 +3311,26 @@ def test_a_rename_by_an_older_version_gives_the_newest_version(
     ) == (True, newest, 2, "summary.md", artifact_url(artifact_id, 2))
 
 
-def test_a_rename_of_a_file_trashed_during_it_writes_no_name(
+def test_a_rename_of_a_file_deleted_during_it_writes_no_name(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, user: User
 ) -> None:
-    """The file's trash is checked when the rename writes: a file trashed
-    after the lookup gets the not-found error, and the name stays."""
+    """The file is checked again when the rename writes: a file deleted
+    after the lookup gets the not-found error."""
     chat = _chat(db_session, user, "Notes")
     artifact_id = _artifact_id(_publish(chat, "notes.md", b"v1"))
     real_rename = artifact_operations.rename_library_file__no_commit
 
-    def trash_the_file_then_rename(
+    def delete_the_file_then_rename(
         session: Session, owner_id: UUID, renamed_id: UUID, name: str
     ) -> None:
         with get_session_with_current_tenant() as other:
-            trash_library_items__no_commit(
-                other,
-                user.id,
-                [LibraryItemRef(kind=LibraryItemKind.FILE, id=renamed_id)],
-            )
-            other.commit()
+            _delete(other, user, renamed_id)
         real_rename(session, owner_id, renamed_id, name)
 
     monkeypatch.setattr(
         artifact_operations,
         "rename_library_file__no_commit",
-        trash_the_file_then_rename,
+        delete_the_file_then_rename,
     )
     with pytest.raises(ToolCallException) as refused:
         artifact_operations.manage(
@@ -3360,9 +3351,7 @@ def test_a_rename_of_a_file_trashed_during_it_writes_no_name(
         )
 
     assert "File not found" in refused.value.llm_facing_message
-    db_session.expire_all()
-    renamed = db_session.get(ChatArtifact, artifact_id)
-    assert renamed is not None and renamed.name == "notes.md"
+    assert _deleted(db_session, artifact_id)
 
 
 def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
@@ -3461,7 +3450,7 @@ def test_the_delete_card_lists_the_other_operations_of_the_call(
 
     assert details is not None
     assert details.payload == {
-        "Move to the Trash": ["old.md (1 version) from chat \u201cReports\u201d"],
+        "Delete": ["old.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename draft.md from chat \u201cReports\u201d to final.md",
             "restore version 1 of draft.md from chat \u201cReports\u201d",
@@ -3576,7 +3565,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     assert _stops(chat.send(llm)) == [packets.AWAITING_USER]
 
     [request] = _requests(db_session, chat.chat_session_id)
-    assert request.display_name == "Move old.md to the Trash"
+    assert request.display_name == "Delete old.md. This cannot be undone."
     db_session.expire_all()
     assert db_session.get_one(ChatArtifact, kept).name == "notes.md"
     assert db_session.get(ChatArtifact, doomed) is not None
@@ -3584,7 +3573,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     db_session.expire_all()
     assert db_session.get_one(ChatArtifact, kept).name == "summary.md"
-    assert _trashed(db_session, doomed)
+    assert _deleted(db_session, doomed)
 
 
 def _versions(

@@ -29,7 +29,6 @@ from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library import (
     LibraryError,
-    LibraryHead,
     LibraryVersionRef,
     get_library_head,
     get_library_version_ref,
@@ -140,14 +139,6 @@ def head_label(version: int) -> str:
     return f"{HEAD_LABEL_PREFIX}{version}"
 
 
-class Trashed(LibraryError):
-    def __init__(self, name: str) -> None:
-        super().__init__(
-            f"Not saved: {name} is in the Trash. Ask the user to restore it, "
-            "then publish again."
-        )
-
-
 class CommitBusy(LibraryError):
     def __init__(self, name: str) -> None:
         super().__init__(f"Not saved: other chats kept changing {name}. Publish again.")
@@ -235,13 +226,11 @@ def _writers(file_id: UUID, after: int, upto: int, chat_session_id: UUID) -> _Wr
     )
 
 
-def _head(file_id: UUID, name: str) -> LibraryHead:
+def _head(file_id: UUID) -> LibraryVersionRef:
     with get_session_with_current_tenant() as db_session:
         head = get_library_head(db_session, file_id)
     if head is None:
         raise ArtifactNotFound(file_id)
-    if head.trashed:
-        raise Trashed(name)
     return head
 
 
@@ -265,12 +254,11 @@ def commit_version(
     head that this reads. A file that does not merge and has a newer version
     is Stale.
 
-    Raises ArtifactNotFound for a file that is gone, Trashed for a trashed
-    one, and CommitBusy when other saves win the compare COMMIT_MAX_ATTEMPTS
-    times. The version records `chat_session_id` and `user_id` as its
+    Raises ArtifactNotFound for a file that is gone, and CommitBusy when
+    other saves win the compare COMMIT_MAX_ATTEMPTS times. The version records `chat_session_id` and `user_id` as its
     writer. The thumbnail and preview go with a version that is exactly
     `yours`."""
-    head = _head(file_id, name)
+    head = _head(file_id)
     yours_sha = sha256(yours)
 
     def save(content: bytes, content_sha: str, expected: int) -> PublishedFile:
@@ -325,7 +313,7 @@ def commit_version(
             try:
                 saved = save(current, current_sha, head.version)
             except ArtifactVersionConflict:
-                head = _head(file_id, name)
+                head = _head(file_id)
                 continue
             if merged_text is None:
                 return Saved(file=saved)
@@ -398,7 +386,7 @@ def commit_version(
         except ArtifactVersionConflict:
             base, base_text = head, head_text
             current, current_sha, merged_text = merged_bytes, merged_sha, merged.text
-            head = _head(file_id, name)
+            head = _head(file_id)
             continue
         if first_base_text is None:
             raise RuntimeError("Bug: a merge without its base text")
@@ -416,7 +404,7 @@ def commit_version(
 
 def _overwrite(
     file_id: UUID,
-    head: LibraryHead,
+    head: LibraryVersionRef,
     name: str,
     yours: bytes,
     yours_sha: str,
@@ -431,7 +419,7 @@ def _overwrite(
         try:
             return Saved(file=save(yours, yours_sha, head.version))
         except ArtifactVersionConflict:
-            head = _head(file_id, name)
+            head = _head(file_id)
     raise CommitBusy(name)
 
 

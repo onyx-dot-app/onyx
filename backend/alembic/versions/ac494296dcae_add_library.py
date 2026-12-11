@@ -9,7 +9,7 @@ of folders, and outlives its chat.
 
 - New tables: library_folder, library_grant, library_view, library_checkout
   and library_admin_action.
-- chat_artifact gets its placement (folder_id, root_id), searchable, trash,
+- chat_artifact gets its placement (folder_id, root_id), searchable,
   quarantine, needs_acl_sync and source (CHAT or UPLOAD) columns. chat_session_id, user_id and path
   become nullable, and the chat and user foreign keys change from CASCADE to
   SET NULL, so a file stays when its chat or creator is deleted.
@@ -22,12 +22,9 @@ Backfill:
 - Each user with artifacts gets a My Library root, whose id is
   md5('library_root:' || user_id)::uuid, as db/library.py makes it.
 - An artifact of a soft-deleted chat (chat_session.deleted), which old code
-  hid, goes into its owner's root already in the Trash, under its effective
-  name: trashed_at = now(), trash_root_id = itself, no VM path, REMOVED from
-  the search index. The user can restore it, and the trash purge deletes it
-  after 30 days. adopt_unplaced_files does the same for the unplaced rows
-  of deleted chats.
-- Every other artifact is placed in its owner's root under its effective
+  hid and REMOVED from the search index, is a normal file: it is placed as
+  below and becomes PENDING, so it is indexed.
+- Every artifact is placed in its owner's root under its effective
   name only when that name is unique among them in the root, ignoring case
   (the first by created_at, id). The other rows stay unplaced, and the
   indexing beat places them with a free " (n)" name
@@ -46,9 +43,10 @@ keeps each lock wait short and retries from a savepoint after a lock timeout.
 The revision runs once per tenant schema, and no build is concurrent.
 
 The downgrade deletes the files whose chat or creator is gone (old code
-needs both), gives trashed files the path /library/<id>, and drops the
-folders, grants, views and checkouts. Trashed files come back as normal
-files. Stored objects of deleted file records stay in the file store.
+needs both), gives files without a VM path the path /library/<id>, and
+drops the folders, grants, views and checkouts. The search documents of
+the files of soft-deleted chats stay in the index. Stored objects of
+deleted file records stay in the file store.
 """
 
 from alembic import op
@@ -116,22 +114,6 @@ _EFFECTIVE_NAMES = """
         LIMIT 1
     ) newest ON true
     WHERE artifact.folder_id IS NULL
-"""
-
-_TRASH_FILES_OF_DELETED_CHATS = f"""
-WITH effective AS ({_EFFECTIVE_NAMES})
-UPDATE chat_artifact artifact
-SET folder_id = {_ROOT_ID.format(user_id="effective.user_id")},
-    root_id = {_ROOT_ID.format(user_id="effective.user_id")},
-    name = effective.name,
-    trashed_at = now(),
-    trash_root_id = artifact.id,
-    path = NULL,
-    index_status = 'REMOVED',
-    index_attempts = 0
-FROM effective
-JOIN chat_session chat ON chat.id = effective.chat_session_id
-WHERE effective.id = artifact.id AND chat.deleted
 """
 
 _PLACE_UNIQUE_NAMES = f"""
@@ -206,8 +188,6 @@ def _create_tables() -> None:
         ),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("searchable", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("trashed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("trash_root_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("quarantined_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_by_user_id",
@@ -222,7 +202,6 @@ def _create_tables() -> None:
         "library_folder",
         ["parent_id", sa.text("lower(name)")],
         unique=True,
-        postgresql_where=sa.text("trashed_at IS NULL"),
     )
     op.create_index("ix_library_folder_parent_id", "library_folder", ["parent_id"])
     op.create_index(
@@ -237,12 +216,6 @@ def _create_tables() -> None:
         "library_folder",
         ["ancestor_ids"],
         postgresql_using="gin",
-    )
-    op.create_index(
-        "ix_library_folder_root_id_trashed_at",
-        "library_folder",
-        ["root_id", "trashed_at"],
-        postgresql_where=sa.text("trashed_at IS NOT NULL"),
     )
 
     op.create_table(
@@ -412,14 +385,6 @@ def _add_artifact_columns() -> None:
     )
     op.add_column(
         "chat_artifact",
-        sa.Column("trashed_at", sa.DateTime(timezone=True), nullable=True),
-    )
-    op.add_column(
-        "chat_artifact",
-        sa.Column("trash_root_id", postgresql.UUID(as_uuid=True), nullable=True),
-    )
-    op.add_column(
-        "chat_artifact",
         sa.Column("quarantined_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.add_column(
@@ -458,8 +423,7 @@ def _add_artifact_columns() -> None:
 
 def _backfill() -> None:
     op.execute(_DELETE_VERSIONLESS_ARTIFACTS)
-    # REMOVED meant "its chat is deleted". Such a file goes to the Trash
-    # below, REMOVED again; any other file is indexed again.
+    # REMOVED meant "its chat is deleted". Such a file is a normal file now.
     op.execute(
         "UPDATE chat_artifact SET index_status = 'PENDING', index_attempts = 0 "
         "WHERE index_status = 'REMOVED'"
@@ -467,7 +431,6 @@ def _backfill() -> None:
     op.execute(
         _INSERT_ROOTS
     )  # migration-determinism: allow (one root per existing owner, id from md5 of the user id)
-    op.execute(_TRASH_FILES_OF_DELETED_CHATS)
     op.execute(_PLACE_UNIQUE_NAMES)
     op.execute(_BACKFILL_VERSION_PROVENANCE)
 
@@ -526,7 +489,6 @@ def _create_artifact_indexes() -> None:
         "chat_artifact",
         ["folder_id", sa.text("lower(name)")],
         unique=True,
-        postgresql_where=sa.text("trashed_at IS NULL"),
     )
     op.create_index(  # migration-design: allow blocking-index - chat_artifact holds a few thousand rows per schema, written by chat file publishes, renames and deletes, chat deletes and the artifact indexing beat; the lock lasts until this schema's migration commits
         "ix_chat_artifact_folder_id", "chat_artifact", ["folder_id"]
@@ -541,12 +503,6 @@ def _create_artifact_indexes() -> None:
         "ix_chat_artifact_root_id_updated_at",
         "chat_artifact",
         ["root_id", sa.text("updated_at DESC")],
-    )
-    op.create_index(  # migration-design: allow blocking-index - chat_artifact holds a few thousand rows per schema, written by chat file publishes, renames and deletes, chat deletes and the artifact indexing beat; the lock lasts until this schema's migration commits
-        "ix_chat_artifact_root_id_trashed_at",
-        "chat_artifact",
-        ["root_id", "trashed_at"],
-        postgresql_where=sa.text("trashed_at IS NOT NULL"),
     )
     op.create_index(  # migration-design: allow blocking-index - chat_artifact holds a few thousand rows per schema, written by chat file publishes, renames and deletes, chat deletes and the artifact indexing beat; the lock lasts until this schema's migration commits
         "ix_chat_artifact_needs_acl_sync",
@@ -621,7 +577,6 @@ def downgrade() -> None:
         )
         for index in (
             "ix_chat_artifact_needs_acl_sync",
-            "ix_chat_artifact_root_id_trashed_at",
             "ix_chat_artifact_root_id_updated_at",
             "ix_chat_artifact_unplaced",
             "ix_chat_artifact_folder_id",
@@ -673,8 +628,6 @@ def downgrade() -> None:
             "source",
             "needs_acl_sync",
             "quarantined_at",
-            "trash_root_id",
-            "trashed_at",
             "searchable",
             "root_id",
             "folder_id",

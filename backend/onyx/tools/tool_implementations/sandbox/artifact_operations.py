@@ -42,6 +42,7 @@ from onyx.db.library import (
     LibraryItemRef,
     LibraryNotFound,
     create_library_folder__no_commit,
+    delete_owned_library_items,
     get_chat_file_at_path,
     get_library_checkouts,
     get_library_folder_name,
@@ -53,7 +54,6 @@ from onyx.db.library import (
     move_library_folder__no_commit,
     newest_version_written_by_chat,
     rename_library_file__no_commit,
-    trash_library_items__no_commit,
     upsert_library_checkout,
 )
 from onyx.db.models import LibraryCheckout
@@ -221,8 +221,8 @@ def _copy_directory(session_id: UUID, directory: str) -> str:
 def _published_file(
     db_session: Session, user_id: UUID, reference: ArtifactFileReference
 ) -> ListedArtifact:
-    """The published file version that `reference` names, a live file of
-    the user's Library (`get_user_published_file`). A tool error when there
+    """The published file version that `reference` names, a file of the
+    user's Library (`get_user_published_file`). A tool error when there
     is none; it names the artifact's newest version when only the version
     is missing."""
     file = get_user_published_file(
@@ -959,15 +959,11 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
         with get_session_with_current_tenant() as db_session:
             if arguments.folder_id is not None:
                 try:
-                    folder = get_owned_library_folder(
-                        db_session, user_id, arguments.folder_id
-                    )
+                    get_owned_library_folder(db_session, user_id, arguments.folder_id)
                 except LibraryNotFound:
                     raise tool_error(
                         f"No folder {arguments.folder_id} in your Library"
                     ) from None
-                if folder.trashed_at is not None:
-                    raise tool_error(f"The folder {folder.name} is in the Trash")
             rows = get_user_published_files(
                 db_session,
                 user_id,
@@ -1377,11 +1373,11 @@ def delete_approval_details(
                     entries[given] = (
                         name,
                         f"{name} (version {target.version_number} not published "
-                        "yet; the file moves to the Trash with every version)"
+                        "yet; the file is deleted with every version)"
                         if target.version_number > newest.version_number
                         else f"{name} version {target.version_number} (not its "
-                        f"newest version, {newest.version_number}; the move to "
-                        "the Trash refuses it while it is not the newest)",
+                        f"newest version, {newest.version_number}; the delete "
+                        "refuses it while it is not the newest)",
                     )
                     continue
                 name = _card_path(file)
@@ -1415,20 +1411,20 @@ def delete_approval_details(
             for changed in [_changed_file(operation)]
         ]
         return ToolApprovalDetails(
-            display_name="Move published files to the Trash",
+            display_name="Delete published files. This cannot be undone.",
             payload={
-                "Move to the Trash": [_reference_text(target) for target in deletes],
+                "Delete": [_reference_text(target) for target in deletes],
                 **({"Also in this call": also} if also else {}),
             },
         )
     names = [name for name, _line in entries.values()]
     lines: list[JsonValue] = [line for _name, line in entries.values()]
     return ToolApprovalDetails(
-        display_name=f"Move {names[0]} to the Trash"
+        display_name=f"Delete {names[0]}. This cannot be undone."
         if len(names) == 1
-        else f"Move {len(names)} published files to the Trash",
+        else f"Delete {len(names)} published files. This cannot be undone.",
         payload={
-            "Move to the Trash": lines,
+            "Delete": lines,
             **({"Also in this call": also} if also else {}),
         },
     )
@@ -1448,9 +1444,9 @@ def manage(
     operation succeeds. A Stop ends the call, as in materialize: a started
     operation ends, and the next one does not start.
 
-    - delete moves the file with every version to the Trash
-      (trash_library_items__no_commit), where the user can restore it; the
-      tools ask first (delete_approval_details).
+    - delete deletes the file with every version, stored file and search
+      document (delete_owned_library_items); the tools ask first
+      (delete_approval_details).
     - rename sets the file's name (_checked_name).
     - restore_version and update copy a published file, a version of this
       file or of another one of the user's, of the file's type
@@ -1465,7 +1461,7 @@ def manage(
     - create_folder makes a folder, and move puts a file into a folder.
 
     After its commit, each operation sends the file's indexing task, or
-    removes the trashed file from the search index."""
+    removes the deleted file from the search index."""
     results: list[ManageResult] = []
     for operation in arguments.operations:
         cancellation.check()
@@ -1598,20 +1594,20 @@ def _manage_one(
             else _published_file(db_session, user_id, target)
         )
     if isinstance(operation, DeleteOperation):
-        with get_session_with_current_tenant() as db_session:
-            changes = trash_library_items__no_commit(
-                db_session,
-                user_id,
-                [LibraryItemRef(kind=LibraryItemKind.FILE, id=file.library_file_id)],
+        if delete_owned_library_items(
+            user_id,
+            [LibraryItemRef(kind=LibraryItemKind.FILE, id=file.library_file_id)],
+        ).failed_ids:
+            raise tool_error(
+                f"{file.file_name} was not deleted completely. Delete it again "
+                "to finish."
             )
-            db_session.commit()
-        delete_chat_artifacts_from_index(changes.remove_ids)
         return ManageResult(
             operation=operation.operation,
             ok=True,
             library_file_id=file.library_file_id,
             file_name=file.file_name,
-            trashed=True,
+            deleted=True,
         )
     folder_name: str | None = None
     changes = LibraryIndexChanges()

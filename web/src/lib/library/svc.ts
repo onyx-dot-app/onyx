@@ -4,7 +4,6 @@ import type {
   LibraryFileDetail,
   LibraryFolder,
   LibraryItemRef,
-  LibraryRestoreResult,
 } from "@/lib/library/types";
 
 const BASE = "/api/library";
@@ -102,16 +101,6 @@ export async function uploadFile(
   return res.json();
 }
 
-export function moveToTrash(items: LibraryItemRef[]): Promise<void> {
-  return request(`${BASE}/trash`, "POST", { items });
-}
-
-export function restoreFromTrash(
-  items: LibraryItemRef[]
-): Promise<LibraryRestoreResult> {
-  return request(`${BASE}/trash/restore`, "POST", { items });
-}
-
-export function deleteForever(items: LibraryItemRef[]): Promise<void> {
-  return request(`${BASE}/trash`, "DELETE", { items });
+export function deleteItems(items: LibraryItemRef[]): Promise<void> {
+  return request(`${BASE}/delete`, "POST", { items });
 }

@@ -67,3 +67,110 @@ test("an empty Library starts a new chat from a tile without sending it", async 
   );
   expect(new URL(page.url()).searchParams.get("send-on-load")).toBeNull();
 });
+
+test("a delete asks first, then deletes the file or folder for good", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const fileName = `delete-me-${suffix}.md`;
+  const folderName = `Delete folder ${suffix}`;
+  const uploaded = await page.request.post("/api/library/files", {
+    multipart: {
+      file: {
+        name: fileName,
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# Delete me\n"),
+      },
+    },
+  });
+  expect(uploaded.ok()).toBeTruthy();
+  const file = (await uploaded.json()) as { id: string };
+  const created = await page.request.post("/api/library/folders", {
+    data: { name: folderName },
+  });
+  expect(created.ok()).toBeTruthy();
+  const folder = (await created.json()) as { id: string };
+  const inFolder = await page.request.post("/api/library/files", {
+    multipart: {
+      folder_id: folder.id,
+      file: {
+        name: `inside-${suffix}.md`,
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# Inside\n"),
+      },
+    },
+  });
+  expect(inFolder.ok()).toBeTruthy();
+  const inside = (await inFolder.json()) as { id: string };
+
+  const library = new LibraryPage(page);
+  await library.goto();
+
+  // Cancel keeps the file
+  let dialog = await library.chooseDelete("file", fileName);
+  await expect(dialog).toContainText(
+    "This file and all its versions will be deleted. You cannot undo this."
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(library.card("file", fileName)).toBeVisible();
+
+  dialog = await library.chooseDelete("file", fileName);
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`Deleted “${fileName}”`)).toBeVisible();
+  await expect(library.card("file", fileName)).toHaveCount(0);
+  expect(
+    (await page.request.get(`/api/library/files/${file.id}`)).status()
+  ).toBe(404);
+
+  dialog = await library.chooseDelete("folder", folderName);
+  await expect(dialog).toContainText(
+    "This folder and everything in it will be deleted. You cannot undo this."
+  );
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`Deleted “${folderName}”`)).toBeVisible();
+  await expect(library.card("folder", folderName)).toHaveCount(0);
+  expect(
+    (await page.request.get(`/api/library/folders/${folder.id}`)).status()
+  ).toBe(404);
+  expect(
+    (await page.request.get(`/api/library/files/${inside.id}`)).status()
+  ).toBe(404);
+
+  // The Trash is gone
+  await expect(page.getByRole("tab", { name: "Trash" })).toHaveCount(0);
+});
+
+test("the file panel's menu deletes the file after the dialog", async ({
+  page,
+}) => {
+  const fileName = `panel-${Date.now().toString(36)}.md`;
+  const uploaded = await page.request.post("/api/library/files", {
+    multipart: {
+      file: {
+        name: fileName,
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# Panel\n"),
+      },
+    },
+  });
+  expect(uploaded.ok()).toBeTruthy();
+  const file = (await uploaded.json()) as { id: string };
+  const shell = new AppShellPage(page);
+  const library = new LibraryPage(page);
+  await page.goto(`/app?libraryFile=${file.id}`);
+  await library.expectFilePage(fileName, "Panel");
+
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`Delete “${fileName}”?`);
+  await dialog.getByRole("button", { name: "Delete" }).click();
+
+  await expect(page.getByText(`Deleted “${fileName}”`)).toBeVisible();
+  await shell.expectUrl(/\/app\/library$/);
+  await expect(page.getByText("This file is not available")).toHaveCount(0);
+  expect(
+    (await page.request.get(`/api/library/files/${file.id}`)).status()
+  ).toBe(404);
+});

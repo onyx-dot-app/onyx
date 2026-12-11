@@ -874,7 +874,6 @@ class OnyxCeleryTask:
     # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
     PROCESS_SINGLE_CHAT_ARTIFACT = "process_single_chat_artifact"
-    LIBRARY_PURGE_TRASH = "library_purge_trash"
 
     # Targeted reindex
     TARGETED_REINDEX_TASK = "targeted_reindex_task"

@@ -10,9 +10,9 @@ from pydantic import BaseModel, Field
 from onyx.db.enums import LibraryItemKind
 from onyx.db.library import LIBRARY_NAME_MAX_CHARS
 
-# The most items one trash, restore or delete request names.
+# The most items one delete request names.
 LIBRARY_ITEMS_MAX = 200
-# The most items of one page of a folder, the Trash or the recent files.
+# The most items of one page of a folder or the recent files.
 LIBRARY_PAGE_MAX = 100
 LIBRARY_PAGE_DEFAULT = 50
 
@@ -32,7 +32,6 @@ class LibraryFolderSnapshot(BaseModel):
     is_root: bool
     created_at: datetime
     updated_at: datetime
-    trashed_at: datetime | None
 
 
 class LibraryFileSnapshot(BaseModel):
@@ -52,7 +51,6 @@ class LibraryFileSnapshot(BaseModel):
     # The user uploaded it; it gets no new version.
     uploaded: bool
     searchable: bool
-    trashed_at: datetime | None
 
 
 class LibraryFileVersionSnapshot(BaseModel):
@@ -98,16 +96,6 @@ class LibraryFileDetail(BaseModel):
     versions: list[LibraryFileVersionSnapshot]
 
 
-class LibraryTrash(BaseModel):
-    """One page of the Trash: folders first, then files, each newest trash
-    first."""
-
-    folders: list[LibraryFolderSnapshot]
-    files: list[LibraryFileSnapshot]
-    # None: no more items.
-    next_cursor: str | None
-
-
 class LibraryItemReference(BaseModel):
     kind: LibraryItemKind
     id: UUID
@@ -121,16 +109,6 @@ class LibraryItemsRequest(BaseModel):
 
 class LibraryOkResponse(BaseModel):
     pass
-
-
-class LibraryRestoredItemSnapshot(LibraryItemReference):
-    # The name it came back under: " (n)" when a live sibling took it.
-    name: str
-
-
-class LibraryRestoreResponse(BaseModel):
-    # In request order.
-    items: list[LibraryRestoredItemSnapshot]
 
 
 class CreateLibraryFolderRequest(BaseModel):

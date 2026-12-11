@@ -11,7 +11,6 @@ import type {
   LibraryRoot,
   LibraryFilePage,
   LibrarySort,
-  LibraryTrash,
 } from "@/lib/library/types";
 
 /** My Library, the root folder; its id opens its contents. */
@@ -106,25 +105,16 @@ export function useLibraryFile(fileId: string | null) {
   );
 }
 
-/** The Trash, a page at a time: folders first. */
-export function useLibraryTrash() {
-  const { pages, ...rest } = usePages<LibraryTrash>((cursor) =>
-    SWR_KEYS.libraryTrash(cursor)
-  );
-  return {
-    ...rest,
-    data: pages && {
-      folders: pages.flatMap((page) => page.folders),
-      files: pages.flatMap((page) => page.files),
-    },
-  };
-}
-
-/** Refetch every library view after a change: a move or a trash touches
+/** Refetch every library view after a change: a move or a delete touches
  * more than one folder. */
-export async function revalidateLibrary(): Promise<void> {
+export async function revalidateLibrary(except?: string): Promise<void> {
   await Promise.all([
-    mutate((key) => typeof key === "string" && key.startsWith("/api/library/")),
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        key.startsWith("/api/library/") &&
+        key !== except
+    ),
     ...[...pagedRevalidators].map((revalidate) => revalidate()),
   ]);
 }

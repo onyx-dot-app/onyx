@@ -29,11 +29,9 @@ import { useLibraryTimeAgo } from "@/sections/library/LibraryCards";
 
 interface FileDetailsProps {
   detail: LibraryFileDetail;
-  // A trashed file: Searchable cannot change
-  readOnly: boolean;
 }
 
-export function FileDetails({ detail, readOnly }: FileDetailsProps) {
+export function FileDetails({ detail }: FileDetailsProps) {
   const { file } = detail;
   const t = useTranslations("library");
   const ago = useLibraryTimeAgo();
@@ -118,7 +116,6 @@ export function FileDetails({ detail, readOnly }: FileDetailsProps) {
           />
           <InputSwitch
             aria-label={t("file.details.searchable")}
-            disabled={readOnly}
             checked={searchable}
             onCheckedChange={async (on) => {
               setSearchable(on);
@@ -149,18 +146,11 @@ interface FileVersionsProps {
   detail: LibraryFileDetail;
   // The version the viewer shows
   shown: number;
-  // A trashed file: no version can be restored
-  readOnly: boolean;
   // After a version opens or is restored, so the dialog can close
   onOpened: () => void;
 }
 
-export function FileVersions({
-  detail,
-  shown,
-  readOnly,
-  onOpened,
-}: FileVersionsProps) {
+export function FileVersions({ detail, shown, onOpened }: FileVersionsProps) {
   const { file, versions } = detail;
   const t = useTranslations("library");
   const ago = useLibraryTimeAgo();
@@ -258,7 +248,7 @@ export function FileVersions({
                     }}
                   />
                 )}
-                {!isLatest && !readOnly && (
+                {!isLatest && (
                   <Button
                     size="sm"
                     prominence="tertiary"

@@ -131,16 +131,6 @@ beat_task_templates: list[dict] = [
         },
     },
     {
-        "name": "library-purge-trash",
-        "task": OnyxCeleryTask.LIBRARY_PURGE_TRASH,
-        "schedule": timedelta(days=1),
-        "options": {
-            "queue": OnyxCeleryQueues.PRIMARY,
-            "priority": OnyxCeleryPriority.LOW,
-            "expires": BEAT_EXPIRES_DEFAULT,
-        },
-    },
-    {
         "name": "check-for-indexing",
         "task": OnyxCeleryTask.CHECK_FOR_INDEXING,
         "schedule": timedelta(seconds=15),

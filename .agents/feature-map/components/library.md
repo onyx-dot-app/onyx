@@ -1,6 +1,6 @@
 # Library
 
-> Each user's My Library: every file that their chats publish lives in a drive of folders with a trash, outlives the chat that made it, and is served by the `/library` routes. This component owns the drive tables, ownership and the shared-chat version rule, placement, move, trash, restore and purge.
+> Each user's My Library: every file that their chats publish lives in a drive of folders, outlives the chat that made it, and is served by the `/library` routes. This component owns the drive tables, ownership and the shared-chat version rule, placement, move and permanent delete.
 
 **Verified against:** `91bab55b12` (2026-12-08)
 **Edition:** CE
@@ -20,15 +20,13 @@
 - **The owner** opens, renames, moves and restores versions of their files,
   makes folders, and turns Searchable off on a file or a folder. Searchable
   off takes the file, or every file below the folder, out of search.
-- **Trash.** A trashed item and everything below it leave the drive, search
-  and every reader. Restore brings it back, with what went with it; an item
-  that went with a folder can come back alone. A name a live sibling took
-  gets " (n)" (the response names the final name), and an item whose folder
-  is still in the Trash comes back to the root. A trashed folder's page lists
-  nothing and offers Restore. Items trashed more than 30 days ago are purged daily, and "Delete
-  forever" purges at once.
+- **Delete is permanent and owner only.** There is no Trash. The page and
+  the file panel's menu ask in a dialog that says the delete cannot be
+  undone, then `POST /library/delete` deletes the file, or the folder with
+  every folder and file below it, at once. The agent's delete asks for
+  approval, and its card says that it cannot be undone.
 - **Shared chats.** A reader of a shared chat opens only the versions that
-  chat wrote, never a trashed file, and nothing once the chat is deleted.
+  chat wrote, and nothing once the chat or the file is deleted.
 - **Any other user** gets the same 404 for an item as for a missing one.
 - **User delete** purges the user's drive with its stored files.
 - **The rail tab** shows when chats get sandbox tools
@@ -41,7 +39,7 @@
 
 ## Scope
 
-- Owns the drive: `library_folder`, the placement, trash and provenance
+- Owns the drive: `library_folder`, the placement and provenance
   columns of `chat_artifact` and `chat_artifact_version`, the
   `library_checkout` rows (a chat's VM copy and the version it is based
   on), and the empty `library_grant`, `library_view` and
@@ -50,7 +48,7 @@
   (`can_read_version`), which `/chat/file`, `/chat/artifacts/{id}` and the
   chat's published-files list apply.
 - Owns placement of new files, the adopt step that places rows old code
-  inserted, and the trash, restore and purge lifecycle.
+  inserted, and the delete.
 - Owns the three-way line merge and the read-merge-save loop that commits
   an agent's copy of a file
   (`backend/onyx/library/commit.py:commit_version`).
@@ -73,19 +71,18 @@
   `adopt_unplaced_files`, which the artifact indexing beat runs each tick.
   Adopt also deletes every versionless row, placed or not, with its search
   document: an old-code hard chat delete in a rolling deploy leaves one.
-  A file of a soft-deleted chat, which old code hid, is placed already in
-  the Trash, by the migration and by adopt.
+  A file of a soft-deleted chat, which old code hid, is placed as a normal
+  PENDING file, by the migration and by adopt.
 - **Locks.** Root, then folders, then files, then versions. Folder create,
-  rename, move, Searchable, trash, restore and purge collection lock the
-  root FOR UPDATE first. A new file locks only its folder.
+  rename, move, Searchable and delete collection lock the root FOR UPDATE
+  first. A new file locks only its folder.
 - **Folder paths.** A folder's `ancestor_ids` lists its ancestors, root
   first. A move rewrites the arrays of the subtree in one statement
   (`_rebase_descendants`); its slice needs an explicit upper bound, because
   an open `[n:]` slice compiles to `[n:NULL]`, which is NULL.
-- **Listings** of a folder, the Trash and the recent files are keyset pages
-  (`next_cursor`). A folder page and a Trash page give every folder before
-  the first file.
-- **Versions are permanent.** Only a whole-file purge
+- **Listings** of a folder and the recent files are keyset pages
+  (`next_cursor`). A folder page gives every folder before the first file.
+- **Versions are permanent.** Only a whole-file delete
   (`db/library.py:delete_chat_artifact`) deletes a version, so a version
   number always names one text. An agent's checkout and the commit's
   compare-and-swap name versions by number; a reused number would merge
@@ -95,13 +92,17 @@
   `PublishedFile`, the save errors and the commit results (`Saved`,
   `Merged`, `Unchanged`, `Conflict`, `Stale`, each with the `write_back`
   text that the VM copy gets). The database and tool layers import them.
-- **Trash** sets `trashed_at` and `trash_root_id` on the item's subtree,
-  clears the files' VM path (so a republish at that path makes a new file)
-  and marks them REMOVED. Purge deletes each file through
-  `delete_chat_artifact(only_if_trashed=True)`, so a concurrent restore wins,
-  then deletes the emptied folders.
-- **Search.** A file may have a document only when it is placed, not trashed,
-  and searchable along with every folder above it
+- **Delete** (`db/library.py:collect_library_delete_targets__no_commit`,
+  then `delete_library_targets`) locks the root and collects the file ids
+  (for a folder, every file below it), commits, then deletes each file
+  through `delete_chat_artifact` (blobs, then rows) with no lock across the
+  file store calls, and deletes the folders last when no file is left below
+  them (the parent FK cascades). The caller removes the search documents.
+  A file whose blob delete fails stays for a retry (503 on the route, a tool
+  error for the agent). A save that races a delete finds no row and raises
+  `ArtifactNotFound`; a republish at the VM path makes a new file.
+- **Search.** A file may have a document only when it is placed and
+  searchable along with every folder above it
   (`db/library.py:file_is_searchable`). The document ACL is the drive owner's
   email.
 
@@ -127,16 +128,16 @@
 
 - [[chat-persistence]]: chats, the version save, and the chat that wrote a version.
 - [[file-store-and-user-files]]: blobs of every version, thumbnail and preview.
-- [[document-index]]: one document per file, removed on trash and purge.
-- [[background-jobs]]: the adopt step in the indexing beat and the daily purge.
+- [[document-index]]: one document per file, removed on delete.
+- [[background-jobs]]: the adopt step in the indexing beat.
 
 ## Verification
 
 - `backend/tests/integration/tests/library/`: owner-only routes, chat delete,
-  the version rule, trash, restore, purge, user delete, the subtree paths
-  after a folder move and restore, and paged listings.
+  the version rule, permanent delete of a file and a folder subtree, user
+  delete, the subtree paths after a folder move, and paged listings.
 - `backend/tests/integration/tests/migrations/test_library_migration.py`: the
-  backfill, files of deleted chats in the Trash, the clashes that adopt
+  backfill, files of deleted chats placed as normal files, the clashes that adopt
   places, and the downgrade.
 - `backend/tests/external_dependency_unit/opensearch/test_chat_artifact_search.py`:
-  chat deletes keep documents; trash and Searchable off remove them.
+  chat deletes keep documents; Searchable off and a delete remove them.

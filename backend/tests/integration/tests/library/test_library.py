@@ -1,6 +1,6 @@
 """The Library: the /library routes are owner only, files outlive their
 chats, a shared chat's readers open only the versions that chat wrote, and
-trash, restore, purge and user delete keep the drive consistent."""
+delete and user delete keep the drive consistent."""
 
 from typing import Any
 from uuid import UUID, uuid4
@@ -174,7 +174,8 @@ def test_the_library_routes_are_owner_only() -> None:
         ("PATCH", f"/library/folders/{folder['id']}", {"name": "x"}),
         ("POST", "/library/folders", {"parent_id": folder["id"], "name": "x"}),
         ("POST", f"/library/files/{file_id}/versions/1/restore", None),
-        ("POST", "/library/trash", _items("file", file_id)),
+        ("POST", "/library/delete", _items("file", file_id)),
+        ("POST", "/library/delete", _items("folder", folder["id"])),
     ):
         assert _send(stranger, method, path, body).status_code == 404
     assert _get(stranger, "/library/root").json()["file_count"] == 0
@@ -312,134 +313,76 @@ def test_a_chat_reader_opens_only_the_versions_that_chat_wrote() -> None:
     by_number = _get(reader, f"/chat/artifacts/{first.artifact_id}?version=2").json()
     assert (by_number["version"], by_number["access"]) == (2, "file_only")
 
-    # A trashed file is the owner's alone.
+    # A deleted file is gone for everyone.
     assert (
-        _send(owner, "POST", "/library/trash", _items("file", first.artifact_id))
+        _send(owner, "POST", "/library/delete", _items("file", first.artifact_id))
     ).status_code == 200
     assert _get(reader, f"/chat/file/{first.file_id}").status_code == 404
     assert _get(reader, f"/chat/artifacts/{first.artifact_id}").status_code == 404
     session = _get(reader, f"/chat/get-chat-session/{shared_chat}?is_shared=true")
     assert session.json()["published_files"] == []
-    assert _get(owner, f"/chat/file/{first.file_id}").status_code == 200
+    assert _get(owner, f"/chat/artifacts/{first.artifact_id}").status_code == 404
 
 
-def test_trash_restore_and_delete_forever() -> None:
-    owner = _user()
+def test_a_delete_is_permanent() -> None:
+    owner, stranger = _user(), _user()
     chat_id = _chat(owner)
     published = _publish(chat_id, "report.md")
     file_id = published.artifact_id
     root_id = _get(owner, "/library/root").json()["folder"]["id"]
-    folder = _send(owner, "POST", "/library/folders", {"name": "Reports"}).json()
-    inner = _send(
-        owner, "POST", "/library/folders", {"parent_id": folder["id"], "name": "Q3"}
-    ).json()
-    _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": inner["id"]})
-    # A move into its own subtree is refused.
+
+    # Another user's item is the same 404 as a missing one, and stays.
     assert (
-        _send(
-            owner,
-            "PATCH",
-            f"/library/folders/{folder['id']}",
-            {"parent_id": inner["id"]},
-        )
+        _send(stranger, "POST", "/library/delete", _items("file", file_id))
+    ).status_code == 404
+    assert (
+        _send(owner, "POST", "/library/delete", _items("folder", root_id))
     ).status_code == 400
 
+    # A file delete removes the file, every version and its stored files.
     assert (
-        _send(owner, "POST", "/library/trash", _items("folder", folder["id"]))
+        _send(owner, "POST", "/library/delete", _items("file", file_id))
     ).status_code == 200
-    trash = _get(owner, "/library/trash").json()
-    assert [entry["id"] for entry in trash["folders"]] == [folder["id"]]
-    assert trash["files"] == []
-    assert _get(owner, "/library/recent").json()["items"] == []
-    # A trashed folder's page is read only: its state, and nothing listed.
-    trashed = _get(owner, f"/library/folders/{inner['id']}").json()
-    assert trashed["folder"]["trashed_at"] is not None
-    assert (trashed["folders"], trashed["files"], trashed["next_cursor"]) == (
-        [],
-        [],
-        None,
-    )
-    assert [crumb["id"] for crumb in trashed["breadcrumb"]] == [
-        root_id,
-        folder["id"],
-        inner["id"],
-    ]
-    # The trash freed the VM path: a new publish there is a new file.
+    assert _get(owner, f"/library/files/{file_id}").status_code == 404
+    assert not _stored(published.file_id)
+    assert _get(owner, "/library/root").json()["file_count"] == 0
+    # The delete freed the VM path: a new publish there is a new file.
     republished = _publish(chat_id, "report.md")
     assert republished.artifact_id != file_id
 
-    assert (
-        _send(owner, "POST", "/library/trash/restore", _items("folder", folder["id"]))
-    ).status_code == 200
-    detail = _get(owner, f"/library/files/{file_id}").json()
-    assert detail["file"]["trashed_at"] is None
-    assert [crumb["id"] for crumb in detail["breadcrumb"]] == [
-        root_id,
-        folder["id"],
-        inner["id"],
-    ]
-
-    # A file whose folder is still in the Trash comes back to the root, under
-    # a free name, which the response names.
-    _send(owner, "POST", "/library/trash", _items("file", file_id))
-    _send(owner, "POST", "/library/trash", _items("folder", folder["id"]))
-    response = _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
-    assert response.json() == {
-        "items": [{"kind": "file", "id": str(file_id), "name": "report (2).md"}]
-    }
-    restored = _get(owner, f"/library/files/{file_id}").json()["file"]
-    assert (restored["folder_id"], restored["name"]) == (root_id, "report (2).md")
-
-    _send(owner, "POST", "/library/trash", _items("file", file_id))
-    assert (
-        _send(owner, "DELETE", "/library/trash", _items("file", file_id))
-    ).status_code == 200
-    assert (
-        _send(owner, "DELETE", "/library/trash", _items("folder", folder["id"]))
-    ).status_code == 200
-    assert _get(owner, f"/library/files/{file_id}").status_code == 404
-    assert _get(owner, f"/library/folders/{folder['id']}").status_code == 404
-    assert not _stored(published.file_id)
-    assert _get(owner, "/library/trash").json() == {
-        "folders": [],
-        "files": [],
-        "next_cursor": None,
-    }
-
-
-def test_an_item_trashed_with_its_folder_restores_alone() -> None:
-    owner = _user()
-    published = _publish(_chat(owner), "inside.md")
-    file_id = published.artifact_id
-    root_id = UUID(_get(owner, "/library/root").json()["folder"]["id"])
-    outer = _new_folder(owner, "Outer")
-    inner = _new_folder(owner, "Inner", outer)
-    deep = _new_folder(owner, "Deep", inner)
-    _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": str(inner)})
-    assert (
-        _send(owner, "POST", "/library/trash", _items("folder", outer))
-    ).status_code == 200
-
-    # The file went with Outer; its page offers Restore, which takes it to
-    # the root, because its folder is still in the Trash.
-    response = _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
-    assert response.status_code == 200, response.text
-    restored = _get(owner, f"/library/files/{file_id}").json()["file"]
-    assert (restored["folder_id"], restored["trashed_at"]) == (str(root_id), None)
-
-    # Inner comes back alone too, with what went to the Trash with it.
-    response = _send(owner, "POST", "/library/trash/restore", _items("folder", inner))
-    assert response.status_code == 200, response.text
-    assert _ancestors(inner) == [root_id]
-    assert _ancestors(deep) == [root_id, inner]
-    assert _get(owner, f"/library/folders/{deep}").json()["folder"]["trashed_at"] is (
-        None
+    # A folder delete removes every folder and file below it.
+    folder = _new_folder(owner, "Reports")
+    inner = _new_folder(owner, "Q3", folder)
+    _send(
+        owner,
+        "PATCH",
+        f"/library/files/{republished.artifact_id}",
+        {"folder_id": str(inner)},
     )
-    assert _get(owner, f"/library/folders/{outer}").json()["folder"]["trashed_at"]
-    # A live item is not in the Trash.
     assert (
-        _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
-    ).status_code == 400
+        _send(owner, "POST", "/library/delete", _items("folder", folder))
+    ).status_code == 200
+    for path in (
+        f"/library/folders/{folder}",
+        f"/library/folders/{inner}",
+        f"/library/files/{republished.artifact_id}",
+    ):
+        assert _get(owner, path).status_code == 404
+    assert not _stored(republished.file_id)
+    root = _get(owner, "/library/root").json()
+    assert (root["folder_count"], root["file_count"]) == (0, 0)
+
+    # The Trash routes are gone.
+    assert _get(owner, "/library/trash").status_code in (404, 405)
+    for method, path in (
+        ("POST", "/library/trash"),
+        ("DELETE", "/library/trash"),
+        ("POST", "/library/trash/restore"),
+    ):
+        assert (_send(owner, method, path, _items("file", file_id))).status_code in (
+            404,
+            405,
+        )
 
 
 def test_a_rename_keeps_the_extension() -> None:
@@ -529,7 +472,7 @@ def _new_folder(user: DATestUser, name: str, parent_id: object = None) -> UUID:
     return UUID(response.json()["id"])
 
 
-def test_a_folder_move_and_restore_keep_the_paths_below_it() -> None:
+def test_a_folder_move_keeps_the_paths_below_it() -> None:
     owner = _user()
     published = _publish(_chat(owner), "deep.md")
     file_id = published.artifact_id
@@ -557,25 +500,15 @@ def test_a_folder_move_and_restore_keep_the_paths_below_it() -> None:
         assert db_session.get_one(ChatArtifact, file_id).index_status == "REMOVED"
     _send(owner, "PATCH", f"/library/folders/{parent}", {"searchable": True})
 
-    # Its old folder is in the Trash, so the restore moves it to the root.
-    _send(owner, "POST", "/library/trash", _items("folder", parent))
-    _send(owner, "POST", "/library/trash", _items("folder", target))
-    restored = _send(owner, "POST", "/library/trash/restore", _items("folder", parent))
-    assert restored.status_code == 200, restored.text
-    assert _ancestors(child) == [root_id, parent]
-    assert _ancestors(grandchild) == [root_id, parent, child]
-
-    # A trash of the parent reaches every folder and file below it, and a
-    # delete forever removes them all.
-    _send(owner, "POST", "/library/trash", _items("folder", parent))
-    assert _get(owner, f"/library/files/{file_id}").json()["file"]["trashed_at"]
-    with get_session_with_current_tenant() as db_session:
-        assert db_session.get_one(LibraryFolder, grandchild).trash_root_id == parent
-    deleted = _send(owner, "DELETE", "/library/trash", _items("folder", parent))
+    # A delete of the moved folder removes every folder and file below it,
+    # and leaves its new parent.
+    deleted = _send(owner, "POST", "/library/delete", _items("folder", parent))
     assert deleted.status_code == 200, deleted.text
     with get_session_with_current_tenant() as db_session:
         for folder in (parent, child, grandchild):
             assert db_session.get(LibraryFolder, folder) is None
+        assert db_session.get(ChatArtifact, file_id) is None
+        assert db_session.get(LibraryFolder, target) is not None
     assert not _stored(published.file_id)
 
 
@@ -593,7 +526,7 @@ def _all_pages(user: DATestUser, path: str) -> list[dict[str, Any]]:
             return pages
 
 
-def test_a_folder_and_the_trash_list_in_pages() -> None:
+def test_a_folder_lists_in_pages() -> None:
     owner = _user()
     chat_id = _chat(owner)
     folder = _new_folder(owner, "Paged")
@@ -625,15 +558,6 @@ def test_a_folder_and_the_trash_list_in_pages() -> None:
         str(file_id) for file_id in reversed(file_ids)
     ]
     assert _get(owner, f"/library/folders/{folder}?cursor=x").status_code == 400
-
-    for file_id in file_ids:
-        _send(owner, "POST", "/library/trash", _items("file", file_id))
-    _send(owner, "POST", "/library/trash", _items("folder", folder))
-    trash = _all_pages(owner, "/library/trash?limit=2")
-    assert [f["id"] for page in trash for f in page["folders"]] == [str(folder)]
-    assert [f["id"] for page in trash for f in page["files"]] == [
-        str(file_id) for file_id in reversed(file_ids)
-    ]
 
 
 def test_a_version_restore_adds_a_newest_version() -> None:

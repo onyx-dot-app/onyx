@@ -676,7 +676,7 @@ def reconcile_user_email__no_commit(
     )
     # The search documents of the user's Library files carry the old email
     # as their ACL; the indexing beat writes them again with the new one.
-    # Trashed and Searchable-off files (REMOVED) have no document.
+    # Searchable-off files (REMOVED) have no document.
     db_session.execute(
         update(ChatArtifact)
         .where(

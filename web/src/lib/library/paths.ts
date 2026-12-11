@@ -2,7 +2,6 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
 
 export const LIBRARY_PATH = "/app/library";
-export const LIBRARY_TRASH_PATH = "/app/library/trash";
 
 export function libraryFolderHref(
   folderId: string

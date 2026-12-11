@@ -18043,10 +18043,6 @@
     "page": {
       "title": "Biblioteca"
     },
-    "tabs": {
-      "files": "Minha biblioteca",
-      "trash": "Lixeira"
-    },
     "toolbar": {
       "search": {
         "label": "Pesquisar",
@@ -18089,9 +18085,6 @@
       "title": "Esta pasta está vazia",
       "description": "Mova arquivos para cá ou crie um novo."
     },
-    "folderTrashed": {
-      "notice": "Esta pasta está na lixeira. Restaure-a para abrir o conteúdo."
-    },
     "search": {
       "noResults": "Nenhum arquivo corresponde a “{query}”"
     },
@@ -18124,16 +18117,12 @@
       "rename": "Renomear",
       "move": "Mover",
       "download": "Baixar",
-      "trash": "Mover para a lixeira",
-      "restore": "Restaurar",
-      "deleteForever": "Excluir para sempre"
+      "delete": "Excluir"
     },
     "toasts": {
       "renamed": "Renomeado para “{name}”",
       "moved": "“{name}” movido para “{folder}”",
-      "trashed": "“{name}” movido para a lixeira",
-      "restored": "“{name}” restaurado",
-      "deleted": "“{name}” excluído para sempre",
+      "deleted": "“{name}” excluído",
       "folderCreated": "Pasta “{name}” criada",
       "searchable": "{on, select, true {As conversas podem encontrar “{name}”} other {As conversas não podem encontrar “{name}”}}",
       "error": "Não funcionou. {detail}"
@@ -18159,18 +18148,11 @@
         "empty": "Nenhuma pasta aqui",
         "openFolder": "Abrir {name}"
       },
-      "deleteForever": {
-        "title": "Excluir para sempre?",
-        "description": "“{name}” e todas as suas versões serão excluídos. Não é possível desfazer.",
-        "submit": "Excluir para sempre"
-      }
-    },
-    "trash": {
-      "note": "Os itens na lixeira são excluídos para sempre após 30 dias.",
-      "trashedAgo": "Na lixeira {time}",
-      "empty": {
-        "title": "A lixeira está vazia",
-        "description": "Os itens que você move para a lixeira ficam aqui por 30 dias."
+      "delete": {
+        "title": "Excluir “{name}”?",
+        "file": "Este arquivo e todas as suas versões serão excluídos. Não é possível desfazer.",
+        "folder": "Esta pasta e todo o seu conteúdo serão excluídos. Não é possível desfazer.",
+        "submit": "Excluir"
       }
     },
     "file": {
@@ -18206,7 +18188,6 @@
         "noChanges": "Sem alterações. Estas versões têm o mesmo texto.",
         "title": "Histórico de versões"
       },
-      "trashed": "Este arquivo está na lixeira. Restaure-o para alterá-lo.",
       "unavailable": "Este arquivo não está disponível."
     },
     "errors": {

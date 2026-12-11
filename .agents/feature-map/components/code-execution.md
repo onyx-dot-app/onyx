@@ -77,7 +77,7 @@
   conflict puts markers in the VM copy and saves nothing).
   `library_manage_library` renames them, makes folders, moves them,
   restores an older version, adds a copy of any of their versions as a new
-  version, or moves them to the Trash after the user approves. With `library_read` and `library_find` it reads numbered
+  version, or deletes them for good after the user approves. With `library_read` and `library_find` it reads numbered
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
   content, name and title, with snippets. In code mode all of these are the
@@ -756,7 +756,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         file store only (never the VM), one ManageResult
                                         each ({operation, ok, error?, library_file_id,
                                         file_id, version_number, file_name, url,
-                                        version_reason, trashed, folder_id, folder_name,
+                                        version_reason, deleted, folder_id, folder_name,
                                         moved_folder_id});
                                         the call fails
                                         only when none succeeds. It checks the Stop before
@@ -773,20 +773,21 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (artifact_operations._deleted_file): a
                                         version_number, or the artifact tool's /v<N>, must
                                         be the newest version, else the delete is
-                                        refused, because the file moves with every
+                                        refused, because the delete takes every
                                         version. Then
-                                        db/library.trash_library_items__no_commit moves
-                                        the file to the Trash (path cleared, search
-                                        document removed after the commit); the user
-                                        restores or purges it on the Library page, so a
-                                        later publish of the path makes a new file.
+                                        db/library.collect_library_delete_targets__no_commit
+                                        and delete_library_targets delete the file, its
+                                        versions and blobs for good (search document
+                                        removed after), so a later publish of the path
+                                        makes a new file. The approval card says that
+                                        the delete cannot be undone.
                                         create_folder runs
                                         db/library.create_library_folder__no_commit;
                                         move runs move_library_file__no_commit, or
                                         for target {kind: "folder", folder_id}
                                         move_library_folder__no_commit (the artifact
                                         tool's move_folder_id). A row
-                                        without a version (a purge that stopped after
+                                        without a version (a delete that stopped after
                                         its last file): a publish at its path replaces
                                         the row with a new artifact and removes the
                                         row's search document, and a save by its ID is
@@ -799,7 +800,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         name. rename:
                                         db/library.rename_library_file__no_commit sets the name
                                         and bumps updated_at as a publish does (a
-                                        trashed file or a taken name raises a
+                                        deleted file or a taken name raises a
                                         LibraryError, whose message is the tool error); the result is
                                         the artifact's newest version, whichever version the
                                         target names. restore_version (library_file_id,

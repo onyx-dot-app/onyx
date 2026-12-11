@@ -1437,7 +1437,7 @@ sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
 **The Library.** `/app/library` (`web/src/views/LibraryPage/page.tsx`) shows
-My Library's folders and files as cards, the Trash, and "Make something new"
+My Library's folders and files as cards, and "Make something new"
 tiles that open a new chat with a starter prompt in the input, not sent. The
 card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
 the chat's Files list uses too. A file opens as Claude opens an artifact: in
@@ -1451,7 +1451,8 @@ chat that the first message makes takes it
 bar has `LibraryFileActions`: Ask Onyx puts the panel beside the chat (or
 closes it on a narrow screen) and starts a prompt with the file's
 `library_file_id` in the composer; its menu has Details, Version history
-(`sections/library/LibraryFileDetails.tsx`), Rename, Move and Trash. The data
+(`sections/library/LibraryFileDetails.tsx`), Rename, Move and Delete (a confirm
+dialog, then `POST /api/library/delete`). The data
 comes from the `/api/library` routes through `web/src/lib/library/hooks.ts`,
 typed in `web/src/lib/library/types.ts`. `ArtifactLinkPage` sends the owner of
 an `/app/artifacts/<id>` link to the file, and a file tab in a chat's right

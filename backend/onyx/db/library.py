@@ -1,5 +1,5 @@
 """The Library: each user's My Library drive of folders (LibraryFolder) and
-files (ChatArtifact), its trash, and who may open what.
+files (ChatArtifact), and who may open what.
 
 Ownership: a drive's root has `owner_user_id`, and its id is
 `library_root_id(owner)`, so every folder and placed file names its owner in
@@ -7,10 +7,9 @@ Ownership: a drive's root has `owner_user_id`, and its id is
 owns it until `adopt_unplaced_files` places it.
 
 Locks, in this order: the drive root, folders, files, versions. Structural
-changes (move, trash, restore, purge collection) lock the root FOR UPDATE.
-A new file or folder locks its folder FOR UPDATE and checks that it is not
-trashed. No lock is held across a file store call, except in
-`delete_chat_artifact`, which handles one file at a time.
+changes (move, delete collection) lock the root FOR UPDATE. A new file or
+folder locks its folder FOR UPDATE. No lock is held across a file store
+call, except in `delete_chat_artifact`, which handles one file at a time.
 
 This module must not import db/chat.py; chat.py calls the shared helpers
 here."""
@@ -18,7 +17,7 @@ here."""
 import hashlib
 import posixpath
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -69,8 +68,6 @@ LIBRARY_ROOT_NAME = "My Library"
 # Folders below the root, so a path stays short enough to show and move.
 LIBRARY_FOLDER_MAX_DEPTH = 20
 LIBRARY_NAME_MAX_CHARS = 255
-# Trashed items older than this are purged by the daily beat.
-LIBRARY_TRASH_DAYS = 30
 # Files placed by one adopt run, so a tick stays short.
 ADOPT_BATCH_SIZE = 500
 
@@ -89,16 +86,16 @@ class LibraryNotFound(LibraryError):
 
 
 class LibraryNameTaken(LibraryError):
-    """A live sibling already has the name, ignoring case."""
+    """A sibling already has the name, ignoring case."""
 
 
 class LibraryInvalidOperation(LibraryError):
     """The operation does not apply to the item, for example a move into its
-    own subtree or a change to a trashed item."""
+    own subtree or a delete of the root."""
 
 
 class LibraryItemRef(BaseModel):
-    """One file or folder that a trash, restore or purge acts on."""
+    """One file or folder that a delete acts on."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -185,15 +182,13 @@ def can_read_version(
     file: ChatArtifact,
     version: ChatArtifactVersion,
 ) -> bool:
-    """Whether the user may open the version: they own the file, or the file
-    is not trashed and the version was written by a chat that they can read
-    (a shared chat's readers keep the versions it wrote)."""
+    """Whether the user may open the version: they own the file, or the
+    version was written by a chat that they can read (a shared chat's
+    readers keep the versions it wrote)."""
     if owns_library_item(user.id, file):
         return True
-    return (
-        file.trashed_at is None
-        and version.chat_session_id is not None
-        and user_can_read_chat_session(db_session, version.chat_session_id, user.id)
+    return version.chat_session_id is not None and user_can_read_chat_session(
+        db_session, version.chat_session_id, user.id
     )
 
 
@@ -275,7 +270,7 @@ def _require_kept_extension(current: str | None, name: str) -> None:
         raise LibraryInvalidOperation(f"'{name}' has no name before its extension")
 
 
-def _live_sibling_names(
+def _sibling_names(
     db_session: Session,
     folder_id: UUID,
     kind: LibraryItemKind,
@@ -285,34 +280,14 @@ def _live_sibling_names(
     if kind == LibraryItemKind.FILE:
         names = select(func.lower(ChatArtifact.name)).where(
             ChatArtifact.folder_id == folder_id,
-            ChatArtifact.trashed_at.is_(None),
             ChatArtifact.id != exclude_id if exclude_id else true(),
         )
     else:
         names = select(func.lower(LibraryFolder.name)).where(
             LibraryFolder.parent_id == folder_id,
-            LibraryFolder.trashed_at.is_(None),
             LibraryFolder.id != exclude_id if exclude_id else true(),
         )
     return {name for name in db_session.scalars(names) if name is not None}
-
-
-def free_library_name(
-    db_session: Session,
-    folder_id: UUID,
-    name: str,
-    kind: LibraryItemKind,
-    *,
-    exclude_id: UUID | None = None,
-) -> str:
-    """`name`, or the first "stem (n).ext" from n = 2 that no live sibling of
-    the same kind has, ignoring case. The caller holds the folder's lock, so
-    the name stays free until it commits."""
-    return _free_name(
-        _live_sibling_names(db_session, folder_id, kind, exclude_id=exclude_id),
-        name,
-        kind,
-    )
 
 
 def _free_name(taken: set[str], name: str, kind: LibraryItemKind) -> str:
@@ -337,7 +312,7 @@ def _require_free_name(
     *,
     exclude_id: UUID | None = None,
 ) -> None:
-    if name.lower() in _live_sibling_names(
+    if name.lower() in _sibling_names(
         db_session, folder_id, kind, exclude_id=exclude_id
     ):
         raise LibraryNameTaken(f"'{name}' already exists in this folder")
@@ -345,7 +320,7 @@ def _require_free_name(
 
 def require_free_file_name(db_session: Session, file_id: UUID, name: str) -> str:
     """`name`, checked (`check_library_name`, `_require_kept_extension`),
-    when no other live file of the file's folder has it; else
+    when no other file of the file's folder has it; else
     LibraryNameTaken. A rename that races this one still hits the unique
     index, which `rename_library_file__no_commit` and `save_chat_artifact`
     turn into LibraryNameTaken too."""
@@ -382,8 +357,7 @@ def lock_folder_for_new_file(
 ) -> LibraryPlacement:
     """Lock the folder that a new file of `owner_user_id` goes in (`folder_id`,
     by default the owner's root) and pick a free name for it there. Raises
-    LibraryNotFound for a folder of another drive, and
-    LibraryInvalidOperation for a trashed folder."""
+    LibraryNotFound for a folder of another drive or a deleted folder."""
     if folder_id is None:
         folder_id = get_or_create_library_root(db_session, owner_user_id).id
     folder = db_session.execute(
@@ -392,12 +366,14 @@ def lock_folder_for_new_file(
     if folder is None or not owns_library_item(owner_user_id, folder):
         raise LibraryNotFound("Folder not found")
     db_session.refresh(folder)
-    if folder.trashed_at is not None:
-        raise LibraryInvalidOperation(f"The folder '{folder.name}' is in the Trash")
     return LibraryPlacement(
         folder_id=folder.id,
         root_id=folder.root_id,
-        name=free_library_name(db_session, folder.id, name, LibraryItemKind.FILE),
+        name=_free_name(
+            _sibling_names(db_session, folder.id, LibraryItemKind.FILE),
+            name,
+            LibraryItemKind.FILE,
+        ),
     )
 
 
@@ -577,11 +553,10 @@ def delete_versionless_artifacts(
     )
 
 
-def delete_chat_artifact(artifact_id: UUID, *, only_if_trashed: bool = False) -> int:
+def delete_chat_artifact(artifact_id: UUID) -> int:
     """Hard-delete the file `artifact_id`: each version's thumbnail, preview
     and file, oldest first (delete_chat_artifact_files), then the row, and
-    return the number of versions deleted (0 when the file is gone, or, with
-    `only_if_trashed`, no longer trashed, so a concurrent restore wins). It
+    return the number of versions deleted (0 when the file is gone). It
     holds the row lock throughout, so a concurrent publish of the file waits.
     Raises the first failed file delete and stops there, so the newest
     version stays with the file and a later publish never reuses a deleted
@@ -595,10 +570,7 @@ def delete_chat_artifact(artifact_id: UUID, *, only_if_trashed: bool = False) ->
         if (
             db_session.scalar(
                 select(ChatArtifact.id)
-                .where(
-                    ChatArtifact.id == artifact_id,
-                    ChatArtifact.trashed_at.is_not(None) if only_if_trashed else true(),
-                )
+                .where(ChatArtifact.id == artifact_id)
                 .with_for_update()
             )
             is None
@@ -631,13 +603,7 @@ class LibraryVersionRef(BaseModel):
     chat_session_id: UUID | None
 
 
-class LibraryHead(LibraryVersionRef):
-    """A file's newest available version, and whether the file is trashed."""
-
-    trashed: bool
-
-
-def get_library_head(db_session: Session, file_id: UUID) -> LibraryHead | None:
+def get_library_head(db_session: Session, file_id: UUID) -> LibraryVersionRef | None:
     """The newest available version of the file (`newest_available_version`,
     the version a compare-and-swap save checks), or None without one."""
     newest = newest_available_version()
@@ -647,7 +613,6 @@ def get_library_head(db_session: Session, file_id: UUID) -> LibraryHead | None:
             newest.c.file_id,
             ChatArtifactVersion.content_sha256,
             newest.c.version_chat_session_id,
-            ChatArtifact.trashed_at.is_not(None).label("trashed"),
         )
         .select_from(ChatArtifact)
         .join(newest, true())
@@ -662,12 +627,11 @@ def get_library_head(db_session: Session, file_id: UUID) -> LibraryHead | None:
     ).one_or_none()
     if row is None:
         return None
-    return LibraryHead(
+    return LibraryVersionRef(
         version=row.version,
         file_id=row.file_id,
         content_sha256=row.content_sha256,
         chat_session_id=row.version_chat_session_id,
-        trashed=row.trashed,
     )
 
 
@@ -759,12 +723,11 @@ def get_library_folder_name(db_session: Session, folder_id: UUID) -> str | None:
 def get_chat_file_at_path(
     db_session: Session, chat_session_id: UUID, vm_path: str
 ) -> UUID | None:
-    """The live file that the chat published at the VM path, if any."""
+    """The file that the chat published at the VM path, if any."""
     return db_session.scalar(
         select(ChatArtifact.id).where(
             ChatArtifact.chat_session_id == chat_session_id,
             ChatArtifact.path == vm_path,
-            ChatArtifact.trashed_at.is_(None),
         )
     )
 
@@ -784,14 +747,11 @@ def newest_version_written_by_chat(
 def get_library_checkouts(
     db_session: Session, chat_session_id: UUID
 ) -> list[LibraryCheckout]:
-    """The chat's checkouts whose file is live."""
+    """The chat's checkouts."""
     return list(
         db_session.scalars(
-            select(LibraryCheckout)
-            .join(ChatArtifact, ChatArtifact.id == LibraryCheckout.file_id)
-            .where(
-                LibraryCheckout.chat_session_id == chat_session_id,
-                ChatArtifact.trashed_at.is_(None),
+            select(LibraryCheckout).where(
+                LibraryCheckout.chat_session_id == chat_session_id
             )
         )
     )
@@ -839,12 +799,10 @@ class AdoptResult(BaseModel):
 def adopt_unplaced_files(db_session: Session) -> AdoptResult:
     """Place the files that old code inserted without a folder in their
     creator's My Library root, under a free name, at most ADOPT_BATCH_SIZE a
-    run. A file whose chat is deleted goes there already in the Trash, as
-    the migration (ac494296dcae_add_library) places such files: old code
-    hid it, so it does not come back as a live file. Deletes every
-    versionless row, placed or not: an interrupted delete leaves one, and so
-    does an old-code hard chat delete during a rolling deploy, which deletes
-    the chat's versions but not a file that new code placed. Returns the
+    run, as the migration (ac494296dcae_add_library) places files. Deletes
+    every versionless row, placed or not: an interrupted delete leaves one,
+    and so does an old-code hard chat delete during a rolling deploy, which
+    deletes the chat's versions but not a file that new code placed. Returns the
     unplaced rows without a creator (orphans of an old-code user delete),
     which the caller purges. Commits once per drive."""
     deleted_ids = delete_versionless_artifacts(db_session)
@@ -884,36 +842,22 @@ def adopt_unplaced_files(db_session: Session) -> AdoptResult:
                 func.coalesce(ChatArtifact.name, newest.c.name, newest_any).label(
                     "name"
                 ),
-                func.coalesce(ChatSession.deleted, False).label("chat_deleted"),
             )
             .select_from(ChatArtifact)
             .outerjoin(newest, true())
-            .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
             .where(ChatArtifact.folder_id.is_(None), ChatArtifact.user_id == owner_id)
             .order_by(ChatArtifact.created_at, ChatArtifact.id)
             .limit(ADOPT_BATCH_SIZE - placed)
             .with_for_update(of=ChatArtifact, skip_locked=True)
         ).all()
-        taken = _live_sibling_names(db_session, root.id, LibraryItemKind.FILE)
-        now = datetime.now(timezone.utc)
+        taken = _sibling_names(db_session, root.id, LibraryItemKind.FILE)
         for row in rows:
-            name = row.name or str(row.id)
-            if row.chat_deleted:
-                values = {
-                    "name": name,
-                    "trashed_at": now,
-                    "trash_root_id": row.id,
-                    "path": None,
-                    **_INDEX_REMOVED,
-                }
-            else:
-                name = _free_name(taken, name, LibraryItemKind.FILE)
-                taken.add(name.lower())
-                values = {"name": name, **INDEX_PENDING}
+            name = _free_name(taken, row.name or str(row.id), LibraryItemKind.FILE)
+            taken.add(name.lower())
             db_session.execute(
                 update(ChatArtifact)
                 .where(ChatArtifact.id == row.id)
-                .values(folder_id=root.id, root_id=root.id, **values)
+                .values(folder_id=root.id, root_id=root.id, name=name, **INDEX_PENDING)
             )
             placed += 1
         db_session.commit()
@@ -925,13 +869,12 @@ def adopt_unplaced_files(db_session: Session) -> AdoptResult:
 
 def file_is_searchable() -> ColumnElement[bool]:
     """Whether the ChatArtifact row in the enclosing query may have a search
-    document: it is placed and not trashed, and it and every folder above it
-    are searchable."""
+    document: it is placed, and it and every folder above it are
+    searchable."""
     parent = aliased(LibraryFolder)
     ancestor = aliased(LibraryFolder)
     return and_(
         ChatArtifact.folder_id.is_not(None),
-        ChatArtifact.trashed_at.is_(None),
         ChatArtifact.searchable.is_(True),
         ~select(ancestor.id)
         .select_from(parent)
@@ -1023,16 +966,14 @@ def create_library_folder__no_commit(
     db_session: Session, user_id: UUID, parent_id: UUID | None, name: str
 ) -> LibraryFolder:
     """A new folder in `parent_id`, by default the user's root. Raises
-    LibraryNameTaken when a live sibling folder has the name. It locks the
+    LibraryNameTaken when a sibling folder has the name. It locks the
     root first: the folder copies its parent's ancestors, which a concurrent
-    move or trash of an ancestor would otherwise miss."""
+    move or delete of an ancestor would otherwise miss."""
     name = check_library_name(name)
     root = _lock_root(db_session, user_id)
     if parent_id is None:
         parent_id = root.id
     parent = _lock_owned_folder(db_session, user_id, parent_id)
-    if parent.trashed_at is not None:
-        raise LibraryInvalidOperation(f"The folder '{parent.name}' is in the Trash")
     if len(parent.ancestor_ids) + 1 > LIBRARY_FOLDER_MAX_DEPTH:
         raise LibraryInvalidOperation(
             f"Folders can be at most {LIBRARY_FOLDER_MAX_DEPTH} levels deep"
@@ -1069,8 +1010,6 @@ def rename_library_folder__no_commit(
     folder = _lock_owned_folder(db_session, user_id, folder_id)
     if folder.parent_id is None:
         raise LibraryInvalidOperation("My Library cannot be renamed")
-    if folder.trashed_at is not None:
-        raise LibraryInvalidOperation("A folder in the Trash cannot be renamed")
     _require_free_name(
         db_session, folder.parent_id, name, LibraryItemKind.FOLDER, exclude_id=folder.id
     )
@@ -1088,20 +1027,20 @@ def rename_library_file__no_commit(
 ) -> None:
     """Give the file `file_id` of the user's drive the name `name`, and bump
     its updated_at as a publish does, which makes it PENDING for the search
-    index. Its file records keep their names. A file that is gone or
-    trashed raises LibraryNotFound, a name with another extension
+    index. Its file records keep their names. A file that is gone raises
+    LibraryNotFound, a name with another extension
     (`_require_kept_extension`) LibraryInvalidOperation, and a name that a
-    live file of its folder has LibraryNameTaken. The caller checks the
+    file of its folder has LibraryNameTaken. The caller checks the
     user's access, commits, and sends its indexing task.
 
     A version title that is the file's old name only repeats the file name,
     so the rename clears it and the label shows the new name. It locks the
-    root, then the file, then its versions, as a trash and a delete do."""
+    root, then the file, then its versions, as a delete does."""
     name = check_library_name(name)
     _lock_root(db_session, user_id)
     old = db_session.execute(
         select(ChatArtifact.name, ChatArtifact.folder_id)
-        .where(ChatArtifact.id == file_id, ChatArtifact.trashed_at.is_(None))
+        .where(ChatArtifact.id == file_id)
         .with_for_update()
     ).one_or_none()
     if old is None:
@@ -1149,8 +1088,6 @@ def set_library_searchable__no_commit(
     _lock_root(db_session, user_id)
     if item.kind == LibraryItemKind.FOLDER:
         folder = _lock_owned_folder(db_session, user_id, item.id)
-        if folder.trashed_at is not None:
-            raise LibraryInvalidOperation("A folder in the Trash cannot be changed")
         db_session.execute(
             update(LibraryFolder)
             .where(LibraryFolder.id == folder.id)
@@ -1159,8 +1096,6 @@ def set_library_searchable__no_commit(
         removed, pending = _sync_search_state(db_session, _files_in_subtree(folder))
     else:
         file = get_owned_library_file(db_session, user_id, item.id)
-        if file.trashed_at is not None:
-            raise LibraryInvalidOperation("A file in the Trash cannot be changed")
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == file.id)
@@ -1202,12 +1137,10 @@ def move_library_file__no_commit(
     db_session: Session, user_id: UUID, file_id: UUID, folder_id: UUID
 ) -> LibraryIndexChanges:
     """Move a file into another folder of the same drive. Raises
-    LibraryNameTaken when a live file there has its name."""
+    LibraryNameTaken when a file there has its name."""
     _lock_root(db_session, user_id)
     target = _lock_owned_folder(db_session, user_id, folder_id)
     file = get_owned_library_file(db_session, user_id, file_id)
-    if file.trashed_at is not None or target.trashed_at is not None:
-        raise LibraryInvalidOperation("Items in the Trash cannot be moved")
     if file.folder_id == target.id:
         return LibraryIndexChanges()
     _require_free_name(
@@ -1235,8 +1168,6 @@ def move_library_folder__no_commit(
     target = _lock_owned_folder(db_session, user_id, parent_id)
     if folder.parent_id is None:
         raise LibraryInvalidOperation("My Library cannot be moved")
-    if folder.trashed_at is not None or target.trashed_at is not None:
-        raise LibraryInvalidOperation("Items in the Trash cannot be moved")
     if folder.parent_id == target.id:
         return LibraryIndexChanges()
     if target.id == folder.id or folder.id in target.ancestor_ids:
@@ -1269,270 +1200,133 @@ def move_library_folder__no_commit(
     return LibraryIndexChanges(remove_ids=removed, index_ids=pending)
 
 
-# --- Trash, restore, purge ---------------------------------------------------
+# --- Delete -----------------------------------------------------------------
 
 
-def trash_library_items__no_commit(
-    db_session: Session, user_id: UUID, items: Sequence[LibraryItemRef]
-) -> LibraryIndexChanges:
-    """Move files and folders to the Trash: each item and every live item
-    below it gets `trashed_at` and `trash_root_id = item`, and its files lose
-    their VM path and leave the search index. An item already in the Trash
-    is skipped. Returns the index work for after the commit."""
-    _lock_root(db_session, user_id)
-    now = datetime.now(timezone.utc)
-    removed: list[UUID] = []
-    for item in items:
-        if item.kind == LibraryItemKind.FOLDER:
-            folder = _lock_owned_folder(db_session, user_id, item.id)
-            if folder.parent_id is None:
-                raise LibraryInvalidOperation("My Library cannot be moved to the Trash")
-            if folder.trashed_at is not None:
-                continue
-            db_session.execute(
-                update(LibraryFolder)
-                .where(_subtree_folder_ids(folder), LibraryFolder.trashed_at.is_(None))
-                .values(trashed_at=now, trash_root_id=folder.id)
-                .execution_options(synchronize_session=False)
-            )
-            files_where: ColumnElement[bool] = _files_in_subtree(folder)
-        else:
-            file = get_owned_library_file(db_session, user_id, item.id)
-            if file.trashed_at is not None:
-                continue
-            files_where = ChatArtifact.id == file.id
-        removed += db_session.scalars(
-            update(ChatArtifact)
-            .where(files_where, ChatArtifact.trashed_at.is_(None))
-            .values(trashed_at=now, trash_root_id=item.id, path=None, **_INDEX_REMOVED)
-            .returning(ChatArtifact.id)
-            .execution_options(synchronize_session=False)
-        )
-    db_session.expire_all()
-    return LibraryIndexChanges(remove_ids=removed)
-
-
-class LibraryRestoredItem(LibraryItemRef):
-    """A restored item and the name it came back under."""
-
-    name: str
-
-
-class LibraryRestoreResult(LibraryIndexChanges):
-    restored: list[LibraryRestoredItem] = []
-
-
-def restore_library_items__no_commit(
-    db_session: Session, user_id: UUID, items: Sequence[LibraryItemRef]
-) -> LibraryRestoreResult:
-    """Restore trashed items, each with everything that went to the Trash
-    with it. An item that went with a folder can come back alone. An item
-    whose folder is still in the Trash goes to the drive root, and a name
-    that a live sibling took gets " (n)". Returns the final names and the
-    index work for after the commit."""
-    root = _lock_root(db_session, user_id)
-    result = LibraryRestoreResult()
-    for item in items:
-        if item.kind == LibraryItemKind.FOLDER:
-            folder = _lock_owned_folder(db_session, user_id, item.id)
-            if folder.trashed_at is None or folder.parent_id is None:
-                raise LibraryInvalidOperation(
-                    "Only an item in the Trash can be restored"
-                )
-            trash_root_id = folder.trash_root_id
-            parent = db_session.get_one(LibraryFolder, folder.parent_id)
-            if parent.trashed_at is not None:
-                _move_folder_to_root__no_commit(db_session, folder, root)
-                parent = root
-            name = free_library_name(
-                db_session,
-                parent.id,
-                folder.name,
-                LibraryItemKind.FOLDER,
-                exclude_id=folder.id,
-            )
-            db_session.execute(
-                update(LibraryFolder)
-                .where(LibraryFolder.id == folder.id)
-                .values(name=name)
-                .execution_options(synchronize_session=False)
-            )
-            db_session.execute(
-                update(LibraryFolder)
-                .where(
-                    _subtree_folder_ids(folder),
-                    LibraryFolder.trash_root_id == trash_root_id,
-                )
-                .values(trashed_at=None, trash_root_id=None)
-                .execution_options(synchronize_session=False)
-            )
-            restored = list(
-                db_session.scalars(
-                    update(ChatArtifact)
-                    .where(
-                        _files_in_subtree(folder),
-                        ChatArtifact.trash_root_id == trash_root_id,
-                    )
-                    .values(trashed_at=None, trash_root_id=None)
-                    .returning(ChatArtifact.id)
-                    .execution_options(synchronize_session=False)
-                )
-            )
-        else:
-            file = db_session.get(ChatArtifact, item.id)
-            if file is None or not owns_library_item(user_id, file):
-                raise LibraryNotFound("File not found")
-            if file.trashed_at is None or file.folder_id is None:
-                raise LibraryInvalidOperation(
-                    "Only an item in the Trash can be restored"
-                )
-            folder_id = file.folder_id
-            parent = db_session.get_one(LibraryFolder, folder_id)
-            if parent.trashed_at is not None:
-                folder_id = root.id
-            name = free_library_name(
-                db_session,
-                folder_id,
-                file.name or str(file.id),
-                LibraryItemKind.FILE,
-                exclude_id=file.id,
-            )
-            db_session.execute(
-                update(ChatArtifact)
-                .where(ChatArtifact.id == file.id)
-                .values(
-                    folder_id=folder_id, name=name, trashed_at=None, trash_root_id=None
-                )
-                .execution_options(synchronize_session=False)
-            )
-            restored = [file.id]
-        result.restored.append(
-            LibraryRestoredItem(kind=item.kind, id=item.id, name=name)
-        )
-        db_session.expire_all()
-        item_removed, item_pending = _sync_search_state(
-            db_session, ChatArtifact.id.in_(restored)
-        )
-        result.remove_ids += item_removed
-        result.index_ids += item_pending
-    return result
-
-
-def _move_folder_to_root__no_commit(
-    db_session: Session, folder: LibraryFolder, root: LibraryFolder
-) -> None:
-    _rebase_descendants(db_session, folder, [root.id])
-    db_session.execute(
-        update(LibraryFolder)
-        .where(LibraryFolder.id == folder.id)
-        .values(parent_id=root.id, ancestor_ids=[root.id])
-        .execution_options(synchronize_session=False)
-    )
-
-
-class LibraryPurgeTargets(BaseModel):
-    """What a purge deletes: trashed files, one at a time with their stored
-    files, then the trashed folders that are left empty."""
+class LibraryDeleteTargets(BaseModel):
+    """What a delete removes: files, one at a time with their stored files,
+    then the folders."""
 
     file_ids: list[UUID]
     folder_ids: list[UUID]
 
 
-def collect_library_purge_targets__no_commit(
+def collect_library_delete_targets__no_commit(
     db_session: Session, user_id: UUID, items: Sequence[LibraryItemRef]
-) -> LibraryPurgeTargets:
-    """The trashed files and folders that a "Delete forever" of `items`
-    removes. Each item must be one that the user moved to the Trash."""
+) -> LibraryDeleteTargets:
+    """The files and folders that a delete of `items` removes: each item,
+    and for a folder every file below it."""
     _lock_root(db_session, user_id)
     file_ids: list[UUID] = []
     folder_ids: list[UUID] = []
     for item in items:
         if item.kind == LibraryItemKind.FOLDER:
             folder = _lock_owned_folder(db_session, user_id, item.id)
-            if folder.trash_root_id != folder.id:
-                raise LibraryInvalidOperation("Only items in the Trash can be deleted")
+            if folder.parent_id is None:
+                raise LibraryInvalidOperation("My Library cannot be deleted")
             folder_ids.append(folder.id)
             file_ids += db_session.scalars(
-                select(ChatArtifact.id).where(
-                    _files_in_subtree(folder), ChatArtifact.trashed_at.is_not(None)
-                )
+                select(ChatArtifact.id).where(_files_in_subtree(folder))
             )
         else:
-            file = get_owned_library_file(db_session, user_id, item.id)
-            if file.trash_root_id != file.id:
-                raise LibraryInvalidOperation("Only items in the Trash can be deleted")
-            file_ids.append(file.id)
-    return LibraryPurgeTargets(file_ids=file_ids, folder_ids=folder_ids)
-
-
-def collect_expired_trash__no_commit(
-    db_session: Session, *, older_than: timedelta = timedelta(days=LIBRARY_TRASH_DAYS)
-) -> LibraryPurgeTargets:
-    """The trashed items of every drive that the user trashed more than
-    `older_than` ago, with everything below them."""
-    cutoff = datetime.now(timezone.utc) - older_than
-    folders = db_session.scalars(
-        select(LibraryFolder).where(
-            LibraryFolder.trash_root_id == LibraryFolder.id,
-            LibraryFolder.trashed_at < cutoff,
-        )
-    ).all()
-    file_ids = list(
-        db_session.scalars(
-            select(ChatArtifact.id).where(
-                ChatArtifact.trash_root_id == ChatArtifact.id,
-                ChatArtifact.trashed_at < cutoff,
-            )
-        )
-    )
-    for folder in folders:
-        file_ids += db_session.scalars(
-            select(ChatArtifact.id).where(
-                _files_in_subtree(folder), ChatArtifact.trashed_at.is_not(None)
-            )
-        )
-    return LibraryPurgeTargets(
-        file_ids=list(dict.fromkeys(file_ids)),
-        folder_ids=[folder.id for folder in folders],
+            file_ids.append(get_owned_library_file(db_session, user_id, item.id).id)
+    return LibraryDeleteTargets(
+        file_ids=list(dict.fromkeys(file_ids)), folder_ids=folder_ids
     )
 
 
-class LibraryPurgeResult(BaseModel):
-    """The files a purge deleted, which leave the search index, and the ones
-    whose stored files failed to delete, which stay in the Trash for a
+class LibraryDeleteResult(BaseModel):
+    """The files a delete removed, and the files and folders that it could
+    not delete yet (a stored file failed to delete), which stay for a
     retry."""
 
-    purged_ids: list[UUID]
+    deleted_ids: list[UUID]
     failed_ids: list[UUID]
 
 
-def purge_library_targets(targets: LibraryPurgeTargets) -> LibraryPurgeResult:
-    """Delete the target files, each with its stored files and only while it
-    is still trashed (delete_chat_artifact), then the target folders that are
-    still trashed and hold no file anymore."""
-    purged_ids: list[UUID] = []
-    failed_ids: list[UUID] = []
-    for file_id in targets.file_ids:
+def _delete_files(file_ids: Sequence[UUID], result: LibraryDeleteResult) -> None:
+    """Delete each file (delete_chat_artifact), then its search document at
+    once, so a stop midway leaves no document of a deleted file."""
+    from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+
+    for file_id in file_ids:
         try:
-            if delete_chat_artifact(file_id, only_if_trashed=True):
-                purged_ids.append(file_id)
+            if delete_chat_artifact(file_id):
+                result.deleted_ids.append(file_id)
+                delete_chat_artifacts_from_index([file_id])
         except Exception:
-            logger.exception("library_purge_failed file=%s", file_id)
-            failed_ids.append(file_id)
+            logger.exception("library_delete_failed file=%s", file_id)
+            result.failed_ids.append(file_id)
+
+
+def delete_owned_library_items(
+    user_id: UUID, items: Sequence[LibraryItemRef]
+) -> LibraryDeleteResult:
+    """Delete the user's `items` for good: collect the targets under the root
+    lock and commit, then delete them (delete_library_targets) with no lock
+    or transaction held across the file store calls."""
     with get_session_with_current_tenant() as db_session:
-        for folder_id in targets.folder_ids:
-            folder = db_session.get(LibraryFolder, folder_id)
-            if folder is None or folder.trashed_at is None:
-                continue
-            db_session.execute(
-                delete(LibraryFolder).where(
-                    LibraryFolder.id == folder.id,
-                    LibraryFolder.trashed_at.is_not(None),
-                    ~select(ChatArtifact.id).where(_files_in_subtree(folder)).exists(),
-                )
-            )
+        targets = collect_library_delete_targets__no_commit(db_session, user_id, items)
         db_session.commit()
-    return LibraryPurgeResult(purged_ids=purged_ids, failed_ids=failed_ids)
+    return delete_library_targets(targets)
+
+
+def delete_library_targets(targets: LibraryDeleteTargets) -> LibraryDeleteResult:
+    """Delete the target files, each with its stored files and then its
+    search document, then the target folders with everything below them.
+
+    The folder step locks the root and the folders FOR UPDATE, as a new file,
+    a new folder and a move do, so nothing new can go into them. It deletes
+    the files that went into them after the collection, then the folders
+    (the parent FK cascades). A folder that still holds a file that failed
+    to delete stays, and is in `failed_ids`."""
+    result = LibraryDeleteResult(deleted_ids=[], failed_ids=[])
+    _delete_files(targets.file_ids, result)
+    if not targets.folder_ids:
+        return result
+    with get_session_with_current_tenant() as db_session:
+        root_ids = db_session.scalars(
+            select(LibraryFolder.root_id)
+            .where(LibraryFolder.id.in_(targets.folder_ids))
+            .distinct()
+        ).all()
+        for root_id in sorted(root_ids):
+            db_session.execute(
+                select(LibraryFolder.id)
+                .where(LibraryFolder.id == root_id)
+                .with_for_update()
+            )
+        subtree = or_(
+            LibraryFolder.id.in_(targets.folder_ids),
+            LibraryFolder.ancestor_ids.overlap(list(targets.folder_ids)),
+        )
+        folder_ids = db_session.scalars(
+            select(LibraryFolder.id)
+            .where(subtree)
+            .order_by(LibraryFolder.id)
+            .with_for_update()
+        ).all()
+        late = select(ChatArtifact.id).where(ChatArtifact.folder_id.in_(folder_ids))
+        _delete_files(
+            [
+                file_id
+                for file_id in db_session.scalars(late)
+                if file_id not in result.failed_ids
+            ],
+            result,
+        )
+        if db_session.scalars(late.limit(1)).first() is not None:
+            result.failed_ids += targets.folder_ids
+            return result
+        try:
+            db_session.execute(
+                delete(LibraryFolder).where(LibraryFolder.id.in_(targets.folder_ids))
+            )
+            db_session.commit()
+        except IntegrityError:
+            logger.exception("library_delete_folders_failed")
+            result.failed_ids += targets.folder_ids
+    return result
 
 
 def purge_user_library__no_commit(
@@ -1634,15 +1428,12 @@ def get_library_folder_path(db_session: Session, folder_id: UUID) -> Row | None:
 def list_library_folder_paths(
     db_session: Session, parent_id: UUID, limit: int
 ) -> list[Row]:
-    """Up to `limit` live child folders of `parent_id` by name, each with
+    """Up to `limit` child folders of `parent_id` by name, each with
     its `id`, `name` and `path` (`library_folder_path`)."""
     return list(
         db_session.execute(
             _folder_paths()
-            .where(
-                LibraryFolder.parent_id == parent_id,
-                LibraryFolder.trashed_at.is_(None),
-            )
+            .where(LibraryFolder.parent_id == parent_id)
             .order_by(func.lower(LibraryFolder.name), LibraryFolder.id)
             .limit(limit)
         ).all()
@@ -1679,7 +1470,6 @@ def library_file_rows(*where: ColumnElement[bool]) -> tuple[Select, LateralFromC
             ChatArtifact.updated_at,
             ChatArtifact.chat_session_id,
             ChatArtifact.searchable,
-            ChatArtifact.trashed_at,
             ChatArtifact.source,
             newest.c.version,
             newest.c.file_id,
@@ -1735,15 +1525,12 @@ def list_library_child_folders(
     after: LibraryPagePosition | None,
     limit: int,
 ) -> list[Row]:
-    """Up to `limit` live child folders of `parent_id` (each row: the
+    """Up to `limit` child folders of `parent_id` (each row: the
     LibraryFolder and its `sort_key`), by name, or newest change first."""
     return list(
         db_session.execute(
             _keyset_page(
-                select(LibraryFolder).where(
-                    LibraryFolder.parent_id == parent_id,
-                    LibraryFolder.trashed_at.is_(None),
-                ),
+                select(LibraryFolder).where(LibraryFolder.parent_id == parent_id),
                 func.lower(LibraryFolder.name)
                 if sort_by_name
                 else LibraryFolder.updated_at,
@@ -1764,11 +1551,9 @@ def list_library_folder_files(
     after: LibraryPagePosition | None,
     limit: int,
 ) -> list[Row]:
-    """Up to `limit` live files of the folder (`library_file_rows`, with
+    """Up to `limit` files of the folder (`library_file_rows`, with
     `sort_key`), by name, or newest change first."""
-    statement, _ = library_file_rows(
-        ChatArtifact.folder_id == folder_id, ChatArtifact.trashed_at.is_(None)
-    )
+    statement, _ = library_file_rows(ChatArtifact.folder_id == folder_id)
     return list(
         db_session.execute(
             _keyset_page(
@@ -1786,77 +1571,21 @@ def list_library_folder_files(
 
 
 def count_library_items(db_session: Session, root_id: UUID) -> tuple[int, int]:
-    """(live folders below the root, live files) of a drive."""
+    """(folders below the root, files) of a drive."""
     folders = db_session.scalar(
         select(func.count())
         .select_from(LibraryFolder)
         .where(
             LibraryFolder.root_id == root_id,
             LibraryFolder.id != root_id,
-            LibraryFolder.trashed_at.is_(None),
         )
     )
     files = db_session.scalar(
         select(func.count())
         .select_from(ChatArtifact)
-        .where(ChatArtifact.root_id == root_id, ChatArtifact.trashed_at.is_(None))
+        .where(ChatArtifact.root_id == root_id)
     )
     return folders or 0, files or 0
-
-
-def list_library_trash_folders(
-    db_session: Session,
-    root_id: UUID,
-    *,
-    after: LibraryPagePosition | None,
-    limit: int,
-) -> list[Row]:
-    """Up to `limit` folders that the user moved to the Trash (each row:
-    the LibraryFolder and its `sort_key`), newest trash first."""
-    return list(
-        db_session.execute(
-            _keyset_page(
-                select(LibraryFolder).where(
-                    LibraryFolder.root_id == root_id,
-                    LibraryFolder.trashed_at.is_not(None),
-                    LibraryFolder.trash_root_id == LibraryFolder.id,
-                ),
-                LibraryFolder.trashed_at,
-                LibraryFolder.id,
-                descending=True,
-                after=after,
-                limit=limit,
-            )
-        ).all()
-    )
-
-
-def list_library_trash_files(
-    db_session: Session,
-    root_id: UUID,
-    *,
-    after: LibraryPagePosition | None,
-    limit: int,
-) -> list[Row]:
-    """Up to `limit` files that the user moved to the Trash
-    (`library_file_rows`, with `sort_key`), newest trash first."""
-    statement, _ = library_file_rows(
-        ChatArtifact.root_id == root_id,
-        ChatArtifact.trashed_at.is_not(None),
-        ChatArtifact.trash_root_id == ChatArtifact.id,
-    )
-    return list(
-        db_session.execute(
-            _keyset_page(
-                statement,
-                ChatArtifact.trashed_at,
-                ChatArtifact.id,
-                descending=True,
-                after=after,
-                limit=limit,
-            )
-        ).all()
-    )
 
 
 def list_library_file_versions(db_session: Session, file_id: UUID) -> list[Row]:
@@ -1894,13 +1623,12 @@ def list_recent_library_files(
     after: LibraryPagePosition | None,
     limit: int,
 ) -> list[Row]:
-    """Up to `limit` live files of the drive whose name holds `query` (any
+    """Up to `limit` files of the drive whose name holds `query` (any
     case), newest change first from ix_chat_artifact_root_id_updated_at, or
     by name; each row has `sort_key`, the lowercase name or the change time
     that `after` (the last row's sort key and id) pages from."""
     statement, _ = library_file_rows(
         ChatArtifact.root_id == root_id,
-        ChatArtifact.trashed_at.is_(None),
         true() if not query else ChatArtifact.name.icontains(query, autoescape=True),
     )
     return list(

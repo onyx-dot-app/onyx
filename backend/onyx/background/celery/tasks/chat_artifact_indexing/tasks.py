@@ -2,8 +2,7 @@
 processing queue, and the Library's periodic upkeep. A publish sends the
 task of each file it made PENDING (indexing/chat_artifact_index.py); the
 beat places the files that old code left unplaced, then sends the rest: lost
-sends, retries, and every file after an embedding model swap. A daily task
-purges expired trash."""
+sends, retries, and every file after an embedding model swap."""
 
 from uuid import UUID
 
@@ -30,9 +29,7 @@ from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_in
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library import (
     adopt_unplaced_files,
-    collect_expired_trash__no_commit,
     delete_chat_artifact,
-    purge_library_targets,
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
@@ -123,30 +120,6 @@ def _adopt_unplaced_files() -> None:
             len(adopted.deleted_ids),
             len(purged),
         )
-
-
-@shared_task(  # ty: ignore[invalid-argument-type]
-    name=OnyxCeleryTask.LIBRARY_PURGE_TRASH,
-    bind=True,
-    ignore_result=True,
-)
-def library_purge_trash(self: Task, *, tenant_id: str) -> None:  # noqa: ARG001
-    """Purge the Library items of every drive trashed more than
-    LIBRARY_TRASH_DAYS ago. A file restored meanwhile stays
-    (db/library.py:purge_library_targets); a failed file stays in the Trash
-    for the next run."""
-    with get_session_with_current_tenant() as db_session:
-        targets = collect_expired_trash__no_commit(db_session)
-    if not targets.file_ids and not targets.folder_ids:
-        return
-    result = purge_library_targets(targets)
-    delete_chat_artifacts_from_index(result.purged_ids)
-    task_logger.info(
-        "library_purge_trash - purged %s files, %s failed, tenant=%s",
-        len(result.purged_ids),
-        len(result.failed_ids),
-        tenant_id,
-    )
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
