@@ -320,9 +320,7 @@ export function serializeEndpointRow(row: EndpointRow): string {
 }
 
 export function parseEndpointLines(value: string): EndpointRow[] {
-  const lines = value.split("\n");
-  if (lines.length === 0) return [{ method: "GET", path: "", name: "" }];
-  return lines.map(parseEndpointLine);
+  return value.split("\n").map(parseEndpointLine);
 }
 
 export function serializeEndpointRows(rows: EndpointRow[]): string {
