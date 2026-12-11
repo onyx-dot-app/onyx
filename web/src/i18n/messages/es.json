@@ -403,6 +403,10 @@
         "jira": {
           "description": "Gestor de issues de Atlassian"
         },
+        "jira_service_management": {
+          "description": "Tickets de Jira Service Management"
+        },
+
         "productboard": {
           "description": "Gestión de producto"
         },
@@ -2270,6 +2274,7 @@
         "jiraProjectUrl": "URL del proyecto de Jira",
         "multipleRepos": "varios repositorios",
         "pageId": "ID de página",
+        "project": "Proyecto",
         "realm": "Realm",
         "repo": "Repositorio",
         "wikiUrl": "URL del wiki"
@@ -3211,6 +3216,24 @@
             "jql_query": {
               "label": "Consulta JQL",
               "description": "Una consulta JQL personalizada para filtrar los issues de Jira.\n\nIMPORTANTE: No incluyas filtros basados en tiempo en la consulta JQL, ya que entrarán en conflicto con la lógica del conector. Además, no incluyas cláusulas ORDER BY.\n\nConsulta la [documentación de JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) de Atlassian para más detalles sobre la sintaxis."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista negra de correos de comentarios",
+              "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar el conector de Jira Service Management",
+          "subtext": "Indexa las solicitudes del service desk (tickets) de un proyecto de Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "URL del sitio",
+              "placeholder": "https://tu-dominio.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clave de proyecto",
+              "description": "La clave de un proyecto específico a indexar (p. ej., 'PROJ')."
             },
             "comment_email_blacklist": {
               "label": "Lista negra de correos de comentarios",

@@ -89,6 +89,11 @@ export interface JiraConfig {
   jql_query?: string;
 }
 
+export interface JiraServiceManagementConfig {
+  project_key?: string;
+  comment_email_blacklist?: string[];
+}
+
 export interface SalesforceConfig {
   requested_objects?: string[];
 }

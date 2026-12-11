@@ -1,0 +1,121 @@
+---
+title: "Jira Service Management"
+description: "Access service desk requests from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes the service desk requests (tickets) from the JSM project you select.
+Onyx checks Jira for new and changed requests on the connector's refresh schedule. The default is every **30** minutes.
+
+For every service desk request, this connector pulls:
+
+- Title
+- Description
+- [Common fields](#indexed-metadata)
+- Comments
+
+The connector can index only the content that its Jira account can access.
+An API token does not give its owner additional Jira permissions.
+
+## Jira Cloud setup
+
+Jira Cloud is hosted and updated by Atlassian. Its site URL usually ends in `atlassian.net`.
+If your organization manages its Jira deployment and version, use the [Jira Data Center setup](#jira-data-center-setup).
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account for the connector.
+This makes its access easier to review and prevents a personal account change from stopping the connector.
+
+### 2. Grant access
+
+Ask a Jira administrator to confirm these access points while signed in as the connector account:
+
+- The account has Jira Service Management (JSM) product access.
+- The account can view the service desk project that you want to index.
+- The account can open representative requests, including their descriptions and comments.
+
+The connector indexes the project as a whole. It does not filter by request type or by requester.
+
+### 3. Create the API token
+
+Create an API token from the connector account.
+Follow Atlassian's [API token
+instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
+
+For indexing, grant the token the `read:jira-work` and `read:servicedesk-request` scopes.
+
+## Jira Data Center setup
+
+These instructions apply to Jira Data Center 9 through 11.
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account for the connector.
+This makes its access easier to review and prevents a personal account change from stopping the connector.
+
+### 2. Grant access
+
+Data Center grants product access to groups, not individual accounts.
+Ask a Jira administrator to add the connector account to a group with Jira Service Management (JSM) product access,
+then grant the group a project role that can view the service desk project and its requests.
+
+### 3. Create the personal access token
+
+Create a personal access token from the connector account.
+Follow Atlassian's [Jira Data Center token
+instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+
+The token has the same access as its Jira account.
+Jira Data Center personal access tokens do not use Jira Cloud API scopes.
+
+## Configure the connector
+
+<Steps>
+  <Step title="Provide credentials">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**.
+    Select **New Jira Service Management Account**. For Jira Cloud,
+    enter the connector account's email address and API token. For Jira Data Center,
+    leave the email field empty and enter the personal access token.
+
+    Select **Create**.
+  </Step>
+
+  <Step title="Configure the Jira Service Management source">
+    Enter the Jira site in **Site URL**. For Jira Cloud, the URL is usually `https://your-domain.atlassian.net`.
+    Enable **Scoped API Token** if you created a Jira Cloud token with scopes.
+
+    Enter the key of the JSM service desk project in **Project Key**, for example `SMA`.
+
+    To exclude comments from specified accounts, add their email addresses to **Comment Email Blacklist**.
+  </Step>
+
+  <Step title="Choose document access">
+    Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**.
+
+    **Specific Groups** needs the Business or Enterprise tier on Onyx Cloud, or the Enterprise Edition when self-hosted.
+  </Step>
+
+  <Step title="Create the connector">
+    Select **Create Connector**. It is enabled when the required checks pass.
+  </Step>
+</Steps>
+
+### Indexed metadata
+
+```
+- Issue Key
+- Priority
+- Status
+- Resolution
+- Created
+- Updated
+- Project Key
+- Reporter
+- Reporter Email
+- Assignee
+- Assignee Email
+```
