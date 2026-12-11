@@ -65,6 +65,7 @@ from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_implementations.mcp.file_references import (
     FILE_REFERENCE_SCHEMA,
     FILE_RESULT_SCHEMA,
+    FieldPath,
     FileReferenceError,
     file_field_paths,
     fill_file_arguments,
@@ -186,16 +187,18 @@ class MCPTool(Tool):
         )
         # Outside a chat, Onyx has no files to read or save: base64 moves as
         # the server's schema says.
-        self._file_arguments = (
+        self._tool_definition, self._file_arguments = replace_file_fields(
+            tool_definition,
             set()
             if chat_session_id is None
             else file_field_paths(tool_definition)
             | {
                 parse_field_path(field)
                 for field in (file_fields or McpToolFileFields()).arguments
-            }
+            },
+            FILE_REFERENCE_SCHEMA,
         )
-        self._file_results = (
+        result_paths = (
             set()
             if chat_session_id is None
             else file_field_paths(output_schema)
@@ -204,16 +207,13 @@ class MCPTool(Tool):
                 for field in (file_fields or McpToolFileFields()).result
             }
         )
-        self._tool_definition = replace_file_fields(
-            tool_definition, self._file_arguments, FILE_REFERENCE_SCHEMA
-        )
-        self._output_schema = (
-            None
-            if output_schema is None
-            else replace_file_fields(
-                output_schema, self._file_results, FILE_RESULT_SCHEMA
+        # With no output schema, the catalog's result fields still apply.
+        self._output_schema: dict[str, JsonValue] | None = None
+        self._file_results: set[FieldPath] = result_paths
+        if output_schema is not None:
+            self._output_schema, self._file_results = replace_file_fields(
+                output_schema, result_paths, FILE_RESULT_SCHEMA
             )
-        )
         self._description = tool_description
         self._display_name = display_name or action_key
 

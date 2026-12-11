@@ -141,7 +141,7 @@ def test_schema_marks_and_catalog_paths_find_the_same_field() -> None:
 
 
 def test_the_model_schema_shows_a_file_reference_and_no_content_field() -> None:
-    schema = replace_file_fields(
+    schema, _ = replace_file_fields(
         GMAIL_DRAFT_SCHEMA, {ATTACHMENT_CONTENT}, FILE_REFERENCE_SCHEMA
     )
 
@@ -283,7 +283,7 @@ def test_only_the_file_branches_of_a_union_become_references() -> None:
     }
     assert file_field_paths(schema) == {("marked",), ("listed",), ("uri_or_file",)}
 
-    rewritten = replace_file_fields(
+    rewritten, _ = replace_file_fields(
         schema,
         {("marked",), ("named",), ("listed",), ("uri_or_file",)},
         FILE_REFERENCE_SCHEMA,
@@ -300,7 +300,7 @@ def test_only_the_file_branches_of_a_union_become_references() -> None:
     # fill_file_arguments reads every string as a file reference, and one
     # reference branch keeps a oneOf satisfiable.
     assert properties["uri_or_file"]["anyOf"] == [FILE_REFERENCE_SCHEMA]
-    output = replace_file_fields(schema, {("listed",)}, FILE_RESULT_SCHEMA)
+    output, _ = replace_file_fields(schema, {("listed",)}, FILE_RESULT_SCHEMA)
     assert output["properties"]["listed"]["anyOf"][0] == FILE_RESULT_SCHEMA
 
 
@@ -315,7 +315,7 @@ def test_a_mark_next_to_a_reference_makes_a_file_field() -> None:
     }
 
     paths = file_field_paths(schema)
-    rewritten = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
+    rewritten, _ = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
 
     assert paths == {("blob",)}
     assert rewritten["properties"]["blob"] == FILE_REFERENCE_SCHEMA
@@ -535,7 +535,9 @@ def test_a_recursive_definition_stops_and_a_shared_definition_stays() -> None:
             "forwarded": {"$ref": "#/$defs/Attachment"},
         },
     }
-    rewritten = replace_file_fields(shared, {ATTACHMENT_CONTENT}, FILE_REFERENCE_SCHEMA)
+    rewritten, _ = replace_file_fields(
+        shared, {ATTACHMENT_CONTENT}, FILE_REFERENCE_SCHEMA
+    )
     assert rewritten["$defs"] == GMAIL_DRAFT_SCHEMA["$defs"]
     assert rewritten["properties"]["forwarded"] == {"$ref": "#/$defs/Attachment"}
 
@@ -555,7 +557,7 @@ def test_a_chain_of_references_shows_the_model_a_file_reference() -> None:
     paths = file_field_paths(schema)
     assert paths == {("file", "blob")}
 
-    rewritten = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
+    rewritten, _ = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
 
     assert rewritten["properties"]["file"]["properties"]["blob"] == (
         FILE_REFERENCE_SCHEMA
@@ -582,7 +584,9 @@ def test_definitions_that_other_references_use_stay() -> None:
         },
     }
 
-    rewritten = replace_file_fields(schema, {("upload", "data")}, FILE_REFERENCE_SCHEMA)
+    rewritten, _ = replace_file_fields(
+        schema, {("upload", "data")}, FILE_REFERENCE_SCHEMA
+    )
 
     assert rewritten["$defs"] == schema["$defs"]
     assert rewritten["properties"]["upload"]["properties"]["data"] == (
@@ -684,3 +688,63 @@ def test_files_with_the_same_content_and_other_names_are_saved_apart(
         ("second.html", "text/html"),
     ]
     assert [file.file_id for file in view.files] == ["file-1", "file-2"]
+
+
+def test_a_rewrite_through_shared_definitions_ends_and_keeps_other_branches() -> None:
+    """Each level is a union of two references to the next level, so a walk
+    that expands every branch visits 2^40 nodes."""
+    depth = 40
+    definitions: dict[str, Any] = {
+        f"D{i}": {
+            "anyOf": [{"$ref": f"#/$defs/D{i + 1}"}, {"$ref": f"#/$defs/D{i + 1}"}]
+        }
+        for i in range(depth)
+    }
+    definitions[f"D{depth}"] = {
+        "type": "object",
+        "properties": {"blob": {"type": "string", "format": "byte"}},
+    }
+    union: dict[str, Any] = {
+        "type": "object",
+        "properties": {"x": {"anyOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/B"}]}},
+        "$defs": {
+            "A": {
+                "type": "object",
+                "properties": {"blob": {"type": "string", "format": "byte"}},
+            },
+            "B": {"type": "object", "properties": {"text": {"type": "string"}}},
+        },
+    }
+
+    rewritten, _ = replace_file_fields(union, {("x", "blob")}, FILE_REFERENCE_SCHEMA)
+    first, second = rewritten["properties"]["x"]["anyOf"]
+    assert first["properties"]["blob"] == FILE_REFERENCE_SCHEMA
+    assert second == {"$ref": "#/$defs/B"}
+    assert rewritten["$defs"] == {"B": union["$defs"]["B"]}
+
+    deep = {"$ref": "#/$defs/D0", "$defs": definitions}
+    chain, chain_paths = replace_file_fields(deep, {("blob",)}, FILE_REFERENCE_SCHEMA)
+
+    # Too large to rewrite: the schema stays and no field takes references.
+    assert chain is deep and chain_paths == set()
+
+
+def test_catalog_result_fields_apply_to_a_tool_without_an_output_schema() -> None:
+    tool = MCPTool(
+        integration_id=1,
+        integration_name="Google Workspace",
+        namespace_description=None,
+        server_url="https://mcp.example",
+        transport=None,
+        action_key="drive__download_file_content",
+        tool_name="download_file_content",
+        tool_description="Download a file",
+        tool_definition={"type": "object", "properties": {}},
+        acting_user_id=None,
+        credentials=NO_CREDENTIALS,
+        output_schema=None,
+        file_fields=McpToolFileFields(result=("content",)),
+        chat_session_id=uuid4(),
+    )
+
+    assert tool._file_results == {("content",)}

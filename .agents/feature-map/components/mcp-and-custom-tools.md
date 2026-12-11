@@ -1515,7 +1515,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     `_MAX_SCHEMA_NODES` nodes), and the catalog's `file_fields`.
     `MCPTool` shows each input field as `FILE_REFERENCE_SCHEMA` and each
     output field as `FILE_RESULT_SCHEMA` (a `tools/tool_implementations/mcp/models.py:SavedFile`), and
-    drops the `$defs` that only those fields used. Outside a chat (no chat
+    drops the `$defs` that only those fields used. A rewrite that needs more
+    than `_MAX_SCHEMA_NODES` nodes keeps the server's schema and gives the
+    tool no file fields. Outside a chat (no chat
     session) the tool keeps the server's schema and base64 passes through.
     A call reads each reference (`read_file_reference`): first a file of the
     chat (a tool output file stamped with the chat or a file that the chat

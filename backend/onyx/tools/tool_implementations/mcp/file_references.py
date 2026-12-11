@@ -147,10 +147,7 @@ def _resolved(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] | 
         target = resolve_ref(schema, node)
         if target is node or not isinstance(target, dict):
             return None
-        node = {
-            **copy.deepcopy(target),
-            **{k: v for k, v in node.items() if k != "$ref"},
-        }
+        node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
     return node
 
 
@@ -189,41 +186,60 @@ def _file_reference_node(
     return changed
 
 
+class _SchemaTooLarge(Exception):
+    pass
+
+
 def replace_file_fields(
     schema: dict[str, Any], paths: Iterable[FieldPath], replacement: dict[str, Any]
-) -> dict[str, Any]:
-    """A copy of the schema with `replacement` at each path. A `$ref` on a
-    path is copied in place, so the other users of its definition keep it."""
+) -> tuple[dict[str, Any], set[FieldPath]]:
+    """A copy of the schema with `replacement` at each path, and the paths.
+    A `$ref` on a path is copied in place, so the other users of its
+    definition keep it; a node with nothing to replace stays as it is. A
+    rewrite that needs more than `_MAX_SCHEMA_NODES` nodes, or goes deeper
+    than `_MAX_SCHEMA_DEPTH`, gives the schema unchanged and no paths, so the
+    schema and the file fields agree."""
+    visits = 0
 
     def at(node: Any, path: FieldPath, depth: int) -> Any:
-        if not isinstance(node, dict) or depth > _MAX_SCHEMA_DEPTH:
+        nonlocal visits
+        visits += 1
+        if visits > _MAX_SCHEMA_NODES or depth > _MAX_SCHEMA_DEPTH:
+            raise _SchemaTooLarge
+        if not isinstance(node, dict):
             return node
         found = _resolved(schema, node)
         if found is None:
             return node
         if not path:
             return _file_reference_node(schema, found, replacement)
-        node = dict(found)
+        changed = dict(found)
         for key in _COMBINATORS:
-            if isinstance(node.get(key), list):
-                node[key] = [at(branch, path, depth + 1) for branch in node[key]]
+            if isinstance(found.get(key), list):
+                changed[key] = [at(branch, path, depth + 1) for branch in found[key]]
         head, rest = path[0], path[1:]
-        if head == _ITEMS:
-            if isinstance(node.get("items"), dict):
-                node["items"] = at(node["items"], rest, depth + 1)
-        elif isinstance(node.get("properties"), dict) and head in node["properties"]:
-            node["properties"] = {
-                **node["properties"],
-                head: at(node["properties"][head], rest, depth + 1),
+        if head == _ITEMS and "items" in found:
+            changed["items"] = at(found["items"], rest, depth + 1)
+        elif isinstance(found.get("properties"), dict) and head in found["properties"]:
+            changed["properties"] = {
+                **found["properties"],
+                head: at(found["properties"][head], rest, depth + 1),
             }
-        return node
+        # A child with nothing to replace is the same object, so an untouched
+        # node keeps its $ref.
+        return node if changed == found else changed
 
-    paths = list(paths)
+    paths = set(paths)
     if not paths:
-        return schema
-    result = copy.deepcopy(schema)
-    for path in paths:
-        result = at(result, path, 0)
+        return schema, paths
+    result = schema
+    try:
+        for path in paths:
+            result = at(result, path, 0)
+    except _SchemaTooLarge:
+        logger.warning("mcp_file_field_rewrite_too_large nodes=%d", _MAX_SCHEMA_NODES)
+        return schema, set()
+    result = copy.deepcopy(result)
     # A definition that only the replaced nodes used would still show the
     # model the content field.
     for key in _DEFINITION_KEYS:
@@ -254,7 +270,7 @@ def replace_file_fields(
         result[key] = {
             name: value for name, value in definitions.items() if name in used
         }
-    return result
+    return result, paths
 
 
 def map_field(
