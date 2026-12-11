@@ -5,12 +5,13 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Collapsible,
+  InputSingleSelect,
   InputSingleUpload,
   InputTextArea,
   InputTypeIn,
   Text,
 } from "@opal/components";
-import { SvgX } from "@opal/icons";
+import { SvgCode, SvgListTree, SvgPlus, SvgTrash, SvgX } from "@opal/icons";
 import { InputErrorText, InputVertical, Section, toast } from "@opal/layouts";
 import { importOpenApiSpec } from "@/lib/integrations/svc";
 import type {
@@ -246,6 +247,88 @@ export function SkippedOperations({ lines }: { lines: string[] }) {
   );
 }
 
+export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+
+export interface EndpointRow {
+  /** Null when the line does not start with a method that the server takes. */
+  method: HttpMethod | null;
+  path: string;
+  name: string;
+  /** The line as read. The row serializes to it until the user changes the
+   * row, because the server matches a line of a stored endpoint by its exact
+   * text. */
+  raw?: string;
+}
+
+interface KeyedEndpointRow extends EndpointRow {
+  id: number;
+}
+
+let nextRowId = 1;
+function makeKeyedRow(row: EndpointRow): KeyedEndpointRow {
+  return { ...row, id: nextRowId++ };
+}
+
+// Match Python str.split() whitespace, which treats U+FEFF as non-whitespace.
+const EDGE_WS = /^[^\S\uFEFF]+|[^\S\uFEFF]+$/g;
+const INNER_WS = /[^\S\uFEFF]+/g;
+
+export function parseEndpointLine(line: string): EndpointRow {
+  const trimmed = line.replace(EDGE_WS, "");
+  if (!trimmed) {
+    return { method: "GET", path: "", name: "" };
+  }
+  const [first = "", second = "", third = ""] = splitWords(trimmed, 3);
+  const upper = first.toUpperCase();
+  const method = HTTP_METHODS.find((m) => m === upper);
+  if (method) return { method, path: second, name: third, raw: line };
+  // A line that starts with a path has no method. Any other first word is a
+  // method that the server does not take.
+  if (first.startsWith("/")) {
+    const [path = "", name = ""] = splitWords(trimmed, 2);
+    return { method: null, path, name, raw: line };
+  }
+  return { method: null, path: second, name: third, raw: line };
+}
+
+/** Splits like Python `str.split(maxsplit=count - 1)`. */
+function splitWords(text: string, count: number): string[] {
+  const words: string[] = [];
+  let rest = text;
+  while (words.length < count - 1) {
+    const gap = rest.search(/[^\S\uFEFF]/);
+    if (gap === -1) break;
+    words.push(rest.slice(0, gap));
+    rest = rest.slice(gap).replace(EDGE_WS, "");
+  }
+  words.push(rest);
+  return words;
+}
+
+export function serializeEndpointRow(row: EndpointRow): string {
+  if (row.raw !== undefined) return row.raw;
+  const path = row.path.replace(EDGE_WS, "").replace(INNER_WS, "%20");
+  const name = row.name.replace(EDGE_WS, "").replace(/[\r\n]+/g, " ");
+  if (!path && !name) return "";
+  // The line format has no place for a name with no path: the name would be
+  // read as the path. The line keeps only the method, and the server asks
+  // for the path on that row. With no method also, "?" keeps the line from
+  // being empty, because the server skips an empty line.
+  const words = path ? [row.method, path, name] : [row.method ?? "?"];
+  return words.filter(Boolean).join(" ");
+}
+
+export function parseEndpointLines(value: string): EndpointRow[] {
+  const lines = value.split("\n");
+  if (lines.length === 0) return [{ method: "GET", path: "", name: "" }];
+  return lines.map(parseEndpointLine);
+}
+
+export function serializeEndpointRows(rows: EndpointRow[]): string {
+  return rows.map(serializeEndpointRow).join("\n");
+}
+
 interface EndpointLinesFieldProps {
   value: string;
   onChange: (value: string) => void;
@@ -254,7 +337,8 @@ interface EndpointLinesFieldProps {
   disabled: boolean;
 }
 
-/** One endpoint per line, with the server's error for each line. */
+/** Structured endpoint rows (Method, Path, Action Name) with an optional raw
+ * text editor, backed by the newline-separated endpoint line format. */
 export function EndpointLinesField({
   value,
   onChange,
@@ -263,36 +347,233 @@ export function EndpointLinesField({
   disabled,
 }: EndpointLinesFieldProps) {
   const t = useTranslations("admin.integrations.add.rest");
+  const [textMode, setTextMode] = useState(false);
+  const [rows, setRows] = useState<KeyedEndpointRow[]>(() =>
+    parseEndpointLines(value).map(makeKeyedRow)
+  );
+  const [syncedValue, setSyncedValue] = useState(value);
+
+  // Sync local rows when `value` changes externally (e.g. OpenAPI spec import
+  // or editing in raw text mode).
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    // A line that did not change keeps its row. The row can hold a name
+    // with no path, which the line cannot hold.
+    // The row at the same place comes first: two rows can have the same line.
+    const lines = value.split("\n");
+    const samePlace = lines.map((line, index) => {
+      const row = rows[index];
+      return row && serializeEndpointRow(row) === line ? row : undefined;
+    });
+    const unused = rows.filter((row) => !samePlace.includes(row));
+    setRows(
+      lines.map((line, index) => {
+        const same = samePlace[index];
+        if (same) return same;
+        const at = unused.findIndex(
+          (row) => serializeEndpointRow(row) === line
+        );
+        const [moved] = at === -1 ? [] : unused.splice(at, 1);
+        return moved ?? makeKeyedRow(parseEndpointLine(line));
+      })
+    );
+  }
+
+  function commitRows(next: KeyedEndpointRow[]) {
+    const normalized =
+      next.length > 0
+        ? next
+        : [makeKeyedRow({ method: "GET", path: "", name: "" })];
+    const serialized = serializeEndpointRows(normalized);
+    setRows(normalized);
+    setSyncedValue(serialized);
+    onChange(serialized);
+  }
+
+  function updateRow(index: number, patch: Partial<EndpointRow>) {
+    commitRows(
+      rows.map((row, i) =>
+        i === index ? { ...row, ...patch, raw: undefined } : row
+      )
+    );
+  }
+
+  function addRow() {
+    commitRows([...rows, makeKeyedRow({ method: "GET", path: "", name: "" })]);
+  }
+
+  function removeRow(index: number) {
+    commitRows(rows.filter((_, i) => i !== index));
+  }
+
   const lines = value.split("\n");
+  const hasEndpoint = lines.some((line) => line.trim());
+  const errorsByLine = new Map<number, EndpointLineError[]>();
+  const extraErrors: EndpointLineError[] = [];
+  for (const error of lineErrors) {
+    if (error.line >= 0 && error.line < rows.length) {
+      const list = errorsByLine.get(error.line) ?? [];
+      list.push(error);
+      errorsByLine.set(error.line, list);
+    } else {
+      extraErrors.push(error);
+    }
+  }
+
   return (
     <InputVertical
       title={t("endpoints.title")}
       description={t("endpoints.description")}
-      error={
-        showErrors && !lines.some((line) => line.trim())
-          ? t("endpoints.required")
-          : undefined
+      rightChildren={
+        <Button
+          type="button"
+          size="sm"
+          prominence="tertiary"
+          icon={textMode ? SvgListTree : SvgCode}
+          disabled={disabled}
+          onClick={() => setTextMode((prev) => !prev)}
+        >
+          {textMode ? t("endpoints.structuredView") : t("endpoints.editAsText")}
+        </Button>
       }
+      error={showErrors && !hasEndpoint ? t("endpoints.required") : undefined}
     >
-      <Section gap={1} alignItems="stretch" height="auto">
-        <InputTextArea
-          aria-label={t("endpoints.title")}
-          placeholder={t("endpoints.placeholder")}
-          value={value}
-          rows={8}
-          variant={disabled ? "disabled" : "primary"}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        {lineErrors.map((error) => (
-          <InputErrorText key={`${error.line}-${error.message}`}>
-            {t("endpoints.lineError", {
-              line: error.line + 1,
-              text: lines[error.line] ?? "",
-              message: error.message,
-            })}
-          </InputErrorText>
-        ))}
-      </Section>
+      {textMode ? (
+        <Section gap={1} alignItems="stretch" height="auto">
+          <InputTextArea
+            aria-label={t("endpoints.title")}
+            placeholder={t("endpoints.placeholder")}
+            value={value}
+            rows={8}
+            variant={disabled ? "disabled" : "primary"}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          {lineErrors.map((error) => (
+            <InputErrorText key={`${error.line}-${error.message}`}>
+              {t("endpoints.lineError", {
+                line: error.line + 1,
+                text: lines[error.line] ?? "",
+                message: error.message,
+              })}
+            </InputErrorText>
+          ))}
+        </Section>
+      ) : (
+        <Section gap={2} alignItems="stretch" height="auto">
+          <Section
+            flexDirection="row"
+            gap={2}
+            alignItems="center"
+            height="auto"
+          >
+            <div className="w-28 shrink-0">
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("endpoints.methodLabel")}
+              </Text>
+            </div>
+            <div className="flex-1 min-w-0">
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("endpoints.pathLabel")}
+              </Text>
+            </div>
+            <div className="flex-1 min-w-0">
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("endpoints.nameLabel")}
+              </Text>
+            </div>
+            <div className="w-7 shrink-0" />
+          </Section>
+          {rows.map((row, index) => {
+            const rowErrors = errorsByLine.get(index) ?? [];
+            const canRemove =
+              rows.length > 1 || serializeEndpointRow(row) !== "";
+            return (
+              <Section key={row.id} gap={1} alignItems="stretch" height="auto">
+                <Section
+                  flexDirection="row"
+                  gap={2}
+                  alignItems="center"
+                  height="auto"
+                >
+                  <div className="w-28 shrink-0">
+                    <InputSingleSelect
+                      aria-label={t("endpoints.method", { index: index + 1 })}
+                      placeholder={t("endpoints.methodLabel")}
+                      value={row.method ?? ""}
+                      disabled={disabled}
+                      options={HTTP_METHODS.map((method) => ({
+                        value: method,
+                        title: method,
+                      }))}
+                      onValueChange={(next) => {
+                        const picked = HTTP_METHODS.find((m) => m === next);
+                        if (picked) updateRow(index, { method: picked });
+                      }}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <InputTypeIn
+                      aria-label={t("endpoints.path", { index: index + 1 })}
+                      placeholder={t("endpoints.pathPlaceholder")}
+                      value={row.path}
+                      variant={disabled ? "disabled" : "primary"}
+                      onChange={(event) =>
+                        updateRow(index, { path: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <InputTypeIn
+                      aria-label={t("endpoints.name", { index: index + 1 })}
+                      placeholder={t("endpoints.namePlaceholder")}
+                      value={row.name}
+                      variant={disabled ? "disabled" : "primary"}
+                      onChange={(event) =>
+                        updateRow(index, { name: event.target.value })
+                      }
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    prominence="tertiary"
+                    icon={SvgTrash}
+                    disabled={disabled || !canRemove}
+                    aria-label={t("endpoints.remove", { index: index + 1 })}
+                    onClick={() => removeRow(index)}
+                  />
+                </Section>
+                {rowErrors.map((error) => (
+                  <InputErrorText key={`${error.line}-${error.message}`}>
+                    {error.message}
+                  </InputErrorText>
+                ))}
+              </Section>
+            );
+          })}
+          {extraErrors.map((error) => (
+            <InputErrorText key={`${error.line}-${error.message}`}>
+              {t("endpoints.lineError", {
+                line: error.line + 1,
+                text: lines[error.line] ?? "",
+                message: error.message,
+              })}
+            </InputErrorText>
+          ))}
+          <Section alignItems="start" height="auto">
+            <Button
+              type="button"
+              size="sm"
+              prominence="secondary"
+              icon={SvgPlus}
+              disabled={disabled}
+              onClick={addRow}
+            >
+              {t("endpoints.add")}
+            </Button>
+          </Section>
+        </Section>
+      )}
     </InputVertical>
   );
 }

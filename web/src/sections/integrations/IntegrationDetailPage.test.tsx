@@ -426,16 +426,20 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const endpoints = await view.findByRole("textbox", {
-    name: copy.add.rest.endpoints.title,
+  const pathInput = await view.findByRole("textbox", {
+    name: "Path for endpoint 1",
   });
-  expect(endpoints).toHaveValue("GET /reports List reports");
+  const nameInput = view.getByRole("textbox", {
+    name: "Name for endpoint 1",
+  });
+  expect(pathInput).toHaveValue("/reports");
+  expect(nameInput).toHaveValue("List reports");
   const save = view.getByRole("button", {
     name: detailCopy.configuration.save,
   });
 
-  await u.clear(endpoints);
-  await u.type(endpoints, "GET /reports List all reports");
+  await u.clear(nameInput);
+  await u.type(nameInput, "List all reports");
   await u.type(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title }),
     "/"
@@ -461,7 +465,9 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
     view.getByRole("button", { name: copy.add.rest.import.submit })
   );
   await waitFor(() =>
-    expect(endpoints).toHaveValue("GET /reports List reports")
+    expect(
+      view.getByRole("textbox", { name: "Name for endpoint 1" })
+    ).toHaveValue("List reports")
   );
   await u.click(save);
   await waitFor(() =>
@@ -777,8 +783,8 @@ test("keeps the Base URL when a spec imported from a URL has no single server", 
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const endpoints = await view.findByRole("textbox", {
-    name: copy.add.rest.endpoints.title,
+  const pathInput = await view.findByRole("textbox", {
+    name: "Path for endpoint 1",
   });
   await u.type(
     view.getByRole("textbox", { name: copy.add.rest.import.url }),
@@ -788,7 +794,15 @@ test("keeps the Base URL when a spec imported from a URL has no single server", 
     view.getByRole("button", { name: copy.add.rest.import.submit })
   );
 
-  await waitFor(() => expect(endpoints).toHaveValue("GET /pets List pets"));
+  await waitFor(() =>
+    expect(
+      view.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/pets")
+  );
+  expect(
+    view.getByRole("textbox", { name: "Name for endpoint 1" })
+  ).toHaveValue("List pets");
+  void pathInput;
   expect(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title })
   ).toHaveValue(OPENAPI_VIEW.base_url);
@@ -884,9 +898,7 @@ test("refuses blank endpoints", async () => {
   const u = user();
   open("configuration");
   const view = await inPanel();
-  await u.clear(
-    await view.findByRole("textbox", { name: copy.add.rest.endpoints.title })
-  );
+  await u.click(await view.findByRole("button", { name: "Remove endpoint 1" }));
   await u.click(
     view.getByRole("button", { name: detailCopy.configuration.save })
   );
@@ -953,15 +965,22 @@ test("keeps the Base URL when an uploaded spec has a relative server", async () 
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const endpoints = await view.findByRole("textbox", {
-    name: copy.add.rest.endpoints.title,
+  await view.findByRole("textbox", {
+    name: "Path for endpoint 1",
   });
   const input =
     activePanel().querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("No file input");
   await u.upload(input, new File(['{"openapi": "3.0.0"}'], "openapi.json"));
 
-  await waitFor(() => expect(endpoints).toHaveValue("GET /pets List pets"));
+  await waitFor(() =>
+    expect(
+      view.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/pets")
+  );
+  expect(
+    view.getByRole("textbox", { name: "Name for endpoint 1" })
+  ).toHaveValue("List pets");
   expect(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title })
   ).toHaveValue(OPENAPI_VIEW.base_url);
@@ -1000,8 +1019,11 @@ test("a reimported spec with no endpoints keeps the current ones", async () => {
     await view.findByText(copy.add.rest.import.noActions)
   ).toBeInTheDocument();
   expect(
-    view.getByRole("textbox", { name: copy.add.rest.endpoints.title })
-  ).toHaveValue("GET /reports List reports");
+    view.getByRole("textbox", { name: "Path for endpoint 1" })
+  ).toHaveValue("/reports");
+  expect(
+    view.getByRole("textbox", { name: "Name for endpoint 1" })
+  ).toHaveValue("List reports");
   expect(
     view.getByRole("button", { name: detailCopy.configuration.save })
   ).toBeDisabled();
@@ -1719,18 +1741,23 @@ test("keeps the saved spec as the server returns it", async () => {
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const endpoints = await view.findByRole("textbox", {
-    name: copy.add.rest.endpoints.title,
+  const nameInput = await view.findByRole("textbox", {
+    name: "Name for endpoint 1",
   });
-  await u.clear(endpoints);
-  await u.type(endpoints, "GET /reports List all reports");
+  await u.clear(nameInput);
+  await u.type(nameInput, "List all reports");
   const save = view.getByRole("button", {
     name: detailCopy.configuration.save,
   });
   await u.click(save);
   await waitFor(() =>
-    expect(endpoints).toHaveValue("GET /reports?limit List all reports")
+    expect(
+      view.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/reports?limit")
   );
+  expect(
+    view.getByRole("textbox", { name: "Name for endpoint 1" })
+  ).toHaveValue("List all reports");
 
   // The stored spec, not the one sent, is the base of the next save.
   await u.click(save);

@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "엔드포인트",
-            "description": "한 줄에 엔드포인트 하나씩 입력하세요: 메서드, 경로, 선택적 쿼리 매개변수, 이름. 각 엔드포인트는 작업이 됩니다.",
+            "description": "각 엔드포인트가 작업이 됩니다. '{id}' 같은 경로 매개변수와 ?status&limit 같은 선택적 쿼리 매개변수를 추가하세요.",
             "placeholder": "GET /tickets?status&limit 티켓 목록",
             "required": "엔드포인트를 하나 이상 추가하세요.",
-            "lineError": "{line}번째 줄 ({text}): {message}"
+            "lineError": "{line}번째 줄 ({text}): {message}",
+            "methodLabel": "메서드",
+            "pathLabel": "경로",
+            "nameLabel": "작업 이름",
+            "method": "엔드포인트 {index}의 메서드",
+            "path": "엔드포인트 {index}의 경로",
+            "name": "엔드포인트 {index}의 이름",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "티켓 목록 조회",
+            "add": "엔드포인트 추가",
+            "remove": "엔드포인트 {index} 제거",
+            "editAsText": "텍스트로 편집",
+            "structuredView": "구조화 보기"
           }
         },
         "graphql": {

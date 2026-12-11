@@ -1143,8 +1143,27 @@ describe("Custom API", () => {
       await screen.findByText(add.rest.endpoints.required)
     ).toBeInTheDocument();
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices?status List invoices{enter}POST /invoices Create an invoice"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices?status"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
+    );
+    await user.click(
+      screen.getByRole("button", { name: add.rest.endpoints.add })
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Method for endpoint 2" })
+    );
+    await user.click(await screen.findByRole("option", { name: "POST" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Path for endpoint 2" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" }),
+      "Create an invoice"
     );
     await submit(user);
 
@@ -1199,8 +1218,12 @@ describe("Custom API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.type(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      screen.getByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
     await submit(user);
     await waitFor(() =>
@@ -1275,8 +1298,12 @@ describe("Custom API", () => {
       "https://billing.internal/"
     );
     await user.type(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title }),
-      "GET /invoices List invoices"
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
+      "/invoices"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List invoices"
     );
 
     await user.click(screen.getByRole("button", { name: add.back }));
@@ -1288,8 +1315,11 @@ describe("Custom API", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByRole("textbox", { name: add.rest.endpoints.title })
-    ).toHaveValue("GET /invoices List invoices");
+      await screen.findByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/invoices");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" })
+    ).toHaveValue("List invoices");
   });
 
   test("a URL whose answer is over the spec size limit warns and is a REST base URL", async () => {
@@ -1316,7 +1346,7 @@ describe("Custom API", () => {
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("textbox", { name: add.rest.endpoints.title })
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
     ).toBeInTheDocument();
   });
 

@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Put one endpoint on each line: the method, the path, optional query parameters and a name. Each endpoint becomes an action.",
+            "description": "Each endpoint becomes an action. Add path parameters like '{id}' and optional query parameters like ?status&limit.",
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
-            "lineError": "Line {line} ({text}): {message}"
+            "lineError": "Line {line} ({text}): {message}",
+            "methodLabel": "Method",
+            "pathLabel": "Path",
+            "nameLabel": "Action Name",
+            "method": "Method for endpoint {index}",
+            "path": "Path for endpoint {index}",
+            "name": "Name for endpoint {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "List tickets",
+            "add": "Add endpoint",
+            "remove": "Remove endpoint {index}",
+            "editAsText": "Edit as text",
+            "structuredView": "Structured view"
           }
         },
         "graphql": {

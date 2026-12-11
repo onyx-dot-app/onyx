@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "نقاط النهاية",
-            "description": "ضع نقطة نهاية واحدة في كل سطر: الطريقة والمسار ومعلمات الاستعلام الاختيارية والاسم. تصبح كل نقطة نهاية إجراءً.",
+            "description": "يصبح كل مسار إجراءً. أضف معلمات المسار مثل '{id}' ومعلمات الاستعلام الاختيارية مثل ?status&limit.",
             "placeholder": "GET /tickets?status&limit عرض التذاكر",
             "required": "أضف نقطة نهاية واحدة على الأقل.",
-            "lineError": "السطر {line} ({text}): {message}"
+            "lineError": "السطر {line} ({text}): {message}",
+            "methodLabel": "الطريقة",
+            "pathLabel": "المسار",
+            "nameLabel": "اسم الإجراء",
+            "method": "طريقة نقطة النهاية {index}",
+            "path": "مسار نقطة النهاية {index}",
+            "name": "اسم نقطة النهاية {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "عرض التذاكر",
+            "add": "إضافة نقطة نهاية",
+            "remove": "إزالة نقطة النهاية {index}",
+            "editAsText": "تحرير كنص",
+            "structuredView": "عرض منظم"
           }
         },
         "graphql": {

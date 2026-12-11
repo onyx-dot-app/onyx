@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "Endpunkte",
-            "description": "Ein Endpunkt pro Zeile: Methode, Pfad, optionale Query-Parameter und ein Name. Jeder Endpunkt wird zu einer Aktion.",
+            "description": "Jeder Endpunkt wird zu einer Aktion. Fügen Sie Pfadparameter wie '{id}' und optionale Abfrageparameter wie ?status&limit hinzu.",
             "placeholder": "GET /tickets?status&limit Tickets auflisten",
             "required": "Fügen Sie mindestens einen Endpunkt hinzu.",
-            "lineError": "Zeile {line} ({text}): {message}"
+            "lineError": "Zeile {line} ({text}): {message}",
+            "methodLabel": "Methode",
+            "pathLabel": "Pfad",
+            "nameLabel": "Aktionsname",
+            "method": "Methode für Endpunkt {index}",
+            "path": "Pfad für Endpunkt {index}",
+            "name": "Name für Endpunkt {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "Tickets auflisten",
+            "add": "Endpunkt hinzufügen",
+            "remove": "Endpunkt {index} entfernen",
+            "editAsText": "Als Text bearbeiten",
+            "structuredView": "Strukturierte Ansicht"
           }
         },
         "graphql": {

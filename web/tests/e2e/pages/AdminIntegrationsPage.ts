@@ -13,7 +13,6 @@ export class AdminIntegrationsPage {
   readonly nameInput: Locator;
   readonly serverUrlInput: Locator;
   readonly apiUrlInput: Locator;
-  readonly endpointsInput: Locator;
   readonly searchInput: Locator;
 
   constructor(page: Page) {
@@ -30,10 +29,6 @@ export class AdminIntegrationsPage {
     });
     this.apiUrlInput = this.addForm.getByRole("textbox", {
       name: "URL",
-      exact: true,
-    });
-    this.endpointsInput = this.addForm.getByRole("textbox", {
-      name: "Endpoints",
       exact: true,
     });
     this.searchInput = page.getByRole("searchbox", {
@@ -99,7 +94,7 @@ export class AdminIntegrationsPage {
     await expect(this.addForm.getByText(`Spec: ${fileName}`)).toBeVisible();
   }
 
-  /** Adds a custom REST API by its base URL, with one endpoint per line. */
+  /** Adds a custom REST API by its base URL, filling structured endpoint rows. */
   async fillCustomApi(details: {
     name: string;
     baseUrl: string;
@@ -111,7 +106,38 @@ export class AdminIntegrationsPage {
     await expect(
       this.addForm.getByText("REST API with no spec.", { exact: false })
     ).toBeVisible();
-    await this.endpointsInput.fill(details.endpoints.join("\n"));
+    for (let i = 0; i < details.endpoints.length; i++) {
+      const line = details.endpoints[i];
+      const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
+      const method = match?.[1];
+      const path = match?.[2];
+      const name = match?.[3];
+      if (!method || !path || !name) {
+        throw new Error(`Invalid endpoint line: ${line ?? ""}`);
+      }
+      const n = i + 1;
+      if (i > 0) {
+        await this.addForm
+          .getByRole("button", { name: "Add endpoint", exact: true })
+          .click();
+      }
+      const methodSelect = this.addForm.getByRole("combobox", {
+        name: `Method for endpoint ${n}`,
+        exact: true,
+      });
+      if ((await methodSelect.inputValue()).trim() !== method) {
+        await methodSelect.click();
+        await this.page
+          .getByRole("option", { name: method, exact: true })
+          .click();
+      }
+      await this.addForm
+        .getByRole("textbox", { name: `Path for endpoint ${n}`, exact: true })
+        .fill(path);
+      await this.addForm
+        .getByRole("textbox", { name: `Name for endpoint ${n}`, exact: true })
+        .fill(name);
+    }
   }
 
   /** Fills step 1 of a custom API with a URL, a spec file or both, and

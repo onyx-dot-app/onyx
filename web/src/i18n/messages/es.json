@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Pon un endpoint por línea: el método, la ruta, parámetros de consulta opcionales y un nombre. Cada endpoint se convierte en una acción.",
+            "description": "Cada punto final se convierte en una acción. Agrega parámetros de ruta como '{id}' y parámetros de consulta opcionales como ?status&limit.",
             "placeholder": "GET /tickets?status&limit Listar tickets",
             "required": "Añade al menos un endpoint.",
-            "lineError": "Línea {line} ({text}): {message}"
+            "lineError": "Línea {line} ({text}): {message}",
+            "methodLabel": "Método",
+            "pathLabel": "Ruta",
+            "nameLabel": "Nombre de acción",
+            "method": "Método para el punto final {index}",
+            "path": "Ruta para el punto final {index}",
+            "name": "Nombre para el punto final {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "Listar tickets",
+            "add": "Agregar punto final",
+            "remove": "Eliminar punto final {index}",
+            "editAsText": "Editar como texto",
+            "structuredView": "Vista estructurada"
           }
         },
         "graphql": {

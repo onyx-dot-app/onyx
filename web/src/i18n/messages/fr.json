@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Mettez un endpoint par ligne : la méthode, le chemin, des paramètres de requête facultatifs et un nom. Chaque endpoint devient une action.",
+            "description": "Chaque point de terminaison devient une action. Ajoutez des paramètres de chemin comme '{id}' et des paramètres de requête facultatifs comme ?status&limit.",
             "placeholder": "GET /tickets?status&limit Lister les tickets",
             "required": "Ajoutez au moins un endpoint.",
-            "lineError": "Ligne {line} ({text}) : {message}"
+            "lineError": "Ligne {line} ({text}) : {message}",
+            "methodLabel": "Méthode",
+            "pathLabel": "Chemin",
+            "nameLabel": "Nom de l'action",
+            "method": "Méthode pour le point de terminaison {index}",
+            "path": "Chemin pour le point de terminaison {index}",
+            "name": "Nom pour le point de terminaison {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "Lister les tickets",
+            "add": "Ajouter un point de terminaison",
+            "remove": "Supprimer le point de terminaison {index}",
+            "editAsText": "Modifier en texte",
+            "structuredView": "Vue structurée"
           }
         },
         "graphql": {

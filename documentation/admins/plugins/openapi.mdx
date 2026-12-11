@@ -62,24 +62,21 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     or upload a smaller schema file. If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error.
     Upload a smaller SDL file instead.
 
-    For an API with no schema, Onyx asks for one endpoint on each line in **Endpoints**:
+    For an API with no schema, add each endpoint in **Endpoints** by choosing the **Method** (`GET`, `POST`, `PUT`,
+    `PATCH`, or `DELETE`), entering the **Path**, and giving it an **Action Name**.
+    Click **Add endpoint** to add more rows,
+    or click **Edit as text** to edit one endpoint per line (`METHOD /path Name`).
 
-    ```text
-    GET /tickets/{id} Read a ticket
-    GET /tickets?status&limit List tickets
-    POST /tickets Create a ticket
-    ```
-
-    | Line part | Effect |
+    | Field part | Effect |
     | --- | --- |
     | `{name}` in the path | A required string parameter |
     | `?a&b` after the path | Optional string query parameters `a` and `b`. Write a space in a name as `%20` |
     | `POST`, `PUT` or `PATCH` | A JSON body that accepts any object |
-    | The text after the path | The name of the action |
+    | **Action Name** | The name of the action |
 
     Onyx makes the action key from the method and the path, and adds an eight-character suffix,
-    for example `get_tickets_id_c8e55555`. If a line is not correct, Onyx shows the error under the endpoints,
-    with the line number. The Onyx API server must be able to reach the base URL.
+    for example `get_tickets_id_c8e55555`. If an endpoint is not valid, Onyx shows the error under that row.
+    The Onyx API server must be able to reach the base URL.
   </Step>
 
   <Step title="Set the sign-in">

@@ -10056,10 +10056,22 @@
           },
           "endpoints": {
             "title": "端点",
-            "description": "每行一个端点：方法、路径、可选的查询参数和名称。每个端点都会成为一个操作。",
+            "description": "每个端点都会成为一个操作。可添加 '{id}' 等路径参数以及 ?status&limit 等可选查询参数。",
             "placeholder": "GET /tickets?status&limit 列出工单",
             "required": "请至少添加一个端点。",
-            "lineError": "第 {line} 行（{text}）：{message}"
+            "lineError": "第 {line} 行（{text}）：{message}",
+            "methodLabel": "方法",
+            "pathLabel": "路径",
+            "nameLabel": "操作名称",
+            "method": "端点 {index} 的方法",
+            "path": "端点 {index} 的路径",
+            "name": "端点 {index} 的名称",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "列出工单",
+            "add": "添加端点",
+            "remove": "删除端点 {index}",
+            "editAsText": "以文本编辑",
+            "structuredView": "结构化视图"
           }
         },
         "graphql": {
