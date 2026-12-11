@@ -19,7 +19,8 @@ export interface SearchableTableSearch {
 
 export type SearchableTableProps<TData> = DataTableProps<TData> & {
   search: SearchableTableSearch;
-  /** Beside the actions, such as the count of the selected rows. */
+  /** At the start of the bar, such as the count of the selected rows. When
+   * it is set, even to `false`, the bar keeps a box for it. */
   summary?: ReactNode;
   /** After the search field, such as a filter button or select. */
   filters?: ReactNode;
@@ -28,10 +29,10 @@ export type SearchableTableProps<TData> = DataTableProps<TData> & {
 };
 
 /**
- * A `Table` with its own header bar, set off by a divider: a quiet search
- * field that fills the bar; then the filters; then a summary beside the
- * actions at the end, so the search does not move when the summary shows;
- * then the table and its footer. The caller filters
+ * A `Table` with its own header bar, set off by a divider: a box for a
+ * summary at the start; a quiet search field that fills the bar; then the
+ * filters and the actions at the end; then the table and its footer. The
+ * caller filters
  * `items` by `search.value` (or passes `query` to filter data columns).
  */
 export function SearchableTable<TData>({
@@ -55,6 +56,21 @@ export function SearchableTable<TData>({
         padding={1}
         wrap
       >
+        {/* The summary has a box even when it is empty, so the search does
+            not move when rows are selected. */}
+        {summary !== undefined && (
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            alignItems="center"
+            width="auto"
+            height="auto"
+            padding={1}
+            minWidth={6}
+          >
+            {summary}
+          </Section>
+        )}
         {/* On a narrow bar the filters and actions wrap below the search. */}
         <Section alignItems="stretch" height="auto" grow={1} basis={12}>
           <InputTypeIn
@@ -73,20 +89,7 @@ export function SearchableTable<TData>({
             {filters}
           </Section>
         )}
-        {/* The summary stays beside the actions that it describes. */}
-        {(summary || actions) && (
-          <Section
-            flexDirection="row"
-            alignItems="center"
-            width="auto"
-            height="auto"
-            gap={0.5}
-            shrink={false}
-          >
-            {summary}
-            {actions}
-          </Section>
-        )}
+        {actions}
       </Section>
       <Divider paddingParallel={0} paddingPerpendicular={0} />
       <Table {...tableProps} />

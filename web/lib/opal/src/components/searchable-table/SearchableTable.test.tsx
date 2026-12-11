@@ -35,7 +35,7 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
-test("the search starts the bar and fills it, then the filters, then the summary beside the actions", () => {
+test("the summary starts the bar, then the search fills it, then the filters", () => {
   render(
     <SearchableTable
       items={ROWS}
@@ -44,24 +44,50 @@ test("the search starts the bar and fills it, then the filters, then the summary
       search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
       summary={<span>2 selected</span>}
       filters={<button type="button">Filter</button>}
-      actions={<button type="button">Bulk</button>}
     />
   );
 
   const search = screen.getByRole("searchbox", { name: "Search rows" });
-  const filter = screen.getByRole("button", { name: "Filter" });
   const summary = screen.getByText("2 selected");
-  const actions = screen.getByRole("button", { name: "Bulk" });
   const follows = (first: Element, second: Element) =>
     Boolean(
       first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
     );
-  expect(follows(search, filter)).toBe(true);
-  expect(follows(filter, summary)).toBe(true);
-  expect(follows(summary, actions)).toBe(true);
-  // One group holds the summary and the actions, so a wrap cannot part them.
-  expect(summary.parentElement).toBe(actions.parentElement);
+  expect(follows(summary, search)).toBe(true);
+  expect(follows(search, screen.getByRole("button", { name: "Filter" }))).toBe(
+    true
+  );
   expect(search.closest('[style*="flex-grow: 1"]')).not.toBeNull();
+});
+
+test("an empty summary keeps its box, so the search does not move", () => {
+  const { rerender } = render(
+    <SearchableTable
+      items={ROWS}
+      columns={COLUMNS}
+      getRowId={(row) => row.id}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
+      summary={false}
+    />
+  );
+  const bar = screen
+    .getByRole("searchbox", { name: "Search rows" })
+    .closest('[style*="flex-grow: 1"]')?.parentElement;
+  const box = bar?.firstElementChild;
+  expect(box).toHaveStyle({ minWidth: "6rem" });
+  expect(box).toBeEmptyDOMElement();
+
+  rerender(
+    <SearchableTable
+      items={ROWS}
+      columns={COLUMNS}
+      getRowId={(row) => row.id}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
+      summary={<span>2 selected</span>}
+    />
+  );
+  expect(bar?.firstElementChild).toBe(box);
+  expect(box).toContainElement(screen.getByText("2 selected"));
 });
 
 test("a read-only search does not report typing", async () => {
