@@ -667,3 +667,86 @@ test("off the playground, neither caps nor a notice", async () => {
     )
   ).toBe(false);
 });
+
+test("filters integrations by available group and hides the filter without groups", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      makeIntegration({
+        id: 1,
+        name: "Linear",
+        kind: "mcp",
+        group_summaries: [
+          {
+            group_id: 10,
+            group_name: "Engineering",
+            installation_policy: null,
+          },
+        ],
+      }),
+      makeIntegration({
+        id: 2,
+        name: "Salesforce",
+        kind: "api",
+        group_summaries: [
+          {
+            group_id: 20,
+            group_name: "Sales",
+            installation_policy: "REQUIRED",
+          },
+        ],
+      }),
+      makeIntegration({
+        id: 3,
+        name: "Notion",
+        kind: "mcp",
+        group_summaries: [],
+      }),
+    ],
+  });
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("row", { name: "Open Linear" });
+  expect(
+    screen.getByRole("row", { name: "Open Salesforce" })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: "Open Notion" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
+  await user.click(await screen.findByRole("option", { name: "Engineering" }));
+
+  expect(screen.getByRole("row", { name: "Open Linear" })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open Salesforce" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open Notion" })
+  ).not.toBeInTheDocument();
+
+  // Switching kind to API drops Engineering (only on an MCP row) and resets the group filter.
+  await user.click(screen.getByRole("combobox", { name: copy.filters.label }));
+  await user.click(
+    await screen.findByRole("option", { name: copy.filters.api })
+  );
+
+  expect(
+    screen.getByRole("row", { name: "Open Salesforce" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("hides the group filter when no integration has group access or settings", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      makeIntegration({ id: 1, name: "Linear", group_summaries: [] }),
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("row", { name: "Open Linear" });
+  expect(
+    screen.queryByRole("combobox", { name: "Filter by group" })
+  ).not.toBeInTheDocument();
+});
