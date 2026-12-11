@@ -267,12 +267,18 @@ function makeKeyedRow(row: EndpointRow): KeyedEndpointRow {
   return { ...row, id: nextRowId++ };
 }
 
+// Match Python str.split() whitespace, which treats U+FEFF as non-whitespace.
+const EDGE_WS = /^[^\S\uFEFF]+|[^\S\uFEFF]+$/g;
+const INNER_WS = /[^\S\uFEFF]+/g;
+
 export function parseEndpointLine(line: string): EndpointRow {
-  const trimmed = line.trim();
+  const trimmed = line.replace(EDGE_WS, "");
   if (!trimmed) {
     return { method: "GET", path: "", name: "" };
   }
-  const match = trimmed.match(/^(\S+)(?:\s+(\S+)(?:\s+([\s\S]*))?)?$/);
+  const match = trimmed.match(
+    /^([\S\uFEFF]+)(?:[^\S\uFEFF]+([\S\uFEFF]+)(?:[^\S\uFEFF]+([\s\S]*))?)?$/
+  );
   if (!match) {
     return { method: "GET", path: trimmed, name: "" };
   }
@@ -298,8 +304,8 @@ export function parseEndpointLine(line: string): EndpointRow {
 
 export function serializeEndpointRow(row: EndpointRow): string {
   if (row.raw !== undefined) return row.raw;
-  const path = row.path.trim();
-  const name = row.name.trim();
+  const path = row.path.replace(EDGE_WS, "").replace(INNER_WS, "%20");
+  const name = row.name.replace(EDGE_WS, "").replace(/[\r\n]+/g, " ");
   if (!path && !name) return "";
   if (path && name) return `${row.method} ${path} ${name}`;
   if (path) return `${row.method} ${path}`;

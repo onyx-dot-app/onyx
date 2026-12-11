@@ -65,6 +65,27 @@ describe("parseEndpointLine / serializeEndpointRow", () => {
     expect(serializeEndpointRow(parsed)).toBe(raw);
   });
 
+  test("percent-encodes spaces in path so serialization never truncates it into the name", () => {
+    expect(
+      serializeEndpointRow({
+        method: "GET",
+        path: "/v1/my items",
+        name: "List items",
+      })
+    ).toBe("GET /v1/my%20items List items");
+  });
+
+  test("preserves U+FEFF in query parameter names when round-tripping", () => {
+    const line = "GET /items?a\uFEFFb List items";
+    const parsed = parseEndpointLine(line);
+    expect(parsed).toEqual({
+      method: "GET",
+      path: "/items?a\uFEFFb",
+      name: "List items",
+    });
+    expect(serializeEndpointRow(parsed)).toBe(line);
+  });
+
   test("serializes empty rows to an empty string", () => {
     expect(serializeEndpointRow({ method: "POST", path: "  ", name: "" })).toBe(
       ""
