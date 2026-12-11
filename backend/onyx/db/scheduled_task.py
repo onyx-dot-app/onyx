@@ -977,18 +977,45 @@ def sync_chat_run__no_commit(
 def resume_needs_integration_run__no_commit(
     db_session: Session, chat_session_id: UUID
 ) -> None:
-    """An answer to its connect card puts a run that failed on it in flight."""
+    """An answer to its connect card puts a run that failed on it in flight.
+
+    Raises OnyxError(INVALID_INPUT) while another run of the task is in
+    flight: the card shows the message and stays open. A 409 would close it."""
+    failed = (
+        ScheduledTaskRun.chat_session_id == chat_session_id,
+        ScheduledTaskRun.status == ScheduledTaskRunStatus.FAILED,
+        ScheduledTaskRun.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION,
+    )
+    task_id = db_session.scalar(select(ScheduledTaskRun.task_id).where(*failed))
+    if task_id is None:
+        return
+    # Lock the task row before the run, as run-now does, so that a task has
+    # one run in flight at a time.
+    db_session.execute(
+        select(ScheduledTask.id).where(ScheduledTask.id == task_id).with_for_update()
+    )
     run = db_session.scalar(
         select(ScheduledTaskRun)
-        .where(
-            ScheduledTaskRun.chat_session_id == chat_session_id,
-            ScheduledTaskRun.status == ScheduledTaskRunStatus.FAILED,
-            ScheduledTaskRun.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION,
-        )
+        .where(*failed)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if run is None:
         return
+    if db_session.scalar(
+        select(
+            exists().where(
+                ScheduledTaskRun.task_id == task_id,
+                ScheduledTaskRun.status.in_(
+                    (ScheduledTaskRunStatus.QUEUED, *_CHAT_IN_FLIGHT)
+                ),
+            )
+        )
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Another run of this task is in progress. Try again when it ends.",
+        )
     run.status = ScheduledTaskRunStatus.RUNNING
     run.finished_at = None
     run.error_class = None
