@@ -1,10 +1,11 @@
-"""Reads a session archive that the host agent encrypted
+"""Writes and reads a session archive in the format of the host agent
 (microvm/internal/archivecrypt). Format: a 12-byte header (b"OXSA", version
 1, a random 7-byte nonce prefix), then AES-256-GCM chunks of 64 KiB plaintext
 with a 16-byte tag each. The last chunk holds 0 to 64 KiB and is always
 there. The nonce of chunk i is the prefix, i as a big-endian uint32 and 1 for
 the last chunk (0 for the others). The header is the additional data."""
 
+import secrets
 from typing import IO
 
 from cryptography.exceptions import InvalidTag
@@ -16,6 +17,7 @@ HEADER_SIZE = 12
 CHUNK_SIZE = 64 << 10
 TAG_SIZE = 16
 SEALED_CHUNK_SIZE = CHUNK_SIZE + TAG_SIZE
+DATA_KEY_BYTES = 32
 
 
 class ArchiveCryptError(ValueError):
@@ -28,6 +30,10 @@ def chunk_nonce(prefix: bytes, index: int, final: bool) -> bytes:
     return prefix + index.to_bytes(4, "big") + (b"\x01" if final else b"\x00")
 
 
+def new_data_key() -> bytes:
+    return secrets.token_bytes(DATA_KEY_BYTES)
+
+
 def _read_full(src: IO[bytes], n: int) -> bytes:
     parts: list[bytes] = []
     while n > 0:
@@ -37,6 +43,20 @@ def _read_full(src: IO[bytes], n: int) -> bytes:
         parts.append(part)
         n -= len(part)
     return b"".join(parts)
+
+
+def encrypt_archive(src: IO[bytes], dst: IO[bytes], key: bytes) -> None:
+    header = MAGIC + bytes([VERSION]) + secrets.token_bytes(HEADER_SIZE - 5)
+    aead = AESGCM(key)
+    dst.write(header)
+    chunk, index = _read_full(src, CHUNK_SIZE), 0
+    while True:
+        following = _read_full(src, CHUNK_SIZE)
+        final = not following
+        dst.write(aead.encrypt(chunk_nonce(header[5:], index, final), chunk, header))
+        if final:
+            return
+        chunk, index = following, index + 1
 
 
 def decrypt_archive(src: IO[bytes], dst: IO[bytes], key: bytes) -> None:

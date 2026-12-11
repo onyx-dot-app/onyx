@@ -24,7 +24,6 @@ its archives are deleted (`delete_session_archives`).
 
 import abc
 import base64
-import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -45,6 +44,7 @@ from onyx.microvm.agent_client import (
     HostAgentClientFactory,
     HostAgentError,
 )
+from onyx.microvm.archive_crypt import new_data_key
 from onyx.microvm.daemon_client import (
     SandboxDaemonClient,
     SandboxDaemonError,
@@ -151,9 +151,6 @@ _IDLE_STOP_LOCKED_RETRIES = 5
 _IDLE_STOP_LOCKED_PAUSE_SECONDS = 0.2
 _IDLE_STOP_WORKERS = 4
 _TURN_SAVE_WORKERS = 2
-
-
-_DATA_KEY_BYTES = 32
 
 
 def wrap_data_key(key: bytes) -> str:
@@ -349,7 +346,7 @@ class AgentSessionTransfer(SessionTransfer):
     ) -> CapturedArchive:
         """An upload that fails leaves the capture on the node until it
         expires."""
-        data_key = secrets.token_bytes(_DATA_KEY_BYTES)
+        data_key = new_data_key()
         try:
             capture = self._agent.capture_session(
                 self._instance,

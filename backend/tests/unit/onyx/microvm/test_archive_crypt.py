@@ -3,17 +3,15 @@ import io
 import os
 
 import pytest
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from onyx.microvm.archive_crypt import (
     CHUNK_SIZE,
     HEADER_SIZE,
     MAGIC,
     SEALED_CHUNK_SIZE,
-    VERSION,
     ArchiveCryptError,
-    chunk_nonce,
     decrypt_archive,
+    encrypt_archive,
 )
 
 KEY = bytes([7]) * 32
@@ -25,15 +23,9 @@ GO_VECTORS = {
 
 
 def seal(plain: bytes, key: bytes = KEY) -> bytes:
-    header = MAGIC + bytes([VERSION]) + os.urandom(7)
-    aead = AESGCM(key)
-    chunks = [plain[i : i + CHUNK_SIZE] for i in range(0, len(plain), CHUNK_SIZE)]
-    chunks = chunks or [b""]
-    out = [header]
-    for i, chunk in enumerate(chunks):
-        nonce = chunk_nonce(header[5:], i, i == len(chunks) - 1)
-        out.append(aead.encrypt(nonce, chunk, header))
-    return b"".join(out)
+    out = io.BytesIO()
+    encrypt_archive(io.BytesIO(plain), out, key)
+    return out.getvalue()
 
 
 def open_archive(data: bytes, key: bytes = KEY) -> bytes:

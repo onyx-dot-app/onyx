@@ -58,7 +58,7 @@ class CapturedArchive(BaseModel):
     size_bytes: int
     sha256: str
     roots: list[str]
-    # Empty: not encrypted (the container runtime).
+    # Empty: not encrypted.
     wrapped_data_key: str = Field(default="", repr=False)
     plain_size_bytes: int = 0
     plain_sha256: str = ""

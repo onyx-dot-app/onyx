@@ -1,8 +1,8 @@
 """Session saves of container sandboxes: the api_server streams the guest
 daemon's CaptureSession archive into the file store, and a restore streams
 it back into RestoreSession. No presigned URLs, so any file store works.
-The archive format is the Firecracker one: a save restores on either
-backend."""
+The archive format is the Firecracker one, encrypted the same way with a
+new data key for each save, so a save restores on either backend."""
 
 import hashlib
 import tempfile
@@ -13,7 +13,12 @@ from uuid import UUID
 
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import FileStore, get_default_file_store
-from onyx.microvm.archive_crypt import ArchiveCryptError, decrypt_archive
+from onyx.microvm.archive_crypt import (
+    ArchiveCryptError,
+    decrypt_archive,
+    encrypt_archive,
+    new_data_key,
+)
 from onyx.microvm.daemon_client import SandboxDaemonClient
 from onyx.microvm.models import DaemonCaptureSummary
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
@@ -33,6 +38,7 @@ from onyx.server.features.sandbox.firecracker.session_saves import (
     SessionSaveError,
     SessionTransfer,
     unwrap_data_key,
+    wrap_data_key,
 )
 
 # The spool keeps an archive in memory up to this size, then on disk.
@@ -116,12 +122,22 @@ class FileStoreSessionTransfer(SessionTransfer):
                     f"the archive of session {session_id} does not match its summary"
                 )
             spool.seek(0)
-            file_id = self._archives.save(spool, session_id)
+            data_key = new_data_key()
+            with tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES) as sealed:
+                encrypt_archive(spool, sealed, data_key)
+                sealed.seek(0)
+                sealed_sha256 = hashlib.file_digest(sealed, "sha256").hexdigest()
+                sealed_size = sealed.tell()
+                sealed.seek(0)
+                file_id = self._archives.save(sealed, session_id)
         return CapturedArchive(
             file_id=file_id,
-            size_bytes=size,
-            sha256=summary.sha256,
+            size_bytes=sealed_size,
+            sha256=sealed_sha256,
             roots=summary.roots,
+            wrapped_data_key=wrap_data_key(data_key),
+            plain_size_bytes=size,
+            plain_sha256=summary.sha256,
         )
 
     def restore(self, *, session_id: UUID, save: SessionSave) -> None:
@@ -131,7 +147,6 @@ class FileStoreSessionTransfer(SessionTransfer):
         size_bytes, sha256 = save.size_bytes, save.sha256
         try:
             if save.wrapped_data_key:
-                # A Firecracker save: the host agent encrypted it.
                 encrypted = data
                 data = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES)
                 try:
