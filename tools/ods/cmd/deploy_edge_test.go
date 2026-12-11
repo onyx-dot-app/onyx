@@ -9,174 +9,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// TestDeployEdge walks the edge flow against a real origin and a fake gh. Each
-// case lists how many of the full flow's gh calls must happen, so a failing
-// step must stop every later step. Consecutive identical run list polls are
-// collapsed before comparing.
-func TestDeployEdge(t *testing.T) {
-	fullCalls := []string{
-		"--version",
-		"run list -R onyx-dot-app/onyx --workflow deployment.yml --limit 10 " + deployRunJSONFields + " --event push --branch edge",
-		"run list -R onyx-dot-app/onyx --workflow deployment.yml --limit 5 " + deployRunJSONFields + " --event push --branch edge",
-		"run view 101 -R onyx-dot-app/onyx " + deployRunJSONFields,
-		"run list -R org/deploys --workflow edge.yml --limit 10 " + deployRunJSONFields + " --event workflow_dispatch",
-		"workflow run edge.yml -R org/deploys -f version_tag=edge",
-		"run list -R org/deploys --workflow edge.yml --limit 5 " + deployRunJSONFields + " --event workflow_dispatch",
-		"run view 8 -R org/deploys " + deployRunJSONFields,
-	}
-	buildSucceeded := deployRun(t, workflowRun{DatabaseID: 101, Status: "completed", Conclusion: "success"})
-	deploySucceeded := deployRun(t, workflowRun{DatabaseID: 8, Status: "completed", Conclusion: "success"})
-	failed := deployRun(t, workflowRun{Status: "completed", Conclusion: "failure"})
-	runLists := []deployGHReply{
-		deployRuns(t, workflowRun{DatabaseID: 100}),
-		deployRuns(t, workflowRun{DatabaseID: 100}, workflowRun{DatabaseID: 101}),
-		deployRuns(t, workflowRun{DatabaseID: 7}),
-		deployRuns(t, workflowRun{DatabaseID: 8}, workflowRun{DatabaseID: 7}),
-	}
-
-	cases := []struct {
-		name          string
-		opts          DeployEdgeOptions
-		corruptConfig bool
-		rejectPushes  bool
-		override      map[string][]deployGHReply
-		wantErr       string
-		wantCalls     int
-		wantPush      bool
-	}{
-		{name: "builds and deploys", wantCalls: 8, wantPush: true},
-		{name: "ref main moves the edge tag", opts: DeployEdgeOptions{Ref: "main"}, wantCalls: 8, wantPush: true},
-		{name: "ref origin/main moves the edge tag", opts: DeployEdgeOptions{Ref: "origin/main"}, wantCalls: 8, wantPush: true},
-		{name: "no-wait-deploy skips the deploy watch", opts: DeployEdgeOptions{NoWaitDeploy: true}, wantCalls: 7, wantPush: true},
-		{name: "dry run pushes and dispatches nothing", opts: DeployEdgeOptions{DryRun: true}, wantCalls: 2},
-		{name: "unreadable config", corruptConfig: true, wantErr: "Failed to load ods config", wantCalls: 1},
-		{
-			name:      "prior build lookup fails before the push",
-			override:  map[string][]deployGHReply{"run-list": {deployGHFailure("HTTP 500")}},
-			wantErr:   "Failed to query existing deployment runs",
-			wantCalls: 2,
-		},
-		{name: "rejected push", rejectPushes: true, wantErr: "Failed to push edge tag", wantCalls: 2},
-		{
-			name:      "build run never appears",
-			override:  map[string][]deployGHReply{"run-list": {runLists[0]}},
-			wantErr:   "Failed to find triggered build run",
-			wantCalls: 3,
-			wantPush:  true,
-		},
-		{
-			name:      "failed build is not deployed",
-			override:  map[string][]deployGHReply{"run-view": {failed}},
-			wantErr:   "Build did not complete successfully",
-			wantCalls: 4,
-			wantPush:  true,
-		},
-		{
-			name:      "prior deploy lookup fails",
-			override:  map[string][]deployGHReply{"run-list": {runLists[0], runLists[1], deployGHFailure("HTTP 500")}},
-			wantErr:   "Failed to query existing deploy runs",
-			wantCalls: 5,
-			wantPush:  true,
-		},
-		{
-			name:      "deploy dispatch fails",
-			override:  map[string][]deployGHReply{"workflow-run": {deployGHFailure("HTTP 403")}},
-			wantErr:   "Failed to dispatch deploy workflow",
-			wantCalls: 6,
-			wantPush:  true,
-		},
-		{
-			name:      "deploy run never appears",
-			override:  map[string][]deployGHReply{"run-list": {runLists[0], runLists[1], runLists[2]}},
-			wantErr:   "Failed to find dispatched deploy run",
-			wantCalls: 7,
-			wantPush:  true,
-		},
-		{
-			name:      "failed deploy",
-			override:  map[string][]deployGHReply{"run-view": {buildSucceeded, failed}},
-			wantErr:   "Deploy did not complete successfully",
-			wantCalls: 8,
-			wantPush:  true,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			path := deployIsolateConfigAndAppData(t)
-			deploySaveConfig(t, &config.Config{
-				Deploy:     config.DeployConfig{TargetRepo: "org/deploys"},
-				DeployEdge: config.DeployCommandConfig{TargetWorkflow: "edge.yml"},
-			})
-			if c.corruptConfig {
-				deployWriteFile(t, path, "{")
-			}
-			repo := gittest.SetupReleaseBranchRepo(t)
-			if c.rejectPushes {
-				gittest.RejectPushes(t, repo.Origin)
-			}
-			replies := map[string][]deployGHReply{
-				"run-list":     runLists,
-				"run-view":     {buildSucceeded, deploySucceeded},
-				"workflow-run": {{}},
-			}
-			for key, list := range c.override {
-				replies[key] = list
-			}
-			gh := deployNewFakeGH(t, replies)
-			deployCaptureOutput(t)
-
-			opts := c.opts
-			opts.Yes = true
-			err := deployEdge(&opts, deployFastPolling())
-
-			if c.wantErr == "" && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
-				t.Fatalf("expected error containing %q, got %v", c.wantErr, err)
-			}
-			if calls, want := deployCompactRunListPolls(gh.calls()), fullCalls[:c.wantCalls]; !slices.Equal(calls, want) {
-				t.Fatalf("expected gh calls %q, got %q", want, calls)
-			}
-			pushed := gittest.TagExists(repo.Origin, edgeTagName)
-			if pushed != c.wantPush {
-				t.Fatalf("expected edge tag on origin: %v, got %v", c.wantPush, pushed)
-			}
-			if pushed {
-				if sha := gittest.Git(t, repo.Origin, "rev-parse", "refs/tags/edge^{commit}"); sha != repo.PostCutSHA {
-					t.Fatalf("expected edge at origin/main %s, got %s", repo.PostCutSHA, sha)
-				}
-			}
-		})
-	}
-}
-
-func TestDeployEdge_forcePushMovesAnExistingEdgeTag(t *testing.T) {
-	deployIsolateConfigAndAppData(t)
-	repo := gittest.SetupReleaseBranchRepo(t)
-	gittest.Git(t, repo.Work, "tag", "edge", repo.PreCutSHA)
-	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "edge")
-	deployNewFakeGH(t, map[string][]deployGHReply{
-		"run-list": {
-			deployRuns(t, workflowRun{DatabaseID: 100}),
-			deployRuns(t, workflowRun{DatabaseID: 101}),
-			deployRuns(t),
-			deployRuns(t, workflowRun{DatabaseID: 1}),
-		},
-		"run-view":     {deployRun(t, workflowRun{DatabaseID: 101, Status: "completed", Conclusion: "success"})},
-		"workflow-run": {{}},
-	})
-	deployCaptureOutput(t)
-
-	err := deployEdge(&DeployEdgeOptions{TargetRepo: "org/deploys", TargetWorkflow: "edge.yml", Yes: true, NoWaitDeploy: true}, deployFastPolling())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if sha := gittest.Git(t, repo.Origin, "rev-parse", "refs/tags/edge^{commit}"); sha != repo.PostCutSHA {
-		t.Fatalf("expected edge moved to %s, got %s", repo.PostCutSHA, sha)
-	}
-}
-
 func deployCompactRunListPolls(calls []string) []string {
 	var out []string
 	for i, call := range calls {
@@ -251,27 +83,31 @@ func TestValidateDevBuildTag(t *testing.T) {
 const edgeTestBranch = "user/feat-x"
 
 type edgeBranchRepo struct {
-	origin string
-	work   string
-	sha    string
-	tag    string
+	origin  string
+	work    string
+	sha     string
+	tag     string
+	mainSHA string
 }
 
 func setupEdgeBranchRepo(t *testing.T) edgeBranchRepo {
 	t.Helper()
 	origin, work := gittest.InitOriginAndWork(t)
-	gittest.Commit(t, work, "a.txt")
+	mainSHA := gittest.Commit(t, work, "a.txt")
 	gittest.PublishMain(t, work)
 	gittest.Git(t, work, "checkout", "--quiet", "-b", edgeTestBranch)
 	sha := gittest.Commit(t, work, "b.txt")
 	gittest.Git(t, work, "push", "--quiet", "origin", edgeTestBranch)
 	t.Chdir(work)
-	return edgeBranchRepo{origin: origin, work: work, sha: sha, tag: "dev-build-feat-x-" + sha[:7]}
+	return edgeBranchRepo{origin: origin, work: work, sha: sha, tag: "dev-build-feat-x-" + sha[:7], mainSHA: mainSHA}
 }
 
-// TestDeployEdge_branch walks the --ref flow against a real origin and a fake
-// gh, in the same way as TestDeployEdge.
-func TestDeployEdge_branch(t *testing.T) {
+// TestDeployEdge walks the flow against a real origin and a fake gh. Each case
+// lists how many of the full flow's gh calls must happen, so a failing step
+// must stop every later step. Consecutive identical run list polls are
+// collapsed before comparing. A case with main set builds main and deploys the
+// edge tag; each other case builds edgeTestBranch.
+func TestDeployEdge(t *testing.T) {
 	buildSucceeded := deployRun(t, workflowRun{DatabaseID: 101, Status: "completed", Conclusion: "success"})
 	deploySucceeded := deployRun(t, workflowRun{DatabaseID: 8, Status: "completed", Conclusion: "success"})
 	failed := deployRun(t, workflowRun{Status: "completed", Conclusion: "failure"})
@@ -281,12 +117,20 @@ func TestDeployEdge_branch(t *testing.T) {
 		opts         DeployEdgeOptions
 		rejectPushes bool
 		override     map[string][]deployGHReply
-		wantErr      string
-		wantCalls    int
-		wantPush     bool
-		wantTag      string
+		// overrideRunLists replaces the run list replies; it gets the
+		// default ones, which name the commit of the case.
+		overrideRunLists func(defaults []deployGHReply) []deployGHReply
+		wantErr          string
+		wantCalls        int
+		wantPush         bool
+		wantTag          string
+		main             bool
 	}{
 		{name: "builds and deploys a branch", wantCalls: 8, wantPush: true},
+		{name: "no ref builds main and deploys edge", main: true, wantCalls: 8, wantPush: true},
+		{name: "ref main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "main"}, main: true, wantCalls: 8, wantPush: true},
+		{name: "ref origin/main builds main and deploys edge", opts: DeployEdgeOptions{Ref: "origin/main"}, main: true, wantCalls: 8, wantPush: true},
+		{name: "tag override on main still deploys edge", opts: DeployEdgeOptions{Ref: "main", Tag: "dev-build-custom"}, main: true, wantCalls: 8, wantPush: true, wantTag: "dev-build-custom"},
 		{name: "tag override", opts: DeployEdgeOptions{Tag: "dev-build-custom"}, wantCalls: 8, wantPush: true, wantTag: "dev-build-custom"},
 		{name: "no-wait-deploy skips the deploy watch", opts: DeployEdgeOptions{NoWaitDeploy: true}, wantCalls: 7, wantPush: true},
 		{name: "dry run pushes and dispatches nothing", opts: DeployEdgeOptions{DryRun: true}, wantCalls: 1},
@@ -299,6 +143,36 @@ func TestDeployEdge_branch(t *testing.T) {
 			wantErr:   "Build did not complete successfully",
 			wantCalls: 4,
 			wantPush:  true,
+		},
+		{
+			name:             "build run never appears",
+			overrideRunLists: func(d []deployGHReply) []deployGHReply { return d[:1] },
+			wantErr:          "Failed to find the build run",
+			wantCalls:        3,
+			wantPush:         true,
+		},
+		{
+			name: "prior deploy lookup fails",
+			overrideRunLists: func(d []deployGHReply) []deployGHReply {
+				return []deployGHReply{d[0], d[1], deployGHFailure("HTTP 500")}
+			},
+			wantErr:   "Failed to query existing deploy runs",
+			wantCalls: 5,
+			wantPush:  true,
+		},
+		{
+			name:      "deploy dispatch fails",
+			override:  map[string][]deployGHReply{"workflow-run": {deployGHFailure("HTTP 403")}},
+			wantErr:   "Failed to dispatch deploy workflow",
+			wantCalls: 6,
+			wantPush:  true,
+		},
+		{
+			name:             "deploy run never appears",
+			overrideRunLists: func(d []deployGHReply) []deployGHReply { return d[:3] },
+			wantErr:          "Failed to find dispatched deploy run",
+			wantCalls:        7,
+			wantPush:         true,
 		},
 		{
 			name:      "failed deploy",
@@ -319,9 +193,19 @@ func TestDeployEdge_branch(t *testing.T) {
 			if c.rejectPushes {
 				gittest.RejectPushes(t, repo.origin)
 			}
+			sha, tag, deployTag := repo.sha, repo.tag, repo.tag
+			if c.main {
+				sha, tag, deployTag = repo.mainSHA, "dev-build-main-"+repo.mainSHA[:7], edgeTagName
+			}
+			if c.wantTag != "" {
+				tag = c.wantTag
+				if !c.main {
+					deployTag = c.wantTag
+				}
+			}
 			runLists := []deployGHReply{
 				deployRuns(t, workflowRun{DatabaseID: 100, HeadSHA: "0ld"}),
-				deployRuns(t, workflowRun{DatabaseID: 100, HeadSHA: "0ld"}, workflowRun{DatabaseID: 101, HeadSHA: repo.sha}),
+				deployRuns(t, workflowRun{DatabaseID: 100, HeadSHA: "0ld"}, workflowRun{DatabaseID: 101, HeadSHA: sha}),
 				deployRuns(t, workflowRun{DatabaseID: 7}),
 				deployRuns(t, workflowRun{DatabaseID: 8}, workflowRun{DatabaseID: 7}),
 			}
@@ -330,6 +214,9 @@ func TestDeployEdge_branch(t *testing.T) {
 				"run-view":     {buildSucceeded, deploySucceeded},
 				"workflow-run": {{}},
 			}
+			if c.overrideRunLists != nil {
+				replies["run-list"] = c.overrideRunLists(runLists)
+			}
 			for key, list := range c.override {
 				replies[key] = list
 			}
@@ -337,7 +224,7 @@ func TestDeployEdge_branch(t *testing.T) {
 			deployCaptureOutput(t)
 
 			opts := c.opts
-			if opts.Ref == "" {
+			if opts.Ref == "" && !c.main {
 				opts.Ref = edgeTestBranch
 			}
 			opts.Yes = true
@@ -349,17 +236,13 @@ func TestDeployEdge_branch(t *testing.T) {
 			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
 				t.Fatalf("expected error containing %q, got %v", c.wantErr, err)
 			}
-			tag := repo.tag
-			if c.wantTag != "" {
-				tag = c.wantTag
-			}
 			fullCalls := []string{
 				"--version",
 				"run list -R onyx-dot-app/onyx --workflow deployment.yml --limit 10 " + deployRunJSONFields + " --event push --branch " + tag,
 				"run list -R onyx-dot-app/onyx --workflow deployment.yml --limit 5 " + deployRunJSONFields + " --event push --branch " + tag,
 				"run view 101 -R onyx-dot-app/onyx " + deployRunJSONFields,
 				"run list -R org/deploys --workflow edge.yml --limit 10 " + deployRunJSONFields + " --event workflow_dispatch",
-				"workflow run edge.yml -R org/deploys -f version_tag=" + tag,
+				"workflow run edge.yml -R org/deploys -f version_tag=" + deployTag,
 				"run list -R org/deploys --workflow edge.yml --limit 5 " + deployRunJSONFields + " --event workflow_dispatch",
 				"run view 8 -R org/deploys " + deployRunJSONFields,
 			}
@@ -371,15 +254,15 @@ func TestDeployEdge_branch(t *testing.T) {
 				t.Fatalf("expected %s on origin: %v, got %v", tag, c.wantPush, pushed)
 			}
 			if pushed {
-				if sha := gittest.Git(t, repo.origin, "rev-parse", "refs/tags/"+tag+"^{commit}"); sha != repo.sha {
-					t.Fatalf("expected %s at %s, got %s", tag, repo.sha, sha)
+				if got := gittest.Git(t, repo.origin, "rev-parse", "refs/tags/"+tag+"^{commit}"); got != sha {
+					t.Fatalf("expected %s at %s, got %s", tag, sha, got)
 				}
 			}
 			if gittest.TagExists(repo.origin, edgeTagName) {
-				t.Fatal("a branch deploy must not move the edge tag")
+				t.Fatal("only the build moves the edge tag")
 			}
 			if local := gittest.Git(t, repo.work, "tag", "--list", tag); local != "" {
-				t.Fatalf("a branch deploy must not create local tag %s", local)
+				t.Fatalf("a deploy must not create local tag %s", local)
 			}
 		})
 	}
@@ -426,25 +309,5 @@ func TestDeployEdge_branchRejectsATagAtAnotherCommit(t *testing.T) {
 	err := deployEdge(opts, deployFastPolling())
 	if err == nil || !strings.Contains(err.Error(), "already exists on origin") {
 		t.Fatalf("expected an existing-tag error, got %v", err)
-	}
-}
-
-func TestDeployEdge_tagNeedsABranchRef(t *testing.T) {
-	for _, ref := range []string{"", "main", "origin/main"} {
-		t.Run(ref, func(t *testing.T) {
-			deployIsolateConfigAndAppData(t)
-			setupEdgeBranchRepo(t)
-			gh := deployNewFakeGH(t, map[string][]deployGHReply{})
-			deployCaptureOutput(t)
-
-			opts := &DeployEdgeOptions{Ref: ref, Tag: "dev-build-x", TargetRepo: "org/deploys", TargetWorkflow: "edge.yml", Yes: true}
-			err := deployEdge(opts, deployFastPolling())
-			if err == nil || !strings.Contains(err.Error(), "--tag needs --ref") {
-				t.Fatalf("expected a --tag error, got %v", err)
-			}
-			if calls := gh.calls(); len(calls) != 1 {
-				t.Fatalf("expected only the gh version check, got %q", calls)
-			}
-		})
 	}
 }

@@ -19,9 +19,6 @@ permissions:
   # Required for OIDC authentication with AWS
   id-token: write # zizmor: ignore[excessive-permissions]
 
-env:
-  EDGE_TAG: ${{ startsWith(github.ref_name, 'nightly-latest') || github.ref_name == 'edge' }}
-
 jobs:
   # Determine which components to build based on the tag
   determine-builds:
@@ -44,6 +41,7 @@ jobs:
       sanitized-tag: ${{ steps.check.outputs.sanitized-tag }}
       short-sha: ${{ steps.check.outputs.short-sha }}
       commit-date: ${{ steps.commit-date.outputs.commit-date }}
+      edge-candidate: ${{ steps.edge.outputs.edge-candidate }}
     steps:
       - name: Checkout (for git tags)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -55,6 +53,29 @@ jobs:
       - name: Read the commit date
         id: commit-date
         run: echo "commit-date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+
+      # The edge git tag and the :edge images point at the newest commit of
+      # main that built. Only promote-edge moves them, so a person cannot push
+      # the edge tag. A build is a candidate when its commit is on main and is
+      # not older than the edge tag. promote-edge checks this again at the end.
+      - name: Check the edge rules
+        id: edge
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${REF_NAME,,}" = "edge" ]; then
+            echo "::error::Only CI moves the edge tag. Run 'ods deploy edge', or push a dev-build- tag on a commit of main."
+            exit 1
+          fi
+          candidate=false
+          if git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
+            if [ -z "${edge}" ] || git merge-base --is-ancestor "${edge}" "${GITHUB_SHA}"; then
+              candidate=true
+            fi
+          fi
+          echo "edge-candidate=${candidate}" >> "$GITHUB_OUTPUT"
 
       # Routing lives in tools/ods next to this workflow, so build ods from the
       # same commit: a pinned release would lag behind the outputs used here.
@@ -196,15 +217,15 @@ jobs:
           done
           exit "${status}"
 
-      # Rolling main-HEAD builds map to refs/heads/main so the Security tab stays
-      # authoritative for main; test runs upload against their own ref. Release
-      # tags sit on older commits, so they gate without uploading.
+      # A build of the newest commit of main (an edge candidate) maps to
+      # refs/heads/main so the Security tab stays authoritative for main; test
+      # runs upload against their own ref. Other tags gate without uploading.
       - name: Upload the web image audit to the GitHub Security tab
         id: upload-web
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
         if: >-
           always() &&
-          ((env.EDGE_TAG == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
+          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
            needs.determine-builds.outputs.is-test-run == 'true')
         uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
         with:
@@ -218,7 +239,7 @@ jobs:
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
         if: >-
           always() &&
-          ((env.EDGE_TAG == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
+          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
            needs.determine-builds.outputs.is-test-run == 'true')
         uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
         with:
@@ -232,7 +253,7 @@ jobs:
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
         if: >-
           always() &&
-          ((env.EDGE_TAG == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
+          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
            needs.determine-builds.outputs.is-test-run == 'true')
         uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
         with:
@@ -246,7 +267,7 @@ jobs:
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
         if: >-
           always() &&
-          ((env.EDGE_TAG == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
+          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
            needs.determine-builds.outputs.is-test-run == 'true')
         uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
         with:
@@ -986,7 +1007,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('web-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta == 'true' && 'beta' || '' }}
             type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -1007,7 +1027,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('web-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta == 'true' && 'beta-dev' || '' }}
             type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -1542,7 +1561,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('backend-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta' || '' }}
             type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -1561,7 +1579,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('backend-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta-dev' || '' }}
             type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -1677,7 +1694,7 @@ jobs:
             type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
           outputs: type=image,name=${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          no-cache: ${{ env.EDGE_TAG != 'true' && vars.MODEL_SERVER_NO_CACHE == 'true' }}
+          no-cache: ${{ needs.determine-builds.outputs.edge-candidate != 'true' && vars.MODEL_SERVER_NO_CACHE == 'true' }}
 
   build-model-server-arm64:
     needs:
@@ -1763,7 +1780,7 @@ jobs:
             type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
           outputs: type=image,name=${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          no-cache: ${{ env.EDGE_TAG != 'true' && vars.MODEL_SERVER_NO_CACHE == 'true' }}
+          no-cache: ${{ needs.determine-builds.outputs.edge-candidate != 'true' && vars.MODEL_SERVER_NO_CACHE == 'true' }}
 
   merge-model-server:
     needs:
@@ -1816,7 +1833,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('model-server-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta' || '' }}
             type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -1833,7 +1849,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('model-server-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta-dev' || '' }}
             type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -2131,7 +2146,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('sandbox-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta' || '' }}
             type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -2150,7 +2164,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('sandbox-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
             type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta-dev' || '' }}
             type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
             type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
@@ -2197,6 +2210,116 @@ jobs:
               "${tag_args[@]}" \
               $images
           fi
+
+  # Move the edge tag and the :edge images to this build when its commit is
+  # the newest commit of main that built. It runs only when every image of
+  # the edge set published, so the images of :edge are always from one
+  # commit. The images move before the git tag, so the git tag never points
+  # past the images. The GITHUB_TOKEN push does not start another run.
+  promote-edge:
+    needs:
+      - determine-builds
+      - merge-web
+      - merge-backend
+      - merge-model-server
+      - merge-sandbox
+    if: >-
+      always() &&
+      needs.determine-builds.outputs.is-test-run != 'true' &&
+      needs.determine-builds.outputs.edge-candidate == 'true' &&
+      needs.merge-web.result == 'success' &&
+      needs.merge-backend.result == 'success' &&
+      needs.merge-model-server.result == 'success' &&
+      needs.merge-sandbox.result == 'success'
+    # One promotion at a time, so each one reads the edge tag that the one
+    # before it wrote.
+    concurrency:
+      group: promote-edge
+      cancel-in-progress: false
+    runs-on:
+      - runs-on
+      - runner=2cpu-linux-x64
+      - run-id=${{ github.run_id }}-promote-edge
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write # move the edge tag
+      id-token: write # OIDC for the registry credentials
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout (for the edge tag and main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      # Another build can promote while this one builds.
+      - name: Check that this build is still the newest
+        id: check
+        run: |
+          set -euo pipefail
+          edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
+          if [ -n "${edge}" ] && ! git merge-base --is-ancestor "${edge}" "${GITHUB_SHA}"; then
+            echo "The edge tag is at ${edge}, which is newer than ${GITHUB_SHA}. Not promoting."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "promote=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        if: steps.check.outputs.promote == 'true'
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Get AWS Secrets
+        if: steps.check.outputs.promote == 'true'
+        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
+        with:
+          secret-ids: |
+            DOCKER_USERNAME, deploy/docker-username
+            DOCKER_TOKEN, deploy/docker-token
+          parse-json-secrets: true
+
+      - name: Set up Docker Buildx
+        if: steps.check.outputs.promote == 'true'
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        if: steps.check.outputs.promote == 'true'
+        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
+        with:
+          username: ${{ env.DOCKER_USERNAME }}
+          password: ${{ env.DOCKER_TOKEN }}
+
+      - name: Point the edge images at this build
+        if: steps.check.outputs.promote == 'true'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          for repo in onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server onyxdotapp/sandbox; do
+            docker buildx imagetools create -t "${repo}:edge" "${repo}:${REF_NAME}"
+            docker buildx imagetools create -t "${repo}:edge-dev" "${repo}:${REF_NAME}-dev"
+          done
+
+      - name: Point the edge tag at this commit
+        if: steps.check.outputs.promote == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/edge" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/edge" \
+              -f sha="${GITHUB_SHA}" -F force=true --silent
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref=refs/tags/edge -f sha="${GITHUB_SHA}" --silent
+          fi
+          echo "edge is now ${GITHUB_SHA} (${GITHUB_REF_NAME})."
 
   dispatch-cloud-deployment:
     needs:
@@ -2320,7 +2443,8 @@ jobs:
       - build-sandbox-amd64
       - build-sandbox-arm64
       - merge-sandbox
-    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure' || needs.prepare-sandbox.result == 'failure' || needs.build-sandbox-amd64.result == 'failure' || needs.build-sandbox-arm64.result == 'failure' || needs.merge-sandbox.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
+      - promote-edge
+    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure' || needs.prepare-sandbox.result == 'failure' || needs.build-sandbox-amd64.result == 'failure' || needs.build-sandbox-arm64.result == 'failure' || needs.merge-sandbox.result == 'failure' || needs.promote-edge.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
     timeout-minutes: 90
@@ -2396,6 +2520,9 @@ jobs:
           if [ "${NEEDS_MERGE_SANDBOX_RESULT}" == "failure" ]; then
             FAILED_JOBS="${FAILED_JOBS}• merge-sandbox\\n"
           fi
+          if [ "${NEEDS_PROMOTE_EDGE_RESULT}" == "failure" ]; then
+            FAILED_JOBS="${FAILED_JOBS}• promote-edge\\n"
+          fi
           # Remove trailing \n and set output
           FAILED_JOBS=$(printf '%s' "$FAILED_JOBS" | sed 's/\\n$//')
           echo "jobs=$FAILED_JOBS" >> "$GITHUB_OUTPUT"
@@ -2420,6 +2547,7 @@ jobs:
           NEEDS_BUILD_SANDBOX_AMD64_RESULT: ${{ needs.build-sandbox-amd64.result }}
           NEEDS_BUILD_SANDBOX_ARM64_RESULT: ${{ needs.build-sandbox-arm64.result }}
           NEEDS_MERGE_SANDBOX_RESULT: ${{ needs.merge-sandbox.result }}
+          NEEDS_PROMOTE_EDGE_RESULT: ${{ needs.promote-edge.result }}
 
       - name: Send Slack notification
         uses: ./.github/actions/slack-notify
