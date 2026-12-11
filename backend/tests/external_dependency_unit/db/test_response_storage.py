@@ -75,6 +75,11 @@ from onyx.chat.models import (
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.process_message import read_repaired_chat_inbox
+from onyx.chat.research_models import (
+    ResearchAgentCallResult,
+    ResearchMessageMetadata,
+    ResearchPhase,
+)
 from onyx.chat.response import response_record, response_snapshot
 from onyx.chat.run_store import ChatRunStore
 from onyx.chat.tool_results import tool_result_sources
@@ -152,11 +157,6 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as StoredSearchDoc
 from onyx.db.models import ToolCall as StoredToolCall
-from onyx.deep_research.models import (
-    ResearchAgentCallResult,
-    ResearchMessageMetadata,
-    ResearchPhase,
-)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor

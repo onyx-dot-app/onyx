@@ -497,12 +497,6 @@ class OpenURLTool(Tool):
         return self.DESCRIPTION
 
     @property
-    def summary(self) -> str:
-        if self._web_fetch_disabled:
-            return self.SUMMARY_NO_WEB_FETCH
-        return self.SUMMARY
-
-    @property
     def display_name(self) -> str:
         return self.DISPLAY_NAME
 

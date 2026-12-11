@@ -835,7 +835,8 @@ test.describe("Permission gating: READ_QUERY_HISTORY", () => {
   });
 });
 
-test.describe("Permission gating: CREATE_USER_API_KEYS", () => {
+// @exclusive: edits the Basic default group, which holds every user.
+test.describe("Permission gating: CREATE_USER_API_KEYS @exclusive", () => {
   test("The Basic group grants Access Tokens by default and an admin can switch it off", async ({
     page,
     browser,

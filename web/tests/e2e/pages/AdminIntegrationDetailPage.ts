@@ -165,12 +165,50 @@ export class AdminIntegrationDetailPage {
     await this.saveConfiguration();
   }
 
-  /** Replaces the endpoint lines on the Configuration tab and saves them. */
+  /** Replaces the endpoint rows on the Configuration tab and saves them. */
   async replaceEndpoints(endpoints: string[]): Promise<void> {
     await this.openTab("Configuration");
-    await this.activePanel
-      .getByRole("textbox", { name: "Endpoints", exact: true })
-      .fill(endpoints.join("\n"));
+    for (let i = 0; i < endpoints.length; i++) {
+      const line = endpoints[i];
+      const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
+      const method = match?.[1];
+      const path = match?.[2];
+      const name = match?.[3];
+      if (!method || !path || !name) {
+        throw new Error(`Invalid endpoint line: ${line ?? ""}`);
+      }
+      const n = i + 1;
+      const pathInput = this.activePanel.getByRole("textbox", {
+        name: `Path for endpoint ${n}`,
+        exact: true,
+      });
+      if ((await pathInput.count()) === 0) {
+        await this.activePanel
+          .getByRole("button", { name: "Add endpoint", exact: true })
+          .click();
+      }
+      const methodSelect = this.activePanel.getByRole("combobox", {
+        name: `Method for endpoint ${n}`,
+        exact: true,
+      });
+      if ((await methodSelect.inputValue()).trim() !== method) {
+        await methodSelect.click();
+        await this.page
+          .getByRole("option", { name: method, exact: true })
+          .click();
+      }
+      await pathInput.fill(path);
+      await this.activePanel
+        .getByRole("textbox", { name: `Name for endpoint ${n}`, exact: true })
+        .fill(name);
+    }
+    const extraRemove = this.activePanel.getByRole("button", {
+      name: `Remove endpoint ${endpoints.length + 1}`,
+      exact: true,
+    });
+    while ((await extraRemove.count()) > 0) {
+      await extraRemove.click();
+    }
     await this.saveConfiguration();
   }
 
@@ -188,8 +226,37 @@ export class AdminIntegrationDetailPage {
 
   async expectEndpoints(endpoints: string[]): Promise<void> {
     await expect(
-      this.activePanel.getByRole("textbox", { name: "Endpoints", exact: true })
-    ).toHaveValue(endpoints.join("\n"));
+      this.activePanel.getByRole("textbox", { name: /^Path for endpoint \d+$/ })
+    ).toHaveCount(endpoints.length);
+    for (let i = 0; i < endpoints.length; i++) {
+      const line = endpoints[i];
+      const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
+      const method = match?.[1];
+      const path = match?.[2];
+      const name = match?.[3];
+      if (!method || !path || !name) {
+        throw new Error(`Invalid endpoint line: ${line ?? ""}`);
+      }
+      const n = i + 1;
+      await expect(
+        this.activePanel.getByRole("combobox", {
+          name: `Method for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(method);
+      await expect(
+        this.activePanel.getByRole("textbox", {
+          name: `Path for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(path);
+      await expect(
+        this.activePanel.getByRole("textbox", {
+          name: `Name for endpoint ${n}`,
+          exact: true,
+        })
+      ).toHaveValue(name);
+    }
   }
 
   async configureOAuth(settings: OAuthSettings): Promise<void> {

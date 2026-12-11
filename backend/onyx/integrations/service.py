@@ -30,7 +30,7 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
     UsageType,
 )
-from onyx.db.external_app import associate_built_in_skill__no_commit
+from onyx.db.external_app import require_only_built_in_app_of_its_type
 from onyx.db.integration import (
     create_external_app_row__no_commit,
     create_graphql_app_row__no_commit,
@@ -1232,7 +1232,7 @@ def create_integration__no_commit(
             auth_template=dict(preset.provider.spec.descriptor.auth_template),
             db_session=db_session,
         )
-        associate_built_in_skill__no_commit(db_session, app)
+        require_only_built_in_app_of_its_type(db_session, app)
         external_app_id = app.id
     integration = insert_integration__no_commit(
         name=name,

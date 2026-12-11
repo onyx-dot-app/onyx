@@ -2,18 +2,15 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, IconTooltip, SidebarTab, Text } from "@opal/components";
-import { SvgAlertTriangle, SvgClock } from "@opal/icons";
+import { Button, SidebarTab, Text } from "@opal/components";
+import { SvgClock } from "@opal/icons";
 import { Hoverable } from "@opal/core";
 import { Section, SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { useScheduledRunTaskId } from "@/lib/sidebar/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import {
-  useIntegrationProblemText,
-  useScheduledTasks,
-} from "@/lib/scheduledTasks/hooks";
+import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
 import {
   SCHEDULED_TASKS_PATH,
   scheduledTaskHref,
@@ -30,10 +27,7 @@ function TaskRow({ task, selected }: TaskRowProps) {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const problemText = useIntegrationProblemText();
   const unviewed = task.unviewed_run_count > 0;
-  const problems = task.integration_problems;
-  const atRest = unviewed || problems.length > 0;
   return (
     <Hoverable.Root
       group="ScheduledTaskRow"
@@ -43,26 +37,17 @@ function TaskRow({ task, selected }: TaskRowProps) {
       <SidebarTab
         {...navigation.linkTo(scheduledTaskHref(task.id), { scroll: false })}
         selected={selected}
-        rightChildrenAtRest={menuOpen || atRest}
+        rightChildrenAtRest={menuOpen || unviewed}
         rightChildren={
           <Hoverable.Item
             group="ScheduledTaskRow"
             variant="replace-on-hover"
             resting={
-              problems.length > 0 ? (
-                <IconTooltip
-                  icon={SvgAlertTriangle}
-                  status="warning"
-                  tooltip={problems.map(problemText).join(" ")}
-                  aria-label={problems.map(problemText).join(" ")}
+              unviewed && (
+                <UnseenMarker
+                  label={t("unviewedResults")}
+                  className="mx-2 block"
                 />
-              ) : (
-                unviewed && (
-                  <UnseenMarker
-                    label={t("unviewedResults")}
-                    className="mx-2 block"
-                  />
-                )
               )
             }
           >

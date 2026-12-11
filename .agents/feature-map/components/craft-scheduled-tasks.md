@@ -11,11 +11,16 @@
 
 ## User experience
 
-A user opens the Scheduled window of the app rail (`/app/scheduled-tasks`,
-`ScheduledTasksSidebarContent` lists the tasks under Explore Tasks;
-`ScheduledTasksPage` lists them with search), selects New Task or one of the
+The UI calls a task an **automation** (rail item, pages, notifications,
+`/app/automations/**`). Code, the API (`/api/scheduled-tasks`), the tables and
+the i18n keys (`scheduledTasks.*`) keep the scheduled-task names.
+
+A user opens the Automations window of the app rail (`/app/automations`; the old
+`/app/scheduled-tasks/**` paths redirect in `web/next.config.js`;
+`ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
+`ScheduledTasksPage` lists them with search), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
-`/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
+`/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
@@ -38,7 +43,7 @@ queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
-names the task. A run's chat always shows in the Scheduled window, with the
+names the task. A run's chat always shows in the Automations window, with the
 task's sidebar row selected while the task exists
 (`lib/sidebar/hooks.ts:useScheduledRunTaskId`). The
 run history and the notification link name the task in `scheduledTask`, so the
@@ -63,14 +68,29 @@ runs of every task the user owns
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
 A failed run sends an INFO notification. A fire that overlaps a run that still
-runs is recorded as skipped. There are no automatic retries.
+runs is recorded as skipped. There are no automatic retries. When the last 5
+non-skipped runs of an active task failed, `mark_run_status` pauses the task and
+notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
 
 A run starts without a check of its integrations. When it calls an
 integration of the task that it cannot use (the owner must sign in, only an
 admin can fix the sign-in, or an admin turned it off or made it not
-available), the call waits at a connect card in the run's chat, as for an
-Ask: the run shows "Awaiting approval" and the owner gets one "waiting"
-notification. In a scheduled run, `AppConnectTool` waits also for a fix that
+available), the call waits at a connect card in the run's chat. The run fails
+(`ScheduledTaskErrorClass.NEEDS_INTEGRATION`, its `error_detail` is only the
+integration names; the run history and the chat tool build the sentence) and
+the owner gets one "needs an integration" notification; the next fires run as
+usual. The card stays live: `answer_questions` moves the run back to RUNNING
+(`resume_needs_integration_run__no_commit`) once no connect card of the
+response is open, and the sync follows the resumed response. A suspended
+response with no request that waits for the owner is resuming after an
+answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
+sync keeps the run status; after that it parks the run, so a continuation that
+never started (over the usage limit) still ends at the next fire or expiry. The answer is refused with a 400
+while another run of the task is queued, running or awaiting approval, under
+the task row lock as run-now; a 409 would make the card show as closed.
+`_cancel_parked_runs` (fire and approval expiry) syncs a parked run whose
+response moved on to a connect card instead of cancelling it, and a fire
+queues nothing when that sync paused the task. In a scheduled run, `AppConnectTool` waits also for a fix that
 only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
 only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
 gives a task integration that the owner lost a connect tool (none for a link
@@ -78,25 +98,16 @@ that blocks each action). A run asks once per integration: after any answer
 the resumed turn gets no connect tool for it
 (`db/question_request.py:answered_connect_integration_ids`). The answer
 endpoint accepts **Connect** only when the integration is on, the user has
-access, the run's task still links it and its sign-in resolves. While the
-run waits, and only while the integration still does not work for the task
-(`background/celery/tasks/scheduled_tasks/tasks.py:_integration_waits`, from `integrations/craft.py:broken_task_integration_ids`),
-each fire is recorded as skipped (`ScheduledTaskSkipReason.NEEDS_SIGN_IN`)
-and the wait is not cancelled. A wait whose integration works again (fixed
-from Customize), was deleted, or whose task was deleted or owner deactivated
-follows the approval rules: the next fire replaces it. A sign-in continues
-the run; **Not now** continues it without the integration. An MCP call whose
+access, the run's task still links it and its sign-in resolves. A sign-in
+continues the run; **Not now** continues it without the integration. An MCP call whose
 shared sign-in the server rejects during the call does not wait
 (`tools/tool_implementations/mcp/mcp_tool.py:_sign_in_failed` has no task-run flag): it fails, and the next
-run waits at the needs-admin card. A run that still waits 7 days after its
-`started_at` (an earlier approval wait counts) is cancelled
-(`INTEGRATION_WAIT_TIMEOUT`); an active task pauses and the owner gets a
-"paused" notification. A run never calls an integration it does not need, so an unused
+run fails at the needs-admin card. Older rows can hold the retired
+`INTEGRATION_WAIT_TIMEOUT` error class and `NEEDS_SIGN_IN` skip reason. A run never calls an integration it does not need, so an unused
 disconnected integration does not stop it. A deleted integration does not
-stop the run: the run goes on without it. The
-sidebar row and the Scheduled page row of the task show a warning icon (in the
-sidebar, in place of the unviewed dot),
-and the task page a warning, for each of these problems; a deleted one stays
+stop the run: the run goes on without it. Only the task form shows the
+integrations of the task that do not work (`ScheduledTaskDetail.integration_problems`).
+A deleted one stays
 as a row that the owner removes from the task. The task form's **Connect one** opens a modal that turns on or
 signs in to an integration and adds it to the task without leaving the form.
 
@@ -170,14 +181,12 @@ Beat (per tenant, hourly, primary queue)
   cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
-                                waits for an integration 7 days ->
-                                CANCELLED (integration_wait_timeout),
-                                task PAUSED
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
 status of the run's first chat response (`get_run_response`):
-running → RUNNING, suspended → AWAITING_APPROVAL, complete or limit →
+running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
+`needs_integration` when it waits at a connect card), complete or limit →
 SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
@@ -238,8 +247,8 @@ not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
 `integrations/craft.py:task_integration_problems` gives, for each task, the
 linked integrations that a run cannot use now (`TaskIntegrationProblemKind`):
-the task list and detail return them as `integration_problems` for the
-warnings. Runs do not read them; a run waits at the call instead.
+only the task detail returns them, as `integration_problems`, for the editor.
+Runs do not read them; a run fails at the call instead.
 Deleting an integration (`integrations/service.py`) first writes a
 `scheduled_task__removed_integration` row for each live task that links it
 and notifies each owner, because the link rows go with the integration. The

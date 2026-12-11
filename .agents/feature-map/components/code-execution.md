@@ -22,7 +22,7 @@
   any. Every model gets the run tool `execute_code`; each tool family gets its
   own wait tool and argument shape
   (`backend/onyx/tools/tool_implementations/code_mode/shapes.py`): `wait` for
-  OpenAI and all other models, `poll` for Claude models. Deep research does not use code mode. A
+  OpenAI and all other models, `poll` for Claude models. A
   preferred Action that became a function is named as one in the reminder. One program can run
   several searches and MCP calls in parallel and print only what the answer
   needs. Each program runs in a cell. When the cell still runs after
@@ -1040,8 +1040,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (a background subagent's search), never
                                         the reverse.
                                         Agent-host turns copy too, so an agent
-                                        resumed on a restored VM has its files; deep
-                                        research has no sandbox. The module docstring
+                                        resumed on a restored VM has its files. The module docstring
                                         has the rules; its FileCopyPool holds the pod's
                                         threads, shared by the chats of each VM, and
                                         main.py stops it at API shutdown. The
@@ -1108,8 +1107,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         deletes them with the working directory
   Agent.on_drained (root chat agent)    SandboxTurn.end: create_chat_agent passes it to a
                                         new root chat agent and bind_run_store to a
-                                        restored root, not to subagents or deep research
-                                        (which gets no sandbox tools). end_turn after each
+                                        restored root, not to subagents. end_turn after each
                                         finish or suspension of the root run, once its work
                                         (tool threads, program calls, foreground children)
                                         drains. A background child that outlives the root
@@ -1593,7 +1591,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - `investigate-python-not-run` **Investigate "the model never runs Python".** Python runs only
   through the sandbox shell tool. Check that the turn has the sandbox tools: a harness sandbox
-  runtime is on, and the turn is not anonymous, incognito, multi-model, deep research or a bot
+  runtime is on, and the turn is not anonymous, incognito, multi-model or a bot
   turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
   [[tools-framework#investigate-tool-not-called]].
 

@@ -84,7 +84,7 @@ from onyx.connectors.pairing_access import validate_pairing_access
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.db.connector import (
     create_connector,
-    delete_connector,
+    delete_connector_if_unpaired,
     discard_connector_if_unpaired,
     fetch_connector_by_id,
     fetch_connectors,
@@ -2158,15 +2158,17 @@ def delete_connector_by_id(
     ),
     db_session: Session = Depends(get_session),
 ) -> StatusResponse[int]:
-    try:
-        with db_session.begin():
-            _assert_can_edit_connector(connector_id, db_session, user)
-            result = delete_connector(
-                db_session=db_session,
-                connector_id=connector_id,
+    """Deletes a connector that has no connector-credential pairs. A connector
+    with pairs is deleted through `POST /manage/admin/deletion-attempt` for each
+    pair, which also removes the indexed documents."""
+    with db_session.begin():
+        _assert_can_edit_connector(connector_id, db_session, user)
+        if not delete_connector_if_unpaired(db_session, connector_id):
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "The connector has connector-credential pairs. Delete each pair "
+                "with POST /manage/admin/deletion-attempt.",
             )
-    except AssertionError:
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Connector is not deletable")
 
     emit_audit_event(
         AuditAction.CONNECTOR_DELETE,
@@ -2175,7 +2177,9 @@ def delete_connector_by_id(
         resource_type="connector",
         resource_id=connector_id,
     )
-    return result
+    return StatusResponse(
+        success=True, message="Connector deleted successfully", data=connector_id
+    )
 
 
 @router.post("/admin/connector/run-once", tags=PUBLIC_API_TAGS)

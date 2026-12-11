@@ -227,6 +227,9 @@ def test_editor_actions(
     assert _denied(resp) is not _EDITS[actor_name], (
         f"{actor_name} {action_name} on {access_type}: {resp.status_code} {resp.text}"
     )
+    if action_name == "delete_connector" and _EDITS[actor_name]:
+        # The connector still has its pair, which the deletion attempt removes.
+        assert resp.status_code == 409, resp.text
 
 
 def test_detail_permissions_map_follows_role(env: _RolesEnv) -> None:

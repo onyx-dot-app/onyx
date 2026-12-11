@@ -19,10 +19,6 @@ from onyx.db.chat import (
 from onyx.db.chat_response import read_chat_execution, read_response_replay_data
 from onyx.db.models import ChatMessage, Tool, ToolCall
 from onyx.db.tools import get_tools_by_ids
-from onyx.deep_research.tool_definitions import (
-    RESEARCH_AGENT_IN_CODE_ID,
-    RESEARCH_AGENT_TASK_KEY,
-)
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
@@ -74,6 +70,10 @@ from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearch
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# The tool row and the argument of a research call in a saved deep research response.
+RESEARCH_AGENT_IN_CODE_ID = "ResearchAgent"
+RESEARCH_AGENT_TASK_KEY = "task"
 
 
 def create_message_packets(

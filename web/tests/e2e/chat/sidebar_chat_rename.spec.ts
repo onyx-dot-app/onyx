@@ -4,7 +4,7 @@
 // the inline rename editor. When the shape changed, React remounted the row
 // and the open popover; the remounted popover took focus back from the
 // editor, whose blur handler closed it before it could be used.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";

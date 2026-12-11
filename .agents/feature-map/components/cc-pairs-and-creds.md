@@ -218,18 +218,19 @@ status page reads the same builders across every pair the caller can read
    setting needs the same check. A pair-level setting goes on the pair.
 5. `delete-only-through-deleting` **Only the `DELETING` flow removes
    documents.** It keeps a document that another pair still indexes
-   ([[background-jobs]]). Two other routes delete rows with no index cleanup:
-   `backend/onyx/server/documents/connector.py:delete_connector_by_id` calls
-   `backend/onyx/db/connector.py:delete_connector`, and
+   ([[background-jobs]]).
+   `backend/onyx/server/documents/connector.py:delete_connector_by_id` deletes
+   only a connector with no pairs, through
+   `backend/onyx/db/connector.py:delete_connector_if_unpaired`, and answers 409
+   otherwise. The connector row lock makes a pair created at the same time
+   either block the delete or fail on the missing connector.
    `backend/onyx/server/documents/cc_pair.py:dissociate_credential_from_connector`
-   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`. Neither sets `DELETING` or starts a
-   cleanup task, and the chunks stay in the index. A connector delete cascades
-   to its pairs and, through the `connector_id` foreign key, to their
-   `document_by_connector_credential_pair` rows. The dissociate route deletes
-   only the pair row. Its document rows stay, because they key on the connector
-   and credential, which both still exist, so the documents still count the
-   deleted pair. Do not route an established pair's delete through either
-   route.
+   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`
+   with no index cleanup. It does not set `DELETING` or start a cleanup task,
+   and the chunks stay in the index. It deletes only the pair row. Its document
+   rows stay, because they key on the connector and credential, which both
+   still exist, so the documents still count the deleted pair. Do not route an
+   established pair's delete through it.
 6. `status-route-cannot-delete` **The status route accepts only `ACTIVE` and
    `PAUSED`.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status` needs only
    operate access. Accepting `DELETING` there would

@@ -186,6 +186,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1899,7 +1900,7 @@ def get_chat_session_agents(
         for agent in load_session_agent_metadata(
             selected.id, branch=branch, include_root=False
         )
-        # `spawn_agent` children; Deep Research workers run in the foreground
+        # `spawn_agent` children, not the research agents of saved deep research
         if isinstance(agent.restoration_config, ChatConfiguration)
     ]
     with get_session_with_current_tenant() as db_session:
@@ -2650,6 +2651,8 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
+    if answered:
+        resume_needs_integration_run__no_commit(db_session, question.chat_session_id)
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
         continuation=_continue_response(
