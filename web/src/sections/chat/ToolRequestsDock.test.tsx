@@ -281,7 +281,11 @@ test("a new request is announced politely", () => {
   expect(dock.querySelectorAll("[aria-live]")).toHaveLength(1);
 });
 
-test("after a decision the focus moves to the next card's first action, or to the input", async () => {
+test("after a decision the focus moves to the next card's title, or to the input", async () => {
+  const user = setupUser();
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockReturnValue(new Promise<Response>(() => {}));
   const onEmptied = jest.fn();
   showChat([
     question(1, null, [2]),
@@ -296,12 +300,33 @@ test("after a decision the focus moves to the next card's first action, or to th
     useToolRequestUi.getState().recordStatus("second_tool", "approved")
   );
   expect(shownTool()).toBe("first_tool");
-  expect(
-    screen.getByRole("button", { name: "Reject this action" })
-  ).toHaveFocus();
+  const focused = document.activeElement;
+  expect(focused).toHaveAttribute("data-request-title");
+  expect(focused).toHaveTextContent("Onyx wants to run first_tool");
+  // Enter on the title decides nothing.
+  await user.keyboard("{Enter}");
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(shownTool()).toBe("first_tool");
 
   act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
   expect(onEmptied).toHaveBeenCalledTimes(1);
+  fetchSpy.mockRestore();
+});
+
+test("after a decision the focus moves to the title of a next question", () => {
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [askQuestion("q")]),
+    question(3, 2, [4]),
+    answer(4, 3, [request("first_tool")]),
+  ]);
+  renderDock();
+  screen.getByRole("button", { name: "Approve this action once" }).focus();
+
+  act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
+  expect(screen.getByTestId("tool-question-card")).toBeVisible();
+  expect(document.activeElement).toHaveAttribute("data-request-title");
+  expect(document.activeElement).toHaveTextContent(/^Which files\?$/);
 });
 
 test("a click whose press started on the previous card does not reach the next one", () => {

@@ -167,7 +167,11 @@ export default function ApprovalCard({
     <>
       {/* Icons and the deadline center on the headline's first line. */}
       <SvgLoader className="mt-0.5 size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-      <HeadlineBox className="min-w-0 flex-1">
+      <HeadlineBox
+        data-request-title=""
+        tabIndex={-1}
+        className="min-w-0 flex-1 outline-none"
+      >
         {collapsible ? (
           <Text font="main-ui-muted" color="text-04" wordWrap="wrap-anywhere">
             {title}

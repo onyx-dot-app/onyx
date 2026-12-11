@@ -145,14 +145,20 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
                 height="auto"
               >
                 <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                <Text
-                  as="p"
-                  font="main-ui-action"
-                  color="text-05"
-                  wordWrap="wrap-anywhere"
+                <div
+                  data-request-title=""
+                  tabIndex={-1}
+                  className="min-w-0 outline-none"
                 >
-                  {item?.question}
-                </Text>
+                  <Text
+                    as="p"
+                    font="main-ui-action"
+                    color="text-05"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {item?.question}
+                  </Text>
+                </div>
               </Section>
               {total > 1 && (
                 <Text

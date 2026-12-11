@@ -33,16 +33,6 @@ export function dockIndex(
   return index === -1 ? Math.min(selected.index, ids.length - 1) : index;
 }
 
-// The first control that acts on the shown request: an option of a question,
-// or a decision. Header toggles and popovers carry aria-expanded.
-const FIRST_ACTION = [
-  '[role="radio"]',
-  '[role="checkbox"]',
-  "button:not([aria-expanded]):not([disabled])",
-]
-  .map((control) => `[data-dock-card] ${control}`)
-  .join(", ");
-
 interface ToolRequestsDockProps {
   /** Model name to provider slug, for the icons of multi-model answers. */
   modelProviderLookup: Map<string, string>;
@@ -124,7 +114,7 @@ function ChatRequestsDock({
 
   const dockRef = useRef<HTMLDivElement>(null);
   // When the card on screen changes, the focus that it took along moves to
-  // the next card's first action, or to the input when none waits.
+  // the next card's title, or to the input when none waits.
   const previousId = useRef<string | null>(null);
   const cardMountedAt = useRef(0);
   useLayoutEffect(() => {
@@ -135,7 +125,14 @@ function ChatRequestsDock({
     const focus = document.activeElement;
     if (focus !== null && focus !== document.body) return;
     if (shownId === null) onEmptied?.();
-    else dockRef.current?.querySelector<HTMLElement>(FIRST_ACTION)?.focus();
+    else
+      // The title, or the card when it marks none: never a decision that
+      // Enter would submit.
+      (
+        dockRef.current?.querySelector<HTMLElement>(
+          "[data-dock-card] [data-request-title]"
+        ) ?? dockRef.current?.querySelector<HTMLElement>("[data-dock-card]")
+      )?.focus();
   }, [shownId]);
 
   const hasCard = shownId !== null;
@@ -178,7 +175,12 @@ function ChatRequestsDock({
       <div aria-live="polite" className="sr-only">
         <span key={announcement.seq}>{announcement.text}</span>
       </div>
-      <div data-dock-card="" key={shown.id}>
+      <div
+        data-dock-card=""
+        key={shown.id}
+        tabIndex={-1}
+        className="outline-none"
+      >
         {shown.kind === "approval" ? (
           <ToolApprovalCard
             request={shown.request}

@@ -149,7 +149,7 @@
   jump-to-latest reason share one read of the waiting requests
   (`lib/chat/hooks.ts:useWaitingToolRequests`).
   A decision or an answer moves to the next request; the focus moves to the
-  next card's first action, or to the input when none waits. A click whose
+  next card's title (`data-request-title`, so Enter decides nothing), or to the input when none waits. A click whose
   press started on the previous card does not reach the next one. A long
   card scrolls inside its edge. Every card's one title line names who
   asks: "Onyx wants to run {headline}", with a background subagent's name
