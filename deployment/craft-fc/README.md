@@ -7,7 +7,7 @@ This directory builds the files that a Craft Firecracker host needs:
 - `firecracker` and `jailer`: unmodified Firecracker release binaries.
 
 The output is one OCI image, `onyxdotapp/craft-fc-artifacts:<kernel>-fc<firecracker>`
-(for example `6.18.62-127.179-fc1.17.0`). The image is `FROM scratch` and is not
+(for example `6.18.65-133.194-fc1.17.0`). The image is `FROM scratch` and is not
 runnable. The host agent image (`microvm/Dockerfile`,
 `onyxdotapp/craft-fc-host-agent`) copies its files to `/opt/craft-fc/`. Its
 `ARTIFACTS_TAG` build arg must match the versions in `Dockerfile.artifacts`;
@@ -28,7 +28,7 @@ runnable. The host agent image (`microvm/Dockerfile`,
 
 All versions and hashes are `ARG` values at the top of `Dockerfile.artifacts`:
 
-- Kernel source: tag `kernel6.18-6.18.62-127.179.amzn2023` of
+- Kernel source: tag `kernel6.18-6.18.65-133.194.amzn2023` of
   `github.com/amazonlinux/linux`, the source of the AL2023 `kernel6.18` package.
   The build fails if the tag does not point to the pinned commit.
 - Base config: `resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config` from
@@ -64,7 +64,7 @@ docker buildx build --platform linux/amd64 -f Dockerfile.artifacts \
 
 `check-artifacts.sh` downloads the Firecracker release again and compares the
 binaries with its `SHA256SUMS`. It also checks the vmlinux ELF header, the
-kernel release (`6.18.62`, with no `+`), the license files and the config
+kernel release (`6.18.65`, with no `+`), the license files and the config
 fragment.
 
 ## CI and publishing
@@ -126,7 +126,7 @@ instance, or a `c8i`/`m8i`/`r8i` instance with nested virtualization.
    `boot_args` to `console=ttyS0 reboot=k panic=1`. Use an ext4 root drive with
    an init that you can log in to or that prints to the console.
 3. In the guest, check:
-   - `uname -r` prints the kernel release of `KERNEL_TAG` (for example `6.18.62`);
+   - `uname -r` prints the kernel release of `KERNEL_TAG` (for example `6.18.65`);
    - `zcat /proc/config.gz` has every line of `kernel/config-fragment`;
    - `misc` is in `/proc/cgroups`;
    - the console shows no `panic`, `Oops` or `BUG`.

@@ -621,9 +621,10 @@ are plain `AgentTool` objects with no `Tool` row, and
   waits for `Run.wait_for_idle`, so the stream stays open and the session
   rejects new messages until the thread exits. Use I/O timeouts, and call
   `invocation.cancellation.check()` in long loops.
-- **A step with more than 64 tool calls fails the run.**
-  `agents/tool_execution.py:ToolBatch` raises `ValueError` above
-  `MAX_TOOL_CALLS_PER_STEP`.
+- **A step with more than 64 tool calls runs none of them.** Above
+  `MAX_TOOL_CALLS_PER_STEP`, `agents/tool_execution.py:ToolBatch` gives each
+  call an error result that states the limit, and the run continues. A step
+  that repeats a call ID still fails the run with `ValueError`.
 - **`tools/utils.py:is_image_generation_available` has no caller,** and its
   rule differs from the image tool's ([[image-generation]]).
 

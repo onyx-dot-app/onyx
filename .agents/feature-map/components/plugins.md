@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Turn on for an integration that is off, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name and description have no edit control)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -31,9 +31,8 @@ Group or user restriction needs EE.
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, filtered by the page search, with an
-  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting is shown as Not
-  available and locked while `needs_setup`; `PUT .../installation-policy`
-  and `PUT .../group-settings` refuse a change then, and the stored setting applies after setup); a type filter and
+  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting shows the stored setting while `needs_setup`, beside the Needs setup badge; `PUT .../installation-policy`
+  and `PUT .../group-settings` then accept only a lower setting (`integrations/service.py:check_company_setting_change`, `check_group_setting_changes`), `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Installed by default (`default_chat_enabled`). The old MCP server routes do not check it, for the Terraform provider. `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`), and `sections/integrations/IntegrationConfigurationTab.tsx` turns Disconnect off for one); a type filter and
   search. The "Add"
   menu (here and on the Customize Integrations tab) has MCP server, Custom
   API and From catalog. Built-in apps (presets) are added from From catalog
@@ -65,8 +64,9 @@ Group or user restriction needs EE.
   `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
   shares of a private integration, and for a global action manager the
   install setting and Group Access (`SkillGroupAccess`, through
-  `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
-  order; Overview shows them as facts. The member list shows an integration with a group setting as No
+  `PUT /admin/integrations/{id}/group-settings`). Save stores the shares, then the
+  install setting and the group settings in one `group-settings` request (its `installation_policy`), so the
+  server checks both against the stored settings; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private
   integration stays hidden. The detail page
   `/admin/integrations/[id]` has Overview (name, description, owner, install
@@ -226,7 +226,7 @@ Group or user restriction needs EE.
   and, when the integration needs a sign-in, signs in from the card in the
   same click (`sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`,
   through `useIntegrationConnect`); a preset card opens the add form at that preset. Onyx suggests no public MCP
-  servers. One the member cannot act on (no access, turned off, or waiting
+  servers. One the member cannot act on (no access, or waiting
   for setup) is not shown, except the member's own and one the member turned
   on; one that waits for setup shows to a user who can set it up, with Needs
   setup and a link to its admin page. The header has a gear to `/admin/integrations`
@@ -385,11 +385,10 @@ a dialog of the gate centers on the screen. It shows while any integration's `in
 Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
 stays after it connects (`status.state` is `connected`), and a count shows how many
 rows are connected. A row that stops being required with no connection leaves the
-gate. Continue opens when no row needs a sign-in. An admin can continue at once; the
-choice is kept in `sessionStorage` for the browser tab. After a member's
-connect attempt fails or is abandoned (`IntegrationConnectButton` `onConnectFailed`:
-an OAuth error or cancel, or the credentials modal closed), the gate shows an
-"ask your admin" line and Skip for now, which uses the same `sessionStorage` key. The gate renders nothing for
+gate. Continue opens when no row needs a sign-in. No user has a way past the
+gate, an admin included: a failed or cancelled connect attempt leaves it in place. An admin
+gets a link to `/admin/integrations`; the admin layout does not mount the gate, so an admin
+can always change the setting. The gate renders nothing for
 an anonymous user, until the first `GET /integrations` succeeds (a failed refresh
 keeps the last list), and on an OAuth callback path
 (`lib/oauth/desktopCallback.ts:isOAuthCallbackPath`), so a sign-in can finish.
@@ -406,9 +405,12 @@ it loads the provider in the same tab. Each redirect URI
 manual clients, `/mcp/oauth/callback` for MCP) renders
 `sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
 `next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
-It posts `{code, state}` to
-`POST /integrations/oauth/callback`, reports to the waiting tab, and goes to
-`return_path` (a path of this app) or `/app/customize/integrations`.
+It posts the response parameters (`state`, `code`, `iss`, and `error` with
+`error_description`) to `POST /integrations/oauth/callback`, reports to the
+waiting tab, and goes to `return_path` (a path of this app) or
+`/app/customize/integrations`. A provider error also goes to the backend, which
+checks the issuer before it returns the provider text. A provider error with
+no `state` shows only the generic cancelled text.
 
 **Default Chat at turn time.** Chat reads no tool preference row.
 `integrations/chat_tools.py:build_integration_chat_tools` gives the default
@@ -419,7 +421,8 @@ the user has access to, whatever the user's on/off choice. The plugin of a
 link gives no access; its id only names the integration
 ([[mcp-and-custom-tools#access-grants-default-chat-only]]).
 `PATCH /tool/{id}/preferences` sets the user's on/off choice on the
-integration of the custom tool. The member routes send that choice as
+integration of the custom tool, and refuses Off for a Required one as
+`PUT /integrations/{id}/enabled` does (`integrations/access.py:check_user_choice`). The member routes send that choice as
 `access.user_enabled`, and `GET /integrations/agents/0` lists only the
 integrations that are on. On the web,
 `lib/tools/chat.ts:effectiveChatPreference` names a built-in tool of the agent,
@@ -509,12 +512,11 @@ only the configuration of a chat that does not exist yet.
    `backend/onyx/integrations/service.py:refresh_mcp_actions_in_background`)
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
-7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
-   page has no control to turn one off (uninstall it instead); an integration
-   that is off shows Off, a "Turn on" button in the detail page header and a
-   "Turn on" item in its table row menu. A query flag alone must
-   never enable tools for the whole workspace.
+7. `no-workspace-enable-from-url` **A URL never gives an integration to the workspace.**
+   An integration has no workspace on/off switch. Only the install setting
+   (`PUT /admin/integrations/{id}/installation-policy`) and the shares decide
+   who has it. A query flag alone must never enable tools for the whole
+   workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
    `reauth_required`, and null only without a user. Whether a Connect action

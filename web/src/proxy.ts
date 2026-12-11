@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
-import { loginPath, ORIGINAL_PATH_HEADER } from "@/lib/auth/paths";
+import {
+  isAuthPath,
+  loginPath,
+  ORIGINAL_PATH_HEADER,
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+} from "@/lib/auth/paths";
 import {
   DESKTOP_HANDOFF_PATH,
   isDesktopOAuthCallback,
@@ -110,6 +116,9 @@ const EE_ROUTES = [
   "/agents/stats",
 ];
 
+// Long enough to open a sign-up link today and finish the sign-up later.
+const SIGNUP_CODE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
 function withSecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("Content-Security-Policy", CSP_HEADER);
   return response;
@@ -159,7 +168,21 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  return withSecurityHeaders(
-    NextResponse.next({ request: { headers: requestHeaders } })
-  );
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // A Cloud sign-up link. Set here, not by the page, so the cookie is there
+  // before the person can start a sign-up. Lax: it must come back with the
+  // IdP's redirect.
+  const signupCode = request.nextUrl.searchParams.get(SIGNUP_CODE_PARAM);
+  if (signupCode && isAuthPath(pathname)) {
+    response.cookies.set(SIGNUP_CODE_COOKIE_NAME, signupCode, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: SIGNUP_CODE_MAX_AGE_SECONDS,
+    });
+  }
+
+  return withSecurityHeaders(response);
 }

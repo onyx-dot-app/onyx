@@ -1132,11 +1132,11 @@ def test_per_user_key_mcp_without_a_template_needs_setup(
     assert view.needs_setup is False
 
 
-def test_install_setting_is_locked_until_setup_is_finished(
+def test_install_setting_does_not_go_up_until_setup_is_finished(
     db_session: Session, admin: User, created: Created
 ) -> None:
     """An organization API key integration with no key needs setup, so its
-    install setting cannot change. The chosen setting applies after setup."""
+    install setting cannot go up. The chosen setting applies after setup."""
     detail = admin_api.create_integration(_openapi_create(), admin, db_session)
     created.add(detail.id)
     assert detail.needs_setup is True
@@ -1149,14 +1149,14 @@ def test_install_setting_is_locked_until_setup_is_finished(
             detail.id, required, admin, db_session
         )
     assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
-    with pytest.raises(OnyxError) as group_error:
-        admin_api.set_integration_group_settings(
-            detail.id,
-            IntegrationGroupSettingsUpdate(group_settings=[]),
-            admin,
-            db_session,
-        )
-    assert group_error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    db_session.rollback()
+    # A save that raises no group setting is accepted.
+    admin_api.set_integration_group_settings(
+        detail.id,
+        IntegrationGroupSettingsUpdate(group_settings=[]),
+        admin,
+        db_session,
+    )
 
     admin_api.save_organization_connection(
         detail.id, ConnectionFieldsRequest(fields={"api_key": "k"}), admin, db_session

@@ -106,6 +106,33 @@ const sharedConfig = {
 
   // Transpile-only (no type-checking; types are checked separately via `types:check`).
   transform: {
+    // Opal's internal barrel self-imports (components importing sibling
+    // primitives from their own public barrel) create circular requires.
+    // SWC's default eager reexport codegen throws a TDZ error in that case,
+    // so lazy-initialize these barrels inside lib/opal/. Keep app and test
+    // files eager so the barrel graph loads at module-import time instead of
+    // inside the first test's 5s timeout.
+    "lib/opal/(?!.*\\.test\\.).+\\.(m?js|jsx|tsx?)$": [
+      "@swc/jest",
+      {
+        jsc: {
+          parser: {
+            syntax: "typescript",
+            tsx: true,
+          },
+          transform: {
+            react: {
+              runtime: "automatic",
+            },
+          },
+          target: "es2022",
+        },
+        module: {
+          type: "commonjs",
+          lazy: ["@opal/components", "@opal/layouts", "@opal/core"],
+        },
+      },
+    ],
     "^.+\\.(m?js|jsx|tsx?)$": [
       "@swc/jest",
       {
@@ -123,12 +150,6 @@ const sharedConfig = {
         },
         module: {
           type: "commonjs",
-          // Opal's internal barrel self-imports (components importing sibling
-          // primitives from their own public barrel) create circular requires.
-          // SWC's default eager reexport codegen throws a TDZ error in that case;
-          // lazy-initializing just these barrels (not all deps) avoids it without
-          // perturbing execution order of everything else.
-          lazy: ["@opal/components", "@opal/layouts", "@opal/core"],
         },
       },
     ],

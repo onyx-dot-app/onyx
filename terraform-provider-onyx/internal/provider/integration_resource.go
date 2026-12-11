@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -52,7 +51,6 @@ type integrationResourceModel struct {
 	HeaderTemplate                   types.Map    `tfsdk:"header_template"`
 	OrganizationCredentialsWO        types.Map    `tfsdk:"organization_credentials_wo"`
 	OrganizationCredentialsWOVersion types.Int64  `tfsdk:"organization_credentials_wo_version"`
-	Enabled                          types.Bool   `tfsdk:"enabled"`
 	InstallationPolicy               types.String `tfsdk:"installation_policy"`
 	Kind                             types.String `tfsdk:"kind"`
 }
@@ -156,12 +154,6 @@ func (r *integrationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Validators: []validator.Map{mapvalidator.SizeAtLeast(1)},
 			},
 			"organization_credentials_wo_version": writeOnlyVersionAttribute("organization_credentials_wo"),
-			"enabled": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "When `false`, no user can use the integration. Onyx sets `true` on create.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
 			"installation_policy": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
@@ -215,7 +207,6 @@ func applyRemoteIntegration(ctx context.Context, model *integrationResourceModel
 	model.Description = types.StringPointerValue(remote.Description)
 	model.AuthMode = types.StringValue(remote.AuthMode)
 	model.AuthMethod = types.StringPointerValue(remote.AuthMethod)
-	model.Enabled = types.BoolValue(remote.Enabled)
 	model.InstallationPolicy = types.StringValue(remote.InstallationPolicy)
 	model.Kind = types.StringValue(remote.Kind)
 	if remote.Config.Shape == client.IntegrationShapeMCPServer {
@@ -257,7 +248,7 @@ func integrationHeaders(ctx context.Context, known types.Map, remote map[string]
 }
 
 // applyFollowUps sends the settings that create and update cannot carry: the
-// organization credentials, the switch and the install setting.
+// organization credentials and the install setting.
 func (r *integrationResource) applyFollowUps(
 	ctx context.Context,
 	id int64,
@@ -268,14 +259,6 @@ func (r *integrationResource) applyFollowUps(
 	private privateStateWriter,
 	diags *diag.Diagnostics,
 ) *client.Integration {
-	switchChange := !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() && plan.Enabled.ValueBool() != remote.Enabled
-	// Turn the integration off before it gets credentials and actions, so
-	// members cannot use the shared credentials of an integration meant to be off.
-	if switchChange && !plan.Enabled.ValueBool() {
-		if remote = r.setIntegrationSwitch(ctx, id, false, diags); remote == nil {
-			return nil
-		}
-	}
 	if len(credentials) > 0 {
 		if err := r.client.SaveIntegrationOrganizationConnection(ctx, id, credentials); err != nil {
 			diags.AddError("Failed to save the Onyx integration organization credentials", err.Error())
@@ -293,11 +276,6 @@ func (r *integrationResource) applyFollowUps(
 					"Refresh the actions in the Admin Panel when the server answers: "+err.Error())
 		}
 	}
-	if switchChange && plan.Enabled.ValueBool() {
-		if remote = r.setIntegrationSwitch(ctx, id, true, diags); remote == nil {
-			return nil
-		}
-	}
 	if !plan.InstallationPolicy.IsNull() && !plan.InstallationPolicy.IsUnknown() &&
 		plan.InstallationPolicy.ValueString() != remote.InstallationPolicy {
 		if err := r.client.SetIntegrationInstallationPolicy(ctx, id, plan.InstallationPolicy.ValueString()); err != nil {
@@ -313,9 +291,9 @@ func (r *integrationResource) applyFollowUps(
 	return refreshed
 }
 
-// restrictAccess turns the integration off and makes it not available when
-// the plan asks for that, so members cannot use it while it gets new
-// credentials, headers or a new server.
+// restrictAccess makes the integration not available when the plan asks for
+// that, so members cannot use it while it gets new credentials, headers or a
+// new server.
 func (r *integrationResource) restrictAccess(
 	ctx context.Context,
 	id int64,
@@ -323,11 +301,6 @@ func (r *integrationResource) restrictAccess(
 	current *client.Integration,
 	diags *diag.Diagnostics,
 ) bool {
-	if current.Enabled && !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() && !plan.Enabled.ValueBool() {
-		if r.setIntegrationSwitch(ctx, id, false, diags) == nil {
-			return false
-		}
-	}
 	if plan.InstallationPolicy.ValueString() == "NOT_AVAILABLE" && current.InstallationPolicy != "NOT_AVAILABLE" {
 		if err := r.client.SetIntegrationInstallationPolicy(ctx, id, "NOT_AVAILABLE"); err != nil {
 			diags.AddError("Failed to set the Onyx integration install setting", err.Error())
@@ -337,22 +310,11 @@ func (r *integrationResource) restrictAccess(
 	return true
 }
 
-func (r *integrationResource) setIntegrationSwitch(ctx context.Context, id int64, enabled bool, diags *diag.Diagnostics) *client.Integration {
-	remote, err := r.client.UpdateIntegrationEnabled(ctx, id, enabled)
-	if err != nil {
-		diags.AddError("Failed to set the Onyx integration switch", err.Error())
-		return nil
-	}
-	return remote
-}
-
 // createsForOrganization reports whether Create makes the integration
-// available to the organization at once. An integration meant to be off
-// starts private; the follow-ups turn it off before they set the install
-// setting.
+// available to the organization at once. An integration meant to be not
+// available starts private.
 func createsForOrganization(plan integrationResourceModel) bool {
-	return plan.InstallationPolicy.ValueString() != "NOT_AVAILABLE" &&
-		(plan.Enabled.IsNull() || plan.Enabled.IsUnknown() || plan.Enabled.ValueBool())
+	return plan.InstallationPolicy.ValueString() != "NOT_AVAILABLE"
 }
 
 // withDefaultInstallationPolicy gives a plan with no install setting the

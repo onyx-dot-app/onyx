@@ -6362,9 +6362,6 @@ class Integration(Base):
         default=PluginInstallationPolicy.NOT_AVAILABLE,
         server_default=PluginInstallationPolicy.NOT_AVAILABLE.value,
     )
-    enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
-    )
     auth_mode: Mapped[IntegrationAuthMode] = mapped_column(
         Enum(
             IntegrationAuthMode,

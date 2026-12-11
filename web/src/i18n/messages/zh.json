@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
       "status": {
         "needsSetup": "需要设置",
-        "off": "已关闭",
         "needsReconnect": "需要重新连接",
         "ready": "就绪"
       },
@@ -10257,7 +10256,6 @@
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
           },
-          "turnOn": "开启",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10293,7 +10291,8 @@
             "connected": "已连接组织账户。",
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
-            "newToken": "获取新令牌"
+            "newToken": "获取新令牌",
+            "disconnectBlocked": "此集成为必需项。请先降低其安装设置，然后再断开组织账户。"
           },
           "preset": {
             "title": "账户设置",
@@ -10343,7 +10342,7 @@
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
         "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
-        "needsSetup": "完成设置之前不可用。"
+        "needsSetup": "请先完成设置，再将此集成提供给更多人。您可以降低该设置。"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {
@@ -11171,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "账户访问限制或权限问题"
       },
+      "cloudSignupHeading": {
+        "title": "新建工作区需要注册链接"
+      },
       "cloudSupportPrompt": {
         "text": "如果问题持续存在，请通过 <link>support@onyx.app</link> 联系 Onyx 团队"
       },
       "code": {
         "accessDenied": "您的身份提供方拒绝了访问。",
+        "cloudSignupCodeRequired": "此邮箱地址不属于任何 Onyx Cloud 工作区。要创建工作区，请打开 Onyx 团队提供的注册链接。要加入您团队的工作区，请让您的管理员邀请您。",
         "consentRequired": "您的身份提供方要求先同意授权才能继续。",
         "interactionRequired": "需要与您的身份提供方进行额外的交互。",
         "invalidScope": "请求的权限不可用。",
@@ -11579,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "您是如何了解到我们的？"
+      },
+      "signupCodeNotice": {
+        "description": "要创建工作区，请打开 Onyx 团队提供的注册链接，或[联系销售]({salesUrl})。要加入您团队的工作区，请使用管理员邀请的邮箱地址注册。",
+        "title": "新建工作区需要注册链接"
       },
       "subtitle": {
         "text": "开始使用 {appName}"
@@ -12191,6 +12198,11 @@
           "title": "验证错误"
         }
       },
+      "navigation": {
+        "user": "用户消息",
+        "assistant": "助手回复",
+        "actions": "跳转到消息操作"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "编辑"
@@ -12223,9 +12235,21 @@
           "withAlt": "{alt} · 图片不可用"
         }
       },
+      "scrollableEquation": {
+        "label": "可滚动的公式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "可滚动的表格"
+        },
         "copyButton": {
           "label": "复制表格"
+        },
+        "expandButton": {
+          "label": "展开表格"
+        },
+        "expandedDialog": {
+          "title": "展开的表格"
         }
       },
       "memoizedLink": {
@@ -13072,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "将对话设为私有失败"
+        },
+        "manualCopyToast": {
+          "message": "聊天已共享。请选择链接并手动复制。"
         },
         "nowPrivateToast": {
           "message": "对话现在为私有"
@@ -15400,6 +15427,7 @@
         "placeholder": "选择宽度"
       },
       "responseFont": {
+        "serif": "衬线体（IBM Plex Serif）",
         "default": "默认",
         "match": "与界面一致",
         "title": "回复字体",
@@ -16862,7 +16890,6 @@
         "turn_on": "已关闭",
         "sign_in": "未登录",
         "no_access": "无访问权限",
-        "turned_off": "管理员已关闭",
         "not_added": "未添加",
         "not_supported": "不支持"
       },
@@ -17200,10 +17227,6 @@
         "label": "无访问权限",
         "reason": "无访问权限：此集成未与你共享。",
         "reasonOwner": "无访问权限：{owner} 未与你共享。"
-      },
-      "turned_off": {
-        "label": "已关闭",
-        "reason": "已被管理员关闭。"
       }
     },
     "menu": {
@@ -17228,11 +17251,10 @@
     "requiredGate": {
       "title": "连接您的工作工具",
       "description": "您的管理员要求使用这些集成。请逐一连接后继续。",
-      "adminDescription": "成员必须先连接这些集成才能使用 Onyx。您是管理员，因此可以不连接直接继续。",
+      "adminDescription": "您必须先连接这些集成才能使用 Onyx。要更改必需的集成，请打开管理面板。",
+      "adminPanel": "打开管理面板",
       "connected": "已连接",
       "progress": "已连接 {connected}/{total}",
-      "askAdmin": "无法连接 {name}？请联系管理员寻求帮助。您可以暂时跳过。",
-      "skip": "暂时跳过",
       "continue": "继续",
       "signOut": "退出登录",
       "signOutFailed": "无法退出登录，请重试。"
@@ -17764,7 +17786,6 @@
       "kind": {
         "needs_sign_in": "{name} 需要登录。",
         "needs_admin": "{name} 需要管理员重新连接。",
-        "disabled": "管理员已关闭 {name}。",
         "no_access": "{name} 已不再对您可用。",
         "removed": "{name} 已被删除。"
       },

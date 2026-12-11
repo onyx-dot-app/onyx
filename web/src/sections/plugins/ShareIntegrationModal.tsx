@@ -164,11 +164,13 @@ export default function ShareIntegrationModal({
       }
       if (managesOrganization) {
         // Shares go first: only a private integration takes them.
-        if (policy !== storedPolicy && policy !== null)
-          await setIntegrationInstallationPolicy(integration.id, policy);
+        const newPolicy =
+          policy !== storedPolicy && policy !== null ? policy : undefined;
         const changes = groupSettingChanges(storedGroups, groupRows);
         if (changes.length > 0)
-          await setIntegrationGroupSettings(integration.id, changes);
+          await setIntegrationGroupSettings(integration.id, changes, newPolicy);
+        else if (newPolicy)
+          await setIntegrationInstallationPolicy(integration.id, newPolicy);
       }
       toast.success(t("saved", { name: integration.name }));
       onSaved();
@@ -184,8 +186,6 @@ export default function ShareIntegrationModal({
       setBusy(false);
     }
   }
-
-  const settingsLocked = busy || (organization?.needs_setup ?? false);
 
   return (
     <Modal open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -284,12 +284,8 @@ export default function ShareIntegrationModal({
                       placeholder={installation("select", {
                         name: integration.name,
                       })}
-                      value={
-                        organization.needs_setup
-                          ? "NOT_AVAILABLE"
-                          : (policy ?? "")
-                      }
-                      disabled={settingsLocked}
+                      value={policy ?? ""}
+                      disabled={busy}
                       options={policyOptions}
                       onValueChange={(picked) =>
                         setPolicy(
@@ -306,7 +302,7 @@ export default function ShareIntegrationModal({
                 rows={groupAccess}
                 company={policy}
                 groups={groups ?? []}
-                disabled={settingsLocked}
+                disabled={busy}
                 onChoice={(groupId, choice) => {
                   const row = groupAccess.find((r) => r.group_id === groupId);
                   if (!row) return;

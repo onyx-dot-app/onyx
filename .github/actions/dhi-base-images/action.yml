@@ -81,8 +81,8 @@ runs:
       run: |
         {
           echo "DHI_NODE_BUILD_ARGS<<EOF"
-          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:9c9d2565d86bd16e4c0d41d0579dd1f8ac21c315dd643b756d57ed434bf4112c"
-          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:73eb652b17236626a4707e4377871645e7891ea67c8886f5a7cc5efa09e605f8"
+          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:c39ce62bfa031e2af95b2d14f8b45ad3dad5f7e18b3f19445fc989fdb35c8cf3"
+          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:39abd6f77768d1ff7de438c9eaee1304be3e359ce9f5a8598e4f43023e5546e5"
           echo "EOF"
           echo "DHI_PYTHON_BUILD_ARGS<<EOF"
           echo "PYTHON_BUILDER_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:733a93eee7efc58099b14e6e8dfdc4db70e6bb9742e1144ce0d0ab437f7cc934"

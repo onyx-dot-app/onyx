@@ -364,7 +364,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     per command, chat and `integration:action` that the gate checks before it
     holds, which also approves the command's other waiting rows that the
     command's grants together cover), or reject. An approval of a request that
-    the current policies block, or whose integration is gone or turned off,
+    the current policies block, or whose integration is gone,
     saves a rejection by the policy (`decided_via` POLICY) and grants nothing;
     the held request then gets 403 `policy_denied`, not `user_rejected`.
     The scan does the same check for each covered row (one policy read for

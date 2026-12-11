@@ -59,13 +59,9 @@ from onyx.tools.tool_implementations.api_app.connect_tool import card_can_connec
 def load_usable_integration_ids(
     db_session: Session, user_id: UUID
 ) -> UsableIntegrationIds:
-    states = [
-        state
-        for state in load_user_integration_states([user_id], db_session)
-        if state.integration_enabled
-    ]
+    states = load_user_integration_states([user_id], db_session)
     return UsableIntegrationIds(
-        on=frozenset(state.integration_id for state in states if state.on),
+        on=frozenset(state.integration_id for state in states if state.turned_on),
         accessible=frozenset(state.integration_id for state in states),
     )
 
@@ -136,11 +132,9 @@ def _integration_view(
 
 
 def _has_chat_tools(integration: Integration, app: ExternalApp | None) -> bool:
-    """An enabled integration whose actions are chat tools
+    """An integration whose actions are chat tools
     (``build_integration_chat_tools``): each one but a URL-pattern app, or an
     API integration with neither an ``api_app`` nor an ``external_app``."""
-    if not integration.enabled:
-        return False
     if (
         integration.kind is not IntegrationKind.API
         or integration.api_app_id is not None
@@ -188,7 +182,7 @@ def list_task_integration_views(
         for integration in list_integrations_by_ids(list(states), db_session)
         if integration.id in links
         or (
-            states[integration.id].on
+            states[integration.id].turned_on
             and _has_chat_tools(integration, apps.get(integration.id))
         )
     ]
@@ -264,8 +258,6 @@ def task_integration_problems(
             continue
         if integration_id not in accessible:
             kind = TaskIntegrationProblemKind.NO_ACCESS
-        elif not integration.enabled:
-            kind = TaskIntegrationProblemKind.DISABLED
         elif integration_id not in statuses:
             continue
         elif (state := statuses[integration_id].state) is ConnectionState.CONNECTED:

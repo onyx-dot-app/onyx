@@ -32,6 +32,124 @@
   --tw-prose-td-borders: var(--border-01);
 }
 
+.response-text.prose {
+  --tw-prose-headings: var(--tw-prose-body);
+  --tw-prose-bold: var(--tw-prose-body);
+  --tw-prose-links: var(--tw-prose-body);
+  --tw-prose-quotes: var(--tw-prose-body);
+  font-weight: 400;
+  line-height: 1.625;
+}
+
+.light .response-text.prose {
+  --tw-prose-body: var(--text-05);
+}
+
+.response-text.prose :where(p.font-main-content-body) {
+  color: inherit;
+  padding-inline: 0;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.response-text.prose :where(p img) {
+  margin-block: 0;
+}
+
+.response-text .katex-display {
+  max-width: 100%;
+  overflow: auto hidden;
+  direction: ltr;
+}
+
+.response-text .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+  padding-block: 0.125em;
+}
+
+.response-text .opal-code-panel {
+  overflow: clip;
+}
+
+.response-text .opal-code-panel-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--background-neutral-01);
+}
+
+/* Use the same opaque surfaces for code in either speaker's message. */
+.dark .opal-code-panel:has(> .answer-code-source) {
+  background: var(--background-neutral-01);
+}
+
+.dark .opal-code-panel:has(> .answer-code-source) > .opal-code-panel-header {
+  background: var(--background-neutral-02);
+}
+
+.answer-code-source {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--text-04);
+}
+
+.answer-code-source[data-nowrap] {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.response-text.prose > p + p {
+  margin-block-start: 0.75em;
+}
+
+.response-text.prose > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 1.25rem;
+}
+
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-block-end: 0.25rem;
+}
+
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) + :where(p, ol, ul) {
+  margin-block-start: 0;
+}
+
+.response-text.prose :where(li:not(:has(> p))) {
+  margin-block: 0.125em;
+}
+
+.response-text.prose :where(blockquote) {
+  margin-block: 0.75em;
+  font-style: normal;
+  font-weight: inherit;
+}
+
+.response-text.prose :where(blockquote p:first-of-type)::before,
+.response-text.prose :where(blockquote p:last-of-type)::after {
+  content: none;
+}
+
+.response-text.prose :where(h1) {
+  font-size: 1.25em;
+}
+
+.response-text.prose :where(h2) {
+  font-size: 1.125em;
+}
+
+.response-text.prose :where(strong) {
+  font-weight: 600;
+}
+
 pre[class*="language-"] {
   padding: 0px; /* Override padding */
   margin: 0px;
@@ -120,21 +238,38 @@ pre[class*="language-"] {
   padding: 0.5rem 0;
 }
 
+.markdown-table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 0.25rem;
+  position: relative;
+  z-index: 3;
+}
+
 .markdown-table-breakout {
   overflow-x: auto;
+}
 
+:is(
+  .markdown-table-breakout,
+  .response-text .katex-display,
+  .answer-code-source
+) {
   scrollbar-width: thin;
   scrollbar-color: var(--border-03) transparent;
-}
-.markdown-table-breakout::-webkit-scrollbar {
-  height: 6px;
-}
-.markdown-table-breakout::-webkit-scrollbar-track {
-  background: transparent;
-}
-.markdown-table-breakout::-webkit-scrollbar-thumb {
-  background: var(--border-03);
-  border-radius: 3px;
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--border-03);
+    border-radius: 3px;
+  }
 }
 
 .markdown-table-card::after {
@@ -163,7 +298,7 @@ pre[class*="language-"] {
   );
   border-radius: 0.5rem 0 0 0.5rem;
 }
-.markdown-table-card[data-overflows="true"]::after {
+.markdown-table-card[data-overflows]::after {
   opacity: 1;
 }
 
@@ -175,10 +310,9 @@ pre[class*="language-"] {
 .markdown-table-breakout td:last-child {
   padding-inline-end: 0.75rem;
 }
-/* A table with a copy button keeps the last header clear of it: the button
-   (1.75rem, 0.25rem from the corner) shows on hover over that header, and
-   would cover its end, most of all a right-aligned number column's label. */
-.markdown-table-card:has(.markdown-table-copy)
+/* Keep the last header clear of the corner copy button. Its width must
+   stay stable when overflow moves the button into the toolbar. */
+.markdown-table-card[data-copyable]
   .markdown-table-breakout
   thead
   th:last-child {
@@ -193,6 +327,12 @@ pre[class*="language-"] {
   max-width: 16rem;
   vertical-align: top;
   overflow-wrap: anywhere;
+}
+.markdown-table-expanded table {
+  width: 100%;
+}
+.markdown-table-expanded :is(th, td) {
+  min-width: 8ch;
 }
 .markdown-table-breakout :is(th, td):has(.katex) {
   max-width: none;

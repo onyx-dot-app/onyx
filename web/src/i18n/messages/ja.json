@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "status": {
         "needsSetup": "要セットアップ",
-        "off": "オフ",
         "needsReconnect": "要再接続",
         "ready": "準備完了"
       },
@@ -10257,7 +10256,6 @@
             "title": "このアプリは URL パターンを使用しています",
             "description": "Onyx は URL パターンのアプリを追加しなくなりました。このアプリを置き換えるには、URL パターンが対象とするホストごとにカスタム REST アプリを追加してください。このアプリを削除する前に、ドキュメントのセットアップ手順を実施してください。"
           },
-          "turnOn": "オンにする",
           "linkedUrls": {
             "title": "リンクされたプラグインサーバー",
             "remove": "{url} を削除",
@@ -10293,7 +10291,8 @@
             "connected": "組織アカウントを接続しました。",
             "disconnected": "組織アカウントの接続を解除しました。",
             "failed": "組織の接続を変更できませんでした。",
-            "newToken": "新しいトークンを取得"
+            "newToken": "新しいトークンを取得",
+            "disconnectBlocked": "この連携は必須です。組織アカウントを切断する前に、インストール設定を下げてください。"
           },
           "preset": {
             "title": "アカウント設定",
@@ -10343,7 +10342,7 @@
         "description": "組織内でこの連携を使える人。",
         "notAvailable": "非公開。所有者と共有相手だけが使えます。",
         "required": "自分のアカウントでサインインするメンバーは、チャットを使う前に接続する必要があります。",
-        "needsSetup": "セットアップが完了するまで利用できません。"
+        "needsSetup": "この連携をより多くの人に提供する前に、セットアップを完了してください。設定を下げることはできます。"
       },
       "ownedBy": "所有者: {owner}",
       "groupAccess": {
@@ -11171,11 +11170,15 @@
       "accessRestrictionIssue": {
         "description": "アカウントのアクセス制限または権限"
       },
+      "cloudSignupHeading": {
+        "title": "新しいワークスペースにはサインアップリンクが必要です"
+      },
       "cloudSupportPrompt": {
         "text": "問題が解決しない場合は、Onyx チーム（<link>support@onyx.app</link>）までご連絡ください"
       },
       "code": {
         "accessDenied": "ID プロバイダーによってアクセスが拒否されました。",
+        "cloudSignupCodeRequired": "このメールアドレスは Onyx Cloud のワークスペースに属していません。ワークスペースを作成するには、Onyx チームから届いたサインアップリンクを開いてください。チームのワークスペースに参加するには、管理者に招待を依頼してください。",
         "consentRequired": "続行する前に、ID プロバイダーでの同意が必要です。",
         "interactionRequired": "ID プロバイダーでの追加の操作が必要です。",
         "invalidScope": "要求された権限は利用できません。",
@@ -11579,6 +11582,10 @@
       },
       "referralQuestion": {
         "label": "Onyx をどこでお知りになりましたか？"
+      },
+      "signupCodeNotice": {
+        "description": "ワークスペースを作成するには、Onyx チームから届いたサインアップリンクを開くか、[営業に相談]({salesUrl})してください。チームのワークスペースに参加するには、管理者が招待したメールアドレスでサインアップしてください。",
+        "title": "新しいワークスペースにはサインアップリンクが必要です"
       },
       "subtitle": {
         "text": "{appName} を始めましょう"
@@ -12191,6 +12198,11 @@
           "title": "検証エラー"
         }
       },
+      "navigation": {
+        "user": "ユーザーのメッセージ",
+        "assistant": "アシスタントの返信",
+        "actions": "メッセージの操作に移動"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "編集"
@@ -12223,9 +12235,21 @@
           "withAlt": "{alt} · 画像を表示できません"
         }
       },
+      "scrollableEquation": {
+        "label": "横にスクロールできる数式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "横にスクロールできる表"
+        },
         "copyButton": {
           "label": "表をコピー"
+        },
+        "expandButton": {
+          "label": "表を拡大"
+        },
+        "expandedDialog": {
+          "title": "拡大した表"
         }
       },
       "memoizedLink": {
@@ -13072,6 +13096,9 @@
         },
         "makePrivateErrorToast": {
           "message": "チャットを非公開にできませんでした"
+        },
+        "manualCopyToast": {
+          "message": "チャットを共有しました。リンクを選択して手動でコピーしてください。"
         },
         "nowPrivateToast": {
           "message": "チャットを非公開にしました"
@@ -15400,6 +15427,7 @@
         "placeholder": "幅を選択"
       },
       "responseFont": {
+        "serif": "セリフ体（IBM Plex Serif）",
         "default": "デフォルト",
         "match": "インターフェースに合わせる",
         "title": "回答のフォント",
@@ -16862,7 +16890,6 @@
         "turn_on": "オフ",
         "sign_in": "未サインイン",
         "no_access": "アクセス権なし",
-        "turned_off": "管理者がオフに設定",
         "not_added": "未追加",
         "not_supported": "非対応"
       },
@@ -17200,10 +17227,6 @@
         "label": "アクセス権なし",
         "reason": "アクセス権なし: この統合はあなたと共有されていません。",
         "reasonOwner": "アクセス権なし: {owner}はあなたと共有していません。"
-      },
-      "turned_off": {
-        "label": "オフ",
-        "reason": "管理者がオフにしました。"
       }
     },
     "menu": {
@@ -17228,11 +17251,10 @@
     "requiredGate": {
       "title": "業務ツールを接続",
       "description": "管理者がこれらの連携を必須にしています。続行するには、それぞれを接続してください。",
-      "adminDescription": "メンバーは Onyx を使う前にこれらの連携を接続する必要があります。管理者なので、接続せずに続行できます。",
+      "adminDescription": "Onyx を使う前に、これらの連携を接続する必要があります。必須の連携を変更するには、管理パネルを開いてください。",
+      "adminPanel": "管理パネルを開く",
       "connected": "接続済み",
       "progress": "{total} 件中 {connected} 件接続済み",
-      "askAdmin": "{name} に接続できない場合は、管理者に相談してください。今はスキップできます。",
-      "skip": "今はスキップ",
       "continue": "続行",
       "signOut": "サインアウト",
       "signOutFailed": "サインアウトできませんでした。もう一度お試しください。"
@@ -17764,7 +17786,6 @@
       "kind": {
         "needs_sign_in": "{name}にはサインインが必要です。",
         "needs_admin": "{name}は管理者による再接続が必要です。",
-        "disabled": "管理者が{name}をオフにしました。",
         "no_access": "{name}は利用できなくなりました。",
         "removed": "{name}は削除されました。"
       },

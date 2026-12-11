@@ -103,7 +103,9 @@ const useModalContext = () => {
   return context;
 };
 
-type ModalWidth = Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
+type ModalWidth =
+  | Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">
+  | "viewport";
 type ModalHeight = Extract<SizeVariants, "fit" | "sm" | "lg" | "full">;
 
 interface ModalContentProps extends WithoutStyles<
@@ -261,7 +263,8 @@ function ModalContent({
   // area beside the sidebar) instead of the viewport.
   const { centerX, hasContainerCenter } = useContainerCenter();
 
-  const containerStyle: React.CSSProperties | undefined = hasContainerCenter
+  const centerOnContainer = hasContainerCenter && width !== "viewport";
+  const containerStyle: React.CSSProperties | undefined = centerOnContainer
     ? ({
         left: centerX,
         "--tw-enter-translate-x": "-50%",
@@ -288,7 +291,7 @@ function ModalContent({
     "data-width": width,
     ...(depth > 0 && { "data-nested": "" }),
     ...(covered && { "data-covered": "" }),
-    ...(!hasContainerCenter && { "data-viewport-centered": "" }),
+    ...(!centerOnContainer && { "data-viewport-centered": "" }),
   };
 
   // Internal handlers are defined after the props spread so callers cannot

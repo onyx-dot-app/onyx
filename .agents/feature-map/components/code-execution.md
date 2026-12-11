@@ -1009,9 +1009,14 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         chat's uploads on every branch (the user
                                         messages' file descriptors,
                                         db/chat.py:get_chat_session_user_files) in
-                                        attachments/, and the project's and the
+                                        attachments/, the project's and the
                                         agent's files in attachments/project/ and
-                                        attachments/agent/. A name is the first 8 hex
+                                        attachments/agent/, and the files that
+                                        tools returned in earlier turns (file
+                                        descriptors with tool_output, from
+                                        db/chat.py:get_chat_session_file_descriptors)
+                                        in attachments/tools/, never cleaned up.
+                                        A name is the first 8 hex
                                         digits of the file store ID and the file's
                                         name (harness_base.chat_file_name: control
                                         and shell characters and `:` become `_`, as the
@@ -1022,7 +1027,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the file messages of the branch name their
                                         paths in "In the VM:" lines
                                         (chat_utils.convert_chat_history). Each
-                                        copy lists the three directories, writes
+                                        copy lists the four directories, writes
                                         the files that are not there at their
                                         size, and deletes the project and agent
                                         files that left, never anything in
@@ -1045,6 +1050,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         too; edits to
                                         attachments/ get ATTACHMENTS_NOT_SAVED_NOTE
                                         (sandbox_tools.py), and session saves skip it
+  TurnToolFiles (sandbox/file_copies)   SandboxTurn.tool_files: the turn's copies of
+                                        the files that tools returned (MCP
+                                        CustomToolCallSummary.files, also inside a
+                                        program) into attachments/tools/, shared
+                                        by the root and its subagents.
+                                        chat/agent.py:_after_step offers each
+                                        step's files; the offer only queues. In
+                                        the pod's copy slots, the intake lists
+                                        attachments/tools/ and writes the files
+                                        that are not in place, under the turn's
+                                        copy generation. No access check: the
+                                        files are stamped with the chat. No
+                                        result names the path; the layout text
+                                        (CHAT_FILES_LAYOUT) does. A turn without
+                                        sandbox tools has no SandboxTurn, so it
+                                        copies nothing
   TurnSearchFiles (sandbox/file_copies) SandboxTurn.search_files: the turn's copies
                                         of search result files into the chat's
                                         attachments/search/, shared by the root and

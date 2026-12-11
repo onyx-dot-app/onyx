@@ -39,7 +39,7 @@ func testAccIntegrationMCPServer() (url, apiKey string) {
 
 const integrationLiteralHeader = "literal-team-header-value"
 
-func testAccIntegrationMCPConfig(name, description, policy string, enabled bool, version int) string {
+func testAccIntegrationMCPConfig(name, description, policy string, version int) string {
 	serverURL, apiKey := testAccIntegrationMCPServer()
 	return fmt.Sprintf(`
 resource "onyx_integration" "test" {
@@ -52,9 +52,8 @@ resource "onyx_integration" "test" {
   organization_credentials_wo         = { api_key = %q }
   organization_credentials_wo_version = %d
   installation_policy                 = %q
-  enabled                             = %t
 }
-`, name, description, serverURL, integrationLiteralHeader, apiKey, version, policy, enabled)
+`, name, description, serverURL, integrationLiteralHeader, apiKey, version, policy)
 }
 
 func TestAccIntegrationResource(t *testing.T) {
@@ -74,24 +73,23 @@ resource "onyx_integration" "test" {
 		CheckDestroy:             testAccCheckIntegrationDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// Onyx creates an integration on and AVAILABLE, so a create
-				// must send the configured switch and install setting.
-				Config: testAccIntegrationMCPConfig(name, "Weather tools", "DEFAULT", false, 1),
+				// Onyx creates an integration AVAILABLE, so a create must
+				// send the configured install setting.
+				Config: testAccIntegrationMCPConfig(name, "Weather tools", "DEFAULT", 1),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("onyx_integration.test", "id"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "kind", "mcp"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "transport", "STREAMABLE_HTTP"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "DEFAULT"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "enabled", "false"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "header_template.Authorization", "Bearer {api_key}"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "header_template.X-Team", integrationLiteralHeader),
 					resource.TestCheckNoResourceAttr("onyx_integration.test", "organization_credentials_wo.%"),
 				),
 			},
 			{
-				// The switch, the install setting and the credentials use
-				// separate routes, so an update must reach each of them.
-				Config: testAccIntegrationMCPConfig(name, "Forecasts", "REQUIRED", true, 2),
+				// The install setting and the credentials use separate
+				// routes, so an update must reach each of them.
+				Config: testAccIntegrationMCPConfig(name, "Forecasts", "REQUIRED", 2),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("onyx_integration.test", plancheck.ResourceActionUpdate),
@@ -100,7 +98,6 @@ resource "onyx_integration" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_integration.test", "description", "Forecasts"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "REQUIRED"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "enabled", "true"),
 					testAccCheckIntegrationConnected(t, "onyx_integration.test"),
 				),
 			},

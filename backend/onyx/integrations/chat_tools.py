@@ -247,8 +247,7 @@ def build_integration_chat_tools(
     selected = {
         integration_id: agent_integration
         for integration_id, agent_integration in held.items()
-        if agent_integration.integration.enabled
-        and not (
+        if not (
             user.is_anonymous
             and agent_integration.integration.auth_mode
             is IntegrationAuthMode.INDIVIDUAL
@@ -345,8 +344,7 @@ def _unavailable_task_integration_tools(
     asked: set[int],
 ) -> list[Tool]:
     """In the chat of a scheduled run, a tool for each integration of the task
-    that the owner cannot use now: an admin turned it off or made it not
-    available. Its call waits for the owner, as for a sign-in, so the run
+    that the owner cannot use now: an admin made it not available. Its call waits for the owner, as for a sign-in, so the run
     does not go on without it. A link that blocks each action, or one the
     user already answered a connect card for, gets none."""
     if request.chat_session_id is None:

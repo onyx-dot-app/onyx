@@ -262,7 +262,7 @@ def _notices(db_session: Session, owner: User, kind: NotificationType) -> list[s
 def test_task_integration_problems_name_each_case(
     db_session: Session, created: list[int], owner: User
 ) -> None:
-    ok, disabled, lost, removed = (_mcp(db_session, created) for _ in range(4))
+    ok, lost, removed = (_mcp(db_session, created) for _ in range(3))
     signed_out = _mcp(db_session, created, auth_mode=INDIVIDUAL)
     org_key = _mcp(db_session, created, auth_mode=SHARED)
     sso = _mcp(
@@ -286,16 +286,12 @@ def test_task_integration_problems_name_each_case(
     task_id = _create(
         db_session,
         owner,
-        [
-            _link(i, {})
-            for i in (ok, signed_out, org_key, sso, url_app, disabled, lost, removed)
-        ],
+        [_link(i, {}) for i in (ok, signed_out, org_key, sso, url_app, lost, removed)],
     )
     # A task that uses it shows it, so the owner can connect it or turn it off.
     view = _views(db_session, owner, task_id)[signed_out.id]
     assert view.enabled is True and view.status.state == "not_connected"
 
-    disabled.enabled = False
     lost.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
     record_removed_task_integration__no_commit(db_session, removed.id, removed.name)
     delete_integration__no_commit(removed, db_session)
@@ -312,7 +308,6 @@ def test_task_integration_problems_name_each_case(
         signed_out.name: TaskIntegrationProblemKind.NEEDS_SIGN_IN,
         sso.name: TaskIntegrationProblemKind.NEEDS_SIGN_IN,
         org_key.name: TaskIntegrationProblemKind.NEEDS_ADMIN,
-        disabled.name: TaskIntegrationProblemKind.DISABLED,
         lost.name: TaskIntegrationProblemKind.NO_ACCESS,
         removed.name: TaskIntegrationProblemKind.REMOVED,
     }
@@ -361,17 +356,23 @@ def _connect_tool_ids(db_session: Session, owner: User, chat_id: UUID) -> set[st
     }
 
 
-@pytest.mark.parametrize("disabled", [False, True], ids=["sign-in", "turned off"])
+@pytest.mark.parametrize(
+    "not_available", [False, True], ids=["sign-in", "not available"]
+)
 def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
-    db_session: Session, created: list[int], owner: User, disabled: bool
+    db_session: Session, created: list[int], owner: User, not_available: bool
 ) -> None:
     blocked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
     asked = _mcp(db_session, created, auth_mode=INDIVIDUAL)
-    blocked.enabled = asked.enabled = not disabled
     each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
     task_id = _create(
         db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
     )
+    if not_available:
+        blocked.installation_policy = asked.installation_policy = (
+            PluginInstallationPolicy.NOT_AVAILABLE
+        )
+        db_session.commit()
     chat_id = _run_chat(db_session, task_id, owner)
     assert _connect_tool_ids(db_session, owner, chat_id) & {
         connect_tool_name(blocked.id),
@@ -425,9 +426,8 @@ def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
         (INDIVIDUAL, None, False),
         (SHARED, None, True),
         (IntegrationAuthMode.NONE, "not_available", True),
-        (IntegrationAuthMode.NONE, "disabled", True),
     ],
-    ids=["own sign-in", "shared sign-in", "not available", "turned off"],
+    ids=["own sign-in", "shared sign-in", "not available"],
 )
 def test_a_run_waits_for_a_task_integration_it_cannot_use(
     db_session: Session,
@@ -441,8 +441,6 @@ def test_a_run_waits_for_a_task_integration_it_cannot_use(
     task_id = _create(db_session, owner, [_link(integration, {})])
     if admin_change == "not_available":
         integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
-    elif admin_change == "disabled":
-        integration.enabled = False
     chat = create_chat_session(
         db_session,
         description="Report",
@@ -556,7 +554,7 @@ def test_deleting_a_task_deletes_its_removed_integration_records(
     ],
     ids=["unloaded actions", "blocked default", "no allowed action"],
 )
-def test_a_turned_off_integration_gets_a_connect_tool_only_with_an_action_left(
+def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_left(
     db_session: Session,
     created: list[int],
     owner: User,
@@ -582,7 +580,7 @@ def test_a_turned_off_integration_gets_a_connect_tool_only_with_an_action_left(
             )
         ],
     )
-    integration.enabled = False
+    integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
     db_session.commit()
     chat_id = _run_chat(db_session, task_id, owner)
 

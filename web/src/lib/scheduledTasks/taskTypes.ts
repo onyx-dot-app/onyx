@@ -73,7 +73,6 @@ export interface ScheduledRunSummary {
 export type TaskIntegrationProblemKind =
   | "needs_sign_in"
   | "needs_admin"
-  | "disabled"
   | "no_access"
   | "removed";
 
