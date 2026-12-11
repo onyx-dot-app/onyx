@@ -93,9 +93,11 @@ uv run --frozen web/tools/openapi-types/generate.sh
 
 The command also rebuilds `dist/`. A CI job (`api-types-check` in
 `pr-python-checks.yml`) runs `generate.sh --check` and fails when the file is
-stale. The schema has the routes of a multi-tenant Enterprise deployment, without the
-playground and Firecracker sandbox routes. The script starts the backend import with
-an empty environment, so the result does not depend on the local environment.
+stale. The schema has the routes of a multi-tenant Enterprise deployment. It does not
+have the playground routes, the Firecracker sandbox routes or the OAuth provider
+protocol routes (`/oauth-provider/metadata`, `/token` and the others). The script
+passes only PATH, HOME and the TLS certificate settings to the backend import, so the
+result does not depend on the local environment.
 
 ## Build
 

@@ -326,8 +326,9 @@ def use_route_function_names_as_operation_ids(app: FastAPI) -> None:
     function + route + HTTP method, which usually looks very redundant.
 
     This function changes the operation IDs to be just the function name.
-    A function name that more than one route uses keeps the FastAPI default,
-    because each operation ID in the schema must be unique.
+    A route whose function name another route also uses keeps its current ID,
+    because each operation ID in the schema must be unique. That ID is the
+    FastAPI default, or the name that an earlier call gave the route.
 
     Should be called only after all routes have been added.
     """

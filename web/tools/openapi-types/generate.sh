@@ -19,11 +19,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The backend reads its settings from the environment, and some settings
-# add routes or become schema defaults. Python starts with an empty
-# environment, so the schema does not change with the environment of the
-# caller. The schema has the routes of a multi-tenant Enterprise deployment,
-# with email sign-in links and the OAuth provider consent routes. It does not
-# have the playground or Firecracker sandbox routes. The import makes no
+# add routes or become schema defaults. Python gets only PATH, HOME and the
+# TLS certificate settings from the caller, so the schema does not change with
+# the environment of the caller. The schema has the routes of a multi-tenant
+# Enterprise deployment, with email sign-in links and the OAuth provider
+# consent routes. It does not have the playground or Firecracker sandbox
+# routes. LiteLLM reads its bundled model cost map, so the import makes no
 # network calls. A duplicate operation ID is an error, because the generated
 # types need one key for each operation.
 python="$(command -v "${PYTHON:-python}")"
@@ -32,6 +33,10 @@ python="$(command -v "${PYTHON:-python}")"
   env -i \
     PATH="$PATH" \
     HOME="$HOME" \
+    ${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} \
+    ${REQUESTS_CA_BUNDLE:+"REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE"} \
+    ${NODE_EXTRA_CA_CERTS:+"NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS"} \
+    LITELLM_LOCAL_MODEL_COST_MAP=True \
     MULTI_TENANT=true \
     WEB_DOMAIN=http://localhost:3000 \
     MAGIC_LINK_ENABLED=true \
