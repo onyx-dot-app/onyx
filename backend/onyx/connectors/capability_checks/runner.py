@@ -1025,6 +1025,8 @@ def generate_capability_report(
     prior_results: Sequence[CapabilityCheckResult] = (),
     form_run: bool = False,
     first_check_id: str | None = None,
+    *,
+    check_keys: frozenset[tuple[str, CredentialCapability]] | None = None,
 ) -> CredentialCapabilityReport:
     """Runs every capability check for a credential and packages a report.
 
@@ -1041,7 +1043,9 @@ def generate_capability_report(
     credential's source. ``on_result`` is forwarded to ``run_capability_checks``
     for per-check progress.
 
-    ``check_ids`` limits the run to those checks. A limited run instantiates the
+    ``check_ids`` selects all capability rows for those IDs. ``check_keys``
+    selects individual rows, so a draft can run only its pending rows when
+    several capabilities share a check ID. A limited run instantiates the
     connector only when a selected check needs the instance.
 
     ``timeout_cap_seconds`` caps every hang guard of the run: each check's and
@@ -1056,6 +1060,12 @@ def generate_capability_report(
     checks = run_order(get_capability_checks(source), first_check_id)
     if check_ids is not None:
         checks = [check for check in checks if check.check_id in check_ids]
+    if check_keys is not None:
+        checks = [
+            check
+            for check in checks
+            if (check.check_id, check.capability) in check_keys
+        ]
     identify_connector_class(source, input_type)
 
     # Config-less runs attempt instantiation with an empty config: some
@@ -1068,7 +1078,7 @@ def generate_capability_report(
     connector: BaseConnector | None = None
     fresh_credential_json: dict[str, Any] | None = None
     instantiation_error: Exception | None = None
-    should_instantiate = check_ids is None or any(
+    should_instantiate = (check_ids is None and check_keys is None) or any(
         check.requires_connector_instance for check in checks
     )
     if should_instantiate:
