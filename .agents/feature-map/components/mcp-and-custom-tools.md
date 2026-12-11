@@ -1521,7 +1521,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
    (OpenAPI or GraphQL) past the tenant's playground cap through
    `check_integration_cap`, last, after every remote call and a flush. It
    locks and counts in the caller's transaction, the new row included, so the
-   caller must commit in that transaction.
+   caller must commit in that transaction. A catalog app (`mcp_app` set)
+   does not count (`db/usage.py:count_mcp_servers`), also when it is the new
+   row.
    ([[rate-and-usage-limits]]).
 
 23. `mcp-file-fields` **The model never reads or writes file content.**
@@ -1646,8 +1648,8 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - [[editions-and-gating]]: the EE `make_mcp_server_private`, and the
   encryption used for setup attempts.
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
-- [[sandbox-egress-proxy]]: action policies (`GatedApp`) on MCP servers and
-  their resolution, which the chat gate calls.
+- [[sandbox-egress-proxy]]: action policies (`IntegrationActionPolicy`, by
+  integration and action) and their resolution, which the chat gate calls.
 - [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a

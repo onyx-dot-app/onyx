@@ -806,11 +806,14 @@ publishes.
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
-10. `built-in-select-reads-registry` **Only a built-in row whose id is in
-    `skills/built_in.py:BUILT_IN_SKILLS` exists for reads.**
-    `db/skill.py:_built_in_skill_select` filters on it, so a `skill` row of a
-    built-in that left the registry stays in the table and no read returns it.
-    A new read of built-in rows must use that select.
+10. `built-in-removal-needs-migration` **Removing a built-in needs a
+    migration that deletes its rows, or its id in
+    `skills/built_in.py:RETIRED_BUILT_IN_SKILL_IDS`.**
+    `db/skill.py:_built_in_skill_select` skips only retired ids, not ids that
+    left `skills/built_in.py:BUILT_IN_SKILLS`, so a stale row still loads with
+    no files. The skill view (`server/features/skill/response_helpers.py`)
+    answers 404 for a row whose id is not in `BUILT_IN_SKILLS`. A new read of
+    built-in rows must use that select.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
     of a skill's root SKILL.md to its name and replaces each
@@ -1153,7 +1156,8 @@ publishes.
     moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
     `file_count`) of the version the user runs, for each plugin on for the user
-    that can run and has a skill that loads (`db/skill_limit.py:skill_usage_by_user`). Built-ins do not count.
+    that can run and has a skill that loads (`db/skill_limit.py:skill_usage_by_user`), plus the built-ins
+    (`skills/built_in.py:built_in_skills_usage`, read once on first use).
     `db/skill_limit.py:check_skill_limit` takes the user row lock (`lock_user_skill_preferences`), measures the user
     before and after the write, and refuses an under -> over move with 413
     `SKILL_LIMIT_EXCEEDED` (`skill_limit`: `usage`, `max_bytes`, `max_files`).
@@ -1441,8 +1445,10 @@ publishes.
   views.
 - [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
   connection to the GitHub MCP app of the catalog (`mcp_app` `github`), and
-  a sync uses the login user's (`integrations/github_auth.py:github_authorization_for`,
-  through `resolve_call_credentials`).
+  a sync uses the login user's: the first GitHub app that the user has
+  access to and a working connection for
+  (`integrations/github_auth.py:github_authorization_for`, through
+  `resolve_call_credentials`).
 - [[authorization]]: `MANAGE_PLUGINS` and the scoped-manager group check
   (`assert_within_scope`).
 - [[file-store-and-user-files]]: bundle blobs.

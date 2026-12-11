@@ -290,10 +290,13 @@ and stores the credential.
    command-granted on an API app.** Personal or task choices cannot make
    a request that matches no operation run unattended.
    `sandbox_proxy/approval_cache.py:command_grant_actions` grants nothing for
-   it by the `always_asks` check. The rule covers
-   only API apps: an MCP tool named `unspecified` follows the normal
-   approval rules. No `integration_action` row holds it, so no Actions tab
-   offers a choice for it.
+   it by the `always_asks` check. The policy rule covers
+   only API apps: an MCP tool named `unspecified` takes Allow and Auto. The
+   approval rows have no integration kind, so `command_grant_actions` takes
+   the API rule for every row: an Ask action named `unspecified`, MCP tools
+   too, gets no command grant and asks for each request. No
+   `integration_action` row of an API app holds it, so no Actions tab offers
+   a choice for it.
 8. `approval-single-writer` **Approval decisions have one writer.** Only
    `backend/onyx/db/action_approval.py:try_record_decision` writes the decision of a
    pending row. It arbitrates between the user, a command grant and proxy

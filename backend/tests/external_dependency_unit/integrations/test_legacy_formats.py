@@ -44,6 +44,7 @@ from onyx.integrations.connections import (
     _refresh_connection,
     ensure_fresh_connection,
     integration_status,
+    mark_sign_in_settings_changed,
     render_headers,
     resolve_connection,
 )
@@ -628,3 +629,160 @@ def test_mcp_config_no_sign_in_without_user_values_is_not_connected(
         status = integration_status(integration, user, db_session)
         assert status.state is ConnectionState.NOT_CONNECTED
         assert status.reason == problem.reason
+
+
+def test_individual_custom_app_merges_organization_fields(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}", "X-Region": "{region}"},
+    )
+    _seed(
+        db_session,
+        integration,
+        None,
+        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
+        {"api_key": "org-key"},
+    )
+    user = make_test_user("legacy_custom_app")
+    other = make_test_user("legacy_custom_app_other")
+    _seed(
+        db_session,
+        integration,
+        user.id,
+        IntegrationLegacyFormat.EXTERNAL_APP_USER,
+        {"api_key": "user-key", "region": "eu"},
+    )
+
+    secret = expect_resolved(resolve_connection(integration, user, db_session)).secret
+    assert render_headers(integration.header_template, secret) == {
+        "X-Key": "user-key",
+        "X-Region": "eu",
+    }
+    assert not integration_status(
+        integration, user, db_session
+    ).uses_organization_connection
+    # The organization values do not fill the template, so a user with no
+    # row is not connected.
+    problem = expect_problem(resolve_connection(integration, other, db_session))
+    assert problem.code is ConnectionState.NOT_CONNECTED
+    assert (
+        integration_status(integration, other, db_session).state
+        is ConnectionState.NOT_CONNECTED
+    )
+
+
+def test_custom_app_user_fields_named_like_token_fields_are_kept(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Scope": "{scope}", "X-Until": "{expires_at}"},
+    )
+    user = make_test_user("legacy_custom_fields")
+    _seed(
+        db_session,
+        integration,
+        user.id,
+        IntegrationLegacyFormat.EXTERNAL_APP_USER,
+        {"scope": "tenant-a", "expires_at": "never"},
+    )
+
+    secret = expect_resolved(resolve_connection(integration, user, db_session)).secret
+    assert render_headers(integration.header_template, secret) == {
+        "X-Scope": "tenant-a",
+        "X-Until": "never",
+    }
+
+
+def test_individual_custom_app_user_without_row_uses_full_organization_values(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}", "X-Region": "{region}"},
+    )
+    _seed(
+        db_session,
+        integration,
+        None,
+        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
+        {"api_key": "org-key", "region": "eu"},
+    )
+    user = make_test_user("legacy_custom_app_no_row")
+
+    secret = expect_resolved(resolve_connection(integration, user, db_session)).secret
+    assert render_headers(integration.header_template, secret) == {
+        "X-Key": "org-key",
+        "X-Region": "eu",
+    }
+    status = integration_status(integration, user, db_session)
+    assert status.state is ConnectionState.CONNECTED
+    assert status.uses_organization_connection
+    assert expect_problem(resolve_connection(integration, None, db_session)).code is (
+        ConnectionState.NOT_CONNECTED
+    )
+
+
+def test_custom_app_user_without_row_needs_reconnect_after_settings_change(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    _seed(
+        db_session,
+        integration,
+        None,
+        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
+        {"api_key": "org-key"},
+    )
+    mark_sign_in_settings_changed(integration.id, db_session)
+    db_session.commit()
+    user = make_test_user("legacy_custom_app_marked_org")
+
+    problem = expect_problem(resolve_connection(integration, user, db_session))
+    assert problem.code is ConnectionState.NEEDS_RECONNECT
+    status = integration_status(integration, user, db_session)
+    assert (status.state, status.reason) == (problem.code, problem.reason)
+
+
+def test_shared_custom_app_reads_its_organization_fields(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    _seed(
+        db_session,
+        integration,
+        None,
+        IntegrationLegacyFormat.EXTERNAL_APP_ORG,
+        {"api_key": "org-key"},
+    )
+    user = make_test_user("legacy_custom_app_shared")
+
+    secret = expect_resolved(resolve_connection(integration, user, db_session)).secret
+    assert render_headers(integration.header_template, secret) == {"X-Key": "org-key"}
+    assert (
+        integration_status(integration, user, db_session).state
+        is ConnectionState.CONNECTED
+    )

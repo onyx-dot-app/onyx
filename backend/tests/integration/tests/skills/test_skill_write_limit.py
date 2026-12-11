@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import Plugin, PluginVersion
+from onyx.skills.built_in import built_in_skills_usage
 from onyx.skills.limits import SKILL_WRITE_MAX_BYTES, SKILL_WRITE_MAX_FILES
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -65,8 +66,8 @@ def _fill(user: DATestUser, *, free_bytes: int = 0, free_files: int = 0) -> UUID
     skill = SkillManager.create_custom(user, name=unique_name("filler"))
     _set_size(
         skill.id,
-        size=SKILL_WRITE_MAX_BYTES - free_bytes,
-        files=SKILL_WRITE_MAX_FILES - free_files,
+        size=SKILL_WRITE_MAX_BYTES - built_in_skills_usage().bytes - free_bytes,
+        files=SKILL_WRITE_MAX_FILES - built_in_skills_usage().files - free_files,
     )
     _FILLERS.append(skill.id)
     return skill.id

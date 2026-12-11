@@ -181,6 +181,11 @@ def _read_legacy_connection(
             return _read_mcp_config(_dict(raw))
         case IntegrationLegacyFormat.OAUTH_USER_TOKEN:
             return _read_oauth_user_token(_dict(raw))
+        case (
+            IntegrationLegacyFormat.EXTERNAL_APP_ORG
+            | IntegrationLegacyFormat.EXTERNAL_APP_USER
+        ):
+            return _LegacyConnection(secret=ConnectionSecret(fields=_str_values(raw)))
         case IntegrationLegacyFormat.TOOL_HEADERS:
             return _read_tool_headers(raw)
 
@@ -255,6 +260,8 @@ def legacy_organization_defaults(
             return ConnectionSecret(
                 headers=_without(_str_values(template), set(DENYLISTED_MCP_HEADERS))
             )
+        case IntegrationLegacyFormat.EXTERNAL_APP_ORG:
+            return ConnectionSecret(fields=_str_values(raw))
         case _:
             return None
 

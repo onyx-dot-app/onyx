@@ -1144,6 +1144,9 @@ class IntegrationLegacyFormat(str, PyEnum):
     as it was (``legacy_format``)."""
 
     MCP_CONFIG = "mcp_config"
+    # The field values of a URL-pattern app that a migration made a REST app.
+    EXTERNAL_APP_ORG = "external_app_org"
+    EXTERNAL_APP_USER = "external_app_user"
     OAUTH_USER_TOKEN = "oauth_user_token"
     TOOL_HEADERS = "tool_headers"
 

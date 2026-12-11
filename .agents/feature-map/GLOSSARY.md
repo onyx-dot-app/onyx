@@ -91,8 +91,10 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: the action-policy identity of one MCP
-  server. It has nothing to do with billing. See [[sandbox-egress-proxy]].
+- `GatedApp`: an old table with one row for each MCP server. No runtime code
+  reads it; the `gated_app_id` columns of the approval rows still reference
+  it. Action policies are `IntegrationActionPolicy` rows, by integration and
+  action. It has nothing to do with billing.
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
 is documented for integrators; it still needs authentication. `PUBLIC_ENDPOINT_SPECS`

@@ -27,6 +27,7 @@ from onyx.db.enums import (
     MCPTransport,
     PluginInstallationPolicy,
 )
+from onyx.db.integration_access import accessible_integration_ids
 from onyx.db.models import (
     ApiApp,
     Integration,
@@ -56,6 +57,23 @@ def get_integration_by_id(
 
 def list_integrations(db_session: Session) -> list[Integration]:
     return list(db_session.scalars(select(Integration).order_by(Integration.id)).all())
+
+
+def list_catalog_integrations(
+    db_session: Session, catalog_key: str, *, accessible_to: UUID
+) -> list[Integration]:
+    """The integrations set up from the catalog entry ``catalog_key`` that
+    the user has access to, by id."""
+    return list(
+        db_session.scalars(
+            select(Integration)
+            .where(
+                Integration.catalog_key == catalog_key,
+                Integration.id.in_(accessible_integration_ids(accessible_to)),
+            )
+            .order_by(Integration.id)
+        ).all()
+    )
 
 
 def loaded_mcp_server_ids(integration_id: int, db_session: Session) -> set[int]:

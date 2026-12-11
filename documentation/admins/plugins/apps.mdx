@@ -29,12 +29,15 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 ## Upgrade from an earlier release
 
 <Warning>
-  The upgrade deletes each built-in App and each URL-pattern custom App of earlier releases, such as Slack, Gmail,
-  or Zendesk. It also deletes their sign-ins, user connections, OAuth clients, and action policies. After the upgrade,
-  set up each app again from the catalog, and tell users to connect again. The action policies start from the defaults.
+  The upgrade deletes each built-in App of earlier releases, such as Slack, Gmail, or Zendesk,
+  and each URL-pattern custom App that is not a custom API. It also deletes their sign-ins, user connections,
+  OAuth clients, and action policies. After the upgrade, set up each app again from the catalog,
+  and tell users to connect again. The action policies start from the defaults.
   A scheduled task that used a deleted App keeps it as a deleted integration: runs go on without it,
   and the task form shows **Remove from task** (see [Scheduled Tasks](/overview/core_features/scheduled_tasks)).
   On Onyx Cloud too, admins set up each app again in **Admin Panel → Integrations** (see [Onyx Cloud](#onyx-cloud)).
+  A URL-pattern custom App with one pattern, such as `https://api.example.com/v1/*`,
+  became a custom API in an earlier release. The upgrade keeps it with its sign-ins and action policies.
   The catalog has no Zendesk app. To call an API that has no app in the catalog,
   add a custom API (see [OpenAPI](/admins/plugins/openapi)).
 </Warning>
@@ -61,7 +64,9 @@ or add its REST or GraphQL API as a custom API (see [OpenAPI](/admins/plugins/op
 
   <Step title="Select the products">
     For an app with more than one product, such as Google Workspace, select the products under **Products**.
-    All products are on by default. Chat can use the tools of each product that is on. Turn on at least one product.
+    Each product that Onyx's OAuth client serves is on by default. With your own OAuth app,
+    you can also turn on the other products. Chat can use the tools of each product that is on.
+    Turn on at least one product.
   </Step>
 
   <Step title="Create the OAuth app in the vendor's console">

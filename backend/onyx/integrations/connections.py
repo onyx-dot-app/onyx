@@ -23,6 +23,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationKind,
+    IntegrationLegacyFormat,
     IntegrationOAuthProviderMode,
 )
 from onyx.db.integration import (
@@ -273,8 +274,10 @@ def _with_legacy_defaults(
     user_row: IntegrationConnection | None,
 ) -> ResolvedConnection | ConnectionProblem:
     """Add what an old organization row gave every user: the template of
-    an MCP admin config. As the old code did, an MCP server with no sign-in
-    needs the values a user saved for its template."""
+    an MCP admin config, or the field values of a custom app. A custom app
+    user with no row calls with the organization values when they fill the
+    template, and an MCP server with no sign-in needs the values a user
+    saved for its template."""
     if (
         isinstance(resolved, ConnectionProblem)
         and resolved.code is not ConnectionState.NOT_CONNECTED
@@ -292,6 +295,28 @@ def _with_legacy_defaults(
     if organization is None or defaults is None:
         return resolved
     if isinstance(resolved, ConnectionProblem):
+        if (
+            signed_in_user is not None
+            and organization.legacy_format
+            == IntegrationLegacyFormat.EXTERNAL_APP_ORG.value
+            and integration.header_template
+            and _fills_template(integration, defaults, signed_in_user)
+        ):
+            organization_record = read_connection(organization)
+            if (
+                organization_record.status
+                is IntegrationConnectionStatus.NEEDS_RECONNECT
+            ):
+                return ConnectionProblem(
+                    code=ConnectionState.NEEDS_RECONNECT,
+                    reason=_needs_reconnect_reason(integration, organization_record),
+                )
+            return ResolvedConnection(
+                integration_id=integration.id,
+                connection_id=organization.id,
+                secret=defaults,
+                secret_fingerprint=secret_fingerprint(organization_record.secret),
+            )
         return resolved
     secret = resolved.secret
     if resolved.connection_id is None:
