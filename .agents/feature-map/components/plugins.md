@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name has no edit control, and Overview edits the description inline when `can_manage`)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"

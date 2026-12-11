@@ -867,3 +867,40 @@ test("Uninstall turns the integration off and removes the user's sign-in", async
     enabled: false,
   });
 });
+
+test("lets a manager edit the integration description on Customize Overview", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  let stored = makeMemberIntegration({
+    description: null,
+    access: makeAccess({ is_owner: true, can_manage: true }),
+  });
+  const fetchMock = open(stored, {
+    "/api/integrations": () => [stored],
+    "/api/admin/integrations": () => [],
+    "PATCH /api/admin/integrations/1": (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        description: string | null;
+      };
+      stored = { ...stored, description: body.description };
+      return stored;
+    },
+  });
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: detailCopyCommon.addDescription })
+  );
+  const input = screen.getByRole("textbox", {
+    name: detailCopyCommon.description,
+  });
+  expect(input).toHaveValue("");
+  await u.type(input, "Team ticket tracker");
+  await u.click(screen.getByRole("button", { name: detailCopyCommon.save }));
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PATCH", "/api/admin/integrations/1")
+    ).toEqual({
+      description: "Team ticket tracker",
+    })
+  );
+  expect(await screen.findByText("Team ticket tracker")).toBeInTheDocument();
+});

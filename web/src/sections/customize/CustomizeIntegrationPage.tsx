@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useSWRConfig } from "swr";
 import { Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Section, toast } from "@opal/layouts";
 import { richNodes } from "@opal/utils";
 import {
   integrationInstallState,
@@ -14,6 +15,8 @@ import {
   useMemberActionPolicies,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
+import { updateIntegration } from "@/lib/integrations/svc";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -120,8 +123,10 @@ interface IntegrationPanelProps {
  * the plugins that use it. */
 function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
+  const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const describe = useIntegrationDescription();
+  const { mutate } = useSWRConfig();
   // The server hides the owner of an integration the user has no access to.
   const owner = integration.access.is_owner
     ? t("overview.you")
@@ -129,10 +134,35 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
       ? t("overview.organization")
       : integration.access.owner_email;
 
+  async function saveDescription(next: string | null) {
+    try {
+      await updateIntegration(integration.id, { description: next });
+      await Promise.all([
+        mutate(SWR_KEYS.integrations),
+        mutate(SWR_KEYS.adminIntegrations),
+      ]);
+      toast.success(overviewCopy("descriptionSaved"));
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : overviewCopy("saveFailed")
+      );
+      throw error;
+    }
+  }
+
   return (
     <>
       <DetailOverview
-        description={{ text: describe(integration) ?? null }}
+        description={{
+          text: describe(integration) ?? null,
+          edit: integration.access.can_manage
+            ? {
+                value: integration.description,
+                placeholder: overviewCopy("descriptionPlaceholder"),
+                onSave: saveDescription,
+              }
+            : undefined,
+        }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },
           {

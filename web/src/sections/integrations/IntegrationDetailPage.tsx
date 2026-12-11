@@ -58,7 +58,12 @@ export default function IntegrationDetailPage({
           value: "overview",
           label: t("tabs.overview"),
           keepMounted: true,
-          content: <IntegrationOverviewTab integration={data} />,
+          content: (
+            <IntegrationOverviewTab
+              integration={data}
+              onChanged={() => mutate()}
+            />
+          ),
         },
         {
           value: "configuration",
