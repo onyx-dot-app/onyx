@@ -538,9 +538,16 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   archive that the sandbox's cache records name, in the transaction that
   deletes the Sandbox row. `clean_up_sandbox_archives_task` (beat
   `clean-up-sandbox-archives`, every 15 min per tenant, CE and EE, `sandbox`
-  queue, not gated) deletes the due archives, a never-finalized upload's
-  object included (`PresignableFileStore.delete_presigned_upload_object`),
-  then runs the profile TTL purge.
+  queue, not gated; in Lite the no-worker poller
+  `backend/onyx/background/periodic_poller.py` runs it on its own thread)
+  deletes the due archives, a never-finalized upload's object included
+  (`PresignableFileStore.delete_presigned_upload_object`), for half of its
+  600 s budget, then runs the profile TTL purge until the end of the budget.
+  A failed delete in the task moves the row's `delete_after` one hour
+  forward, so rows that keep failing do not fill each batch of 1000. The
+  profile TTL purge passes `older_than` to `clear_browser_data`, which reads
+  the save again under the save lock, so a save that commits after the age
+  check keeps its profile.
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;

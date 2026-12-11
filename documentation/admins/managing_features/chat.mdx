@@ -103,7 +103,8 @@ Use the **Browser** and **Memory** cards to set these options for your workspace
   and only where chat sandboxes run. Onyx asks the user before the agent uses each site,
   as it does for the user's Chrome. The user can approve a site once, approve it for the chat, or reject it.
   Approvals for the sandbox browser and for the user's Chrome are separate.
-  Onyx deletes the saved sign-ins when the user does not use the browser for 30 days. To change this time,
+  Onyx saves the sign-ins when the sandbox stops.
+  Onyx deletes the saved sign-ins when their last save is older than 30 days. To change this time,
   set `SANDBOX_BROWSER_PROFILE_TTL_DAYS` (`0` keeps them).
 - **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
   [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).

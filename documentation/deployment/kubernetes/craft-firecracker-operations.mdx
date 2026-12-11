@@ -345,7 +345,8 @@ If a delete step fails,
 the API server logs `sandbox_fc_session_purge_failed` or `sandbox_fc_sandbox_purge_failed` and continues with the other
 steps. Onyx records each archive before it deletes it.
 A failed archive delete logs `sandbox_archive_delete_failed` with the file ID.
-A Celery task on the `sandbox` queue tries the delete again every 15 minutes.
+A Celery task on the `sandbox` queue tries the delete again every 15 minutes. In Lite mode, which has no Celery workers,
+the API server runs this task. If the delete fails again, the task waits one hour before it tries that archive again.
 The same task deletes an archive whose upload completed but whose save did not commit,
 about 70 minutes after the upload starts, and it deletes the expired browser profiles. If a microVM stop fails,
 the API server still removes the sandbox record.
