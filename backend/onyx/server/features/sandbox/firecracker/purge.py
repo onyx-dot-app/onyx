@@ -208,12 +208,13 @@ def purge_expired_browser_profiles(ttl_days: int, deadline: float) -> None:
             save = get_session_save(tenant_cache, sandbox_id)
             if save is None or save.file_id is None or save.saved_at >= cutoff:
                 continue
-            sandbox.clear_browser_data(
+            if sandbox.clear_browser_data(
                 HarnessSandboxRef(
                     tenant_id=tenant_id, sandbox_id=sandbox_id, session_id=sandbox_id
-                )
-            )
-            logger.info("sandbox_fc_profile_expired sandbox=%s", sandbox_id)
+                ),
+                older_than=cutoff,
+            ):
+                logger.info("sandbox_fc_profile_expired sandbox=%s", sandbox_id)
         except Exception:
             logger.exception(
                 "sandbox_fc_profile_ttl_purge_failed sandbox=%s", sandbox_id

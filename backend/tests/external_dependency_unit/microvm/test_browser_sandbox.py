@@ -45,11 +45,12 @@ from onyx.microvm.lifecycle import (
 )
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.server.features.sandbox import daemon_harness
-from onyx.server.features.sandbox.firecracker import harness_state
+from onyx.server.features.sandbox.firecracker import harness_state, purge
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
     PlacedInstance,
 )
+from onyx.server.features.sandbox.firecracker.models import SessionSave
 from onyx.server.features.sandbox.firecracker.session_saves import (
     session_save_lock,
 )
@@ -637,6 +638,48 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
     assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
     assert store.deleted == [file_id]
     assert store.downloads == 1
+
+
+def test_profile_expiry_keeps_a_profile_saved_after_its_age_check(
+    monkeypatch: pytest.MonkeyPatch,
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    store: FakeArchiveStore,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    file_id = _saved_profile(tenant_cache, sandbox, node, ref)
+    old = harness_state.get_session_save(tenant_cache, ref.sandbox_id)
+    assert old is not None
+    expired = old.model_copy(update={"saved_at": time.time() - 31 * 24 * 60 * 60})
+    harness_state.set_session_save(tenant_cache, ref.sandbox_id, expired)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
+    monkeypatch.setattr(
+        "onyx.server.features.sandbox.harness_factory.get_harness_sandbox",
+        lambda: sandbox,
+    )
+    monkeypatch.setattr(
+        "onyx.db.sandbox.get_all_sandbox_ids", lambda _db: [ref.sandbox_id]
+    )
+    read_save = harness_state.get_session_save
+
+    def save_after_the_check(cache: CacheBackend, session_id: UUID) -> SessionSave:
+        save = read_save(cache, session_id)
+        assert save is not None
+        # The user signs in again, and that save commits before the clear.
+        harness_state.set_session_save(
+            cache, session_id, save.model_copy(update={"saved_at": time.time()})
+        )
+        return save
+
+    monkeypatch.setattr(harness_state, "get_session_save", save_after_the_check)
+
+    purge.purge_expired_browser_profiles(30, time.monotonic() + 60)
+
+    assert store.deleted == []
+    kept = read_save(tenant_cache, ref.sandbox_id)
+    assert kept is not None and kept.file_id == file_id
 
 
 def test_clear_browser_data_on_an_unregistered_node_drops_its_placement(

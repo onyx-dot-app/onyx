@@ -303,7 +303,11 @@ class _ClearingSandbox:
         self.cleared: list[UUID] = []
         self._archives = FileStoreArchiveStore(store)
 
-    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
+    def clear_browser_data(
+        self,
+        ref: HarnessSandboxRef,
+        older_than: float | None = None,  # noqa: ARG002
+    ) -> bool:
         self.cleared.append(ref.sandbox_id)
         delete_session_archives(
             get_cache_backend(tenant_id=ref.tenant_id),
@@ -311,6 +315,7 @@ class _ClearingSandbox:
             ref.sandbox_id,
             ref.sandbox_id,
         )
+        return True
 
 
 def test_a_browser_profile_past_its_ttl_is_purged(
