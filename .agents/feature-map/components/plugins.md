@@ -256,8 +256,9 @@ Group or user restriction needs EE.
   is the user's own sign-in when the integration needs one
   (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
   inside the click, or the API key form); the server turns the integration
-  on when the sign-in completes. For a shared or no sign-in it is
-  `PUT /integrations/{id}/enabled`, which refuses an individual sign-in.
+  on when the sign-in completes. When the saved connection works ("turn_on",
+  also for an individual sign-in), it is `PUT /integrations/{id}/enabled`,
+  which refuses an individual integration whose connection does not work.
   Disconnect (`useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
