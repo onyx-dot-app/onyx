@@ -60,3 +60,13 @@ test("upload copies stay in the tab's budget, and a refused copy leaves nothing"
   await assert.rejects(copyChatFiles(root, CHAT, ["b.bin"], copies, budget), /may hold/);
   assert.equal((await NodeFSP.readdir(copies)).length, 1);
 });
+
+test("a batch with a file that fails leaves no copies", async () => {
+  const root = await tempDir();
+  const chat = NodePath.join(root, CHAT);
+  const copies = await tempDir();
+  await NodeFSP.mkdir(chat);
+  await NodeFSP.writeFile(NodePath.join(chat, "notes.bin"), "x");
+  await assert.rejects(copyChatFiles(root, CHAT, ["notes.bin", "missing.txt"], copies, options));
+  assert.deepEqual(await NodeFSP.readdir(copies), []);
+});

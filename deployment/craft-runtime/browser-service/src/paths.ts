@@ -113,38 +113,49 @@ export const copyChatFiles = async (
   const realBase = await NodeFSP.realpath(chatDir(root, chat));
   let used = await bytesIn(dir);
   const copies: Array<string> = [];
-  for (const relative of relatives) {
-    const full = await resolveInChat(root, chat, relative);
-    // O_NONBLOCK: a FIFO in place of the file must not block the open.
-    const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK);
-    let folder: string | null = null;
-    try {
-      const stat = await source.stat();
-      if (!isWithin(realBase, await realPathOf(source)) || !stat.isFile()) throw outside(relative);
-      if (used + stat.size > options.maxBytes)
-        throw new OperationError(
-          "invalid_argument",
-          `The files that this tab uploads may hold ${options.maxBytes / (1 << 20)} MiB in all. Open a new tab for more.`,
+  try {
+    for (const relative of relatives) {
+      const full = await resolveInChat(root, chat, relative);
+      // O_NONBLOCK: a FIFO in place of the file must not block the open.
+      const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK);
+      let folder: string | null = null;
+      try {
+        const stat = await source.stat();
+        if (!isWithin(realBase, await realPathOf(source)) || !stat.isFile()) throw outside(relative);
+        if (used + stat.size > options.maxBytes)
+          throw new OperationError(
+            "invalid_argument",
+            `The files that this tab uploads may hold ${options.maxBytes / (1 << 20)} MiB in all. Open a new tab for more.`,
+          );
+        folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
+        const copy = NodePath.join(folder, NodePath.basename(full));
+        // At most the size checked above: a file that grows meanwhile is cut, not copied on.
+        await NodeStream.pipeline(
+          source.createReadStream({ autoClose: false, start: 0, end: Math.max(0, stat.size - 1) }),
+          NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
+          { signal: options.signal },
         );
-      folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
-      const copy = NodePath.join(folder, NodePath.basename(full));
-      // At most the size checked above: a file that grows meanwhile is cut, not copied on.
-      await NodeStream.pipeline(
-        source.createReadStream({ autoClose: false, start: 0, end: Math.max(0, stat.size - 1) }),
-        NodeFS.createWriteStream(copy, { flags: "wx", mode: 0o600 }),
-        { signal: options.signal },
-      );
-      used += stat.size;
-      copies.push(copy);
-    } catch (error) {
-      if (folder !== null) await NodeFSP.rm(folder, { recursive: true, force: true }).catch(() => {});
-      throw error;
-    } finally {
-      await source.close().catch(() => {});
+        used += stat.size;
+        copies.push(copy);
+      } catch (error) {
+        if (folder !== null) await NodeFSP.rm(folder, { recursive: true, force: true }).catch(() => {});
+        throw error;
+      } finally {
+        await source.close().catch(() => {});
+      }
     }
+  } catch (error) {
+    await removeCopies(copies);
+    throw error;
   }
   return copies;
 };
+
+/** Deletes upload copies that no upload uses: each sits alone in its own folder. */
+export const removeCopies = (copies: ReadonlyArray<string>) =>
+  Promise.all(
+    copies.map((copy) => NodeFSP.rm(NodePath.dirname(copy), { recursive: true, force: true }).catch(() => {})),
+  );
 
 /**
  * Creates an empty file with a name not yet used in dir, opened for writing. `expectedDir` is where
@@ -169,7 +180,14 @@ export const reserveUniqueFile = async (
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       continue;
     }
-    const real = await realPathOf(handle);
+    let real: string;
+    try {
+      real = await realPathOf(handle);
+    } catch (error) {
+      // The chat can remove the file before this check.
+      await handle.close().catch(() => {});
+      throw error;
+    }
     if (NodePath.dirname(real) !== expectedDir) {
       await handle.close().catch(() => {});
       await NodeFSP.rm(real, { force: true }).catch(() => {});

@@ -133,6 +133,10 @@ func (s *Store) sessionOwner(sr *os.Root) (*Owner, error) {
 }
 
 func (s *Store) sessionHome(uid int) (string, error) {
+	// A second call must not take a home that the first has made but not
+	// yet given to its user.
+	s.sessionMu.Lock()
+	defer s.sessionMu.Unlock()
 	homes := s.cfg.SessionUsers.HomesRoot
 	r, err := s.openOwnedDir(path.Dir(homes), path.Base(homes), s.mkShared(true))
 	if err != nil {
@@ -283,7 +287,7 @@ func fixedPlace(o *Owner) placer {
 // tool-results is the daemon's (mode 0711), and tool-results/<session_id>
 // belongs to the user of that session (mode 0700), with all in it.
 // Everything else belongs to Config.Owner, as without SessionUsers.
-func (s *Store) onyxPlace(onyx *os.Root) placer {
+func (s *Store) onyxPlace() placer {
 	return func(rel string, dir bool) (*Owner, fs.FileMode, error) {
 		parts := strings.SplitN(rel, "/", 3)
 		if s.cfg.SessionUsers == nil || parts[0] != toolResultsDir {
@@ -292,20 +296,18 @@ func (s *Store) onyxPlace(onyx *os.Root) placer {
 		switch {
 		case len(parts) == 1 || len(parts) == 2 && !dir:
 			return nil, 0o711, nil
-		case len(parts) == 2:
-			sr, err := s.openSession(parts[1], true)
-			if err != nil {
-				return nil, 0, err
-			}
-			defer func() { _ = sr.Close() }()
-			o, err := s.sessionOwner(sr)
+		}
+		// From the session, which is complete once open: tool-results/<id>
+		// can still be on its way to its owner in another call.
+		sr, err := s.openSession(parts[1], true)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer func() { _ = sr.Close() }()
+		o, err := s.sessionOwner(sr)
+		if len(parts) == 2 {
 			return o, 0o700, err
 		}
-		fi, err := onyx.Lstat(parts[0] + "/" + parts[1])
-		if err != nil {
-			return nil, 0, fsErr(err)
-		}
-		uid := s.uidOf(fi)
-		return &Owner{UID: uid, GID: uid}, 0o755, nil
+		return o, 0o755, err
 	}
 }

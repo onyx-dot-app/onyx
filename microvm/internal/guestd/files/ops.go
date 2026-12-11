@@ -277,7 +277,7 @@ func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string
 		}
 		place := fixedPlace(s.cfg.Owner)
 		if _, ok := s.onyxRel(e.abs); ok {
-			place = s.onyxPlace(e.root)
+			place = s.onyxPlace()
 		}
 		return e.root, e.name, e.abs, place, nil
 	}
