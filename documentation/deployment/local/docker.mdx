@@ -70,6 +70,14 @@ import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 After the containers start, Onyx initializes its database and search index.
 Then open [localhost:3000](http://localhost:3000).
 
+### Change the host ports
+
+`docker-compose.yml` publishes Onyx on host ports `3000` and `80`. To use other host ports,
+set `HOST_PORT` (default `3000`) and `HOST_PORT_80` (default `80`) in `.env`. Then run `docker compose up -d` again.
+For example, with `HOST_PORT=8080`, open `localhost:8080`.
+
+The production Compose files ignore these settings. They always publish ports `80` and `443`.
+
 ## Upgrading
 
 Update the Compose files and the images to the same release. If you change only `IMAGE_TAG`,
