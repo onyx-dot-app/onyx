@@ -38,11 +38,17 @@ or the organization when others should use them.
 | Skill                | Availability                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
 | **Presentations**    | Available on deployments with chat sandboxes. Provides the workflow for creating and validating `.pptx` files. |
+| **Deep research**    | Available when **Deep Research** is on in Chat Preferences. Needs no sandbox. Provides the workflow for a researched, cited report. |
 
-Chat uses only the Presentations built-in. The Skills list can also show one App Skill for each App a user has,
-such as Slack, Gmail or GitHub. Chat does not load them. It uses its own tools for search, browsing, images and Apps.
-Chat offers built-in Skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
-deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
+Chat uses only the Presentations and Deep research built-ins.
+The Skills list can also show one App Skill for each App a user has, such as Slack, Gmail or GitHub.
+Chat does not load them. It uses its own tools for search, browsing, images and Apps.
+
+An unavailable built-in remains visible to Admins with the reason it cannot be used.
+Chat offers Presentations only in a chat that has sandbox tools. These chats have none: a chat with several models,
+an incognito chat, a chat from Slack or Discord, and a chat of another user.
+Every chat of a signed-in user lists Deep research to the model, so the model can load it without a pick.
+The **/** menu leaves it out in a chat with several models and in an incognito chat.
 
 ## Prepare a custom Skill
 
@@ -600,7 +606,8 @@ Onyx reports invalid bundles separately.
 <Accordion title="A built-in Skill is unavailable">
   **Presentations** needs chat sandboxes:
   ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
-  the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
+  the Skill shows only in a chat that has sandbox tools.
+  **Deep research** needs the Deep Research switch in Chat Preferences. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.
 </Accordion>
 

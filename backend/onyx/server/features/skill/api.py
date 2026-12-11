@@ -365,8 +365,8 @@ def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
-    """The skills that the user's chat agents get, for the `@` picker. Built-ins
-    are in it when the deployment has chat VMs."""
+    """The skills that the user's chat agents get, for the `/` picker. The
+    built-ins that need the sandbox are in it when the deployment has chat VMs."""
     return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
 
 

@@ -58,7 +58,7 @@ packages:
   src/layouts/chromes: 99.8
   src/lib: 99.3
   src/lib/agents: 99.5
-  src/lib/analytics: 99.6
+  src/lib/analytics: 99.5
   src/lib/answerText: 100
   src/lib/app: 100
   src/lib/appearance: 98.4

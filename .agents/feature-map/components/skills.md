@@ -1,7 +1,8 @@
 # Skills
 
 > Agent Skills: instruction bundles that chat agents list and read (custom
-> skills, and on a deployment with chat VMs the chat built-ins). This component
+> skills and the chat built-ins, of which the ones that need the sandbox are
+> only on a deployment with chat VMs). This component
 > owns skill sharing, installation policy, the per-user write limit, the files a
 > chat VM loads, and the chat skill tools.
 
@@ -20,8 +21,9 @@
   per company marketplace, From your plugins (the skills of installed
   plugins, with the plugin's name; they open at Plugins > plugin > skill),
   and From Onyx, which shows the
-  built-ins that chat offers (`GET /api/plugins/chat-skills`, so only on a
-  deployment with chat VMs) (`lib/customize/skills.ts:listSkills` and
+  built-ins that chat offers (`GET /api/plugins/chat-skills`: deep-research
+  on every deployment, the ones that need the sandbox only on a deployment
+  with chat VMs) (`lib/customize/skills.ts:listSkills` and
   `skillSection`). Each row carries its shown name (`useSkillName`, so the
   pptx built-in is Presentations), which the catalog and the sidebar sort,
   search and render. The tab page (`sections/customize/CustomizeList.tsx`,
@@ -282,7 +284,37 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx). In this catalog, a skill's
+  pptx).
+  A chat built-in whose provider sets `needs_sandbox=False` is in every
+  signed-in user's chat, with or without the sandbox tools: deep-research
+  (`onyx:deep-research:run`, a built-in in the plugin layout
+  `backend/onyx/skills/builtin/deep-research/skills/run/`), instructions alone, available while the
+  `deep_research_enabled` setting is not off. So every signed-in chat has a
+  catalog and the skill read tools, and the model can load deep-research
+  itself when its description matches. The `/` menu hides it in multi-model
+  and incognito chats (`sections/input/AppInputBar.tsx`); the server still
+  lists it there. The request option
+  `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
+  the pick to the request's `mentions` once
+  (`skills/chat.py:with_deep_research_pick`) and clears the option, so the turn
+  is a chat turn with the skill and no request starts the Deep Research agent
+  (`deep_research/agent.py:DeepResearchFeature`). The option, not a typed
+  pick, is refused in an incognito chat and in a project (`BAD_REQUEST`,
+  before the question is saved) and in a multi-model send (a
+  `VALIDATION_ERROR` stream error,
+  `chat/process_message.py:handle_multi_model_stream`). No model size rule
+  applies. A regeneration with the option adds the pick to its response, as a
+  regeneration with the pick does. An anonymous user's request is refused,
+  because the user's chat lists no built-in. A question whose deep research
+  pick is left out is
+  refused (`skills/chat.py:require_deep_research_pick`:
+  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
+  send before it is saved, a queued or interrupting message as a failed
+  response that shows the refusal's text. Other
+  left-out picks are dropped with no error. A message sent into a running
+  response has its picks accepted against that response's skills
+  (`chat/run_store.py:receive_inputs`), and a pick it cannot use is dropped
+  with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -314,9 +346,11 @@
   built-in's id (`BuiltInSkillDefinition.id`), with `built_in_skill_id` set.
   In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
-  filtered without case by a prefix of the full name or of its last `:`
-  segment. A row with a source prefix also shows the source. In an incognito, multi-model or
-  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  filtered without case by a prefix of the name read from the start of any `:`
+  segment, so `/deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
+  chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  The web starts deep research only by this pick. It has no Deep Research
+  button and sends no `deep_research` flag.
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
@@ -492,7 +526,9 @@ order and a version that is not invalid), with the name, description,
 `metadata.short-description` and id of the version the user runs. With
 `with_sandbox` (a turn with the sandbox tools), it also lists
 `list_chat_built_in_skills`, the built-ins that `load_skill` copies into the
-VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
+VM; they do not depend on the user. Without it, it lists only the chat
+built-ins with `needs_sandbox=False` (deep-research), whose SKILL.md
+`skills/content.py:read_chat_skills_md` reads from the repo bundle. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
 mid-run message with picks. The `/` picker reads it through
@@ -541,10 +577,16 @@ version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
 version id and path (`chat/models.py:mention_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
-after the checks that can reject the question (the Deep Research and
-incognito checks), and stores the records in `chat_message.mentions` and the
+after the checks that can reject the question (the `deep_research` option's
+incognito and project checks), and stores the records in `chat_message.mentions` and the
 messages in the deferred column `chat_message.skill_messages`;
-regeneration reuses them. Only `db/chat.py:load_message_branch`, the branch
+regeneration reuses them. A regeneration whose request holds the deep
+research pick, for a question without it, accepts that one pick for its
+response (`skills/chat.py:regenerated_research_pick`): the turn's mentions
+and captured history hold it, the saved question does not, and a pick that
+cannot run is refused as for a new question. An incognito chat refuses that
+pick the same way and accepts none: it runs no research agents, and its
+regeneration reads the question back from temporary history. Only `db/chat.py:load_message_branch`, the branch
 load for model history, loads `skill_messages`. Chat loads for display,
 shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response
@@ -1068,7 +1110,10 @@ the app from the same rule
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all
     read it, and the web client does not decide which skills chat gets (the
-    composer only limits a message to 20 picks). It gives one skill for each
+    composer only limits a message to 20 picks, and hides deep-research in
+    multi-model and incognito chats). A built-in is in a chat without the
+    sandbox tools only when its provider sets `needs_sandbox=False`
+    (`skills/built_in.py:_REGISTRY`). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
@@ -1496,7 +1541,9 @@ the app from the same rule
   and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
   on a duplicate id, a duplicate app type, a missing source file, or
   frontmatter whose `name` does not match the directory. A built-in needs
-  no row and no migration. A user gets an app
+  no row and no migration. Chat lists it only when
+  its id is in `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for a
+  skill of instructions alone that needs no sandbox. A user gets an app
   built-in with an integration of that app ([[craft-external-apps]]).
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then

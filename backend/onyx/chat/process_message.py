@@ -131,7 +131,6 @@ from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import MIN_RESEARCH_CONTEXT_TOKENS
 from onyx.deep_research.tool_definitions import (
     RESEARCH_AGENT_IN_CODE_ID,
 )
@@ -191,7 +190,15 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.chat import accept_picks, render_skills_catalog
+from onyx.skills.chat import (
+    accept_picks,
+    picks_deep_research,
+    regenerated_research_pick,
+    render_skills_catalog,
+    require_deep_research_available,
+    require_deep_research_pick,
+    with_deep_research_pick,
+)
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
     SEARCH_TOOL_ID,
@@ -404,6 +411,18 @@ def prepare_chat_turn(
     # the turn read the switch
     changed_use_chrome: bool | None = None
     chrome_read_at = 0.0
+    # Whether the turn's accepted picks start a deep research run.
+    researching = False
+    asked_deep_research = new_msg_req.deep_research
+    if asked_deep_research:
+        # The option is a second way to send the pick, so the turn has one
+        # deep research path: a chat turn with the skill.
+        new_msg_req = new_msg_req.model_copy(
+            update={
+                "mentions": with_deep_research_pick(new_msg_req.mentions),
+                "deep_research": False,
+            }
+        )
 
     def refresh_admission() -> None:
         if not request_rebuild:
@@ -546,7 +565,9 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=chat_history[-1].id,
                     model_display_names=[""],
-                    deep_research=new_msg_req.deep_research,
+                    # The picks are accepted later. A refused pick fails the
+                    # answer, which takes the mark off.
+                    deep_research=picks_deep_research(new_msg_req.mentions),
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -584,7 +605,7 @@ def prepare_chat_turn(
                         "has_project": chat_session.project_id is not None,
                         "has_persona": persona is not None
                         and persona.id != DEFAULT_PERSONA_ID,
-                        "deep_research": new_msg_req.deep_research,
+                        "deep_research": picks_deep_research(new_msg_req.mentions),
                     },
                 )
             preferences = fetch_user_preferences(user, db_session)
@@ -614,20 +635,8 @@ def prepare_chat_turn(
                     OnyxErrorCode.NOT_FOUND,
                     "The model that this response ran on is no longer available",
                 )
-            if new_msg_req.deep_research:
+            if asked_deep_research:
                 # Validate before the user message is saved.
-                if not agent_host and resumed_response_id is None:
-                    # The playground's deep research allowance. A queued turn's
-                    # answer is reserved already, so it counts and nothing is
-                    # pending; a direct question or a regeneration reserves
-                    # its answer after this.
-                    check_usage_and_raise(
-                        db_session=db_session,
-                        usage_type=UsageType.DEEP_RESEARCH_RUNS,
-                        tenant_id=get_current_tenant_id(),
-                        pending_amount=0 if queued_turn is not None else 1,
-                        user_id=limited_user_id(user),
-                    )
                 if chat_session.incognito_record_mode is not None:
                     raise OnyxError(
                         OnyxErrorCode.BAD_REQUEST,
@@ -638,20 +647,12 @@ def prepare_chat_turn(
                         OnyxErrorCode.BAD_REQUEST,
                         "Deep research is not supported for projects",
                     )
-                if any(
-                    llm.config.max_input_tokens < MIN_RESEARCH_CONTEXT_TOKENS
-                    for llm, _ in selected_models
-                ):
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_REQUEST,
-                        "Deep research requires a model with at least 50,000 input tokens",
-                    )
             # One sandbox serves one user, and anonymous visitors share one
             # user. Incognito cleanup does not reach the sandbox's files. Two
             # models must not change one session directory at once, so a
             # multi-model turn has no sandbox tools and publishes no files;
             # the web's file cards rely on it. Bots get no sandbox until they
-            # have service-account sandboxes. Deep research gets no sandbox.
+            # have service-account sandboxes.
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
@@ -662,7 +663,6 @@ def prepare_chat_turn(
                 not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
             )
             # Last: with `auto` it reads the node registry (cached). A resumed
             # run skips the node check, so its saved sandbox calls keep their
@@ -711,7 +711,7 @@ def prepare_chat_turn(
             use_chrome = chat_session.use_chrome
             bound = False
             # The chat keeps its switch even on a turn without browser tools
-            # (multi-model, Deep Research); the side panel always uses Chrome.
+            # (multi-model); the side panel always uses Chrome.
             # A resumed response sets nothing: it continues on its browser.
             if (
                 panel is None
@@ -812,7 +812,7 @@ def prepare_chat_turn(
                     use_chrome = False
                     chat_session.use_chrome = False
             # Off ends the chat's access, also on a turn without browser
-            # tools (multi-model, Deep Research).
+            # tools (multi-model).
             if (
                 panel is None
                 and not request_rebuild
@@ -831,15 +831,14 @@ def prepare_chat_turn(
             ):
                 browser_target = BrowserTarget.SANDBOX
             # The root agent can ask the user questions where approval
-            # requests can wait: a signed-in user's saved, single-model turn
-            # that is not deep research. Its run parks while it waits. An
+            # requests can wait: a signed-in user's saved, single-model turn.
+            # Its run parks while it waits. An
             # agent host runs no root; a resumed root gets the tool when its
             # saved step declared it (restoration.py:restore_chat_agent).
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
                 and not agent_host
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
             )
             scheduled_run_chat = (
                 get_run_of_chat_session(db_session, chat_session.id, user.id)
@@ -853,7 +852,6 @@ def prepare_chat_turn(
                 not user.is_anonymous
                 and not agent_host
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
                 and not scheduled_run_chat
             )
             # The skill authoring tools change the user's skills: only the
@@ -873,24 +871,73 @@ def prepare_chat_turn(
                 not parent_is_history
                 and parent_message.message_type != MessageType.USER
             )
+            # A regeneration answers the saved question again. It takes the
+            # question's recorded picks, and the request can add deep research
+            # for this response only.
+            regenerates = (
+                queued_turn is None
+                and not parent_is_history
+                and resumed_response_id is None
+                and parent_message.message_type == MessageType.USER
+            )
+            picked = (
+                new_msg_req.mentions
+                if accepts_question
+                else regenerated_research_pick(
+                    new_msg_req.mentions, parent_message.mentions
+                )
+                if regenerates
+                else []
+            )
+            # An incognito chat runs no research agents, and its regeneration
+            # reads the question back from temporary history, which holds no
+            # pick added for one response. So that pick is refused below.
+            accepts_picks = accepts_question or (
+                bool(picked) and chat_session.incognito_record_mode is None
+            )
             picks = (
                 accept_picks(
-                    [new_msg_req.mentions],
+                    [picked],
                     chat_skills,
                     mentionable_integrations(
                         user,
                         chat_session.persona_id,
-                        [new_msg_req.mentions],
+                        [picked],
                         db_session,
                     ),
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
                 )[0]
-                if accepts_question
+                if accepts_picks
                 else AcceptedPicks()
             )
-            mentions = picks.mentions if accepts_question else parent_message.mentions
+            # A regeneration of a deep research question is a run of its own,
+            # so it needs deep research on now, whenever the pick was saved.
+            regenerates_research = regenerates and picks_deep_research(
+                parent_message.mentions
+            )
+            if accepts_question or picked:
+                require_deep_research_pick(picked, picks, db_session)
+            elif regenerates_research:
+                require_deep_research_available(db_session)
+            researching = picks_deep_research(picks.mentions) or regenerates_research
+            if researching and not agent_host and resumed_response_id is None:
+                # The playground's deep research allowance, checked before the
+                # question is saved. A queued turn's answer is reserved
+                # already, so it counts and nothing is pending.
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.DEEP_RESEARCH_RUNS,
+                    tenant_id=get_current_tenant_id(),
+                    pending_amount=0 if queued_turn is not None else 1,
+                    user_id=limited_user_id(user),
+                )
+            mentions = (
+                picks.mentions
+                if accepts_question
+                else [*parent_message.mentions, *picks.mentions]
+            )
             if queued_turn is not None:
                 # A queued question is saved before its checks, so that a
                 # failed check answers it.
@@ -976,7 +1023,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
-                    deep_research=new_msg_req.deep_research,
+                    deep_research=researching,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -1109,8 +1156,6 @@ def prepare_chat_turn(
                 ),
                 None,
             )
-            if new_msg_req.deep_research and research_tool_id is None:
-                raise ValueError("Research tool configuration is missing")
             tool_names = {tool.id: tool.name for tool in tools}
             summary_message = find_summary_for_branch(db_session, chat_history)
             checkpoint = checkpoint_from_summary(summary_message)
@@ -1157,6 +1202,17 @@ def prepare_chat_turn(
                 token_counter,
                 checkpoint,
             )
+            if regenerates and picks.skill_messages:
+                # The added pick belongs to this response, not to the saved
+                # question, so only the captured history holds its message.
+                captured_history[-1].skill_messages = [
+                    *captured_history[-1].skill_messages,
+                    *mention_messages(
+                        f"chat:{response_parent_id}",
+                        picks.mentions,
+                        picks.skill_messages,
+                    ),
+                ]
             if accepted_text is not None and not record_mode_persists_content(
                 incognito_record_mode
             ):
@@ -1265,7 +1321,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session_id,
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
-                    deep_research=new_msg_req.deep_research,
+                    deep_research=researching,
                 )
             if changed_use_chrome is not None:
                 tenant_id = get_current_tenant_id()
@@ -1362,6 +1418,8 @@ def prepare_chat_turn(
             # A suspended response keeps its saved state for another attempt.
             # A refusal is the saved answer, so its sentence is what is kept.
             if response_ids and resumed_response_id is None:
+                # A refusal's detail is written for the user, so the response
+                # shows it where a direct send would return it.
                 failure_message = (
                     error.detail
                     if isinstance(error, OnyxError)

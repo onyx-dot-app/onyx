@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "Joindre des fichiers"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "La recherche approfondie est désactivée en mode multi-modèle",
-          "incognitoTooltip": "La recherche approfondie n'est pas disponible en mode incognito",
-          "label": "Recherche approfondie"
-        },
         "incognitoNotice": {
           "text": "Cette discussion n'apparaîtra pas dans votre historique et ne sera pas utilisée pour la mémoire."
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Votre Chrome",
-        "description": "Le navigateur avec lequel les nouvelles discussions commencent ; chaque discussion garde son propre interrupteur Votre Chrome. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté. Votre Chrome nécessite l’extension Onyx. Dans les autres discussions, si Chrome n’est pas connecté, l’agent vous demande de le connecter. Les réponses multimodèles et Deep Research n’utilisent aucun navigateur.",
+        "description": "Le navigateur avec lequel les nouvelles discussions commencent ; chaque discussion garde son propre interrupteur Votre Chrome. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté. Votre Chrome nécessite l’extension Onyx. Dans les autres discussions, si Chrome n’est pas connecté, l’agent vous demande de le connecter. Les réponses multimodèles n’utilisent aucun navigateur.",
         "sandboxOption": "Navigateur du bac à sable",
         "title": "Navigateur par défaut"
       },

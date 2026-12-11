@@ -557,7 +557,7 @@
 - **The incognito start button** appears only on the new chat page when
   incognito is available and unlocked.
 - **A user in incognito** cannot turn incognito on or off once the session
-  exists, and answers show no rating buttons. Deep Research is unavailable. Leaving the chat, reloading or
+  exists, and answers show no rating buttons. The `/` picker lists no built-in skill. Leaving the chat, reloading or
   closing the tab ends it. If an explicit exit fails, an error shows and the user stays in
   the chat to retry.
 - **When a send fails**, the partial answer stays and an error banner follows
@@ -1355,8 +1355,7 @@ had no provider, and is kept per user. It is `useOnboardingInputLock`, a compari
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
 tool of the agent, else a saved integration action whose integration is on. Sending a message
 preserves the selected preference for later messages in that chat. Each request
-sends the current eligible selection, except Deep Research requests send no
-preference. A preference does not restrict which available tools may run.
+sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**

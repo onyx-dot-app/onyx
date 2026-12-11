@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "附加文件"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "多模型模式下无法使用深度研究",
-          "incognitoTooltip": "无痕模式下无法使用深度研究",
-          "label": "深度研究"
-        },
         "incognitoNotice": {
           "text": "此聊天不会出现在您的历史记录中，也不会用于记忆。"
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "你的 Chrome",
-        "description": "新聊天开始时使用的浏览器；每个聊天保留自己的“你的 Chrome”开关。侧边栏聊天在你的 Chrome 已连接时使用它。你的 Chrome 需要 Onyx 扩展程序。在其他聊天中，如果 Chrome 未连接，代理会请你连接它。多模型和 Deep Research 回答不使用浏览器。",
+        "description": "新聊天开始时使用的浏览器；每个聊天保留自己的“你的 Chrome”开关。侧边栏聊天在你的 Chrome 已连接时使用它。你的 Chrome 需要 Onyx 扩展程序。在其他聊天中，如果 Chrome 未连接，代理会请你连接它。多模型回答不使用浏览器。",
         "sandboxOption": "沙盒浏览器",
         "title": "默认浏览器"
       },

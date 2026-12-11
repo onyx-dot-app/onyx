@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "Dateien anhängen"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "Deep Research ist im Multi-Modell-Modus deaktiviert",
-          "incognitoTooltip": "Deep Research ist im Inkognito-Modus nicht verfügbar",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "Dieser Chat erscheint nicht in Ihrem Verlauf und wird nicht für die Memory-Funktion verwendet."
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Ihr Chrome",
-        "description": "Der Browser, mit dem neue Chats beginnen; jeder Chat behält seinen eigenen Schalter „Ihr Chrome“. Chats im Seitenbereich verwenden Ihr Chrome, wenn es verbunden ist. Ihr Chrome benötigt die Onyx-Erweiterung. Wenn Chrome in anderen Chats nicht verbunden ist, bittet der Agent Sie, es zu verbinden. Multi-Modell- und Deep-Research-Antworten verwenden keinen Browser.",
+        "description": "Der Browser, mit dem neue Chats beginnen; jeder Chat behält seinen eigenen Schalter „Ihr Chrome“. Chats im Seitenbereich verwenden Ihr Chrome, wenn es verbunden ist. Ihr Chrome benötigt die Onyx-Erweiterung. Wenn Chrome in anderen Chats nicht verbunden ist, bittet der Agent Sie, es zu verbinden. Multi-Modell-Antworten verwenden keinen Browser.",
         "sandboxOption": "Sandbox-Browser",
         "title": "Standardbrowser"
       },

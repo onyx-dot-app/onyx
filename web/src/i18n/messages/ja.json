@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "ファイルを添付"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
-          "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "このチャットは履歴に表示されず、メモリにも使用されません。"
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "あなたの Chrome",
-        "description": "新しいチャットの開始時に使うブラウザです。各チャットは独自の「あなたの Chrome」スイッチを保持します。サイドパネルのチャットは、接続されているときにあなたの Chrome を使います。あなたの Chrome には Onyx 拡張機能が必要です。その他のチャットでは、Chrome が接続されていない場合、エージェントが接続を求めます。マルチモデルと Deep Research の応答はブラウザを使いません。",
+        "description": "新しいチャットの開始時に使うブラウザです。各チャットは独自の「あなたの Chrome」スイッチを保持します。サイドパネルのチャットは、接続されているときにあなたの Chrome を使います。あなたの Chrome には Onyx 拡張機能が必要です。その他のチャットでは、Chrome が接続されていない場合、エージェントが接続を求めます。マルチモデルの応答はブラウザを使いません。",
         "sandboxOption": "サンドボックスブラウザー",
         "title": "既定のブラウザー"
       },

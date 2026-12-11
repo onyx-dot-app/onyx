@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "Anexar arquivos"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "A pesquisa profunda está desativada no modo multimodelo",
-          "incognitoTooltip": "A pesquisa profunda não está disponível no modo anônimo",
-          "label": "Pesquisa profunda"
-        },
         "incognitoNotice": {
           "text": "Este chat não aparecerá no seu histórico nem será usado para a memória."
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Seu Chrome",
-        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo e de Deep Research não usam navegador.",
+        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo não usam navegador.",
         "sandboxOption": "Navegador da sandbox",
         "title": "Navegador padrão"
       },

@@ -11861,11 +11861,6 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
-          "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "이 채팅은 기록에 표시되지 않으며 메모리에도 사용되지 않습니다."
         },
@@ -15511,7 +15506,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "내 Chrome",
-        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 및 Deep Research 응답은 브라우저를 사용하지 않습니다.",
+        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 응답은 브라우저를 사용하지 않습니다.",
         "sandboxOption": "샌드박스 브라우저",
         "title": "기본 브라우저"
       },
