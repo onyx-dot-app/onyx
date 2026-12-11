@@ -178,7 +178,7 @@ sudo env "PATH=$PATH" bash deployment/craft-runtime/check-kvm.sh \
 The script converts the image, creates scratch/managed disks, and runs daemon,
 init, restore, and image-tool checks. Then it converts the image again with the
 production daemon command and runs `TestIsolationKVM`: chats cannot reach each
-other's files, tool results or homes, no command reaches Chrome's DevTools or
+other's files, tool results or homes, no command reaches
 the browser profile, Chrome's renderers run in its sandbox, and a download lands
 in the chat's `downloads/`. It cleans up its own VM files afterward.
 

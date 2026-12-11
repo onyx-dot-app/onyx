@@ -47,20 +47,6 @@ test("uploads are private copies, and a FIFO or a link out of the chat is refuse
     await assert.rejects(copyChatFiles(root, CHAT, [path], copies, options), /outside the chat/, path);
 });
 
-test("upload copies stay in the tab's budget, and a refused copy leaves nothing", async () => {
-  const root = await tempDir();
-  const chat = NodePath.join(root, CHAT);
-  const copies = await tempDir();
-  await NodeFSP.mkdir(chat);
-  await NodeFSP.writeFile(NodePath.join(chat, "a.bin"), Buffer.alloc(600));
-  await NodeFSP.writeFile(NodePath.join(chat, "b.bin"), Buffer.alloc(600));
-  const budget = { maxBytes: 1000, signal: AbortSignal.timeout(30_000) };
-
-  await copyChatFiles(root, CHAT, ["a.bin"], copies, budget);
-  await assert.rejects(copyChatFiles(root, CHAT, ["b.bin"], copies, budget), /may hold/);
-  assert.equal((await NodeFSP.readdir(copies)).length, 1);
-});
-
 test("a batch with a file that fails leaves no copies", async () => {
   const root = await tempDir();
   const chat = NodePath.join(root, CHAT);
@@ -71,7 +57,7 @@ test("a batch with a file that fails leaves no copies", async () => {
   assert.deepEqual(await NodeFSP.readdir(copies), []);
 });
 
-test("copies that run at the same time share the budget", async () => {
+test("copies that run at the same time share the tab's budget, and a refused copy leaves nothing", async () => {
   const root = await tempDir();
   const chat = NodePath.join(root, CHAT);
   const copies = await tempDir();
@@ -84,6 +70,7 @@ test("copies that run at the same time share the budget", async () => {
     copyChatFiles(root, CHAT, ["b.bin"], copies, budget),
   ]);
   assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal((await NodeFSP.readdir(copies)).length, 1);
 });
 
 test("a file that the browser cannot read gets a way to fix it", { skip: process.getuid?.() === 0 }, async () => {

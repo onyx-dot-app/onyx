@@ -121,7 +121,7 @@ func TestBrowserStartProfileSession(t *testing.T) {
 // A chat that uses only the browser has no directory yet: the start makes it,
 // so the browser has a downloads folder there.
 func TestBrowserStartChatSession(t *testing.T) {
-	h, sessions := browserHarness(t, true, nil)
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
 	c := h.initialized()
 	ctx := keyed(context.Background())
 	for _, chat := range []string{"../x", "sbx-1"} {

@@ -1,12 +1,12 @@
 package files
 
 import (
-	"fmt"
-	"math"
 	"archive/tar"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,22 +24,13 @@ type fakeOwners struct {
 	m  map[[2]uint64][2]int
 }
 
-func inode(fi fs.FileInfo) [2]uint64 {
-	st := fi.Sys().(*syscall.Stat_t)
-	return [2]uint64{uint64(st.Dev), st.Ino} //nolint:unconvert // Dev is int32 on darwin
-}
-
 func (f *fakeOwners) use(s *Store) {
-	if f.m == nil {
-		f.m = map[[2]uint64][2]int{}
-	}
 	s.chown = func(file *os.File, _ string, uid, gid int) error {
 		fi, err := file.Stat()
-		if err != nil {
-			return err
+		if err == nil {
+			f.set(fi, uid, gid)
 		}
-		f.set(fi, uid, gid)
-		return nil
+		return err
 	}
 	s.uidOf = func(fi fs.FileInfo) int {
 		uid, _ := f.get(fi)
@@ -48,18 +39,22 @@ func (f *fakeOwners) use(s *Store) {
 }
 
 func (f *fakeOwners) set(fi fs.FileInfo, uid, gid int) {
+	st := fi.Sys().(*syscall.Stat_t)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.m[inode(fi)] = [2]int{uid, gid}
+	if f.m == nil {
+		f.m = map[[2]uint64][2]int{}
+	}
+	f.m[[2]uint64{uint64(st.Dev), st.Ino}] = [2]int{uid, gid} //nolint:unconvert // Dev is int32 on darwin
 }
 
 func (f *fakeOwners) get(fi fs.FileInfo) (int, int) {
+	st := fi.Sys().(*syscall.Stat_t)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if o, ok := f.m[inode(fi)]; ok {
+	if o, ok := f.m[[2]uint64{uint64(st.Dev), st.Ino}]; ok { //nolint:unconvert // Dev is int32 on darwin
 		return o[0], o[1]
 	}
-	st := fi.Sys().(*syscall.Stat_t)
 	return int(st.Uid), int(st.Gid)
 }
 
@@ -83,6 +78,7 @@ type userStore struct {
 	onyx     string
 	homes    string
 	state    string
+	etc      string
 	owners   *fakeOwners
 }
 
@@ -91,11 +87,20 @@ type userStore struct {
 func newUserStore(t *testing.T, dir string, browser bool, owners ...*fakeOwners) *userStore {
 	t.Helper()
 	u := &userStore{dir: dir, sessions: filepath.Join(dir, "workspaces"), onyx: filepath.Join(dir, "onyx"),
-		homes: filepath.Join(dir, "homes"), state: filepath.Join(dir, "run", "session-uids"), owners: &fakeOwners{}}
+		homes: filepath.Join(dir, "homes"), state: filepath.Join(dir, "run", "session-uids"), etc: filepath.Join(dir, "etc"),
+		owners: &fakeOwners{}}
 	if len(owners) > 0 {
 		u.owners = owners[0]
 	}
-	su := &SessionUsers{FirstUID: DefaultFirstSessionUID, HomesRoot: u.homes, StateFile: u.state}
+	for _, f := range []string{"passwd", "group"} {
+		if err := os.MkdirAll(u.etc, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(u.etc, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	su := &SessionUsers{FirstUID: DefaultFirstSessionUID, HomesRoot: u.homes, StateFile: u.state, Etc: u.etc}
 	if browser {
 		su.Browser = &Owner{UID: browserID, GID: browserID}
 	}
@@ -137,6 +142,12 @@ func TestEachSessionGetsItsOwnUser(t *testing.T) {
 	u.owners.check(t, cu.Home, 20000, 20000, 0o700)
 	if cu, err := u.CommandUser("c"); err != nil || cu.UID != 20002 {
 		t.Fatalf("command user of a new session: %+v %v", cu, err)
+	}
+	passwd, _ := os.ReadFile(filepath.Join(u.etc, "passwd"))
+	group, _ := os.ReadFile(filepath.Join(u.etc, "group"))
+	if !strings.HasPrefix(string(passwd), "onyx-20000:x:20000:20000::"+filepath.Join(u.homes, "20000")+":/bin/bash\n") ||
+		!strings.HasPrefix(string(group), "onyx-20000:x:20000:\n") {
+		t.Fatalf("passwd %q group %q", passwd, group)
 	}
 }
 
@@ -228,28 +239,6 @@ func TestToolResultsBelongToTheSession(t *testing.T) {
 	_, _, err := u.Write(context.Background(), "", WriteSpec{Path: filepath.Join(u.onyx, "tool-results", ".bad", "f"), Size: 1, MakeParents: true}, strings.NewReader("x"))
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("tool results of a bad session ID: %v", err)
-	}
-}
-
-func TestNewSessionUsersGetAccounts(t *testing.T) {
-	dir := t.TempDir()
-	etc := filepath.Join(dir, "etc")
-	if err := os.Mkdir(etc, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{"passwd", "group"} {
-		if err := os.WriteFile(filepath.Join(etc, f), []byte("root:x:0:0::/root:/bin/bash\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	u := newUserStore(t, dir, true)
-	u.cfg.SessionUsers.Etc = etc
-	u.write(t, "a", "f")
-	passwd, _ := os.ReadFile(filepath.Join(etc, "passwd"))
-	group, _ := os.ReadFile(filepath.Join(etc, "group"))
-	if !strings.HasSuffix(string(passwd), "onyx-20000:x:20000:20000::"+filepath.Join(u.homes, "20000")+":/bin/bash\n") ||
-		!strings.HasSuffix(string(group), "onyx-20000:x:20000:\n") {
-		t.Fatalf("passwd %q group %q", passwd, group)
 	}
 }
 

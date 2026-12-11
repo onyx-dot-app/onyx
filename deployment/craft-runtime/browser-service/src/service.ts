@@ -689,16 +689,9 @@ export class BrowserService {
 
   /** The tab's private folder of upload copies, which Chrome reads until the tab closes. */
   private async copyUploads(tab: Tab, paths: ReadonlyArray<string>, signal: AbortSignal) {
-    return copyChatFiles(this.sessionsRoot, tab.chat.id, paths, await this.uploadDir(tab), {
-      maxBytes: UPLOAD_MAX_BYTES,
-      signal,
-    });
-  }
-
-  private async uploadDir(tab: Tab) {
     const dir = NodePath.join(this.downloadDir, `uploads-${tab.id}`);
     await NodeFSP.mkdir(dir, { recursive: true, mode: 0o700 });
-    return dir;
+    return copyChatFiles(this.sessionsRoot, tab.chat.id, paths, dir, { maxBytes: UPLOAD_MAX_BYTES, signal });
   }
 
   private dropTab(tab: Tab) {
