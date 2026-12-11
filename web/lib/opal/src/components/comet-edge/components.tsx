@@ -94,6 +94,11 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
     if (!canvas || !host || !context) return;
 
     let box: Box = { width: 0, height: 0, radius: 0 };
+    // The head's distance along the border. It moves by the distance
+    // travelled each frame, so a change of size (a card that opens) does not
+    // move it.
+    let head = 0;
+    let lastTime: number | null = null;
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
       const { width, height } = host.getBoundingClientRect();
@@ -113,7 +118,7 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
       context.setTransform(ratio, 0, 0, ratio, 0.5 * ratio, 0.5 * ratio);
     };
 
-    const draw = (time: number) => {
+    const draw = () => {
       const { width, height } = canvas;
       context.save();
       context.setTransform(1, 0, 0, 1, 0, 0);
@@ -121,7 +126,6 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
       context.restore();
       const length = perimeter(box);
       if (length <= 0) return;
-      const head = (((time / 1000) % LAP_SECONDS) / LAP_SECONDS) * length;
       const trail = length * TRAIL_SHARE;
       // The canvas's `color` is the comet's colour, resolved from CSS.
       context.strokeStyle = getComputedStyle(canvas).color;
@@ -143,19 +147,27 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
     };
 
     resize();
+    // A resize clears the canvas, so draw at once: no blank frame while a
+    // card opens or closes.
     const observer = new ResizeObserver(() => {
       resize();
-      if (prefersReducedMotion()) draw(0);
+      draw();
     });
     observer.observe(host);
 
     if (!active) return () => observer.disconnect();
     if (prefersReducedMotion()) {
-      draw(0);
+      draw();
       return () => observer.disconnect();
     }
     let frame = requestAnimationFrame(function tick(time) {
-      draw(time);
+      const length = perimeter(box);
+      if (lastTime !== null && length > 0) {
+        const travelled = ((time - lastTime) / 1000 / LAP_SECONDS) * length;
+        head = (head + travelled) % length;
+      }
+      lastTime = time;
+      draw();
       frame = requestAnimationFrame(tick);
     });
     return () => {

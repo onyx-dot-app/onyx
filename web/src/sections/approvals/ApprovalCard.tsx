@@ -91,7 +91,9 @@ export default function ApprovalCard({
 }: ApprovalCardProps) {
   const t = useTranslations("common.approvalCard");
   const format = useFormatter();
-  const [isOpen, setIsOpen] = useState(true);
+  // A request arrives folded: its header says what it asks. A failed
+  // decision opens it, to show the error.
+  const [isOpen, setIsOpen] = useState(false);
   const deadlineTime = expiresAt
     ? format.dateTime(new Date(expiresAt), {
         hour: "numeric",
