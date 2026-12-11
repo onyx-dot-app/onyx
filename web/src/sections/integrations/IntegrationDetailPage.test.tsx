@@ -15,6 +15,8 @@ import {
   mockFetch,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type {
   GraphQLConfig,
   IntegrationConfigView,
@@ -621,6 +623,89 @@ test("saves the sign-in settings", async () => {
       users_can_save_always_allow: false,
     })
   );
+});
+
+/** The member list, as the Customize pages read it. */
+function MemberNames() {
+  const { data } = useMemberIntegrations();
+  return (
+    <ul aria-label="Member integrations">
+      {data?.map((integration) => (
+        <li key={integration.id}>{integration.name}</li>
+      ))}
+    </ul>
+  );
+}
+
+test("renames the integration, and the header and the member list show the new name", async () => {
+  let name = "Linear";
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: () => makeDetail({ name }),
+    [`PATCH ${URL_DETAIL}`]: (init?: RequestInit) => {
+      name = JSON.parse(String(init?.body)).name ?? name;
+      return makeDetail({ name });
+    },
+    "/api/admin/integrations": [],
+    "/api/integrations": () => [makeMemberIntegration({ id: 1, name })],
+  });
+  const u = user();
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/1?tab=configuration"
+  );
+  render(
+    <>
+      <IntegrationDetailPage integrationId={1} />
+      <MemberNames />
+    </>
+  );
+  const members = screen.getByRole("list", { name: "Member integrations" });
+  expect(await within(members).findByText("Linear")).toBeInTheDocument();
+  const view = await inPanel();
+  const field = await view.findByRole("textbox", { name: copy.add.name.title });
+  expect(field).toHaveValue("Linear");
+  await u.clear(field);
+  await u.type(field, "Linear Issues");
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
+      name: "Linear Issues",
+      users_can_save_always_allow: true,
+    })
+  );
+  expect(await within(members).findByText("Linear Issues")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByText("Linear Issues")
+        .some((element) => !members.contains(element))
+    ).toBe(true)
+  );
+});
+
+test("an empty name blocks Save", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail(),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.clear(
+    await view.findByRole("textbox", { name: copy.add.name.title })
+  );
+  await u.click(
+    view.getByRole("button", { name: detailCopy.configuration.save })
+  );
+
+  expect(await view.findByText(copy.add.name.required)).toBeVisible();
+  expect(
+    fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+  ).toBe(false);
 });
 
 test("offers the Onyx login sign-in for an MCP server", async () => {

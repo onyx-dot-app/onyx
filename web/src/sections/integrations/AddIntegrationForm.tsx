@@ -60,6 +60,7 @@ import {
 import { CreatePage } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
+import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import {
   EndpointLinesField,
   SkippedOperations,
@@ -496,17 +497,11 @@ export default function AddIntegrationForm({
             : undefined));
     return (
       <Section gap={4} alignItems="stretch" height="auto">
-        <InputVertical
-          title={t("name.title")}
-          error={showErrors && !name.trim() ? t("name.required") : undefined}
-        >
-          <InputTypeIn
-            aria-label={t("name.title")}
-            placeholder={t("name.placeholder")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </InputVertical>
+        <IntegrationNameField
+          value={name}
+          onChange={setName}
+          showErrors={showErrors}
+        />
         <InputVertical
           title={t(`${urlKey}.title`)}
           description={

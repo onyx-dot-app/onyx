@@ -42,6 +42,7 @@ import type {
 import {
   useIntegrationCatalog,
   useIntegrationPresets,
+  useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -55,6 +56,7 @@ import CatalogClientFields, {
 } from "@/sections/integrations/CatalogClientFields";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
+import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import GraphQLFields from "@/sections/integrations/GraphQLFields";
 import { restBaseUrl } from "@/sections/integrations/detectApi";
 import RestEndpointFields, {
@@ -84,7 +86,9 @@ export default function IntegrationConfigurationTab({
   const productsCopy = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
   const { mutate } = useSWRConfig();
+  const refreshIntegrationLists = useRefreshIntegrationLists();
   const readOnly = !integration.can_manage;
+  const [name, setName] = useState(integration.name);
   const [signIn, setSignIn] = useState<SignInDraft>(() =>
     signInDraftFromDetail(integration)
   );
@@ -224,20 +228,22 @@ export default function IntegrationConfigurationTab({
     };
   }
 
+  const nameChanged = name.trim() !== integration.name;
   const dirty =
+    nameChanged ||
     nextConfig() !== undefined ||
     signInChanged ||
     alwaysAllow !== integration.users_can_save_always_allow;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
   async function refresh() {
-    await mutate(SWR_KEYS.adminIntegrations);
-    await onChanged();
+    await Promise.all([refreshIntegrationLists(), onChanged()]);
   }
 
   async function save() {
     const config = nextConfig();
     if (
+      !name.trim() ||
       config === null ||
       missingClientId ||
       (signInChanged && signInErrors(signIn).length > 0)
@@ -255,7 +261,9 @@ export default function IntegrationConfigurationTab({
       // change.
       if (signInChanged) Object.assign(update, signInPayload(signIn));
       if (config) update.config = config;
+      if (nameChanged) update.name = name.trim();
       const saved = await updateIntegration(integration.id, update);
+      setName(saved.name);
       setSignIn(signInDraftFromDetail(saved));
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
@@ -339,6 +347,14 @@ export default function IntegrationConfigurationTab({
           {t("readOnly")}
         </Text>
       )}
+      <Card padding={4}>
+        <IntegrationNameField
+          value={name}
+          onChange={setName}
+          showErrors={showErrors}
+          disabled={disabled}
+        />
+      </Card>
       {integration.config.shape === "preset" &&
         preset &&
         preset.required_org_credential_fields.length > 0 && (

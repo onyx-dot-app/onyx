@@ -99,7 +99,10 @@ Group or user restriction needs EE.
   stay on: the server refuses only a change that gives more access than now,
   and its error says why. The detail page `/admin/integrations/[id]` has Overview (name,
   description, added by, access, switch),
-  Configuration (the products of a catalog integration with their on/off checkboxes, which
+  Configuration (the name, in `sections/integrations/IntegrationNameField.tsx`,
+  which the add form and the catalog setup page also use; an empty name blocks
+  Save, and Save refreshes the admin and member integration lists; the products
+  of a catalog integration with their on/off checkboxes, which
   `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
   scopes that the server publishes), the preset
@@ -114,7 +117,7 @@ Group or user restriction needs EE.
   Read-only and Write actions, each Allow, Auto, Ask or Blocked; a catalog integration lists
   the tools of each product under the product). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
-  sign-in fields only when they changed, because the backend replaces each
+  name and the sign-in fields only when they changed, because the backend replaces each
   one it gets.
 - **A full admin turns a plugin on for Default Chat.** Default Chat is the chat
   with no custom agent. The switch on the plugin and the tool list in Admin >

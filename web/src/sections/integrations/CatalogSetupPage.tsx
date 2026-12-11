@@ -46,6 +46,7 @@ import {
   useIntegrationPolicyOptions,
 } from "@/sections/integrations/IntegrationAccessSetting";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
 import { DEFAULT_SIGN_IN, signInPayload } from "@/sections/integrations/signIn";
 
 interface CatalogSetupPageProps {
@@ -82,7 +83,6 @@ interface CatalogSetupFormProps {
  * Advanced; without it, an entry that needs a client asks for one. */
 function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
-  const nameCopy = useTranslations("admin.integrations.add.name");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
@@ -178,18 +178,12 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const body = (
     <>
       <Card padding={4}>
-        <InputVertical
-          title={nameCopy("title")}
-          error={showErrors && !name.trim() ? nameCopy("required") : undefined}
-        >
-          <InputTypeIn
-            aria-label={nameCopy("title")}
-            placeholder={nameCopy("placeholder")}
-            value={name}
-            variant={busy ? "disabled" : "primary"}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </InputVertical>
+        <IntegrationNameField
+          value={name}
+          onChange={setName}
+          showErrors={showErrors}
+          disabled={busy}
+        />
       </Card>
       {entry.products.length > 1 && (
         <Card padding={4}>
