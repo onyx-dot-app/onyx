@@ -318,6 +318,7 @@ def test_group_deletion_recomputes_a_member_added_during_it(
     set_group_permissions_bulk__no_commit(
         group_id, {Permission.MANAGE_CONNECTORS}, admin.id, db_session
     )
+    group.is_up_to_date = True
     db_session.commit()
     late_member = create_test_user(db_session, "late_member")
     late_member_id = late_member.id
