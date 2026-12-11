@@ -1,0 +1,56 @@
+import {
+  marketplaceFilterGroups,
+  matchesMarketplaceFilter,
+  ownerFilterValue,
+  type MarketplaceFilterOption,
+} from "@/lib/customize/sources";
+
+const COPY = {
+  organization: { title: "From your organization", all: "All of ours" },
+  onyx: { title: "From Onyx", all: "All of Onyx" },
+};
+const library: MarketplaceFilterOption = {
+  value: "library",
+  title: "Organization library",
+  owner: "organization",
+};
+const upload: MarketplaceFilterOption = {
+  value: "upload",
+  title: "Users' uploads",
+  owner: "organization",
+};
+const builtIn: MarketplaceFilterOption = {
+  value: "builtin",
+  title: "Built-in",
+  owner: "onyx",
+};
+
+function values(options: MarketplaceFilterOption[]) {
+  return marketplaceFilterGroups(options, COPY).map((group) => [
+    group.title,
+    group.options.map((option) => option.value),
+  ]);
+}
+
+test("an owner's row that keeps all its marketplaces shows only beside another owner", () => {
+  expect(values([library, upload])).toEqual([
+    ["From your organization", ["library", "upload"]],
+  ]);
+  expect(values([library, upload, builtIn])).toEqual([
+    ["From your organization", ["owner:organization", "library", "upload"]],
+    ["From Onyx", ["builtin"]],
+  ]);
+  expect(values([])).toEqual([]);
+});
+
+test("a row passes its own marketplace, its owner's row and no filter", () => {
+  expect(matchesMarketplaceFilter(library, null)).toBe(true);
+  expect(matchesMarketplaceFilter(library, "library")).toBe(true);
+  expect(matchesMarketplaceFilter(library, "upload")).toBe(false);
+  expect(
+    matchesMarketplaceFilter(library, ownerFilterValue("organization"))
+  ).toBe(true);
+  expect(
+    matchesMarketplaceFilter(builtIn, ownerFilterValue("organization"))
+  ).toBe(false);
+});
