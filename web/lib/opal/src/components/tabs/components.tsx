@@ -117,12 +117,16 @@ function TabsList({
   // appears on the next tab, not first on this one.
   const keyMovedFocusRef = useRef(false);
   const strings = useOpalStrings();
-  const { variant } = useTabsContext() ?? { variant: "contained" as const };
+  const { variant, activeValue } = useTabsContext() ?? {
+    variant: "contained" as const,
+    activeValue: undefined,
+  };
   const isPill = variant === "pill" || variant === "underline";
 
   const { style: indicatorStyle, measured } = useTabIndicator(
     listRef,
-    isPill ? rowRef : listRef
+    isPill ? rowRef : listRef,
+    activeValue
   );
   // The indicators slide between tabs, but not on their first placement.
   const indicatorState = { "data-measured": measured || undefined };

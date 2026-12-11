@@ -699,7 +699,7 @@ export default function AddIntegrationForm({
       disabled={busy}
       onClick={cancels ? onClose : back}
     >
-      {cancels ? t("cancel") : t("back")}
+      {t("back")}
     </Button>
   );
 
@@ -746,7 +746,7 @@ export default function AddIntegrationForm({
     <BasicModalFooter
       cancel={
         <Button prominence="secondary" onClick={onClose}>
-          {t("cancel")}
+          {t("back")}
         </Button>
       }
     />

@@ -73,15 +73,15 @@ Follow the guide for the type: [MCP](/admins/plugins/mcp), [OpenAPI](/admins/plu
 or [Apps](/admins/plugins/apps).
 
 Users with the **Manage Actions** permission can add integrations.
-When a user with **Manage Actions** for some groups adds an integration, its access is **Off** and the user gets it.
-That user manages the integration while its access is **Off** and only the groups that the user manages, their members,
-and the user get it.
+When a user with **Manage Actions** for some groups adds an integration, its access is **Private** and the user gets it.
+That user manages the integration while its access is **Private** and only the groups that the user manages,
+their members, and the user get it.
 
 ## The Integrations page
 
 The list shows each integration with its type next to the name. The **State** column holds one control:
 
-- The **Access** menu, with **Off**, **Available**, and **Required**.
+- The **Access** menu, with **Private**, **Available**, and **Required**.
   Only users with the organization-wide **Manage Actions** permission can change it.
 - A **Needs setup** button, when the integration is not set up and you can set it up. It opens the setup.
 - A **Needs setup** badge, when the integration is not set up and you cannot set it up.
@@ -118,7 +118,7 @@ you can only take access away. When you finish the setup, the access that you ch
 | --- | --- |
 | **Required** | On for each user. Users cannot turn it off or disconnect it. |
 | **Available** | Off for each user. Each user can turn it on in **Customize → Integrations**. In default Chat, the agent can also ask a user to connect one that uses the user's own account. When the user connects and the chat continues, the integration turns on for that user. |
-| **Off** | Only the groups and the users that get it can use it. |
+| **Private** | Only the owner, and the groups and the users that get it, can use it. For a group, this choice is **Off**. |
 
 Only users with the organization-wide **Manage Actions** permission can change the access for everyone.
 You cannot disconnect the organization account of a **Required** integration,
@@ -160,10 +160,10 @@ a person who can use an agent but not one of its integrations chats without that
 <Note>
   **Upgrade note.** Before this release, a person who could use an agent could also use each tool of that agent.
   The upgrade keeps the access that each user had: a custom tool that an admin made,
-  or that default Chat or a public agent has, becomes **Available**. A private integration becomes **Off**.
+  or that default Chat or a public agent has, becomes **Available**. A private integration becomes **Private**.
   Its owner and the people and groups that it was shared with get it.
-  An integration that an admin turned off becomes **Off**, and nobody gets it.
-  A private MCP server whose owner was deleted becomes **Off**, and each admin gets it.
+  An integration that an admin turned off becomes **Private**, and nobody gets it.
+  A private MCP server whose owner was deleted becomes **Private**, and each admin gets it.
   A person who used a private MCP server, or another person's custom tool,
   only through an agent shared with some people loses those tools. To give the access back,
   add the person or the group in **Access**, or change the access for everyone.

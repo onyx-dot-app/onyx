@@ -517,7 +517,7 @@ describe("MCP server", () => {
     await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(1));
   });
 
-  test("a custom API opened at its cap shows the cap and leaves with Cancel", async () => {
+  test("a custom API opened at its cap shows the cap and leaves with Back", async () => {
     mockCaps = { custom_apis: { used: 5, limit: 5 } };
     const { user, onClose } = open({ kind: "api" });
 
@@ -527,7 +527,7 @@ describe("MCP server", () => {
     expect(
       screen.queryByRole("button", { name: add.continue })
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: add.cancel }));
+    await user.click(screen.getByRole("button", { name: add.back }));
     expect(onClose).toHaveBeenCalled();
   });
 

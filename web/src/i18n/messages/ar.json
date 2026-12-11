@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "التكاملات",
-      "description": "أعدّ خوادم MCP والتطبيقات.",
+      "description": "اربط خوادم MCP وواجهات API ليتمكن الدردشة والوكلاء من استخدام إجراءاتها.",
       "search": "البحث في التكاملات",
       "open": "فتح {name}",
       "loadFailed": "تعذّر تحميل التكاملات.",
@@ -10125,7 +10125,8 @@
         "mcp": "خوادم MCP",
         "api": "التطبيقات",
         "label": "التصفية حسب النوع",
-        "all": "كل الأنواع"
+        "all": "كل الأنواع",
+        "onyx": "مقدَّمة من Onyx"
       },
       "columns": {
         "name": "الاسم",
@@ -10380,7 +10381,6 @@
           "title": "استخدام تطبيق OAuth الخاص بك",
           "description": "سجّل الدخول بتطبيق OAuth خاص بمؤسستك. تصبح المنتجات التي تحتاج إلى وصول أكبر متاحة."
         },
-        "cancel": "إلغاء",
         "submit": "إعداد",
         "submitting": "جارٍ الإعداد...",
         "created": "أصبح {name} جاهزًا.",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "الإضافات",
-      "description": "ارفع إضافات Claude Code وCodex، وزامن الأسواق من GitHub. الإضافة مجموعة من المهارات، وهي تذكر التكاملات التي تحتاجها هذه المهارات."
+      "description": "ارفع المكونات الإضافية أو زامنها من أسواق GitHub. تضيف المكونات الإضافية مهارات، وقد تحتاج إلى تكاملات."
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "تم تحديث {name}، لكن تعذّر تحديث قائمة المهارات.",
         "listRefreshFailed": "تعذّر تحديث قائمة المهارات. أعد تحميل الصفحة لرؤية التغيير.",
         "pluginInstalled": "تم تثبيت المكوّن الإضافي {name}"
-      }
+      },
+      "description": "أنشئ مهارات تعلّم المساعد مهمة وارفعها، واختر من يمكنه استخدامها."
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, one {يمكنك وحدك الوصول إلى هذه المهارة.} other {يمكنك وحدك الوصول إلى هذه المهارات.}}"
     },
     "bulk": {
-      "adminDescription": "إدارة المهارات والوصول في مؤسستك.",
       "selected": "{count, plural, zero {لم يتم تحديد أي مهارة} one {تم تحديد مهارة واحدة} two {تم تحديد مهارتين} few {تم تحديد # مهارات} many {تم تحديد # مهارة} other {تم تحديد # مهارة}}",
       "share": "مشاركة",
       "delete": "إلغاء التثبيت",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
       "admin": "{state, select, needs_setup {يحتاج إلى إعداد} off {متوقف} available {متاح} required {مطلوب} other {غير معروف}}",
       "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} onyx_login_unavailable {يستخدم هذا التكامل تسجيل الدخول الموحّد الخاص بك. سجّل الخروج من Onyx ثم سجّل الدخول مرة أخرى باستخدام SSO لاستخدامه.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
-      "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} removed_from_catalog {لم يعد Onyx يقدّم هذا المنتج.} other {}}"
+      "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} removed_from_catalog {لم يعد Onyx يقدّم هذا المنتج.} other {}}",
+      "everyone": "{state, select, off {خاص} available {متاح} required {مطلوب} other {غير معروف}}"
     }
   },
   "customize": {

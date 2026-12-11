@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "연동",
-      "description": "MCP 서버와 앱을 설정합니다.",
+      "description": "MCP 서버와 API를 연결하여 채팅과 에이전트가 해당 작업을 사용할 수 있게 합니다.",
       "search": "연동 검색",
       "open": "{name} 열기",
       "loadFailed": "연동을 불러올 수 없습니다.",
@@ -10125,7 +10125,8 @@
         "mcp": "MCP 서버",
         "api": "앱",
         "label": "유형으로 필터링",
-        "all": "모든 유형"
+        "all": "모든 유형",
+        "onyx": "Onyx 제공"
       },
       "columns": {
         "name": "이름",
@@ -10380,7 +10381,6 @@
           "title": "자체 OAuth 앱 사용",
           "description": "조직의 OAuth 앱으로 로그인합니다. 더 많은 액세스가 필요한 제품을 사용할 수 있게 됩니다."
         },
-        "cancel": "취소",
         "submit": "설정",
         "submitting": "설정 중...",
         "created": "{name} 설정이 완료되었습니다.",
@@ -10394,7 +10394,7 @@
     },
     "plugins": {
       "title": "플러그인",
-      "description": "Claude Code 및 Codex 플러그인을 업로드하고 GitHub에서 마켓플레이스를 동기화합니다. 플러그인은 스킬 묶음이며, 해당 스킬에 필요한 통합을 나열합니다."
+      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다."
     },
     "serviceStatus": {
       "page": {
@@ -16562,7 +16562,8 @@
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
         "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
         "pluginInstalled": "{name} 플러그인을 설치했습니다"
-      }
+      },
+      "description": "어시스턴트에게 작업을 가르치는 스킬을 만들고 업로드하며, 사용할 수 있는 사람을 선택하세요."
     },
     "sections": {
       "bundlePicker": {
@@ -16615,7 +16616,6 @@
       "private": "{count, plural, =1 {나만 이 스킬에 액세스할 수 있습니다.} other {나만 이 스킬들에 액세스할 수 있습니다.}}"
     },
     "bulk": {
-      "adminDescription": "조직 전체의 스킬과 액세스를 관리합니다.",
       "selected": "{count, plural, one {#개 선택됨} other {#개 선택됨}}",
       "share": "공유",
       "delete": "제거",
@@ -17217,7 +17217,8 @@
       "member": "{state, select, not_available {사용할 수 없음} not_connected {연결 안 됨} connected {연결됨} other {알 수 없음}}",
       "admin": "{state, select, needs_setup {설정 필요} off {꺼짐} available {사용 가능} required {필수} other {알 수 없음}}",
       "memberReason": "{reason, select, not_set_up {관리자에게 설정을 요청하세요.} no_access {관리자에게 액세스를 요청하세요.} organization_not_connected {관리자에게 수정을 요청하세요.} sign_in_expired {로그인이 만료되었습니다.} sign_in_revoked {로그인이 취소되었습니다.} sign_in_settings_changed {로그인 설정이 변경되었습니다.} needs_more_access {더 많은 액세스를 주려면 다시 연결하세요.} onyx_login_unavailable {이 통합은 싱글 사인온을 사용합니다. 사용하려면 Onyx에서 로그아웃한 후 SSO로 다시 로그인하세요.} not_supported {Onyx는 이 서버를 사용할 수 없습니다.} product_off {이 플러그인이 사용하는 제품이 꺼져 있습니다.} other {}}",
-      "adminReason": "{reason, select, not_set_up {설정을 완료하세요.} missing_client {OAuth 클라이언트 ID와 시크릿을 추가하세요.} missing_header_template {헤더 템플릿을 추가하세요.} organization_not_connected {조직 계정을 연결하세요.} needs_own_client {자체 OAuth 앱이 필요합니다.} tools_not_loaded {도구는 첫 로그인 후에 로드됩니다.} removed_from_catalog {Onyx는 더 이상 이 제품을 제공하지 않습니다.} other {}}"
+      "adminReason": "{reason, select, not_set_up {설정을 완료하세요.} missing_client {OAuth 클라이언트 ID와 시크릿을 추가하세요.} missing_header_template {헤더 템플릿을 추가하세요.} organization_not_connected {조직 계정을 연결하세요.} needs_own_client {자체 OAuth 앱이 필요합니다.} tools_not_loaded {도구는 첫 로그인 후에 로드됩니다.} removed_from_catalog {Onyx는 더 이상 이 제품을 제공하지 않습니다.} other {}}",
+      "everyone": "{state, select, off {비공개} available {사용 가능} required {필수} other {알 수 없음}}"
     }
   },
   "customize": {

@@ -727,6 +727,12 @@ export function usePluginBulkSelection({
       ),
     [items, selectedIds]
   );
+  // A search or filter keeps the selected rows that stay listed and drops
+  // the others, so they do not come back selected.
+  useEffect(() => {
+    if (listedSelectedIds.size !== selectedIds.size)
+      setSelectedIds(listedSelectedIds);
+  }, [listedSelectedIds, selectedIds]);
   // Snapshotted on open: the selection clears when the delete lands, while
   // the card still fades out.
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);

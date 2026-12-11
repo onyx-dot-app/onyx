@@ -51,7 +51,7 @@ function Harness({ items }: { items: CustomSkill[] }) {
   );
 }
 
-test("a selected plugin that leaves the list starts a new sharing draft", async () => {
+test("a selected plugin that leaves the list leaves the selection for good", async () => {
   const user = setupUser();
   const { rerender } = render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "select both" }));
@@ -60,8 +60,9 @@ test("a selected plugin that leaves the list starts a new sharing draft", async 
   rerender(<Harness items={[toggling]} />);
   expect(mockSharingDraftStarted).toHaveBeenCalledTimes(1);
 
+  // It does not come back selected with the list.
   rerender(<Harness items={[toggling, target]} />);
-  expect(mockSharingDraftStarted).toHaveBeenCalledTimes(2);
+  expect(mockSharingDraftStarted).toHaveBeenCalledTimes(1);
 });
 
 test("Share closes when a sync removes every selected plugin", async () => {
@@ -101,7 +102,7 @@ test("an uninstall confirm for many plugins counts them", async () => {
   expect(within(dialog).getByRole("list")).toHaveTextContent("toggling");
 });
 
-test("the selection's actions are one menu that is disabled until rows are selected", async () => {
+test("the selection's actions are one menu that shows only with selected rows", async () => {
   const user = setupUser();
   const locked = customFixture({
     id: "locked",
@@ -122,7 +123,9 @@ test("the selection's actions are one menu that is disabled until rows are selec
     );
   }
   const { unmount } = render(<Selecting ids={[target.id]} />);
-  expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "More actions" })
+  ).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "select" }));
   expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "More actions" }));

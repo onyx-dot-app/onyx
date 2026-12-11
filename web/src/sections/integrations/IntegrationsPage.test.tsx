@@ -528,7 +528,7 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager picks Off, Available or Required", async () => {
+test("an organization-wide action manager picks Private, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "PUT /api/admin/integrations/1/availability": makeDetail(),
@@ -540,7 +540,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Private${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -552,7 +552,7 @@ test("an organization-wide action manager picks Off, Available or Required", asy
   );
 });
 
-test("an integration that is off shows Off and its access select saves only the access", async () => {
+test("an integration that is off shows Private and its access select saves only the access", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
     "/api/admin/integrations": [{ ...linear, state: "off" }],
@@ -563,7 +563,7 @@ test("an integration that is off shows Off and its access select saves only the 
   const select = await screen.findByRole("button", {
     name: "Access of Linear",
   });
-  expect(select).toHaveTextContent("Off");
+  expect(select).toHaveTextContent("Private");
 
   await user.click(select);
   await user.click(screen.getByRole("option", { name: /^Available/ }));
@@ -622,6 +622,9 @@ test("filters by kind and by search", async () => {
   expect(screen.getByText("Linear")).toBeInTheDocument();
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
+  await user.click(filter);
+  await user.click(screen.getByRole("option", { name: copy.filters.onyx }));
+  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   await user.click(filter);
   await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
@@ -818,10 +821,9 @@ test("Select all and Delete removes every selected integration", async () => {
   render(<IntegrationsPage />);
 
   await screen.findByText("Linear");
-  const moreActions = screen.getByRole("button", {
-    name: messages.skills.bulk.moreActions,
-  });
-  expect(moreActions).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: messages.skills.bulk.moreActions })
+  ).not.toBeInTheDocument();
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -945,7 +947,7 @@ test("a failed list of requested servers says so", async () => {
   ).toBeInTheDocument();
 });
 
-test("a search clears the selection", async () => {
+test("a search or filter keeps only the selected rows that stay visible", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
@@ -953,12 +955,23 @@ test("a search clears the selection", async () => {
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await user.type(
-    screen.getByRole("searchbox", { name: copy.search }),
-    "Linear"
-  );
+  const search = screen.getByRole("searchbox", { name: copy.search });
+  await user.type(search, "Linear");
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+  // A row that was hidden does not come back selected.
+  await user.clear(search);
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+});
 
-  expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+test("with no integrations, the empty state replaces the table and offers Add", async () => {
+  mockList({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: copy.add.label })).toHaveLength(
+    2
+  );
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────

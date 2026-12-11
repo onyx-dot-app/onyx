@@ -26,7 +26,8 @@ Group or user restriction needs EE.
   same `SearchableTable` as Admin Skills and Plugins: the search in the bar
   above the rows, the selected count at its start, and the `AdminBulkMenu`
   "…" with Delete, which calls `DELETE /admin/integrations/{id}` per
-  selected row, and a row the admin cannot delete has a disabled checkbox
+  selected row; the "…" shows only with a selection, which a search or filter
+  keeps for the rows that stay visible), and a row the admin cannot delete has a disabled checkbox
   whose tooltip says why; rows use `AdminNameCell`, and an integration with
   no brand logo gets its type icon tinted by
   `sections/customize/skillIcon.tsx:stableTint`). The State cell is one
@@ -34,8 +35,8 @@ Group or user restriction needs EE.
   `AdminIntegration.setup_reason` or for a catalog entry, which opens the
   Configuration tab or the entry's setup page; for a user who cannot set it up,
   the Needs setup badge; else the access select of `AdminIntegration.state`
-  (`sections/integrations/IntegrationAccessSetting.tsx`: Off, Available or
-  Required; a global action manager changes it through
+  (`sections/integrations/IntegrationAccessSetting.tsx`: Private (the state
+  `off`; group settings still read Off), Available or Required; a global action manager changes it through
   `PUT /admin/integrations/{id}/availability`). The sort applies to the
   integrations and puts the rows that need setup first; the catalog entry
   rows follow the integrations. Integrations are deleted with

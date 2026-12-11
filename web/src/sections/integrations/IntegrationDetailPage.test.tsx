@@ -160,7 +160,7 @@ test("Overview holds who gets the integration, and Save stores it in one request
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
-    `Off${copy.access.off}`,
+    `Private${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
@@ -326,7 +326,7 @@ test("a group-only Save keeps the access for everyone that another admin changed
   );
   expect(
     screen.getByRole("combobox", { name: "Access of Linear" })
-  ).toHaveValue("Off");
+  ).toHaveValue("Private");
 
   await u.click(
     screen.getByRole("combobox", {
