@@ -11,7 +11,7 @@ import type {
   WithoutStyles,
 } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
-import { Button, ShadowDiv, Tooltip } from "@opal/components";
+import { Button, ShadowDiv, Tooltip, type TextColor } from "@opal/components";
 import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
@@ -405,6 +405,8 @@ interface ModalHeaderProps extends Omit<WithoutStyles<SectionProps>, "title"> {
   moreIcon2?: IconFunctionComponent;
   /** Colour of the icon and title, as on `Content`. */
   color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
   onClose?: () => void;
@@ -416,6 +418,7 @@ function ModalHeader({
   moreIcon1,
   moreIcon2,
   color,
+  titleColor,
   title,
   description,
   onClose,
@@ -486,6 +489,7 @@ function ModalHeader({
                 moreIcon1={moreIcon1}
                 moreIcon2={moreIcon2}
                 color={color}
+                titleColor={titleColor}
                 title={title}
                 description={description}
               />

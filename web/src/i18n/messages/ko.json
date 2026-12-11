@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "취소하면 이전 embedding 모델로 되돌아가며 재인덱싱 진행 상황은 모두 사라집니다.",
-        "submit": {
-          "label": "취소"
+        "cancel": {
+          "label": "재인덱싱 계속"
         },
-        "title": "재인덱싱 취소"
+        "description": "재인덱싱이 중지되고 설정이 이전 값으로 되돌아갑니다.",
+        "submit": {
+          "label": "취소 및 되돌리기"
+        },
+        "title": "진행 중인 재인덱싱 취소",
+        "warning": "새로 재인덱싱된 문서는 삭제되며, 이전에 삭제된 인덱스는 복구할 수 없습니다."
       },
       "captioningModel": {
         "description": "이 모델은 인덱싱 중 이미지를 분석하는 데 사용됩니다.",

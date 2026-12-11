@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "取消后将还原为之前的 embedding 模型，并且所有重新索引的进度都会丢失。",
-        "submit": {
-          "label": "取消"
+        "cancel": {
+          "label": "继续重新索引"
         },
-        "title": "取消重新索引"
+        "description": "重新索引将停止，设置将还原为之前的值。",
+        "submit": {
+          "label": "取消并还原"
+        },
+        "title": "取消当前重新索引",
+        "warning": "新重新索引的文档将被丢弃，且先前删除的索引无法恢复。"
       },
       "captioningModel": {
         "description": "此模型将用于在索引期间分析图片。",

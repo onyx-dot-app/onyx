@@ -5540,11 +5540,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Beim Abbrechen wird das vorherige Embedding-Modell wiederhergestellt und der gesamte Fortschritt der Neuindexierung geht verloren.",
-        "submit": {
-          "label": "Abbrechen"
+        "cancel": {
+          "label": "Neuindexierung fortsetzen"
         },
-        "title": "Neuindexierung abbrechen"
+        "description": "Die Neuindexierung wird gestoppt und die Einstellungen werden auf ihre vorherigen Werte zurückgesetzt.",
+        "submit": {
+          "label": "Abbrechen & zurücksetzen"
+        },
+        "title": "Laufende Neuindexierung abbrechen",
+        "warning": "Neu indexierte Dokumente werden verworfen, und zuvor gelöschte Indizes können nicht wiederhergestellt werden."
       },
       "captioningModel": {
         "description": "Dieses Modell wird zur Analyse von Bildern bei der Indexierung verwendet.",
