@@ -203,6 +203,7 @@ class FakeMCPTool(MCPTool):
         self._integration_name = server
         self._namespace_description = server_description
         self._mcp_tool_name = name
+        self._action_key = name
         self._output_schema = output_schema
         self._name = name
         self._description = f"MCP tool {name}."

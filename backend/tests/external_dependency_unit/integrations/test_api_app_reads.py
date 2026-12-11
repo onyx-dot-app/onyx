@@ -10,7 +10,7 @@ import yaml
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, PluginInstallationPolicy
+from onyx.db.enums import IntegrationAuthMode
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import ApiApp, Integration, Tool, User
 from onyx.integrations.chat_tools import build_integration_chat_tools
@@ -76,9 +76,7 @@ def test_readers_use_the_api_app_document(
             .where(ApiApp.id == integration.api_app_id)
             .values(openapi_document=yaml.safe_dump(API_APP_SPEC))
         )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
 
     config = admin_api.get_integration_admin(detail.id, admin, db_session).config

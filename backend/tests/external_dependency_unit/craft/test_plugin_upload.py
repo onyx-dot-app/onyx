@@ -50,6 +50,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations import plugin_needs
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import PluginNeedState
 from onyx.integrations.service import list_member_integrations
 from onyx.llm.model_capabilities import ToolFamily
@@ -472,11 +473,11 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     twin_b, _ = make_mcp_integration(db_session, server_url="https://twin.test/mcp/")
     give_access(db_session, [twin_a, twin_b])
     private, _ = make_mcp_integration(db_session, server_url="https://private.test/mcp")
-    give_access(db_session, [private], published=False, owner_user_id=owner.id)
+    give_access(db_session, [private], for_everyone=False, owner_user_id=owner.id)
     gone, _ = make_mcp_integration(db_session, server_url="https://gone.test/mcp")
     give_access(db_session, [gone])
     integration_ids.extend([available.id, twin_a.id, twin_b.id, private.id, gone.id])
-    available_id, gone_id = available.id, gone.id
+    available_id, gone_id, private_id = available.id, gone.id, private.id
 
     saved = _save(
         author,
@@ -497,13 +498,14 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     states = _need_states(author, plugin_id, db_session)
     # Two integrations share the twins URL: the need uses one that is on.
     twins = states.pop()
-    assert twins[:2] == ("twins", PluginNeedState.ON)
+    assert twins[:2] == ("twins", PluginNeedState.CONNECTED)
     assert twins[2] in (twin_a.id, twin_b.id)
     assert states == [
-        ("gone", PluginNeedState.ON, gone_id),
+        ("gone", PluginNeedState.CONNECTED, gone_id),
         ("local", PluginNeedState.NOT_SUPPORTED, None),
-        ("main", PluginNeedState.ON, available_id),
-        ("private", PluginNeedState.NOT_ADDED, None),
+        ("main", PluginNeedState.CONNECTED, available_id),
+        # Off and given to someone else: added, with no access for the author.
+        ("private", PluginNeedState.NOT_AVAILABLE, private_id),
     ]
     assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(
@@ -554,7 +556,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
 
     assert on.plugin is not None
     assert [(need.name, need.state) for need in on.plugin.needs] == [
-        ("main", PluginNeedState.ON)
+        ("main", PluginNeedState.CONNECTED)
     ]
     assert (on.enabled, on.available_count, on.needed_count) == (True, 1, 1)
     listed = {
@@ -568,7 +570,7 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
         listed[plugin_id].available_count,
         listed[plugin_id].needed_count,
         [(need.name, need.state) for need in listed_detail.needs],
-    ) == ("plugin", 1, 1, [("main", PluginNeedState.ON)])
+    ) == ("plugin", 1, 1, [("main", PluginNeedState.CONNECTED)])
     assert db_session.scalar(
         select(UserIntegrationPreference.enabled).where(
             UserIntegrationPreference.user_id == author.id,
@@ -891,7 +893,7 @@ def test_bulk_enable_skips_an_integration_the_user_lost_mid_request(
 
     def load_then_revoke(user: User, session: Session) -> list[MemberIntegration]:
         loaded = load(user, session)
-        give_access(session, [lost], published=False)
+        give_access(session, [lost], for_everyone=False)
         return loaded
 
     with (
@@ -949,7 +951,7 @@ def test_a_group_limited_integration_is_no_access_without_its_url(
         ).plugin.id
 
         assert _need_states(author, plugin_id, db_session) == [
-            ("main", PluginNeedState.NO_ACCESS, integration_id)
+            ("main", PluginNeedState.NOT_AVAILABLE, integration_id)
         ]
         rows = {row.id: row for row in list_member_integrations(author, db_session)}
         assert rows[integration_id].server_url is None
@@ -1485,7 +1487,7 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     assert preview.will_enable is True
     assert saved.enabled is True
     assert _need_states(author, plugin_id, db_session) == [
-        ("main", PluginNeedState.ON, integration_id)
+        ("main", PluginNeedState.CONNECTED, integration_id)
     ]
 
 
@@ -1497,8 +1499,8 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     created_user_ids: list[UUID],
 ) -> None:
     """A published plugin's server with no integration is requested; a
-    matched server and a server of a private plugin are not. The viewer's own
-    private integration of the server does not meet the request."""
+    matched server and a server of a private plugin are not. An integration
+    that is Off and given to someone else meets the request too."""
     author, _, _ = users
     admin = make_user(db_session, is_admin=True)
     db_session.commit()
@@ -1507,9 +1509,10 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     give_access(db_session, [added])
     integration_ids.append(added.id)
     missing = "https://missing.plugin-upload.test/mcp"
-    own, _ = make_mcp_integration(db_session, server_url=missing)
-    give_access(db_session, [own], published=False, owner_user_id=admin.id)
-    integration_ids.append(own.id)
+    off_url = "https://off.plugin-upload.test/mcp"
+    off_one, _ = make_mcp_integration(db_session, server_url=off_url)
+    give_access(db_session, [off_one], for_everyone=False, owner_user_id=author.id)
+    integration_ids.append(off_one.id)
     published_id = _save(
         author,
         _plugin_zip(
@@ -1518,6 +1521,7 @@ def test_requested_servers_list_organization_plugins_missing_servers(
             servers={
                 "missing": _http(f"{missing}?client=claude-code-plugin"),
                 "added": _http(),
+                "off": _http(off_url),
             },
         ),
         db_session,
@@ -1543,3 +1547,41 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     }
 
     assert requested == {f"{missing}?client=claude-code-plugin": ["requests-kit"]}
+
+
+def test_requested_servers_give_one_request_for_each_catalog_entry(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    created_user_ids: list[UUID],
+) -> None:
+    """Two servers of one catalog entry are one request, which names the entry
+    so that the admin sets up an integration from it."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    google = CATALOG["google_workspace"]
+    docs, sheets = (google.product(key) for key in ("docs", "sheets"))
+    assert docs is not None and sheets is not None
+    plugin_id = _save(
+        author,
+        _plugin_zip(
+            "workspace-kit",
+            ["one"],
+            servers={"docs": _http(docs.url), "sheets": _http(sheets.url)},
+        ),
+        db_session,
+    ).plugin.id
+    plugin = db_session.get(Plugin, plugin_id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+
+    requested = [
+        (server.catalog_key, server.name, [p.name for p in server.plugins])
+        for server in plugin_needs.requested_servers(admin, db_session)
+        if any(p.id == plugin_id for p in server.plugins)
+    ]
+
+    assert requested == [("google_workspace", google.name, ["workspace-kit"])]

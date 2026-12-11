@@ -40,6 +40,7 @@ _MIGRATION_FILE = "cdec9dd9ca3d_add_plugin_tables_and_backfill.py"
 # Later migrations that depend on the plugin tables, newest first. The test
 # downgrades them before it drops the tables.
 _LATER_MIGRATION_FILES = (
+    "e0b16b4fe0cf_many_mcp_servers_per_integration.py",
     "ed3195b6435c_add_plugin_review_requests.py",
     "730bce2814a0_add_integration_tables.py",
     "414dfccc5e24_drop_deferrable_foreign_keys.py",

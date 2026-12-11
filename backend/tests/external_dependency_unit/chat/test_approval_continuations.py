@@ -36,7 +36,7 @@ from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ChatSessionSharedStatus, PluginInstallationPolicy
+from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -238,9 +238,7 @@ def turns(
         name=f"continuations_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     chat = ChatSession(
         id=uuid4(),
         user_id=user.id,

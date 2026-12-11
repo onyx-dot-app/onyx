@@ -193,7 +193,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
     with ExitStack() as cleanup:
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",

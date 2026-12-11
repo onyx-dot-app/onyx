@@ -1099,6 +1099,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
         )
         if custom
         else MCPTool(
+            mcp_server_id=3,
             integration_id=42,
             integration_name="remote",
             namespace_description=None,
@@ -1106,6 +1107,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
             transport=None,
             acting_user_id=None,
             credentials=NO_CREDENTIALS,
+            action_key="list_agents",
             tool_name="list_agents",
             tool_description="List remote agents",
             tool_definition={"type": "object", "properties": {}},

@@ -106,7 +106,6 @@ def _custom_api_body() -> dict[str, object]:
     }
     return {
         "name": f"limit-{uuid4().hex[:8]}",
-        "for_organization": True,
         "auth_mode": "none",
         "config": {"shape": "openapi", "openapi_document": json.dumps(spec)},
     }

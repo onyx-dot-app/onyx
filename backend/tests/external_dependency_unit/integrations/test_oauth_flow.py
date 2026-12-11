@@ -28,7 +28,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     get_external_app_for_integration,
-    get_mcp_server_for_integration,
+    list_mcp_servers,
 )
 from onyx.db.integration_connection import get_connection, get_oauth_client
 from onyx.db.models import Integration, User, UserIntegrationPreference
@@ -55,6 +55,7 @@ from onyx.server.features.mcp.oauth import OAuthAuthorizationRequired
 from onyx.server.features.mcp.oauth_flow import OAuthAuthorizationRedirect
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
+    give_access,
     make_app_integration,
     make_mcp_integration,
 )
@@ -133,6 +134,7 @@ def test_individual_manual_sign_in_stores_user_connection(
     manual_token_post: MagicMock,
 ) -> None:
     integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
+    give_access(db_session, [integration])
     user = make_test_user("oauth_individual")
 
     url = start_integration_oauth(integration, user, db_session, "/plugins")
@@ -256,6 +258,24 @@ def test_settings_change_during_the_token_exchange_is_refused(
     assert get_connection(db_session, integration.id, user.id) is None
 
 
+def test_a_sign_in_that_cannot_turn_the_integration_on_saves_no_connection(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    manual_token_post: MagicMock,  # noqa: ARG001
+) -> None:
+    """The on choice and the connection commit together: a user with no
+    access gets neither."""
+    integration = _manual(db_session, IntegrationAuthMode.INDIVIDUAL)
+    user = make_test_user("oauth_no_access")
+    url = start_integration_oauth(integration, user, db_session)
+
+    with pytest.raises(OnyxError):
+        complete_integration_oauth("the-code", _query(url)["state"], user, db_session)
+    db_session.rollback()
+
+    assert get_connection(db_session, integration.id, user.id) is None
+
+
 def test_preset_sign_in_uses_provider(
     db_session: Session,
     make_test_user: MakeTestUser,
@@ -271,6 +291,7 @@ def test_preset_sign_in_uses_provider(
             client_secret="linear-secret",
         ),
     )
+    give_access(db_session, [integration])
     user = make_test_user("oauth_preset")
     url = start_integration_oauth(integration, user, db_session)
     query = _query(url)
@@ -330,9 +351,12 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.MANUAL, client_id="mcp-client"
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="mcp-client",
+            scopes=["read", "write"],
         ),
     )
+    give_access(db_session, [integration])
     user = make_test_user("oauth_mcp")
     seen: list[httpx2.Request] = []
 
@@ -358,6 +382,7 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     query = _query(url)
     assert query["resource"] == "https://mcp.example.test/mcp"
     assert query["client_id"] == "mcp-client"
+    assert query["scope"] == "read write"
 
     with patch(
         "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
@@ -378,6 +403,8 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
         "mcp-access",
         "mcp-refresh",
     )
+    # The token response gives no scope, so the requested scopes were granted.
+    assert connection.granted_scopes == ["read", "write"]
 
 
 def test_mcp_server_change_during_the_token_exchange_is_refused(
@@ -396,7 +423,7 @@ def test_mcp_server_change_during_the_token_exchange_is_refused(
 
     def token_handler(_: httpx2.Request) -> httpx2.Response:
         with get_session_with_current_tenant() as other_session:
-            server = get_mcp_server_for_integration(integration.id, other_session)
+            server = list_mcp_servers(integration.id, other_session)[0]
             assert server is not None
             server.server_url = "https://other.example.test/mcp"
             other_session.commit()
@@ -436,6 +463,7 @@ def test_first_mcp_discovery_sign_in_registers_a_client_and_completes(
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=new_oauth_client(IntegrationOAuthProviderMode.DISCOVERY),
     )
+    give_access(db_session, [integration])
     user = make_test_user("oauth_mcp_discovery")
 
     async def discover_and_register(
@@ -520,7 +548,7 @@ def test_mcp_registration_after_a_settings_change_is_rejected(
         oauth_provider: OAuthClientProvider, **_: Any
     ) -> OAuthAuthorizationRedirect:
         with get_session_with_current_tenant() as other_session:
-            server = get_mcp_server_for_integration(integration.id, other_session)
+            server = list_mcp_servers(integration.id, other_session)[0]
             assert server is not None
             server.server_url = "https://other.example.test/mcp"
             other_session.commit()

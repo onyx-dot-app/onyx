@@ -13,7 +13,6 @@ from onyx.db.enums import (
     IntegrationActionSource,
     IntegrationAuthMethod,
     IntegrationAuthMode,
-    PluginInstallationPolicy,
 )
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, User
@@ -75,9 +74,7 @@ def integration(db_session: Session, admin: User) -> Integration:
     integration = db_session.get(Integration, detail.id)
     assert integration is not None
     assert integration.tool_id is None and integration.api_app_id is not None
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
     return integration
 

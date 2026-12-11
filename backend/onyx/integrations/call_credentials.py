@@ -11,21 +11,25 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
-    MCPTransport,
+    IntegrationOAuthProviderMode,
 )
-from onyx.db.integration import get_integration_by_id, get_mcp_server_for_integration
+from onyx.db.integration import get_integration_by_id
+from onyx.db.integration_access import user_can_use_integration
 from onyx.db.integration_connection import (
     delete_connection__no_commit,
     get_connection_by_id,
     get_oauth_client,
     mark_connection_needs_reconnect__no_commit,
 )
+from onyx.db.mcp import get_mcp_server_by_id
 from onyx.db.models import Integration, IntegrationConnection, User
 from onyx.db.users import fetch_user_by_id
 from onyx.integrations.connection_models import (
+    SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_REJECTED_REASON,
     ConnectionState,
     access_token_fingerprint,
+    read_connection,
     read_connection_secret,
     secret_fingerprint,
 )
@@ -34,11 +38,14 @@ from onyx.integrations.connections import (
     ConnectionProblem,
     MissingHeaderValueError,
     has_placeholder,
+    mcp_sign_in_scopes,
+    onyx_client_entry_of,
     render_headers,
     resolve_connection,
     sign_in_host,
 )
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.integrations.models import CallCredentials, McpServerConfig
 from onyx.server.features.mcp.models import MCPServerConnection, merge_mcp_headers
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
@@ -134,56 +141,77 @@ def credentials_near_expiry(credentials: CallCredentials) -> bool:
     )
 
 
+_SETTINGS_CHANGED = ConnectionProblem(
+    code=ConnectionState.NOT_SET_UP,
+    reason="The integration settings changed during this chat. Send the message again.",
+)
+
+
+def mcp_server_problem(mcp_server_id: int, server_url: str) -> ConnectionProblem | None:
+    """A problem when the MCP server of a tool is gone, off, or has another
+    URL than ``server_url``, the one the tool sends to. A chat run keeps
+    its tools, so each call checks its server: a server that goes off or
+    moves keeps the sign-in host and the connections."""
+    with get_session_with_current_tenant() as db_session:
+        try:
+            server = get_mcp_server_by_id(mcp_server_id, db_session)
+        except ValueError:
+            return _SETTINGS_CHANGED
+        if not server.enabled or server.server_url != server_url:
+            return _SETTINGS_CHANGED
+    return None
+
+
 def resolve_fresh_call_credentials(
     credentials: CallCredentials, acting_user_id: UUID | None
 ) -> CallCredentials | ConnectionProblem:
     """``resolve_call_credentials`` in a session of its own, for a call that
-    runs after construction. A problem when the endpoint changed since
-    ``credentials``: the call still sends to the old one."""
+    runs after construction. A problem when the caller no longer has access
+    to the integration, and when the endpoint changed since ``credentials``:
+    the call still sends to the old one."""
     with get_session_with_current_tenant() as db_session:
         integration = get_integration_by_id(credentials.integration_id, db_session)
-        if integration is None:
-            return ConnectionProblem(
-                code=ConnectionState.NOT_SET_UP,
-                reason="The integration is no longer available.",
-            )
         acting_user = (
             fetch_user_by_id(db_session, acting_user_id)
             if acting_user_id is not None
             else None
         )
+        if integration is None or not user_can_use_integration(
+            db_session,
+            integration.id,
+            acting_user.id if acting_user is not None else None,
+        ):
+            return ConnectionProblem(
+                code=ConnectionState.NOT_SET_UP,
+                reason="The integration is no longer available.",
+            )
         fresh = resolve_call_credentials(integration, acting_user, db_session)
     if (
         not isinstance(fresh, ConnectionProblem)
         and fresh.sign_in_host != credentials.sign_in_host
     ):
-        return ConnectionProblem(
-            code=ConnectionState.NOT_SET_UP,
-            reason="The integration settings changed during this chat. "
-            "Send the message again.",
-        )
+        return _SETTINGS_CHANGED
     return fresh
 
 
 def mcp_oauth_server(
     integration: Integration,
     credentials: CallCredentials,
-    transport: MCPTransport | None,
+    config: McpServerConfig,
     db_session: Session,
 ) -> MCPServerConnection | None:
     """The server settings for the MCP SDK provider that refreshes an OAuth2
-    token during a call. None for other methods and for SSE, where the
-    refresh before the call (``resolve_connection``) does the job."""
-    if (
-        credentials.auth_method is not IntegrationAuthMethod.OAUTH2
-        or transport is MCPTransport.SSE
-    ):
+    token during a call, for the sign-in server. A caller copies it with the
+    id and URL of the server that it calls, so a 401 of any server asks for a
+    new sign-in. None for other methods. The caller leaves it out for SSE,
+    where the refresh before the call (``resolve_connection``) does the job."""
+    if credentials.auth_method is not IntegrationAuthMethod.OAUTH2:
         return None
-    server = get_mcp_server_for_integration(integration.id, db_session)
+    endpoint = config.sign_in_endpoint
     oauth_client = get_oauth_client(db_session, integration.id)
-    if server is None or oauth_client is None:
+    if endpoint is None or oauth_client is None:
         return None
-    return integration_mcp_server_connection(server, integration, oauth_client)
+    return integration_mcp_server_connection(endpoint, integration, oauth_client)
 
 
 def mcp_oauth_provider(
@@ -209,8 +237,55 @@ def mcp_oauth_provider(
     )
 
 
+def scope_step_up(
+    credentials: CallCredentials, *, rejected_token_fingerprint: str | None
+) -> bool:
+    """A server refused the OAuth2 token of a call for a missing scope. When
+    the next sign-in would ask for a scope that the connection was not
+    granted, the connection needs that sign-in: True, and it is set to Needs
+    reconnect as ``mark_credential_rejected`` does. False when the next
+    sign-in asks for nothing more: the OAuth client or the admin does not
+    allow the scope, and a new sign-in would not help. Calls the servers, on
+    this error path only."""
+    if (
+        credentials.auth_method is not IntegrationAuthMethod.OAUTH2
+        or credentials.connection_id is None
+    ):
+        return False
+    with get_session_with_current_tenant() as db_session:
+        integration = get_integration_by_id(credentials.integration_id, db_session)
+        oauth_client = get_oauth_client(db_session, credentials.integration_id)
+        connection = get_connection_by_id(db_session, credentials.connection_id)
+        if integration is None or oauth_client is None or connection is None:
+            return False
+        granted = set(read_connection(connection).granted_scopes or [])
+        discovery = oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+        stored_scopes = list(oauth_client.scopes or [])
+        onyx_entry = onyx_client_entry_of(integration, oauth_client)
+        server_urls = [
+            endpoint.url
+            for endpoint in load_mcp_server_config(
+                integration, db_session
+            ).enabled_endpoints
+        ]
+    # Discovery calls the servers, after the session is closed.
+    requested = (
+        mcp_sign_in_scopes(server_urls, onyx_entry) if discovery else stored_scopes
+    )
+    if set(requested) <= granted:
+        return False
+    return mark_credential_rejected(
+        credentials,
+        rejected_token_fingerprint=rejected_token_fingerprint,
+        reason=SCOPE_INSUFFICIENT_REASON,
+    )
+
+
 def mark_credential_rejected(
-    credentials: CallCredentials, *, rejected_token_fingerprint: str | None = None
+    credentials: CallCredentials,
+    *,
+    rejected_token_fingerprint: str | None = None,
+    reason: str = SIGN_IN_REJECTED_REASON,
 ) -> bool:
     """Set Needs reconnect on an API key or OAuth2 connection that the
     service rejected, when the row still holds the secret the call sent. A
@@ -260,8 +335,6 @@ def mark_credential_rejected(
             )
             db_session.commit()
             return False
-        mark_connection_needs_reconnect__no_commit(
-            db_session, connection, SIGN_IN_REJECTED_REASON
-        )
+        mark_connection_needs_reconnect__no_commit(db_session, connection, reason)
         db_session.commit()
         return True

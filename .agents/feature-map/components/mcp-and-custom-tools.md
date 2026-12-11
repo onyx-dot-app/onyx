@@ -135,6 +135,79 @@ OpenAPI kind     -> one RestTool per offered operation (custom__<integration id>
 (`server/features/mcp/api.py`). Sign-in uses the one flow in
 `integrations/oauth.py`.
 
+**MCP servers of an integration.** An MCP integration has one or more
+`mcp_server` rows (`mcp_server.integration_id`, oldest first). All rows share
+the sign-in of the integration: one OAuth client and one connection for each
+user. A server added by URL is one row with no `product_key`. Each row has
+`enabled`; a row that is off gives no tools and no scopes.
+`integrations/integration_catalog.py:mcp_server_config` (and `load_mcp_server_config`)
+gives the `McpServerConfig` of the rows; `McpServerConfig.sign_in_endpoint`
+(the oldest row that is on) is the one sign-in server rule. `fetch_mcp_actions`
+asks each row that is on for its tools, in parallel; a row that fails gives
+none and does not stop the others, and its actions stay
+(`replace_integration_actions__no_commit(keep_mcp_server_ids=...)`). With no
+OAuth sign-in it asks with none, as Google's servers allow for their tool
+list. Each `integration_action` records its row in `mcp_server_id`. The action
+key of each row with a `product_key` starts with the product and `__` (`integrations/models.py:MCP_PRODUCT_SEPARATOR`, for example
+`gmail__search_threads`). `McpServerConfig.route` sends a call to the row of its
+action; an action of a row that is off or gone gives no tool. Each tool's SDK
+OAuth provider carries the id and URL of its own row, so a 401 of any row asks
+for a new sign-in.
+
+**Integration catalog.** `integrations/integration_catalog.json`, read by
+`integrations/integration_catalog.py`, holds only what no server publishes: the products
+and their default URLs, the setup steps of the vendor console, which products
+can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
+client the approved scopes (`onyx_client_scopes`) and the issuer of the
+vendor's authorization server. Each entry is a suggestion: an organization can
+set up an entry many times, and each setup is a separate integration.
+`integration.catalog_key` names the entry that an integration was set up from
+(None for a server added by URL); member and admin integration rows carry it,
+so the web can group the integrations from the Onyx catalog. A product
+has a row, with its `product_key`, only after it is first on: create with
+`config.catalog_key` makes a row for each product that is on, and
+`config.products` turns products on or off and changes their URLs. A row that
+goes off stays, off. The admin view lists a catalog product with no row as off,
+at the catalog URL, and a row whose product the catalog no longer has with the
+reason `removed_from_catalog`; the admin can turn it off. The `sign_in_host`
+of a catalog integration is its catalog key and the catalog's authorization
+server, so a product that comes on, goes off or changes its URL keeps the
+connections. A product that goes off, or whose URL or transport changed, loses
+its actions and keeps its policies. A catalog integration with
+`needs_oauth_client`, no client ID and no Onyx client is not set up: the admin
+sees the reason `missing_client`, members cannot use it, and a sign-in does
+not start.
+`GET /integrations/catalog` lists the catalog entries for every user
+(`service.catalog_views`): the facts of each entry, and `can_set_up` when the
+caller manages actions. Only an action manager sets up
+an entry (`POST /admin/integrations`); members add no integration. The member
+view of a catalog integration has no `server_url`: its products are its
+servers. A catalog integration signs in in DISCOVERY mode: with the admin's
+client, with DCR or CIMD, or, on cloud, with Onyx's own client
+(`ONYX_OAUTH_<VENDOR>_CLIENT_ID` and `_CLIENT_SECRET`). Onyx's own client is never
+stored: an OAuth client row of a catalog integration with no client ID uses it
+(`integration_catalog.uses_onyx_client`), and `IntegrationTokenStorage` reads it from the
+deployment at each use, only while each row that is on is a catalog product at
+the catalog's scheme and host (`integration_catalog.on_catalog_hosts`). With it, a product is on
+only when `integration_catalog.product_allowed`, and the sign-in fails before the secret
+leaves when the authorization server is not the catalog's.
+
+**Scopes.** Discovery owns the scopes of a DISCOVERY sign-in
+(`connections.mcp_sign_in_scopes`): for each row that is on, the SDK's
+selection (`get_client_metadata_scopes`: the WWW-Authenticate challenge, else
+the protected resource metadata, else the authorization server's
+`scopes_supported`) from `server/features/mcp/oauth_discovery.py`, and with
+Onyx's own client only the approved scopes. Nothing stores the set. The
+discovery runs with no open database transaction. A 403 `insufficient_scope`
+during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2
+sign-in a tool error that says a scope is missing counts the same. A tool list
+that gets it fails with "needs more access".
+`call_credentials.scope_step_up` discovers the scopes again, on this error path
+only: when the next sign-in would ask for a scope that the connection was not
+granted, the connection goes to Needs reconnect (the token-fingerprint guard
+of `mark_credential_rejected`); otherwise the call fails with an error that the
+OAuth client or the admin does not allow the permission, and nothing loops.
+
 **OAuth client registration.** With `KNOWN_PROVIDER` mode, the admin supplies
 the client ID and endpoints. With `AUTO_DISCOVERY`, the client registers in
 one of three ways: supplied credentials, a Client ID Metadata Document (CIMD),
@@ -287,22 +360,35 @@ that, and fails when `onyx/` or `ee/` names an old sign-in table.
 module docstring states it. `_user_integration_pairs` is the one query that
 applies it; `load_user_integration_states` and `user_can_use_integration` read
 it.
-- A user has access when the user is the owner (`integration.owner_user_id`),
-  has an `integration__user` row, is in a group that has an
-  `integration__user_group` row with a permission, or has an install setting
-  above NOT_AVAILABLE.
-- The company install setting is `integration.installation_policy`.
-  NOT_AVAILABLE means private. A non-default group can give its own setting;
-  the most open setting of the user's groups wins. The owner and a share get
-  at least AVAILABLE.
+- Every integration is for the organization. A user has access when an
+  admin gave it to the user (an `integration__user` grant), or when the
+  install setting for the user is above NOT_AVAILABLE. The creator
+  (`integration.owner_user_id`) gets no access from that; it is kept for
+  display and for the integrations that a scoped manager manages.
+- The company install setting is `integration.installation_policy`. A
+  non-default group can give its own setting (`integration__user_group`);
+  the most open setting of the user's groups wins. A grant gives at least
+  AVAILABLE.
 - The user's on/off choice is a `user_integration_preference` row. REQUIRED is
-  always on, DEFAULT is on unless the user turned it off, and AVAILABLE is on
-  only when the user turned it on.
-- An integration has no on/off switch for the company. The install setting
-  NOT_AVAILABLE takes it away; the owner, the shares and the group settings
-  keep their access.
-- A share gives use only. Each share row is saved as VIEWER
-  (`replace_integration_shares__no_commit`).
+  always on, and AVAILABLE is on only when the user turned it on. An
+  integration has no DEFAULT setting: the integration routes refuse it
+  (`server/features/integrations/models.py:IntegrationAvailability`, off,
+  available or required, for the company and for each group).
+- `integrations/access.py:set_member_on__no_commit` is the one path of the
+  user's choice. Connect turns an integration on for the user: the user's own
+  connection (`save_connection_fields__no_commit`, and
+  `complete_integration_oauth` in the transaction of the grant) or
+  `PUT /integrations/{id}/enabled` (an individual sign-in that is not
+  connected gives 400). Disconnect (`DELETE /integrations/{id}/connection`)
+  turns it off and deletes the user's connection of an individual sign-in.
+  `PATCH /tool/{id}/preferences` uses the same path. A sign-in overwrites a
+  saved Off. A member cannot disconnect a Required integration on any of
+  these routes; a member can still sign in again when the sign-in expired
+  or was revoked. A sign-in of a user with no access raises before the
+  credentials are saved.
+- Off is the company setting NOT_AVAILABLE: only the granted users and the
+  groups whose own setting is not off keep the integration. No other switch
+  turns an integration off. Members share nothing.
 - A plugin gives no access to an integration, and no code names an
   integration by a plugin id. The API, the agent links
   (`persona__integration`), the task links (`scheduled_task__integration`),
@@ -312,15 +398,16 @@ it.
   to the integration (`db/integration_access.py`).
 - Each integration row of the API carries `access`
   (`server/features/integrations/models.py:IntegrationAccess`): the install
-  setting for the user, the user's choice, the owner, `can_manage`,
-  `shared_with_everyone` and `state`. `state` is one of `on`, `turn_on`,
-  `sign_in` and `no_access`
-  (`integrations/service.py:member_state`); a client does not derive it.
-- A sign-in of a user with no saved choice saves On as the choice
-  (`db/integration_access.py:keep_on_after_sign_in__no_commit`, from the member
-  key save and the OAuth callback), so a later Available keeps the integration
-  on for that user. A saved Off stays, and an organization sign-in saves no
-  choice.
+  setting for the user, the user's choice, `user_enabled`, `can_manage`,
+  `required`, `state`, `reason` and `message`.
+  `state` is `not_available` (only an admin can fix it), `not_connected` (the
+  user can connect it) or `connected` (`integrations/service.py:member_state`).
+  `reason` is an `IntegrationStateReason` code and `message` the service's own
+  words. A client does not derive it. Each admin row has `state`, the
+  company setting (`IntegrationAvailability`: off, available or required),
+  and `setup_reason` with `message`: what the setup needs, None when it is
+  done (`integrations/service.py:_admin_state`). `_setup_problem` is the one check
+  of a setup that only an admin can fix, for both.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
   `scheduled_task__integration` and `disabled_integration_ids` from the
   released tables. For a private MCP server selected in default Chat, it keeps
@@ -364,7 +451,10 @@ login token that expires within `REFRESH_SKEW` resolves again
 each call with an OAuth provider, because the provider sends the stored token.
 A credential resolved again whose `sign_in_host` differs from construction's is
 a problem: the call still holds the old endpoint. The REST and preset tools use
-the same check. `mcp_oauth_provider` also checks `sign_in_host` after each
+the same check. Before each call, for every sign-in method, an MCP tool reads
+its own server by id (`integrations/call_credentials.py:mcp_server_problem`); the call is a
+problem when that server is gone, off, or at another URL. Another server of
+the integration that is on at the same URL does not count. `mcp_oauth_provider` also checks `sign_in_host` after each
 stored-token read (`IntegrationTokenStorage.check_destination`), because the SDK
 reads the token again later in the call.
 For OAuth2 on a non-SSE transport, construction reads the server settings
@@ -375,8 +465,10 @@ OAuth2 grant that the SDK cannot renew without the browser
 access token (`rejected_token_fingerprint`), sets an API key or OAuth2 connection
 to Needs reconnect (`mark_credential_rejected`). The mark compares that token,
 which the SDK can have renewed during the call, with the stored one. A failed refresh or a 403
-`insufficient_scope` shows the reconnect card but keeps the connection. Refresh actions does the same and answers
-"refused the credential", not "Could not reach".
+`insufficient_scope` shows the reconnect card but keeps the connection. Refresh actions
+answers "refused the credential", not "Could not reach", and marks the shared
+credential Needs reconnect only when every server that is on refused it; a
+timeout or other failure of one server keeps it.
 `RestTool`, `GraphQLTool` and `PresetActionTool` do the same refresh and mark
 through `fresh_call_credentials` and `note_rejected_credential`
 (`tools/tool_implementations/http_request.py`).
@@ -465,23 +557,34 @@ is saved as no row, so it follows the admin, except Ask and Auto: they are kept,
 because they are the user's only way to make an agent's Allow stricter again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
-  `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
+  `PUT /integrations/{id}/enabled` writes the user's on/off choice
+  (an individual sign-in turns on only when it is connected; Required
   cannot go off; no access gives 404),
-  `PUT /admin/integrations/{id}/installation-policy` sets
-  `integration.installation_policy` (organization-wide manage-actions;
-  NOT_AVAILABLE makes the integration private),
-  `GET`/`PUT /integrations/{id}/access` reads and replaces the shares of a
-  private integration (a user for whom `manages_integration` is true; the
-  share rules of plugins apply through `db/plugin.py:check_access_change`),
-  and `GET /integrations/agents/{id}` gives the integration ids that a chat
-  of the agent uses for the user. Share refuses an integration that is not
-  private with 400. Publish to Org has no route of its own: it sends
-  AVAILABLE to the installation-policy route, and the shares stay.
+  `PUT /admin/integrations/{id}/availability` sets who gets the integration
+  in one write: `state` off, available or required is the company setting,
+  `group_settings` changes groups with the same values, and `user_ids`
+  replaces the users it is given to. While the setup is not done, it refuses
+  only a change that gives more access than now. An organization-wide action manager changes each part; a scoped
+  manager (`integrations/access.py:availability_scope`, sent as
+  `access_scope` on the admin detail) keeps the company setting and changes
+  only the groups that it manages and the grants of their members. It
+  manages (`integrations/service.py:managed_integration_ids`) only an
+  integration that it added, that is Off, and whose every grant and group
+  setting is within that scope; else each write gives 403. The user picker
+  reads `GET /users?manageable_for=manage:actions`
+  (`server/manage/users.py:list_all_users_basic_info`): every user for an
+  organization-wide manager, also when the user directory is for admins
+  only; the manager and the members of its groups for a scoped one
+  (`db/users.py:get_all_users` with `grantable_by`); none for others, or
+  for a token whose scopes do not include the permission. And
+  `GET /integrations/agents/{id}` gives the integration ids that a chat of
+  the agent uses for the user.
 - Create (`create_integration__no_commit`) writes, in one transaction, the
-  kind row (`mcp_server`, the OpenAPI `tool` row, the GraphQL `api_app` row,
-  or the preset `external_app`), then the `integration` row with exactly one
-  of `mcp_server_id`, `tool_id`, `api_app_id` or `external_app_id`, the OAuth
-  client and the actions. It writes no plugin row. An OpenAPI integration also gets
+  API kind row (the OpenAPI `tool` row, the GraphQL `api_app` row, or the
+  preset `external_app`), then the `integration` row with exactly one of
+  `tool_id`, `api_app_id` or `external_app_id` (none for an MCP integration),
+  then the `mcp_server` rows of an MCP integration, the OAuth client and the
+  actions. It writes no plugin row. An OpenAPI integration also gets
   an `api_app` row (`integration.api_app_id`) with the spec text as the admin
   gave it (YAML stays YAML) and its server URL. The `api_app` document is the
   source: for one release each create and spec change also writes the parsed
@@ -523,9 +626,9 @@ because they are the user's only way to make an agent's Allow stricter again.
   `query.<field>` (Allow) and `mutation.<field>` (Ask).
   `POST /admin/integrations/graphql-introspect` sends an introspection query
   with no credential through `send_tool_request` and returns the SDL.
-  The creator is the owner. "For the organization"
-  sets the install setting AVAILABLE; else the integration is private and
-  starts on for its owner. A public MCP server (`auth_mode` none) is asked for its
+  The creator is recorded as the owner. An organization-wide action manager
+  sets the company setting (AVAILABLE when left out); a scoped manager's
+  integration starts Off, given to the manager and on for it. A public MCP server (`auth_mode` none) is asked for its
   tools before the first insert (`_discover_new_server`); a failure gives a
   502 and saves nothing. An MCP server with a sign-in starts with no actions.
 - The admin list, the member list, the agent catalog and `GET /tool` read
@@ -573,7 +676,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
-  answers without an action deletes the policy of that action. A sign-in to a
+  answers without an action deletes the policy of that action. The policies of
+  a server that is off or does not answer stay. A sign-in to a
   server that has no actions also loads them
   (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
   callback, a member's key and the organization key. It keeps the policies and
@@ -600,9 +704,8 @@ because they are the user's only way to make an agent's Allow stricter again.
   comes from the `api_app` row. Plain headers become a shared
   API key connection; `passthrough_auth` is `onyx_login`; `oauth_config_id` is
   refused; `default_chat_enabled` is true when `integration.installation_policy`
-  is DEFAULT or REQUIRED. A write of true sets DEFAULT unless it is one of
-  these; false sets one of these to AVAILABLE; a private integration stays
-  private on false. `PATCH /tool/{id}/preferences` writes the user's on/off
+  is REQUIRED. A write of true sets REQUIRED; false sets a Required
+  integration to AVAILABLE. `PATCH /tool/{id}/preferences` writes the user's on/off
   choice on the integration. A
   save of an OAuth integration keeps its sign-in when the headers and
   `passthrough_auth` are the values the read returned, and refuses others.
@@ -948,7 +1051,7 @@ default agent, is Blocked.
    [[craft-scheduled-tasks#task-choices-default-ask]]).
 9. `destination-change-deletes-credentials` **A changed URL or sign-in
    setting resets connections.** `integrations/connections.py:sign_in_settings_for`
-   includes `sign_in_host`: the MCP server URL, or the OpenAPI server URL
+   includes `sign_in_host`: the catalog key and its authorization server, the URLs of the MCP servers of a custom integration (on or off), or the OpenAPI server URL
    (without a trailing slash, which older releases kept), the
    GraphQL endpoint URL, the app URL patterns and the preset host values. An admin PATCH that changes it
    sets every connection to Needs reconnect. A new destination must never
@@ -1372,11 +1475,22 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ## Known issues
 
+- The web still reads `IntegrationAccess.shared_with_everyone` for the
+  shared-agent warning and the member share and publish menus, which the
+  API no longer sends, until the setup page layer changes it.
 - The Slack and Discord bots have no approval buttons, so they get no Ask
   action. An admin sets an action to Allow, or the agent sets it to Allow, to
   let a bot run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
+- The web client still reads the earlier member states (`on`, `turn_on`,
+  `sign_in`, `no_access`, `turned_off`), `needs_setup` and `setup_reason`,
+  until the setup page layer changes it.
+- A tool that needs a scope that no server publishes fails with a "not
+  allowed" error: discovery owns the scopes, and Onyx stores none for each
+  server.
+- The sandbox proxy matches each MCP server row on its own URL; an action key
+  of a product's tool gets the product prefix of the matched row.
 - The temporary shapes of API apps are in the tech debt register:
   [the dual write to `tool`](../TECH-DEBT.md#dual-write-of-openapi-apps-to-tool) and
   [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps).
@@ -1466,8 +1580,14 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   for a new one: it takes a port argument and serves `/mcp`. A loopback URL,
   `localhost` included, passes the SSRF guard only when the admin SSRF
   Protection level is `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it).
+  For a catalog integration,
+  `backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py` serves an OAuth server with a
+  pre-registered client and two products; point the product URLs at it
+  (the script's docstring says how).
 - `investigate-missing-mcp-tools` **Investigate "my MCP tools are missing in chat".** In order: the server
-  must have an integration (`integration.mcp_server_id`);
+  must be on (`mcp_server.enabled`) and belong to the integration
+  (`mcp_server.integration_id`), and each action must name the server in
+  `integration_action.mcp_server_id`;
   the agent must link it (`persona__integration`) and
   the user must have access to the integration, or on the default assistant
   the integration must be on for the user
@@ -1492,7 +1612,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 ## Verification
 
 - Backend: `backend/tests/unit/onyx/server/features/mcp/`,
-  `backend/tests/external_dependency_unit/server/features/mcp/`, the MCP and
+  `backend/tests/external_dependency_unit/server/features/mcp/`,
+  `backend/tests/external_dependency_unit/integrations/test_integration_catalog.py`
+  (catalog integrations against the mock vendor), the MCP and
   custom tests in `backend/tests/unit/onyx/tools/`, and
   `backend/tests/integration/tests/mcp/`, which runs the mock servers in
   `backend/tests/integration/mock_services/mcp_test_server/`.

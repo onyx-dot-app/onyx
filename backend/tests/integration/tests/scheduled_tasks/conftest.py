@@ -1,10 +1,9 @@
 from collections.abc import Generator
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.integration_helpers import (
@@ -12,6 +11,7 @@ from tests.external_dependency_unit.integration_helpers import (
     give_access,
     make_mcp_integration,
 )
+from tests.integration.common_utils.test_models import DATestUser
 
 
 @pytest.fixture(autouse=True)
@@ -25,8 +25,8 @@ def _db_access() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def task_integration() -> Generator[int, None, None]:
-    """An MCP integration with one action that each user has on."""
+def task_integration(admin_user: DATestUser) -> Generator[int, None, None]:
+    """An MCP integration with one action that the admin connected."""
     with get_session_with_current_tenant() as db_session:
         integration, _ = make_mcp_integration(
             db_session,
@@ -37,8 +37,8 @@ def task_integration() -> Generator[int, None, None]:
         give_access(
             db_session,
             [integration],
-            published=True,
-            installation_policy=PluginInstallationPolicy.DEFAULT,
+            for_everyone=True,
+            turned_on_for=[UUID(admin_user.id)],
         )
         integration_id = integration.id
     try:

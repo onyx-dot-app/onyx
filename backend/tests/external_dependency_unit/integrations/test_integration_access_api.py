@@ -1,12 +1,13 @@
 """The access settings of an integration, called through the route functions
 against the database: the integrations an agent runs, the user's on/off
-switch, the install setting, the shares, publishing and the member states."""
+switch, who gets an integration (the install settings and the user grants)
+and the member states."""
 
 import json
 from collections.abc import Generator
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,33 +18,41 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    Permission,
     PluginInstallationPolicy,
 )
 from onyx.db.integration import get_openapi_tool_for_integration
-from onyx.db.integration_connection import delete_connection__no_commit
+from onyx.db.integration_access import set_integration_preferences__no_commit
+from onyx.db.integration_connection import delete_connection__no_commit, get_connection
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations import github_auth
+from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.models import ActionSettings, LinkValue
 from onyx.integrations.policy import agent_link_settings_by_integration
+from onyx.integrations.service import save_connection_fields__no_commit
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
+    AVAILABILITY_OF_POLICY,
+    AdminIntegrationDetail,
     ConnectionFieldsRequest,
     IntegrationAccess,
+    IntegrationAvailability,
+    IntegrationAvailabilityUpdate,
     IntegrationCreate,
     IntegrationEnableRequest,
     IntegrationGroupSettingChange,
-    IntegrationGroupSettingsUpdate,
-    IntegrationInstallationPolicy,
-    IntegrationSharesUpdate,
+    IntegrationStateReason,
+    IntegrationUpdate,
     MemberIntegrationState,
     OpenApiConfigInput,
+    ServerUrlRequest,
 )
 from onyx.server.features.tool.api import (
     update_custom_tool,
     update_tool_user_preferences,
 )
 from onyx.server.features.tool.models import CustomToolUpdate, ToolUserPreferences
+from onyx.server.manage import users as users_api
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
@@ -107,10 +116,9 @@ def _create(
     db_session: Session,
     created: list[int],
     *,
-    for_organization: bool,
+    state: IntegrationAvailability | None = None,
     sign_in: bool = False,
     own_key: bool = False,
-    installation_policy: PluginInstallationPolicy | None = None,
 ) -> int:
     """An OpenAPI integration. ``sign_in``: it needs an organization key,
     which no one saved. ``own_key``: each user signs in with a key."""
@@ -122,8 +130,7 @@ def _create(
     keyed = sign_in or own_key
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=for_organization,
-            installation_policy=installation_policy,
+            state=state,
             name=f"weather-{uuid4().hex[:8]}",
             auth_mode=auth_mode,
             auth_method=IntegrationAuthMethod.API_KEY if keyed else None,
@@ -135,46 +142,6 @@ def _create(
     )
     created.append(detail.id)
     return detail.id
-
-
-def test_the_github_credential_needs_access_to_the_integration(
-    db_session: Session,
-    admin: User,
-    member: User,
-    created: list[int],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The organization connection of an integration that is Not available
-    is not for a user with no access."""
-    detail = admin_api.create_integration(
-        IntegrationCreate(
-            for_organization=True,
-            name=f"github-{uuid4().hex[:8]}",
-            auth_mode=IntegrationAuthMode.SHARED,
-            auth_method=IntegrationAuthMethod.API_KEY,
-            header_template={"Authorization": "Bearer {api_key}"},
-            config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
-        ),
-        admin,
-        db_session,
-    )
-    created.append(detail.id)
-    admin_api.save_organization_connection(
-        detail.id, ConnectionFieldsRequest(fields={"api_key": "k"}), admin, db_session
-    )
-    integration = db_session.get(Integration, detail.id)
-    monkeypatch.setattr(
-        github_auth, "get_built_in_external_app", lambda *_: SimpleNamespace(id=1)
-    )
-    monkeypatch.setattr(
-        github_auth, "get_integration_by_kind_row", lambda *_: integration
-    )
-
-    _set_policy(admin, detail.id, PluginInstallationPolicy.NOT_AVAILABLE, db_session)
-    assert github_auth.github_authorization_for(member.id, db_session) is None
-
-    _set_policy(admin, detail.id, PluginInstallationPolicy.AVAILABLE, db_session)
-    assert github_auth.github_authorization_for(member.id, db_session) == "Bearer k"
 
 
 def _member_access(
@@ -215,9 +182,9 @@ def _set_policy(
     policy: PluginInstallationPolicy,
     db_session: Session,
 ) -> None:
-    admin_api.set_integration_installation_policy(
+    admin_api.set_integration_availability(
         integration_id,
-        IntegrationInstallationPolicy(installation_policy=policy),
+        IntegrationAvailabilityUpdate(state=AVAILABILITY_OF_POLICY[policy]),
         admin,
         db_session,
     )
@@ -277,11 +244,11 @@ def test_agent_integrations_keep_the_settings_of_their_links(
     """The default agent uses the integrations that the user turned on. A
     custom agent uses the linked integrations that the user has access to.
     Each one keeps the settings of its link."""
-    available_id = _create(admin, db_session, created, for_organization=True)
-    private_id = _create(scoped, db_session, created, for_organization=False)
-    _create(admin, db_session, created, for_organization=True)
+    available_id = _create(admin, db_session, created)
+    off_id = _create(scoped, db_session, created, state=IntegrationAvailability.OFF)
+    _create(admin, db_session, created)
     blocked = ActionSettings(default=LinkValue.BLOCKED)
-    links = {available_id: blocked, private_id: ActionSettings(), -1: blocked}
+    links = {available_id: blocked, off_id: ActionSettings(), -1: blocked}
 
     def settings(persona_id: int) -> dict[int, ActionSettings]:
         held = agent_link_settings_by_integration(
@@ -297,15 +264,15 @@ def test_agent_integrations_keep_the_settings_of_their_links(
             if integration_id in created
         }
 
-    private = {} if for_everyone_only else {private_id: ActionSettings()}
-    assert settings(DEFAULT_PERSONA_ID) == private
-    assert settings(7) == {available_id: blocked, **private}
+    off_one = {} if for_everyone_only else {off_id: ActionSettings()}
+    assert settings(DEFAULT_PERSONA_ID) == off_one
+    assert settings(7) == {available_id: blocked, **off_one}
 
 
 def test_default_agent_runs_the_integrations_the_user_turned_on(
     db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=True)
+    integration_id = _create(admin, db_session, created)
     assert integration_id not in api.get_agent_integration_ids(
         DEFAULT_PERSONA_ID, member, db_session
     )
@@ -334,17 +301,17 @@ def test_agent_runs_the_linked_integrations_the_user_has_access_to(
 ) -> None:
     """An agent gives no access. A user who turned an integration off still
     gets it on a custom agent."""
-    visible_id = _create(admin, db_session, created, for_organization=True)
-    private_id = _create(scoped, db_session, created, for_organization=False)
-    _create(admin, db_session, created, for_organization=True)
+    visible_id = _create(admin, db_session, created)
+    off_id = _create(scoped, db_session, created, state=IntegrationAvailability.OFF)
+    _create(admin, db_session, created)
     agent = _persona(admin, db_session, personas, is_public=True)
     link_persona(db_session, agent.id, visible_id)
-    link_persona(db_session, agent.id, private_id)
+    link_persona(db_session, agent.id, off_id)
 
     assert _enabled_in_member_list(member, visible_id, db_session) is False
     assert api.get_agent_integration_ids(agent.id, member, db_session) == [visible_id]
     assert api.get_agent_integration_ids(agent.id, scoped, db_session) == sorted(
-        [visible_id, private_id]
+        [visible_id, off_id]
     )
 
 
@@ -365,7 +332,7 @@ def test_agent_integrations_of_a_hidden_agent_are_not_found(
 def test_member_turns_an_organization_integration_on_and_off(
     db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=True)
+    integration_id = _create(admin, db_session, created)
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
     access = _set_enabled(member, integration_id, True, db_session)
@@ -383,7 +350,7 @@ def test_member_turns_an_organization_integration_on_and_off(
 def test_a_required_integration_cannot_be_turned_off(
     db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=True)
+    integration_id = _create(admin, db_session, created)
     _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
 
     assert (
@@ -393,243 +360,6 @@ def test_a_required_integration_cannot_be_turned_off(
     assert _enabled_in_member_list(member, integration_id, db_session) is True
 
 
-def test_the_old_tool_route_cannot_turn_off_a_required_integration(
-    db_session: Session, admin: User, member: User, created: list[int]
-) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=True)
-    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    tool = get_openapi_tool_for_integration(integration_id, db_session)
-    assert tool is not None
-
-    def set_preference(enabled: bool) -> None:
-        update_tool_user_preferences(
-            tool.id, ToolUserPreferences(enabled_in_chat=enabled), db_session, member
-        )
-
-    assert _status(lambda: set_preference(False)) == 400
-    db_session.rollback()
-    # The refused choice was not saved, so a lower setting leaves it on.
-    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
-    assert _enabled_in_member_list(member, integration_id, db_session) is True
-
-
-def _lose_organization_connection(integration_id: int, db_session: Session) -> None:
-    """A connection that goes away with no admin action, as when the provider
-    revokes it. The route refuses this for a Required integration."""
-    delete_connection__no_commit(db_session, integration_id, None)
-    db_session.commit()
-
-
-@pytest.mark.parametrize("required_for", ["company", "group"])
-def test_a_required_integration_keeps_its_organization_connection(
-    db_session: Session, admin: User, created: list[int], required_for: str
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, sign_in=True
-    )
-    admin_api.save_organization_connection(
-        integration_id,
-        ConnectionFieldsRequest(fields={"api_key": "k"}),
-        admin,
-        db_session,
-    )
-    group = make_group(db_session)
-    if required_for == "company":
-        _set_policy(
-            admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session
-        )
-    else:
-        admin_api.set_integration_group_settings(
-            integration_id,
-            IntegrationGroupSettingsUpdate(
-                group_settings=[
-                    IntegrationGroupSettingChange(
-                        group_id=group.id,
-                        installation_policy=PluginInstallationPolicy.REQUIRED,
-                    )
-                ]
-            ),
-            admin,
-            db_session,
-        )
-
-    with pytest.raises(OnyxError, match="Lower its install setting"):
-        admin_api.delete_organization_connection(integration_id, admin, db_session)
-    db_session.rollback()
-    assert not admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
-
-    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
-    if required_for == "group":
-        admin_api.set_integration_group_settings(
-            integration_id,
-            IntegrationGroupSettingsUpdate(
-                group_settings=[
-                    IntegrationGroupSettingChange(
-                        group_id=group.id, installation_policy=None
-                    )
-                ]
-            ),
-            admin,
-            db_session,
-        )
-    admin_api.delete_organization_connection(integration_id, admin, db_session)
-    assert admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
-
-
-def test_a_sign_in_keeps_the_integration_on_under_a_lower_setting(
-    db_session: Session, admin: User, member: User, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, own_key=True
-    )
-    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
-    api.save_member_connection(
-        integration_id,
-        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
-        member,
-        db_session,
-    )
-
-    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
-
-    assert _enabled_in_member_list(member, integration_id, db_session) is True
-    # A user who did not sign in has no saved choice, so Available is off.
-    assert _enabled_in_member_list(admin, integration_id, db_session) is False
-
-
-def test_a_sign_in_keeps_a_saved_off_choice(
-    db_session: Session, admin: User, member: User, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, own_key=True
-    )
-    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
-    _set_enabled(member, integration_id, False, db_session)
-
-    api.save_member_connection(
-        integration_id,
-        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
-        member,
-        db_session,
-    )
-
-    assert _enabled_in_member_list(member, integration_id, db_session) is False
-
-
-def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
-    db_session: Session, admin: User, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, sign_in=True
-    )
-    admin_api.save_organization_connection(
-        integration_id,
-        ConnectionFieldsRequest(fields={"api_key": "k"}),
-        admin,
-        db_session,
-    )
-    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
-    _lose_organization_connection(integration_id, db_session)
-    assert admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
-
-    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
-
-    assert _installation_policy(db_session, integration_id) is (
-        PluginInstallationPolicy.AVAILABLE
-    )
-
-
-def test_an_integration_that_needs_setup_takes_only_a_lower_setting(
-    db_session: Session, admin: User, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin,
-        db_session,
-        created,
-        for_organization=True,
-        sign_in=True,
-        installation_policy=PluginInstallationPolicy.DEFAULT,
-    )
-    assert admin_api.get_integration_admin(
-        integration_id, admin, db_session
-    ).needs_setup
-
-    def refused(policy: PluginInstallationPolicy) -> bool:
-        status = _status(lambda: _set_policy(admin, integration_id, policy, db_session))
-        db_session.rollback()
-        return status == 400
-
-    assert refused(PluginInstallationPolicy.REQUIRED)
-    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
-    assert _installation_policy(db_session, integration_id) is (
-        PluginInstallationPolicy.AVAILABLE
-    )
-    assert refused(PluginInstallationPolicy.DEFAULT)
-    _set_policy(
-        admin, integration_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session
-    )
-    assert _installation_policy(db_session, integration_id) is (
-        PluginInstallationPolicy.NOT_AVAILABLE
-    )
-
-
-def test_the_old_tool_route_does_not_install_one_that_needs_setup(
-    db_session: Session, admin: User, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, sign_in=True
-    )
-    tool = get_openapi_tool_for_integration(integration_id, db_session)
-    assert tool is not None
-
-    def install() -> None:
-        update_custom_tool(
-            tool.id, CustomToolUpdate(default_chat_enabled=True), db_session, admin
-        )
-
-    assert _status(install) == 400
-    db_session.rollback()
-    assert _installation_policy(db_session, integration_id) is (
-        PluginInstallationPolicy.AVAILABLE
-    )
-
-
-def test_a_required_integration_that_needs_setup_is_not_created(
-    db_session: Session, admin: User, created: list[int]
-) -> None:
-    def create() -> int:
-        return _create(
-            admin,
-            db_session,
-            created,
-            for_organization=True,
-            sign_in=True,
-            installation_policy=PluginInstallationPolicy.REQUIRED,
-        )
-
-    before = len(admin_api.list_integrations_admin(admin, db_session))
-    assert _status(create) == 400
-    db_session.rollback()
-    assert len(admin_api.list_integrations_admin(admin, db_session)) == before
-    # One with no sign-in needs no setup, so Required is accepted.
-    integration_id = _create(
-        admin,
-        db_session,
-        created,
-        for_organization=True,
-        installation_policy=PluginInstallationPolicy.REQUIRED,
-    )
-    assert _installation_policy(db_session, integration_id) is (
-        PluginInstallationPolicy.REQUIRED
-    )
-
-
 def test_member_cannot_switch_an_integration_with_no_access(
     db_session: Session,
     admin: User,
@@ -637,18 +367,18 @@ def test_member_cannot_switch_an_integration_with_no_access(
     member: User,
     created: list[int],
 ) -> None:
-    private_id = _create(scoped, db_session, created, for_organization=False)
-    hidden_id = _create(admin, db_session, created, for_organization=True)
+    off_id = _create(scoped, db_session, created, state=IntegrationAvailability.OFF)
+    hidden_id = _create(admin, db_session, created)
     _set_policy(admin, hidden_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session)
 
-    for integration_id in (private_id, hidden_id, -1):
+    for integration_id in (off_id, hidden_id, -1):
         with pytest.raises(OnyxError) as error:
             _set_enabled(member, integration_id, True, db_session)
         assert error.value.status_code == 404
         db_session.rollback()
 
 
-def test_a_row_gives_each_of_the_four_states(
+def test_a_row_gives_each_member_state(
     db_session: Session,
     admin: User,
     scoped: User,
@@ -659,158 +389,434 @@ def test_a_row_gives_each_of_the_four_states(
         access = _member_access(member, integration_id, db_session)
         return access.state if access is not None else None
 
-    no_sign_in = _create(admin, db_session, created, for_organization=True)
-    needs_key = _create(admin, db_session, created, for_organization=True, sign_in=True)
-    private_id = _create(scoped, db_session, created, for_organization=False)
+    no_sign_in = _create(admin, db_session, created)
+    needs_key = _create(admin, db_session, created, sign_in=True)
+    off_id = _create(scoped, db_session, created, state=IntegrationAvailability.OFF)
 
-    assert state(no_sign_in) is MemberIntegrationState.TURN_ON
+    assert state(no_sign_in) is MemberIntegrationState.NOT_CONNECTED
     assert _set_enabled(member, no_sign_in, True, db_session).state is (
-        MemberIntegrationState.ON
+        MemberIntegrationState.CONNECTED
     )
+    # Its sign-in is not set up, which only an admin can fix.
     assert _set_enabled(member, needs_key, True, db_session).state is (
-        MemberIntegrationState.SIGN_IN
+        MemberIntegrationState.NOT_AVAILABLE
     )
 
-    assert state(private_id) is None
+    _set_policy(admin, no_sign_in, PluginInstallationPolicy.NOT_AVAILABLE, db_session)
+    assert state(no_sign_in) is None
+
+    assert state(off_id) is None
     admin_rows = {
         row.id: row for row in admin_api.list_integrations_admin(admin, db_session)
     }
-    private = admin_rows[private_id]
-    assert private.access.state is MemberIntegrationState.NO_ACCESS
-    assert private.access.can_manage is True
-    assert private.access.is_owner is False
-    assert private.access.shared_with_everyone is False
-    assert private.access.owner_email == scoped.email
-    assert private.installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
-    assert admin_rows[needs_key].access.shared_with_everyone is True
-    assert admin_rows[needs_key].access.is_owner is True
+    off_one = admin_rows[off_id]
+    assert off_one.access.state is MemberIntegrationState.NOT_AVAILABLE
+    assert off_one.access.can_manage is True
+    assert off_one.state is IntegrationAvailability.OFF
+    assert off_one.created_by_email == scoped.email
+    # A scoped manager's integration is given to the manager.
     owner_rows = {
         row.id: row for row in api.list_integrations_for_member(scoped, db_session)
     }
-    assert owner_rows[private_id].access.state is MemberIntegrationState.ON
-    assert owner_rows[private_id].access.is_owner is True
+    assert owner_rows[off_id].access.state is MemberIntegrationState.CONNECTED
+
+
+def test_connect_and_disconnect_turn_an_integration_on_and_off(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    no_sign_in = _create(admin, db_session, created)
+    individual = _create(admin, db_session, created, own_key=True)
+
+    # Available is opt-in, also with no sign-in of the member's own.
+    access = _member_access(member, no_sign_in, db_session)
+    assert access is not None
+    assert (access.state, access.reason) == (
+        MemberIntegrationState.NOT_CONNECTED,
+        IntegrationStateReason.NEVER_CONNECTED,
+    )
+    assert _set_enabled(member, no_sign_in, True, db_session).state is (
+        MemberIntegrationState.CONNECTED
+    )
+    access = api.delete_member_connection(no_sign_in, member, db_session).access
+    assert (access.state, access.reason) == (
+        MemberIntegrationState.NOT_CONNECTED,
+        IntegrationStateReason.TURNED_OFF,
+    )
+
+    # The member's own key turns an individual sign-in on.
+    api.save_member_connection(
+        individual, ConnectionFieldsRequest(fields={"api_key": "k"}), member, db_session
+    )
+    access = _member_access(member, individual, db_session)
+    assert access is not None
+    assert (access.state, access.user_enabled) == (
+        MemberIntegrationState.CONNECTED,
+        True,
+    )
+    # An individual sign-in that works turns on with Connect.
+    set_integration_preferences__no_commit(member.id, [individual], False, db_session)
+    db_session.commit()
+    assert _set_enabled(member, individual, True, db_session).state is (
+        MemberIntegrationState.CONNECTED
+    )
+    # Off deletes the member's sign-in, as Disconnect does.
+    access = _set_enabled(member, individual, False, db_session)
+    assert (access.state, access.reason) == (
+        MemberIntegrationState.NOT_CONNECTED,
+        IntegrationStateReason.TURNED_OFF,
+    )
+    assert _status(lambda: _set_enabled(member, individual, True, db_session)) == 400
+    api.save_member_connection(
+        individual, ConnectionFieldsRequest(fields={"api_key": "k"}), member, db_session
+    )
+    disconnected = api.delete_member_connection(individual, member, db_session)
+    assert (disconnected.access.state, disconnected.access.reason) == (
+        MemberIntegrationState.NOT_CONNECTED,
+        IntegrationStateReason.TURNED_OFF,
+    )
+    assert disconnected.status.state is not ConnectionState.CONNECTED
+
+    # An individual sign-in connects through its own sign-in.
+    assert _status(lambda: _set_enabled(member, individual, True, db_session)) == 400
+
+    # A member cannot disconnect a Required integration.
+    _set_policy(admin, no_sign_in, PluginInstallationPolicy.REQUIRED, db_session)
+    assert (
+        _status(lambda: api.delete_member_connection(no_sign_in, member, db_session))
+        == 400
+    )
+    db_session.rollback()
+
+
+def test_one_availability_write_sets_who_gets_an_integration(
+    db_session: Session,
+    admin: User,
+    group: UserGroup,
+    created: list[int],
+) -> None:
+    integration_id = _create(admin, db_session, created)
+
+    detail = admin_api.set_integration_availability(
+        integration_id,
+        IntegrationAvailabilityUpdate(
+            state=IntegrationAvailability.REQUIRED,
+            group_settings=[
+                IntegrationGroupSettingChange(
+                    group_id=group.id, state=IntegrationAvailability.AVAILABLE
+                )
+            ],
+        ),
+        admin,
+        db_session,
+    )
+
+    assert detail.state is IntegrationAvailability.REQUIRED
+    assert [(s.group_id, s.state) for s in detail.group_settings] == [
+        (group.id, IntegrationAvailability.AVAILABLE)
+    ]
+    detail = admin_api.set_integration_availability(
+        integration_id,
+        IntegrationAvailabilityUpdate(state=IntegrationAvailability.OFF),
+        admin,
+        db_session,
+    )
+    assert detail.state is IntegrationAvailability.OFF
+    assert len(detail.group_settings) == 1
+
+
+def test_saving_off_again_gives_no_one_access(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created)
+    assert _member_state(member, integration_id, db_session) is not None
+
+    for _ in range(2):
+        _set_policy(
+            admin, integration_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session
+        )
+        assert _member_state(member, integration_id, db_session) is None
 
 
 def test_admin_sets_each_install_setting(
     db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=True)
+    integration_id = _create(admin, db_session, created)
 
-    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
-    assert _enabled_in_member_list(member, integration_id, db_session) is True
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+    # Available is opt-in: the member connects it.
+    assert _enabled_in_member_list(member, integration_id, db_session) is False
     _set_policy(
         admin, integration_id, PluginInstallationPolicy.NOT_AVAILABLE, db_session
     )
     assert _enabled_in_member_list(member, integration_id, db_session) is None
-    for policy in PluginInstallationPolicy:
+    for policy in AVAILABILITY_OF_POLICY:
         _set_policy(admin, integration_id, policy, db_session)
         assert _installation_policy(db_session, integration_id) is policy
+    # An integration has no Default setting.
+    with pytest.raises(ValueError):
+        IntegrationGroupSettingChange.model_validate(
+            {"group_id": 1, "state": "DEFAULT"}
+        )
 
 
 def test_install_setting_opens_a_private_integration(
     db_session: Session, admin: User, scoped: User, member: User, created: list[int]
 ) -> None:
-    integration_id = _create(scoped, db_session, created, for_organization=False)
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
     assert _enabled_in_member_list(member, integration_id, db_session) is None
 
-    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
-    assert _enabled_in_member_list(member, integration_id, db_session) is True
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+    assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
-def _share(
-    user: User, integration_id: int, user_ids: list[UUID], db_session: Session
-) -> None:
-    api.set_integration_shares(
+def _give(
+    user: User,
+    integration_id: int,
+    user_ids: list[UUID],
+    db_session: Session,
+    group_settings: list[IntegrationGroupSettingChange] | None = None,
+) -> AdminIntegrationDetail:
+    """Give the integration to ``user_ids``, keeping its company setting."""
+    return admin_api.set_integration_availability(
         integration_id,
-        IntegrationSharesUpdate(user_ids=user_ids, group_ids=[]),
+        IntegrationAvailabilityUpdate(
+            state=AVAILABILITY_OF_POLICY[
+                _installation_policy(db_session, integration_id)
+            ],
+            group_settings=group_settings or [],
+            user_ids=user_ids,
+        ),
         user,
         db_session,
     )
 
 
-def test_owner_shares_a_private_integration(
+@pytest.fixture
+def managed_group(
+    db_session: Session, scoped: User, member: User
+) -> Generator[UserGroup, None, None]:
+    """A group that ``scoped`` manages, with ``member`` in it."""
+    made = make_group(db_session)
+    add_user_to_group(db_session, member, made)
+    db_session.add(
+        User__UserGroup(user_id=scoped.id, user_group_id=made.id, is_manager=True)
+    )
+    db_session.commit()
+    try:
+        yield made
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == made.id)
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == made.id))
+        db_session.commit()
+
+
+@pytest.mark.parametrize("directory_admin_only", [False, True])
+def test_the_user_picker_offers_the_users_the_caller_can_give_to(
     db_session: Session,
+    make_test_user: MakeTestUser,
+    admin: User,
     scoped: User,
     member: User,
     other: User,
+    managed_group: UserGroup,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+    directory_admin_only: bool,
+) -> None:
+    settings = users_api.get_security_settings().model_copy(
+        update={"user_directory_admin_only": directory_admin_only}
+    )
+    monkeypatch.setattr(users_api, "get_security_settings", lambda: settings)
+    action_manager = make_test_user("u15-action-manager")
+    action_manager.effective_permissions = [Permission.MANAGE_ACTIONS.value]
+    db_session.commit()
+    wanted = {admin.id, scoped.id, member.id, other.id, action_manager.id}
+
+    def offered(user: User) -> set[UUID]:
+        return {
+            snapshot.id
+            for snapshot in users_api.list_all_users_basic_info(
+                request=MagicMock(state=SimpleNamespace(token_scopes=None)),
+                include_api_keys=False,
+                user=user,
+                db_session=db_session,
+                manageable_for=Permission.MANAGE_ACTIONS,
+            )
+            if snapshot.id in wanted
+        }
+
+    assert offered(admin) == wanted
+    assert offered(action_manager) == wanted
+    assert offered(scoped) == {scoped.id, member.id}
+    assert offered(member) == set()
+
+
+def test_a_scoped_manager_gives_its_integration_within_its_groups(
+    db_session: Session,
+    admin: User,
+    scoped: User,
+    member: User,
+    other: User,
+    managed_group: UserGroup,
     created: list[int],
 ) -> None:
-    integration_id = _create(scoped, db_session, created, for_organization=False)
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
+    detail = admin_api.get_integration_admin(integration_id, scoped, db_session)
+    assert (
+        detail.access_scope.can_set_company_access,
+        detail.access_scope.group_ids,
+    ) == (False, [managed_group.id])
+    assert (
+        admin_api.get_integration_admin(
+            integration_id, admin, db_session
+        ).access_scope.group_ids
+        is None
+    )
     assert _enabled_in_member_list(member, integration_id, db_session) is None
 
-    _share(scoped, integration_id, [member.id], db_session)
-    shares = api.get_integration_shares(integration_id, scoped, db_session)
-    assert [(share.user_id, share.email) for share in shares.user_shares] == [
-        (member.id, member.email)
-    ]
+    given = _give(scoped, integration_id, [scoped.id, member.id], db_session)
+    assert {grant.user_id for grant in given.user_grants} == {scoped.id, member.id}
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
-    assert _status(lambda: _share(member, integration_id, [], db_session)) == 403
-    db_session.rollback()
+    # A user outside the manager's groups, the company setting, and a member
+    # who manages nothing are refused.
     assert (
-        _status(lambda: api.get_integration_shares(integration_id, member, db_session))
+        _status(
+            lambda: _give(scoped, integration_id, [scoped.id, other.id], db_session)
+        )
         == 403
     )
     db_session.rollback()
-    assert _status(lambda: _share(other, integration_id, [], db_session)) == 404
-    db_session.rollback()
-
-    _share(scoped, integration_id, [], db_session)
-    assert _enabled_in_member_list(member, integration_id, db_session) is None
-
-
-def test_a_scoped_manager_shares_only_its_own_integration(
-    db_session: Session,
-    admin: User,
-    scoped: User,
-    member: User,
-    created: list[int],
-) -> None:
-    of_admin = _create(admin, db_session, created, for_organization=False)
-    _share(admin, of_admin, [scoped.id], db_session)
-
-    assert _status(lambda: _share(scoped, of_admin, [member.id], db_session)) == 403
-    db_session.rollback()
-
-    of_scoped = _create(scoped, db_session, created, for_organization=False)
-    _share(admin, of_scoped, [member.id], db_session)
-    assert _enabled_in_member_list(member, of_scoped, db_session) is False
-
-
-def test_sharing_setting_off_stops_a_new_share(
-    db_session: Session, scoped: User, member: User, created: list[int]
-) -> None:
-    integration_id = _create(scoped, db_session, created, for_organization=False)
-    with patch(
-        "onyx.db.plugin.load_settings",
-        return_value=type("S", (), {"plugin_sharing": False})(),
-    ):
-        assert (
-            _status(lambda: _share(scoped, integration_id, [member.id], db_session))
-            == 403
+    assert (
+        _status(
+            lambda: _set_policy(
+                scoped, integration_id, PluginInstallationPolicy.AVAILABLE, db_session
+            )
         )
+        == 403
+    )
+    db_session.rollback()
+    assert _status(lambda: _give(member, integration_id, [], db_session)) == 403
+    db_session.rollback()
+
+    # A group setting within its groups.
+    _give(
+        scoped,
+        integration_id,
+        [scoped.id],
+        db_session,
+        [
+            IntegrationGroupSettingChange(
+                group_id=managed_group.id, state=IntegrationAvailability.AVAILABLE
+            )
+        ],
+    )
+    assert _enabled_in_member_list(member, integration_id, db_session) is False
 
 
-def test_making_a_private_integration_available_keeps_its_shares(
+def test_a_scoped_manager_stops_managing_an_integration_given_outside_its_scope(
+    db_session: Session,
+    admin: User,
+    scoped: User,
+    group: UserGroup,
+    managed_group: UserGroup,  # noqa: ARG001
+    created: list[int],
+) -> None:
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
+    assert admin_api.get_integration_admin(
+        integration_id, scoped, db_session
+    ).can_manage
+    _give(
+        admin,
+        integration_id,
+        [scoped.id],
+        db_session,
+        [
+            IntegrationGroupSettingChange(
+                group_id=group.id, state=IntegrationAvailability.AVAILABLE
+            )
+        ],
+    )
+
+    assert not admin_api.get_integration_admin(
+        integration_id, scoped, db_session
+    ).can_manage
+    for write in (
+        lambda: admin_api.update_integration(
+            integration_id, IntegrationUpdate(name="Renamed"), scoped, db_session
+        ),
+        lambda: admin_api.delete_integration(integration_id, scoped, db_session),
+        lambda: admin_api.refresh_integration_actions(
+            integration_id, scoped, db_session
+        ),
+        lambda: admin_api.link_integration_server_url(
+            integration_id,
+            ServerUrlRequest(url="https://more.example.com"),
+            scoped,
+            db_session,
+        ),
+        lambda: admin_api.save_organization_connection(
+            integration_id,
+            ConnectionFieldsRequest(fields={"api_key": "k"}),
+            scoped,
+            db_session,
+        ),
+        lambda: _give(scoped, integration_id, [scoped.id], db_session),
+    ):
+        assert _status(write) == 403
+        db_session.rollback()
+
+
+def test_a_scoped_manager_cannot_change_an_integration_of_another(
     db_session: Session,
     admin: User,
     scoped: User,
     member: User,
+    managed_group: UserGroup,  # noqa: ARG001
     created: list[int],
 ) -> None:
-    integration_id = _create(scoped, db_session, created, for_organization=False)
-    _share(scoped, integration_id, [member.id], db_session)
+    of_admin = _create(admin, db_session, created, state=IntegrationAvailability.OFF)
+    _give(admin, of_admin, [scoped.id, member.id], db_session)
+
+    # It can use the integration, so it sees it, but not whom it is given to.
+    assert (
+        admin_api.get_integration_admin(of_admin, scoped, db_session).user_grants == []
+    )
+
+    assert _status(lambda: _give(scoped, of_admin, [member.id], db_session)) == 403
+    db_session.rollback()
+
+
+def test_making_an_off_integration_available_keeps_its_users(
+    db_session: Session,
+    admin: User,
+    member: User,
+    created: list[int],
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.OFF
+    )
+    _give(admin, integration_id, [member.id], db_session)
 
     _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
     assert (
         _installation_policy(db_session, integration_id)
         is PluginInstallationPolicy.AVAILABLE
     )
-    assert _enabled_in_member_list(member, integration_id, db_session) is False
-
-    assert (
-        _status(lambda: _share(admin, integration_id, [member.id], db_session)) == 400
-    )
+    assert [
+        grant.user_id
+        for grant in admin_api.get_integration_admin(
+            integration_id, admin, db_session
+        ).user_grants
+    ] == [member.id]
 
 
 @pytest.fixture
@@ -837,14 +843,20 @@ def _set_group_setting(
     policy: PluginInstallationPolicy | None,
     db_session: Session,
 ) -> None:
-    admin_api.set_integration_group_settings(
+    admin_api.set_integration_availability(
         integration_id,
-        IntegrationGroupSettingsUpdate(
+        IntegrationAvailabilityUpdate(
+            state=AVAILABILITY_OF_POLICY[
+                _installation_policy(db_session, integration_id)
+            ],
             group_settings=[
                 IntegrationGroupSettingChange(
-                    group_id=group_id, installation_policy=policy
+                    group_id=group_id,
+                    state=AVAILABILITY_OF_POLICY[policy]
+                    if policy is not None
+                    else None,
                 )
-            ]
+            ],
         ),
         user,
         db_session,
@@ -866,7 +878,9 @@ def test_a_group_setting_gives_the_group_access_and_others_see_no_access(
     group: UserGroup,
     created: list[int],
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=False)
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.OFF
+    )
     assert _member_state(member, integration_id, db_session) is None
     assert _member_state(other, integration_id, db_session) is None
 
@@ -874,25 +888,20 @@ def test_a_group_setting_gives_the_group_access_and_others_see_no_access(
         admin, integration_id, group.id, PluginInstallationPolicy.AVAILABLE, db_session
     )
     detail = admin_api.get_integration_admin(integration_id, admin, db_session)
-    assert [
-        (setting.group_id, setting.installation_policy)
-        for setting in detail.group_settings
-    ] == [(group.id, PluginInstallationPolicy.AVAILABLE)]
+    assert [(setting.group_id, setting.state) for setting in detail.group_settings] == [
+        (group.id, IntegrationAvailability.AVAILABLE)
+    ]
     assert (
         _member_state(member, integration_id, db_session)
-        is MemberIntegrationState.TURN_ON
+        is MemberIntegrationState.NOT_CONNECTED
     )
     [row] = [
         row
         for row in api.list_integrations_for_member(other, db_session)
         if row.id == integration_id
     ]
-    assert row.access.state is MemberIntegrationState.NO_ACCESS
-    assert (row.access.owner_email, row.credential_fields, row.server_url) == (
-        None,
-        [],
-        None,
-    )
+    assert row.access.state is MemberIntegrationState.NOT_AVAILABLE
+    assert (row.credential_fields, row.server_url) == ([], None)
 
     _set_group_setting(admin, integration_id, group.id, None, db_session)
     assert (
@@ -905,56 +914,43 @@ def test_a_group_setting_gives_the_group_access_and_others_see_no_access(
     assert _member_state(other, integration_id, db_session) is None
 
 
-def test_a_group_setting_keeps_the_shares(
+def test_a_group_setting_keeps_the_users(
     db_session: Session,
     admin: User,
     other: User,
     group: UserGroup,
     created: list[int],
 ) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=False)
-    _share(admin, integration_id, [other.id], db_session)
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.OFF
+    )
+    _give(admin, integration_id, [other.id], db_session)
 
     _set_group_setting(
-        admin, integration_id, group.id, PluginInstallationPolicy.DEFAULT, db_session
+        admin, integration_id, group.id, PluginInstallationPolicy.AVAILABLE, db_session
     )
 
     assert [
-        share.user_id
-        for share in api.get_integration_shares(
+        grant.user_id
+        for grant in admin_api.get_integration_admin(
             integration_id, admin, db_session
-        ).user_shares
+        ).user_grants
     ] == [other.id]
     assert (
         _member_state(other, integration_id, db_session)
-        is MemberIntegrationState.TURN_ON
+        is MemberIntegrationState.NOT_CONNECTED
     )
 
 
-def test_a_group_share_of_a_private_integration_stays_hidden(
-    db_session: Session,
-    admin: User,
-    other: User,
-    group: UserGroup,
-    created: list[int],
-) -> None:
-    integration_id = _create(admin, db_session, created, for_organization=False)
-    api.set_integration_shares(
-        integration_id,
-        IntegrationSharesUpdate(user_ids=[], group_ids=[group.id]),
-        admin,
-        db_session,
-    )
-    assert _member_state(other, integration_id, db_session) is None
-
-
-def test_only_an_organization_wide_manager_sets_a_group_setting(
+def test_a_scoped_manager_sets_no_setting_of_a_group_it_does_not_manage(
     db_session: Session,
     scoped: User,
     group: UserGroup,
     created: list[int],
 ) -> None:
-    integration_id = _create(scoped, db_session, created, for_organization=False)
+    integration_id = _create(
+        scoped, db_session, created, state=IntegrationAvailability.OFF
+    )
     assert (
         _status(
             lambda: _set_group_setting(
@@ -969,70 +965,249 @@ def test_only_an_organization_wide_manager_sets_a_group_setting(
     )
 
 
-def test_a_group_setting_of_one_that_needs_setup_only_goes_down(
-    db_session: Session, admin: User, group: UserGroup, created: list[int]
+def test_only_more_access_waits_for_the_setup(
+    db_session: Session,
+    admin: User,
+    member: User,
+    other: User,
+    group: UserGroup,
+    managed_group: UserGroup,
+    created: list[int],
 ) -> None:
     integration_id = _create(
         admin,
         db_session,
         created,
-        for_organization=True,
+        state=IntegrationAvailability.AVAILABLE,
         sign_in=True,
-        installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
     )
 
-    def refused(policy: PluginInstallationPolicy | None) -> bool:
-        status = _status(
-            lambda: _set_group_setting(
-                admin, integration_id, group.id, policy, db_session
-            )
-        )
-        db_session.rollback()
-        return status == 400
-
-    assert refused(PluginInstallationPolicy.REQUIRED)
-    _set_group_setting(
-        admin, integration_id, group.id, PluginInstallationPolicy.AVAILABLE, db_session
-    )
-    # No own setting gives the group the company setting, which is higher.
-    assert refused(None)
-    detail = admin_api.get_integration_admin(integration_id, admin, db_session)
-    assert [setting.installation_policy for setting in detail.group_settings] == [
-        PluginInstallationPolicy.AVAILABLE
-    ]
-
-
-def test_a_private_one_that_needs_setup_takes_no_group_setting(
-    db_session: Session, admin: User, group: UserGroup, created: list[int]
-) -> None:
-    integration_id = _create(
-        admin, db_session, created, for_organization=False, sign_in=True
-    )
-
-    status = _status(
-        lambda: _set_group_setting(
-            admin,
+    def put(
+        state: IntegrationAvailability,
+        user_ids: list[UUID] | None = None,
+        *groups: tuple[UserGroup, IntegrationAvailability | None],
+    ) -> AdminIntegrationDetail:
+        return admin_api.set_integration_availability(
             integration_id,
-            group.id,
-            PluginInstallationPolicy.AVAILABLE,
+            IntegrationAvailabilityUpdate(
+                state=state,
+                group_settings=[
+                    IntegrationGroupSettingChange(group_id=g.id, state=s)
+                    for g, s in groups
+                ],
+                user_ids=user_ids,
+            ),
+            admin,
             db_session,
         )
+
+    available = IntegrationAvailability.AVAILABLE
+    put(
+        available,
+        [member.id, other.id],
+        (group, IntegrationAvailability.REQUIRED),
     )
+    _lose_organization_connection(integration_id, db_session)
+
+    # Less access than now: a user, a group setting, and a group with no
+    # setting of its own that goes Off.
+    assert [grant.user_id for grant in put(available, [member.id]).user_grants] == [
+        member.id
+    ]
+    assert put(available, None, (group, None)).group_settings == []
+    put(available, None, (managed_group, IntegrationAvailability.OFF))
+    # More access than now.
+    for more in (
+        lambda: put(IntegrationAvailability.REQUIRED),
+        lambda: put(available, [member.id, other.id]),
+        lambda: put(available, None, (managed_group, available)),
+        lambda: put(available, None, (group, IntegrationAvailability.REQUIRED)),
+    ):
+        assert _status(more) == 400
+        db_session.rollback()
+
+
+@pytest.mark.parametrize("route", ["delete_connection", "enabled", "tool_preferences"])
+def test_a_member_cannot_disconnect_a_required_integration(
+    db_session: Session,
+    admin: User,
+    member: User,
+    created: list[int],
+    route: str,
+) -> None:
+    integration_id = _create(admin, db_session, created, own_key=True)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        member,
+        db_session,
+    )
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+    disconnect = {
+        "delete_connection": lambda: api.delete_member_connection(
+            integration_id, member, db_session
+        ),
+        "enabled": lambda: _set_enabled(member, integration_id, False, db_session),
+        "tool_preferences": lambda: update_tool_user_preferences(
+            tool.id, ToolUserPreferences(enabled_in_chat=False), db_session, member
+        ),
+    }[route]
+
+    with pytest.raises(OnyxError, match="Required. You cannot disconnect it."):
+        disconnect()
     db_session.rollback()
 
-    assert status == 400
-    # A removal of a setting that the group does not have raises nothing.
-    _set_group_setting(admin, integration_id, group.id, None, db_session)
+    row = api.get_integration_for_member(integration_id, member, db_session)
+    assert row.status.state is ConnectionState.CONNECTED
+    assert row.access.state is MemberIntegrationState.CONNECTED
 
 
-def test_lower_company_and_group_settings_save_in_one_request(
-    db_session: Session, admin: User, group: UserGroup, created: list[int]
+def test_the_old_tool_route_cannot_turn_off_a_required_integration(
+    db_session: Session, admin: User, member: User, created: list[int]
 ) -> None:
-    """Installed by default for the group is lower than the stored Required,
-    and higher than the new Available of the company."""
-    integration_id = _create(
-        admin, db_session, created, for_organization=True, sign_in=True
+    integration_id = _create(admin, db_session, created)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    def set_preference(enabled: bool) -> None:
+        update_tool_user_preferences(
+            tool.id, ToolUserPreferences(enabled_in_chat=enabled), db_session, member
+        )
+
+    assert _status(lambda: set_preference(False)) == 400
+    db_session.rollback()
+    access = _member_access(member, integration_id, db_session)
+    assert access is not None
+    assert (access.user_enabled, access.user_choice) == (True, None)
+
+
+def _lose_organization_connection(integration_id: int, db_session: Session) -> None:
+    """A connection that goes away with no admin action, as when the provider
+    revokes it. The route refuses this for a Required integration."""
+    delete_connection__no_commit(db_session, integration_id, None)
+    db_session.commit()
+
+
+@pytest.mark.parametrize("required_for", ["company", "group"])
+def test_a_required_integration_keeps_its_organization_connection(
+    db_session: Session,
+    admin: User,
+    group: UserGroup,
+    created: list[int],
+    required_for: str,
+) -> None:
+    integration_id = _create(admin, db_session, created, sign_in=True)
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
     )
+
+    def put(
+        state: IntegrationAvailability, group_state: IntegrationAvailability | None
+    ) -> None:
+        admin_api.set_integration_availability(
+            integration_id,
+            IntegrationAvailabilityUpdate(
+                state=state,
+                group_settings=[
+                    IntegrationGroupSettingChange(group_id=group.id, state=group_state)
+                ],
+            ),
+            admin,
+            db_session,
+        )
+
+    if required_for == "company":
+        put(IntegrationAvailability.REQUIRED, None)
+    else:
+        put(IntegrationAvailability.AVAILABLE, IntegrationAvailability.REQUIRED)
+
+    with pytest.raises(OnyxError, match="Lower its install setting"):
+        admin_api.delete_organization_connection(integration_id, admin, db_session)
+    db_session.rollback()
+    assert not admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
+
+    put(IntegrationAvailability.AVAILABLE, None)
+    admin_api.delete_organization_connection(integration_id, admin, db_session)
+    assert admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
+
+
+def test_a_sign_in_keeps_the_integration_on_under_a_lower_setting(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, own_key=True)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+        member,
+        db_session,
+    )
+
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+
+    assert _enabled_in_member_list(member, integration_id, db_session) is True
+    # A user who did not sign in has no saved choice, so Available is off.
+    assert _enabled_in_member_list(admin, integration_id, db_session) is False
+
+
+def test_a_sign_in_turns_a_saved_off_choice_on(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, own_key=True)
+    set_integration_preferences__no_commit(
+        member.id, [integration_id], False, db_session
+    )
+    db_session.commit()
+
+    api.save_member_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+        member,
+        db_session,
+    )
+
+    access = _member_access(member, integration_id, db_session)
+    assert access is not None
+    assert (access.user_enabled, access.user_choice) == (True, True)
+
+
+def test_a_sign_in_of_a_user_with_no_access_saves_no_key(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.OFF, own_key=True
+    )
+    integration = db_session.get_one(Integration, integration_id)
+
+    with pytest.raises(OnyxError):
+        save_connection_fields__no_commit(
+            integration, member, {"api_key": "member-key"}, db_session
+        )
+    db_session.rollback()
+
+    assert get_connection(db_session, integration_id, member.id) is None
+
+
+def test_a_required_integration_that_lost_its_setup_takes_a_lower_setting(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, sign_in=True)
     admin_api.save_organization_connection(
         integration_id,
         ConnectionFieldsRequest(fields={"api_key": "k"}),
@@ -1041,23 +1216,58 @@ def test_lower_company_and_group_settings_save_in_one_request(
     )
     _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
     _lose_organization_connection(integration_id, db_session)
+    assert admin_api.get_integration_admin(
+        integration_id, admin, db_session
+    ).needs_setup
 
-    detail = admin_api.set_integration_group_settings(
-        integration_id,
-        IntegrationGroupSettingsUpdate(
-            installation_policy=PluginInstallationPolicy.AVAILABLE,
-            group_settings=[
-                IntegrationGroupSettingChange(
-                    group_id=group.id,
-                    installation_policy=PluginInstallationPolicy.DEFAULT,
-                )
-            ],
-        ),
-        admin,
-        db_session,
+    _set_policy(admin, integration_id, PluginInstallationPolicy.AVAILABLE, db_session)
+
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
     )
 
-    assert detail.installation_policy is PluginInstallationPolicy.AVAILABLE
-    assert [setting.installation_policy for setting in detail.group_settings] == [
-        PluginInstallationPolicy.DEFAULT
-    ]
+
+def test_the_old_tool_route_does_not_install_one_that_needs_setup(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, sign_in=True)
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    def install() -> None:
+        update_custom_tool(
+            tool.id, CustomToolUpdate(default_chat_enabled=True), db_session, admin
+        )
+
+    with pytest.raises(OnyxError, match="Finish the setup"):
+        install()
+    db_session.rollback()
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.AVAILABLE
+    )
+
+
+def test_a_required_integration_that_needs_setup_is_not_created(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    def create() -> int:
+        return _create(
+            admin,
+            db_session,
+            created,
+            state=IntegrationAvailability.REQUIRED,
+            sign_in=True,
+        )
+
+    before = len(admin_api.list_integrations_admin(admin, db_session))
+    with pytest.raises(OnyxError, match="Finish its setup, then make it Required"):
+        create()
+    db_session.rollback()
+    assert len(admin_api.list_integrations_admin(admin, db_session)) == before
+    # One with no sign-in needs no setup, so Required is accepted.
+    integration_id = _create(
+        admin, db_session, created, state=IntegrationAvailability.REQUIRED
+    )
+    assert _installation_policy(db_session, integration_id) is (
+        PluginInstallationPolicy.REQUIRED
+    )

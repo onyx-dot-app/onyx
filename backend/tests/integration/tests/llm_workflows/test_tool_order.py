@@ -132,7 +132,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         }
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",

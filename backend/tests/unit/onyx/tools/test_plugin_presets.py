@@ -251,6 +251,7 @@ def _use_plugins(
             id=integration_id,
             kind=IntegrationKind.MCP,
             server_url=url,
+            mcp_server_urls=[url],
             extra_server_urls=[],
         )
         for integration_id, url in ((7, _CRM_URL), (9, _OTHER_CRM_URL))

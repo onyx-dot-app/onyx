@@ -6319,9 +6319,11 @@ class UserPluginPreference(Base):
 
 class Integration(Base):
     """A connection from Onyx to one service: an MCP server or an HTTP API. It
-    stands alone and owns its access: the owner, the install setting, the
-    shares (``integration__user``, ``integration__user_group``) and the on/off
-    choice of each user (``user_integration_preference``). A plugin gives no
+    stands alone and owns its access: the install setting of the company and
+    of groups (``integration__user_group``), the admin grants to users
+    (``integration__user``) and the on/off choice of each user
+    (``user_integration_preference``). It is for the organization: an
+    action manager adds it and gives it to people. A plugin gives no
     access to it. The settings of each kind stay on the kind's own table
     (``mcp_server``, ``external_app``, or the OpenAPI ``tool`` row), which this
     row points at, as ``GatedApp`` does.
@@ -6345,17 +6347,18 @@ class Integration(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The owner always has access. NULL when not known, as for an external
-    # app made before this column, or when the owner was deleted. The person
-    # who signs in is ``IntegrationConnection.user_id``.
+    # The creator, for display and for the integrations that a scoped
+    # manager manages. It gives no access. NULL when not known, or when the
+    # creator was deleted. The person who signs in is
+    # ``IntegrationConnection.user_id``.
     owner_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
-    # The company install setting. NOT_AVAILABLE is private: only the owner
-    # and the shares have access.
+    # The company install setting. NOT_AVAILABLE (Off): only the groups with
+    # their own setting above it and the granted users have access.
     installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
         Enum(PluginInstallationPolicy, native_enum=False),
         nullable=False,
@@ -6392,14 +6395,14 @@ class Integration(Base):
     extra_server_urls: Mapped[list[str]] = mapped_column(
         postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
     )
-    # The row of its kind that holds the settings: exactly one is set, and it
-    # matches kind. Deleting that row deletes the integration.
-    mcp_server_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("mcp_server.id", ondelete="CASCADE"),
-        nullable=True,
-        unique=True,
-    )
+    # The entry of the Onyx integration catalog
+    # (onyx/integrations/integration_catalog.json) that the integration was
+    # set up from; None for a server that an admin added by URL. Many
+    # integrations can come from one entry.
+    catalog_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The API row of its kind that holds the settings. Deleting that row
+    # deletes the integration. The settings of an MCP integration are its
+    # mcp_server rows, which point at it.
     external_app_id: Mapped[int | None] = mapped_column(
         Integer,
         ForeignKey("external_app.id", ondelete="CASCADE"),
@@ -6447,12 +6450,10 @@ class Integration(Base):
         # REST app has both tool_id and api_app_id; a GraphQL app has only
         # api_app_id.
         CheckConstraint(
-            "num_nonnulls(mcp_server_id, external_app_id, "
-            "coalesce(tool_id, api_app_id)) = 1",
-            name="ck_integration_single_kind_row",
-        ),
-        CheckConstraint(
-            "(kind = 'mcp') = (mcp_server_id IS NOT NULL)",
+            "CASE WHEN kind = 'mcp' "
+            "THEN num_nonnulls(external_app_id, tool_id, api_app_id) = 0 "
+            "ELSE num_nonnulls(external_app_id, coalesce(tool_id, api_app_id)) = 1 "
+            "END",
             name="ck_integration_kind_row",
         ),
         CheckConstraint("kind IN ('mcp', 'api')", name="ck_integration_kind"),
@@ -6562,6 +6563,17 @@ class IntegrationAction(Base):
 
     integration: Mapped["Integration"] = relationship(
         "Integration", back_populates="actions"
+    )
+    # The MCP server of the tool, for an action of an MCP integration.
+    mcp_server_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "mcp_server.id",
+            ondelete="CASCADE",
+            name="fk_integration_action_mcp_server",
+        ),
+        nullable=True,
+        index=True,
     )
 
     __table_args__ = (
@@ -6719,6 +6731,9 @@ class IntegrationConnection(Base):
 
 
 class Integration__User(Base):
+    """An admin grant of an integration to one user, who gets it as
+    Available."""
+
     __tablename__ = "integration__user"
 
     integration_id: Mapped[int] = mapped_column(
@@ -6752,15 +6767,10 @@ class Integration__UserGroup(Base):
         ForeignKey("user_group.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    # NULL: the row holds only a group install setting and grants no access.
-    permission: Mapped[SkillSharePermission | None] = mapped_column(
-        Enum(SkillSharePermission, native_enum=False),
-        nullable=True,
-    )
-    # NULL: no group override.
-    installation_policy: Mapped[PluginInstallationPolicy | None] = mapped_column(
+    # The group's own install setting of the integration.
+    installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
         Enum(PluginInstallationPolicy, native_enum=False),
-        nullable=True,
+        nullable=False,
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -7904,6 +7914,23 @@ class MCPServer(Base):
     __tablename__ = "mcp_server"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The integration that the server serves. An integration can have many
+    # servers, which share its sign-in.
+    integration_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration.id", ondelete="CASCADE", name="fk_mcp_server_integration"
+        ),
+        nullable=False,
+        index=True,
+    )
+    # Off: the server gives no tools and no scopes to its integration.
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    # The catalog product that made the row; None for a server that an admin
+    # added by URL.
+    product_key: Mapped[str | None] = mapped_column(String, nullable=True)
     # Owner email of user who configured this server
     owner: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
@@ -8017,6 +8044,15 @@ class MCPServer(Base):
         "UserGroup",
         secondary="mcp_server__user_group",
         back_populates="accessible_mcp_servers",
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_mcp_server_integration_product",
+            "integration_id",
+            "product_key",
+            unique=True,
+        ),
     )
 
 

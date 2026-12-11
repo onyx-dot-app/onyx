@@ -13,6 +13,7 @@ resource "onyx_integration" "weather" {
   header_template                     = { Authorization = "Bearer {api_key}" }
   organization_credentials_wo         = { api_key = var.weather_api_key }
   organization_credentials_wo_version = 1
+  availability                        = "required"
 }
 
 # An HTTP API from an OpenAPI document. Each user signs in with their own key.

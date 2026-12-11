@@ -37,6 +37,14 @@ from onyx.utils.fleet_telemetry import (
 from tests.utils.fleet_telemetry import make_sender
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _invocation() -> ToolInvocation:
     return ToolInvocation(
         call_id="call-1",
@@ -132,11 +140,13 @@ def test_mcp_auth_failure_counts_on_the_query(monkeypatch: pytest.MonkeyPatch) -
     sink = Mock()
     monkeypatch.setattr(query, "emit_telemetry", sink)
     tool = MCPTool(
+        mcp_server_id=3,
         integration_id=5,
         integration_name="private server",
         namespace_description=None,
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_key="private_tool",
         tool_name="private_tool",
         tool_description="test",
         tool_definition={},

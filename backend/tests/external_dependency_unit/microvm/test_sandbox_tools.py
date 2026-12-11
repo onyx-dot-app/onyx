@@ -76,7 +76,6 @@ from onyx.db.enums import (
     ApprovalDecision,
     ChatSessionSharedStatus,
     IncognitoRecordMode,
-    PluginInstallationPolicy,
     SandboxStatus,
     UserFileStatus,
 )
@@ -702,16 +701,16 @@ def test_a_program_call_whose_saved_output_is_cut_is_marked_truncated(
 
 
 @pytest.fixture
-def gated_integration(db_session: Session) -> Generator[int, None, None]:
+def gated_integration(
+    db_session: Session, chat: SandboxChat
+) -> Generator[int, None, None]:
     integration, _ = make_mcp_integration(
         db_session,
         server_url="https://example.com/mcp",
         name=f"sandbox_gate_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     integration_id = integration.id
     yield integration_id
     assert chat_turn_work.wait_idle(timeout=30)

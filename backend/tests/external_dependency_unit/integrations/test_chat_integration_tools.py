@@ -220,9 +220,9 @@ def _openapi(db_session: Session, created: list[int], **kwargs: Any) -> Integrat
 def _access(
     db_session: Session,
     integrations: list[Integration],
-    policy: PluginInstallationPolicy = PluginInstallationPolicy.DEFAULT,
+    policy: PluginInstallationPolicy = PluginInstallationPolicy.AVAILABLE,
 ) -> None:
-    give_access(db_session, integrations, published=True, installation_policy=policy)
+    give_access(db_session, integrations, for_everyone=True, installation_policy=policy)
 
 
 def _configuration(
@@ -874,7 +874,7 @@ def test_a_share_of_the_integration_gives_its_actions_on_an_agent(
     owner = make_test_user("chat_share_owner")
     no_access = make_test_user("chat_share_no_access")
     mcp = _mcp(db_session, integration_ids)
-    give_access(db_session, [mcp], published=False, owner_user_id=owner.id)
+    give_access(db_session, [mcp], for_everyone=False, owner_user_id=owner.id)
     db_session.add(Integration__User(integration_id=mcp.id, user_id=user.id))
     db_session.commit()
     configuration = _configuration({mcp.id: {}})
@@ -901,7 +901,7 @@ def test_an_anonymous_user_gets_only_organization_integrations(
 ) -> None:
     owner = make_test_user("anonymous_private_owner")
     mcp = _mcp(db_session, integration_ids)
-    give_access(db_session, [mcp], published=False, owner_user_id=owner.id)
+    give_access(db_session, [mcp], for_everyone=False, owner_user_id=owner.id)
 
     assert _build(db_session, get_anonymous_user(), _configuration({mcp.id: {}})) == {}
 
@@ -912,9 +912,8 @@ def test_the_default_agent_uses_the_integrations_that_are_on(
     on = _mcp(db_session, integration_ids)
     off = _openapi(db_session, integration_ids)
     available = _openapi(db_session, integration_ids)
-    _access(db_session, [on])
-    _access(db_session, [off])
-    _access(db_session, [available], PluginInstallationPolicy.AVAILABLE)
+    give_access(db_session, [on], turned_on_for=[user.id])
+    _access(db_session, [off, available])
     db_session.add(
         UserIntegrationPreference(user_id=user.id, integration_id=off.id, enabled=False)
     )

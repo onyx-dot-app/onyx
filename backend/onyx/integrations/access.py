@@ -1,37 +1,43 @@
-"""The access settings of an integration: the user's on/off choice, the
-company install setting, the shares and publishing. Each function flushes
-and never commits."""
+"""The access settings of an integration: the user's on/off choice, and who
+gets it (the company and group settings and the user grants). Each function
+flushes and never commits."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.chat.mention_models import Mention, RecordedIntegrationMention
-from onyx.db.enums import Permission, PluginInstallationPolicy
+from onyx.db.enums import IntegrationAuthMode, Permission, PluginInstallationPolicy
 from onyx.db.integration import list_integrations_by_ids
 from onyx.db.integration_access import (
-    UserIntegrationState,
-    load_integration_shares,
+    load_integration_user_grants,
     load_user_integration_states,
-    replace_integration_shares__no_commit,
     set_integration_group_settings__no_commit,
     set_integration_preferences__no_commit,
+    set_integration_user_grants__no_commit,
 )
+from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import Integration, User
 from onyx.db.persona import get_persona_by_id
+from onyx.db.scoped_permissions import (
+    fetch_managed_group_ids,
+    users_outside_managed_groups,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.connections import integration_status
 from onyx.integrations.policy import (
     agent_integration_ids,
     persona_link_settings,
     unchosen_chat_integrations,
 )
 from onyx.server.features.integrations.models import (
-    IntegrationGroupShare,
-    IntegrationSharesView,
-    IntegrationUserShare,
+    POLICY_OF_AVAILABILITY,
+    IntegrationAccessScope,
+    IntegrationAvailabilityUpdate,
 )
 
 
@@ -54,15 +60,6 @@ def agent_integration_ids_for_user(
         persona_link_settings(db_session, persona_id),
         for_everyone_only=user.is_anonymous,
     )
-
-
-def check_user_choice(state: UserIntegrationState, enabled: bool) -> None:
-    """A user cannot turn off an integration that is Required for them."""
-    if not enabled and state.installation_policy == PluginInstallationPolicy.REQUIRED:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Your admin made this integration Required. You cannot turn it off.",
-        )
 
 
 def mentionable_integrations(
@@ -96,18 +93,42 @@ def mentionable_integrations(
     }
 
 
-def set_integration_enabled__no_commit(
-    user: User, integration_id: int, enabled: bool, db_session: Session
+def set_member_on__no_commit(
+    user_id: UUID, integration: Integration, on: bool, db_session: Session
 ) -> None:
-    """Save the user's on/off choice. NOT_FOUND when the user has no
-    access."""
-    states = load_user_integration_states([user.id], db_session, [integration_id])
+    """The one path that saves a user's on/off choice (a member's switch goes
+    through ``set_member_switch__no_commit``). Connect turns the integration
+    on for the user. Disconnect turns it off and deletes the user's
+    connection of an individual sign-in. A member cannot disconnect a
+    Required integration. NOT_FOUND when the user has no access."""
+    states = load_user_integration_states([user_id], db_session, [integration.id])
     if not states:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
-    check_user_choice(states[0], enabled)
-    set_integration_preferences__no_commit(
-        user.id, [integration_id], enabled, db_session
-    )
+    if not on:
+        if states[0].installation_policy == PluginInstallationPolicy.REQUIRED:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"Your admin made {integration.name} Required. You cannot disconnect "
+                "it.",
+            )
+        if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            delete_connection__no_commit(db_session, integration.id, user_id)
+    set_integration_preferences__no_commit(user_id, [integration.id], on, db_session)
+
+
+def set_member_switch__no_commit(
+    user: User, integration: Integration, on: bool, db_session: Session
+) -> None:
+    """A member's Connect or Disconnect switch. An individual sign-in that is
+    not connected connects through its own sign-in."""
+    if on and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+        status = integration_status(integration, user, db_session)
+        if status.state is not ConnectionState.CONNECTED:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                status.reason or f"Sign in to {integration.name} to connect it.",
+            )
+    set_member_on__no_commit(user.id, integration, on, db_session)
 
 
 def turn_on_after_connect__no_commit(
@@ -130,80 +151,70 @@ def turn_on_after_connect__no_commit(
         )
 
 
-def set_company_policy__no_commit(
-    integration: Integration, policy: PluginInstallationPolicy, db_session: Session
+def availability_scope(user: User, db_session: Session) -> IntegrationAccessScope:
+    """What ``user`` may change of who gets an integration. An
+    organization-wide action manager changes each setting. A scoped manager
+    changes only the settings of the groups that it manages and the grants of
+    their members."""
+    if has_global_permission(user, Permission.MANAGE_ACTIONS):
+        return IntegrationAccessScope(can_set_company_access=True, group_ids=None)
+    return IntegrationAccessScope(
+        can_set_company_access=False,
+        group_ids=sorted(fetch_managed_group_ids(user, db_session)),
+    )
+
+
+def set_availability__no_commit(
+    user: User,
+    integration: Integration,
+    update: IntegrationAvailabilityUpdate,
+    db_session: Session,
 ) -> None:
-    """Set the company install setting of a locked integration.
-    NOT_AVAILABLE makes it private: only its owner and its shares keep
-    access."""
-    integration.installation_policy = policy
+    """Set who gets a locked integration that the user manages: the company
+    setting, the group settings and the user grants, within the user's
+    ``availability_scope``."""
+    scope = availability_scope(user, db_session)
+    if scope.group_ids is not None:
+        if POLICY_OF_AVAILABILITY[update.state] != integration.installation_policy:
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "Only an organization-wide action manager can change the company "
+                "setting.",
+            )
+        managed = set(scope.group_ids)
+        if any(setting.group_id not in managed for setting in update.group_settings):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "You can change only the groups that you manage.",
+            )
+        if update.user_ids is not None and users_outside_managed_groups(
+            user,
+            {
+                grant.user_id
+                for grant in load_integration_user_grants(integration.id, db_session)
+            }
+            ^ set(update.user_ids),
+            db_session,
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "You can give the integration only to members of the groups "
+                "that you manage.",
+            )
+    integration.installation_policy = POLICY_OF_AVAILABILITY[update.state]
     db_session.flush()
-
-
-def set_group_settings__no_commit(
-    user: User,
-    integration: Integration,
-    settings: Mapping[int, PluginInstallationPolicy | None],
-    db_session: Session,
-) -> None:
-    """Set the install setting of groups on a locked integration. The most
-    open setting of a user's groups and the company setting wins."""
-    set_integration_group_settings__no_commit(integration, settings, user, db_session)
-
-
-def check_private(integration: Integration) -> None:
-    """Only a private integration has shares and can be published."""
-    if integration.installation_policy != PluginInstallationPolicy.NOT_AVAILABLE:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "This integration is available to the organization. Change its "
-            "install setting instead.",
+    if update.user_ids is not None:
+        set_integration_user_grants__no_commit(integration, update.user_ids, db_session)
+    if update.group_settings:
+        set_integration_group_settings__no_commit(
+            integration,
+            {
+                setting.group_id: (
+                    POLICY_OF_AVAILABILITY[setting.state]
+                    if setting.state is not None
+                    else None
+                )
+                for setting in update.group_settings
+            },
+            db_session,
         )
-
-
-def integration_shares_view(
-    integration: Integration, db_session: Session
-) -> IntegrationSharesView:
-    shares = load_integration_shares(integration.id, db_session)
-    return IntegrationSharesView(
-        integration_id=integration.id,
-        user_shares=[
-            IntegrationUserShare(user_id=share.user_id, email=share.email)
-            for share in shares.user_shares
-        ],
-        group_shares=[
-            IntegrationGroupShare(group_id=share.group_id, group_name=share.group_name)
-            for share in shares.group_shares
-        ],
-    )
-
-
-def share_integration__no_commit(
-    user: User,
-    integration: Integration,
-    user_ids: Collection[UUID],
-    group_ids: Collection[int],
-    db_session: Session,
-) -> None:
-    """Replace the shares of a locked integration that the caller checked
-    the user manages. Each share lets a person use the integration. The
-    Sharing setting and the group scope rules of skills apply."""
-    replace_integration_shares__no_commit(
-        integration, user_ids, group_ids, user, db_session
-    )
-
-
-def publish_integration__no_commit(
-    user: User, integration: Integration, db_session: Session
-) -> None:
-    """Make a locked private integration Available to the organization. The
-    shares stay."""
-    if not has_global_permission(user, Permission.MANAGE_ACTIONS):
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only an organization-wide action manager can make an integration "
-            "available to the organization.",
-        )
-    set_company_policy__no_commit(
-        integration, PluginInstallationPolicy.AVAILABLE, db_session
-    )

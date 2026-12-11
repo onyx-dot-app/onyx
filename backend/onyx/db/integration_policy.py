@@ -12,6 +12,7 @@ from onyx.db.models import (
     ApprovalRequest,
     Integration,
     IntegrationActionPolicy,
+    MCPServer,
     Persona__Integration,
     ScheduledTask,
     ScheduledTask__Integration,
@@ -235,11 +236,12 @@ def legacy_tool_integration_links(
         return []
     links: list[PersonaIntegrationLink] = []
     for integration_id, tool_id, server_id in db_session.execute(
-        select(Integration.id, Integration.tool_id, Integration.mcp_server_id)
+        select(Integration.id, Integration.tool_id, MCPServer.id)
+        .outerjoin(MCPServer, MCPServer.integration_id == Integration.id)
         .where(
             or_(
                 Integration.tool_id.in_(custom_tool_ids),
-                Integration.mcp_server_id.in_(mcp_tool_names),
+                MCPServer.id.in_(mcp_tool_names),
             )
         )
         .order_by(Integration.id)
@@ -300,8 +302,11 @@ def list_persona_mcp_tools(
                 Persona__Integration.action_settings,
                 Tool,
             )
-            .join(Integration, Integration.id == Persona__Integration.integration_id)
-            .join(Tool, Tool.mcp_server_id == Integration.mcp_server_id)
+            .join(
+                MCPServer,
+                MCPServer.integration_id == Persona__Integration.integration_id,
+            )
+            .join(Tool, Tool.mcp_server_id == MCPServer.id)
             .where(Persona__Integration.persona_id == persona_id)
             .order_by(Tool.id)
         ).tuples()

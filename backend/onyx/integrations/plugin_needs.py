@@ -9,7 +9,6 @@ from onyx.db.enums import IntegrationKind
 from onyx.db.integration import (
     get_extra_server_urls,
     list_mcp_servers_by_integration,
-    organization_integration_ids,
 )
 from onyx.db.integration_access import (
     load_user_integration_states,
@@ -18,6 +17,7 @@ from onyx.db.integration_access import (
 from onyx.db.models import User
 from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
 from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
     NeedCounts,
     PluginNeedState,
@@ -34,10 +34,9 @@ from onyx.skills.models import PluginNeed
 from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
 
 _STATE_RANK: dict[MemberIntegrationState, int] = {
-    MemberIntegrationState.ON: 0,
-    MemberIntegrationState.TURN_ON: 1,
-    MemberIntegrationState.SIGN_IN: 2,
-    MemberIntegrationState.NO_ACCESS: 3,
+    MemberIntegrationState.CONNECTED: 0,
+    MemberIntegrationState.NOT_CONNECTED: 1,
+    MemberIntegrationState.NOT_AVAILABLE: 2,
 }
 
 
@@ -46,9 +45,7 @@ def _integrations_by_url(
 ) -> dict[str, list[MemberIntegration]]:
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
-        urls = list(integration.extra_server_urls)
-        if integration.kind is IntegrationKind.MCP and integration.server_url:
-            urls.append(integration.server_url)
+        urls = [*integration.extra_server_urls, *integration.mcp_server_urls]
         keys = {mcp_server_match_key(url) for url in urls}
         for key in keys:
             if key is not None:
@@ -99,10 +96,13 @@ def need_views(
     for need in needs:
         need = _checked_need(need)
         # Several integrations can share a server URL; the need uses the one
-        # that is closest to usable.
+        # that is closest to usable: on, else with a ready sign-in.
         match = min(
             _url_matches(need, by_url),
-            key=lambda integration: _STATE_RANK[integration.access.state],
+            key=lambda integration: (
+                _STATE_RANK[integration.access.state],
+                integration.status.state is not ConnectionState.CONNECTED,
+            ),
             default=None,
         )
         if not need.supported:
@@ -123,25 +123,36 @@ def need_views(
     return views
 
 
+# The catalog entry that serves each product server URL.
+_CATALOG_KEY_BY_SERVER: dict[str, str] = {
+    key: entry.key
+    for entry in CATALOG.values()
+    for product in entry.products
+    if (key := mcp_server_match_key(product.url)) is not None
+}
+
+
 def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegration]:
-    """The member integrations, with the server URL of each no-access MCP
-    integration for matching only. Never return these rows to the user."""
-    integrations = list_member_integrations(user, db_session)
+    """The member integrations, and a no-access row for each other
+    integration, with the server URL of each no-access MCP integration for
+    matching only. Never return these rows to the user."""
+    integrations = list_member_integrations(user, db_session, each_integration=True)
     servers = list_mcp_servers_by_integration(
         [
             integration.id
             for integration in integrations
             if integration.kind is IntegrationKind.MCP
-            and integration.server_url is None
+            and not integration.mcp_server_urls
         ],
         db_session,
     )
-    # A no-access row carries no linked URLs either; load them to match.
+    # A no-access row carries no linked URLs either; load them to match. Other
+    # rows that are not available load the URLs that they carry.
     linked = get_extra_server_urls(
         [
             integration.id
             for integration in integrations
-            if integration.access.state is MemberIntegrationState.NO_ACCESS
+            if integration.access.state is MemberIntegrationState.NOT_AVAILABLE
         ],
         db_session,
     )
@@ -149,7 +160,13 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
         integration.model_copy(
             update={
                 **(
-                    {"server_url": servers[integration.id].server_url}
+                    {
+                        "mcp_server_urls": [
+                            server.server_url
+                            for server in servers[integration.id]
+                            if server.enabled
+                        ]
+                    }
                     if integration.id in servers
                     else {}
                 ),
@@ -169,14 +186,8 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
     if not needs:
         return []
-    # A request is met by an integration the organization offers, not by one
-    # that only the viewer (or its owner) can use.
-    offered = organization_integration_ids(db_session)
-    integrations = [
-        integration
-        for integration in integrations_for_needs(user, db_session)
-        if integration.id in offered
-    ]
+    # Any integration of the server meets a request, also one that is Off.
+    integrations = integrations_for_needs(user, db_session)
     servers: dict[str, RequestedServer] = {}
     for plugin in plugins:
         for view in need_views(needs.get(plugin.version_id, []), integrations):
@@ -185,10 +196,20 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
             key = mcp_server_match_key(view.url)
             if key is None:
                 continue
+            # A catalog entry is one request for all of its servers.
+            catalog_key = _CATALOG_KEY_BY_SERVER.get(key)
             server = servers.setdefault(
-                key,
+                f"catalog:{catalog_key}" if catalog_key is not None else key,
                 RequestedServer(
-                    name=view.name, url=view.url, transport=view.transport, plugins=[]
+                    name=(
+                        CATALOG[catalog_key].name
+                        if catalog_key is not None
+                        else view.name
+                    ),
+                    url=view.url,
+                    transport=view.transport,
+                    catalog_key=catalog_key,
+                    plugins=[],
                 ),
             )
             if all(existing.id != plugin.plugin_id for existing in server.plugins):
@@ -203,7 +224,9 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
 def need_counts(views: Sequence[PluginNeedView]) -> NeedCounts:
     supported = [view for view in views if view.supported]
     return NeedCounts(
-        available_count=sum(view.state is PluginNeedState.ON for view in supported),
+        available_count=sum(
+            view.state is PluginNeedState.CONNECTED for view in supported
+        ),
         needed_count=len(supported),
         integration_ids=sorted(
             {view.integration_id for view in views if view.integration_id is not None}
@@ -244,7 +267,8 @@ def turn_on_needed_integrations__no_commit(
     to_turn_on = {
         view.integration_id
         for view in need_views(needs, integrations)
-        if view.state is PluginNeedState.TURN_ON and view.integration_id in connected
+        if view.state is PluginNeedState.NOT_CONNECTED
+        and view.integration_id in connected
     }
     # Access can change after the integrations load: skip the ones the user
     # lost, so that one change does not fail every enable of the request.
@@ -264,6 +288,6 @@ def unavailable_need_names(
             view.name
             for views in needs_of_versions(user, version_ids, db_session).values()
             for view in views
-            if view.state is not PluginNeedState.ON
+            if view.state is not PluginNeedState.CONNECTED
         }
     )

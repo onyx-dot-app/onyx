@@ -2266,6 +2266,19 @@ EXT_APP_HUBSPOT_CLIENT_SECRET = os.environ.get("EXT_APP_HUBSPOT_CLIENT_SECRET", 
 EXT_APP_NOTION_CLIENT_ID = os.environ.get("EXT_APP_NOTION_CLIENT_ID", "")
 EXT_APP_NOTION_CLIENT_SECRET = os.environ.get("EXT_APP_NOTION_CLIENT_SECRET", "")
 
+# Onyx's own OAuth client for each vendor of the integration catalog, for
+# cloud (MULTI_TENANT) tenants that do not bring their own. Empty: tenants enter their own client.
+ONYX_OAUTH_GOOGLE_CLIENT_ID = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_ID", "")
+ONYX_OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_SECRET", "")
+ONYX_OAUTH_SLACK_CLIENT_ID = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_ID", "")
+ONYX_OAUTH_SLACK_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_SECRET", "")
+ONYX_OAUTH_GITHUB_CLIENT_ID = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_ID", "")
+ONYX_OAUTH_GITHUB_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_SECRET", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_ID = os.environ.get("ONYX_OAUTH_HUBSPOT_CLIENT_ID", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_SECRET = os.environ.get(
+    "ONYX_OAUTH_HUBSPOT_CLIENT_SECRET", ""
+)
+
 INSTANCE_TYPE = (
     "managed"
     if os.environ.get("IS_MANAGED_INSTANCE", "").lower() == "true"

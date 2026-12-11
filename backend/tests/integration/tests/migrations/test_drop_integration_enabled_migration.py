@@ -106,7 +106,9 @@ def test_upgrade_makes_a_turned_off_integration_not_available(engine: Engine) ->
             {"integration_id": off, "user_id": user_id},
         )
 
-    upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
+    upgrade_postgres(
+        database=POSTGRES_DB, config_name="alembic", revision="6ab506e3279f"
+    )
 
     with engine.connect() as conn:
         after = dict(

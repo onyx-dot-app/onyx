@@ -186,6 +186,8 @@ class MCPServerConnection(BaseModel):
     oauth_cimd_enabled: bool
     oauth_authorization_endpoint: str | None
     oauth_token_endpoint: str | None
+    # The scopes that the integration's OAuth client stores.
+    oauth_scopes: list[str] = []
 
 
 class MCPOAuthClientMetadataDocument(BaseModel):

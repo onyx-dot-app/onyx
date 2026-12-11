@@ -55,6 +55,7 @@ from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
+from onyx.db.scoped_permissions import managed_group_member_ids_subquery
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -354,9 +355,13 @@ def get_all_users(
     email_filter_string: str | None = None,
     include_external: bool = False,
     include_api_key_users: bool = True,
+    grantable_by: User | None = None,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
-    is assumed to be relatively small (<< 1 million)"""
+    is assumed to be relatively small (<< 1 million)
+
+    ``grantable_by``: only that scoped manager and the members of the groups
+    it manages."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection so that
@@ -388,6 +393,16 @@ def get_all_users(
         stmt = stmt.where(
             User.email.ilike(  # ty: ignore[unresolved-attribute]
                 f"%{email_filter_string}%"
+            )
+        )
+
+    if grantable_by is not None:
+        stmt = stmt.where(
+            or_(
+                User.id == grantable_by.id,  # ty: ignore[invalid-argument-type]
+                User.id.in_(  # ty: ignore[unresolved-attribute]
+                    managed_group_member_ids_subquery(grantable_by)
+                ),
             )
         )
 

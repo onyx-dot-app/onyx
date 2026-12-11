@@ -2,7 +2,18 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, func, select, true, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    false,
+    func,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
@@ -22,7 +33,6 @@ from onyx.db.models import (
     ApiApp,
     ExternalApp,
     Integration,
-    Integration__UserGroup,
     IntegrationAction,
     IntegrationActionPolicy,
     IntegrationConnection,
@@ -34,7 +44,7 @@ from onyx.db.utils import UnsetType, is_set
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import read_oauth_client
-from onyx.integrations.models import IntegrationActionSpec
+from onyx.integrations.models import MCP_PRODUCT_SEPARATOR, IntegrationActionSpec
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     inline_path_parameters,
     openapi_to_url,
@@ -51,13 +61,37 @@ def list_integrations(db_session: Session) -> list[Integration]:
     return list(db_session.scalars(select(Integration).order_by(Integration.id)).all())
 
 
-def get_mcp_server_for_integration(
-    integration_id: int, db_session: Session
-) -> MCPServer | None:
+def loaded_mcp_server_ids(integration_id: int, db_session: Session) -> set[int]:
+    """The MCP servers of the integration that have actions."""
+    return {
+        server_id
+        for server_id in db_session.scalars(
+            select(IntegrationAction.mcp_server_id)
+            .where(IntegrationAction.integration_id == integration_id)
+            .distinct()
+        )
+        if server_id is not None
+    }
+
+
+def get_integration_of_mcp_server(
+    mcp_server_id: int, db_session: Session
+) -> Integration | None:
     return db_session.scalar(
-        select(MCPServer)
-        .join(Integration, Integration.mcp_server_id == MCPServer.id)
-        .where(Integration.id == integration_id)
+        select(Integration)
+        .join(MCPServer, MCPServer.integration_id == Integration.id)
+        .where(MCPServer.id == mcp_server_id)
+    )
+
+
+def list_mcp_servers(integration_id: int, db_session: Session) -> list[MCPServer]:
+    """The MCP servers of an integration, oldest first, whether on or off."""
+    return list(
+        db_session.scalars(
+            select(MCPServer)
+            .where(MCPServer.integration_id == integration_id)
+            .order_by(MCPServer.id)
+        ).all()
     )
 
 
@@ -86,14 +120,14 @@ def _only(integration_id: int | None) -> ColumnElement[bool]:
 def list_mcp_server_urls(
     db_session: Session, integration_id: int | None = None
 ) -> list[tuple[int, str]]:
-    """``(integration_id, server_url)`` of each MCP integration, or of
+    """``(integration_id, server_url)`` of each MCP server that is on, or of
     only ``integration_id``."""
     return list(
         db_session.execute(
             select(Integration.id, MCPServer.server_url)
-            .join(MCPServer, MCPServer.id == Integration.mcp_server_id)
-            .where(_only(integration_id))
-            .order_by(Integration.id)
+            .join(MCPServer, MCPServer.integration_id == Integration.id)
+            .where(_only(integration_id), MCPServer.enabled.is_(True))
+            .order_by(Integration.id, MCPServer.id)
         ).tuples()
     )
 
@@ -170,7 +204,7 @@ def get_api_app_for_integration(
 def get_integration_by_kind_row(
     kind_row_id: InstrumentedAttribute[int | None], row_id: int, db_session: Session
 ) -> Integration | None:
-    """The integration of a kind row, such as ``Integration.mcp_server_id``."""
+    """The integration of an API kind row, such as ``Integration.tool_id``."""
     return db_session.scalar(select(Integration).where(kind_row_id == row_id))
 
 
@@ -215,7 +249,8 @@ def _mcp_tools_with_integration() -> Select[
 ]:
     return (
         select(Tool, Integration, IntegrationConnection)
-        .join(Integration, Integration.mcp_server_id == Tool.mcp_server_id)
+        .join(MCPServer, MCPServer.id == Tool.mcp_server_id)
+        .join(Integration, Integration.id == MCPServer.integration_id)
         .outerjoin(
             IntegrationConnection,
             (IntegrationConnection.integration_id == Integration.id)
@@ -320,46 +355,21 @@ def get_extra_server_urls(
     }
 
 
-def organization_integration_ids(db_session: Session) -> set[int]:
-    """The integrations that reach people beyond their owner: an install
-    setting other than Not available, for the company or for a group."""
-    group_setting = (
-        select(Integration__UserGroup.integration_id)
-        .where(
-            Integration__UserGroup.installation_policy.is_not(None),
-            Integration__UserGroup.installation_policy
-            != PluginInstallationPolicy.NOT_AVAILABLE,
-        )
-        .scalar_subquery()
-    )
-    return set(
-        db_session.scalars(
-            select(Integration.id).where(
-                (
-                    Integration.installation_policy
-                    != PluginInstallationPolicy.NOT_AVAILABLE
-                )
-                | Integration.id.in_(group_setting)
-            )
-        )
-    )
-
-
 def list_mcp_servers_by_integration(
     integration_ids: Collection[int], db_session: Session
-) -> dict[int, MCPServer]:
-    """The ``mcp_server`` row of each integration that has one."""
+) -> dict[int, list[MCPServer]]:
+    """The ``mcp_server`` rows of each integration that has some, oldest
+    first, whether on or off."""
+    servers: dict[int, list[MCPServer]] = {}
     if not integration_ids:
-        return {}
-    return dict(
-        db_session.execute(
-            select(Integration.id, MCPServer)
-            .join(MCPServer, MCPServer.id == Integration.mcp_server_id)
-            .where(Integration.id.in_(integration_ids))
-        )
-        .tuples()
-        .all()
-    )
+        return servers
+    for server in db_session.scalars(
+        select(MCPServer)
+        .where(MCPServer.integration_id.in_(integration_ids))
+        .order_by(MCPServer.id)
+    ):
+        servers.setdefault(server.integration_id, []).append(server)
+    return servers
 
 
 def _apply_spec(action: IntegrationAction, spec: IntegrationActionSpec) -> None:
@@ -372,6 +382,7 @@ def _apply_spec(action: IntegrationAction, spec: IntegrationActionSpec) -> None:
     action.output_schema = spec.output_schema
     action.http_method = spec.http_method
     action.path_template = spec.path_template
+    action.mcp_server_id = spec.mcp_server_id
 
 
 def lock_integration__no_commit(integration_id: int, db_session: Session) -> None:
@@ -403,6 +414,7 @@ def integration_action_from_spec(
         output_schema=spec.output_schema,
         http_method=spec.http_method,
         path_template=spec.path_template,
+        mcp_server_id=spec.mcp_server_id,
     )
 
 
@@ -443,6 +455,7 @@ def replace_integration_actions__no_commit(
     *,
     keep_policies: bool = False,
     keep_missing: bool = False,
+    keep_mcp_server_ids: Collection[int] = (),
 ) -> None:
     """Locks the integration row, so two syncs of one integration run one at a
     time. If two specs have the same key, the first one wins. The policies of
@@ -451,7 +464,9 @@ def replace_integration_actions__no_commit(
     the specs may not be the server's whole list: actions that they leave out
     stay, no policy goes, also not one that a failed sync kept without its
     action, and existing actions keep their read-only mark and default
-    policy unless the spec is more cautious."""
+    policy unless the spec is more cautious. The actions of the MCP servers
+    in ``keep_mcp_server_ids``, which did not answer, stay with their
+    policies, as do the policies of servers that are off."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -484,6 +499,12 @@ def replace_integration_actions__no_commit(
         db_session.add(integration_action_from_spec(integration_id, spec))
     if keep_missing:
         kept_keys.update(existing_by_key)
+    kept_keys |= {
+        key
+        for key, action in existing_by_key.items()
+        if action.mcp_server_id is not None
+        and action.mcp_server_id in keep_mcp_server_ids
+    }
 
     stale = {
         key: action.id
@@ -500,12 +521,29 @@ def replace_integration_actions__no_commit(
         # A policy of a removed action must not come back with the action.
         removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
         if source is IntegrationActionSource.MCP:
-            # Also the policies that a failed MCP sync kept without their
-            # actions. Other sources keep policies without actions on purpose,
-            # such as the other-request action of a REST app.
+            # Every policy of a tool that the listing of its own server left
+            # out, also one that a failed sync kept without its action. Other
+            # sources keep policies without actions on purpose, such as the
+            # other-request action of a REST app. A server that is off or did
+            # not answer listed nothing, so its policies stay.
+            answered = [
+                IntegrationActionPolicy.action.startswith(
+                    f"{product}{MCP_PRODUCT_SEPARATOR}", autoescape=True
+                )
+                if product is not None
+                else true()
+                for product in db_session.scalars(
+                    select(MCPServer.product_key).where(
+                        MCPServer.integration_id == integration_id,
+                        MCPServer.enabled.is_(True),
+                        MCPServer.id.not_in(keep_mcp_server_ids),
+                    )
+                )
+            ]
             removed = and_(
                 IntegrationActionPolicy.action != "",
                 IntegrationActionPolicy.action.not_in(kept_keys),
+                or_(false(), *answered),
             )
         db_session.execute(
             delete(IntegrationActionPolicy)
@@ -545,19 +583,25 @@ def insert_integration__no_commit(
     auth_method: IntegrationAuthMethod | None,
     credential_fields: list[dict[str, Any]] | None,
     header_template: dict[str, str] | None,
-    mcp_server_id: int | None = None,
     external_app_id: int | None = None,
     tool_id: int | None = None,
     api_app_id: int | None = None,
+    catalog_key: str | None = None,
     db_session: Session,
 ) -> Integration:
-    """Insert the integration of a kind row. Exactly one kind row id is set.
-    The caller writes the document of an OpenAPI integration with
-    ``write_openapi_document__no_commit``; a GraphQL app passes
-    ``api_app_id``."""
+    """Insert an integration. With no API kind row id it is an MCP
+    integration, and the caller adds its servers with
+    ``create_mcp_server_row__no_commit``. The caller writes the document of
+    an OpenAPI integration with ``write_openapi_document__no_commit``; a
+    GraphQL app passes ``api_app_id``."""
     integration = Integration(
-        kind=IntegrationKind.MCP if mcp_server_id is not None else IntegrationKind.API,
-        mcp_server_id=mcp_server_id,
+        kind=(
+            IntegrationKind.API
+            if external_app_id is not None
+            or tool_id is not None
+            or api_app_id is not None
+            else IntegrationKind.MCP
+        ),
         external_app_id=external_app_id,
         tool_id=tool_id,
         api_app_id=api_app_id,
@@ -569,6 +613,7 @@ def insert_integration__no_commit(
         auth_method=auth_method,
         credential_fields=credential_fields,
         header_template=header_template,
+        catalog_key=catalog_key,
     )
     db_session.add(integration)
     db_session.flush()
@@ -578,13 +623,16 @@ def insert_integration__no_commit(
 def rename_kind_row__no_commit(
     integration: Integration, name: str, db_session: Session
 ) -> None:
-    """The kind rows keep a copy of the name, which the Craft prompt shows."""
-    if integration.mcp_server_id is not None:
-        db_session.execute(
-            update(MCPServer)
-            .where(MCPServer.id == integration.mcp_server_id)
-            .values(name=name)
+    """The kind rows keep a copy of the name, which the Craft prompt shows.
+    A server of a catalog product keeps the product's name."""
+    db_session.execute(
+        update(MCPServer)
+        .where(
+            MCPServer.integration_id == integration.id,
+            MCPServer.product_key.is_(None),
         )
+        .values(name=name)
+    )
     if integration.tool_id is not None:
         db_session.execute(
             update(Tool)
@@ -601,6 +649,7 @@ def rename_kind_row__no_commit(
 
 def create_mcp_server_row__no_commit(
     *,
+    integration_id: int,
     name: str,
     description: str | None,
     owner_email: str,
@@ -608,10 +657,15 @@ def create_mcp_server_row__no_commit(
     transport: MCPTransport,
     sends_chat_file_ids: bool,
     db_session: Session,
+    product_key: str | None = None,
+    enabled: bool = True,
 ) -> MCPServer:
-    """The kind row of an MCP integration. ``owner`` and ``name`` are old
+    """One server of an MCP integration. ``owner`` and ``name`` are old
     copies that the table requires."""
     server = MCPServer(
+        integration_id=integration_id,
+        product_key=product_key,
+        enabled=enabled,
         owner=owner_email,
         name=name,
         description=description,
@@ -726,8 +780,9 @@ def upsert_oauth_client__no_commit(
     db_session: Session,
 ) -> IntegrationOAuthClient:
     """Write the OAuth client in the new format. An unset ``client_secret``
-    keeps the stored one. A new client id drops the registration of the old
-    one. A row in an old format keeps its client and registration."""
+    keeps the stored one for the same client id. A new client id drops the
+    secret and the registration of the old one: they never serve another
+    client. A row in an old format keeps its client and registration."""
     oauth_client = db_session.get(IntegrationOAuthClient, integration_id)
     if oauth_client is None:
         oauth_client = IntegrationOAuthClient(
@@ -750,11 +805,25 @@ def upsert_oauth_client__no_commit(
         oauth_client.registration = stored.registration or None  # ty: ignore[invalid-assignment]
     if is_set(client_secret):
         oauth_client.client_secret = client_secret  # ty: ignore[invalid-assignment]
+    elif client_id != stored.client_id:
+        oauth_client.client_secret = None
     elif legacy:
         oauth_client.client_secret = stored.client_secret  # ty: ignore[invalid-assignment]
     oauth_client.legacy_format = None
     db_session.flush()
     return oauth_client
+
+
+def delete_mcp_server_actions__no_commit(
+    mcp_server_id: int, db_session: Session
+) -> None:
+    """Delete the actions of one MCP server. Their policies stay, so they
+    apply again when the tools come back."""
+    db_session.execute(
+        delete(IntegrationAction)
+        .where(IntegrationAction.mcp_server_id == mcp_server_id)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 def delete_oauth_client__no_commit(integration_id: int, db_session: Session) -> None:
@@ -768,18 +837,14 @@ def delete_oauth_client__no_commit(integration_id: int, db_session: Session) -> 
 def delete_integration__no_commit(
     integration: Integration, db_session: Session
 ) -> None:
-    """Delete the integration and then its kind row. The connections,
-    actions, policies, OAuth client, shares, choices and links go by
-    cascade."""
-    mcp_server_id = integration.mcp_server_id
+    """Delete the integration and then its API kind row. The MCP servers,
+    connections, actions, policies, OAuth client, group settings, user
+    grants, choices and links go by cascade."""
     tool_id = integration.tool_id
     external_app_id = integration.external_app_id
     api_app_id = integration.api_app_id
     db_session.delete(integration)
     db_session.flush()
-    server = db_session.get(MCPServer, mcp_server_id) if mcp_server_id else None
-    if server is not None:
-        db_session.delete(server)
     tool = db_session.get(Tool, tool_id) if tool_id else None
     if tool is not None:
         db_session.delete(tool)

@@ -420,7 +420,7 @@ def test_the_default_agent_asks_to_connect_an_integration_that_is_not_turned_on(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Key": "{api_key}"},
     )
-    give_access(db_session, [integration], published=True)
+    give_access(db_session, [integration])
     db_session.commit()
     connect_name = f"app__{integration.id}__connect"
     requests: list[GenerationRequest] = []

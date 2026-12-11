@@ -1761,18 +1761,19 @@ def test_downgrade_then_upgrade_gives_the_same_rows(
 def test_each_integration_has_one_row_of_its_kind(
     engine: Engine, seeded: Seeded
 ) -> None:
-    """The database ties each integration to exactly one row of its kind, and
-    deleting that row deletes the integration."""
+    """The database ties each API integration to exactly one row of its kind
+    and an MCP integration to none. Each MCP server belongs to one
+    integration, and deleting the integration deletes its servers."""
     _migrate("upgrade", "head")
     for row in (
-        {"tool_id": None},
-        {"tool_id": seeded.tool_read},
+        {"kind": "api", "tool_id": None},
+        {"kind": "mcp", "tool_id": seeded.tool_read},
     ):
         with engine.begin() as conn, pytest.raises(IntegrityError):
             conn.execute(
                 text(
                     "INSERT INTO integration (kind, name, auth_mode, tool_id) "
-                    "VALUES ('mcp', 'u1-no-kind-row', 'none', :tool_id)"
+                    "VALUES (:kind, 'u1-no-kind-row', 'none', :tool_id)"
                 ),
                 row,
             )
@@ -1789,15 +1790,17 @@ def test_each_integration_has_one_row_of_its_kind(
             == app_integration
         )
 
-        integration_id = _kind_integration(conn, "mcp_server", seeded.mcp_orphan)
-        assert integration_id is not None
+        integration_id = conn.execute(
+            text("SELECT integration_id FROM mcp_server WHERE id = :id"),
+            {"id": seeded.mcp_orphan},
+        ).scalar_one()
         conn.execute(
-            text("DELETE FROM mcp_server WHERE id = :id"), {"id": seeded.mcp_orphan}
+            text("DELETE FROM integration WHERE id = :id"), {"id": integration_id}
         )
         assert (
             conn.execute(
-                text("SELECT count(*) FROM integration WHERE id = :id"),
-                {"id": integration_id},
+                text("SELECT count(*) FROM mcp_server WHERE id = :id"),
+                {"id": seeded.mcp_orphan},
             ).scalar_one()
             == 0
         )

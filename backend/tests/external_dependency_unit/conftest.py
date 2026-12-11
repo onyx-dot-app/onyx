@@ -33,6 +33,7 @@ from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
+    Integration,
     MCPServer,
     MCPServer__UserGroup,
     Persona,
@@ -379,7 +380,15 @@ def delete_test_users_and_owned_rows(
             MCPServer__UserGroup.mcp_server_id.in_(server_ids)
         )
     )
+    server_integration_ids = list(
+        db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.owner.in_(emails))
+        )
+    )
     db_session.execute(delete(MCPServer).where(MCPServer.owner.in_(emails)))
+    db_session.execute(
+        delete(Integration).where(Integration.id.in_(server_integration_ids))
+    )
     db_session.execute(delete(Tool).where(Tool.user_id.in_(user_ids)))
     project_ids = select(UserProject.id).where(UserProject.user_id.in_(user_ids))
     file_ids = select(UserFile.id).where(UserFile.user_id.in_(user_ids))

@@ -8,20 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.user_group import prepare_user_group_for_deletion
-from onyx.db.models import MCPServer, MCPServer__UserGroup, UserGroup
+from onyx.db.models import MCPServer__UserGroup, UserGroup
+from tests.external_dependency_unit.integration_helpers import add_mcp_server
 
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 
 def test_prepare_group_deletion_clears_mcp_grants(db_session: Session) -> None:
     group = UserGroup(name=f"mcp_del_group_{uuid4().hex[:8]}", is_up_to_date=True)
-    server = MCPServer(
+    server = add_mcp_server(
+        db_session,
         owner="admin@example.com",
         name=f"mcp_del_server_{uuid4().hex[:8]}",
-        server_url="https://example.com/mcp",
         is_public=False,
     )
-    db_session.add_all([group, server])
+    db_session.add(group)
     db_session.commit()
     db_session.refresh(group)
     db_session.refresh(server)

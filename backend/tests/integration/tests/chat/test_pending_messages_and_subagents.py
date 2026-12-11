@@ -569,7 +569,6 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     enabled, blocked = "Queued with the tool", "Queued without the tool"
     created = IntegrationManager.create(
         {
-            "for_organization": True,
             "name": f"options-{nonce}",
             "description": "Ping a service",
             "auth_mode": "none",

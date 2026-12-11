@@ -97,7 +97,6 @@ def connected_mcp_server(
     create_response = client.post(
         f"{API_SERVER_URL}/admin/integrations",
         json={
-            "for_organization": True,
             "name": name,
             "description": "Integration test MCP server",
             "auth_mode": "none",

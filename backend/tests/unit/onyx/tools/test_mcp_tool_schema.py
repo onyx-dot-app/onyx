@@ -34,6 +34,14 @@ from onyx.tools.tool_implementations.mcp.mcp_tool import (
 from tests.unit.fakes import NO_CREDENTIALS
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 class TestNormalizeParametersSchema:
     def test_empty_dict_gets_object_shell(self) -> None:
         assert _normalize_parameters_schema({}) == {
@@ -126,11 +134,13 @@ def _make_tool(
     server_id: int = 1,
 ) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=server_id,
         integration_name=server_name,
         namespace_description=None,
         server_url="http://mcp.example",
         transport=None,
+        action_key=tool_name,
         tool_name=tool_name,
         tool_description="List AWS regions",
         tool_definition=input_schema,

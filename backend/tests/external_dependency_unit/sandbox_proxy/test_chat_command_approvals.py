@@ -38,7 +38,6 @@ from onyx.db.enums import (
     ApprovalDecision,
     IntegrationActionPolicyValue,
     IntegrationKind,
-    PluginInstallationPolicy,
 )
 from onyx.db.models import (
     ActionApproval,
@@ -109,10 +108,7 @@ def chat(
     integration_id = app_integration_id(db_session, app)
     integration = db_session.get(Integration, integration_id)
     assert integration is not None
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
-    db_session.commit()
+    give_access(db_session, [integration], turned_on_for=[user.id])
     try:
         chat_session = create_chat_session(
             db_session, "command", user.id, DEFAULT_PERSONA_ID

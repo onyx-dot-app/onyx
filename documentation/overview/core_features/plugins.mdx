@@ -10,7 +10,7 @@ Plugins connect Onyx agents to the tools that your team uses. With a plugin, an 
 such as a Linear issue, or take an action, such as post a Slack reply.
 
 A plugin holds skills. An integration is an MCP server or an app that the agent calls.
-Each integration has its own access: your admin makes it available to everyone, or its owner shares it with you.
+Each integration has its own access: your admin makes it available to everyone, or gives it to you or to your group.
 You turn each integration on, and you connect your account to each integration that needs it.
 
 <Note>
@@ -165,12 +165,11 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 
 | State | What you see |
 | --- | --- |
-| **On** | Nothing to do. The agent can use the integration. |
-| **Off** | **Turn on** turns the integration on for you in default Chat. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
-| **Not signed in** | **Connect** opens the sign-in of the integration. |
-| **No access** | **Ask an admin**. The integration is not shared with you. |
-| **Not added** | No integration has this URL. If you can add integrations, **Add integration** opens the **Add an Integration** page with the name and the URL filled in. For an admin, the page is the admin page and the owner is the organization. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see **Ask an admin**. |
-| **Not supported** | **Not supported in Onyx**. The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
+| **Connected** | Nothing to do. The agent can use the integration. |
+| **Not connected** | **Connect** turns the integration on for you in default Chat, and signs you in if it needs your own account. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
+| **Not available** | The reason, for example **Ask your admin for access.** when your admin did not give the integration to you. |
+| **Not added** | No integration has this URL. If you can add integrations, **Set up** opens the **Add an Integration** page with the name and the URL filled in. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see the reason. |
+| **Not supported** | The reason. The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
 
 A link applies to all plugins with that server URL, for all users of the integration. To remove a link,
 an admin opens the integration in **Admin Panel → Integrations** and clicks **x** next to the URL under **Linked plugin
@@ -460,10 +459,9 @@ Click **Customize → Integrations**. **Discover** has these sections:
 
 | Section | Integrations |
 | --- | --- |
-| **From your organization** | The integrations that your organization added and the ones that other people shared with you |
+| **From your organization** | The integrations that your organization made available to you |
 | **From Onyx** | The apps built into Onyx that nobody set up yet. Only users who can add integrations see them. Click **Set up** to open the **Add an Integration** page for the app. |
 
-If you can add integrations, **Created by you** lists the integrations that you added.
 The sidebar lists your installed integrations under **Installed**. To search them, point to **Installed**,
 then click the search icon.
 
@@ -481,20 +479,21 @@ The page of an integration shows your state under its name:
 
 | State | What it means |
 | --- | --- |
-| **Installed for you** | You installed it, or it is your own. You can use it in Chat. |
+| **Installed for you** | You installed it. You can use it in Chat. |
 | **Installed by your admin** | Your admin turned it on for you, and it needs no sign-in from you, or you signed in. |
 | **Not installed** | An admin removed your access. The page says why. |
 | **Sign-in expired** or **Not signed in** | The integration does not work for you. The text after it says what to do: **Install to sign in**, **Sign in to use it**, **Sign in to Onyx again**, **Sign in to Onyx with single sign-on**, or **Waiting for an admin** when your admin must sign in for the organization. Point to the icon after the state to see the reason. |
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
 so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
-so the integration can do only what you can do. Integrations that an admin did not share with you do not show,
-unless you added them or installed them before. Their pages say what changed.
+so the integration can do only what you can do.
+Integrations that an admin turned off or did not give to you do not show, unless you installed them before.
+Their pages say what changed.
 
 Click an integration to open its page. The page shows its state under the name, and **Install**,
-**Sign in** or **Uninstall**. The **Overview** tab shows the description, the type, the sign-in, the owner,
-the server URL, and the plugins that use it. The **Actions** tab lists the actions,
-and shows when the integration has actions. If the actions do not load, the tab shows an error and **Retry**.
+**Sign in** or **Uninstall**. The **Overview** tab shows the description, the type, the sign-in, the server URL,
+and the plugins that use it. The **Actions** tab lists the actions, and shows when the integration has actions.
+If the actions do not load, the tab shows an error and **Retry**.
 Click **Integrations** in the path at the top to go back.
 
 - **Install** turns the integration on. If it needs your own account, **Install** also signs you in.
@@ -505,9 +504,9 @@ Click **Integrations** in the path at the top to go back.
 
 Sign in with the account that the agent should use. The agent acts as that account.
 
-Your admin sets an install setting for each integration. You cannot uninstall a **Required** integration.
-If a Required integration needs your own account, click **Sign in** on its page.
-To remove your own sign-in from a Required integration, click **...**, then **Disconnect**.
+Your admin sets the access of each integration: **Off**, **Available** or **Required**.
+You cannot uninstall or disconnect a **Required** integration. If a Required integration needs your own account,
+click **Sign in** on its page. If your sign-in expires or the service revokes it, click **Sign in** again.
 A custom agent uses each integration that it links to, if you have access and are signed in.
 
 If you can add integrations, the settings button next to **Add** opens the admin **Integrations** page.
@@ -533,25 +532,22 @@ The actions that your admin blocks are not in the list. A line under the list sh
 
 ### Remove your sign-in
 
-**Uninstall** removes your own sign-in. For a Required integration, click **...** on its page,
-then click **Disconnect**. Onyx deletes your connection.
+**Uninstall** removes your own sign-in. You cannot remove your sign-in from a **Required** integration.
 
-## Add your own integration
+## Add an integration
 
 If you have the manage actions permission, click **Add → Add integration** in **Customize**.
 Onyx opens the **Add an Integration** page. Choose the type, fill in the details, then click **Add**.
-Onyx makes a private integration. You are its owner. Only you can use it until you share it.
+If you manage actions for some groups only, Onyx adds the integration off for the organization and gives it to you.
 
-### Share or publish your integration
+### Give an integration to people
 
-Open a private integration that you own or manage, then click **...** on its page:
-
-- Click **Share** to give specific people access. On the Enterprise plan, you can also add groups.
-  A share gives use of the integration only. If the integration uses one account for everybody,
-  each person with access uses the account that you connected. The dialog tells you so.
-- Click **Publish to Org** to make the integration available to the whole organization.
-  Only a user with the organization-wide manage actions permission can publish. For other users,
-  **Publish to Org** is off. Ask an admin to publish the integration.
+Open an integration that you manage in **Admin Panel → Integrations**. On the **Overview** tab, use **Access**:
+add users and, on the Enterprise plan, set the access of groups. Then click **Save**.
+Each of them can then connect the integration. If you manage actions for some groups only,
+you can set only those groups and add only their members. If the integration uses one account for everybody,
+each person uses the account that you connected.
+Only a user with the organization-wide manage actions permission can make an integration available to everyone.
 
 ## Use integrations in Chat
 

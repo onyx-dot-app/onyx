@@ -72,6 +72,14 @@ REQUEST = PendingToolInput(
 )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _asks(asked: list[tuple[str, int, str, bool]]) -> ToolContext:
     def ask(
         call_id: str, integration_id: int, name: str, needs_admin: bool
@@ -321,11 +329,13 @@ MCP_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
 def _mcp_tool(own_sign_in: bool) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=9,
         integration_name="GitHub",
         namespace_description=None,
         server_url="https://mcp.example/mcp",
         transport=None,
+        action_key="get_me",
         tool_name="get_me",
         tool_description="Get the user",
         tool_definition={},

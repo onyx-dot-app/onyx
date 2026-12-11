@@ -70,7 +70,6 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
-    PluginInstallationPolicy,
     QuestionAnsweredVia,
     QuestionOutcome,
 )
@@ -189,11 +188,13 @@ class ApprovalChat(BaseModel):
     def tool(self) -> MCPTool:
         """The server's tool as tool construction builds it for an ASK policy."""
         return MCPTool(
+            mcp_server_id=3,
             integration_id=self.integration_id,
             integration_name="approvals",
             namespace_description=None,
             server_url="https://example.com/mcp",
             transport=None,
+            action_key=ACTION,
             tool_name=ACTION,
             tool_description="",
             tool_definition={},
@@ -284,9 +285,7 @@ def chat(
         name=f"approvals_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     integration_id = integration.id
     chat = _saved_turn(db_session, user, integration_id)
     try:
@@ -2275,9 +2274,7 @@ def test_an_approval_for_the_chat_does_not_cover_the_request_tool(
     integration, _ = make_app_integration(
         db_session, upstream_url_patterns=["https://api.example.com/*"]
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     app_chat = _saved_turn(db_session, chat.user, integration.id)
     try:
         first = _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY)

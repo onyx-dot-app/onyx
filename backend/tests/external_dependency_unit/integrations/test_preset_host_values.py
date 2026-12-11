@@ -20,7 +20,6 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationLegacyFormat,
     IntegrationOAuthProviderMode,
-    PluginInstallationPolicy,
 )
 from onyx.db.integration_connection import get_oauth_client
 from onyx.db.models import ExternalApp, Integration, IntegrationConnection, User
@@ -175,7 +174,6 @@ def _zendesk(
     keeps the format that the upgrade copied."""
     detail = admin_api.create_integration(
         IntegrationCreate(
-            for_organization=True,
             name=f"zendesk-{uuid4().hex[:8]}",
             auth_mode=auth_mode,
             auth_method=IntegrationAuthMethod.OAUTH2,
@@ -199,9 +197,7 @@ def _zendesk(
         oauth_client.client_secret = None
         oauth_client.additional_params = None
         oauth_client.registration = _HOST_CREDENTIALS  # ty: ignore[invalid-assignment]
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration])
     db_session.commit()
     return integration
 
@@ -283,6 +279,7 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
     admin = make_test_user("preset-host-admin", is_admin=True)
     member = make_test_user("preset-host-member")
     integration = _zendesk(db_session, admin, auth_mode, legacy)
+    give_access(db_session, [integration], turned_on_for=[member.id])
     add_connection(
         db_session,
         integration,

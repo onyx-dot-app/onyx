@@ -263,7 +263,7 @@ def _broken_task(
         header_template={"X-Api-Key": "{api_key}"},
     )
     cleanup.append(integration.id)
-    give_access(db_session, [integration], published=True)
+    give_access(db_session, [integration])
     task = _task(
         db_session,
         owner,

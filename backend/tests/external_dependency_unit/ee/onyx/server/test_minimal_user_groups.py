@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from ee.onyx.server.user_group.api import list_minimal_user_groups
 from onyx.db.enums import Permission
 from onyx.db.models import User, User__UserGroup, UserGroup
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
@@ -90,3 +92,16 @@ def test_manageable_for_offers_only_groups_whose_shares_the_user_can_change(
     }
 
     assert len(offered) == expected_count
+
+
+def test_manageable_for_takes_only_a_permission_that_gives_resources(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("manageable-groups-basic")
+
+    with pytest.raises(OnyxError) as error:
+        list_minimal_user_groups(
+            False, user, db_session, manageable_for=Permission.BASIC_ACCESS
+        )
+
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT

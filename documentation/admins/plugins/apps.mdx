@@ -48,10 +48,10 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
 
 ## Requirements
 
-- To add, edit, or delete an App for the organization, you need the organization-wide
-  **Manage Actions** permission.
-- A user with **Manage Actions** for some groups can add an App **For me** from the catalog.
-  That user manages only the private Apps that they own.
+- A user with the organization-wide **Manage Actions** permission adds, edits, and deletes Apps,
+  and gives each App to everyone, to groups, or to specific people.
+- A user with **Manage Actions** for some groups adds an App for those groups.
+  Onyx adds it off and gives it to that user, who can give it to the groups that they manage and their members.
 
 ## Add a built-in App
 
@@ -256,7 +256,7 @@ shares or approval settings of the old App. To replace the App:
 2. Set up its sign-in. See [Sign-in](/admins/plugins/openapi#sign-in).
    If the sign-in mode is **Each user signs in**, tell each user to connect again.
 3. Share it with the same users and groups, and set the same install setting.
-   See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
+   See [Access](/admins/plugins/overview#access).
 4. Add it to the same agents and scheduled tasks.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
 6. Uninstall the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,

@@ -21,14 +21,13 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
-    PluginInstallationPolicy,
 )
+from onyx.db.integration import list_mcp_servers
 from onyx.db.models import (
     ActionApproval,
     ChatSession,
     Integration,
     IntegrationActionPolicy,
-    MCPServer,
     ScheduledTask,
     ScheduledTask__Integration,
     User,
@@ -92,14 +91,9 @@ def _host() -> str:
     return f"api-{uuid4().hex[:8]}.example.com"
 
 
-def _run(db_session: Session, integrations: list[Integration]) -> None:
-    """Each user has the integrations on by default."""
-    give_access(
-        db_session,
-        integrations,
-        published=True,
-        installation_policy=PluginInstallationPolicy.DEFAULT,
-    )
+def _run(db_session: Session, integrations: list[Integration], user: User) -> None:
+    """The user connected the integrations."""
+    give_access(db_session, integrations, for_everyone=True, turned_on_for=[user.id])
 
 
 def _mcp(
@@ -238,7 +232,7 @@ def test_sandbox_calls_a_preset_app_a_custom_app_and_an_mcp_server(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
-    _run(db_session, [slack, custom, mcp])
+    _run(db_session, [slack, custom, mcp], user)
     add_connection(
         db_session, slack, user.id, ConnectionSecret(access_token="slack-token")
     )
@@ -294,13 +288,13 @@ def test_a_request_to_a_moved_endpoint_gets_no_credential(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     add_connection(db_session, mcp, user.id, ConnectionSecret(access_token="mcp-tok"))
     request = _request(f"https://{old_host}/mcp", _tool_call("update"))
     evaluator = IntegrationRequestEvaluator(usable)
     assert isinstance(evaluator.evaluate(request, TENANT, user.id), AllMatchedActions)
 
-    server = db_session.get(MCPServer, mcp.mcp_server_id)
+    server = list_mcp_servers(mcp.id, db_session)[0]
     assert server is not None
     server.server_url = f"https://{_host()}/mcp"
     db_session.commit()
@@ -324,7 +318,7 @@ def test_a_missing_connection_blocks_with_the_reason(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
     )
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     request = _request(f"https://{host}/mcp", _tool_call("search"))
     with pytest.raises(CredentialUnavailableError) as error:
         _headers(request, user, _evaluate(request, user))
@@ -337,7 +331,7 @@ def test_the_longest_path_prefix_wins_between_mcp_integrations(
     host = _host()
     short = _mcp(db_session, created, f"https://{host}/mcp")
     long = _mcp(db_session, created, f"https://{host}/mcp/team")
-    _run(db_session, [short, long])
+    _run(db_session, [short, long], user)
 
     matched = _evaluate(_request(f"https://{host}/mcp/team", _tool_call("x")), user)
     assert matched.target.integration_id == long.id
@@ -351,7 +345,7 @@ def test_an_external_app_wins_over_an_mcp_server_on_a_shared_host(
     host = _host()
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     app = _custom_app(db_session, created, host)
-    _run(db_session, [mcp, app])
+    _run(db_session, [mcp, app], user)
 
     matched = _evaluate(_request(f"https://{host}/mcp", _tool_call("search")), user)
     assert isinstance(matched, AllMatchedActions)
@@ -376,7 +370,7 @@ def test_an_openapi_integration_matches_under_its_server_url(
         },
     )
     created.append(integration.id)
-    _run(db_session, [integration])
+    _run(db_session, [integration], user)
 
     matched = _evaluate(_request(f"https://{host}/v1/orders", method="GET"), user)
     assert isinstance(matched, AllMatchedActions)
@@ -403,7 +397,7 @@ def test_the_match_targets_reload_after_the_cache_time(
     assert evaluator.evaluate(request, TENANT, user.id) is None
 
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     assert evaluator.evaluate(request, TENANT, user.id) is None
     assert not resolver.claims(request, ctx)
 
@@ -424,7 +418,7 @@ def test_an_integration_the_user_does_not_run_is_not_matched(
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     app_host = _host()
     app = _custom_app(db_session, created, app_host)
-    _run(db_session, [mcp, app])
+    _run(db_session, [mcp, app], user)
     turn_off_integrations(db_session, user.id, [mcp, app])
 
     request = _request(f"https://{host}/mcp", _tool_call("search"))
@@ -442,7 +436,7 @@ def test_a_path_outside_every_server_url_is_blocked(
     db_session: Session, created: list[int], user: User
 ) -> None:
     host = _host()
-    _run(db_session, [_mcp(db_session, created, f"https://{host}/mcp")])
+    _run(db_session, [_mcp(db_session, created, f"https://{host}/mcp")], user)
     initialize = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
     request = _request(f"https://{host}/admin", initialize)
 
@@ -458,7 +452,7 @@ def test_an_unparsable_mcp_body_is_blocked(
     db_session: Session, created: list[int], user: User
 ) -> None:
     host = _host()
-    _run(db_session, [_mcp(db_session, created, f"https://{host}/mcp")])
+    _run(db_session, [_mcp(db_session, created, f"https://{host}/mcp")], user)
     matched = _evaluate(_request(f"https://{host}/mcp", b"not json"), user)
     assert isinstance(matched, AllMatchedActions)
     assert matched.governing_action.action_type == "mcp.unclassifiable"
@@ -491,7 +485,7 @@ def test_the_task_catalog_shows_the_inherited_policies(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     task = _task(db_session, user, {mcp.id: {}})
 
     shown = {
@@ -508,7 +502,7 @@ def test_an_ask_action_in_a_chat_opens_an_approval_with_the_integration(
 ) -> None:
     host = _host()
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     ctx = _chat_ctx(db_session, user, mcp.id)
     addon = _addon()
     matched = _evaluate(_request(f"https://{host}/mcp", _tool_call("update")), user)
@@ -539,7 +533,7 @@ def test_the_task_catalog_locks_a_task_allow_that_the_policy_ignores(
         f"https://{_host()}/mcp",
         users_can_save_always_allow=False,
     )
-    _run(db_session, [open_mcp, no_always_allow])
+    _run(db_session, [open_mcp, no_always_allow], user)
 
     locked = {
         (integration.id, action.key): action.locked
@@ -570,8 +564,8 @@ def test_the_task_catalog_lists_what_chat_can_run(
     created.append(openapi.id)
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
     custom = _custom_app(db_session, created, _host())
-    _run(db_session, [openapi])
-    _run(db_session, [mcp, custom])
+    _run(db_session, [openapi], user)
+    _run(db_session, [mcp, custom], user)
 
     listed = {
         integration.id
@@ -585,7 +579,7 @@ def test_the_task_catalog_ignores_the_owners_always_allow(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    _run(db_session, [mcp])
+    _run(db_session, [mcp], user)
     db_session.add(
         IntegrationActionPolicy(
             integration_id=mcp.id,
@@ -648,7 +642,7 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
         },
     )
     created.append(rest.id)
-    _run(db_session, [rest])
+    _run(db_session, [rest], user)
     set_policy(db_session, rest.id, "createItem", IntegrationActionPolicyValue.BLOCKED)
     set_policy(
         db_session,
@@ -704,7 +698,7 @@ def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
         },
     )
     created.append(rest.id)
-    _run(db_session, [rest])
+    _run(db_session, [rest], user)
     set_policy(db_session, rest.id, "readItem", IntegrationActionPolicyValue.ALLOW)
     agent = create_test_persona(db_session, user)
     link_persona(
@@ -741,7 +735,7 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
     off."""
     host = _host()
     app = _custom_app(db_session, created, host)
-    _run(db_session, [app])
+    _run(db_session, [app], user)
     turn_off_integrations(db_session, user.id, [app])
     agent = create_test_persona(db_session, user)
     link_persona(db_session, agent.id, app.id)
@@ -782,9 +776,14 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Api-Key": "{api_key}"},
     )
-    _run(db_session, [app])
     other = make_test_user("integration_proxy_other")
     no_key = make_test_user("integration_proxy_no_key")
+    give_access(
+        db_session,
+        [app],
+        for_everyone=True,
+        turned_on_for=[user.id, other.id, no_key.id],
+    )
     for owner, key in ((user, "my-key"), (other, "other-key")):
         add_connection(
             db_session, app, owner.id, ConnectionSecret(fields={"api_key": key})
