@@ -2332,46 +2332,50 @@ jobs:
           # <digest>" for each image, so the writes use digests that cannot
           # move under them.
           edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
+          # Commits of main from newest to oldest. With an edge tag, only the
+          # commits that contain it (--ancestry-path drops merged side-branch
+          # commits), then edge itself.
           if [ -n "${edge}" ]; then
-            commits="$(git rev-list --max-count=200 "${edge}..origin/main"; echo "${edge}")"
+            commits="$(git rev-list --ancestry-path "${edge}..origin/main"; echo "${edge}")"
           else
-            commits="$(git rev-list --max-count=200 origin/main)"
+            commits="$(git rev-list origin/main)"
           fi
+          # "<commit> <tag>" for each tagged commit of that list, newest first.
+          # One join over all tags, so the walk needs no cap.
+          git for-each-ref refs/tags \
+            --format='%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end) %(refname:short)' > tags.txt
+          candidates="$(awk 'NR == FNR { tags[$1] = tags[$1] " " $2; next }
+            $1 in tags { n = split(tags[$1], t, " "); for (i = 1; i <= n; i++) print $1, t[i] }' \
+            tags.txt - <<< "${commits}")"
           COMMIT=""
           TAG=""
-          for commit in ${commits}; do
-            # The range also lists commits of merged side branches, which do
-            # not contain edge. Only a commit that contains edge is newer.
-            if [ -n "${edge}" ] && ! git merge-base --is-ancestor "${edge}" "${commit}"; then
-              continue
-            fi
-            for tag in $(git tag --points-at "${commit}"); do
-              case "${tag}" in edge | */*) continue ;; esac
-              # Only a tag that builds the standalone web image can be edge.
-              routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
-              grep -qx 'build-web=true' <<< "${routing}" || continue
-              : > edge-sources.txt
-              complete=true
-              for repo in ${EDGE_REPOS}; do
-                for suffix in "" "-dev"; do
-                  if ! digest="$(current_digest "${repo}:${tag}${suffix}")"; then
-                    echo "::error::Could not read ${repo}:${tag}${suffix}. Not promoting."
-                    exit 1
-                  fi
-                  if [ -z "${digest}" ]; then
-                    complete=false
-                    break 2
-                  fi
-                  echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
-                done
+          while read -r -u 5 commit tag; do
+            [ -n "${commit}" ] || continue
+            case "${tag}" in edge | */*) continue ;; esac
+            # Only a tag that builds the standalone web image can be edge.
+            routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
+            grep -qx 'build-web=true' <<< "${routing}" || continue
+            : > edge-sources.txt
+            complete=true
+            for repo in ${EDGE_REPOS}; do
+              for suffix in "" "-dev"; do
+                if ! digest="$(current_digest "${repo}:${tag}${suffix}")"; then
+                  echo "::error::Could not read ${repo}:${tag}${suffix}. Not promoting."
+                  exit 1
+                fi
+                if [ -z "${digest}" ]; then
+                  complete=false
+                  break 2
+                fi
+                echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
               done
-              if [ "${complete}" = true ]; then
-                COMMIT="${commit}"
-                TAG="${tag}"
-                break 2
-              fi
             done
-          done
+            if [ "${complete}" = true ]; then
+              COMMIT="${commit}"
+              TAG="${tag}"
+              break
+            fi
+          done 5<<< "${candidates}"
           if [ -z "${COMMIT}" ]; then
             echo "No standalone build of main, not older than edge, has all its images. Not promoting."
             exit 0
