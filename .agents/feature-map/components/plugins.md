@@ -127,7 +127,8 @@ Group or user restriction needs EE.
   or owns it), by `lib/customize/skills.ts:skillSection`; its
   Install installs in one click and the plugin's page has Uninstall
   (`sections/customize/SkillInstallButton.tsx`, from the same install state;
-  a Required plugin has the badge and no button). A plugin card shows a
+  a Required plugin has the badge and no button). A built-in plugin
+  (deep-research) is under From Onyx, always on, and its page is read-only. A plugin card shows a
   "Partly supported" tag when a part of the plugin does not run in Onyx
   (`lib/plugins/support.ts:isPartlySupported`: unused parts, local stdio MCP
   servers, skipped hook entries); the Overview's "Not used in Onyx" lists
@@ -164,7 +165,8 @@ Group or user restriction needs EE.
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
-  source filter picks Organization library, Users' uploads or a marketplace.
+  source filter picks Organization library, Users' uploads, a marketplace or
+  Onyx. A built-in row only opens, and shows no version.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
@@ -331,7 +333,8 @@ Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plu
 read only member endpoints: the user's skills
 (`GET /plugins`, as the Skills page) and `GET /integrations`.
 `lib/plugins/directory.ts:memberPluginEntries` makes one plugin of each custom
-skill (a custom skill's id is its plugin id). `GET /plugins` also lists
+skill (a custom skill's id is its plugin id) and of each built-in plugin
+(`lib/plugins/directory.ts:panelPluginSkills`). `GET /plugins` also lists
 uploaded plugins: each row has `kind` (`skill` or `plugin`) and
 `available_count` of `needed_count` integrations. A `kind: plugin` row and
 `GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the

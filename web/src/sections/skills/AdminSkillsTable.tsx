@@ -214,13 +214,16 @@ export default function AdminSkillsTable({
       width: { weight: 10 },
       cell: (skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {t("version", {
-            current: skill.current_version_number ?? 1,
-            published:
-              skill.published_version_number === null
-                ? "none"
-                : String(skill.published_version_number),
-          })}
+          {/* A built-in ships with Onyx and has no saved versions. */}
+          {isCustomSkill(skill)
+            ? t("version", {
+                current: skill.current_version_number ?? 1,
+                published:
+                  skill.published_version_number === null
+                    ? "none"
+                    : String(skill.published_version_number),
+              })
+            : "—"}
         </Text>
       ),
     },
