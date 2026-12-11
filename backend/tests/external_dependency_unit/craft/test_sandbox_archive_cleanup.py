@@ -218,6 +218,20 @@ def test_a_delete_request_written_after_an_upload_row_is_kept(
         tenant_cache.delete(SESSION_SAVE_PREFIX + str(session_id))
 
 
+def test_a_save_does_not_turn_a_user_delete_back_into_an_upload_row(
+    db_session: Session,
+    store: PresignableFileStore,
+) -> None:
+    file_id = _save_archive(store)
+    schedule_archive_deletes([file_id])
+    schedule_archive_deletes([file_id], session_id=uuid4())
+    row = _cleanup_row(db_session, file_id)
+    assert row is not None and row.session_id is None
+    schedule_archive_deletes([file_id])
+    _run_cleanup_task()
+    assert not _has_file(store, file_id)
+
+
 def test_a_clear_whose_delete_fails_leaves_no_save_that_names_the_archive(
     db_session: Session,
     store: PresignableFileStore,
