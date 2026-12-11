@@ -1,8 +1,22 @@
-import { defineRule } from "@oxlint/plugins";
+import { defineRule, type ESTree } from "@oxlint/plugins";
 
 import { callPath } from "../shared/test-syntax.ts";
 
 const waits = new Set(["waitForRequest", "waitForResponse"]);
+const chained = new Set(["then", "catch", "finally"]);
+
+/** The call that an awaited expression starts, past `?.` and promise chains. */
+function startedCall(node: ESTree.Node): ESTree.Node {
+  const expression = node.type === "ChainExpression" ? node.expression : node;
+  if (
+    expression.type === "CallExpression" &&
+    expression.callee.type === "MemberExpression" &&
+    chained.has(callPath(expression.callee).at(-1) ?? "")
+  ) {
+    return startedCall(expression.callee.object);
+  }
+  return expression;
+}
 
 export const noLateNetworkWaitInTestsRule = defineRule({
   meta: {
@@ -18,7 +32,7 @@ export const noLateNetworkWaitInTestsRule = defineRule({
   createOnce(context) {
     return {
       AwaitExpression(node) {
-        const call = node.argument;
+        const call = startedCall(node.argument);
         if (
           call.type === "CallExpression" &&
           waits.has(callPath(call.callee).at(-1) ?? "")

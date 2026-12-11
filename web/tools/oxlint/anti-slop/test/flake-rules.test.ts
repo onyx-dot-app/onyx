@@ -127,11 +127,18 @@ test("flags request and response waits that start after the action", () => {
   await page.getByRole("button").click();
   await response;
   await Promise.all([page.waitForRequest("**/api/c"), page.click("a")]);
+  await page.waitForResponse("**/api/d").then((r) => r.json());
+  await page?.waitForResponse("**/api/e");
+  await page.waitForRequest("**/api/f").catch(() => null).finally(() => {});
+  await response.then((r) => r.json());
 });
 `
     )
   ).toEqual([
     "3 no-late-network-wait-in-tests",
     "4 no-late-network-wait-in-tests",
+    "9 no-late-network-wait-in-tests",
+    "10 no-late-network-wait-in-tests",
+    "11 no-late-network-wait-in-tests",
   ]);
 });

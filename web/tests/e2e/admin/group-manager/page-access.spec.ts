@@ -98,16 +98,19 @@ test.describe("scoped manager admin surface", () => {
     const reachable = (await managerClient.isVectorDbEnabled())
       ? [...ALWAYS_PAGES, ...VECTOR_DB_PAGES]
       : ALWAYS_PAGES;
+    // Each entry names the page that sent the request, from its referer, so a
+    // late reply to one page is not blamed on the next.
     const refused: string[] = [];
     page.on("response", (response) => {
       const { pathname } = new URL(response.url());
       if (response.status() === 403 && pathname.startsWith("/api/")) {
-        refused.push(pathname);
+        const referer = response.request().headers()["referer"];
+        const from = referer ? new URL(referer).pathname : "unknown page";
+        refused.push(`${from} -> ${pathname}`);
       }
     });
 
     for (const path of reachable) {
-      refused.length = 0;
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
       await expect(page.getByLabel("admin-page-title")).toContainText(
@@ -115,8 +118,8 @@ test.describe("scoped manager admin surface", () => {
         { timeout: 30000 }
       );
       await expect(page.getByText("Loading …")).toHaveCount(0);
-      expect(refused, `${path} requests that the API refused`).toEqual([]);
     }
+    expect(refused, "requests that the API refused").toEqual([]);
   });
 
   test("admin-only pages stay out of reach", async ({ page, world }) => {

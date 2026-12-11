@@ -62,7 +62,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     # 8 CPUs for 4 workers: coverage and the Jest parent process need the rest,
-    # and a full CPU makes the first test of a large suite pass its timeout.
+    # and a full CPU makes the first test of a large suite exceed its timeout.
     runs-on:
       [
         runs-on,

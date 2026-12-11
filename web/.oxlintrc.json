@@ -841,7 +841,7 @@
               {
                 "name": "@playwright/test",
                 "importNames": ["test"],
-                "message": "Import `test` from `@tests/e2e/fixtures/base`. Its fixtures clean up each test's routes."
+                "message": "Import `test` from `@tests/e2e/fixtures/base`. It removes the routes of the test context and its pages when the test ends."
               }
             ]
           }

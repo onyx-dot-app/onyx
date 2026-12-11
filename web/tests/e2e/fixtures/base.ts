@@ -12,8 +12,8 @@ export type * from "@playwright/test";
 
 export const test = base.extend({
   // A route callback that is still in `route.fetch()` when the context closes
-  // fails with "Test ended", and Playwright reports that failure in the next
-  // test of the worker.
+  // fails with "Test ended", and Playwright reports that failure as a test
+  // failure.
   context: async ({ context }, use) => {
     await use(context);
     await Promise.all([
