@@ -55,7 +55,8 @@ var ComposeDownProject ComposeDownFunc = func(ctx context.Context, project strin
 // useModelServer points the stack at the shared model server of this run's
 // image, or at none with a local model server, and starts that server when
 // it does not run. The stack records the server under the server's lock, so
-// a concurrent leaveModelServer counts this stack as a user.
+// a concurrent leaveModelServer counts this stack as a user. The image pull
+// runs before the lock, so a slow download does not block other stacks.
 func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts Options) error {
 	project, req := "", PortRequest{}
 	if !opts.LocalModelServer {
@@ -70,19 +71,26 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 		delete(st.Ports, docker.InferenceModelServer.Ports[0].ComposeVar)
 		return s.WriteState(st)
 	}
+	if req.Fixed == 0 {
+		if err := p.PullModelServer(ctx); err != nil {
+			return err
+		}
+	}
 	dir := modelServerDir(s.Registry, project)
 	release, err := (&Stack{StateDir: dir}).Lock(ctx, "model server lifecycle", opts.LockWait)
 	if err != nil {
 		return err
 	}
 	defer release()
+	// Another stack can start or stop the server until this lock is held.
+	_, req = p.ModelServer()
 	ports, err := s.Registry.LeaseFor(dir, dir, []PortRequest{req})
 	if err != nil {
 		return err
 	}
 	st.ModelServer = project
 	st.Ports[req.Name] = ports[req.Name]
-	if err := s.WriteState(st); err != nil {
+	if err := s.WriteState(st); err != nil || req.Fixed > 0 {
 		return err
 	}
 	return p.ModelServerUp(ctx, project, ports[req.Name])
@@ -117,17 +125,17 @@ func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDow
 		if err == nil {
 			user, err = (&Stack{StateDir: owner.StateDir}).ReadState()
 		}
-		running := false
-		if err == nil && user != nil && user.ModelServer == project {
-			running, err = projectContainersRunning(user.Project)
-		}
 		if err != nil {
-			// An unreadable owner can be a user, so the server keeps running.
-			log.Warnf("Keeping the shared model server %s: %v", project, err)
-			return nil
+			// `ods stack ls` also skips an unreadable record.
+			log.Warnf("Skipping a stack record while checking the users of %s: %v", project, err)
+			continue
 		}
-		if running {
-			return nil
+		if user == nil || user.ModelServer != project {
+			continue
+		}
+		running, err := projectContainersRunning(user.Project)
+		if err != nil || running {
+			return err
 		}
 	}
 	if err := down(ctx, project, false); err != nil {

@@ -5,6 +5,8 @@ package devstack
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -64,8 +66,8 @@ func TestIsolatedStacksShareOneModelServerUntilTheLastDown(t *testing.T) {
 	if stA.ModelServer != project || stB.ModelServer != project || port == 0 || stB.Ports["MODEL_SERVER_HOST_PORT"] != port {
 		t.Fatalf("stacks do not share one model server: %+v %+v", stA, stB)
 	}
-	if want := []string{fmt.Sprintf("%s:%d", project, port), fmt.Sprintf("%s:%d", project, port)}; !slices.Equal(provider.modelServerUps, want) {
-		t.Fatalf("model server starts = %v, want %v", provider.modelServerUps, want)
+	if want := []string{fmt.Sprintf("%s:%d", project, port)}; !slices.Equal(provider.modelServerUps, want) || provider.modelServerPulls != 1 {
+		t.Fatalf("model server starts = %v and pulls = %d, want one start and pull for the first stack", provider.modelServerUps, provider.modelServerPulls)
 	}
 	env, fileEnv, err := b.serviceEnv(provider, stB.Ports, Options{})
 	if err != nil {
@@ -132,7 +134,7 @@ func TestStackLeavesTheModelServerForALocalOneOrAnotherImage(t *testing.T) {
 	if !slices.Equal(compose.projects, []string{"ods-model-server-edge", "ods-model-server-release"}) {
 		t.Fatalf("model server downs = %v", compose.projects)
 	}
-	if n := len(provider.modelServerUps); n != 2 {
+	if n := len(provider.modelServerUps); n != 2 || provider.modelServerPulls != 2 {
 		t.Fatalf("a local model server stack started a shared model server: %v", provider.modelServerUps)
 	}
 }
@@ -215,5 +217,76 @@ func TestInventoryShowsTheSharedModelServerAndItsUsers(t *testing.T) {
 	row = rowFor(t, buildInventory(m.input()), project)
 	if row.Status != StatusOrphaned || len(row.Users) != 0 || row.Next != "ods stack down --project "+project {
 		t.Fatalf("unused model server: %+v", row)
+	}
+}
+
+func TestUpDropsInfrastructureLeasesTheStackNoLongerRequests(t *testing.T) {
+	stack := newTestStack(t, t.TempDir())
+	if _, err := stack.Registry.LeaseFor(stack.leaseRoot(), stack.StateDir, []PortRequest{{Name: "MODEL_SERVER_HOST_PORT", Preferred: testBasePort + 600}}); err != nil {
+		t.Fatal(err)
+	}
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, infra: []PortRequest{{Name: "POSTGRES_HOST_PORT", Preferred: testBasePort + 700}}})
+	got := leaseNames(t, stack.Registry, stack.leaseRoot())
+	if _, ok := got["MODEL_SERVER_HOST_PORT"]; ok || got["POSTGRES_HOST_PORT"] == 0 {
+		t.Fatalf("stack leases after up = %v, want POSTGRES_HOST_PORT only among infrastructure ports", got)
+	}
+	if st, _ := stack.ReadState(); st.Ports["MODEL_SERVER_HOST_PORT"] != 0 {
+		t.Fatalf("state keeps a port the stack no longer leases: %v", st.Ports)
+	}
+}
+
+func TestLeaveModelServerSkipsUnreadableStackRecords(t *testing.T) {
+	const project = "ods-model-server-test"
+	stack := newTestStack(t, t.TempDir())
+	running := map[string]bool{stack.Project: true}
+	fakeRunningProjects(t, running)
+	compose := fakeModelServerDown(t)
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+	broken := filepath.Join(stack.Registry.Dir, projectsDirName, "broken", ownerFileName)
+	if err := os.MkdirAll(filepath.Dir(broken), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	running[stack.Project] = false
+	if err := stack.Down(context.Background(), &fakeProvider{}, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{project}) {
+		t.Fatalf("an unreadable owner record kept the model server: %v", compose.projects)
+	}
+}
+
+func TestPruneOfTheLastOrphanedUserStopsTheModelServer(t *testing.T) {
+	const project = "ods-model-server-test"
+	a, b := sharedPair(t)
+	stack, err := Open(b.Root, "orphan-user", Isolated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stack.Registry = a.Registry
+	running := map[string]bool{stack.Project: true}
+	fakeRunningProjects(t, running)
+	fakeModelServerDown(t)
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+	containers := onyxContainers(stack.Project, stack.Root, true, time.Now())
+	if err := os.RemoveAll(stack.Root); err != nil {
+		t.Fatal(err)
+	}
+	row := rowFor(t, Discover(stack.Registry, discoverWith(containers)), stack.Project)
+	if row.Status != StatusOrphaned {
+		t.Fatalf("removed worktree is not an orphan: %+v", row)
+	}
+
+	compose := &fakeCompose{}
+	running[stack.Project] = false
+	opts := ProjectOptions{StopTimeout: testOptions().StopTimeout, LockWait: time.Second, Discover: discoverWith(containers)}
+	if _, err := CleanupRow(context.Background(), stack.Registry, row, compose.down, opts); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{stack.Project, project}) {
+		t.Fatalf("prune compose down calls = %v, want the orphan and then its model server", compose.projects)
 	}
 }

@@ -34,8 +34,10 @@ type Provider interface {
 	// image and requests its host port. The request is Fixed while the
 	// server runs.
 	ModelServer() (string, PortRequest)
-	// ModelServerUp starts the shared model server project on port. A
-	// running server is kept as is.
+	// PullModelServer refreshes the shared model server image.
+	PullModelServer(ctx context.Context) error
+	// ModelServerUp creates the shared model server project on port and
+	// waits until it is healthy. It runs only when the server does not run.
 	ModelServerUp(ctx context.Context, project string, port int) error
 	// Migrate runs the database migrations with env.
 	Migrate(ctx context.Context, env []string) error
@@ -237,6 +239,30 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 	}
 
 	if infra {
+		// A port the stack no longer requests, such as the model server
+		// port of an earlier ods, keeps no lease.
+		requested := map[string]bool{}
+		for _, req := range requests {
+			requested[req.Name] = true
+		}
+		leases, err := s.Registry.Leases()
+		if err != nil {
+			return nil, s.fail(st, err)
+		}
+		var stale []string
+		for _, lease := range leases {
+			if lease.Root == s.leaseRoot() && isInfraLease(lease.Name) && !requested[lease.Name] {
+				stale = append(stale, lease.Name)
+			}
+		}
+		if err := s.Registry.ReleaseNames(s.leaseRoot(), stale); err != nil {
+			return nil, s.fail(st, err)
+		}
+		for name := range st.Ports {
+			if isInfraLease(name) && !requested[name] {
+				delete(st.Ports, name)
+			}
+		}
 		st.Phase = PhaseInfra
 		if err := s.WriteState(st); err != nil {
 			return nil, err

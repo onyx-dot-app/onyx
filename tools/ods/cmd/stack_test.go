@@ -356,7 +356,7 @@ func TestModelServerImage(t *testing.T) {
 	}
 }
 
-func TestStackProvider_modelServerUpKeepsARunningServer(t *testing.T) {
+func TestStackProvider_modelServerPullAndRecreate(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		image string
@@ -374,6 +374,9 @@ func TestStackProvider_modelServerUpKeepsARunningServer(t *testing.T) {
 			if project != devstack.ModelServerProject(modelServerImage(os.Getenv)) || req.Name != "MODEL_SERVER_HOST_PORT" || req.Preferred != 9000 || req.Fixed != 0 {
 				t.Fatalf("model server %s request %+v", project, req)
 			}
+			if err := provider.PullModelServer(context.Background()); err != nil {
+				t.Fatal(err)
+			}
 			if err := provider.ModelServerUp(context.Background(), project, 9003); err != nil {
 				t.Fatal(err)
 			}
@@ -390,7 +393,8 @@ func TestStackProvider_modelServerUpKeepsARunningServer(t *testing.T) {
 			if pulled != tc.pull {
 				t.Errorf("pulled = %t, want %t", pulled, tc.pull)
 			}
-			for _, want := range []string{"-p", project, "--wait", "--no-recreate", "inference_model_server"} {
+			// A stopped container keeps its old port binding unless it is recreated.
+			for _, want := range []string{"-p", project, "--wait", "--force-recreate", "inference_model_server"} {
 				if !slices.Contains(up, want) {
 					t.Errorf("model server up lacks %q: %v", want, up)
 				}

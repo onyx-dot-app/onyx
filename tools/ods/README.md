@@ -408,13 +408,15 @@ project runs no model server.
   Later `up` commands use the running server and do not recreate it.
 - `stop` keeps the server, because the stopped stack keeps its containers.
 - `down` stops the server only when no other stack whose containers run uses
-  it. `down --project` and `prune` follow the same rule.
+  it. `down --project` and `prune` follow the same rule. Like `ls`, this check
+  skips a stack record that it cannot read.
 - The server runs the `edge` image, which is built from `main` and bundles the
   checkout's default embedding model. The release image (`latest`) can lack
   that model, and the model server then downloads it from Hugging Face on the
-  first embed. `up` pulls the current `edge` image. A failed pull keeps the
-  cached image. A running server keeps its image until the last stack that
-  uses it runs `down`.
+  first embed. When the server does not run, `up` pulls the current `edge`
+  image and creates the server again. A failed pull keeps the cached image. A
+  running server keeps its image until the last stack that uses it runs
+  `down`.
 - Set `ONYX_MODEL_SERVER_IMAGE` or `IMAGE_TAG` in your shell to run another
   image. The project name contains a hash of the image, so stacks share a
   server only when they use the same image.
