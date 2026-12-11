@@ -181,9 +181,6 @@
       "always": {
         "label": "Permitir"
       },
-      "auto": {
-        "label": "Automático"
-      },
       "ask": {
         "label": "Preguntar"
       },
@@ -10815,7 +10812,7 @@
           "title": "Predeterminado para Otras Acciones"
         },
         "description": "Dale integraciones al agente. Cada acción usa la configuración de la integración, salvo que elijas otra.",
-        "effective": "{policy, select, allow {Permite} auto {Aprueba automáticamente las llamadas seguras} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
+        "effective": "{policy, select, allow {Permite} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
         "empty": "No tienes integraciones disponibles.",
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
@@ -12032,13 +12029,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Un modelo aprueba las acciones seguras. Usted aprueba las demás.",
-            "noModel": "Un administrador debe configurar primero un modelo de aprobación automática.",
-            "noModelLink": "No se encontró un modelo de aprobación automática. Configura uno en la página [Modelos predeterminados]({url}) antes de continuar."
+            "description": "Un modelo aprueba las acciones seguras. Usted aprueba las demás."
           },
           "default": {
-            "title": "Predeterminado",
-            "description": "Cada acción sigue su política."
+            "title": "Manual",
+            "description": "Usted aprueba cada acción que pide aprobación."
           }
         }
       }
@@ -17899,10 +17894,9 @@
     "saveChanges": "Guardar cambios",
     "resetDefaults": "Restablecer la configuración de la integración",
     "needsSignIn": "{name} requiere iniciar sesión.",
-    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
-    "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
     "newTaskIntegrationsDescription": "Elige las integraciones conectadas que puede usar esta tarea. Cada acción usa tu configuración de la integración hasta que la cambies.",
     "emptyIntegrations": "No tienes integraciones conectadas.",
     "notRunnable": "{name} no puede ejecutarse ahora. Una ejecución que lo usa espera hasta que funcione.",
@@ -17916,6 +17910,6 @@
       "write": "Escritura"
     },
     "adminBlocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}",
-    "taskPolicyCountsOffInChats": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
+    "taskPolicyCountsOffInChats": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
   }
 }

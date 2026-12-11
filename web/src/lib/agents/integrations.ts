@@ -140,9 +140,7 @@ export function ownSetting(
 
 type LockReason = "adminBlocked" | "alwaysAsks" | "adminFinal";
 
-/** Why the agent cannot set Allow on the action, or null when it can. A
- * locked action takes Auto only when Auto is not less strict than the
- * admin value (`canSetAuto`). */
+/** Why the agent cannot set Allow on the action, or null when it can. */
 export function lockReason(
   integration: AgentCatalogIntegration,
   action: IntegrationAction
@@ -151,19 +149,6 @@ export function lockReason(
   if (action.always_asks) return "alwaysAsks";
   if (!integration.users_can_save_always_allow) return "adminFinal";
   return null;
-}
-
-/** Whether an agent's Auto applies to the action. */
-export function canSetAuto(
-  integration: AgentCatalogIntegration,
-  action: IntegrationAction
-): boolean {
-  const lock = lockReason(integration, action);
-  return (
-    lock === null ||
-    (lock === "adminFinal" &&
-      stricterPolicy(action.effective_admin_policy, "auto") === "auto")
-  );
 }
 
 type SettingSource = "integration" | "agentDefault" | "agent";
@@ -195,10 +180,6 @@ export function effectiveSetting(
       return { policy: "blocked", source };
     case "ask":
       return admin === "blocked" ? fromIntegration : { policy: "ask", source };
-    case "auto":
-      return canSetAuto(integration, action)
-        ? { policy: "auto", source }
-        : fromIntegration;
     case "allow":
       return lockReason(integration, action)
         ? fromIntegration

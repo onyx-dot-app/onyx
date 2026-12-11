@@ -181,9 +181,6 @@
       "always": {
         "label": "Autoriser"
       },
-      "auto": {
-        "label": "Automatique"
-      },
       "ask": {
         "label": "Demander"
       },
@@ -10815,7 +10812,7 @@
           "title": "Par Défaut pour les Autres Actions"
         },
         "description": "Donnez des intégrations à l'agent. Chaque action utilise le paramètre de l'intégration, sauf si vous en choisissez un autre.",
-        "effective": "{policy, select, allow {Autorise} auto {Approuve automatiquement les appels sûrs} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
+        "effective": "{policy, select, allow {Autorise} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
         "empty": "Aucune intégration ne vous est disponible.",
         "loadFailed": "Impossible de charger les intégrations.",
         "lock": {
@@ -12032,13 +12029,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Un modèle approuve les actions sûres. Vous approuvez les autres.",
-            "noModel": "Un administrateur doit d'abord définir un modèle d'approbation automatique.",
-            "noModelLink": "Aucun modèle d'approbation automatique trouvé. Configurez-en un sur la page [Modèles par défaut]({url}) avant de continuer."
+            "description": "Un modèle approuve les actions sûres. Vous approuvez les autres."
           },
           "default": {
-            "title": "Par défaut",
-            "description": "Chaque action suit sa politique."
+            "title": "Manuel",
+            "description": "Vous approuvez chaque action qui demande une approbation."
           }
         }
       }
@@ -17899,10 +17894,9 @@
     "saveChanges": "Enregistrer",
     "resetDefaults": "Rétablir les paramètres de l’intégration",
     "needsSignIn": "{name} nécessite une connexion.",
-    "taskPolicyCounts": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées",
+    "taskPolicyCounts": "{allow} autoriser · {ask} demander · {blocked} bloquées",
     "actionSetting": "Paramètre pour {action}",
     "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
-    "lockedAuto": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Automatique n'a aucun effet.",
     "newTaskIntegrationsDescription": "Choisissez les intégrations connectées que cette tâche peut utiliser. Chaque action utilise votre paramètre d’intégration jusqu’à ce que vous le modifiiez.",
     "emptyIntegrations": "Vous n’avez aucune intégration connectée.",
     "notRunnable": "{name} ne peut pas s'exécuter pour le moment. Une exécution qui l'utilise attend qu'il fonctionne.",
@@ -17916,6 +17910,6 @@
       "write": "Écriture"
     },
     "adminBlocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}",
-    "taskPolicyCountsOffInChats": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées · désactivée dans vos chats"
+    "taskPolicyCountsOffInChats": "{allow} autoriser · {ask} demander · {blocked} bloquées · désactivée dans vos chats"
   }
 }

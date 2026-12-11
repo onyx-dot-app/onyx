@@ -41,7 +41,6 @@ logger = setup_logger()
 
 _ACTION_POLICY_FOR_VALUE: dict[IntegrationActionPolicyValue, ActionPolicy] = {
     IntegrationActionPolicyValue.ALLOW: ActionPolicy.ALWAYS,
-    IntegrationActionPolicyValue.AUTO: ActionPolicy.ASK,
     IntegrationActionPolicyValue.ASK: ActionPolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: ActionPolicy.DENY,
 }

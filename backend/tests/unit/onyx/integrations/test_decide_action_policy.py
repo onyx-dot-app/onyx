@@ -1,6 +1,7 @@
 """The policy order of integration actions on loaded values: the admin value
 (action row, default row, action default, read only), the lock, the agent or
-task setting, the user's own setting, the chat grant and the approval mode."""
+task setting, the user's own setting, the chat grant, the approval mode and
+the Auto mode of the chat."""
 
 import pytest
 from pydantic import BaseModel, ConfigDict
@@ -26,7 +27,6 @@ from onyx.integrations.policy import (
 )
 
 ALLOW = IntegrationActionPolicyValue.ALLOW
-AUTO = IntegrationActionPolicyValue.AUTO
 ASK = IntegrationActionPolicyValue.ASK
 BLOCKED = IntegrationActionPolicyValue.BLOCKED
 ACTION = "send"
@@ -46,6 +46,7 @@ class Case(BaseModel):
     user_default: IntegrationActionPolicyValue | None = None
     chat_grant: bool = False
     mode: ApprovalMode = ApprovalMode.INTERACTIVE
+    chat_auto: bool = False
     expected: EffectivePolicy
 
 
@@ -70,8 +71,6 @@ CASES: dict[str, Case] = {
         admin_default=BLOCKED, admin_action=ALLOW, expected=E_ALLOW
     ),
     "admin blocked": Case(admin_action=BLOCKED, expected=E_BLOCKED),
-    "admin auto": Case(admin_action=AUTO, expected=E_AUTO),
-    "auto action default": Case(action_default=AUTO, expected=E_AUTO),
     "link blocked over admin allow": Case(
         admin_action=ALLOW, link=LinkValue.BLOCKED, expected=E_BLOCKED
     ),
@@ -170,6 +169,34 @@ CASES: dict[str, Case] = {
     "run without asking keeps link blocked": Case(
         link=LinkValue.BLOCKED, mode=RUN, expected=E_BLOCKED
     ),
+    "chat auto turns ask into auto": Case(chat_auto=True, expected=E_AUTO),
+    "chat auto turns a user ask into auto": Case(
+        admin_action=ALLOW, user_action=ASK, chat_auto=True, expected=E_AUTO
+    ),
+    "chat auto turns a user ask into auto when locked": Case(
+        admin_action=ALLOW,
+        users_can_save=False,
+        user_action=ASK,
+        chat_auto=True,
+        expected=E_AUTO,
+    ),
+    "chat auto keeps a locked admin ask": Case(
+        users_can_save=False, chat_auto=True, expected=E_ASK
+    ),
+    "chat auto keeps a locked link ask": Case(
+        admin_action=ALLOW,
+        users_can_save=False,
+        link=LinkValue.ASK,
+        chat_auto=True,
+        expected=E_ASK,
+    ),
+    "chat auto keeps allow": Case(admin_action=ALLOW, chat_auto=True, expected=E_ALLOW),
+    "chat auto keeps blocked": Case(
+        admin_action=BLOCKED, chat_auto=True, expected=E_BLOCKED
+    ),
+    "chat auto keeps a chat grant": Case(
+        chat_grant=True, chat_auto=True, expected=E_ALLOW
+    ),
 }
 
 
@@ -211,6 +238,7 @@ def test_each_step_of_the_policy_order(name: str) -> None:
         link=link,
         granted=case.chat_grant,
         approval_mode=case.mode,
+        chat_auto=case.chat_auto,
     )
 
     assert result is case.expected

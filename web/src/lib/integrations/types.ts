@@ -17,9 +17,9 @@ export type ConnectionState =
   | "not_connected"
   | "needs_reconnect"
   | "not_set_up";
-/** From the least strict to the most strict. "auto": the Auto Approve Model
- * decides each call; a safe call runs, and each other call asks. */
-export type PolicyValue = "allow" | "auto" | "ask" | "blocked";
+/** From the least strict to the most strict. The chat's approval mode decides
+ * what "ask" does. */
+export type PolicyValue = "allow" | "ask" | "blocked";
 
 export type LinkValue = "inherit" | PolicyValue;
 export type InstallationPolicy =

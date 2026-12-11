@@ -20,11 +20,11 @@ adds group shares, group ownership and per-agent usage stats.
   offers the integrations of `GET /integrations/agent-catalog` and saves
   `integrations: [{integration_id, action_settings}]`. For each action the owner
   picks Use the agent default (no key), Use the integration setting
-  (`inherit`), Allow, Auto, Ask or Blocked, and a "Default for other actions" row
+  (`inherit`), Allow, Ask or Blocked, and a "Default for other actions" row
   covers the actions with no key. Allow is hidden when the admin value is
-  locked (`web/src/lib/agents/integrations.ts:lockReason`), and Auto when it
-  would loosen a locked value (`canSetAuto`), except a value that is
-  already stored. Each action shows the value that applies
+  locked (`web/src/lib/agents/integrations.ts:lockReason`), except a value
+  that is already stored. Auto is not an agent setting: it is the approval
+  mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
   An agent gives no access: when the agent is shared and an integration is
   not shared with everyone (`access.shared_with_everyone`), the card shows a

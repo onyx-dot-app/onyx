@@ -181,9 +181,6 @@
       "always": {
         "label": "Erlauben"
       },
-      "auto": {
-        "label": "Automatisch"
-      },
       "ask": {
         "label": "Nachfragen"
       },
@@ -10815,7 +10812,7 @@
           "title": "Standard für andere Aktionen"
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
-        "effective": "{policy, select, allow {Erlaubt} auto {Gibt sichere Aufrufe automatisch frei} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
+        "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
         "empty": "Für Sie sind keine Integrationen verfügbar.",
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
@@ -12032,13 +12029,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie.",
-            "noModel": "Ein Admin muss zuerst ein Auto-Genehmigungsmodell festlegen.",
-            "noModelLink": "Kein Auto-Genehmigungsmodell gefunden. Richten Sie zuerst eines auf der Seite [Standardmodelle]({url}) ein, bevor Sie fortfahren."
+            "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie."
           },
           "default": {
-            "title": "Standard",
-            "description": "Jede Aktion folgt ihrer Richtlinie."
+            "title": "Manuell",
+            "description": "Sie genehmigen jede Aktion, die nachfragt."
           }
         }
       }
@@ -17899,10 +17894,9 @@
     "saveChanges": "Änderungen speichern",
     "resetDefaults": "Auf Integrationseinstellungen zurücksetzen",
     "needsSignIn": "{name} erfordert eine Anmeldung.",
-    "taskPolicyCounts": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert",
+    "taskPolicyCounts": "{allow} erlauben · {ask} fragen · {blocked} blockiert",
     "actionSetting": "Einstellung für {action}",
     "lockedAllow": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Erlauben keine Wirkung.",
-    "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
     "newTaskIntegrationsDescription": "Wählen Sie die verbundenen Integrationen, die diese Aufgabe verwenden kann. Jede Aktion verwendet Ihre Integrationseinstellung, bis Sie sie ändern.",
     "emptyIntegrations": "Sie haben keine verbundenen Integrationen.",
     "notRunnable": "{name} kann gerade nicht ausgeführt werden. Eine Ausführung, die es verwendet, wartet, bis es funktioniert.",
@@ -17916,6 +17910,6 @@
       "write": "Schreiben"
     },
     "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
-    "taskPolicyCountsOffInChats": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
+    "taskPolicyCountsOffInChats": "{allow} erlauben · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
   }
 }

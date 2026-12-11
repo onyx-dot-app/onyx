@@ -1194,7 +1194,6 @@ class IntegrationLegacyFormat(str, PyEnum):
 
 class IntegrationActionPolicyValue(str, PyEnum):
     ALLOW = "allow"
-    AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
 
