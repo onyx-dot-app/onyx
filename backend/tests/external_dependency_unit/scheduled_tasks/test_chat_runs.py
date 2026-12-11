@@ -1363,11 +1363,15 @@ def test_a_run_that_needs_an_integration_fails_and_the_next_fire_runs(
     ]
 
 
+@pytest.mark.parametrize(
+    "newer_status", [ScheduledTaskRunStatus.QUEUED, ScheduledTaskRunStatus.RUNNING]
+)
 def test_a_run_that_needs_an_integration_finishes_once_the_owner_connects(
     db_session: Session,
     owner: User,
     cleanup: list[int],
     monkeypatch: pytest.MonkeyPatch,
+    newer_status: ScheduledTaskRunStatus,
 ) -> None:
     task, integration = _broken_task(db_session, owner, cleanup)
     run = insert_run(
@@ -1404,20 +1408,40 @@ def test_a_run_that_needs_an_integration_finishes_once_the_owner_connects(
     )
     db_session.commit()
 
-    answer = ToolQuestionAnswer(
-        question_id=CONNECT_QUESTION_ID, option_labels=[CONNECTED_LABEL]
+    def answer_card() -> None:
+        answer = ToolQuestionAnswer(
+            question_id=CONNECT_QUESTION_ID, option_labels=[CONNECTED_LABEL]
+        )
+        try:
+            with get_session_with_current_tenant() as session:
+                answer_questions(
+                    question_request_id=question.id,
+                    body=ChatQuestionAnswersRequest(answers=[answer]),
+                    request=Request({"type": "http", "headers": []}),
+                    user=owner,
+                    db_session=session,
+                )
+        finally:
+            assert chat_turn_work.wait_idle(timeout=30)
+
+    # A newer run of the task is in flight: the answer waits for it to end.
+    newer = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        status=newer_status,
     )
-    try:
-        with get_session_with_current_tenant() as session:
-            answer_questions(
-                question_request_id=question.id,
-                body=ChatQuestionAnswersRequest(answers=[answer]),
-                request=Request({"type": "http", "headers": []}),
-                user=owner,
-                db_session=session,
-            )
-    finally:
-        assert chat_turn_work.wait_idle(timeout=30)
+    db_session.commit()
+    with pytest.raises(OnyxError) as conflict:
+        answer_card()
+    assert conflict.value.error_code == OnyxErrorCode.INVALID_INPUT
+    db_session.expire_all()
+    assert question.outcome is None
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    newer.status = ScheduledTaskRunStatus.SUCCEEDED
+    db_session.commit()
+
+    answer_card()
 
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING

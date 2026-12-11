@@ -75,7 +75,9 @@ available), the call waits at a connect card in the run's chat. The run fails
 integrations) and the owner gets one "needs an integration" notification; the
 next fires run as usual. The card stays live: `answer_questions` moves the run
 back to RUNNING (`resume_needs_integration_run__no_commit`), and the sync
-follows the resumed response. In a scheduled run, `AppConnectTool` waits also for a fix that
+follows the resumed response. It refuses the answer with a 400 while another
+run of the task is queued, running or awaiting approval, under the task row
+lock as run-now; a 409 would make the card show as closed. In a scheduled run, `AppConnectTool` waits also for a fix that
 only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
 only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
 gives a task integration that the owner lost a connect tool (none for a link
