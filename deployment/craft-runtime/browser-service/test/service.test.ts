@@ -386,6 +386,39 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
   });
 
+  test("an act does not send input into a frame in a shadow root on another site", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/shadow-frame`, origins: [siteOrigin] });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const box = (
+      await ok(service.socketPath, chat, "evaluate", {
+        expression:
+          "(() => { const r = document.getElementById('host').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.x + 20, y: r.y + 20 }; })()",
+      })
+    ).value as { x: number; y: number };
+    const point = await call(service.socketPath, chat, "act", { action: "click", ...box, origins: [siteOrigin] });
+    assert.equal(point.ok ? "ok" : point.error.code, "site_not_allowed", point.ok ? "" : point.error.message);
+  });
+
+  test("an untargeted upload needs the site of the frame that opened the file picker", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    const both = [siteOrigin, new URL(site.crossUrl).origin];
+    await NodeFSP.mkdir(NodePath.join(service.sessionsRoot, chat), { recursive: true });
+    await NodeFSP.writeFile(NodePath.join(service.sessionsRoot, chat, "notes.txt"), "hello");
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=frame-upload`, origins: both });
+    await waitUntil(async () => (await call(service.socketPath, chat, "act", {
+      action: "click",
+      selector: "iframe >> internal:control=enter-frame >> #file",
+      origins: both,
+    })).ok);
+    // The focus goes back to the approved page; the picker stays in the other site's frame.
+    await ok(service.socketPath, chat, "evaluate", { expression: "document.activeElement.blur(); document.activeElement.tagName", origins: both });
+    const refused = await call(service.socketPath, chat, "act", { action: "upload", paths: ["notes.txt"], origins: [siteOrigin] });
+    assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", refused.ok ? "" : refused.error.message);
+  });
+
   test("a ref from an older snapshot is stale", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
