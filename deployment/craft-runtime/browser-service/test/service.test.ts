@@ -302,6 +302,8 @@ describe("browser service", () => {
       const full = await call(service.socketPath, chat, "snapshot", {});
       return full.ok && String(full.result.text).includes("Press me");
     });
+    const image = await call(service.socketPath, chat, "snapshot", { screenshot: true, origins: [siteOrigin] });
+    assert.equal(image.ok ? "ok" : image.error.code, "site_not_allowed");
     const hidden = await ok(service.socketPath, chat, "snapshot", { origins: [siteOrigin] });
     assert.ok(!String(hidden.text).includes("Press me"), String(hidden.text));
     assert.ok(String(hidden.text).includes("Hidden."), String(hidden.text));
