@@ -238,10 +238,10 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
  * session. When `entries` change while open, the query is matched again,
  * and a query that matches nothing ends the session. When they change
  * without a session, the last input is matched again until a picker opens
- * or is dismissed, while its input keeps the focus and the caret stays where
- * the input left it, so a trigger typed before the entries load opens the
+ * or is dismissed, so a trigger typed before the entries load opens the
  * picker. Any selection change that leaves the caret elsewhere than the last
- * input put it ends the session and that pending match. */
+ * input put it ends the session and that pending match; leaving the input
+ * ends the pending match too. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -377,12 +377,7 @@ export function useEntryPicker({
     if (!hasEntries || !pendingRef.current) return;
     const last = caretRef.current;
     const caret = last && readCaret(last.input);
-    if (
-      !caret ||
-      caret.node !== last?.node ||
-      caret.offset !== last.offset ||
-      !last.input.contains(document.activeElement)
-    ) {
+    if (!caret || caret.node !== last?.node || caret.offset !== last.offset) {
       pendingRef.current = false;
       return;
     }
@@ -394,8 +389,14 @@ export function useEntryPicker({
   // `selectionchange` follows every caret move, including the one an input
   // makes, so only a caret that left the place where the last input put it
   // ends the session and the pending match. Text controls fire it at the
-  // element, so listen in the capture phase.
+  // element, so listen in the capture phase. Leaving the input also ends the
+  // pending match.
   useEffect(() => {
+    function handleFocusOut(event: FocusEvent) {
+      const input = caretRef.current?.input;
+      if (event.target instanceof Node && input?.contains(event.target))
+        pendingRef.current = false;
+    }
     function handleSelectionChange() {
       if (!sessionRef.current.open && !pendingRef.current) return;
       const last = caretRef.current;
@@ -406,12 +407,15 @@ export function useEntryPicker({
       if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
-    return () =>
+    document.addEventListener("focusout", handleFocusOut, true);
+    return () => {
       document.removeEventListener(
         "selectionchange",
         handleSelectionChange,
         true
       );
+      document.removeEventListener("focusout", handleFocusOut, true);
+    };
   }, [commit]);
 
   const handleSelect = useCallback(

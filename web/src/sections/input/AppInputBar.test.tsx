@@ -1181,7 +1181,7 @@ describe("`/` skill mentions", () => {
       opens: true,
     },
     {
-      name: "stays closed when the input lost the focus before the skills load",
+      name: "stays closed when the input lost the focus and got it back before the skills load",
       integrations: [],
       leave: "focus",
       opens: false,
@@ -1218,13 +1218,14 @@ describe("`/` skill mentions", () => {
         clickAt("use /co".length);
       }
       if (leave === "focus") {
-        // A browser keeps the editor's selection when a button takes the
+        // A browser keeps the editor's selection while a button has the
         // focus; jsdom moves it, so put it back.
         const selection = window.getSelection();
         const caret = selection?.getRangeAt(0).cloneRange();
         act(() =>
           screen.getByRole("button", { name: "Prefer selected tool" }).focus()
         );
+        act(() => screen.getByRole("textbox").focus());
         if (caret) {
           selection?.removeAllRanges();
           selection?.addRange(caret);
