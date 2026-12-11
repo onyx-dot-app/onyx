@@ -147,7 +147,14 @@ func (s *Store) sessionHome(uid int) (string, error) {
 	if err := s.makeDir(r, name, &Owner{UID: uid, GID: uid}, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", fsErr(err)
 	}
-	return filepath.Join(homes, name), nil
+	home := filepath.Join(homes, name)
+	// A container restart can reset /etc and keep the sessions.
+	if etc := s.cfg.SessionUsers.Etc; etc != "" {
+		if err := addAccount(etc, uid, home); err != nil {
+			return "", err
+		}
+	}
+	return home, nil
 }
 
 // mkSession makes a session directory for a new session user.
@@ -252,14 +259,21 @@ func writeState(file string, next int) error {
 	return os.Rename(tmp, file)
 }
 
-// addAccount adds the passwd and group entries of a session user, so that
-// programs that look up the current user find one.
+// addAccount adds the missing passwd and group entries of a session user,
+// so that programs that look up the current user find one.
 func addAccount(etc string, uid int, home string) error {
 	name := sessionUserName(uid)
 	for _, e := range [][2]string{
 		{"passwd", fmt.Sprintf("%s:x:%d:%d::%s:/bin/bash\n", name, uid, uid, home)},
 		{"group", fmt.Sprintf("%s:x:%d:\n", name, uid)},
 	} {
+		raw, err := os.ReadFile(filepath.Join(etc, e[0]))
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(string(raw), name+":") || strings.Contains(string(raw), "\n"+name+":") {
+			continue
+		}
 		f, err := os.OpenFile(filepath.Join(etc, e[0]), os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0)
 		if err != nil {
 			return err

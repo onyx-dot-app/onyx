@@ -149,6 +149,23 @@ func TestEachSessionGetsItsOwnUser(t *testing.T) {
 		!strings.HasPrefix(string(group), "onyx-20000:x:20000:\n") {
 		t.Fatalf("passwd %q group %q", passwd, group)
 	}
+	// A container restart resets /etc and keeps the sessions: the next
+	// command adds the entries again, once.
+	for _, f := range []string{"passwd", "group"} {
+		if err := os.WriteFile(filepath.Join(u.etc, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if _, err := u.CommandUser("a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	passwd, _ = os.ReadFile(filepath.Join(u.etc, "passwd"))
+	group, _ = os.ReadFile(filepath.Join(u.etc, "group"))
+	if strings.Count(string(passwd), "onyx-20000:") != 1 || strings.Count(string(group), "onyx-20000:") != 1 {
+		t.Fatalf("after a restart: passwd %q group %q", passwd, group)
+	}
 }
 
 func TestSessionsWithoutABrowserAreClosed(t *testing.T) {
