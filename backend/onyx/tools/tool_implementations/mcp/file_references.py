@@ -171,6 +171,12 @@ def _file_reference_node(
         )
 
     node_type = node.get("type")
+    # A field that cannot hold a string, such as the integer branch of a
+    # union above it, keeps its schema.
+    if (isinstance(node_type, str) and node_type != "string") or (
+        isinstance(node_type, list) and "string" not in node_type
+    ):
+        return node
     if isinstance(node_type, list) and "null" in node_type:
         return {"anyOf": [replacement, {"type": "null"}]}
     changed = dict(node)

@@ -748,3 +748,28 @@ def test_catalog_result_fields_apply_to_a_tool_without_an_output_schema() -> Non
     )
 
     assert tool._file_results == {("content",)}
+
+
+def test_a_union_above_a_file_field_keeps_a_branch_that_holds_no_string() -> None:
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "body": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {"data": {"type": "string", "format": "byte"}},
+                    },
+                    {"type": "object", "properties": {"data": {"type": "integer"}}},
+                ]
+            }
+        },
+    }
+    paths = file_field_paths(schema)
+
+    rewritten, kept = replace_file_fields(schema, paths, FILE_REFERENCE_SCHEMA)
+
+    first, second = rewritten["properties"]["body"]["oneOf"]
+    assert kept == {("body", "data")}
+    assert first["properties"]["data"] == FILE_REFERENCE_SCHEMA
+    assert second == schema["properties"]["body"]["oneOf"][1]
