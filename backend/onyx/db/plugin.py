@@ -64,6 +64,7 @@ from onyx.db.plugin_access import (
     holds_one_root_skill,
     review_state,
     seen_by_organization,
+    version_user_runs,
     visible_plugin_ids,
 )
 from onyx.db.scoped_permissions import (
@@ -1118,8 +1119,10 @@ def set_plugin_preferences__no_commit(
                 "plugin_id": plugin_id,
                 "enabled": enabled,
                 "enabled_at": enabled_at,
+                # The version this user runs now: a user without a share runs
+                # the published version, not a newer draft.
                 "enabled_version_id": (
-                    select(Plugin.current_version_id)
+                    select(version_user_runs(Plugin, user_id))
                     .where(Plugin.id == plugin_id)
                     .scalar_subquery()
                     if enabled

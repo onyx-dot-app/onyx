@@ -1,7 +1,9 @@
 """pin plugin hooks to the version a user turned on
 
 A share recipient runs only the hooks of enabled_version_id. Rows that are on
-get the current version, so the hooks that run today keep running.
+get the version that the user runs today (the author and a share recipient run
+the current version, other users the published one), so those hooks keep
+running.
 
 Revision ID: c9304887effc
 Revises: a3c51e9d27f4
@@ -48,7 +50,23 @@ def upgrade() -> None:
     op.execute(
         """
         UPDATE user_plugin_preference AS p
-        SET enabled_version_id = plugin.current_version_id
+        SET enabled_version_id = CASE
+            WHEN plugin.author_user_id = p.user_id
+                OR EXISTS (
+                    SELECT 1 FROM plugin__user AS share
+                    WHERE share.plugin_id = plugin.id AND share.user_id = p.user_id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM plugin__user_group AS share
+                    JOIN user__user_group AS member
+                        ON member.user_group_id = share.user_group_id
+                    WHERE share.plugin_id = plugin.id
+                        AND member.user_id = p.user_id
+                        AND share.permission IS NOT NULL
+                )
+            THEN plugin.current_version_id
+            ELSE COALESCE(plugin.published_version_id, plugin.current_version_id)
+        END
         FROM plugin
         WHERE plugin.id = p.plugin_id AND p.enabled
         """

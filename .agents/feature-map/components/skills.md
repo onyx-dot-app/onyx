@@ -1116,8 +1116,10 @@ the app from the same rule
     `SkillPublishingCard`). Under ALL, a share recipient who is not the
     author runs the hooks of a plugin that is not Required or Installed by
     default only at `user_plugin_preference.enabled_version_id`, which
-    `set_plugin_preferences__no_commit` writes on each turn-on
-    (`UserPluginState.runs_current_hooks`). Skills still follow
+    `set_plugin_preferences__no_commit` writes on each turn-on as the
+    version the user runs then (`version_user_runs`: the published version
+    for a user without a share), so a later share does not admit a draft's
+    hooks (`UserPluginState.runs_current_hooks`). Skills still follow
     `current_version_id`. When the versions differ, `SkillResponse.hooks_paused`
     gives the Hooks tab a notice and marks each hook Paused, from the list
     entry while the detail loads. Under OPEN publishing,
