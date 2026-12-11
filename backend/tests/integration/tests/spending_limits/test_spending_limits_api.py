@@ -13,7 +13,7 @@ from sqlalchemy import select
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ModelConfiguration, UserUsage
 from onyx.llm.override_models import LLMOverride
-from tests.common.models import CI_OPENAI_MODEL
+from tests.common.models import CI_OPENAI_MODEL, CI_OPENAI_SECOND_MODEL
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.spending_limits import (
@@ -31,7 +31,6 @@ pytestmark = pytest.mark.skipif(
 # Drain thread flushes usage on a ~2s interval; give it generous headroom.
 _USAGE_TIMEOUT_SECONDS = 45
 _TINY_COST_CENTS = 0.001
-_SECOND_MODEL = "gpt-5-mini"
 
 
 @pytest.fixture
@@ -126,7 +125,7 @@ def test_group_member_model_limit_blocks_only_that_model(
     admin_user: DATestUser,
 ) -> None:
     provider = LLMProviderManager.create(
-        user_performing_action=admin_user, model_names=[_SECOND_MODEL]
+        user_performing_action=admin_user, model_names=[CI_OPENAI_SECOND_MODEL]
     )
     limited_model = _model_configuration_id(provider.id, CI_OPENAI_MODEL)
     member = UserManager.create(name=f"spending_limit_member_{uuid4().hex[:8]}")
@@ -174,7 +173,7 @@ def test_group_member_model_limit_blocks_only_that_model(
         message="Reply with a single word.",
         user_performing_action=member,
         llm_override=LLMOverride(
-            model_provider=provider.name, model_version=_SECOND_MODEL
+            model_provider=provider.name, model_version=CI_OPENAI_SECOND_MODEL
         ),
     )
     assert other_model.error is None, other_model.error
