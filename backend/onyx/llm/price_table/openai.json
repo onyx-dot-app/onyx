@@ -2654,7 +2654,6 @@
           "output": 60
         },
         "input": 8,
-        "input_audio": 8,
         "output": 40,
         "tiers": [
           {
@@ -2679,7 +2678,6 @@
         "input": [
           "text",
           "image",
-          "pdf",
           "audio"
         ],
         "output": [
@@ -2690,7 +2688,6 @@
       "name": "GPT-6.3 Astra",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-12-11",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
