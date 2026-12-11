@@ -1,10 +1,11 @@
 # Sandbox Egress Proxy
 
 > The egress proxy that every outbound request from a sandbox goes through, and
-> the integrations it gates. A request to a host that an API app or MCP server
-> that is on claims gets an action policy check, an approval wait for Ask
-> actions, and the real credential, or is blocked when the user has no
-> credential; other public traffic goes out with no policy check.
+> the integrations it gates. A request that an API app or MCP server that is on claims (an API app
+> claims its endpoints, an MCP server its host) gets an action policy check,
+> an approval wait for Ask actions, and the real credential, or is blocked
+> when the user has no credential; other public traffic goes out with no
+> policy check.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** CE
