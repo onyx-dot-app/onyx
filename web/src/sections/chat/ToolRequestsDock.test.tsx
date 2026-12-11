@@ -297,7 +297,7 @@ test("after a decision the focus moves to the next card's first action, or to th
   );
   expect(shownTool()).toBe("first_tool");
   expect(
-    screen.getByRole("button", { name: "Approve this action once" })
+    screen.getByRole("button", { name: "Reject this action" })
   ).toHaveFocus();
 
   act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));

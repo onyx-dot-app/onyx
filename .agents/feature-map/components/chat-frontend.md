@@ -157,7 +157,12 @@
   (`agent_name` set) or a multi-model answer's model name in place of Onyx
   (`ApprovalCard` `requester`); a scheduled-task card reads "Onyx wants to
   create a scheduled task". A question card has no requester line: its title
-  is the text of the question that its page shows. The shared view has
+  is the text of the question that its page shows. Every approval card
+  (`sections/approvals/ApprovalCard.tsx`) puts Reject at the start of its
+  footer and the approvals at the end: Approve once as a secondary button,
+  then the broader approval (for this chat, or the rest of a command) as the
+  primary one. A card without a broader approval makes Approve once primary.
+  A scheduled-task card's summary sits above the decisions. The shared view has
   no dock.
   The transcript shows no approval or question cards and no records: the step
   of the call shows the request's state in place

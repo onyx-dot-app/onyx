@@ -38,8 +38,8 @@ export interface ApprovalCardProps {
    * @default true
    */
   collapsible?: boolean;
-  /** Content at the start of the footer, across from the decisions. */
-  footerStart?: React.ReactNode;
+  /** A summary in the footer, above the decisions. */
+  footerSummary?: React.ReactNode;
   /** Replaces "Approve once" for an action with its own verb. */
   approveLabel?: { button: string | RichStr; ariaLabel: string };
   /** ISO 8601 deadline shown while the request waits. */
@@ -67,7 +67,7 @@ export default function ApprovalCard({
   title: rawTitle,
   approveLabel,
   collapsible = true,
-  footerStart,
+  footerSummary,
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
@@ -309,49 +309,15 @@ export default function ApprovalCard({
             </>
           )}
           <div className="px-3 pb-3 pt-1">
-            <Section
-              flexDirection="row"
-              justifyContent={footerStart ? "between" : "end"}
-              gap={1}
-              wrap
-              height="auto"
-            >
-              {footerStart}
+            <Section gap={1} alignItems="stretch" height="auto">
+              {footerSummary}
               <Section
                 flexDirection="row"
-                justifyContent="end"
+                justifyContent="between"
                 gap={1}
-                width="fit"
+                wrap
                 height="auto"
-                className="ms-auto"
               >
-                <Button
-                  prominence="primary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => void decide("approve_once")}
-                  aria-label={
-                    approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
-                  }
-                >
-                  {approveLabel?.button ?? t("approveOnce.button")}
-                </Button>
-                {canApproveForSession && (
-                  <Tooltip
-                    tooltip={t(`${sessionCopy}.tooltip`)}
-                    delayDuration={200}
-                  >
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => void decide(scope.decision)}
-                      aria-label={t(`${sessionCopy}.tooltip`)}
-                    >
-                      {t(`${sessionCopy}.button`)}
-                    </Button>
-                  </Tooltip>
-                )}
                 <Button
                   prominence="secondary"
                   size="sm"
@@ -361,6 +327,41 @@ export default function ApprovalCard({
                 >
                   {t("reject.button")}
                 </Button>
+                <Section
+                  flexDirection="row"
+                  justifyContent="end"
+                  gap={1}
+                  width="fit"
+                  height="auto"
+                >
+                  <Button
+                    prominence={canApproveForSession ? "secondary" : "primary"}
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void decide("approve_once")}
+                    aria-label={
+                      approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                    }
+                  >
+                    {approveLabel?.button ?? t("approveOnce.button")}
+                  </Button>
+                  {canApproveForSession && (
+                    <Tooltip
+                      tooltip={t(`${sessionCopy}.tooltip`)}
+                      delayDuration={200}
+                    >
+                      <Button
+                        prominence="primary"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={() => void decide(scope.decision)}
+                        aria-label={t(`${sessionCopy}.tooltip`)}
+                      >
+                        {t(`${sessionCopy}.button`)}
+                      </Button>
+                    </Tooltip>
+                  )}
+                </Section>
               </Section>
             </Section>
           </div>

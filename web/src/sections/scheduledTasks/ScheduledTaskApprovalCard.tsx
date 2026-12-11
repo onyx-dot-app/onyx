@@ -302,8 +302,7 @@ export default function ScheduledTaskApprovalCard({
         ariaLabel: t(`approve.${action}.ariaLabel`),
       }}
       collapsible={false}
-      // The summary sits in the footer across from the decisions.
-      footerStart={
+      footerSummary={
         metaParts && (
           <Section
             flexDirection="row"

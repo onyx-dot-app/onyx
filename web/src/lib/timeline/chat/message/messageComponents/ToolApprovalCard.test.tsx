@@ -717,13 +717,17 @@ describe("A scheduled task's creation request", () => {
     expect(
       screen.getByRole("button", { name: "2 integrations, some need sign-in" })
     ).toHaveTextContent("2 integrations");
-    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
-    const decisions = screen.getByRole("button", {
-      name: taskCopy.approve.create.ariaLabel,
-    }).parentElement;
-    expect(decisions?.parentElement).toContainElement(
-      screen.getByRole("button", { name: "1 skill" })
+    const skills = screen.getByRole("button", { name: "1 skill" });
+    expect(skills).toBeVisible();
+    expect(skills.closest(".flex-row")).toContainElement(
+      screen.getByRole("button", { name: "2 integrations, some need sign-in" })
     );
+    // The summary sits above the decisions.
+    expect(
+      skills.compareDocumentPosition(
+        screen.getByRole("button", { name: "Reject this action" })
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     // The items show only in the popovers.
     expect(screen.queryByText("Slack")).not.toBeInTheDocument();
     expect(screen.queryByText("weekly-report")).not.toBeInTheDocument();

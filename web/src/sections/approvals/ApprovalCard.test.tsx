@@ -58,6 +58,31 @@ describe("pending", () => {
     ).toBeTruthy();
   });
 
+  it("puts Reject first and the broader approval last, as the primary decision", () => {
+    const { unmount } = renderCard({ sessionScope: "chat" });
+    const decisions = () =>
+      screen
+        .getAllByRole("button")
+        .filter((button) => !button.hasAttribute("aria-expanded"))
+        .map((button) => [
+          button.textContent,
+          button.getAttribute("data-interactive-prominence"),
+        ]);
+    expect(decisions()).toEqual([
+      [copy.reject.button, "secondary"],
+      [copy.approveOnce.button, "secondary"],
+      [copy.approveChat.button, "primary"],
+    ]);
+    unmount();
+
+    // With no broader approval, approving once is the primary decision.
+    renderCard({ canApproveForSession: false });
+    expect(decisions()).toEqual([
+      [copy.reject.button, "secondary"],
+      [copy.approveOnce.button, "primary"],
+    ]);
+  });
+
   it("takes the header label with its deadline from one message", () => {
     // A translator may reorder the headline and deadline.
     const reordered = {
