@@ -94,10 +94,10 @@ Group or user restriction needs EE.
   hooks as the pages, so no extra requests); `/app/customize/{tab}/installed`
   redirects to the tab. Each tab page is drawn for all three tabs by one
   component (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each
-  page only maps its data to cards): a header with one explanatory line and
-  the search, a filter row Discover · Created by you (`?filter=mine`, shown only
-  when the user can create on the tab; the user's own items show only
-  there), and on Discover one section per category
+  page only maps its data to cards): a header with one explanatory line,
+  then the search with Discover · Created By You tabs to its right
+  (`?filter=mine`, shown only when the user can create on the tab; the user's
+  own items show only there), and on Discover one section per category
   (`lib/customize/catalog.ts:groupBySection`: From your organization
   for the Organization library and what others shared with the user, then
   one section per company marketplace by name, From your plugins, From Onyx),
@@ -106,16 +106,18 @@ Group or user restriction needs EE.
   The list keeps its query in
   `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
   (`sections/customize/useListCrumb.ts`) returns to the list as the user left
-  it; the sidebar and tab links open it fresh. A card has the icon,
-  name (a link to the item's page, which is the card's keyboard and
-  screen-reader path; the card answers mouse clicks only), description and
+  it; the sidebar and tab links open it fresh. The search takes focus on load
+  and on "/", and the arrow keys move between the cards
+  (`CustomizeLayout`, `useSearchableGrid`). A card is the tab stop and opens
+  the item's page; it has the icon, name, one line of description and
   its install state
-  (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
+  (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`, whose
+  buttons are out of the tab order because the item's page has the same action:
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
   user can turn it off (Try in chat opens the `/` name of the chat skill with
   the same plugin id and skill path,
   `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
-  in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
+  in when it needs the user's sign-in; Always on; Add (an app nobody added yet, which opens its add form); Needs setup; nothing when unavailable).
   Detail pages take their Required badge (`useRequiredBadge`) and their
   Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
@@ -189,7 +191,7 @@ Group or user restriction needs EE.
   integrations a member sees (`lib/customize/integrations.ts:listIntegrations`),
   installed or not, in Created by you or the organization's section, and, for
   users who can set up integrations, the ready-made apps nobody added yet
-  (From Onyx, with Set up). Every catalog item has one
+  (From Onyx, with Add). Every catalog item has one
   `lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`. A member
   sees an integration as Installed (on; Required shows a badge) or Install
   (`lib/customize/integrations.ts:integrationInstallState`): one that needs the

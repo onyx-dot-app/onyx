@@ -1,6 +1,5 @@
 "use client";
 
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useRef, useState } from "react";
@@ -96,7 +95,6 @@ export default function AdminSkillsPage() {
 
   return (
     <CustomizeLayout
-      icon={ADMIN_ROUTES.SKILLS.icon}
       tab="skills"
       testId="SkillsPage/container"
       description={bulkCopy("adminDescription")}

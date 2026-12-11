@@ -92,7 +92,7 @@
   Customize tab the marketplaces are subpages
   (`sections/marketplaces/MarketplacesPages.tsx`), opened by the Manage
   marketplaces button at the end of the Plugins source pills (the Plugins
-  header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
+  header's Manage Plugins button opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
   (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
   add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
   (Overview and Entries tabs under a Plugins > Marketplaces > name breadcrumb; an entry

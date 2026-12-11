@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "تعديل {name}",
-          "setup": "إعداد {name}"
+          "setup": "أعدّ {name}"
         },
         "update": {
           "failed": "فشل تحديث الموصّل الموحّد",
@@ -8069,9 +8069,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "أعدّ OnyxBot للإجابة تلقائيًا عن الأسئلة في قنوات معينة."
+          "item": "اضبط OnyxBot ليجيب تلقائيًا عن الأسئلة في قنوات محددة."
         },
-        "description": "أعدّ بوتات Slack المتصلة بـ {appName}. بعد الإعداد، ستتمكن من طرح الأسئلة على {appName} مباشرة من Slack. كما يمكنك:",
+        "description": "أعدّ بوتات Slack التي تتصل بـ {appName}. بعد إعدادها، ستتمكن من طرح الأسئلة على {appName} مباشرة من Slack. كما يمكنك:",
         "directMessage": {
           "item": "مراسلة OnyxBot مباشرة للبحث تمامًا كما في واجهة الويب."
         },
@@ -17326,9 +17326,9 @@
         "description": "جرّب بحثًا أو عامل تصفية آخر.",
         "clear": "مسح البحث"
       },
-      "adminSettings": "إدارة المهارات لمؤسستك",
+      "adminSettings": "إدارة المهارات",
       "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
-      "search": "البحث في المهارات",
+      "searchItem": "المهارات",
       "partlySupported": "مدعوم جزئيًا"
     },
     "integrations": {
@@ -17354,7 +17354,7 @@
           "why": "{problem, select, expired {سبب انتهاء صلاحية تسجيل الدخول} other {سبب عدم تسجيل الدخول}}"
         }
       },
-      "adminSettings": "إدارة تكاملات مؤسستك",
+      "adminSettings": "إدارة التكاملات",
       "showAll": "عرض الكل ({count})",
       "showLess": "عرض أقل",
       "kind": {
@@ -17365,7 +17365,7 @@
         "custom": "تطبيق"
       },
       "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
-      "search": "البحث في التكاملات",
+      "searchItem": "التكاملات",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "ابحث في رسائل Slack وانشر في القنوات.",
@@ -17393,9 +17393,9 @@
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
       "manageMarketplaces": "إدارة الأسواق",
-      "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
+      "adminSettings": "إدارة الإضافات",
       "description": "حزم من المهارات والتكاملات تُثبَّت معًا.",
-      "search": "البحث في الإضافات"
+      "searchItem": "الإضافات"
     },
     "detail": {
       "description": "الوصف",
@@ -17507,10 +17507,11 @@
       "pluginMatches": "{count, plural, zero {لا توجد إضافات بها} one {إضافة واحدة بها} two {إضافتان بهما} few {# إضافات بها} many {# إضافة بها} other {# إضافة بها}} مهارات مطابقة.",
       "mineEmpty": "لم تنشئ أي {tab, select, skills {مهارات} plugins {إضافات} other {تكاملات}} بعد.",
       "state": {
+        "install": "تثبيت",
         "installLabel": "تثبيت {name}",
         "required": "مطلوب",
-        "setUp": "إعداد",
-        "setUpLabel": "إعداد {name}",
+        "setUp": "إضافة",
+        "setUpLabel": "إضافة {name}",
         "menuLabel": "المزيد لـ {name}",
         "tryInChat": "جرّبه في المحادثة",
         "uninstall": "إلغاء التثبيت",

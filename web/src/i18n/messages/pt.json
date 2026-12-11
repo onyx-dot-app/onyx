@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "Editar {name}",
-          "setup": "Configurar {name}"
+          "setup": "Configure {name}"
         },
         "update": {
           "failed": "Falha ao atualizar o conector federado",
@@ -8069,9 +8069,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "Configure o OnyxBot para responder automaticamente às perguntas em certos canais."
+          "item": "Configure o OnyxBot para que responda automaticamente às perguntas de certos canais."
         },
-        "description": "Configure bots do Slack que se conectam ao {appName}. Depois da configuração, você vai poder fazer perguntas ao {appName} direto do Slack. Além disso, você pode:",
+        "description": "Configure bots do Slack que se conectam ao {appName}. Depois de configurados, você vai poder fazer perguntas ao {appName} direto do Slack. Além disso, você pode:",
         "directMessage": {
           "item": "Enviar uma mensagem direta ao OnyxBot para pesquisar como você faria na interface web."
         },
@@ -17326,9 +17326,9 @@
         "description": "Tente outra pesquisa ou filtro.",
         "clear": "Limpar pesquisa"
       },
-      "adminSettings": "Gerenciar habilidades da sua organização",
+      "adminSettings": "Gerenciar habilidades",
       "description": "Instruções que ensinam o assistente a fazer uma tarefa específica.",
-      "search": "Pesquisar habilidades",
+      "searchItem": "habilidades",
       "partlySupported": "Compatível em parte"
     },
     "integrations": {
@@ -17354,7 +17354,7 @@
           "why": "{problem, select, expired {Por que o login expirou} other {Por que você não entrou}}"
         }
       },
-      "adminSettings": "Gerenciar as integrações da sua organização",
+      "adminSettings": "Gerenciar integrações",
       "showAll": "Mostrar todas ({count})",
       "showLess": "Mostrar menos",
       "kind": {
@@ -17365,7 +17365,7 @@
         "custom": "App"
       },
       "description": "Conexões com servidores MCP e APIs que permitem ao assistente usar suas outras ferramentas.",
-      "search": "Pesquisar integrações",
+      "searchItem": "integrações",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Pesquise mensagens e publique em canais do Slack.",
@@ -17393,9 +17393,9 @@
       },
       "integrations": "{available} de {needed} integrações disponíveis",
       "manageMarketplaces": "Gerenciar marketplaces",
-      "adminSettings": "Gerenciar plugins da sua organização",
+      "adminSettings": "Gerenciar plugins",
       "description": "Pacotes de habilidades e integrações instalados juntos.",
-      "search": "Pesquisar plugins"
+      "searchItem": "plugins"
     },
     "detail": {
       "description": "Descrição",
@@ -17507,10 +17507,11 @@
       "pluginMatches": "{count, plural, one {# plugin tem} other {# plugins têm}} habilidades correspondentes.",
       "mineEmpty": "Você ainda não criou {tab, select, skills {habilidades} plugins {plugins} other {integrações}}.",
       "state": {
+        "install": "Instalar",
         "installLabel": "Instalar {name}",
         "required": "Obrigatório",
-        "setUp": "Configurar",
-        "setUpLabel": "Configurar {name}",
+        "setUp": "Adicionar",
+        "setUpLabel": "Adicionar {name}",
         "menuLabel": "Mais para {name}",
         "tryInChat": "Experimentar no chat",
         "uninstall": "Desinstalar",

@@ -31,6 +31,10 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
+let mockAdmin = false;
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({ isAdmin: mockAdmin }),
+}));
 
 const connected = { state: "connected", reason: null } as const;
 
@@ -75,18 +79,14 @@ const integrations = [
   }),
 ];
 
-/** A catalog card, found by the link of its name; the card has no role of
- * its own. */
-async function findCard(name: string): Promise<HTMLElement> {
-  const card = (await screen.findByRole("link", { name })).closest<HTMLElement>(
-    ".opal-select-card"
-  );
-  if (!card) throw new Error(`No card for ${name}`);
-  return card;
+/** A catalog card, found by its name. */
+function findCard(name: string): Promise<HTMLElement> {
+  return screen.findByLabelText(name, { selector: ".opal-select-card" });
 }
 
 beforeEach(() => {
   mockGlobalHolder = false;
+  mockAdmin = false;
   window.history.replaceState(null, "", "/app/customize/integrations");
 });
 afterEach(() => jest.restoreAllMocks());
@@ -120,9 +120,12 @@ test("the user's own integration is Created by you; any other is From your organ
   for (const name of ["Asana", "Box", "Shared Server"])
     expect(within(organization).getByText(name)).toBeInTheDocument();
   expect(screen.queryByText("My Server")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: catalogCopy.filters.mine })
-  ).toHaveAttribute("href", "/app/customize/integrations?filter=mine");
+  await setupUser().click(
+    screen.getByRole("tab", { name: catalogCopy.filters.mine })
+  );
+  expect(`${window.location.pathname}${window.location.search}`).toBe(
+    "/app/customize/integrations?filter=mine"
+  );
 });
 
 test("an installed card has Uninstall in its menu, and a Required one shows a badge", async () => {
@@ -425,8 +428,9 @@ test("a link to a preset that is already added says it is not available", async 
   ).toBeVisible();
 });
 
-test("a manager sees the apps to set up and a link to the admin page", async () => {
+test("an admin sees the apps to set up and a link to the admin page", async () => {
   mockGlobalHolder = true;
+  mockAdmin = true;
   mockFetch({
     "/api/integrations": integrations,
     "/api/admin/integrations": [],
@@ -439,13 +443,30 @@ test("a manager sees the apps to set up and a link to the admin page", async () 
     name: sections.builtin,
   });
   expect(
-    within(builtins).getByRole("button", { name: "Set up Zendesk" })
+    within(builtins).getByRole("button", { name: "Add Zendesk" })
   ).toBeVisible();
   expect(
     screen.getByRole("link", {
-      name: "Manage integrations for your organization",
+      name: messages.customize.integrations.adminSettings,
     })
   ).toHaveAttribute("href", "/admin/integrations");
+});
+
+test("a scoped manager who is no admin gets no link to the admin page", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/presets": [ZENDESK_PRESET],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await screen.findByRole("region", { name: sections.builtin });
+  expect(
+    screen.queryByRole("link", {
+      name: messages.customize.integrations.adminSettings,
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("a member without manage:actions sees no apps to set up", async () => {
@@ -454,7 +475,7 @@ test("a member without manage:actions sees no apps to set up", async () => {
   await findCard("Box");
 
   expect(
-    screen.queryByRole("button", { name: "Set up Zendesk" })
+    screen.queryByRole("button", { name: "Add Zendesk" })
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("region", { name: sections.builtin })

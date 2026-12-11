@@ -4915,7 +4915,7 @@
         },
         "title": {
           "edit": "{name} bearbeiten",
-          "setup": "{name} einrichten"
+          "setup": "{name} konfigurieren"
         },
         "update": {
           "failed": "Föderierter Konnektor konnte nicht aktualisiert werden",
@@ -8069,9 +8069,9 @@
       },
       "intro": {
         "autoAnswer": {
-          "item": "Richten Sie OnyxBot so ein, dass er Fragen in bestimmten Kanälen automatisch beantwortet."
+          "item": "Richten Sie OnyxBot ein, damit er Fragen in bestimmten Kanälen automatisch beantwortet."
         },
-        "description": "Richten Sie Slack-Bots ein, die sich mit {appName} verbinden. Nach der Einrichtung können Sie {appName} direkt aus Slack Fragen stellen. Außerdem können Sie:",
+        "description": "Richten Sie Slack-Bots ein, die sich mit {appName} verbinden. Sobald sie eingerichtet sind, können Sie {appName} direkt aus Slack Fragen stellen. Außerdem können Sie:",
         "directMessage": {
           "item": "Schreiben Sie OnyxBot direkt eine Nachricht, um wie in der Weboberfläche zu suchen."
         },
@@ -17326,9 +17326,9 @@
         "description": "Versuchen Sie eine andere Suche oder einen anderen Filter.",
         "clear": "Suche löschen"
       },
-      "adminSettings": "Skills für Ihre Organisation verwalten",
+      "adminSettings": "Skills verwalten",
       "description": "Anweisungen, die dem Assistenten zeigen, wie er eine bestimmte Aufgabe erledigt.",
-      "search": "Skills durchsuchen",
+      "searchItem": "Skills",
       "partlySupported": "Teilweise unterstützt"
     },
     "integrations": {
@@ -17354,7 +17354,7 @@
           "why": "{problem, select, expired {Warum die Anmeldung abgelaufen ist} other {Warum Sie nicht angemeldet sind}}"
         }
       },
-      "adminSettings": "Integrationen Ihrer Organisation verwalten",
+      "adminSettings": "Integrationen verwalten",
       "showAll": "Alle anzeigen ({count})",
       "showLess": "Weniger anzeigen",
       "kind": {
@@ -17365,7 +17365,7 @@
         "custom": "App"
       },
       "description": "Verbindungen zu MCP-Servern und APIs, mit denen der Assistent Ihre anderen Tools nutzen kann.",
-      "search": "Integrationen durchsuchen",
+      "searchItem": "Integrationen",
       "kindAt": "{kind} · {host}",
       "presetDescriptions": {
         "SLACK": "Nachrichten in Slack durchsuchen und in Kanälen posten.",
@@ -17393,9 +17393,9 @@
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
       "manageMarketplaces": "Marktplätze verwalten",
-      "adminSettings": "Plugins für Ihre Organisation verwalten",
+      "adminSettings": "Plugins verwalten",
       "description": "Pakete aus Skills und Integrationen, die zusammen installiert werden.",
-      "search": "Plugins durchsuchen"
+      "searchItem": "Plugins"
     },
     "detail": {
       "description": "Beschreibung",
@@ -17507,10 +17507,11 @@
       "pluginMatches": "{count, plural, one {# Plugin hat} other {# Plugins haben}} passende Skills.",
       "mineEmpty": "Sie haben noch keine {tab, select, skills {Skills} plugins {Plugins} other {Integrationen}} erstellt.",
       "state": {
+        "install": "Installieren",
         "installLabel": "{name} installieren",
         "required": "Erforderlich",
-        "setUp": "Einrichten",
-        "setUpLabel": "{name} einrichten",
+        "setUp": "Hinzufügen",
+        "setUpLabel": "{name} hinzufügen",
         "menuLabel": "Mehr zu {name}",
         "tryInChat": "Im Chat ausprobieren",
         "uninstall": "Deinstallieren",
