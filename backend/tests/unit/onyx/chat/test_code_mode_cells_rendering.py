@@ -499,11 +499,10 @@ def test_a_program_call_shows_its_approval_request_on_that_call(
     ]
 
 
-def test_a_resumed_program_call_gets_its_replayed_request_with_its_outcome() -> None:
+def test_a_resumed_program_call_gets_its_outcome_on_the_call() -> None:
     """A response that continues a parked one replays the waiting request on
-    the program, since the call saved no result yet. When the request ends,
-    the call gets the request first, then its outcome, so its step reads how
-    the request ended."""
+    the program's call, where the live stream showed it. When the request
+    ends, the outcome goes on the same call."""
     placement = Placement(turn_index=4)
     renderer = tool_renderer(
         ToolCall(id="program", name=EXECUTE_CODE_TOOL_NAME, arguments={}),
@@ -537,16 +536,6 @@ def test_a_resumed_program_call_gets_its_replayed_request_with_its_outcome() -> 
 
     call_placement = placement.model_copy(update={"sub_turn_index": 1})
     assert [(packet.placement, packet.obj) for packet in shown] == [
-        (
-            call_placement,
-            packets.ToolApprovalRequest(
-                approval_id="approval-1",
-                tool_call_id=nested_call_id("program", 1),
-                tool_name="send_email",
-                display_name="Send email",
-                arguments={"to": "team"},
-            ),
-        ),
         (
             call_placement,
             packets.ToolApprovalResolved(approval_id="approval-1", outcome="rejected"),

@@ -8,14 +8,16 @@ import { SvgArrowExchange } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { cn } from "@opal/utils";
-import type { ConnectTarget } from "@/app/app/services/streamingModels";
+import type {
+  ConnectTarget,
+  ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
 import { locationKey } from "@/lib/routes";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import {
   CONNECT_QUESTION_ID,
   CONNECTED_LABEL,
   NOT_CONNECTED_LABEL,
-  type ToolQuestionCall,
 } from "@/lib/chat/toolQuestions";
 import { integrationHref } from "@/lib/customize/paths";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
@@ -25,7 +27,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
 interface ToolConnectCardProps {
-  question: ToolQuestionCall;
+  request: ToolQuestionRequest;
   target: ConnectTarget;
 }
 
@@ -33,10 +35,9 @@ interface ToolConnectCardProps {
  * continues once the integration shows as connected, from this card or from
  * another tab, or on "Not now". The call's step says how the request ended. */
 export default function ToolConnectCard({
-  question,
+  request,
   target,
 }: ToolConnectCardProps) {
-  const { request, status } = question;
   const t = useTranslations("chat.messages.toolConnect");
   const tQuestion = useTranslations("chat.messages.toolQuestion");
   const tAuth = useTranslations("chat.messages.customToolAuth");
@@ -59,7 +60,6 @@ export default function ToolConnectCard({
   // request, so only a status read after the card showed counts.
   const [fresh, setFresh] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  const pending = status.kind === "pending";
 
   const refresh = useCallback(async () => {
     setRefreshFailed(false);
@@ -78,7 +78,6 @@ export default function ToolConnectCard({
     setRefreshFailed(!read);
   }, [refresh]);
   useEffect(() => {
-    if (!pending) return;
     let shown = true;
     void refresh().then((read) => {
       if (!shown) return;
@@ -88,7 +87,7 @@ export default function ToolConnectCard({
     return () => {
       shown = false;
     };
-  }, [refresh, pending]);
+  }, [refresh]);
 
   const sending = useRef(false);
   const continued = useRef(false);
@@ -136,12 +135,11 @@ export default function ToolConnectCard({
     if (state !== null && state !== "connected") setSawNotConnected(true);
   }, [state]);
   useEffect(() => {
-    if (!pending || !connected || !sawNotConnected || continued.current) return;
+    if (!connected || !sawNotConnected || continued.current) return;
     continued.current = true;
     void answer(CONNECTED_LABEL);
-  }, [pending, connected, sawNotConnected]);
+  }, [connected, sawNotConnected]);
 
-  if (!pending) return null;
   const name = integration?.name ?? target.name;
   return (
     <div

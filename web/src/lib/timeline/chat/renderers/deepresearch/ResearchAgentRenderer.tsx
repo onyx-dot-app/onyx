@@ -1,4 +1,5 @@
 import React, { useMemo, useCallback } from "react";
+import { useStepPresentations } from "@/lib/chat/hooks";
 import { useTranslations } from "next-intl";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 
@@ -23,7 +24,6 @@ import {
   TimelineRendererComponent,
   TimelineRendererOutput,
 } from "@/lib/timeline/chat/TimelineRendererComponent";
-import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
 import { runStatus } from "@/lib/timeline/chat/transformers";
 import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
 import { Text } from "@opal/components";
@@ -90,6 +90,11 @@ export const ResearchAgentRenderer: MessageRenderer<
   const isComplete = packets.some(isGroupEndPacket);
   const userStopped = stopReason === StopReason.USER_CANCELLED;
   const stepStatus = runStatus(packets, stopPacketSeen, userStopped);
+  const nestedSteps = useStepPresentations(
+    visibleNestedToolGroups,
+    stopPacketSeen || isComplete,
+    userStopped
+  );
 
   const isReportStreaming = !isComplete && !stopPacketSeen;
 
@@ -260,38 +265,32 @@ export const ResearchAgentRenderer: MessageRenderer<
       )}
 
       {!showOnlyReport &&
-        visibleNestedToolGroups.map((group, index) => {
-          const isLastNestedStep =
-            !stopPacketSeen &&
-            index === visibleNestedToolGroups.length - 1 &&
-            !fullReportContent &&
-            !isComplete;
+        nestedSteps.map(
+          ({ step: group, status, note, neutralTitle }, index) => {
+            const isLastNestedStep =
+              !stopPacketSeen &&
+              index === nestedSteps.length - 1 &&
+              !fullReportContent &&
+              !isComplete;
 
-          return (
-            <TimelineRendererComponent
-              key={group.subTurnIndex}
-              packets={group.packets}
-              nestedCalls={CALLS_OF_A_NESTED_CALL}
-              chatState={state}
-              animate={!stopPacketSeen && !group.complete}
-              stopPacketSeen={stopPacketSeen}
-              defaultExpanded={true}
-              isLastStep={isLastNestedStep}
-              isHover={isHover}
-            >
-              {(results: TimelineRendererOutput) => (
-                <TimelineStepComposer
-                  results={results}
-                  status={runStatus(
-                    group.packets,
-                    stopPacketSeen || isComplete,
-                    userStopped
-                  )}
-                />
-              )}
-            </TimelineRendererComponent>
-          );
-        })}
+            return (
+              <TimelineRendererComponent
+                key={group.subTurnIndex}
+                packets={group.packets}
+                nestedCalls={CALLS_OF_A_NESTED_CALL}
+                chatState={state}
+                animate={!stopPacketSeen && !group.complete}
+                stopPacketSeen={stopPacketSeen}
+                defaultExpanded={true}
+                isLastStep={isLastNestedStep}
+                isHover={isHover}
+                stepStatus={status}
+                stepNote={note}
+                stepNeutralTitle={neutralTitle}
+              />
+            );
+          }
+        )}
 
       {fullReportContent && !showOnlyTools && (
         <RunStep

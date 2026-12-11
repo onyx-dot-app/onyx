@@ -96,6 +96,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
     CodeModeExecutionResult,
     SavedCodeCell,
 )
@@ -1252,6 +1253,11 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
+    # The program's call that waits for the request, from the code cells of a
+    # parked response's checkpoint. A suspended program has saved no result
+    # that names the call, so the replay shows this call with the request, as
+    # the live stream did. None for any other request.
+    waiting_call: CodeModeCall | None = None
 
 
 class SavedToolQuestion(BaseModel):

@@ -85,7 +85,10 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
-from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeExecutionResult,
+    nested_call_index,
+)
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
 from onyx.tools.tool_implementations.subagents.shapes import (
@@ -678,12 +681,22 @@ def replay_response(
                 (agent.approval, agent.agent_name)
                 for agent in agent_approvals.get((response.run_id, call.id), ())
             ]
+            # A parked program has saved no result that names its waiting
+            # call: the call shows as the live stream started it.
+            started_calls: set[int] = set()
             for approval, agent_name in shown:
                 approval_id = str(approval.id)
                 # A background agent's request shows on the call that started
                 # the agent.
+                waiting = approval.waiting_call if agent_name is None else None
                 call_index = (
-                    asking_calls.get(approval_id) if agent_name is None else None
+                    None
+                    if agent_name is not None
+                    else asking_calls[approval_id]
+                    if approval_id in asking_calls
+                    else nested_call_index(waiting.id)
+                    if waiting is not None
+                    else None
                 )
                 approval_placement = (
                     tool_placement
@@ -692,6 +705,25 @@ def replay_response(
                         update={"sub_turn_index": call_index}
                     )
                 )
+                if (
+                    waiting is not None
+                    and call_index is not None
+                    and approval_id not in asking_calls
+                    and call_index not in started_calls
+                ):
+                    started_calls.add(call_index)
+                    packets.extend(
+                        ToolRenderer(
+                            ToolCall(
+                                id=waiting.id,
+                                name=waiting.tool_name,
+                                arguments=waiting.arguments,
+                            ),
+                            approval_placement,
+                            waiting.tool_id,
+                            waiting.display_name,
+                        ).start()
+                    )
                 packets.append(
                     Packet(
                         placement=approval_placement,

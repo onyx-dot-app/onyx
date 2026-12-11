@@ -25,6 +25,8 @@ import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
+import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import AppInputBar, {
   type AppInputBarHandle,
   type ComposerSubmission,
@@ -884,6 +886,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
   const [composerRow, setComposerRow] = useState<HTMLDivElement | null>(null);
+  const modelProviderLookup = useMemo(
+    () => buildModelProviderLookup(llmManager.llmProviders),
+    [llmManager.llmProviders]
+  );
   usePublishedHeight(composerRow, "--app-composer-height");
 
   // Handle error case where no agents are available.
@@ -1269,6 +1275,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isSearch ? "h-[14px]" : "h-0"
                         )}
                       />
+                      {appPosition.isChat() && !onboardingPending && (
+                        <ToolRequestsDock
+                          modelProviderLookup={modelProviderLookup}
+                          onEmptied={() => chatInputBarRef.current?.focus()}
+                        />
+                      )}
                       {onboardingPending ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (

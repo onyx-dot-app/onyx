@@ -212,8 +212,9 @@ a tool that you set to **Blocked** does not run, even if the user approved it fo
 ### Approvals in Chat
 
 When an agent in the Onyx web app calls a tool with the **Ask** policy, the answer pauses.
-An approval card shows the tool name and the arguments of the call. The card shows below the last message of the chat.
-If more cards wait, they show in the order of the requests. In a chat that compares models, each card names its model.
+An approval card shows the tool name and the arguments of the call. The card shows above the message box.
+If more requests wait, they show one at a time. A card stays until the user decides it. In a chat that compares models,
+each card names its model. In the answer, the step of the call shows **Waiting for your approval**.
 The user selects one of these options:
 
 | Option | Effect |
@@ -226,12 +227,11 @@ A user can also set an approval mode for one chat, from the approvals menu of th
 **Auto** sends each action that asks to the Auto Approval Model.
 The same limits apply as on the user's integration page: an action that you lock at **Ask** still asks.
 
-A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe.
-The answer shows the record **Auto-approved**, and Onyx saves the approval. When the model does not find the call safe,
-the card shows as for **Ask**.
+A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe,
+and Onyx saves the approval. When the model does not find the call safe, the card shows as for **Ask**.
 
-After the decision, the card becomes a one-line record: **Approved**, **Approved for this chat**, **Not approved**,
-**Disabled**, or **No longer waiting**. The record shows in the answer, at the tool call.
+After the decision, the card closes, and the next request that waits shows. An approved call runs in its step.
+A call that did not run shows **Not run** in its step, for example **Not run: rejected**.
 It stays after the answer finishes and when the user opens the chat again.
 
 A request has no time limit. It waits until the user decides.
@@ -251,9 +251,10 @@ To end the wait, the user rejects the call. An API client that sends a stop ther
 The stop pauses the chat's queued messages until the user sends a new message.
 
 If a tool becomes **Blocked** while its card waits, an approval saves a rejection. The call does not run,
-the record shows **Disabled**, and the agent is told that the action is blocked, by the name its card shows.
-If the tool is removed or its parameters change while the card waits, the call does not run after the decision.
-The agent is told that the tool is no longer available, and the answer continues.
+the step shows **Not run: blocked by policy**, and the agent is told that the action is blocked,
+by the name its card shows. If the tool is removed or its parameters change while the card waits,
+the call does not run after the decision. The agent is told that the tool is no longer available,
+and the answer continues.
 
 When `CODE_MODE_ENABLED` is `true`, the agent calls MCP tools from a Python program.
 A call to a tool with the **Ask** policy pauses the program. After the decision, the record shows on the program's card.

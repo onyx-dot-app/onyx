@@ -8,14 +8,21 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
-import { type ToolApproval, useToolRequestUi } from "@/lib/chat/toolApprovals";
+import {
+  type LocalApprovalDecision,
+  useToolRequestUi,
+} from "@/lib/chat/toolApprovals";
 import {
   PacketType,
   ToolApprovalRequest,
 } from "@/app/app/services/streamingModels";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { followChatStream } from "@/lib/chat/settleChatSession";
+import {
+  followChatStream,
+  refreshChatSession,
+} from "@/lib/chat/settleChatSession";
+import { toast } from "@opal/layouts";
 import {
   fetchSettledChatSession,
   readChatSessionStatus,
@@ -38,6 +45,9 @@ jest.mock("@/lib/integrations/hooks", () => ({
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),
+  refreshChatSession: jest.fn(
+    jest.requireActual("@/lib/chat/settleChatSession").refreshChatSession
+  ),
 }));
 jest.mock("@/lib/chat/sessionReadiness", () => ({
   fetchSettledChatSession: jest.fn(),
@@ -64,9 +74,11 @@ function status(processing: boolean): ChatSessionStatus {
 
 const copy = messages.common.approvalCard;
 
-/** The one-line record a decided request leaves. */
-function record(status: keyof typeof copy.record): string {
-  return copy.record[status].replace("{headline}", "Create issue");
+/** The status that this client recorded for the request after a decision. */
+function expectLocalStatus(status: LocalApprovalDecision) {
+  expect(useToolRequestUi.getState().localStatuses.get("approval-1")).toBe(
+    status
+  );
 }
 
 const request: ToolApprovalRequest = {
@@ -78,29 +90,17 @@ const request: ToolApprovalRequest = {
   arguments: { title: "Fix login", labels: ["bug", "p1"] },
   agent_name: null,
 };
-const approval: ToolApproval = { turnIndex: 1, status: "pending", request };
 
 /** Status reads of the chat's status subscriber, as the chat queue mounts it. */
 const statusReads = jest.fn(async () => status(false));
 
-/** A waiting card as the trailing region renders it: a decision this client
- * made decides its status. */
+/** A waiting card, with the chat's status subscriber that a decision can
+ * read. */
 function Harness({ agentName = null }: { agentName?: string | null }) {
-  const status = useToolRequestUi((state) =>
-    state.localStatuses.get(request.approval_id)
-  );
   useSWR(SWR_KEYS.chatSessionStatus("session"), statusReads, {
     revalidateOnMount: false,
   });
-  return (
-    <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: { ...request, agent_name: agentName },
-        status: status ?? "pending",
-      }}
-    />
-  );
+  return <ToolApprovalCard request={{ ...request, agent_name: agentName }} />;
 }
 
 function respond(status: number, body: unknown) {
@@ -128,7 +128,11 @@ async function clickApprove() {
   );
 }
 
+let toastInfo: jest.SpyInstance;
+
 beforeEach(() => {
+  toastInfo = jest.spyOn(toast, "info");
+  jest.mocked(refreshChatSession).mockClear();
   useToolRequestUi.setState({
     localStatuses: new Map(),
     localAnswers: new Map(),
@@ -179,9 +183,7 @@ describe("Continuation", () => {
 
     await clickApprove();
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(record("approved"))
-    );
+    await waitFor(() => expectLocalStatus("approved"));
     if (next)
       expect(followChatStream).toHaveBeenCalledWith(
         "session",
@@ -318,9 +320,7 @@ describe("Continuation", () => {
 
     await clickApprove();
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(record("approved"))
-    );
+    await waitFor(() => expectLocalStatus("approved"));
     await waitFor(() =>
       expect(statusReads).toHaveBeenCalledTimes(next === null ? 1 : 0)
     );
@@ -338,9 +338,7 @@ describe("Continuation", () => {
 
       await clickApprove();
 
-      await waitFor(() =>
-        expect(screen.getByRole("status")).toHaveTextContent(record("closed"))
-      );
+      await waitFor(() => expectLocalStatus("closed"));
       await waitFor(() =>
         expect(readChatSessionStatus).toHaveBeenCalledWith("session")
       );
@@ -362,12 +360,7 @@ describe("Continuation", () => {
 
 test("an action that asks each time offers no approval for the chat", () => {
   render(
-    <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: { ...request, can_approve_for_chat: false },
-      }}
-    />
+    <ToolApprovalCard request={{ ...request, can_approve_for_chat: false }} />
   );
   expect(
     screen.queryByRole("button", { name: copy.approveChat.tooltip })
@@ -377,13 +370,10 @@ test("an action that asks each time offers no approval for the chat", () => {
 test("a plugin hook's reason for asking shows on the card", () => {
   render(
     <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: {
-          ...request,
-          can_approve_for_chat: false,
-          reason: "Confirm the issue's labels.",
-        },
+      request={{
+        ...request,
+        can_approve_for_chat: false,
+        reason: "Confirm the issue's labels.",
       }}
     />
   );
@@ -393,10 +383,7 @@ test("a plugin hook's reason for asking shows on the card", () => {
 test("a plugin hook's reason shows without bidi controls", () => {
   render(
     <ToolApprovalCard
-      approval={{
-        ...approval,
-        request: { ...request, reason: "Confirm\u202E the labels." },
-      }}
+      request={{ ...request, reason: "Confirm\u202E the labels." }}
     />
   );
   expect(screen.getByText("Confirm the labels.")).toBeInTheDocument();
@@ -411,11 +398,7 @@ describe("Decision outcomes", () => {
       screen.getByRole("button", { name: copy.approveChat.tooltip })
     );
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        record("approvedForChat")
-      )
-    );
+    await waitFor(() => expectLocalStatus("approved"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/chat/approvals/approval-1/decision",
       expect.objectContaining({
@@ -431,24 +414,32 @@ describe("Decision outcomes", () => {
 
     await clickApprove();
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(record("disabled"))
-    );
+    await waitFor(() => expectLocalStatus("disabled"));
   });
 
   it.each([409, 404])(
     "closes the request without the raw detail for a %s response",
     async (code) => {
       jest.mocked(readChatSessionStatus).mockResolvedValue(status(false));
+      jest.mocked(refreshChatSession).mockImplementationOnce(async () => {});
       respond(code, { detail: "raw backend detail" });
       render(<Harness />);
 
       await clickApprove();
 
-      await waitFor(() =>
-        expect(screen.getByRole("status")).toHaveTextContent(record("closed"))
-      );
+      await waitFor(() => expectLocalStatus("closed"));
       expect(screen.queryByText("raw backend detail")).not.toBeInTheDocument();
+      // The chat loads its saved state once, and says why the card left.
+      await waitFor(() =>
+        expect(refreshChatSession).toHaveBeenCalledWith(
+          "session",
+          expect.any(String)
+        )
+      );
+      expect(refreshChatSession).toHaveBeenCalledTimes(1);
+      expect(toastInfo).toHaveBeenCalledWith(
+        messages.chat.requestsDock.resolvedElsewhere.toast
+      );
     }
   );
 
@@ -488,7 +479,7 @@ describe("Blocked send", () => {
       mockReducedMotion(reduce);
       const scrollIntoView = jest.fn();
       Element.prototype.scrollIntoView = scrollIntoView;
-      render(<ToolApprovalCard approval={approval} />);
+      render(<ToolApprovalCard request={request} />);
       const card = screen.getByTestId("tool-approval-card");
 
       act(() => useToolRequestUi.getState().nudgeRequest("other-approval"));
@@ -518,12 +509,12 @@ describe("Blocked send", () => {
     mockReducedMotion(false);
     const scrollIntoView = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const first = render(<ToolApprovalCard approval={approval} />);
+    const first = render(<ToolApprovalCard request={request} />);
     act(() => useToolRequestUi.getState().nudgeRequest("approval-1"));
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     first.unmount();
 
-    render(<ToolApprovalCard approval={approval} />);
+    render(<ToolApprovalCard request={request} />);
 
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(useToolRequestUi.getState().nudge).toBeNull();
@@ -544,24 +535,9 @@ describe("A command's app request", () => {
     app_name: "GitHub",
   };
 
-  function CommandHarness() {
-    const status = useToolRequestUi((state) =>
-      state.localStatuses.get(request.approval_id)
-    );
-    return (
-      <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: commandRequest,
-          status: status ?? "pending",
-        }}
-      />
-    );
-  }
-
   it("offers approval for the command, not for the chat, and posts it", async () => {
     const fetchMock = respond(200, decided("APPROVED", "COMMAND_GRANT"));
-    render(<CommandHarness />);
+    render(<ToolApprovalCard request={commandRequest} />);
 
     expect(
       screen.getByRole("button", {
@@ -578,14 +554,7 @@ describe("A command's app request", () => {
       screen.getByRole("button", { name: copy.approveCommand.tooltip })
     );
 
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        copy.record.approvedForCommand.replace(
-          "{headline}",
-          "Create issue in GitHub"
-        )
-      )
-    );
+    await waitFor(() => expectLocalStatus("approved"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/chat/approvals/approval-1/decision",
       expect.objectContaining({
@@ -597,10 +566,7 @@ describe("A command's app request", () => {
   it("shows when the request expires", () => {
     render(
       <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: { ...commandRequest, expires_at: "2099-01-01T00:00:00Z" },
-        }}
+        request={{ ...commandRequest, expires_at: "2099-01-01T00:00:00Z" }}
       />
     );
 
@@ -614,10 +580,7 @@ describe("A command's app request", () => {
   it("offers no wider approval for a request that asks each time", () => {
     render(
       <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: { ...commandRequest, can_approve_for_command: false },
-        }}
+        request={{ ...commandRequest, can_approve_for_command: false }}
       />
     );
 
@@ -680,10 +643,7 @@ describe("A scheduled task's creation request", () => {
   ) {
     return render(
       <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: { ...taskRequest, tool_name: toolName, arguments: args },
-        }}
+        request={{ ...taskRequest, tool_name: toolName, arguments: args }}
       />
     );
   }
@@ -703,7 +663,9 @@ describe("A scheduled task's creation request", () => {
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
     // The headline stays on one line; a cut one shows in a tooltip.
-    expect(screen.getByText("Create scheduled task")).toHaveClass("truncate");
+    expect(
+      screen.getByText("Onyx wants to create a scheduled task")
+    ).toHaveClass("truncate");
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
       "font-main-ui-muted"
     );
@@ -743,10 +705,7 @@ describe("A scheduled task's creation request", () => {
   it("shows a plugin hook's reason without bidi controls", () => {
     render(
       <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: { ...taskRequest, reason: "Needs\u2066 review." },
-        }}
+        request={{ ...taskRequest, reason: "Needs\u2066 review." }}
       />
     );
     expect(screen.getByText("Needs review.")).toBeVisible();
@@ -758,13 +717,17 @@ describe("A scheduled task's creation request", () => {
     expect(
       screen.getByRole("button", { name: "2 integrations, some need sign-in" })
     ).toHaveTextContent("2 integrations");
-    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
-    const decisions = screen.getByRole("button", {
-      name: taskCopy.approve.create.ariaLabel,
-    }).parentElement;
-    expect(decisions?.parentElement).toContainElement(
-      screen.getByRole("button", { name: "1 skill" })
+    const skills = screen.getByRole("button", { name: "1 skill" });
+    expect(skills).toBeVisible();
+    expect(skills.closest(".flex-row")).toContainElement(
+      screen.getByRole("button", { name: "2 integrations, some need sign-in" })
     );
+    // The summary sits above the decisions.
+    expect(
+      skills.compareDocumentPosition(
+        screen.getByRole("button", { name: "Reject this action" })
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     // The items show only in the popovers.
     expect(screen.queryByText("Slack")).not.toBeInTheDocument();
     expect(screen.queryByText("weekly-report")).not.toBeInTheDocument();
@@ -869,53 +832,6 @@ describe("A scheduled task's creation request", () => {
       ).not.toBeInTheDocument();
     }
   );
-
-  it("leaves a record that opens onto the schedule, the prompt and the summary", async () => {
-    render(
-      <ToolApprovalCard
-        approval={{ ...approval, request: taskRequest, status: "approved" }}
-      />
-    );
-    const recordText = "Approved: Create scheduled task";
-    expect(screen.getByRole("status")).toHaveTextContent(recordText);
-    const recordTitle = screen
-      .getAllByText(recordText)
-      .find((element) => !element.closest('[role="status"]'));
-    expect(recordTitle).toHaveClass("truncate");
-
-    await setupUser().click(
-      screen.getByRole("button", { name: `Expand ${recordText}` })
-    );
-
-    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
-    expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
-    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
-  });
-
-  it("keeps the task link in the record of a resume request", async () => {
-    render(
-      <ToolApprovalCard
-        approval={{
-          ...approval,
-          request: {
-            ...taskRequest,
-            tool_name: "automations_update",
-            arguments: resumeTask,
-          },
-          status: "approved",
-        }}
-      />
-    );
-    await setupUser().click(
-      screen.getByRole("button", {
-        name: "Expand Approved: Resume scheduled task",
-      })
-    );
-
-    expect(
-      screen.getByRole("link", { name: taskCopy.openTask })
-    ).toHaveAttribute("href", `/app/scheduled-tasks/${taskId}`);
-  });
 
   it("gives a built-in skill the icon that the Customize page shows", async () => {
     renderTask({

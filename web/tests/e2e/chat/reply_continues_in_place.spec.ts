@@ -37,7 +37,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
   let agentId: number;
   let agentName: string;
   let approvalTool: string;
-  let approvalHeadline: string;
 
   test.beforeAll(async ({ browser }) => {
     let serverUrl = SHARED_SERVER_URL;
@@ -76,7 +75,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     const { actions } = await admin.refreshIntegrationActions(approval.id);
     const tool = actions.find((action) => action.key === "tool_0");
     if (!tool) throw new Error("The approval server has no tool_0");
-    approvalHeadline = `${tool.display_name} in ${approvalName}`;
     approvalTool = qualifiedMcpToolName(approval.id, approvalName, "tool_0");
 
     agentName = `PW Resume Agent ${stamp}`;
@@ -143,8 +141,9 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectApproved(approvalHeadline);
-    await expect(card.cards).toHaveCount(1);
+    // The reply keeps no card and no record of the decision.
+    await card.expectApproved();
+    await expect(card.cards).toHaveCount(0);
   });
 
   test("after a question", async ({ page }) => {
@@ -182,7 +181,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectRecord("Answered 1 question");
-    await expect(card.records).toHaveCount(1);
+    await card.expectStep("Answered 1 question");
   });
 });

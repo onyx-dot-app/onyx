@@ -6,12 +6,7 @@ import {
   waitFor,
 } from "@tests/setup/test-utils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
-import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import {
-  PENDING_QUESTION,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
 import {
   PacketType,
   type ToolQuestionRequest,
@@ -79,21 +74,14 @@ const threeQuestions: ToolQuestionRequest = {
   ],
 };
 
-/** A waiting card as the trailing region renders it: an answer this client
- * sent decides its status. */
+/** A waiting card as the requests dock renders it. */
 function Harness({ questions = request }: { questions?: ToolQuestionRequest }) {
-  const status = useToolRequestUi((state) =>
-    state.localAnswers.get(questions.question_request_id)
-  );
-  return (
-    <ToolQuestionCard
-      question={{
-        turnIndex: 1,
-        request: questions,
-        status: status ?? PENDING_QUESTION,
-      }}
-    />
-  );
+  return <ToolQuestionCard request={questions} />;
+}
+
+/** What this client recorded for the question after its answer. */
+function localAnswer(questionRequestId: string) {
+  return useToolRequestUi.getState().localAnswers.get(questionRequestId);
 }
 
 function respond(status: number, body: unknown) {
@@ -116,6 +104,19 @@ beforeEach(() => {
   jest.mocked(readChatSessionStatus).mockReset();
 });
 afterEach(() => jest.restoreAllMocks());
+
+test("the card's title is the question it shows, with no requester line", async () => {
+  const user = setupUser();
+  render(<Harness questions={threeQuestions} />);
+
+  expect(screen.getByText("Which files should I change?")).toBeVisible();
+  expect(screen.queryByText(/wants to/)).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("How should the notes look?")).toBeVisible();
+  expect(screen.queryByText("Which files should I change?")).toBeNull();
+  expect(screen.getAllByText("How should the notes look?")).toHaveLength(1);
+});
 
 test("the Other note is one of the choices and the answer follows the continuation", async () => {
   const fetchSpy = respond(200, {
@@ -163,11 +164,17 @@ test("the Other note is one of the choices and the answer follows the continuati
       },
     ],
   });
-  expect(screen.getByRole("status")).toHaveTextContent("Answered 1 question");
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 1 question" })
-  );
-  expect(screen.getByText("Docs and the README")).toBeVisible();
+  expect(localAnswer("question-1")).toEqual({
+    kind: "answered",
+    answers: [
+      {
+        question_id: "scope",
+        option_labels: [],
+        user_note: "Docs and the README",
+      },
+    ],
+    message: null,
+  });
 });
 
 test("a multi-select question takes several options and a note", async () => {
@@ -229,10 +236,7 @@ test("a multi-select question takes several options and a note", async () => {
       },
     ],
   });
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 1 question" })
-  );
-  expect(screen.getByText("Email and Wiki (Teams too)")).toBeVisible();
+  expect(localAnswer("question-3")?.kind).toBe("answered");
 });
 
 test("each option of a multi-select question shows whether it is chosen with a mark", async () => {
@@ -376,7 +380,7 @@ test("a question that no longer waits shows so and reads the chat status", async
   await user.click(screen.getByRole("button", { name: "Submit" }));
 
   await waitFor(() =>
-    expect(screen.getByRole("status")).toHaveTextContent("No longer waiting")
+    expect(localAnswer("question-1")).toEqual({ kind: "closed" })
   );
   expect(followChatStream).toHaveBeenCalledWith(
     "session",
@@ -497,81 +501,5 @@ test("each question has its own page, and the choices stay across pages", async 
       { question_id: "tone", option_labels: ["Formal"], user_note: null },
     ],
   });
-  // The record's title counts the answers; its body pairs each with its question.
-  await user.click(
-    screen.getByRole("button", { name: "Expand Answered 3 questions" })
-  );
-  expect(screen.getByText("How should the notes look?")).toBeVisible();
-  expect(screen.getByText("A table")).toBeVisible();
-});
-
-describe("record", () => {
-  function renderRecord(status: ToolQuestionStatus) {
-    return render(
-      <ToolQuestionCard question={{ turnIndex: 1, request, status }} />
-    );
-  }
-
-  test("an answered question is a step titled with the answer count that opens onto the question and its answer", async () => {
-    const user = setupUser();
-    renderRecord({
-      kind: "answered",
-      answers: [
-        {
-          question_id: "scope",
-          option_labels: ["Docs"],
-          user_note: "and the README",
-        },
-      ],
-      message: null,
-    });
-
-    const title = "Answered 1 question";
-    expect(screen.getByRole("status")).toHaveTextContent(title);
-    const toggle = screen.getByRole("button", { name: `Expand ${title}` });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Which files should I change?")).toBeVisible();
-    expect(screen.getByText("Docs (and the README)")).toBeVisible();
-  });
-
-  function iconMarkup(Icon: (typeof STEP_ICONS)[keyof typeof STEP_ICONS]) {
-    const view = render(<Icon />);
-    const markup = view.container.querySelector("svg")?.innerHTML;
-    view.unmount();
-    return markup;
-  }
-
-  test.each([
-    [
-      "answered in the chat",
-      { kind: "answered", answers: null, message: "Only the docs" },
-      "Answered in the chat",
-      STEP_ICONS.request,
-    ],
-    ["cancelled", { kind: "cancelled" }, "Not answered", STEP_ICONS.stopped],
-    ["closed", { kind: "closed" }, "No longer waiting", STEP_ICONS.stopped],
-  ] satisfies [
-    string,
-    ToolQuestionStatus,
-    string,
-    (typeof STEP_ICONS)[keyof typeof STEP_ICONS],
-  ][])(
-    "a question %s is a step titled with its outcome that opens onto the question",
-    async (_, status, outcome, icon) => {
-      const user = setupUser();
-      const expectedIcon = iconMarkup(icon);
-      renderRecord(status);
-
-      expect(screen.getByRole("status")).toHaveTextContent(outcome);
-      const toggle = screen.getByRole("button", { name: `Expand ${outcome}` });
-      // Only an answered question shows the question icon of a done step.
-      expect(expectedIcon).toBeTruthy();
-      expect(
-        screen.getByTestId("tool-question-card").querySelector("svg")?.innerHTML
-      ).toBe(expectedIcon);
-      await user.click(toggle);
-      expect(screen.getByText("Which files should I change?")).toBeVisible();
-    }
-  );
+  expect(localAnswer("question-2")?.kind).toBe("answered");
 });

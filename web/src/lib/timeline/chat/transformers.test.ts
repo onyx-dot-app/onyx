@@ -591,12 +591,9 @@ describe("research agent step status", () => {
   });
 });
 
-test.each([
-  ["approved", "error"],
-  ["rejected", "done"],
-] as const)(
+test.each(["approved", "rejected"] as const)(
   "a call that a wait call reports keeps its %s approval as one call",
-  (outcome, status) => {
+  (outcome) => {
     // The call asks while execute_code's card shows the program; a wait card
     // reports how it ended, with an error.
     const call = (turn: number): Packet => ({
@@ -669,8 +666,5 @@ test.each([
         (packet) => packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
       )
     ).toHaveLength(1);
-    // An approved call that failed shows as failed; a rejected one did not
-    // run, so it ended without failing.
-    expect(runStatus(step!.packets, false, false)).toBe(status);
   }
 );

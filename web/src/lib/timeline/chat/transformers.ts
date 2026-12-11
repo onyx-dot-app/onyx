@@ -1,4 +1,3 @@
-import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
@@ -157,27 +156,13 @@ function sendsInterrupt(packets: Packet[]): boolean {
   );
 }
 
-/** The error that a call whose approval stopped it ends with. The call did
- *  not run, so it did not fail; its title says how its approval ended. */
-function isNotRunError(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.ERROR ||
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-  );
-}
-
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
-  const failed = calls.every((call) => {
-    const notRun = approvalStoppedCall(call);
-    return call.some(
-      (packet) =>
-        isFailurePacket(packet, interrupted) &&
-        !(notRun && isNotRunError(packet))
-    );
-  });
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
+  );
   // A page fetch that ended without opening any of its URLs failed too.
   if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))

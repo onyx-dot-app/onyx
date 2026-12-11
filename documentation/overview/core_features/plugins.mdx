@@ -586,7 +586,7 @@ If Chat shows **integrations need sign-in**, click it and connect the listed int
 Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.
 
 If the agent needs an integration that is not connected, or whose sign-in stopped working,
-the answer waits and a card shows below it. Click **Connect** or **Reconnect** on the card and sign in.
+the answer waits and a card shows above the message box. Click **Connect** or **Reconnect** on the card and sign in.
 The answer then continues without a new message. Click **Not now** to let the answer continue without the integration.
 An integration that uses an organization account shows no card. Ask your admin to fix its sign-in.
 
@@ -594,8 +594,9 @@ An integration that uses an organization account shows no card. Ask your admin t
 
 Your admin sets an approval policy for each MCP tool. When the agent calls a tool with the **Ask** policy,
 the answer pauses. An approval card shows the tool and its integration, for example **Create issue in GitHub**,
-and the arguments of the call. The card shows below the last message of the chat. If more cards wait,
-they show in the order of the requests. When you compare models, each card names its model. Click one of these options:
+and the arguments of the call. The card shows above the message box,
+and the step of the call in the answer shows **Waiting for your approval**. If more requests wait,
+they show one at a time, newest first. When you compare models, each card names its model. Click one of these options:
 
 | Option | Effect |
 | --- | --- |
@@ -606,11 +607,12 @@ they show in the order of the requests. When you compare models, each card names
 The request does not expire. It waits until you decide, also when you close the chat or reload the page.
 After the answer stops to wait for your decision, you cannot send a new message in the chat.
 
-After your decision, the card becomes a one-line record of the result, and the answer continues.
-The record moves to the tool call in the answer. It stays when the answer finishes and when you open the chat again.
-If your admin disables the tool before you approve, the call does not run, and the card shows **Disabled**.
-If you stop the answer while it runs, Onyx rejects the call, and the card shows **Not approved**.
-After the answer stops to wait for your decision, **Stop** is not available. To end the wait, reject the call.
+After your decision, the card closes, the next request that waits shows, and the answer continues.
+An approved call runs in its step. A rejected call shows **Not run: rejected** in its step.
+If your admin disables the tool before you approve, the call does not run, and its step shows **Not run:
+blocked by policy**. If you stop the answer while it runs, Onyx rejects the call, and its step shows **Not run:
+rejected**. After the answer stops to wait for your decision, **Stop** is not available. To end the wait,
+reject the call.
 
 A subagent that works in the background can also ask for approval. Its card names the subagent.
 The request waits until you decide, also after the answer that started the subagent finishes or stops.
@@ -624,11 +626,12 @@ if your admin sets them to keep no content. There, a tool that needs approval do
 #### Approve requests of a command
 
 The agent can run a command or script in the chat's sandbox that calls an app.
-When the command sends a request with the **Ask** policy, the request waits, and an approval card shows on the command.
-The card shows the app, the action, and the method, origin (for example `https://api.github.com`), path,
-and body of the request. For a Gmail message, the body shows the recipients, subject, and text,
-and also the HTML version when it differs. For a large body or a body that is not JSON, for example a file upload,
-the card shows only the size of the body. The command waits while the card waits.
+When the command sends a request with the **Ask** policy, the request waits,
+and an approval card for the command shows above the message box. The card shows the app, the action, and the method,
+origin (for example `https://api.github.com`), path, and body of the request. For a Gmail message,
+the body shows the recipients, subject, and text, and also the HTML version when it differs.
+For a large body or a body that is not JSON, for example a file upload, the card shows only the size of the body.
+The command waits while the card waits.
 
 | Option | Effect |
 | --- | --- |

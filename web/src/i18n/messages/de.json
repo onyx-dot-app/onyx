@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · Pausiert",
             "open": "Öffnen"
           }
+        },
+        "request": {
+          "waitingForApproval": "Wartet auf deine Genehmigung",
+          "waitingForAnswer": "Wartet auf deine Antwort",
+          "waitingForOwnerApproval": "Wartet auf die Genehmigung des Eigentümers",
+          "waitingForOwnerAnswer": "Wartet auf die Antwort des Eigentümers",
+          "notRun": {
+            "rejected": "Nicht ausgeführt: abgelehnt",
+            "disabled": "Nicht ausgeführt: durch Richtlinie blockiert",
+            "cancelled": "Nicht ausgeführt: abgebrochen"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} möchte {tool} ausführen",
-        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {Der Agent hat eine Frage} other {Der Agent hat # Fragen}}",
         "other": {
           "placeholder": "Sonstiges: eigene Antwort eingeben",
           "ariaLabel": "Andere Antwort auf {header}"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, one {# Frage beantwortet} other {# Fragen beantwortet}}",
           "answeredInChat": "Im Chat beantwortet",
           "cancelled": "Nicht beantwortet",
-          "closed": "Wartet nicht mehr",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Frage} other {# Fragen}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "Letzte 12 Monate"
       },
       "noMatch": "Keine passenden Quellen."
+    },
+    "requestsDock": {
+      "label": "Anfragen, die auf dich warten",
+      "resolvedElsewhere": {
+        "toast": "Diese Anfrage wurde bereits an anderer Stelle beantwortet."
+      },
+      "announce": "Neue Anfrage: {name}",
+      "questionName": "Eine Frage"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "Diese Aktion ablehnen",
         "button": "Ablehnen"
       },
-      "record": {
-        "approved": "Freigegeben: {headline}",
-        "closed": "Wartet nicht mehr: {headline}",
-        "disabled": "Deaktiviert: {headline}",
-        "expired": "Zeitüberschreitung: {headline}",
-        "rejected": "Nicht freigegeben: {headline}",
-        "approvedForChat": "Für diesen Chat freigegeben: {headline}",
-        "approvedForCommand": "Für diesen Befehl freigegeben: {headline}",
-        "approvedForSession": "Für diese Sitzung freigegeben: {headline}",
-        "autoApproved": "Automatisch freigegeben: {headline}"
-      },
       "submitError": "Ihre Entscheidung konnte nicht gesendet werden. Versuchen Sie es erneut.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} möchte {headline} ausführen",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "Diese geplante Aufgabe fortsetzen"
         }
       },
-      "openTask": "Aufgabe öffnen"
+      "openTask": "Aufgabe öffnen",
+      "title": {
+        "create": "{requester} möchte eine geplante Aufgabe erstellen",
+        "resume": "{requester} möchte eine geplante Aufgabe fortsetzen"
+      }
     },
     "integrationProblems": {
       "kind": {

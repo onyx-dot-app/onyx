@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · متوقفة مؤقتًا",
             "open": "فتح"
           }
+        },
+        "request": {
+          "waitingForApproval": "بانتظار موافقتك",
+          "waitingForAnswer": "بانتظار إجابتك",
+          "waitingForOwnerApproval": "بانتظار موافقة المالك",
+          "waitingForOwnerAnswer": "بانتظار إجابة المالك",
+          "notRun": {
+            "rejected": "لم يُنفَّذ: مرفوض",
+            "disabled": "لم يُنفَّذ: محظور بموجب السياسة",
+            "cancelled": "لم يُنفَّذ: أُلغي"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "يريد {agent} تشغيل {tool}",
-        "autoApprovedReason": "نموذج الموافقة التلقائية: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",
         "other": {
           "placeholder": "أخرى: اكتب إجابتك الخاصة",
           "ariaLabel": "إجابة أخرى عن {header}"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, zero {لم تتم الإجابة عن أي سؤال} one {تمت الإجابة عن سؤال واحد} two {تمت الإجابة عن سؤالين} few {تمت الإجابة عن # أسئلة} many {تمت الإجابة عن # سؤالًا} other {تمت الإجابة عن # سؤال}}",
           "answeredInChat": "تمت الإجابة في الدردشة",
           "cancelled": "لم تتم الإجابة",
-          "closed": "لم يعد في الانتظار",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {سؤال} other {# أسئلة}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "آخر 12 شهرًا"
       },
       "noMatch": "لا توجد مصادر مطابقة."
+    },
+    "requestsDock": {
+      "label": "طلبات بانتظارك",
+      "resolvedElsewhere": {
+        "toast": "تمت الإجابة عن هذا الطلب في مكان آخر."
+      },
+      "announce": "طلب جديد: {name}",
+      "questionName": "سؤال"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "رفض هذا الإجراء",
         "button": "رفض"
       },
-      "record": {
-        "approved": "تمت الموافقة: {headline}",
-        "closed": "لم يعد في الانتظار: {headline}",
-        "disabled": "معطّل: {headline}",
-        "expired": "انتهت المهلة: {headline}",
-        "rejected": "لم تتم الموافقة: {headline}",
-        "approvedForChat": "تمت الموافقة لهذه المحادثة: {headline}",
-        "approvedForCommand": "تمت الموافقة لهذا الأمر: {headline}",
-        "approvedForSession": "تمت الموافقة لهذه الجلسة: {headline}",
-        "autoApproved": "تمت الموافقة تلقائيًا: {headline}"
-      },
       "submitError": "تعذر إرسال قرارك. حاول مرة أخرى.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "يريد {requester} تشغيل {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "استئناف هذه المهمة المجدولة"
         }
       },
-      "openTask": "فتح المهمة"
+      "openTask": "فتح المهمة",
+      "title": {
+        "create": "يريد {requester} إنشاء مهمة مجدولة",
+        "resume": "يريد {requester} استئناف مهمة مجدولة"
+      }
     },
     "integrationProblems": {
       "kind": {

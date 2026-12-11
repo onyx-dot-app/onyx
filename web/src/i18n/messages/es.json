@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · En pausa",
             "open": "Abrir"
           }
+        },
+        "request": {
+          "waitingForApproval": "Esperando tu aprobación",
+          "waitingForAnswer": "Esperando tu respuesta",
+          "waitingForOwnerApproval": "Esperando la aprobación del propietario",
+          "waitingForOwnerAnswer": "Esperando la respuesta del propietario",
+          "notRun": {
+            "rejected": "No ejecutada: rechazada",
+            "disabled": "No ejecutada: bloqueada por una política",
+            "cancelled": "No ejecutada: cancelada"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} quiere ejecutar {tool}",
-        "autoApprovedReason": "Modelo de aprobación automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {El agente tiene una pregunta} other {El agente tiene # preguntas}}",
         "other": {
           "placeholder": "Otra: escribe tu propia respuesta",
           "ariaLabel": "Otra respuesta para {header}"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, one {# pregunta respondida} other {# preguntas respondidas}}",
           "answeredInChat": "Respondida en el chat",
           "cancelled": "Sin respuesta",
-          "closed": "Ya no está en espera",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Pregunta} other {# preguntas}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "Últimos 12 meses"
       },
       "noMatch": "Ninguna fuente coincide."
+    },
+    "requestsDock": {
+      "label": "Solicitudes que esperan tu respuesta",
+      "resolvedElsewhere": {
+        "toast": "Esta solicitud ya se respondió en otro lugar."
+      },
+      "announce": "Nueva solicitud: {name}",
+      "questionName": "Una pregunta"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "Rechazar esta acción",
         "button": "Rechazar"
       },
-      "record": {
-        "approved": "Aprobado: {headline}",
-        "closed": "Ya no espera: {headline}",
-        "disabled": "Desactivado: {headline}",
-        "expired": "Tiempo agotado: {headline}",
-        "rejected": "No aprobado: {headline}",
-        "approvedForChat": "Aprobado para este chat: {headline}",
-        "approvedForCommand": "Aprobado para este comando: {headline}",
-        "approvedForSession": "Aprobado para esta sesión: {headline}",
-        "autoApproved": "Aprobado automáticamente: {headline}"
-      },
       "submitError": "No se pudo enviar tu decisión. Inténtalo de nuevo.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} quiere ejecutar {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "Reanudar esta tarea programada"
         }
       },
-      "openTask": "Abrir tarea"
+      "openTask": "Abrir tarea",
+      "title": {
+        "create": "{requester} quiere crear una tarea programada",
+        "resume": "{requester} quiere reanudar una tarea programada"
+      }
     },
     "integrationProblems": {
       "kind": {

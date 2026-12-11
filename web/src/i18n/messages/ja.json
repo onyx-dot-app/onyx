@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · 一時停止中",
             "open": "開く"
           }
+        },
+        "request": {
+          "waitingForApproval": "あなたの承認を待っています",
+          "waitingForAnswer": "あなたの回答を待っています",
+          "waitingForOwnerApproval": "所有者の承認を待っています",
+          "waitingForOwnerAnswer": "所有者の回答を待っています",
+          "notRun": {
+            "rejected": "未実行: 拒否",
+            "disabled": "未実行: ポリシーによりブロック",
+            "cancelled": "未実行: キャンセル"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} が {tool} を実行しようとしています",
-        "autoApprovedReason": "自動承認モデル: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
         "other": {
           "placeholder": "その他: 独自の回答を入力",
           "ariaLabel": "{header} へのその他の回答"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, other {# 件の質問に回答済み}}",
           "answeredInChat": "チャットで回答済み",
           "cancelled": "未回答",
-          "closed": "待機は終了しました",
           "optionAndNote": "{option}（{note}）"
+        },
+        "step": {
+          "name": "{count, plural, other {質問 #件}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "過去1年"
       },
       "noMatch": "一致するソースはありません。"
+    },
+    "requestsDock": {
+      "label": "あなたの対応を待っているリクエスト",
+      "resolvedElsewhere": {
+        "toast": "このリクエストは別の場所で既に回答されています。"
+      },
+      "announce": "新しいリクエスト: {name}",
+      "questionName": "質問"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "このアクションを却下",
         "button": "却下"
       },
-      "record": {
-        "approved": "承認済み: {headline}",
-        "closed": "承認待ちではありません: {headline}",
-        "disabled": "無効: {headline}",
-        "expired": "タイムアウト: {headline}",
-        "rejected": "未承認: {headline}",
-        "approvedForChat": "このチャットで承認済み: {headline}",
-        "approvedForCommand": "このコマンドで承認済み: {headline}",
-        "approvedForSession": "このセッションで承認済み: {headline}",
-        "autoApproved": "自動承認済み: {headline}"
-      },
       "submitError": "決定を送信できませんでした。もう一度お試しください。",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} が {headline} を実行しようとしています",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "このスケジュールタスクを再開"
         }
       },
-      "openTask": "タスクを開く"
+      "openTask": "タスクを開く",
+      "title": {
+        "create": "{requester} がスケジュールタスクを作成しようとしています",
+        "resume": "{requester} がスケジュールタスクを再開しようとしています"
+      }
     },
     "integrationProblems": {
       "kind": {

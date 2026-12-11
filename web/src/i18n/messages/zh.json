@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · 已暂停",
             "open": "打开"
           }
+        },
+        "request": {
+          "waitingForApproval": "等待你的批准",
+          "waitingForAnswer": "等待你的回答",
+          "waitingForOwnerApproval": "等待所有者批准",
+          "waitingForOwnerAnswer": "等待所有者回答",
+          "notRun": {
+            "rejected": "未运行：已拒绝",
+            "disabled": "未运行：被策略阻止",
+            "cancelled": "未运行：已取消"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} 想要运行 {tool}",
-        "autoApprovedReason": "自动批准模型：{reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {智能体有一个问题} other {智能体有 # 个问题}}",
         "other": {
           "placeholder": "其他：输入您自己的答案",
           "ariaLabel": "{header} 的其他答案"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, other {已回答 # 个问题}}",
           "answeredInChat": "已在聊天中回答",
           "cancelled": "未回答",
-          "closed": "不再等待",
           "optionAndNote": "{option}（{note}）"
+        },
+        "step": {
+          "name": "{count, plural, other {# 个问题}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "过去一年"
       },
       "noMatch": "没有匹配的来源。"
+    },
+    "requestsDock": {
+      "label": "等待你处理的请求",
+      "resolvedElsewhere": {
+        "toast": "此请求已在其他地方得到回答。"
+      },
+      "announce": "新请求：{name}",
+      "questionName": "一个问题"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "拒绝此操作",
         "button": "拒绝"
       },
-      "record": {
-        "approved": "已批准：{headline}",
-        "closed": "不再等待：{headline}",
-        "disabled": "已禁用：{headline}",
-        "expired": "已超时：{headline}",
-        "rejected": "未批准：{headline}",
-        "approvedForChat": "已在此聊天中批准：{headline}",
-        "approvedForCommand": "已为此命令批准：{headline}",
-        "approvedForSession": "已在此会话中批准：{headline}",
-        "autoApproved": "已自动批准：{headline}"
-      },
       "submitError": "无法提交你的决定。请重试。",
-      "actionWithDescription": "{action}：{description}"
+      "actionWithDescription": "{action}：{description}",
+      "title": "{requester} 想要运行 {headline}",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "恢复此计划任务"
         }
       },
-      "openTask": "打开任务"
+      "openTask": "打开任务",
+      "title": {
+        "create": "{requester} 想要创建计划任务",
+        "resume": "{requester} 想要恢复计划任务"
+      }
     },
     "integrationProblems": {
       "kind": {

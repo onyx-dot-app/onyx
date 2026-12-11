@@ -6,32 +6,53 @@ function optionName(option: string): RegExp {
 }
 
 /**
- * The question cards of a chat. A card whose questions wait for the user's
- * answers shows in the region after the last message; once the questions
- * end, a record stays in the reply.
+ * The agent's questions in a chat. A card whose questions wait for the
+ * user's answers shows in the requests dock above the input bar; the
+ * question call's step in the reply says that it waits, then how the
+ * questions ended.
  */
 export class ToolQuestionCard {
   readonly page: Page;
-  readonly region: Locator;
-  /** The newest card that waits for answers. */
+  readonly dock: Locator;
+  /** The card that the dock shows. */
   readonly card: Locator;
-  /** Every record in the chat's replies. */
-  readonly records: Locator;
+  readonly transcript: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.region = page.getByTestId("tool-questions-region");
-    this.card = this.region.getByTestId("tool-question-card").last();
-    this.records = page
-      .getByTestId("chat-scroll-container")
-      .locator('[id^="message-"]')
-      .getByTestId("tool-question-card");
+    this.dock = page.getByTestId("tool-requests-dock");
+    this.card = this.dock.getByTestId("tool-question-card");
+    this.transcript = page.getByTestId("chat-scroll-container");
   }
 
+  /** The dock asks the question, and the question's step waits for the
+   * answer. The transcript shows no card. */
   async expectPending(question: string): Promise<void> {
     await expect(this.card.getByText(question, { exact: true })).toBeVisible({
       timeout: 30_000,
     });
+    await expect(
+      this.transcript.getByText("Waiting for your answer", { exact: true })
+    ).toBeVisible();
+    await expect(this.transcript.getByTestId("tool-question-card")).toHaveCount(
+      0
+    );
+  }
+
+  /** The question's step waits for the answer, whichever request the dock
+   * shows. */
+  async expectStepWaits(): Promise<void> {
+    await expect(
+      this.transcript.getByText("Waiting for your answer", { exact: true })
+    ).toBeVisible({ timeout: 30_000 });
+  }
+
+  /** The activity card's row of the waiting question opens it in the dock. */
+  async openFromActivity(): Promise<void> {
+    await this.page
+      .getByRole("region", { name: "Activity" })
+      .getByText("Answer a question", { exact: true })
+      .click();
   }
 
   /** The options, in the order the card shows them. */
@@ -112,18 +133,16 @@ export class ToolQuestionCard {
   }
 
   /**
-   * The record of the questions: a timeline step titled with the answer
-   * count, or else with how the questions ended. Its live region announces
-   * the same title. Nothing waits after it.
+   * The question's step in the reply, titled with the answer count or else
+   * with how the questions ended. Nothing waits after it.
    */
-  async expectRecord(outcome: string, timeout = 30_000): Promise<void> {
-    const record = this.records.filter({
-      has: this.page.getByRole("button", {
-        name: `Expand ${outcome}`,
-        exact: true,
-      }),
-    });
-    await expect(record.getByRole("status")).toHaveText(outcome, { timeout });
-    await expect(this.region).toHaveCount(0);
+  async expectStep(outcome: string, timeout = 30_000): Promise<void> {
+    await expect(
+      this.transcript.getByText(outcome, { exact: true }).first()
+    ).toBeVisible({ timeout });
+    await expect(this.card).toHaveCount(0);
+    await expect(
+      this.transcript.getByText("Waiting for your answer", { exact: true })
+    ).toHaveCount(0);
   }
 }

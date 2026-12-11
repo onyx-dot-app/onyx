@@ -247,13 +247,19 @@ program's call keeps its request's ID (`CodeModeCall.approval_id`), so replay
 places the saved request on the same call, found in any observation of the
 response, since a wait call can report a call whose request belongs to the
 call that started the program
-(`chat/presentation.py:_program_calls_by_approval`). A result saved before
-calls kept it, or a call that still waits, shows the request on the card.
-Clients keep a call's approval packets when a later observation reports the
-call (`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`), and a
-call that its approval stopped is not failed. A continued
-response whose waiting request was replayed on the card sends the request
-again on the call when it ends. A request's `arguments` is the tool's approval payload
+(`chat/presentation.py:_program_calls_by_approval`). A parked program has
+saved no result that names its waiting call: the parked cell in the
+checkpoint records the call and its request
+(`db/chat_response.py:_waiting_program_calls`, read into
+`SavedToolApproval.waiting_call`), so the reload starts that call with its
+tool, as the live stream did, and shows its request on it. The load reads
+only the parked code cells; a checkpoint that this version cannot read names
+no call, and its requests show on the program. A result saved
+before calls kept it shows the request on the card. Clients keep a call's
+approval packets when a later observation reports the call
+(`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`). A
+continued response's resolution goes on the call where the replay showed
+its request. A request's `arguments` is the tool's approval payload
 (`Tool.approval_details`), or the call's arguments when the tool gives none.
 Every client gets them
 ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]); web, mobile,

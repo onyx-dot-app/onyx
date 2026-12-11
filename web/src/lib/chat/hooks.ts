@@ -82,22 +82,21 @@ import {
   parseArtifactLink,
 } from "@/lib/chat/publishedFiles";
 import {
-  awaitsDecision,
   type AwaitingUser,
   decidedStatus,
-  readToolApprovals,
-  readWaitingQuestions,
+  type LocalDecisions,
+  localDecision,
+  NO_LOCAL_DECISIONS,
+  readToolRequests,
   readWaitingToolRequests,
-  type ToolRequestRecord,
-  toolApprovalStatus,
+  stepRequestState,
+  type ToolRequestEntry,
   ToolRequestDeciderContext,
+  type ToolRequestState,
+  toolRequestState,
   useToolRequestUi,
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
-import {
-  readToolQuestions,
-  toolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
 import type {
   Packet,
   PublishedFile,
@@ -120,6 +119,9 @@ import {
 import { UNNAMED_CHAT } from "@/lib/constants";
 import type { DropdownAction } from "@opal/components";
 import { SvgChevronLeft, SvgDownload, SvgFileText, SvgHash } from "@opal/icons";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { runStatus } from "@/lib/timeline/chat/transformers";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -162,91 +164,169 @@ function isApprovalPendingError(error: unknown): boolean {
   );
 }
 
-export interface ResponseToolRequests {
-  /** Requests and questions that wait no more, as records in the reply's
-   * timeline. */
-  records: ToolRequestRecord[];
-  /** What the reply's own requests wait for, if anything. */
-  awaiting: AwaitingUser | null;
+/**
+ * The state of each request, keyed by request ID. It reads only these
+ * requests' local decisions, so decisions on other requests do not re-render
+ * the caller. Keep `entries` the same array while they stay the same.
+ */
+export function useToolRequestStates(
+  entries: readonly ToolRequestEntry[]
+): ReadonlyMap<string, ToolRequestState> {
+  const locals = useToolRequestUi(
+    useShallow((state) => entries.map((entry) => localDecision(state, entry)))
+  );
+  return useMemo(
+    () =>
+      new Map(
+        entries.map((entry, index) => [
+          entry.id,
+          toolRequestState(entry, locals[index]),
+        ])
+      ),
+    [entries, locals]
+  );
+}
+
+// The requests of the chat on screen, read once per change of its tree or of
+// this client's decisions, for every reader.
+let lastWaiting: {
+  tree: MessageTreeState;
+  local: LocalDecisions;
+  requests: WaitingToolRequest[];
+} | null = null;
+const NO_REQUESTS: WaitingToolRequest[] = [];
+
+/** Every request on the selected branch that waits for the user, oldest
+ *  response first. The dock, the activity panel, the composer's answers and
+ *  the jump-to-latest reason share one read. */
+export function useWaitingToolRequests(): WaitingToolRequest[] {
+  const tree = useCurrentMessageTree();
+  const local = useToolRequestUi(
+    useShallow((state) => ({
+      localStatuses: state.localStatuses,
+      localAnswers: state.localAnswers,
+    }))
+  );
+  if (!tree) return NO_REQUESTS;
+  if (
+    lastWaiting?.tree !== tree ||
+    lastWaiting.local.localStatuses !== local.localStatuses ||
+    lastWaiting.local.localAnswers !== local.localAnswers
+  )
+    lastWaiting = {
+      tree,
+      local,
+      requests: readWaitingToolRequests(tree, local),
+    };
+  return lastWaiting.requests;
+}
+
+/** How a step shows: its status, and what its request waits for or why its
+ *  call did not run, with the call's name as the request names it. */
+export interface StepPresentation {
+  status: TimelineEntryStatus;
+  note?: string;
+  neutralTitle?: string;
 }
 
 /**
- * The approval requests and questions of one response, as its timeline
- * shows them. Cards that wait for the user show in the transcript's trailing
- * regions.
+ * How each step of a run shows. A step whose request waits has the status
+ * `waiting`; a call whose approval did not pass stopped. Either way its note
+ * says so and its title is the call's name, as the dock's card names it.
+ * Every other step shows its run status. Keep `steps` the same array while
+ * they stay the same.
  */
-export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
-  const approvals = readToolApprovals(rawPackets).entries;
-  const questions = readToolQuestions(rawPackets).entries;
+export function useStepPresentations<S extends { packets: Packet[] }>(
+  steps: readonly S[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): (StepPresentation & { step: S })[] {
+  const tRequest = useTranslations("chat.messages.timeline.request");
+  const tApproval = useTranslations("common.approvalCard");
   const viewerDecides = useContext(ToolRequestDeciderContext);
-  // Only this response's statuses, so other decisions do not re-render it.
-  const localStatuses = useToolRequestUi(
-    useShallow((state) =>
-      approvals.map((entry) =>
-        state.localStatuses.get(entry.request.approval_id)
-      )
-    )
+  const stepRequests = useMemo(
+    () => steps.map((step) => readToolRequests(step.packets)),
+    [steps]
   );
-  const localAnswers = useToolRequestUi(
-    useShallow((state) =>
-      questions.map((entry) =>
-        state.localAnswers.get(entry.request.question_request_id)
-      )
-    )
+  const requests = useMemo(() => stepRequests.flat(), [stepRequests]);
+  const states = useToolRequestStates(requests);
+  return useMemo(
+    () =>
+      steps.map((step, index): StepPresentation & { step: S } => {
+        const status = runStatus(step.packets, stopPacketSeen, userStopped);
+        const entries = stepRequests[index] ?? [];
+        const request = stepRequestState(entries, states);
+        if (request === null) return { step, status };
+        const asked = entries.find(
+          (entry) => entry.kind === "approval" && entry.agentName === null
+        );
+        const neutralTitle =
+          asked?.kind !== "approval"
+            ? undefined
+            : asked.request.app_name
+              ? tApproval("headline.singleAction", {
+                  action: stripBidiControls(asked.request.display_name),
+                  app: stripBidiControls(asked.request.app_name),
+                })
+              : stripBidiControls(asked.request.display_name);
+        if (request.kind === "notRun")
+          return {
+            step,
+            status: "stopped",
+            note: tRequest(`notRun.${request.reason}`),
+            neutralTitle,
+          };
+        return {
+          step,
+          status: "waiting",
+          note: tRequest(
+            request.awaits === "approval"
+              ? viewerDecides
+                ? "waitingForApproval"
+                : "waitingForOwnerApproval"
+              : viewerDecides
+                ? "waitingForAnswer"
+                : "waitingForOwnerAnswer"
+          ),
+          neutralTitle,
+        };
+      }),
+    [
+      steps,
+      stepRequests,
+      states,
+      stopPacketSeen,
+      userStopped,
+      viewerDecides,
+      tRequest,
+      tApproval,
+    ]
   );
-  const resolvedIds = [
-    ...approvals
-      .filter((entry) => entry.outcome !== null)
-      .map((entry) => entry.request.approval_id),
-    ...questions
-      .filter((entry) => entry.resolution !== null)
-      .map((entry) => entry.request.question_request_id),
-  ].join(" ");
+}
+
+/**
+ * What the reply's own requests wait for, for its timeline header, if
+ * anything. A background agent's request does not make the reply wait. Once
+ * a resolution arrives, this client's local decision on the request is
+ * dropped.
+ */
+export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
+  const entries = readToolRequests(rawPackets);
+  const states = useToolRequestStates(entries);
+  const viewerDecides = useContext(ToolRequestDeciderContext);
+  const resolvedIds = entries
+    .filter((entry) => entry.outcome !== null)
+    .map((entry) => entry.id)
+    .join(" ");
   useEffect(() => {
     if (resolvedIds)
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
   }, [resolvedIds]);
-  return useMemo(() => {
-    const records: ToolRequestRecord[] = [];
-    let awaitingApproval = false;
-    let awaitingAnswer = false;
-    approvals.forEach((entry, index) => {
-      const status = toolApprovalStatus(entry, localStatuses[index]);
-      if (!awaitsDecision(entry))
-        records.push({
-          kind: "approval",
-          turnIndex: entry.turnIndex,
-          tabIndex: entry.tabIndex,
-          subTurnIndex: entry.subTurnIndex,
-          request: entry.request,
-          status,
-          ...(entry.reason !== null && { reason: entry.reason }),
-        });
-      else if (entry.request.agent_name === null && status === "pending")
-        awaitingApproval = true;
-    });
-    questions.forEach((entry, index) => {
-      const status = toolQuestionStatus(entry, localAnswers[index]);
-      if (entry.resolution !== null)
-        records.push({
-          kind: "question",
-          turnIndex: entry.turnIndex,
-          request: entry.request,
-          status,
-        });
-      else if (status.kind === "pending") awaitingAnswer = true;
-    });
-    const awaiting: AwaitingUser | null = awaitingApproval
-      ? viewerDecides
-        ? "approval"
-        : "ownerApproval"
-      : awaitingAnswer
-        ? viewerDecides
-          ? "answer"
-          : "ownerAnswer"
-        : null;
-    return { records, awaiting };
-  }, [approvals, questions, localStatuses, localAnswers, viewerDecides]);
+  const waits = stepRequestState(entries, states);
+  if (waits?.kind !== "waiting") return null;
+  if (waits.awaits === "approval")
+    return viewerDecides ? "approval" : "ownerApproval";
+  return viewerDecides ? "answer" : "ownerAnswer";
 }
 
 /**
@@ -295,23 +375,21 @@ export function useShowPendingRequest(): (
     (kind) => {
       const { currentSessionId, sessions } = useChatSessionStore.getState();
       const session = currentSessionId ? sessions.get(currentSessionId) : null;
-      // A background subagent's request does not block input, and a
-      // question that this client answered waits only for its resolution.
-      const { localAnswers } = useToolRequestUi.getState();
+      // A background subagent's request does not block input.
+      const waiting = session
+        ? readWaitingToolRequests(
+            session.messageTree,
+            useToolRequestUi.getState()
+          ).filter((item) => item.agentName === null)
+        : [];
       const approval =
-        kind === "question" || !session
+        kind === "question"
           ? undefined
-          : readWaitingToolRequests(session.messageTree).flatMap((item) =>
-              item.kind === "approval" && item.request.agent_name === null
-                ? [item.request]
-                : []
-            )[0];
+          : waiting.find((item) => item.kind === "approval");
       const question =
-        kind === "approval" || !session
+        kind === "approval"
           ? undefined
-          : readWaitingQuestions(session.messageTree, localAnswers).find(
-              (item) => item.status.kind === "pending"
-            );
+          : waiting.find((item) => item.kind === "question");
       toast.warning(
         t(
           approval
@@ -322,8 +400,7 @@ export function useShowPendingRequest(): (
         )
       );
       if (!currentSessionId || !session) return;
-      const requestId =
-        approval?.approval_id ?? question?.request.question_request_id;
+      const requestId = approval?.id ?? question?.id;
       if (requestId) useToolRequestUi.getState().nudgeRequest(requestId);
       else if (session.chatState === "input")
         void refreshChatSession(currentSessionId, tReadiness("checkFailed"));
@@ -345,12 +422,14 @@ export function useShowPendingRequest(): (
  * writes its answers. A continuation that already ended is read from the
  * saved answer through a refresh.
  *
- * `refused` handles a 409 or 404: the request no longer waits, and another
- * decision or answer can have started the continuation. The status read
- * also reaches the status subscriber.
+ * `refused` handles a 409 or 404: the request was resolved elsewhere. It
+ * says so, then follows the continuation that another decision or answer
+ * can have started, or else loads the saved session once, so the request
+ * leaves the dock and its step shows how it ended.
  */
 export function useFollowUserInput() {
   const tReadiness = useTranslations("chat.readiness");
+  const tRequests = useTranslations("chat.requestsDock");
   const { mutate } = useSWRConfig();
   return useMemo(() => {
     const checkFailed = tReadiness("checkFailed");
@@ -371,12 +450,14 @@ export function useFollowUserInput() {
         else await refreshChatSession(sessionId, checkFailed);
       },
       refused: async (sessionId: string) => {
+        toast.info(tRequests("resolvedElsewhere.toast"));
         const status = await readChatSessionStatus(sessionId);
         if (status.is_processing && status.current_stream)
           followChatStream(sessionId, status.current_stream, checkFailed);
+        else await refreshChatSession(sessionId, checkFailed);
       },
     };
-  }, [tReadiness, mutate]);
+  }, [tReadiness, tRequests, mutate]);
 }
 
 /** Whether the request no longer waits: the server answers 409 or 404. */
@@ -457,18 +538,11 @@ export function useToolQuestionAnswers(
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {
-  const tree = useCurrentMessageTree();
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
-  const ids = useMemo(
-    () =>
-      tree
-        ? readWaitingQuestions(tree, localAnswers)
-            .filter((item) => item.status.kind === "pending")
-            .map((item) => item.request.question_request_id)
-            .join(" ")
-        : "",
-    [tree, localAnswers]
-  );
+  const waiting = useWaitingToolRequests();
+  const ids = waiting
+    .filter((item) => item.kind === "question")
+    .map((item) => item.id)
+    .join(" ");
   // A string key keeps the same list while the tree streams.
   return useMemo(() => (ids ? ids.split(" ") : []), [ids]);
 }
@@ -487,19 +561,9 @@ export function useJumpToLatestReason(
 ): JumpToLatestReason | null {
   const tree = useCurrentMessageTree();
   const chatState = useCurrentChatState();
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const waitingQuestionIds = useWaitingQuestionIds();
-  const approvalWaits = useMemo(
-    () =>
-      tree
-        ? readWaitingToolRequests(tree).some(
-            (item) =>
-              item.kind === "approval" &&
-              !localStatuses.has(item.request.approval_id)
-          )
-        : false,
-    [tree, localStatuses]
-  );
+  const waiting = useWaitingToolRequests();
+  const approvalWaits = waiting.some((item) => item.kind === "approval");
+  const questionWaits = waiting.some((item) => item.kind === "question");
   const contentKey = useMemo(() => {
     if (!tree) return "";
     const chain = getLatestMessageChain(tree);
@@ -525,7 +589,7 @@ export function useJumpToLatestReason(
 
   if (!visible) return null;
   if (approvalWaits) return "approval";
-  if (waitingQuestionIds.length > 0) return "question";
+  if (questionWaits) return "question";
   if (chatState === "input" && seen.ran && seen.contentKey !== contentKey)
     return "newAnswer";
   return null;
@@ -610,7 +674,8 @@ export function useChatSessionStatus(
         streaming,
         requestWaits:
           !streaming && session !== undefined
-            ? readWaitingToolRequests(session.messageTree).length > 0
+            ? readWaitingToolRequests(session.messageTree, NO_LOCAL_DECISIONS)
+                .length > 0
             : false,
       };
     })
@@ -1369,13 +1434,16 @@ export function useChatExportMenu(
 
 /** The run status that a chat's sidebar row shows. */
 export function useChatRunStatus(sessionId: string): ChatRunStatus | null {
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
+  const local = useToolRequestUi(
+    useShallow((state) => ({
+      localStatuses: state.localStatuses,
+      localAnswers: state.localAnswers,
+    }))
+  );
   const session = useChatSessionStore((state) => state.sessions.get(sessionId));
   const live = useMemo(
-    () =>
-      session ? liveRunStatus(session, localStatuses, localAnswers) : null,
-    [session, localStatuses, localAnswers]
+    () => (session ? liveRunStatus(session, local) : null),
+    [session, local]
   );
   const unseen = useUnseenRuns((state) => state.unseen.get(sessionId) ?? null);
   return live ?? unseen;

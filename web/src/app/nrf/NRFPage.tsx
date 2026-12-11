@@ -43,6 +43,8 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import ChatUI from "@/sections/chat/ChatUI";
+import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import ChatActivity from "@/sections/chat/ChatActivity";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
@@ -122,6 +124,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   // If no LLM provider is configured (e.g., fresh signup), the input bar is
   // disabled and a "Set up an LLM" button is shown (see bottom of component).
   const llmManager = useLlmManager(undefined, activeAgent ?? undefined);
+  const modelProviderLookup = useMemo(
+    () => buildModelProviderLookup(llmManager.llmProviders),
+    [llmManager.llmProviders]
+  );
   const multiModel = useMultiModelChat(llmManager);
 
   // Sync single-model selection to llmManager so the submission path
@@ -593,6 +599,12 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     !isSidePanel && "max-w-(--app-page-main-content-width)"
                   )}
                 >
+                  {hasMessages && (
+                    <ToolRequestsDock
+                      modelProviderLookup={modelProviderLookup}
+                      onEmptied={() => chatInputBarRef.current?.focus()}
+                    />
+                  )}
                   {hasMessages && activeAgent && (
                     <div className="pb-1">
                       <MultiModelSelector

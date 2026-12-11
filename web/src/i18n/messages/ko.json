@@ -12920,11 +12920,18 @@
             "paused": "{schedule} · 일시 중지됨",
             "open": "열기"
           }
+        },
+        "request": {
+          "waitingForApproval": "승인을 기다리는 중",
+          "waitingForAnswer": "답변을 기다리는 중",
+          "waitingForOwnerApproval": "소유자의 승인을 기다리는 중",
+          "waitingForOwnerAnswer": "소유자의 답변을 기다리는 중",
+          "notRun": {
+            "rejected": "실행 안 됨: 거부됨",
+            "disabled": "실행 안 됨: 정책으로 차단됨",
+            "cancelled": "실행 안 됨: 취소됨"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다",
-        "autoApprovedReason": "자동 승인 모델: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12952,7 +12959,6 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, =1 {에이전트의 질문이 있습니다} other {에이전트의 질문이 #개 있습니다}}",
         "other": {
           "placeholder": "기타: 직접 답변 입력",
           "ariaLabel": "{header}에 대한 기타 답변"
@@ -12971,8 +12977,10 @@
           "answeredCount": "{count, plural, other {질문 #개에 답변함}}",
           "answeredInChat": "채팅에서 답변함",
           "cancelled": "답변하지 않음",
-          "closed": "더 이상 대기하지 않음",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, other {질문 #개}}"
         }
       },
       "toolbar": {
@@ -13937,6 +13945,14 @@
         "year": "지난 12개월"
       },
       "noMatch": "일치하는 출처가 없습니다."
+    },
+    "requestsDock": {
+      "label": "응답을 기다리는 요청",
+      "resolvedElsewhere": {
+        "toast": "이 요청은 이미 다른 곳에서 답변되었습니다."
+      },
+      "announce": "새 요청: {name}",
+      "questionName": "질문"
     }
   },
   "common": {
@@ -14613,19 +14629,10 @@
         "ariaLabel": "이 작업 거부",
         "button": "거부"
       },
-      "record": {
-        "approved": "승인됨: {headline}",
-        "closed": "더 이상 대기하지 않음: {headline}",
-        "disabled": "비활성화됨: {headline}",
-        "expired": "시간 초과: {headline}",
-        "rejected": "승인되지 않음: {headline}",
-        "approvedForChat": "이 채팅에서 승인됨: {headline}",
-        "approvedForCommand": "이 명령에 대해 승인됨: {headline}",
-        "approvedForSession": "이 세션에서 승인됨: {headline}",
-        "autoApproved": "자동 승인됨: {headline}"
-      },
       "submitError": "결정을 제출할 수 없습니다. 다시 시도하세요.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester}에서 {headline}을(를) 실행하려고 합니다",
+      "defaultRequester": "Onyx"
     }
   },
   "outputPanel": {
@@ -17784,7 +17791,11 @@
           "ariaLabel": "이 예약 작업 다시 시작"
         }
       },
-      "openTask": "작업 열기"
+      "openTask": "작업 열기",
+      "title": {
+        "create": "{requester}에서 예약 작업을 만들려고 합니다",
+        "resume": "{requester}에서 예약 작업을 재개하려고 합니다"
+      }
     },
     "integrationProblems": {
       "kind": {

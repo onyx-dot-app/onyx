@@ -3,6 +3,7 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
 from uuid import UUID
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import (
     Integer,
     column,
@@ -107,6 +108,10 @@ from onyx.server.query_and_chat.chat_utils import (
     tool_output_chat_file_type,
 )
 from onyx.tools.models import ToolCallInfo
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
+    SavedCodeCell,
+)
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
 )
@@ -1645,10 +1650,17 @@ def load_chat_approvals(
         )
         .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
+    waiting_calls = _waiting_program_calls(
+        db_session, {request.chat_message_id for request, *_ in rows}
+    )
     for request, session_id, agent_name, integration_kind, app_name in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
             SavedToolApproval.model_validate(request).model_copy(
-                update={"integration_kind": integration_kind, "app_name": app_name}
+                update={
+                    "integration_kind": integration_kind,
+                    "app_name": app_name,
+                    "waiting_call": waiting_calls.get(str(request.id)),
+                }
             )
         )
         if session_id != chat_session_id:
@@ -1659,6 +1671,41 @@ def load_chat_approvals(
                 (response_id, anchor_call_id)
             )
     return approvals
+
+
+# The code cells of a parked response's checkpoint.
+_SAVED_CODE_CELLS = TypeAdapter(list[SavedCodeCell])
+
+
+def _waiting_program_calls(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[str, CodeModeCall]:
+    """The program call that each request of a parked response waits on, by
+    request ID, as the parked cell recorded it. It reads only the parked code
+    cells. A checkpoint that this version cannot read names no call, so its
+    requests show on the program; resuming it fails with the update message
+    (`chat/restoration.py:restore_chat_agent`)."""
+    calls: dict[str, CodeModeCall] = {}
+    if not response_ids:
+        return calls
+    for saved in db_session.scalars(
+        select(
+            ChatResponseCheckpoint.state["progress"]["feature_state"]["code_cells"]
+        ).where(ChatResponseCheckpoint.chat_message_id.in_(response_ids))
+    ):
+        if saved is None:
+            continue
+        try:
+            cells = _SAVED_CODE_CELLS.validate_python(saved)
+        except ValidationError:
+            continue
+        for cell in cells:
+            by_index = {record.call.index: record.call for record in cell.calls}
+            for index, nested in cell.requests.items():
+                call = by_index.get(index)
+                if call is not None:
+                    calls[nested.request.request_id] = call
+    return calls
 
 
 def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> set[int]:

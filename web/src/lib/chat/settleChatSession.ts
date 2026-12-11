@@ -20,7 +20,11 @@ import {
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
-import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import {
+  asksUser,
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import {
   CHAT_STATUS_POLL_MS,
   fetchSettledChatSession,
@@ -278,7 +282,7 @@ export function refreshChatSession(
         // older reply outside it that still shows one was resolved
         // elsewhere: it is read again from the page that ends at it.
         const stale = new Set(
-          readWaitingToolRequests(current.messageTree)
+          readWaitingToolRequests(current.messageTree, NO_LOCAL_DECISIONS)
             .map(({ response }) => response)
             .filter((response) => !copies.has(response.nodeId))
         );

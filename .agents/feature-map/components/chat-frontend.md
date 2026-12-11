@@ -123,12 +123,66 @@
   integrations and skills, which open popovers with the items, across from
   "Create" or "Resume" and "Reject"; a resume card also links to the task
   page. An empty list has no count, and a list that the server could not
-  read (`null`) shows a load error. A decided card keeps this row under the
-  prompt. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every card that waits for a decision shows in one region after
-  the last message (`sections/chat/ToolApprovalsRegion.tsx`, rendered by
-  `ChatUI`), oldest response first and in packet order, from the replies and
-  from their background subagents alike. A multi-model card names its model;
-  a subagent's card (`agent_name` set) names the subagent. The request has no
+  read (`null`) shows a load error. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every request that waits
+  for the user, approval or question, shows in the requests dock above the
+  input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
+  rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
+  view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
+  subagents and of multi-model answers, newest first. One selector decides
+  where each request is (`lib/chat/toolApprovals.ts:toolRequestState`, from
+  the packets and this client's local decisions): `waiting`, `decided`
+  (this client decided or answered, the resolution has not arrived) or
+  `ended` with the reason its call did not run. The dock, the steps, the
+  timeline header (`lib/chat/hooks.ts:useAwaitingUser`), the activity
+  panel, the sidebar run status (`lib/chat/runStatus.ts:liveRunStatus`) and
+  the blocked-send nudge all read it, through `readWaitingToolRequests` or
+  `useToolRequestStates`. A background agent's request waits in the dock and
+  the activity panel, never on a step, in the header or as a blocked send.
+  The dock shows one request at a time, with no navigation between requests.
+  A request that arrives never replaces the card on screen: it waits behind
+  it, and a polite live region names the new request. A nudge (a blocked
+  send or an activity panel row) shows the request that it points at. The
+  requests that a chat's load brings are not new. With
+  nothing on screen, the newest shows (`sections/chat/ToolRequestsDock.tsx:dockIndex`);
+  each chat keeps its own selection, so another chat opens on its newest
+  request. The dock, the activity panel, the composer's answers and the
+  jump-to-latest reason share one read of the waiting requests
+  (`lib/chat/hooks.ts:useWaitingToolRequests`).
+  A decision or an answer moves to the next request; the focus moves to the
+  next card's title (`data-request-title`, so Enter decides nothing), or to the input when none waits. A click whose
+  press started on the previous card does not reach the next one. A long
+  card scrolls inside its edge. Every card's one title line names who
+  asks: "Onyx wants to run {headline}", with a background subagent's name
+  (`agent_name` set) or a multi-model answer's model name in place of Onyx
+  (`ApprovalCard` `requester`); a scheduled-task card reads "Onyx wants to
+  create a scheduled task". A question card has no requester line: its title
+  is the text of the question that its page shows. Every approval card
+  (`sections/approvals/ApprovalCard.tsx`) puts Reject at the start of its
+  footer and the approvals at the end: Approve once as a secondary button,
+  then the broader approval (for this chat, or the rest of a command) as the
+  primary one. A card without a broader approval makes Approve once primary.
+  A scheduled-task card's summary sits above the decisions. The shared view has
+  no dock.
+  The transcript shows no approval or question cards and no records: the step
+  of the call shows the request's state in place
+  (`lib/chat/toolApprovals.ts:stepRequestState`, applied by
+  `useStepPresentations` through the `RunStep` `note`). `RunStep` maps the status to the title in
+  one place: a running step shows the running title, a done or failed step
+  the done title, and a waiting or stopped step the call's name with no verb
+  when it has one. One owner names it: `lib/chat/hooks.ts:useStepPresentations`
+  takes the name from the call's own approval request, as the dock card
+  names it ("{action} in {app}"), for every tool alike, and gives each step
+  its status and note; `AgentTimeline` and the nested steps of
+  `ResearchAgentRenderer` both read it. A step without such a request (a
+  question, a call that the user stopped) keeps its running title. While the request waits, the step
+  has the status `waiting` and the note "Waiting for your approval" or
+  "Waiting for your answer"; after an approval it runs as usual. A call whose
+  own request ended `rejected`, `disabled` or `cancelled` is a stopped
+  step with the note "Not run: rejected", "Not run: blocked by policy" or
+  "Not run: cancelled". A code mode program's call shows its request on the
+  call's own step, live and after a reload of a parked response
+  ([[mcp-and-custom-tools#chat-approval-records-replay]]). A wait that no
+  step shows keeps the run's waiting card. The request has no
   deadline. The user approves once, approves for the chat (except on a
   scheduled-task card), or rejects. A card
   with `can_approve_for_command` (an app request of a VM command,
@@ -137,34 +191,23 @@
   `approve_command`) in place of the chat choice. Any card of a VM command's
   app request, also one that offers only approve once and reject, shows its
   `expires_at` deadline; it waits only while its call runs. A reconnect to the live stream
-  buffer can send the card and its outcome again; a saved session does not
-  rebuild it. The card then becomes a record of the
-  outcome, or of "No longer waiting" when the server returns 409 or 404. The
-  record is a closed timeline step (`RunStep`) titled with the outcome; it
-  opens onto the request details. The record shows in the region
-  until the resolution packet arrives; from then on the reply's timeline
-  shows it right before the step of its call, since the user decided before
-  the call ran (`AgentMessage:buildSectionSegments`, keyed by the request
-  packet's placement), also when the turn made parallel calls. A record
-  splits its run, so its step and the later steps of the turn start a new
-  run card; a step's images still follow it. A
-  step that moves this way stays open: `AgentMessage` holds one set of open
-  steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
-  record whose call shows no step follows the steps and text of its turn: a
-  question, and a code mode program's call whose request arrives at the
-  program's placement, as one saved before the call kept its request's ID
-  does. A program's call that kept it shows its request at its own
-  sub-turn, live and on reload. While the turn waits, its
+  buffer can send the request and its outcome again; a saved session does not
+  rebuild it. A decision takes the request out of the dock at once (its local status in
+  `useToolRequestUi`); the step's state then follows the resolution packet.
+  A 409 or 404 means another client resolved the request: the card leaves
+  with a short message, and the chat follows the running stream or loads its
+  saved session once (`lib/chat/hooks.ts:useFollowUserInput`, `refused`).
+  A code mode program's call that kept its request's ID shows its request at
+  its own sub-turn, live and on reload. While the turn waits, its
   stream ends with
   `stop(awaiting_user)` and the chat goes idle. That stop pauses the
   answer: `processPackets` does not count it. No stop changes a card: the
   server sends `tool_approval_resolved` for every request that it ends, live
-  and in replay, with `cancelled` when there is no decision. A card's status
+  and in replay, with `cancelled` when there is no decision. A step's state
   comes only from that outcome, or from this client's decision until the
-  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). An
-  `approved` outcome with `auto_approved` (the Auto Approve Model) arrives
-  with its request and shows only the "Auto-approved" record. When the packet has a
-  `reason`, it is the record's subtitle (`ToolApprovalCard`). A
+  outcome arrives (`stepRequestState`). An `approved` outcome with
+  `auto_approved` (the Auto Approve Model) arrives with its request; the
+  call's step shows no trace of the approval. A
   continuation sends a resolution again live after its replay sent it; the
   read keeps one entry per `approval_id`. The decision response names the
   resume stream of a suspended answer in `continuation`
@@ -187,7 +230,7 @@
   keeps local content: only answers whose saved copies hold approval
   requests take those copies, since only a chat that saves content can ask
   for approval. A loaded older answer outside the latest page that still
-  shows a waiting card was resolved elsewhere, so the refresh reads it again
+  shows a waiting request was resolved elsewhere, so the refresh reads it again
   from the page that ends at it (`fetchSettledChatSession` with
   `beforeMessageId`). A stream that ends
   with `stop(awaiting_user)` settles like any other: the status reads
@@ -206,15 +249,16 @@
   again, so a decision on a subagent's card reads the status once; the
   status then polls while background work runs, and each version change
   refreshes the chat with the agent's later cards. A suspended turn has no Stop: the user decides each card. Stop shows only while the turn is live; the server then rejects every
-  open request of the reply, and the record reads "Not approved". A reload
+  open request of the reply, and each call's step reads "Not run: rejected". A reload
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
   approval", also after a preamble and for parallel tool calls. The shared
-  chat view sets `ToolRequestDeciderContext` to false and shows no cards, so
-  its header reads "Waiting for the owner's approval" (or answer) instead. The server
+  chat view sets `ToolRequestDeciderContext` to false and has no dock, so
+  its header and steps read "Waiting for the owner's approval" (or answer)
+  instead. The server
   refuses new input with a 409 `APPROVAL_PENDING`; the client does not check
-  first. On that 409 the composer keeps the draft, scrolls to the reply's
-  first waiting card in the region, approval or question, shakes it and
+  first. On that 409 the composer keeps the draft, shows the reply's
+  first waiting request in the dock, approval or question, shakes it and
   shows a toast that names what waits
   (`lib/chat/hooks.ts:useShowPendingRequest`). When the chat shows no such
   card, for example for a turn that another tab started, the saved session
@@ -231,31 +275,32 @@
   Other clears the option and picking an option clears Other. A question
   with `multi_select` reads "Choose all that apply." and shows its options
   as checkboxes; the user toggles any of them and can also write in Other.
-  The record joins several chosen options as a list. The record is a closed
-  timeline step titled "Answered N questions", or with the outcome when the
-  card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
+  The step joins several chosen options as a list. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
-  Waiting cards show in their own region after the approval
-  region (`sections/chat/ToolQuestionsRegion.tsx`); a question has no model
-  label, since only a single-model reply's root agent asks. The packets,
+  Waiting questions show in the requests dock with the approvals; a
+  question has no model label, since only a single-model reply's root agent
+  asks. The question call is a step of the reply
+  (`lib/timeline/chat/renderers/question/QuestionToolRenderer.tsx`):
+  "Question" (or "N questions") with the note "Waiting for your answer" while
+  it waits, then "Answered N questions", "Answered in the chat" or "Not
+  answered"; it opens onto each question and its answer. A tool's own
+  question (a connect request) waits on that tool's step. The packets,
   the answers route and the replay are in [[streaming-protocol]] and
   [[mcp-and-custom-tools]]. Questions share the approval reads and UI
   state in `lib/chat/toolApprovals.ts`: `readToolQuestions`
-  (`lib/chat/toolQuestions.ts`, with `toolQuestionStatus`) reads them
+  (`lib/chat/toolQuestions.ts`) reads them
   with the same cache as `readToolApprovals`, `readWaitingToolRequests`
   lists both kinds on the selected branch, and `useToolRequestUi` holds
-  the local statuses of both and the nudge. The card's answered status
-  shows until `tool_question_resolved` arrives; a 409 or 404 makes it "No
-  longer waiting", and the card follows the continuation exactly as an
-  approval card does (`lib/chat/hooks.ts:useFollowUserInput`). While a
-  question waits, the timeline header reads "Waiting for your answer"
-  (`useToolRequests` gives `awaiting`). The options of a page are one radio
-  group: one tab stop, arrow keys, Home and End move the choice. One read,
-  `readWaitingQuestions`, gives the waiting questions with this client's
-  local status; the region, the composer and `useShowPendingRequest` use
-  it, and only a question without a local status still waits for the
-  user. While such a question waits on the selected branch, text sent from
+  the local statuses of both and the nudge. An answer takes the question out
+  of the dock at once, and the card follows the continuation, or a 409 or
+  404, exactly as an approval card does
+  (`lib/chat/hooks.ts:useFollowUserInput`). While a question waits, the
+  timeline header reads "Waiting for your answer" (`useAwaitingUser`). The options of a page are one radio
+  group: one tab stop, arrow keys, Home and End move the choice. The
+  composer and `useShowPendingRequest` read the waiting questions from
+  `readWaitingToolRequests`, so a question that this client answered no
+  longer waits for the user. While such a question waits on the selected branch, text sent from
   the composer answers every waiting question of that reply instead of
   starting a turn, also while a foreground part of the reply still runs
   (`useWaitingQuestionIds`, `useAnswerWithMessage`); the questions then
@@ -263,15 +308,14 @@
   send button while the reply streams. An answer takes no files: with
   files attached, the composer holds the text and says why. The text
   leaves the composer and comes back if the server refuses it: a 409
-  `APPROVAL_PENDING` nudges the reply's waiting approval card, another 409
-  or a 404 marks the questions "No longer waiting", and any other refusal
+  `APPROVAL_PENDING` nudges the reply's waiting approval in the dock,
+  another 409 or a 404 takes the questions out of the dock, and any other refusal
   (a query-hook rejection, 413 for a long text) shows the server's reason
-  in a toast. After the resolution,
-  the reply's timeline shows the record: each card answer as
-  "Header: option (note)", "Answered in the chat", or "Not answered" for a
+  in a toast. After the resolution, the question's step shows each card
+  answer as "option (note)", "Answered in the chat", or "Not answered" for a
   question that a stop cancelled. A typed answer
   (`tool_question_resolved.message`) shows as the user's message bubble
-  after the record, and later output follows it (`AgentMessage` splits the
+  after the step, and later output follows it (`AgentMessage` splits the
   section there); a reload replays the same.
 - **A user edits or regenerates** an earlier message. A switcher then moves
   between the versions, and the rest of the chat follows the chosen one. A
@@ -291,7 +335,7 @@
 - **A user reloads during an answer.** The buffered part appears at once,
   without animation, and the rest streams live. With several models, each
   answer gets its own part. If the stream drops while the run continues, the
-  chat attaches again and later output, such as an approval card, still
+  chat attaches again and later output, such as an approval request, still
   appears.
 - **The model publishes files from its sandbox.** While a turn runs, its
   reply shows no file cards; the right panel and its toggle update live. When
@@ -359,7 +403,7 @@
   site and "Chrome on your computer", a Show in Chrome button that posts
   `/browser/chrome/show` (the extension brings the tab and its window to the
   front), and Stop. Access that starts while the chat shows opens the card.
-  Onyx asks per site with the normal tool approval card in the timeline. A
+  Onyx asks per site with the normal tool approval in the requests dock. A
   turn picks its browser when it starts (`backend/onyx/chat/process_message.py`),
   so a live `browser_open` start opens the sandbox's Browser tab only when the
   chat does not use Chrome (`lib/chat/browser/agentBrowser.ts` reads the
@@ -662,7 +706,7 @@ nodes keyed by `nodeId`, each with `latestChildNodeId`.
 `app/app/services/lib.tsx:processRawChatHistory` builds the tree from the
 session response and its replay packets ([[chat-persistence]]). Refreshing the
 latest page preserves loaded history that connects to that page, unless an
-older loaded reply still shows a waiting approval card: the latest page holds
+older loaded reply still shows a waiting approval request: the latest page holds
 every such reply, so that history is stale and is dropped. Incognito
 recovery checks execution status and retains local content. A saved
 failure becomes an `error` node with `errorMessage`, `errorCode` and

@@ -18,7 +18,6 @@ import {
   TurnGroup,
   TransformedStep,
   groupSpawnSteps,
-  runStatus,
 } from "@/lib/timeline/chat/transformers";
 import { useTimelineHeader } from "@/lib/timeline/chat/hooks/useTimelineHeader";
 import { useTimelineStepState } from "@/lib/timeline/chat/hooks/useTimelineStepState";
@@ -38,6 +37,7 @@ import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot"
 import { ChatStep } from "@/lib/timeline/chat/ChatStep";
 import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import type { AwaitingUser } from "@/lib/chat/toolApprovals";
+import { useStepPresentations } from "@/lib/chat/hooks";
 
 /**
  * A run with at most this many steps shows each step as a hoisted run card
@@ -109,6 +109,11 @@ interface ChatRunStep {
   id: string;
   status: TimelineEntryStatus;
   step: TransformedStep;
+  /** What the step's request waits for, or why its call did not run. */
+  note?: string;
+  /** The call's name while it waits or after it did not run, from its
+   *  request. */
+  neutralTitle?: string;
 }
 
 /** One run of a chat response's steps, on the shared run card. */
@@ -133,14 +138,17 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   );
   const memoryChanges = useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
-
-  const steps: ChatRunStep[] = groupSpawnSteps(
-    turnGroups.flatMap((group) => group.steps)
-  ).map((step) => ({
-    id: step.key,
-    status: runStatus(step.packets, stopPacketSeen, userStopped),
-    step,
-  }));
+  const runSteps = useMemo(
+    () => groupSpawnSteps(turnGroups.flatMap((group) => group.steps)),
+    [turnGroups]
+  );
+  const steps: ChatRunStep[] = useStepPresentations(
+    runSteps,
+    stopPacketSeen,
+    userStopped
+  ).map((presentation) => ({ id: presentation.step.key, ...presentation }));
+  // A request whose call shows no step keeps the run's waiting card.
+  const waitShownByStep = steps.some((step) => step.status === "waiting");
   // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
@@ -309,10 +317,12 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 chatState={chatState}
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
+                note={runStep.note}
+                neutralTitle={runStep.neutralTitle}
               />
             </Presence>
           ))}
-          <Presence show={awaitingUser !== null} grow>
+          <Presence show={awaitingUser !== null && !waitShownByStep} grow>
             <RunCard
               steps={[]}
               workingText={headerText}
@@ -362,6 +372,8 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                   chatState={chatState}
                   stopPacketSeen={stopPacketSeen}
                   stopReason={stopReason}
+                  note={runStep.note}
+                  neutralTitle={runStep.neutralTitle}
                 />
               )}
             />

@@ -13,10 +13,6 @@ import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import {
-  PENDING_QUESTION,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
-import {
   PacketType,
   type ConnectTarget,
   type ToolQuestionRequest,
@@ -82,27 +78,20 @@ const request: ToolQuestionRequest = {
   ],
 };
 
-function Harness({
-  ended,
-  connect,
-}: {
-  ended?: ToolQuestionStatus;
-  connect?: ConnectTarget;
-}) {
-  const status = useToolRequestUi((state) =>
-    state.localAnswers.get(request.question_request_id)
+/** The card as the dock shows it: an answered request leaves the dock. */
+function Harness({ connect }: { connect?: ConnectTarget }) {
+  const answered = useToolRequestUi((state) =>
+    state.localAnswers.has(request.question_request_id)
   );
   const [question] = request.questions;
+  if (answered) return null;
   return (
     <ToolQuestionCard
-      question={{
-        turnIndex: 1,
-        request:
-          connect && question
-            ? { ...request, questions: [{ ...question, connect }] }
-            : request,
-        status: ended ?? status ?? PENDING_QUESTION,
-      }}
+      request={
+        connect && question
+          ? { ...request, questions: [{ ...question, connect }] }
+          : request
+      }
     />
   );
 }
@@ -229,7 +218,7 @@ test("Not now answers the request and follows the response", async () => {
       { question_id: "connect", option_labels: ["Not now"], user_note: null },
     ],
   });
-  // The step says how the request ended, so the card shows nothing.
+  // The request leaves the dock; the step says how it ended.
   expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
 });
 
@@ -394,13 +383,4 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
       )
     )
   );
-});
-
-test("a request that ended shows no card and reads no integration statuses", async () => {
-  const read = jest.fn(async () => mockIntegrations.current);
-  mockRead.current = read;
-  const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
-  expect(container).toBeEmptyDOMElement();
-  await act(async () => {});
-  expect(read).not.toHaveBeenCalled();
 });

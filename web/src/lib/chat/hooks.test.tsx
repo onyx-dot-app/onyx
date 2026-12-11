@@ -5,7 +5,6 @@ import {
   Packet,
   PacketType,
   StopReason,
-  ToolApprovalRequest,
 } from "@/app/app/services/streamingModels";
 import {
   useChatSessionQueue,
@@ -14,8 +13,8 @@ import {
   useJumpToLatestReason,
   useOpenArtifactFromUrl,
   usePublishedFiles,
+  useAwaitingUser,
   useSendChatMessageFromURL,
-  useToolRequests,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
@@ -111,13 +110,6 @@ function question(questionRequestId: string, turnIndex: number): Packet {
   };
 }
 
-function requestObj(packet: Packet): ToolApprovalRequest {
-  if (packet.obj.type !== PacketType.TOOL_APPROVAL_REQUEST) {
-    throw new Error("not a request");
-  }
-  return packet.obj;
-}
-
 beforeEach(() =>
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -126,52 +118,51 @@ beforeEach(() =>
   })
 );
 
-describe("useToolRequests", () => {
-  it("keeps records of decided requests and leaves waiting ones out", () => {
-    const first = request("first", 1);
-    const packets = [first, request("second", 2), resolved("first", 1)];
+describe("useAwaitingUser", () => {
+  it("waits for the reply's open request until its resolution arrives", () => {
+    const packets = [
+      request("first", 1),
+      request("second", 2),
+      resolved("first", 1),
+    ];
 
-    const { result } = renderHook(() => useToolRequests(packets));
+    const { result } = renderHook(() => useAwaitingUser(packets));
 
-    expect(result.current).toEqual({
-      records: [
-        {
-          kind: "approval",
-          turnIndex: 1,
-          tabIndex: 0,
-          subTurnIndex: null,
-          request: requestObj(first),
-          status: "approved",
-        },
-      ],
-      awaiting: "approval",
-    });
+    expect(result.current).toBe("approval");
   });
 
   it("follows packets appended to the same array", () => {
     const packets: Packet[] = [request("first", 1)];
-    const { result, rerender } = renderHook(() => useToolRequests(packets));
-    expect(result.current.records).toEqual([]);
+    const { result, rerender } = renderHook(() => useAwaitingUser(packets));
+    expect(result.current).toBe("approval");
 
     packets.push(resolved("first", 1));
     rerender();
 
-    expect(result.current.records[0]?.status).toBe("approved");
-    expect(result.current.awaiting).toBeNull();
+    expect(result.current).toBeNull();
+  });
+
+  it("stops waiting once this client decided the request", () => {
+    const packets = [request("first", 1)];
+    const { result } = renderHook(() => useAwaitingUser(packets));
+
+    act(() => useToolRequestUi.getState().recordStatus("first", "approved"));
+
+    expect(result.current).toBeNull();
   });
 
   it("does not wait on a background agent's request", () => {
     const packets = [request("agent", 1, "Researcher")];
 
-    const { result } = renderHook(() => useToolRequests(packets));
+    const { result } = renderHook(() => useAwaitingUser(packets));
 
-    expect(result.current).toEqual({ records: [], awaiting: null });
+    expect(result.current).toBeNull();
   });
 
-  it("waits for answers, then records how the user answered", () => {
+  it("waits for answers until the question is resolved", () => {
     const packets: Packet[] = [question("q", 1)];
-    const { result, rerender } = renderHook(() => useToolRequests(packets));
-    expect(result.current).toEqual({ records: [], awaiting: "answer" });
+    const { result, rerender } = renderHook(() => useAwaitingUser(packets));
+    expect(result.current).toBe("answer");
 
     packets.push({
       placement: { turn_index: 1, tab_index: 0 },
@@ -186,22 +177,11 @@ describe("useToolRequests", () => {
     });
     rerender();
 
-    expect(result.current.awaiting).toBeNull();
-    expect(result.current.records).toMatchObject([
-      {
-        kind: "question",
-        turnIndex: 1,
-        status: {
-          kind: "answered",
-          answers: null,
-          message: "Only the docs folder",
-        },
-      },
-    ]);
+    expect(result.current).toBeNull();
   });
 });
 
-describe("useToolRequests in a chat that the viewer only reads", () => {
+describe("useAwaitingUser in a chat that the viewer only reads", () => {
   function readOnly({ children }: { children: React.ReactNode }) {
     return (
       <ToolRequestDeciderContext.Provider value={false}>
@@ -213,21 +193,21 @@ describe("useToolRequests in a chat that the viewer only reads", () => {
   it("waits for the owner's approval, not the viewer's", () => {
     const packets = [request("a", 1)];
 
-    const { result } = renderHook(() => useToolRequests(packets), {
+    const { result } = renderHook(() => useAwaitingUser(packets), {
       wrapper: readOnly,
     });
 
-    expect(result.current.awaiting).toBe("ownerApproval");
+    expect(result.current).toBe("ownerApproval");
   });
 
   it("waits for the owner's answer, not the viewer's", () => {
     const packets = [question("q", 1)];
 
-    const { result } = renderHook(() => useToolRequests(packets), {
+    const { result } = renderHook(() => useAwaitingUser(packets), {
       wrapper: readOnly,
     });
 
-    expect(result.current.awaiting).toBe("ownerAnswer");
+    expect(result.current).toBe("ownerAnswer");
   });
 });
 

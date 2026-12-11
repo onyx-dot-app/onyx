@@ -182,6 +182,7 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.FILE_TOOL_PROGRESS,
   PacketType.APPLY_PATCH_START,
   PacketType.PUBLISH_FILES_START,
+  PacketType.TOOL_QUESTION_REQUEST,
 ]);
 
 // Packets that open a call before its start packet: the pre-start rule in
