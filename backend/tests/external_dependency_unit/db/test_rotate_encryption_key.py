@@ -765,16 +765,6 @@ class TestSandboxDaemonKeys:
             )
         assert counts(reports, SANDBOX_DAEMON_KEY_COLUMN) == {ValueOutcome.CURRENT: 1}
 
-
-class TestSessionSaveKeys:
-    @pytest.fixture
-    def tenant_cache(self, schema: str) -> Generator[Any, None, None]:
-        cache = get_cache_backend(tenant_id=schema)
-        try:
-            yield cache
-        finally:
-            cache.delete_prefix("sandbox_fc:")
-
     def test_saved_data_keys_are_re_wrapped_in_place(
         self, schema: str, tenant_cache: Any
     ) -> None:
@@ -789,6 +779,7 @@ class TestSessionSaveKeys:
                 CHAT_SESSION_TABLE.insert().values(id=chat_id, user_id=owner)
             )
             db_session.commit()
+        # The browser profile (sandbox ID) and a chat of the sandbox's owner.
         data_keys = {sandbox_id: b"p" * 32, chat_id: b"c" * 32}
         with patch(f"{EE_MODULE}.get_keyring", return_value=OLD):
             for session_id, data_key in data_keys.items():
@@ -805,19 +796,15 @@ class TestSessionSaveKeys:
                     ),
                 )
 
-        with session_on(schema) as db_session:
-            reports, _ = rotate_schema(
-                db_session,
-                schema,
-                NEW,
-                SCRATCH_COLUMNS,
-                RotationMode.EXECUTE,
-                tenant_cache,
-            )
-
-        assert counts(reports, rotation.SESSION_SAVE_KEY_COLUMN) == {
-            ValueOutcome.CONVERTED: 2
-        }
+        for keyring, mode, outcome in (
+            (NEW, RotationMode.EXECUTE, ValueOutcome.CONVERTED),
+            (RETIRED, RotationMode.VERIFY, ValueOutcome.CURRENT),
+        ):
+            with session_on(schema) as db_session:
+                reports, _ = rotate_schema(
+                    db_session, schema, keyring, SCRATCH_COLUMNS, mode, tenant_cache
+                )
+            assert counts(reports, rotation.SESSION_SAVE_KEY_COLUMN) == {outcome: 2}
         with patch(f"{EE_MODULE}.get_keyring", return_value=RETIRED):
             for session_id, data_key in data_keys.items():
                 save = get_session_save(tenant_cache, session_id)
@@ -825,18 +812,6 @@ class TestSessionSaveKeys:
                 assert unwrap_data_key(save.wrapped_data_key).get_secret_value() == (
                     data_key
                 )
-        with session_on(schema) as db_session:
-            reports, _ = rotate_schema(
-                db_session,
-                schema,
-                RETIRED,
-                SCRATCH_COLUMNS,
-                RotationMode.VERIFY,
-                tenant_cache,
-            )
-        assert counts(reports, rotation.SESSION_SAVE_KEY_COLUMN) == {
-            ValueOutcome.CURRENT: 2
-        }
 
 
 SECOND_SHARD = "shard-rotation-b"
