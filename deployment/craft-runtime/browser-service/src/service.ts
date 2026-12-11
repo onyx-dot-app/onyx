@@ -865,6 +865,16 @@ export class BrowserService {
                     return origin === null || origins.includes(origin);
                   };
             const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, allowed);
+            if (wantScreenshot && allowed !== undefined) {
+              // An image shows every frame, and it cannot leave one out as the text does.
+              const other = tab.page.frames().find((frame) => !allowed(frame.url()));
+              if (other !== undefined)
+                throw new OperationError(
+                  "site_not_allowed",
+                  `The page shows a frame on ${new URL(other.url()).host}, a site that this chat may not use yet, ` +
+                    "so Onyx takes no screenshot of it. Take the snapshot without screenshot_path.",
+                );
+            }
             const png = wantScreenshot
               ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
               : undefined;
