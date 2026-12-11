@@ -79,7 +79,8 @@
   `skill_files` call, streams its result text, and its step
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
-- **Built-in skills** are always on. A custom skill written for an app is an
+- **Built-in skills** are on for every user while their availability gate is
+  on (Deep research needs Deep Research in Chat Preferences). A custom skill written for an app is an
   ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a
   `.zip` or a single SKILL.md. The owner shares with users or groups as
