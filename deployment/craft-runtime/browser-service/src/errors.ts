@@ -11,6 +11,8 @@ export type ErrorCode =
   | "invalid_argument"
   | "not_editable"
   | "tab_limit"
+  | "site_not_allowed"
+  | "page_changed"
   | "failed";
 
 export const HUMAN_CONTROL_MESSAGE =
@@ -28,6 +30,14 @@ export class OperationError extends Error {
     this.code = code;
   }
 }
+
+/** `subject` ends in a preposition, for example "The page is on". */
+export const siteNotAllowed = (subject: string, url: string) =>
+  new OperationError(
+    "site_not_allowed",
+    `${subject} ${new URL(url).host}, a site that this chat may not use yet. ` +
+      "Open a URL on that site with browser_open, so Onyx asks the user about it.",
+  );
 
 /** Playwright puts why an element was not actionable in its call log, below the first line. */
 export const withActionabilityReason = (message: string, cause: Error) => {

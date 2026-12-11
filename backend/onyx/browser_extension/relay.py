@@ -16,7 +16,6 @@ server, so the two meet in the cache:
   late tab report cannot bring back a grant that Stop ended.
 """
 
-import hashlib
 import json
 import time
 from contextlib import nullcontext
@@ -34,11 +33,13 @@ from onyx.browser_extension.models import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLock
-from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.integration_policy import get_session_granted_actions
 from onyx.llm.cancellation import current_cancellation
 from onyx.tools.models import ToolApprovalDetails
-from onyx.tools.tool_implementations.sandbox.browser_tools import BrowserBackend
+from onyx.tools.tool_implementations.sandbox import browser_sites
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    CHROME_SITE_APPROVAL,
+    BrowserBackend,
+)
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.logger import setup_logger
@@ -481,7 +482,7 @@ NO_GRANT_MESSAGE = (
     "it or closed the side panel. Do not retry the browser in this response. "
     "Tell the user that Chrome access ended."
 )
-SITE_ACTION_PREFIX = "onyx:chrome.site:"
+SITE_ACTION_PREFIX = f"{CHROME_SITE_APPROVAL.action_id}:"
 NOT_CONNECTED_MESSAGE = (
     "The user's Chrome is not connected to Onyx: the Onyx extension is not "
     'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
@@ -501,6 +502,7 @@ class ChromeBrowser(BrowserBackend):
     chat's grant and the installation's presence first."""
 
     target = BrowserTarget.CHROME
+    site_scope = CHROME_SITE_APPROVAL
 
     def __init__(
         self,
@@ -524,27 +526,31 @@ class ChromeBrowser(BrowserBackend):
         return allowed
 
     def site_approval(
-        self, method: str, params: dict[str, JsonValue]
+        self, method: str, params: dict[str, JsonValue], *, call_id: str
     ) -> ToolApprovalDetails | None:
         grant = load_grant(self._tenant_id, self._chat_session_id, self._user_id)
         if grant is None:
             return None
         origin = _target_origin(method, params, grant)
+        # The call checks that it still acts on the site that this check saw,
+        # also when that site needs no card.
+        _cache(self._tenant_id).set(
+            self._asked_key(call_id, method, params),
+            origin or browser_sites.NO_SITE,
+            ex=MAX_GRANT_SECONDS,
+        )
         if origin is None or origin in self._allowed_origins(grant):
             return None
-        # The call checks that it still acts on the site that the user saw.
-        _cache(self._tenant_id).set(
-            self._asked_key(method, params), origin, ex=MAX_GRANT_SECONDS
-        )
         return ToolApprovalDetails(
             display_name=f"Use {urlsplit(origin).netloc} in your Chrome",
             payload={"site": origin},
             action_id=f"{SITE_ACTION_PREFIX}{origin}",
         )
 
-    def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
-        call = json.dumps([method, params], sort_keys=True)
-        digest = hashlib.sha256(call.encode()).hexdigest()
+    def _asked_key(
+        self, call_id: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
+        digest = browser_sites.call_digest(call_id, method, params)
         return _key("asked", self._chat_session_id, self._response_id, digest)
 
     def _record_once(self, origin: str) -> None:
@@ -565,7 +571,12 @@ class ChromeBrowser(BrowserBackend):
                 _store_grant(cache, grant)
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
         if "screenshotPath" in params:
             raise tool_error("screenshot_path is not available in the user's Chrome.")
@@ -585,7 +596,7 @@ class ChromeBrowser(BrowserBackend):
             # The call got here, so the user approved it once, or approvals
             # are off. A tab that moved to another site during the approval
             # asks again.
-            asked = cache.get(self._asked_key(method, params))
+            asked = cache.get(self._asked_key(call_id, method, params))
             if asked is not None and asked.decode() != origin:
                 raise tool_error(
                     f"The tab moved to {urlsplit(origin).netloc} while the "
@@ -667,59 +678,16 @@ class ChromeBrowser(BrowserBackend):
 
 
 def session_origins(tenant_id: str, chat_session_id: UUID) -> set[str]:
-    """The sites that "Approve for this chat" allowed in the chat."""
-    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        actions = get_session_granted_actions(db_session, chat_session_id, None)
-    return {
-        action.removeprefix(SITE_ACTION_PREFIX)
-        for action in actions
-        if action.startswith(SITE_ACTION_PREFIX)
-    }
-
-
-def normalize_origin(url: str) -> str | None:
-    """`scheme://host[:port]` of a URL, lowercase, without the scheme's
-    default port; a bare host is https. None for other schemes and non-URLs."""
-    text = url.strip()
-    if "://" not in text:
-        text = f"https://{text}"
-    try:
-        parts = urlsplit(text)
-        port = parts.port
-    except ValueError:
-        return None
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        return None
-    # As a browser names the origin: an IPv6 host in brackets, a Unicode host
-    # in its ASCII (punycode) form, and no port when it is the scheme's default.
-    host = parts.hostname
-    if ":" in host:
-        host = f"[{host}]"
-    elif not host.isascii():
-        try:
-            host = host.encode("idna").decode("ascii")
-        except UnicodeError:
-            return None
-    default_port = 443 if parts.scheme == "https" else 80
-    return f"{parts.scheme}://{host}" + (
-        f":{port}" if port and port != default_port else ""
-    )
+    """The sites that "Approve for this chat" allowed in the user's Chrome."""
+    return browser_sites.session_origins(tenant_id, chat_session_id, SITE_ACTION_PREFIX)
 
 
 def _target_origin(
     method: str, params: dict[str, JsonValue], grant: ChromeGrant
 ) -> str | None:
-    """The site that a call acts on, or None when it is not known. A status
-    call reads no page."""
-    if method == "status":
-        return None
-    url = params.get("url")
-    if method in ("open", "navigate") and isinstance(url, str):
-        return normalize_origin(url)
-    # Back and Forward leave the current page: the driver checks the page
-    # that they reach, so the one that they leave needs no approval.
-    if method == "navigate" and params.get("history") in ("back", "forward"):
-        return None
-    tab = params.get("tab")
-    tab_id = tab if isinstance(tab, str) else grant.current
-    return next((t.origin or None for t in grant.tabs if t.id == tab_id), None)
+    def tab_origin(tab_id: str | None) -> str | None:
+        if tab_id is None:
+            tab_id = grant.current
+        return next((t.origin or None for t in grant.tabs if t.id == tab_id), None)
+
+    return browser_sites.target_origin(method, params, tab_origin)

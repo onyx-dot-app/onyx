@@ -14,7 +14,7 @@ import type {
   FileChooser,
   Page,
 } from "playwright-core";
-import { HUMAN_CONTROL_MESSAGE, isTimeout, OperationError, toOperationError } from "./errors.ts";
+import { HUMAN_CONTROL_MESSAGE, isTimeout, OperationError, siteNotAllowed, toOperationError } from "./errors.ts";
 import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMessages } from "./framing.ts";
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
@@ -142,6 +142,9 @@ type Tab = {
   readonly viewers: Set<Viewer>;
   dialog: Dialog | null;
   dialogOrigin: string | null;
+  // The main frame's page context, so a guarded evaluate runs only in the checked document.
+  mainContextId: number | null;
+  mainFrameId: string | null;
   dialogOpened: PromiseWithResolvers<void>;
   fileChooser: OpenChooser | null;
   loading: boolean;
@@ -163,9 +166,12 @@ type ChatState = {
   opening: number;
   downloads: number;
   downloadBytes: number;
+  // The sites of the chat's latest guarded call: a download from another site that no person
+  // started is refused, also one that a page starts after the call.
+  agentOrigins?: ReadonlyArray<string>;
 };
 
-type DownloadStart = { readonly guid: string; readonly frameId: string; readonly suggestedFilename: string };
+type DownloadStart = { readonly guid: string; readonly frameId: string; readonly url: string; readonly suggestedFilename: string };
 type DownloadProgress = {
   readonly guid: string;
   readonly state: "inProgress" | "completed" | "canceled";
@@ -300,6 +306,41 @@ const dialogPending = () =>
     "dialog_pending",
     "A browser dialog is pending. Read browser_status and use browser_dialog first.",
   );
+
+/** A call with `origins` acts only on one of those sites, or on an opaque origin. */
+const checkOrigin = (origin: string | null, origins: ReadonlyArray<string> | undefined, subject = "The tab is on") => {
+  if (origins !== undefined && origin !== null && !origins.includes(origin)) throw siteNotAllowed(subject, origin);
+};
+
+const allowedBy = (origins: ReadonlyArray<string>) => (url: string) => {
+  const origin = originOf(url);
+  return origin === null || origins.includes(origin);
+};
+
+/**
+ * The origin of the main frame's document. An about:blank or srcdoc document holds the origin of
+ * the document that made it, which neither its URL nor CDP's securityOrigin shows. An isolated
+ * world reads it, where page scripts cannot change `origin`.
+ */
+const readDocumentOrigin = async (cdp: CDPSession): Promise<string | null> => {
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+    frameId: frameTree.frame.id,
+    worldName: "onyx-browser",
+  });
+  const { result } = await cdp.send("Runtime.evaluate", {
+    expression: "origin",
+    contextId: executionContextId,
+    returnByValue: true,
+  });
+  return typeof result.value === "string" ? originOf(result.value) : null;
+};
+
+// A renderer that stops answering would hold the tab's queue. No answer is not an opaque origin.
+const documentOrigin = (cdp: CDPSession) =>
+  BrowserPage.within(readDocumentOrigin(cdp), BrowserPage.PIN_ANSWER_MS, () => {
+    throw new OperationError("timeout", "The page did not answer, so Onyx could not check its site. Try again.");
+  });
 
 class DownloadStarted extends OperationError {}
 
@@ -579,6 +620,8 @@ export class BrowserService {
       viewers: new Set(),
       dialog: null,
       dialogOrigin: null,
+      mainContextId: null,
+      mainFrameId: null,
       dialogOpened: Promise.withResolvers(),
       fileChooser: null,
       loading: false,
@@ -607,8 +650,20 @@ export class BrowserService {
       this.frameChats.delete(frameId);
     });
     const { targetInfo } = await cdp.send("Target.getTargetInfo");
+    tab.mainFrameId = targetInfo.targetId;
     this.frameChats.set(targetInfo.targetId, chat);
     await cdp.send("Page.enable");
+    cdp.on("Runtime.executionContextCreated", ({ context }) => {
+      const aux = context.auxData as { frameId?: string; isDefault?: boolean } | undefined;
+      if (aux?.isDefault && aux.frameId === targetInfo.targetId) tab.mainContextId = context.id;
+    });
+    cdp.on("Runtime.executionContextDestroyed", ({ executionContextId }) => {
+      if (tab.mainContextId === executionContextId) tab.mainContextId = null;
+    });
+    cdp.on("Runtime.executionContextsCleared", () => {
+      tab.mainContextId = null;
+    });
+    await cdp.send("Runtime.enable");
     page.setDefaultTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     await page
@@ -743,14 +798,17 @@ export class BrowserService {
     timeoutMs: number,
   ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
+    const origins = optStrings(params, "origins");
+    if (origins !== undefined) chat.agentOrigins = origins;
     switch (method) {
       case "status": {
         const current = chat.current;
         const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab)));
-        return { tabs, current };
+        // The backend sends `origins` only to a service that checks them.
+        return { tabs, current, checksSites: true };
       }
       case "open":
-        return this.open(chat, params, deadlineMs);
+        return this.open(chat, params, deadlineMs, origins);
       case "navigate": {
         const tab = this.resolveTab(chat, params);
         const url = optString(params, "url");
@@ -759,33 +817,88 @@ export class BrowserService {
           throw invalid("Pass exactly one of url or history.");
         if (history !== undefined && !["back", "forward", "reload"].includes(history))
           throw invalid("history must be back, forward or reload.");
-        const target =
-          url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
-        await this.agentWrite(tab, deadlineMs, () => this.navigate(tab, target, "load", remainingMs(deadlineMs)));
+        const normalized = url === undefined ? undefined : normalizeUrl(url);
+        // Before the browser sends a request to the site.
+        if (normalized !== undefined) checkOrigin(originOf(normalized), origins, "That page is on");
+        const target = normalized === undefined ? { history: history as HistoryStep } : { url: normalized };
+        await this.agentWrite(tab, deadlineMs, async () => {
+          if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
+          await this.navigate(tab, target, "load", remainingMs(deadlineMs));
+          // Also after a history step: the page that it reaches can redirect.
+          await this.leaveOtherSite(tab, origins, deadlineMs);
+        });
         return { tab: await this.freshTabJson(tab) };
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
-        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          const png = wantScreenshot
-            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
-            : undefined;
-          return {
-            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-              0,
-              BrowserPage.MAX_SNAPSHOT_CHARS,
-            ),
-            screenshot: png,
-          };
-        });
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, () =>
+          this.guarded(tab, origins, async (pin) => {
+            const allowed = origins && allowedBy(origins);
+            const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, allowed);
+            // An image shows every frame, and it cannot leave one out as the text does.
+            const refuseOtherFrames = () => {
+              const other = wantScreenshot && allowed && tab.page.frames().find((frame) => !allowed(frame.url()));
+              if (other)
+                throw new OperationError(
+                  "site_not_allowed",
+                  `The page shows a frame on ${new URL(other.url()).host}, a site that this chat may not use yet, ` +
+                    "so Onyx takes no screenshot of it. Take the snapshot without screenshot_path.",
+                );
+            };
+            refuseOtherFrames();
+            // A frame can go to another site and back while the image is taken.
+            let navigated = false;
+            const onNavigated = () => {
+              navigated = true;
+            };
+            tab.page.on("framenavigated", onNavigated);
+            let png: string | undefined;
+            try {
+              png = wantScreenshot
+                ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+                : undefined;
+            } finally {
+              tab.page.off("framenavigated", onNavigated);
+            }
+            // Again: a frame can go to another site while the image is taken.
+            refuseOtherFrames();
+            if (navigated && allowed) throw BrowserPage.documentChanged();
+            await BrowserPage.requirePinned(tab.page, pin);
+            // The text can come from a retry after the page changed.
+            checkOrigin(originOf(snapshot.url), origins);
+            return {
+              text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+                0,
+                BrowserPage.MAX_SNAPSHOT_CHARS,
+              ),
+              screenshot: png,
+            };
+          }),
+        );
         return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
         const message = await this.agentWrite(tab, deadlineMs, () =>
-          this.act(tab, params, deadlineMs),
+          this.guarded(tab, origins, async (pin) => {
+            const action = optString(params, "action");
+            const allowed = origins && allowedBy(origins);
+            let picker: FileChooser | null | undefined;
+            if (allowed && action === "upload" && !hasTarget(targetOf(params))) {
+              // The files go to the open file picker, in the frame that opened it.
+              checkOrigin(tab.fileChooser?.origin ?? null, origins, "The open file picker is in a frame on");
+              picker = tab.fileChooser?.chooser ?? null;
+            } else if (allowed && !(action === "scroll" && !hasTarget(targetOf(params)))) {
+              // A key press goes to the focused element, whatever target the call names. A scroll with
+              // no target scrolls the main document, which `guarded` checked.
+              const target = action === "press" ? {} : { ...targetOf(params), x: optNumber(params, "x"), y: optNumber(params, "y") };
+              const dropRef = optString(params, "targetRef");
+              for (const input of dropRef === undefined ? [target] : [target, { ref: dropRef }])
+                await BrowserPage.requireInputFrames(tab.page, { ...input, pin }, allowed, remainingMs(deadlineMs));
+            }
+            return this.act(tab, params, deadlineMs, pin, picker);
+          }),
         );
         return {
           tab: await this.freshTabJson(tab),
@@ -796,9 +909,17 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () =>
-          BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs)),
-        );
+        const value = await this.agentWrite(tab, deadlineMs, async () => {
+          // Read before the check: an evaluation in this context cannot run in a later document.
+          const contextId = tab.mainContextId;
+          return this.guarded(tab, origins, async (pin) => {
+            if (pin === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+            if (contextId === null) throw BrowserPage.documentChanged();
+            const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs), contextId);
+            await BrowserPage.requirePinned(tab.page, pin, BrowserPage.evaluationUnchecked);
+            return result;
+          });
+        });
         return { value };
       }
       case "waitFor": {
@@ -811,7 +932,9 @@ export class BrowserService {
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
         await this.agentRead(tab, deadlineMs, () =>
-          BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) }),
+          this.guarded(tab, origins, (pin) =>
+            BrowserPage.waitFor(tab.page, { ...input, pin, timeoutMs: remainingMs(deadlineMs) }),
+          ),
         );
         return { tab: await this.freshTabJson(tab) };
       }
@@ -822,6 +945,18 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
+        if (tab.dialog && origins !== undefined) {
+          await tab.dialogOpened.promise;
+          // The dialog's frame, which can be on another site than the tab. A blank frame's renderer
+          // waits while its dialog is open, so nothing can read the site that the frame holds.
+          if (tab.dialogOrigin === null)
+            throw new OperationError(
+              "site_not_allowed",
+              "A blank frame opened this dialog, and Onyx cannot check its site while the dialog is open. " +
+                "Ask the user to answer the dialog in the browser panel.",
+            );
+          checkOrigin(tab.dialogOrigin, origins);
+        } else await this.checkTab(tab, origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab) };
@@ -831,15 +966,57 @@ export class BrowserService {
     }
   }
 
-  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number) {
+  /** checkOrigin on the tab's page, by the origin of its document when its URL names no site. */
+  private async checkTab(tab: Tab, origins: ReadonlyArray<string> | undefined, subject?: string) {
+    if (origins === undefined) return;
+    const origin = originOf(tab.page.url());
+    if (origin !== null) return checkOrigin(origin, origins, subject);
+    checkOrigin(await documentOrigin(tab.cdp), origins, "This blank page belongs to");
+  }
+
+  /**
+   * Runs `run` with a pin on the tab's document, when that document is on one of `origins`. The
+   * pin comes before the check, so a target on a page that replaces the checked one never matches.
+   */
+  private async guarded<A>(
+    tab: Tab,
+    origins: ReadonlyArray<string> | undefined,
+    run: (pin?: string) => Promise<A>,
+  ): Promise<A> {
+    if (origins === undefined) return run();
+    const pin = await BrowserPage.pinDocument(tab.page);
+    try {
+      await this.checkTab(tab, origins);
+      return await run(pin);
+    } finally {
+      // A script in the page waits while a dialog that the call opened is open.
+      const unpinned = BrowserPage.unpinDocument(tab.page, pin);
+      if (!tab.dialog) await unpinned;
+    }
+  }
+
+  /** A navigation that redirects to a site outside `origins` shows the agent nothing of it. */
+  private async leaveOtherSite(tab: Tab, origins: ReadonlyArray<string> | undefined, deadlineMs: number) {
+    try {
+      await this.checkTab(tab, origins, "The page went on to");
+    } catch (refused) {
+      await tab.page.goto("about:blank", { timeout: remainingMs(deadlineMs) }).catch(noop);
+      throw refused;
+    }
+  }
+
+  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number, origins?: ReadonlyArray<string>) {
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
+    // Before the browser sends a request to the site.
+    if (url !== undefined) checkOrigin(originOf(url), origins, "That page is on");
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
       await this.agentWrite(existing, deadlineMs, async () => {
-        if (url !== undefined)
-          await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        if (url === undefined) return;
+        await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        await this.leaveOtherSite(existing, origins, deadlineMs);
       });
       return { tab: await this.freshTabJson(existing) };
     }
@@ -847,9 +1024,10 @@ export class BrowserService {
     this.setCurrent(chat, tab);
     if (url !== undefined && url !== "about:blank") {
       try {
-        await this.agentWrite(tab, deadlineMs, () =>
-          this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs)),
-        );
+        await this.agentWrite(tab, deadlineMs, async () => {
+          await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
+          await this.leaveOtherSite(tab, origins, deadlineMs);
+        });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
         if (!(cause instanceof DownloadStarted))
@@ -858,6 +1036,15 @@ export class BrowserService {
       }
     }
     return { tab: await this.freshTabJson(tab) };
+  }
+
+  /** Back and forward leave the current page, so the check is on the page that they reach. */
+  private async checkHistoryStep(tab: Tab, step: HistoryStep, origins: ReadonlyArray<string> | undefined) {
+    if (origins === undefined) return;
+    if (step === "reload") return this.checkTab(tab, origins);
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (step === "back" ? -1 : 1)];
+    if (entry) checkOrigin(originOf(entry.url), origins, "That page is on");
   }
 
   /** Agent writes need the tab free of human control and dialogs. */
@@ -951,9 +1138,14 @@ export class BrowserService {
     tab: Tab,
     params: Record<string, unknown>,
     deadlineMs: number,
+    pin?: string,
+    picker?: FileChooser | null,
   ): Promise<string | undefined> {
+    // The checks before an input can end after the deadline, and remainingMs gives 1 ms then.
+    if (performance.now() >= deadlineMs)
+      throw new OperationError("timeout", "The call ran out of time before the input, so no input was sent. Try again.");
     const action = optString(params, "action");
-    const target = targetOf(params);
+    const target = { ...targetOf(params), pin };
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1006,7 +1198,7 @@ export class BrowserService {
         return `Selected: ${selected.join(", ")}`;
       }
       case "drag": {
-        const dropTarget: Target = { ref: optString(params, "targetRef") };
+        const dropTarget: Target = { ref: optString(params, "targetRef"), pin };
         if (!hasTarget(target) || !hasTarget(dropTarget))
           throw invalid("drag needs ref or selector, and targetRef.");
         await BrowserPage.drag(tab.page, { source: target, target: dropTarget, timeoutMs }, pointer);
@@ -1031,7 +1223,7 @@ export class BrowserService {
         if (paths === undefined) throw invalid("upload needs paths.");
         const copies = await this.copyUploads(tab, paths, AbortSignal.timeout(remainingMs(deadlineMs)));
         try {
-          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs: remainingMs(deadlineMs) });
+          await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs: remainingMs(deadlineMs) }, picker);
         } catch (error) {
           await removeCopies(copies);
           throw error;
@@ -1119,8 +1311,17 @@ export class BrowserService {
     return total;
   }
 
-  private beginDownload({ guid, frameId, suggestedFilename }: DownloadStart) {
+  private beginDownload({ guid, frameId, url, suggestedFilename }: DownloadStart) {
     const chat = this.frameChats.get(frameId);
+    const origin = originOf(url);
+    if (chat?.agentOrigins !== undefined && origin !== null && !chat.agentOrigins.includes(origin)) {
+      const tab = [...chat.tabs.values()].find((each) => each.mainFrameId === frameId || each.frames.has(frameId));
+      if (tab?.control.controller === null || tab === undefined) {
+        this.log("download_refused", { chat: chat.id, reason: "site not allowed" });
+        this.cancelDownload(guid);
+        return;
+      }
+    }
     if (!chat || chat.downloads >= CHAT_DOWNLOAD_LIMIT || this.chatDownloadBytes(chat) >= DOWNLOAD_MAX_BYTES) {
       this.log("download_refused", { chat: chat?.id ?? null, reason: chat ? "over budget" : "no chat" });
       this.cancelDownload(guid);
@@ -1241,13 +1442,15 @@ export class BrowserService {
     for (const viewer of tab.viewers) this.send(viewer, { type: "fileChooserClosed", id: open.id });
   }
 
-  private async uploadFiles(tab: Tab, input: BrowserPage.UploadInput) {
+  /** `checked`: the picker that the site check saw, which must still be the open one. */
+  private async uploadFiles(tab: Tab, input: BrowserPage.UploadInput, checked?: FileChooser | null) {
     // A picker left open by an earlier click must not take a later untargeted upload.
     if (await BrowserPage.setInputFiles(tab.page, input)) {
       this.closeFileChooser(tab);
       return;
     }
     const open = tab.fileChooser;
+    if (checked !== undefined && (open?.chooser ?? null) !== checked) throw BrowserPage.documentChanged();
     if (!open)
       throw new OperationError(
         "failed",

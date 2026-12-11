@@ -43,6 +43,7 @@ export type Service = {
   readonly sessionsRoot: string;
   readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
+  readonly browser: BrowserService;
   readonly stop: () => Promise<void>;
 };
 
@@ -70,6 +71,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     sessionsRoot,
     context,
     events,
+    browser: service,
     stop: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await context.close().catch(() => {});
@@ -215,6 +217,14 @@ export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>
   });
 
 const PAGES: Record<string, string> = {
+  // Long enough to pass a 2 s check deadline, short enough not to hold the site's renderer.
+  "/spin-a-while": `<!doctype html><title>Spin</title>
+    <script>setTimeout(() => { const end = Date.now() + 5_000; while (Date.now() < end) {} }, 100)</script>`,
+  "/spin": `<!doctype html><title>Spin</title><button id="go">Go</button>
+    <script>setTimeout(() => { for (;;) {} }, 100)</script>`,
+  "/ask": `<!doctype html><title>Ask</title><button id="ask" onclick="alert('sure?')">Ask</button>`,
+  "/target": `<!doctype html><title>Target</title>
+    <button id="go" onclick="fetch('/hit')">Go</button>`,
   "/form": `<!doctype html><title>Form page</title>
     <button id="btn" style="position:absolute;left:100px;top:100px;width:200px;height:60px" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Press me</button>
     <p id="out">not clicked</p>
@@ -257,6 +267,8 @@ const PAGES: Record<string, string> = {
   "/popup-download": `<!doctype html><title>Popup download</title>
     <button id="pop" onclick="window.open('/big-download','_blank','noopener')">Download</button>`,
   "/popup": `<!doctype html><title>Opener</title><a id="pop" href="/second" target="_blank">Open popup</a>`,
+  "/blank-frame-alert": `<!doctype html><title>Blank frame alert</title>
+    <iframe srcdoc="<script>setTimeout(()=>alert('from a blank frame'),100)</script>"></iframe>`,
   "/frame-alert": `<!doctype html><title>Frame alert</title><script>setTimeout(()=>alert('from frame'),100)</script>`,
   "/frame-upload": `<!doctype html><title>Frame upload</title>
     <input id="file" type="file">`,
@@ -267,11 +279,15 @@ export type Site = {
   readonly crossUrl: string;
   readonly stop: () => Promise<void>;
   readonly bigDownloadsStopped: number;
+  // Clicks on the #go button of /target.
+  readonly targetHits: number;
   readonly bigDownloadsPeak: number;
 };
 
 export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
+  let targetHits = 0;
+  let flipped = false;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
   const server = NodeHttp.createServer((request, response) => {
@@ -318,6 +334,63 @@ export const startSite = async (): Promise<Site> => {
       response.end("long");
       return;
     }
+    if (path === "/flip") {
+      // The first load is a page; later loads redirect to the other site.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      if (flipped) response.writeHead(302, { location: `http://localhost:${port}/form` }).end();
+      else response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>Flip</title>");
+      flipped = true;
+      return;
+    }
+    if (path === "/hop") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(302, { location: `http://localhost:${port}${url.searchParams.get("to") ?? "/form"}` }).end();
+      return;
+    }
+    if (path === "/leave") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Leaving</title><button id="go" disabled>Go</button>
+        <script>setTimeout(() => { location.href = "http://localhost:${port}/target"; }, 500)</script>`,
+      );
+      return;
+    }
+    if (path === "/hit") {
+      targetHits += 1;
+      response.writeHead(204).end();
+      return;
+    }
+    if (path === "/shadow-frame") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Shadow frame</title><div id="host"></div>
+        <script>
+          const root = document.getElementById("host").attachShadow({ mode: "open" });
+          root.innerHTML = '<iframe style="width:400px;height:200px" src="http://localhost:${port}/form"></iframe>';
+        </script>`,
+      );
+      return;
+    }
+    if (path === "/spin-frame") {
+      // A site of its own (Chrome sends *.localhost to loopback), so its busy renderer holds no
+      // other test's frames.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Spin frame</title>
+        <iframe src="http://spin.localhost:${port}/spin-a-while"></iframe>`,
+      );
+      return;
+    }
+    if (path === "/nest") {
+      // Frames of this site, depth deep, and in the deepest the other site.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      const depth = Number(url.searchParams.get("depth"));
+      const inner = depth > 0 ? `/nest?depth=${depth - 1}` : `http://localhost:${port}/form`;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><body style="margin:0"><iframe style="border:0;width:300px;height:300px" src="${inner}"></iframe>`,
+      );
+      return;
+    }
     if (path === "/cross-frame") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       const inner = url.searchParams.get("inner") ?? "";
@@ -339,6 +412,9 @@ export const startSite = async (): Promise<Site> => {
   return {
     url: `http://127.0.0.1:${address.port}`,
     crossUrl: `http://localhost:${address.port}`,
+    get targetHits() {
+      return targetHits;
+    },
     get bigDownloadsStopped() {
       return bigDownloadsStopped;
     },

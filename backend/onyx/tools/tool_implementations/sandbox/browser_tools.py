@@ -14,10 +14,15 @@ packet of a `browser_open` call, so that name must stay.
 import abc
 import base64
 import json
+import time
+from typing import ClassVar
+from urllib.parse import urlsplit
 
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheBackend
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.browser_tools import (
     BROWSER_ACT_DESCRIPTION,
@@ -49,8 +54,10 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox import browser_sites
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
+    tool_error,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     BROWSER_DEFAULT_TIMEOUT_MS,
@@ -68,16 +75,29 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.utils import truncate_output
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 # Time that a call gets beyond the browser's own wait: the hop to it.
 _CALL_MARGIN_SECONDS = 15.0
 BROWSER_RESULT_MAX_CHARS = 80_000
 
-# The user's Chrome asks once per site; the call's details name the site's
-# action (ChromeBrowser.site_approval). A turn that runs without asking builds
-# the tools without it (chat/execution.py).
+# Each browser asks once per site; the call's details name the site's action
+# (`site_approval`). The two browsers keep separate approvals, since each has
+# its own sign-ins. A turn that runs without asking builds the tools without
+# them (chat/execution.py).
 CHROME_SITE_APPROVAL = ToolApprovalScope(
     integration_id=None, action_id="onyx:chrome.site"
+)
+SANDBOX_SITE_APPROVAL = ToolApprovalScope(
+    integration_id=None, action_id="onyx:browser.site"
+)
+SANDBOX_SITE_ACTION_PREFIX = f"{SANDBOX_SITE_APPROVAL.action_id}:"
+_STATUS_SECONDS = 15.0
+_OLDER_BROWSER_MESSAGE = (
+    "This sandbox runs an older browser that does not check sites, so Onyx "
+    "does not use it. It updates after the sandbox restarts."
 )
 
 _INTERRUPTED_BROWSER_MESSAGE = (
@@ -90,39 +110,179 @@ class BrowserBackend(abc.ABC):
     """One browser that answers the browser tools' calls."""
 
     target: BrowserTarget
+    # The approval scope of the browser's sites; None asks for no site.
+    site_scope: ClassVar[ToolApprovalScope | None] = None
 
     @abc.abstractmethod
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
-        """The result of one call. Raises ToolCallException with a message
-        for the model when the browser refuses or does not answer."""
+        """The result of the tool call `call_id`. Raises ToolCallException
+        with a message for the model when the browser refuses or does not
+        answer."""
         raise NotImplementedError
 
     def site_approval(
         self,
         method: str,  # noqa: ARG002
         params: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
-        """The approval card of a call that acts on a site that the user has
-        not allowed yet, or None when the call needs none."""
+        """The approval card of the tool call `call_id` when it acts on a site
+        that the user has not allowed yet, or None when it needs none."""
         return None
 
 
 class SandboxBrowser(BrowserBackend):
-    """The browser service in the user's sandbox VM."""
+    """The browser service in the user's sandbox VM. Its profile keeps the
+    user's sign-ins across chats, so it asks once per site, as the user's
+    Chrome does. Each call passes the sites that it may use, and the service
+    refuses a tab that is on another site when the call acts."""
 
     target = BrowserTarget.SANDBOX
+    site_scope = SANDBOX_SITE_APPROVAL
 
-    def __init__(self, turn: SandboxTurn) -> None:
+    def __init__(
+        self, turn: SandboxTurn, *, response_id: int, guard_sites: bool = True
+    ) -> None:
+        """`guard_sites` False (a turn that runs without asking) sends no
+        site list, so the service acts on any site."""
         self._turn = turn
+        self._response_id = response_id
+        self._guard_sites = guard_sites
+        self._checks_sites = False
+
+    def _cache(self) -> CacheBackend:
+        return get_cache_backend(tenant_id=self._turn.tenant_id)
+
+    def _key(self, *parts: object) -> str:
+        return ":".join(
+            map(str, ("sandbox_browser", self._turn.chat_session_id, *parts))
+        )
+
+    def _asked_key(
+        self, call_id: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
+        digest = browser_sites.call_digest(call_id, method, params)
+        return self._key("asked", self._response_id, digest)
+
+    def _allowed_origins(self) -> set[str]:
+        """The chat's approved sites, and the sites that "Approve once"
+        allowed in this response."""
+        allowed = browser_sites.session_origins(
+            self._turn.tenant_id,
+            self._turn.chat_session_id,
+            SANDBOX_SITE_ACTION_PREFIX,
+        )
+        allowed.update(
+            _unexpired(self._cache().get(self._key("once", self._response_id)))
+        )
+        return allowed
+
+    def _record_once(self, origin: str) -> None:
+        """Allow `origin` for ONCE_SECONDS. Each site keeps its own deadline
+        in one key, which expires on every cache backend. A concurrent write
+        can drop a site, and then a later call asks again."""
+        key = self._key("once", self._response_id)
+        sites = _unexpired(self._cache().get(key))
+        sites[origin] = time.time() + browser_sites.ONCE_SECONDS
+        self._cache().set(key, json.dumps(sites), ex=browser_sites.ONCE_SECONDS)
+
+    def _tab_origin(
+        self, ref: HarnessSandboxRef, tab_id: str | None, *, dialog: bool = False
+    ) -> str | None:
+        """The site of a chat's tab (None: the current tab), from the
+        service, or with `dialog` the site of the frame that opened its
+        dialog. A stopped browser has no tabs."""
+        sandbox = self._turn.sandbox
+        if not sandbox.browser_running(ref):
+            return None
+        status = sandbox.browser_call(
+            ref, "status", {}, timeout_seconds=_STATUS_SECONDS
+        )
+        wanted = status.get("current") if tab_id is None else tab_id
+        tabs = status.get("tabs")
+        for tab in tabs if isinstance(tabs, list) else []:
+            if isinstance(tab, dict) and tab.get("id") == wanted:
+                pending = tab.get("dialog")
+                url = (
+                    pending.get("origin")
+                    if dialog and isinstance(pending, dict)
+                    else tab.get("url")
+                )
+                return (
+                    browser_sites.normalize_origin(url)
+                    if isinstance(url, str)
+                    else None
+                )
+        return None
+
+    def _target_origin(
+        self, ref: HarnessSandboxRef, method: str, params: dict[str, JsonValue]
+    ) -> str | None:
+        return browser_sites.target_origin(
+            method,
+            params,
+            lambda tab_id: self._tab_origin(ref, tab_id, dialog=method == "dialog"),
+        )
+
+    def site_approval(
+        self, method: str, params: dict[str, JsonValue], *, call_id: str
+    ) -> ToolApprovalDetails | None:
+        asked = self._asked_key(call_id, method, params)
+        try:
+            ref = self._turn.start_call()
+            origin = self._target_origin(ref, method, params)
+            allowed = origin is None or origin in self._allowed_origins()
+            if not allowed:
+                # No card for a site that the browser would not check.
+                self._require_site_checks(ref)
+        except Exception:
+            logger.exception(
+                "sandbox_browser_site_check_failed session=%s",
+                self._turn.chat_session_id,
+            )
+            # The call refuses to run, since no card showed its site.
+            self._cache().set(asked, "", ex=browser_sites.ONCE_SECONDS)
+            return None
+        # The call checks that it still acts on the site that this check saw,
+        # also when that site needs no card.
+        self._cache().set(
+            asked, origin or browser_sites.NO_SITE, ex=browser_sites.ONCE_SECONDS
+        )
+        if allowed or origin is None:
+            return None
+        return ToolApprovalDetails(
+            display_name=f"Use {urlsplit(origin).netloc} in the sandbox browser",
+            payload={"site": origin},
+            action_id=f"{SANDBOX_SITE_ACTION_PREFIX}{origin}",
+        )
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+        call_id: str,
     ) -> dict[str, JsonValue]:
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             screenshot_path = params.get("screenshotPath")
+            guarded = method != "status" and self._guard_sites
+            if guarded:
+                self._require_site_checks(ref)
+            origins = (
+                self._allowed_call_origins(ref, call_id, method, params)
+                if guarded
+                else None
+            )
             params = _with_session_paths(ref, params)
             if isinstance(screenshot_path, str):
                 # Checked before the snapshot, which replaces the tab's refs.
@@ -130,6 +290,8 @@ class SandboxBrowser(BrowserBackend):
                 # The browser user may not write in the chat's folder.
                 del params["screenshotPath"]
                 params["screenshot"] = True
+            if origins is not None:
+                params["origins"] = sorted(origins)
             result = self._turn.sandbox.browser_call(
                 ref, method, params, timeout_seconds=timeout_seconds
             )
@@ -143,6 +305,56 @@ class SandboxBrowser(BrowserBackend):
                 )
             self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
             return result
+
+    def _require_site_checks(self, ref: HarnessSandboxRef) -> None:
+        """A sandbox that runs an older image until it restarts has a browser
+        service that ignores `origins` and acts on any site."""
+        if self._checks_sites:
+            return
+        status = self._turn.sandbox.browser_call(
+            ref, "status", {}, timeout_seconds=_STATUS_SECONDS
+        )
+        if status.get("checksSites") is not True:
+            raise HarnessSandboxError(_OLDER_BROWSER_MESSAGE)
+        self._checks_sites = True
+
+    def _allowed_call_origins(
+        self,
+        ref: HarnessSandboxRef,
+        call_id: str,
+        method: str,
+        params: dict[str, JsonValue],
+    ) -> set[str]:
+        """The sites that the call may use. A site that the chat has not
+        approved got here because the user approved it once for this call:
+        it stays allowed for this response."""
+        allowed = self._allowed_origins()
+        origin = self._target_origin(ref, method, params)
+        if origin is None or origin in allowed:
+            return allowed
+        # No record (expired or lost) does not show which site the user saw.
+        asked = self._cache().get(self._asked_key(call_id, method, params))
+        if asked is None or asked.decode() != origin:
+            raise tool_error(
+                f"The tab is on {urlsplit(origin).netloc}, a site that Onyx did "
+                "not check before the call. Call again, so Onyx asks the user "
+                "about that site."
+            )
+        self._record_once(origin)
+        return allowed | {origin}
+
+
+def _call_key(run_id: str | None, call_id: str) -> str:
+    """The backends' ID of a call: call IDs are unique only in their run,
+    and the agents of a response share its browser."""
+    return f"{run_id}:{call_id}"
+
+
+def _unexpired(value: bytes | None) -> dict[str, float]:
+    """The sites in a once-approval key whose deadline has not passed."""
+    sites = json.loads(value) if value else {}
+    now = time.time()
+    return {site: deadline for site, deadline in sites.items() if deadline > now}
 
 
 def _session_path(ref: HarnessSandboxRef, path: str) -> str:
@@ -184,8 +396,7 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
 
     def __init__(self, backend: BrowserBackend) -> None:
         self._backend = backend
-        if backend.target is BrowserTarget.CHROME:
-            self.approval = CHROME_SITE_APPROVAL
+        self.approval = backend.site_scope
         if not self.RUNS_AGAIN:
             self.interrupted_result = ToolResult(
                 content=_INTERRUPTED_BROWSER_MESSAGE, is_error=True
@@ -240,15 +451,17 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
         )
         return params, wait_ms
 
-    def approval_details(
-        self, arguments: dict[str, JsonValue]
+    def approval_details_for_call(
+        self, run_id: str, call_id: str, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         try:
             parsed = parse_tool_arguments(self.ARGUMENTS, arguments)
         except ToolCallException:
             return None
         params, _ = self._params(parsed)
-        return self._backend.site_approval(self.METHOD, params)
+        return self._backend.site_approval(
+            self.METHOD, params, call_id=_call_key(run_id, call_id)
+        )
 
     def _content(self, result: dict[str, JsonValue]) -> str:
         return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -260,6 +473,7 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
             self.METHOD,
             params,
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
+            call_id=_call_key(invocation.run_id, invocation.call_id),
         )
         content = self._content(result)
         return ToolResult(

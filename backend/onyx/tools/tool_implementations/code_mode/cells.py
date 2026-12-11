@@ -1888,6 +1888,8 @@ class CodeCell:
         )
         inner_invocation = ToolInvocation(
             call_id=started.id,
+            # The program's run decides its calls.
+            run_id=source.run_id,
             call_index=0,
             arguments=arguments,
             arguments_prepared=arguments_prepared,

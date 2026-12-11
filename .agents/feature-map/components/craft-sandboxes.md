@@ -75,7 +75,17 @@ This component owns:
   can read the cookies. Chrome runs with its sandbox in a VM. The daemon
   relays vsock port 3011 to the service. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
-  one exchange per agent browser call (`HarnessSandbox.browser_call`), and
+  one exchange per agent browser call (`HarnessSandbox.browser_call`; a call
+  with `origins` acts only on a tab on one of those sites, the sites that
+  the user approved, see code-execution.md. The service checks the URL of
+  an `open` or `navigate` before it sends the request, and checks the site
+  again after the navigation, so a page that redirects to another site can
+  load before the service refuses it. A document with an opaque origin passes.
+  A guarded `dialog` call checks the site of the frame that opened the dialog.
+  When the service cannot read that site (a blank frame), it refuses the call
+  and tells the agent to ask the user to answer the dialog in the browser panel.
+  `origins` is not a network allowlist. The backend sends `origins` only to
+  a service whose `status` reports `checksSites`), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,

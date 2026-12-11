@@ -406,6 +406,7 @@ class ToolBatch:
                 continue
             invocation = ToolInvocation(
                 call_id=call.id,
+                run_id=self.run.id,
                 call_index=self.call_indices.get(call.id, 0),
                 arguments=deepcopy(call.arguments),
                 cancellation=self.run.cancellation_signal,
@@ -609,6 +610,7 @@ class ToolBatch:
 
         invocation = ToolInvocation(
             call_id=call.id,
+            run_id=self.run.id,
             call_index=self.call_indices[call.id],
             arguments=prepared
             if prepared is not None

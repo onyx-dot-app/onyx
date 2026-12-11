@@ -258,6 +258,7 @@ class ToolInvocation:
         *,
         call_id: str,
         arguments: dict[str, JsonValue],
+        run_id: str | None = None,
         call_index: int = 0,
         cancellation: CancellationSignal,
         update: ToolUpdate,
@@ -271,6 +272,9 @@ class ToolInvocation:
         in_program: bool = False,
     ) -> None:
         self.call_id = call_id
+        # The run whose approval step decided the call; None without one. A
+        # call ID is unique only in its run.
+        self.run_id = run_id
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.

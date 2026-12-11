@@ -2,7 +2,7 @@
 
 import * as NodeCrypto from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
-import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
+import { isTimeout, OperationError, siteNotAllowed, withActionabilityReason } from "./errors.ts";
 
 const noop = () => {};
 
@@ -18,7 +18,12 @@ const SNAPSHOT_TIMEOUT_MS = 10_000;
 const SNAPSHOT_MARGIN_MS = 2_000;
 const FRAME_ANSWER_MS = 1_000;
 
-export type Target = { readonly ref?: string | undefined; readonly selector?: string | undefined };
+export type Target = {
+  readonly ref?: string | undefined;
+  readonly selector?: string | undefined;
+  // From pinDocument: the target resolves only in that document.
+  readonly pin?: string | undefined;
+};
 export type Point = { readonly x: number; readonly y: number };
 type Timed = { readonly timeoutMs: number };
 
@@ -80,6 +85,169 @@ const refLocator = (page: Page, raw: string) => {
   return page.locator(`aria-ref=${nativeRef}`);
 };
 
+const PIN_ATTRIBUTE = "data-onyx-pin";
+// A page script that never yields would hold the tab's queue, so each pin step gives up after this.
+export const PIN_ANSWER_MS = 2_000;
+
+export const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise<A> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<A>((resolve, reject) => {
+    timer = setTimeout(() => {
+      try {
+        resolve(late());
+      } catch (error) {
+        reject(error);
+      }
+    }, ms);
+  });
+  void step.catch(noop);
+  return Promise.race([step, expired]).finally(() => clearTimeout(timer));
+};
+
+type PinRoot = {
+  hasAttribute(name: string): boolean;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+};
+
+// Each pin has its own attribute, so reads that run at the same time keep their own pins.
+const pinAttribute = (pin: string) => `${PIN_ATTRIBUTE}-${pin}`;
+
+/** Sets, clears or checks `pin` on the current document; true when the document held it. */
+const pinStep = (page: Page, step: "set" | "clear" | "check", pin: string) =>
+  within(
+    page.evaluate(
+      ([step, name]: readonly [string, string]) => {
+        const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
+          .documentElement;
+        const held = root?.hasAttribute(name) === true;
+        if (step === "set") root?.setAttribute(name, "");
+        if (step === "clear") root?.removeAttribute(name);
+        return held;
+      },
+      [step, pinAttribute(pin)] as const,
+    ),
+    PIN_ANSWER_MS,
+    () => {
+      if (step === "set")
+        throw new OperationError("timeout", "The page did not answer, so the action did not run. Try again.");
+      return false;
+    },
+  );
+
+/**
+ * Marks the page's current document. A target with the pin resolves only in that document, so an
+ * action that waits does not land on a page that replaced it, which can be on another site.
+ */
+export const pinDocument = async (page: Page): Promise<string> => {
+  const pin = NodeCrypto.randomUUID();
+  await pinStep(page, "set", pin);
+  return pin;
+};
+
+export const unpinDocument = (page: Page, pin: string) => pinStep(page, "clear", pin).catch(noop);
+
+export const documentChanged = () =>
+  new OperationError(
+    "page_changed",
+    "The page changed while the action waited, so the action did not run. Check the page and call again.",
+  );
+
+export const evaluationUnchecked = () =>
+  new OperationError(
+    "page_changed",
+    "The evaluation ran, but the page changed, so Onyx could not check its result and does not return it. " +
+      "Check the page before you call again.",
+  );
+
+/** For an input at a point, which has no target to pin. */
+export const requirePinned = async (page: Page, pin: string | undefined, changed = documentChanged) => {
+  if (pin !== undefined && !(await pinStep(page, "check", pin).catch(() => false))) throw changed();
+};
+
+const MAX_FRAME_DEPTH = 8;
+
+// A frame whose script never yields would hold the tab's queue.
+const frameUnresponsive = (): never => {
+  throw new OperationError("timeout", "A frame on the page did not answer, so the input was not sent. Try again.");
+};
+
+type DomRoot = {
+  elementFromPoint(x: number, y: number): DomElement | null;
+  readonly activeElement: DomElement | null;
+};
+type DomElement = { readonly shadowRoot: DomRoot | null };
+
+/**
+ * Refuses an input that goes into a frame on a site that `allowed` refuses: the target's frame, the
+ * frame under a point (through nested frames), or the frame that holds the focus.
+ */
+export const requireInputFrames = async (
+  page: Page,
+  input: Target & { readonly x?: number | undefined; readonly y?: number | undefined },
+  allowed: (url: string) => boolean,
+  timeoutMs: number,
+) => {
+  const locator = targetLocator(page, input);
+  if (locator !== null) {
+    const handle = await locator.elementHandle({ timeout: timeoutMs }).catch(() => null);
+    if (handle === null) return;
+    try {
+      for (let frame = await handle.ownerFrame(); frame !== null; frame = frame.parentFrame())
+        if (!allowed(frame.url())) throw siteNotAllowed("That input goes into a frame on", frame.url());
+    } finally {
+      void handle.dispose().catch(noop);
+    }
+    return;
+  }
+  const point = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : null;
+  const deadline = Date.now() + timeoutMs;
+  // A slow frame that answers within PIN_ANSWER_MS must not use up the call's time.
+  const stepMs = () => Math.max(0, Math.min(PIN_ANSWER_MS, deadline - Date.now()));
+  let frame = page.mainFrame();
+  let local = point;
+  for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
+    const handle = await within(
+      frame.evaluateHandle(
+        // Serialized into the page, so it must not reference module scope.
+        (at) => {
+          const pick = (root: DomRoot) => (at === null ? root.activeElement : root.elementFromPoint(at.x, at.y));
+          let element = pick((globalThis as unknown as { document: DomRoot }).document);
+          // An iframe in a shadow root shows as its host at the document level.
+          for (let depth = 0; element?.shadowRoot && depth < 16; depth++) {
+            const inner = pick(element.shadowRoot);
+            if (inner === null || inner === element) break;
+            element = inner;
+          }
+          return element;
+        },
+        local,
+      ),
+      stepMs(),
+      frameUnresponsive,
+    );
+    let next: { child: Frame; box: { x: number; y: number } | null } | null;
+    try {
+      const element = handle.asElement();
+      const child = element === null ? null : await within(element.contentFrame(), stepMs(), frameUnresponsive);
+      if (element === null || child === null) return;
+      if (!allowed(child.url())) throw siteNotAllowed("That input goes into a frame on", child.url());
+      next = { child, box: point === null ? null : await within(element.boundingBox(), stepMs(), frameUnresponsive) };
+    } finally {
+      void handle.dispose().catch(noop);
+    }
+    if (point !== null) {
+      if (next.box === null) return;
+      local = { x: point.x - next.box.x, y: point.y - next.box.y };
+    }
+    frame = next.child;
+  }
+  throw new OperationError(
+    "site_not_allowed",
+    `That input goes through more than ${MAX_FRAME_DEPTH} nested frames, so Onyx cannot check its site.`,
+  );
+};
+
 const targetLocator = (page: Page, input: Target): Locator | null => {
   if (input.ref !== undefined) return refLocator(page, input.ref);
   const selector = input.selector;
@@ -93,7 +261,10 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
     if (ref === undefined) throw staleRef();
     return refLocator(page, ref);
   }
-  return page.locator(selector);
+  if (input.pin === undefined) return page.locator(selector);
+  // Also the root itself; and an element in a frame never matches, as its frame can change sites.
+  const root = `html[${pinAttribute(input.pin)}]`;
+  return page.locator(selector).and(page.locator(`${root}, ${root} *`));
 };
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
@@ -424,7 +595,38 @@ export const captureViewport = async (
 
 type SnapshotResult = { readonly url: string; readonly title: string; readonly tree: string };
 
-const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<SnapshotResult> => {
+const IFRAME_LINE = /^(\s*)- iframe (?:\[active\] )?\[ref=(\S+?)\].*:$/;
+
+/**
+ * Replaces the content of each iframe whose site `allowed` refuses with a note, so the snapshot
+ * does not show an embedded site that the call may not use, and gives no refs into it.
+ */
+const hideFrames = async (page: Page, tree: string, allowed: (url: string) => boolean) => {
+  const out: Array<string> = [];
+  const lines = tree.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    out.push(line);
+    const match = IFRAME_LINE.exec(line);
+    if (!match) continue;
+    const iframe = await page.locator(`aria-ref=${match[2]}`).elementHandle({ timeout: SNAPSHOT_MARGIN_MS });
+    if (!iframe) throw pageChanged();
+    const frame = await iframe.contentFrame();
+    void iframe.dispose().catch(noop);
+    if (frame === null || allowed(frame.url())) continue;
+    const indent = match[1]?.length ?? 0;
+    out.push(`${match[1]}  - text: Hidden. This frame is on a site that this chat may not use.`);
+    while (i + 1 < lines.length && (lines[i + 1]?.search(/\S/) ?? 0) > indent) i++;
+  }
+  return out.join("\n");
+};
+
+const capture = async (
+  page: Page,
+  cdp: CDPSession,
+  deadline: number,
+  allowed?: (url: string) => boolean,
+): Promise<SnapshotResult> => {
   const state = refsFor(page);
   invalidateRefs(page);
   const generation = state.generation;
@@ -432,11 +634,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   const before = await read();
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
-  const tree = await page.ariaSnapshot({
+  const fullTree = await page.ariaSnapshot({
     mode: "ai",
     boxes: true,
     timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
   });
+  const tree = allowed === undefined ? fullTree : await hideFrames(page, fullTree, allowed);
   const after = await read(before);
   // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
@@ -469,7 +672,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
 /** Snapshots begun per page; observers' snapshots aren't queued, so two can overlap. */
 const snapshotTurns = new WeakMap<Page, number>();
 
-export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotResult> => {
+/** `allowed` (a frame URL's site) hides the content of iframes on other sites. */
+export const snapshot = async (
+  page: Page,
+  cdp: CDPSession,
+  allowed?: (url: string) => boolean,
+): Promise<SnapshotResult> => {
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -478,11 +686,11 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
   // Retry only before the deadline and the next snapshot, whose refs a later retry would revoke.
-  const captured = capture(page, cdp, deadline).catch((cause: unknown) =>
+  const captured = capture(page, cdp, deadline, allowed).catch((cause: unknown) =>
     Date.now() < deadline &&
     snapshotTurns.get(page) === turn &&
     !(cause instanceof Error && cause.message === VALUE_TOO_LONG)
-      ? capture(page, cdp, deadline)
+      ? capture(page, cdp, deadline, allowed)
       : Promise.reject(cause),
   );
   void captured.catch(noop);
@@ -505,7 +713,7 @@ export const click = async (
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   try {
-    await clickTarget(page, locator, input, remaining, pointer);
+    await clickTarget(page, locator, input, remaining, pointer, deadline);
   } catch (cause) {
     throw locator === null ? cause : await namedTargetTimeout(locator, input, cause);
   }
@@ -542,10 +750,17 @@ const clickTarget = async (
   input: ClickInput,
   timeout: () => number,
   pointer: PointerReporter,
+  deadline: number,
 ) => {
   const point = await targetPoint(page, locator, input, timeout);
   await pointer(point, "click");
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
+  if (locator === null) {
+    await requirePinned(page, input.pin);
+    // The caller gets a timeout at the deadline, so a later click is one that it does not know of.
+    if (Date.now() >= deadline)
+      throw new OperationError("timeout", "The call ran out of time before the click, so the click was not sent. Try again.");
+  }
   const clicked =
     locator === null
       ? page.mouse.click(point.x, point.y, options)
@@ -713,6 +928,7 @@ export const hover = async (page: Page, input: HoverInput, pointer: PointerRepor
   const locator = targetLocator(page, input);
   await pointer(await targetPoint(page, locator, input, remaining), "move");
   if (locator === null) {
+    await requirePinned(page, input.pin);
     await page.mouse.move(input.x ?? 0, input.y ?? 0);
     return;
   }
@@ -816,7 +1032,8 @@ export const stopUnresponsiveScript = async (cdp: CDPSession, budgetMs = Infinit
 };
 
 /** Terminate expired page scripts so a hung expression cannot block the tab's control queue. */
-export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: number) => {
+/** With `contextId`, the evaluation fails instead of running in a document that replaced it. */
+export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: number, contextId?: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
   const expired = new Promise<never>((_, reject) => {
@@ -831,7 +1048,7 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
       );
     }, timeoutMs);
   });
-  const params = { expression, awaitPromise: true, returnByValue: true };
+  const params = { expression, awaitPromise: true, returnByValue: true, ...(contextId === undefined ? {} : { contextId }) };
   // replMode allows top-level await, so it only retries what the page's parser rejected.
   const evaluation = cdp.send("Runtime.evaluate", params).then((classic) => {
     const failure = classic.exceptionDetails;
@@ -888,7 +1105,13 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   });
   try {
     for (;;) {
-      const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
+      const round = Promise.all(checks.map((check) => check())).then(async (results) => {
+        // Whatever the results: a result from a page that replaced the pinned one tells nothing.
+        await requirePinned(page, input.pin);
+        return results;
+      });
+      void round.catch(noop);
+      const results = await Promise.race([round, expired]);
       if (results.every(Boolean)) return;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }
