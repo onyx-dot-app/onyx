@@ -1,16 +1,59 @@
 "use client";
 
 import "@opal/components/comet-edge/styles.css";
-import React, { useLayoutEffect, useRef, useState } from "react";
-import { cn } from "@opal/utils";
+import React, { useEffect, useRef } from "react";
+import { cn, prefersReducedMotion } from "@opal/utils";
 
-/** Segments of the trail; more is smoother. */
-const TRAIL_SEGMENTS = 12;
-/** The trail's length, as a share of the border (`pathLength` is 100). */
-const TRAIL_LENGTH = 24;
-const SEGMENT = TRAIL_LENGTH / TRAIL_SEGMENTS;
+/** The trail's length, as a share of the border. */
+const TRAIL_SHARE = 0.4;
 /** Seconds per lap. */
 const LAP_SECONDS = 3.6;
+/** The trail is drawn in steps of this many CSS pixels. */
+const STEP_PX = 1;
+
+interface Box {
+  width: number;
+  height: number;
+  radius: number;
+}
+
+/** The border's length: a rectangle with rounded corners, drawn on the
+ * centre of its 1px line. */
+function perimeter({ width, height, radius }: Box): number {
+  return (
+    2 * (width - 2 * radius) + 2 * (height - 2 * radius) + 2 * Math.PI * radius
+  );
+}
+
+/** The point at `distance` along the border, clockwise from the top start
+ * of the top edge. */
+function pointAt(box: Box, distance: number): [number, number] {
+  const { width: w, height: h, radius: r } = box;
+  const top = w - 2 * r;
+  const side = h - 2 * r;
+  const arc = (Math.PI / 2) * r;
+  let d = ((distance % perimeter(box)) + perimeter(box)) % perimeter(box);
+  // [length, point at a distance t into the part]
+  const parts: [number, (t: number) => [number, number]][] = [
+    [top, (t) => [r + t, 0]],
+    [arc, (t) => corner(w - r, r, -Math.PI / 2 + t / r)],
+    [side, (t) => [w, r + t]],
+    [arc, (t) => corner(w - r, h - r, t / r)],
+    [top, (t) => [w - r - t, h]],
+    [arc, (t) => corner(r, h - r, Math.PI / 2 + t / r)],
+    [side, (t) => [0, h - r - t]],
+    [arc, (t) => corner(r, r, Math.PI + t / r)],
+  ];
+  for (const [length, at] of parts) {
+    if (d <= length) return at(d);
+    d -= length;
+  }
+  return [r, 0];
+
+  function corner(cx: number, cy: number, angle: number): [number, number] {
+    return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  }
+}
 
 interface CometEdgeProps {
   /** The comet travels the border while true, and fades out when false. @default true */
@@ -28,11 +71,11 @@ interface CometEdgeProps {
 
 /**
  * A comet that travels the border of its child, for a card that waits on the
- * user. It adds no wrapper: it puts an SVG inside its one child.
+ * user. It adds no wrapper: it puts a canvas inside its one child.
  *
- * The comet is a dash on a `rect` with `pathLength={100}`, so it moves at the
- * same speed along every side. Its trail is a row of dashes behind the head,
- * each fainter than the one before it.
+ * Each frame draws the trail behind the head in 1px steps, each fainter than
+ * the one before it, so the trail fades continuously and follows the corners.
+ * The head moves the same distance per second on every side.
  *
  * @example
  * ```tsx
@@ -42,51 +85,96 @@ interface CometEdgeProps {
  * ```
  */
 function CometEdge({ active = true, children }: CometEdgeProps) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [radius, setRadius] = useState(0);
-  // The child's own rounding, so the comet follows its corners.
-  useLayoutEffect(() => {
-    const host = svgRef.current?.parentElement;
-    if (!host) return;
-    setRadius(parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0);
-  }, []);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const comet = (
-    <svg
-      ref={svgRef}
-      aria-hidden
-      className="opal-comet-edge-svg"
-      data-comet-active={active || undefined}
-    >
-      {Array.from({ length: TRAIL_SEGMENTS }, (_, index) => (
-        <rect
-          key={index}
-          x="0"
-          y="0"
-          width="100%"
-          height="100%"
-          rx={radius}
-          ry={radius}
-          pathLength={100}
-          strokeDasharray={`${SEGMENT} ${100 - SEGMENT}`}
-          style={{
-            // The head is the last segment: the furthest ahead and the
-            // brightest. The tail fades out behind it.
-            opacity: ((index + 1) / TRAIL_SEGMENTS) ** 2,
-            animationDelay: `${-((index * SEGMENT) / 100) * LAP_SECONDS}s`,
-            animationDuration: `${LAP_SECONDS}s`,
-          }}
-        />
-      ))}
-    </svg>
-  );
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const host = canvas?.parentElement;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !host || !context) return;
+
+    let box: Box = { width: 0, height: 0, radius: 0 };
+    const resize = () => {
+      const ratio = window.devicePixelRatio || 1;
+      const { width, height } = host.getBoundingClientRect();
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      // The line's centre sits 0.5px inside the edge.
+      const radius =
+        parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0;
+      box = {
+        width: width - 1,
+        height: height - 1,
+        radius: Math.max(
+          0,
+          Math.min(radius - 0.5, (width - 1) / 2, (height - 1) / 2)
+        ),
+      };
+      context.setTransform(ratio, 0, 0, ratio, 0.5 * ratio, 0.5 * ratio);
+    };
+
+    const draw = (time: number) => {
+      const { width, height } = canvas;
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, width, height);
+      context.restore();
+      const length = perimeter(box);
+      if (length <= 0) return;
+      const head = (((time / 1000) % LAP_SECONDS) / LAP_SECONDS) * length;
+      const trail = length * TRAIL_SHARE;
+      // The canvas's `color` is the comet's colour, resolved from CSS.
+      context.strokeStyle = getComputedStyle(canvas).color;
+      context.lineWidth = 1;
+      // Square ends, so the 1px steps meet without overlapping.
+      context.lineCap = "butt";
+      let [x, y] = pointAt(box, head);
+      for (let behind = STEP_PX; behind <= trail; behind += STEP_PX) {
+        const [nx, ny] = pointAt(box, head - behind);
+        // Brightest at the head, fading to nothing at the trail's end.
+        context.globalAlpha = (1 - behind / trail) ** 2;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(nx, ny);
+        context.stroke();
+        x = nx;
+        y = ny;
+      }
+    };
+
+    resize();
+    const observer = new ResizeObserver(() => {
+      resize();
+      if (prefersReducedMotion()) draw(0);
+    });
+    observer.observe(host);
+
+    if (!active) return () => observer.disconnect();
+    if (prefersReducedMotion()) {
+      draw(0);
+      return () => observer.disconnect();
+    }
+    let frame = requestAnimationFrame(function tick(time) {
+      draw(time);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [active]);
 
   return React.cloneElement(children, {
     className: cn(children.props.className, "opal-comet-edge"),
     children: (
       <>
         {children.props.children}
-        {comet}
+        <canvas
+          ref={canvasRef}
+          aria-hidden
+          className="opal-comet-edge-canvas"
+          data-comet-active={active || undefined}
+        />
       </>
     ),
   });
