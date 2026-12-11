@@ -129,6 +129,9 @@ class FileStoreSessionTransfer(SessionTransfer):
                     raise SessionSaveError(
                         f"the archive of session {session_id} does not open: {e}"
                     ) from e
+                except BaseException:
+                    plain.close()
+                    raise
                 data.close()
                 data = plain
                 data.seek(0)
