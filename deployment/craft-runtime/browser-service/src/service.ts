@@ -830,7 +830,14 @@ export class BrowserService {
           const pin = origins === undefined ? undefined : await BrowserPage.pinDocument(tab.page);
           try {
             await this.checkTab(tab, origins);
-            const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
+            const allowed =
+              origins === undefined
+                ? undefined
+                : (url: string) => {
+                    const origin = originOf(url);
+                    return origin === null || origins.includes(origin);
+                  };
+            const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, allowed);
             const png = wantScreenshot
               ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
               : undefined;
@@ -862,7 +869,9 @@ export class BrowserService {
             await this.checkTab(tab, origins, leftDuringAction);
             throw cause;
           } finally {
-            await BrowserPage.unpinDocument(tab.page, pin);
+            // A script in the page waits while a dialog that the action opened is open.
+            const unpinned = BrowserPage.unpinDocument(tab.page, pin);
+            if (!tab.dialog) await unpinned;
           }
         });
         return {

@@ -217,6 +217,7 @@ export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>
   });
 
 const PAGES: Record<string, string> = {
+  "/ask": `<!doctype html><title>Ask</title><button id="ask" onclick="alert('sure?')">Ask</button>`,
   "/target": `<!doctype html><title>Target</title>
     <button id="go" onclick="fetch('/hit')">Go</button>`,
   "/form": `<!doctype html><title>Form page</title>
