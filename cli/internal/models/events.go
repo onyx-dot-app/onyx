@@ -298,6 +298,9 @@ type ToolQuestionRequestEvent struct {
 	QuestionRequestID string         `json:"question_request_id"`
 	ToolCallID        string         `json:"tool_call_id"`
 	Questions         []ToolQuestion `json:"questions"`
+	// AgentName names the background agent that asks; empty for the chat's
+	// own agent.
+	AgentName string `json:"agent_name,omitempty"`
 	// Elicitation is set on the form of an MCP server, which can be
 	// declined.
 	Elicitation *ElicitationPrompt `json:"elicitation,omitempty"`

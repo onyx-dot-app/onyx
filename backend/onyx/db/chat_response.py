@@ -31,7 +31,6 @@ from onyx.agents.models import (
 )
 from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
-    AgentToolApproval,
     ChatApprovals,
     ChatExecutionRecord,
     ChatResponseSnapshot,
@@ -1546,32 +1545,31 @@ def read_response_replay_data(
                 questions.setdefault((run_id, question.tool_call_id), []).append(
                     question
                 )
-    # Background agents wait independently of this response's status; the
-    # runs whose records the response shows are left out.
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = {}
+    # Background agents wait independently of this response's status, and
+    # their requests show on the call that started them; the runs whose
+    # records the response shows are left out.
     if starts_agents:
         for agent_response_id, anchor_call_id in chat_approvals.started_runs.get(
             root.id, []
         ):
-            if (
-                str(agent_response_id) in run_ids
-                or agent_response_id not in chat_approvals.requests
-            ):
+            if str(agent_response_id) in run_ids:
                 continue
-            agent_approvals.setdefault((str(root.id), anchor_call_id), []).extend(
-                AgentToolApproval(
-                    approval=request,
-                    agent_name=chat_approvals.agent_names.get(agent_response_id, ""),
-                )
+            named = {"agent_name": chat_approvals.agent_names[agent_response_id]}
+            anchor = (str(root.id), anchor_call_id)
+            approvals.setdefault(anchor, []).extend(
+                request.model_copy(update=named)
                 for request in chat_approvals.requests.get(agent_response_id, [])
             )
-        for shown in agent_approvals.values():
-            shown.sort(key=lambda agent: (agent.approval.created_at, agent.approval.id))
+            questions.setdefault(anchor, []).extend(
+                question.model_copy(update=named)
+                for question in chat_approvals.questions.get(agent_response_id, [])
+            )
+        for shown in [*approvals.values(), *questions.values()]:
+            shown.sort(key=lambda request: (request.created_at, request.id))
     return ResponseReplayData(
         tools=tools,
         documents=documents,
         approvals=approvals,
-        agent_approvals=agent_approvals,
         questions=questions,
     )
 
@@ -1617,7 +1615,14 @@ def load_chat_approvals(
         .where(child.id > started.c.response_id)
     )
     started_runs = db_session.execute(
-        select(started.c.response_id, started.c.root_id, started.c.anchor_call_id)
+        select(
+            started.c.response_id,
+            started.c.root_id,
+            started.c.anchor_call_id,
+            ChatSession.agent_name,
+        )
+        .join(ChatMessage, ChatMessage.id == started.c.response_id)
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
     ).all()
     run_ids = {*response_ids, *(run.response_id for run in started_runs)}
     if has_questions:
@@ -1627,15 +1632,7 @@ def load_chat_approvals(
             )
     if has_approvals:
         rows = db_session.execute(
-            select(
-                ApprovalRequest,
-                ChatMessage.chat_session_id,
-                ChatSession.agent_name,
-                Integration.kind,
-                Integration.name,
-            )
-            .join(ChatMessage, ChatMessage.id == ApprovalRequest.chat_message_id)
-            .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+            select(ApprovalRequest, Integration.kind, Integration.name)
             .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
             .where(
                 ApprovalRequest.chat_session_id == chat_session_id,
@@ -1643,19 +1640,18 @@ def load_chat_approvals(
             )
             .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
         ).all()
-        for request, session_id, agent_name, integration_kind, app_name in rows:
+        for request, integration_kind, app_name in rows:
             approvals.requests.setdefault(request.chat_message_id, []).append(
                 SavedToolApproval.model_validate(request).model_copy(
                     update={"integration_kind": integration_kind, "app_name": app_name}
                 )
             )
-            if session_id != chat_session_id:
-                approvals.agent_names[request.chat_message_id] = agent_name or ""
-    for response_id, root_id, anchor_call_id in started_runs:
+    for response_id, root_id, anchor_call_id, agent_name in started_runs:
         if response_id in approvals.requests or response_id in approvals.questions:
             approvals.started_runs.setdefault(root_id, []).append(
                 (response_id, anchor_call_id)
             )
+            approvals.agent_names[response_id] = agent_name or ""
     return approvals
 
 

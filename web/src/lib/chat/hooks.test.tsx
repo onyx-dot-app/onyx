@@ -17,6 +17,7 @@ import {
   usePublishedFiles,
   useSendChatMessageFromURL,
   useToolRequests,
+  useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
@@ -95,11 +96,16 @@ function resolved(approvalId: string, turnIndex: number): Packet {
   };
 }
 
-function question(questionRequestId: string, turnIndex: number): Packet {
+function question(
+  questionRequestId: string,
+  turnIndex: number,
+  agentName: string | null = null
+): Packet {
   return {
     placement: { turn_index: turnIndex, tab_index: 0 },
     obj: {
       type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: agentName,
       question_request_id: questionRequestId,
       tool_call_id: `call-${questionRequestId}`,
       questions: [
@@ -167,8 +173,11 @@ describe("useToolRequests", () => {
     expect(result.current.awaiting).toBeNull();
   });
 
-  it("does not wait on a background agent's request", () => {
-    const packets = [request("agent", 1, "Researcher")];
+  it.each([
+    ["request", request("agent", 1, "Researcher")],
+    ["question", question("agent", 1, "Researcher")],
+  ])("does not wait on a background agent's %s", (_, packet) => {
+    const packets = [packet];
 
     const { result } = renderHook(() => useToolRequests(packets));
 
@@ -835,6 +844,16 @@ describe("useJumpToLatestReason", () => {
     act(() => useToolRequestUi.getState().recordStatus("a", "approved"));
     rerender();
     expect(result.current).toBe("question");
+  });
+
+  it("leaves a background agent's question out of typed input", () => {
+    setReply([question("agent", 1, "Researcher"), question("root", 2)]);
+    const { result } = renderHook(() => useWaitingQuestionIds());
+    expect(result.current).toEqual(["root"]);
+
+    act(() => setReply([question("agent", 1, "Researcher")]));
+    const { result: reason } = renderHook(() => useJumpToLatestReason(true));
+    expect(reason.current).toBeNull();
   });
 
   it("names a new answer once the run ends with output after the scroll", () => {

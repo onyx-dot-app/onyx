@@ -66,7 +66,7 @@ func renderApprovalCard(card approvalCard, active, stoppable bool, width int) st
 		return approvalRecord(card.request, card.decided)
 	}
 	lines := []string{warnStyle.Render("● Approval requested: " + approval.Title(card.request))}
-	if agent := approval.AgentRequest(card.request); agent != "" {
+	if agent := approval.AgentRequest(card.request.AgentName, "to run "+approval.Title(card.request)); agent != "" {
 		lines = append(lines, dimInfoStyle.Render("    "+agent))
 	}
 	if deadline := approval.Deadline(card.request); deadline != "" {

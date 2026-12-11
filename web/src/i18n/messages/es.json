@@ -12983,6 +12983,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} quiere tu respuesta",
         "header": "{count, plural, one {El agente tiene una pregunta} other {El agente tiene # preguntas}}",
         "other": {
           "placeholder": "Otra: escribe tu propia respuesta",

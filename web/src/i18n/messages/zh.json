@@ -12983,6 +12983,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} 需要你的回答",
         "header": "{count, plural, =1 {智能体有一个问题} other {智能体有 # 个问题}}",
         "other": {
           "placeholder": "其他：输入您自己的答案",

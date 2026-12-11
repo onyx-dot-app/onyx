@@ -863,3 +863,64 @@ func TestARestoredQuestionStartsOnItsDefault(t *testing.T) {
 		t.Fatalf("the restored question does not start on its default:\n%s", card)
 	}
 }
+
+func TestAgentQuestionNamesTheAgentAndItsAnswerReadsTheStatus(t *testing.T) {
+	asks := map[string]any{"type": "tool_question_request", "question_request_id": "q1", "tool_call_id": "spawn", "agent_name": "triage",
+		"questions": []any{map[string]any{"id": "scope", "header": "Scope", "question": "Which scope?", "options": []any{map[string]any{"label": "Small", "description": ""}}}}}
+	resolved := map[string]any{"type": "tool_question_resolved", "question_request_id": "q1", "outcome": "answered", "answered_via": "card"}
+	client := &pollingClient{
+		resumingClient: &resumingClient{},
+		statuses:       []models.ChatSessionStatus{{ApprovalsVersion: "v2"}},
+		sessions: map[string]*models.ChatSessionDetailResponse{
+			"v1": agentSession(t, "v1", asks),
+			"v2": agentSession(t, "v2", asks, resolved),
+		},
+	}
+	m := NewModel(config.DefaultConfig(), client)
+	updated, _ := m.Update(SessionResumedMsg{Detail: client.sessions["v1"], Status: models.ChatSessionStatus{ApprovalsVersion: "v1"}})
+	m = updated.(Model)
+	if card := cardEntry(t, m, "q1"); !strings.Contains(card, "triage wants your answer") {
+		t.Fatalf("the card does not name its agent:\n%s", card)
+	}
+
+	// The answer continues the agent without a stream, so status reads show
+	// its outcome.
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, cmd = run(t, m, cmd)
+	polled := false
+	for _, msg := range messages(t, cmd) {
+		if _, ok := msg.(approvalsPollMsg); ok {
+			polled = true
+		}
+	}
+	if !polled {
+		t.Fatal("the answer to an agent's question does not read the status")
+	}
+}
+
+func TestTypedTextIsNotAnAnswerToABackgroundAgentsQuestion(t *testing.T) {
+	client := &decidingClient{}
+	m, _ := streamingModel(client)
+	m.isStreaming = false
+	background := questionRequest("b1")
+	background.AgentName = "triage"
+	m.questions = []questionCard{{request: background}}
+	m.renderCards()
+	m.input.textInput.SetValue("Next question")
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submitted := ""
+	for _, msg := range messages(t, cmd) {
+		if submit, ok := msg.(submitMsg); ok {
+			submitted = submit.text
+		}
+	}
+	if m.questions[0].sending || len(client.answers) != 0 || submitted != "Next question" {
+		t.Fatalf("typed text did not go to the chat: answers %+v, submitted %q", client.answers, submitted)
+	}
+
+	// The chat's own question takes typed text before the agent's.
+	m.questions = append(m.questions, questionCard{request: questionRequest("q1")})
+	if active := m.activeQuestion(); active != 1 {
+		t.Fatalf("active = %d, want the chat's own question", active)
+	}
+}

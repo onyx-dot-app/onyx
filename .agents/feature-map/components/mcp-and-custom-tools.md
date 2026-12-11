@@ -574,7 +574,9 @@ A server that needs the user's input answers a tool call with an
 asks through `ToolInvocation.input_requests`; the run's `ToolApprovals`
 (`ChatRunStore.request_input`) opens a `question_request` row with
 `elicitation` on any run that can wait for an approval (root, subagents,
-background agents), and a run with no approver gets a tool error. The call
+background agents), and a run with no approver gets a tool error. A
+background agent's form shows on the root's call that started the agent,
+named by the agent, as its approvals do ([[#chat-approval-records-replay]]). The call
 returns the open request in a `NestedInputWait`; the answer continues it
 (`MCPTool.resume_with_input`), which checks the values and sends the same call
 again with accept or decline. Onyx does not run the server's `pattern`
@@ -1453,11 +1455,13 @@ default agent, is Blocked.
     outcome `approved_for_chat` (`HumanToolAnswer.standing`).
 16. `chat-approval-records-replay` **A saved response shows the records its
     stream showed.** `db/chat_response.py:read_response_replay_data` loads the
-    `approval_request` rows of an ended or suspended response and the child
-    runs it shows, and the rows of the background agents that its
+    `approval_request` and `question_request` rows of an ended or suspended
+    response and the child runs it shows, and the rows of the background agents that its
     spawn tool (`spawn_agent` or `agent`) and `send_message` calls started, directly or through
     their agents, at any status; those show in that call's card, with the
-    agent's name (`ToolApprovalRequest.agent_name`). Every request shows the
+    agent's name (`agent_name` on `ToolApprovalRequest` and
+    `ToolQuestionRequest`, set on `SavedToolApproval` and `SavedToolQuestion`
+    from `ChatApprovals.agent_names`). Every request shows the
     arguments saved on its row, and the kind of its integration
     (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
     none for a built-in action) decides Approve for this chat by

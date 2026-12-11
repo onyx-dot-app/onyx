@@ -1256,6 +1256,9 @@ class SavedToolApproval(BaseModel):
     integration_kind: IntegrationKind | None = None
     # The integration's name; None when it is gone or the loader skips it.
     app_name: str | None = None
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class SavedToolQuestion(BaseModel):
@@ -1274,14 +1277,9 @@ class SavedToolQuestion(BaseModel):
     answered_via: QuestionAnsweredVia | None
     created_at: datetime
     resolved_at: datetime | None
-
-
-class AgentToolApproval(BaseModel):
-    """A background agent's approval request, shown at the root response's
-    call that started the agent."""
-
-    approval: SavedToolApproval
-    agent_name: str
+    # The background agent that asks, when the request shows on the call that
+    # started the agent; None on its own response.
+    agent_name: str | None = None
 
 
 class ChatApprovals(BaseModel):
@@ -1305,13 +1303,12 @@ class ResponseReplayData(BaseModel):
     tools: dict[tuple[str, str], ToolReplayData]
     documents: dict[str, SearchDoc]
     # The approval requests of an ended or suspended response, in the order
-    # they were made, by response run ID and tool call ID.
+    # they were made, by response run ID and tool call ID, and those of the
+    # background agents that its calls started, by the starting call.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
-        default_factory=dict
-    )
     # The questions of an ended or suspended response, in the order they were
-    # asked, by response run ID and tool call ID.
+    # asked, by response run ID and tool call ID, and those of the background
+    # agents that its calls started, by the starting call.
     questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )

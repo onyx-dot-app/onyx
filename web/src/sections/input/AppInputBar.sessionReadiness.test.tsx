@@ -758,6 +758,7 @@ function awaitQuestion() {
         placement: { turn_index: 1, tab_index: 0 },
         obj: {
           type: PacketType.TOOL_QUESTION_REQUEST,
+          agent_name: null,
           question_request_id: "question-1",
           tool_call_id: "call-1",
           questions: [

@@ -12983,6 +12983,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "يريد {agent} إجابتك",
         "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",
         "other": {
           "placeholder": "أخرى: اكتب إجابتك الخاصة",

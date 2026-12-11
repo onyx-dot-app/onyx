@@ -32,7 +32,6 @@ from onyx.agents.models import (
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.emitter import Emitter
 from onyx.chat.models import (
-    AgentToolApproval,
     ChatMessageMetadata,
     ChatResponseSnapshot,
     CitationMode,
@@ -98,9 +97,6 @@ logger = setup_logger()
 
 _NO_APPROVALS: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = MappingProxyType(
     {}
-)
-_NO_AGENT_APPROVALS: Mapping[tuple[str, str], Sequence[AgentToolApproval]] = (
-    MappingProxyType({})
 )
 _NO_QUESTIONS: Mapping[tuple[str, str], list[SavedToolQuestion]] = MappingProxyType({})
 
@@ -460,7 +456,6 @@ class ResponsePresenter:
             replay.documents,
             self.layout,
             approvals=replay.approvals,
-            agent_approvals=replay.agent_approvals,
             questions=replay.questions,
             open_calls=self.tools,
             run_documents=self.run_documents,
@@ -597,9 +592,6 @@ def replay_response(
     parent: Placement | None = None,
     *,
     approvals: Mapping[tuple[str, str], Sequence[SavedToolApproval]] = _NO_APPROVALS,
-    agent_approvals: Mapping[
-        tuple[str, str], Sequence[AgentToolApproval]
-    ] = _NO_AGENT_APPROVALS,
     questions: Mapping[tuple[str, str], list[SavedToolQuestion]] = _NO_QUESTIONS,
     open_calls: dict[tuple[str, str, str], ToolRenderer] | None = None,
     run_documents: dict[str, RunDocuments] | None = None,
@@ -607,11 +599,10 @@ def replay_response(
     """Render saved accepted steps using detached tool records and source documents.
 
     `approvals` holds the response's approval requests by run ID and tool call
-    ID; each shows in its call's card, with its decision once it has one.
-    `agent_approvals` holds the requests of the background agents that a call
-    started, which show in that call's card the same way. `questions` holds
-    the response's questions by run ID and the call that asked, which show
-    the same way. The
+    ID; each shows in its call's card, with its decision once it has one. A
+    background agent's request shows in the card of the call that started the
+    agent, with the agent's name. `questions` holds the response's questions
+    by run ID and the call that asked, which show the same way. The
     calls of a suspended response that have no result stay open, as its stream
     left them. With `open_calls`, the replay starts a stream that continues the
     response: it collects the renderer of each call it draws, ended or open
@@ -672,19 +663,14 @@ def replay_response(
             )
             packets.extend(renderer_of_call.start())
             waits = result is None and response.status == RunStatus.SUSPENDED
-            shown = [
-                (approval, None)
-                for approval in approvals.get((response.run_id, call.id), ())
-            ] + [
-                (agent.approval, agent.agent_name)
-                for agent in agent_approvals.get((response.run_id, call.id), ())
-            ]
-            for approval, agent_name in shown:
+            for approval in approvals.get((response.run_id, call.id), ()):
                 approval_id = str(approval.id)
                 # A background agent's request shows on the call that started
                 # the agent.
                 call_index = (
-                    asking_calls.get(approval_id) if agent_name is None else None
+                    asking_calls.get(approval_id)
+                    if approval.agent_name is None
+                    else None
                 )
                 approval_placement = (
                     tool_placement
@@ -707,7 +693,7 @@ def replay_response(
                             and not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
-                            agent_name=agent_name,
+                            agent_name=approval.agent_name,
                             app_name=approval.app_name,
                             reason=approval.reason,
                         ),
@@ -740,6 +726,7 @@ def replay_response(
                             question_request_id=str(question.id),
                             tool_call_id=call.id,
                             questions=question.questions,
+                            agent_name=question.agent_name,
                             elicitation=ElicitationPrompt(
                                 server_name=question.elicitation.server_name,
                                 message=question.elicitation.message,

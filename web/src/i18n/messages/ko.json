@@ -12983,6 +12983,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent}이(가) 답변을 요청합니다",
         "header": "{count, plural, =1 {에이전트의 질문이 있습니다} other {에이전트의 질문이 #개 있습니다}}",
         "other": {
           "placeholder": "기타: 직접 답변 입력",

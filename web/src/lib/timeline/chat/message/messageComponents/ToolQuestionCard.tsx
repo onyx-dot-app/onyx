@@ -633,13 +633,26 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
 }
 
 /** A question call's card: the connect card for a connect request, else the
- * agent's questions. */
+ * agent's questions. A background agent's waiting card names the agent. */
 function ToolRequestCard({ question }: ToolQuestionCardProps) {
+  const t = useTranslations("chat.messages.toolQuestion");
   const target = connectTarget(question.request);
-  return target ? (
+  const card = target ? (
     <ToolConnectCard question={question} target={target} />
   ) : (
     <ToolQuestionCard question={question} />
+  );
+  const agent = question.request.agent_name;
+  if (!agent || question.status.kind !== "pending") return card;
+  return (
+    <Section gap={0.5} alignItems="stretch" height="auto">
+      <Content
+        font="secondary-body"
+        titleColor="text-03"
+        title={t("agentRequest", { agent })}
+      />
+      {card}
+    </Section>
   );
 }
 

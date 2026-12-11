@@ -437,6 +437,8 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestionItem[];
+  // The subagent that asks; null or absent for the root agent's own questions.
+  agent_name?: string | null;
   // Set on the form of an MCP server: the server that asks and its Markdown message.
   elicitation?: { server_name: string; message: string } | null;
 }

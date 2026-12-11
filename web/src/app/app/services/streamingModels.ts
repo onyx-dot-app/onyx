@@ -929,6 +929,9 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestion[];
+  /** The background subagent that asks; null for the reply's own calls. Its
+   * questions wait on their own: no stop of the reply closes them. */
+  agent_name: string | null;
   /** Set on the form of an MCP server; the card can decline it. */
   elicitation?: ElicitationPrompt | null;
 }

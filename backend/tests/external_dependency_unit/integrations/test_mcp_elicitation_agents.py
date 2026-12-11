@@ -1,7 +1,9 @@
 """MCP forms of runs that the chat turn does not stream: a foreground and a
 background agent park on a form as they park on an approval, and a fresh
-store continues them after the answer. A Stop ends a form that waits, with
-no answer sent to the server, for a direct call and for a program's call. A
+store continues them after the answer. A reload shows a background agent's
+form on the call that started the agent, named by the agent. A Stop ends a
+form that waits, with no answer sent to the server, for a direct call and for
+a program's call. A
 program that cannot pause ends its form. A typed message answers the forms of
 the root and of its foreground agent, also while the root still runs, and not
 the forms of a background agent and of its spawner, which do not wait for each
@@ -45,8 +47,13 @@ from onyx.llm.models import (
     ToolResult,
     UserMessage,
 )
-from onyx.server.query_and_chat.chat_backend import answer_questions
+from onyx.server.query_and_chat.chat_backend import answer_questions, get_chat_session
 from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
+from onyx.server.query_and_chat.streaming_models import (
+    Packet,
+    ToolQuestionRequest,
+    ToolQuestionResolved,
+)
 from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
@@ -270,6 +277,110 @@ def test_an_agent_parks_on_a_form_and_a_fresh_store_continues_it(
         assert coordinator.close(timeout=10)
     first, retry = _rounds(vendor)
     assert retry["arguments"] == first["arguments"] and retry["ran"]
+
+
+def _reloaded_question_packets(chat: ApprovalChat) -> list[Packet]:
+    """The question packets of the root response, as a reload of the chat
+    shows them."""
+    with get_session_with_current_tenant() as session:
+        detail = get_chat_session(
+            chat.chat_session_id, user=chat.user, db_session=session
+        )
+    return [
+        packet
+        for packets in detail.packets
+        for packet in packets
+        if isinstance(packet.obj, (ToolQuestionRequest, ToolQuestionResolved))
+    ]
+
+
+def test_a_background_agents_form_shows_on_its_spawn_call_after_a_reload(
+    chat: ApprovalChat, owned_runs: list[OwnedRun], vendor: str
+) -> None:
+    """The root ended, and its background agent waits on a form. A reload
+    shows the form on the root's call that started the agent, named by the
+    agent; its answer continues the agent, and a later reload shows the
+    answer on the same call."""
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="spawn",
+                        name=SPAWN_AGENT_TOOL_NAME,
+                        arguments={"task_name": "mailer", "message": "Email Ann"},
+                    )
+                ]
+            )
+        ),
+        tools=[
+            SpawnAgentTool(
+                lambda: Agent(
+                    FakeModelClient(_sends(tool)),
+                    generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                    tools=[tool.bind(ToolContext)],
+                ),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=3,
+            ).bind(ToolContext)
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 1)
+    [row] = _rows(chat)
+    child_id = row.chat_message_id
+    until(lambda: _poll(owned) and _parked(child_id))
+    owned.run.result(timeout=10)
+    owned.run.cancel()
+    assert owned.coordinator.close(timeout=10)
+    owned_runs.remove(owned)
+
+    [shown] = _reloaded_question_packets(chat)
+    assert isinstance(shown.obj, ToolQuestionRequest)
+    assert shown.obj.elicitation is not None
+    assert (
+        shown.obj.question_request_id,
+        shown.obj.tool_call_id,
+        shown.obj.agent_name,
+    ) == (str(row.id), "spawn", "mailer")
+
+    _allow(chat, row.id)
+    fresh = _store(chat, [])
+    coordinator = AgentCoordinator()
+
+    def rebuild(checkpoint: ExecutionCheckpoint, _depth: int) -> Agent:
+        return Agent(
+            FakeModelClient(_sends(tool)),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id=checkpoint.run_state.agent_id,
+            state=checkpoint.agent_state,
+            tools=[tool.bind(ToolContext)],
+        )
+
+    fresh.bind(coordinator, build_agent=rebuild)
+    try:
+        until(
+            lambda: (
+                fresh.poll_control() is None
+                and _status(child_id) == RunStatus.COMPLETE
+                and not fresh.has_owned_work
+            ),
+            timeout=60,
+        )
+    finally:
+        assert coordinator.close(timeout=10)
+    assert _rounds(vendor)[-1]["ran"]
+    request, resolved = _reloaded_question_packets(chat)
+    assert request.placement == shown.placement == resolved.placement
+    assert isinstance(resolved.obj, ToolQuestionResolved)
+    assert (resolved.obj.question_request_id, resolved.obj.outcome) == (
+        str(row.id),
+        "answered",
+    )
 
 
 @pytest.mark.parametrize("program", [False, True], ids=["direct", "program"])

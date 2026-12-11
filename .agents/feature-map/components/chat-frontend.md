@@ -245,8 +245,9 @@
   `tools/tool_implementations/mcp/elicitation.py`); the mobile card and the
   CLI do the same.
   Waiting cards show in their own region after the approval
-  region (`sections/chat/ToolQuestionsRegion.tsx`); a question has no model
-  label, since only a single-model reply's root agent asks. The packets,
+  region (`sections/chat/ToolQuestionsRegion.tsx`), the replies' cards and
+  their background subagents' cards alike; a question has no model label,
+  and a subagent's waiting card (`agent_name` set) names the subagent. The packets,
   the answers route and the replay are in [[streaming-protocol]] and
   [[mcp-and-custom-tools]]. Questions share the approval reads and UI
   state in `lib/chat/toolApprovals.ts`: `readToolQuestions`
@@ -257,14 +258,15 @@
   shows until `tool_question_resolved` arrives; a 409 or 404 makes it "No
   longer waiting", and the card follows the continuation exactly as an
   approval card does (`lib/chat/hooks.ts:useFollowUserInput`). While a
-  question waits, the timeline header reads "Waiting for your answer"
-  (`useToolRequests` gives `awaiting`). The options of a page are one radio
+  question of the reply's own runs waits, the timeline header reads
+  "Waiting for your answer" (`useToolRequests` gives `awaiting`). The options of a page are one radio
   group: one tab stop, arrow keys, Home and End move the choice. One read,
   `readWaitingQuestions`, gives the waiting questions with this client's
   local status; the region, the composer and `useShowPendingRequest` use
   it, and only a question without a local status still waits for the
-  user. While such a question waits on the selected branch, text sent from
-  the composer answers every waiting question of that reply instead of
+  user. While such a question of a reply's own runs waits on the selected
+  branch (a subagent's question takes answers only on its card), text sent
+  from the composer answers every waiting question of that reply instead of
   starting a turn, also while a foreground part of the reply still runs
   (`useWaitingQuestionIds`, `useAnswerWithMessage`); the questions then
   show as answered until their resolution arrives. Stop stays next to the

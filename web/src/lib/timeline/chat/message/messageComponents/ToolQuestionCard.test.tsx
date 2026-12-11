@@ -35,6 +35,7 @@ const continuation: ChatStream = { stream_id: 900, response_ids: [82] };
 
 const request: ToolQuestionRequest = {
   type: PacketType.TOOL_QUESTION_REQUEST,
+  agent_name: null,
   question_request_id: "question-1",
   tool_call_id: "call-1",
   questions: [
@@ -665,6 +666,20 @@ test("an MCP server's form names the server, shows its message and has no Other 
       },
     ],
   });
+});
+
+test("a background agent's waiting form names the agent, and its record does not", async () => {
+  respond(200, { question_request_id: "form-1", continuation: null });
+  const user = setupUser();
+  render(<Harness questions={{ ...form, agent_name: "mailer" }} />);
+
+  expect(screen.getByText("mailer wants your answer")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Decline" }));
+
+  await waitFor(() =>
+    expect(screen.queryByText("mailer wants your answer")).toBeNull()
+  );
 });
 
 test("choosing the chosen option again clears a single-select field only when it is not required", async () => {

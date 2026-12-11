@@ -447,7 +447,7 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 			fmt.Fprintln(ios.ErrOut)
 		}
 		fmt.Fprintf(ios.ErrOut, "Approval requested: %s\n", title)
-		if agent := approval.AgentRequest(req); agent != "" {
+		if agent := approval.AgentRequest(req.AgentName, "to run "+title); agent != "" {
 			fmt.Fprintf(ios.ErrOut, "  %s\n", agent)
 		}
 		for _, arg := range approval.Arguments(req.Arguments) {
@@ -530,6 +530,9 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	form := req.Elicitation != nil
 	answers := question.Unanswered(req)
 	declined := false
+	if agent := approval.AgentRequest(req.AgentName, "your answer"); !r.json && agent != "" {
+		fmt.Fprintln(ios.ErrOut, agent)
+	}
 	if !r.json && form {
 		fmt.Fprintf(ios.ErrOut, "%s\n  %s\n", question.Asker(req), sanitize.Line(req.Elicitation.Message))
 	}

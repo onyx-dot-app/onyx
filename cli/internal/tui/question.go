@@ -42,6 +42,7 @@ type questionCard struct {
 type questionsAnsweredMsg struct {
 	sessionID  string
 	responseID int
+	agent      bool
 	streams    int
 	requestID  string
 	answers    models.QuestionAnswers
@@ -86,6 +87,9 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		addText(card.request.Elicitation.Message)
 	}
 	lines = append(lines, warnStyle.Render(title))
+	if agent := approval.AgentRequest(card.request.AgentName, "your answer"); agent != "" {
+		lines = append(lines, dimInfoStyle.Render("    "+agent))
+	}
 	if answered := question.Answered(card.request, card.answers); answered != "" {
 		lines = append(lines, dimInfoStyle.Render("    "+answered))
 	}
@@ -161,12 +165,16 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		if !card.moved && current.Input == nil && len(current.Defaults) > 0 {
 			confirm = "enter keeps " + question.Kept(current)
 		}
-		hint := "    ↑↓ or a number • " + confirm + " • or type a reply"
+		reply := " • or type a reply"
+		if card.request.AgentName != "" {
+			reply = ""
+		}
+		hint := "    ↑↓ or a number • " + confirm + reply
 		switch {
 		case form && current.Input != nil:
 			hint = "    ↑↓ choose • enter confirm"
 		case current.MultiSelect:
-			hint = "    ↑↓ or numbers such as 1,3 • " + confirm + " • or type a reply"
+			hint = "    ↑↓ or numbers such as 1,3 • " + confirm + reply
 		}
 		if stoppable {
 			hint += " • esc stop the response"
@@ -211,21 +219,23 @@ func (m Model) questionIndex(questionRequestID string) int {
 }
 
 // activeQuestion is the index of the oldest card that waits for this
-// client's answer, or -1. An undecided approval request of the chat's own
-// agent for the same response takes input first; a background agent's
-// request does not.
+// client's answer, or -1. The chat's own questions come before a background
+// agent's. An undecided approval request of the chat's own agent for the
+// same response takes input first; a background agent's request does not.
 func (m Model) activeQuestion() int {
-	for i, card := range m.questions {
-		if card.decided != "" {
-			continue
-		}
-		for _, request := range m.approvals {
-			if request.decided == "" && request.request.AgentName == "" &&
-				(request.responseID == card.responseID || request.responseID == 0 || card.responseID == 0) {
-				return -1
+	for _, own := range []bool{true, false} {
+		for i, card := range m.questions {
+			if card.decided != "" || (card.request.AgentName == "") != own {
+				continue
 			}
+			for _, request := range m.approvals {
+				if request.decided == "" && request.request.AgentName == "" &&
+					(request.responseID == card.responseID || request.responseID == 0 || card.responseID == 0) {
+					return -1
+				}
+			}
+			return i
 		}
-		return i
 	}
 	return -1
 }
@@ -272,6 +282,7 @@ func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, te
 	m.questions[index].sending = true
 	m.renderCards()
 	client, id, responseID, streams := m.client, m.questions[index].request.QuestionRequestID, m.questions[index].responseID, m.streams
+	agent := m.questions[index].request.AgentName != ""
 	sessionID := ""
 	if m.chatSessionID != nil {
 		sessionID = *m.chatSessionID
@@ -280,7 +291,7 @@ func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, te
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		result, err := client.AnswerQuestions(ctx, id, answers)
-		return questionsAnsweredMsg{sessionID: sessionID, responseID: responseID, streams: streams, requestID: id, answers: answers, result: result, err: err}
+		return questionsAnsweredMsg{sessionID: sessionID, responseID: responseID, agent: agent, streams: streams, requestID: id, answers: answers, result: result, err: err}
 	}
 }
 
@@ -339,7 +350,7 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 		m.input.textInput.SetValue(msg.answers.Message)
 	}
 	m.renderCards()
-	return m.continueAfterAnswer(msg.sessionID, msg.responseID, msg.streams, false, msg.result.Continuation, msg.err)
+	return m.continueAfterAnswer(msg.sessionID, msg.responseID, msg.streams, msg.agent, msg.result.Continuation, msg.err)
 }
 
 // handleQuestionKey applies a key to the active card. Enter with a draft
@@ -419,6 +430,11 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		case form && draft == "" && current.Input != nil:
 			// The Value row of a field with no default waits for its value.
 			return m, nil, true
+		case draft != "" && !card.noting && card.request.AgentName != "" &&
+			len(question.Parse(current, draft, form).OptionLabels) == 0:
+			// A background agent's questions take answers only on the card;
+			// the draft is the next chat message.
+			return m, nil, false
 		case draft != "":
 			m.input.textInput.SetValue("")
 			if card.noting {

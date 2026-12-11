@@ -1455,6 +1455,7 @@ test("a question waits with a header, then a typed answer shows as the user's me
       placement: { turn_index: 0, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [
@@ -1587,6 +1588,7 @@ test("the cursor waits under a question that the user answered on its card", asy
       placement: { turn_index: 1, tab_index: 0 },
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "question",
         tool_call_id: "call",
         questions: [

@@ -12983,6 +12983,7 @@
         }
       },
       "toolQuestion": {
+        "agentRequest": "{agent} があなたの回答を求めています",
         "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
         "other": {
           "placeholder": "その他: 独自の回答を入力",

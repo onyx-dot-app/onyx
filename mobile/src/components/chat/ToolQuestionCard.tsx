@@ -8,6 +8,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 import { postQuestionAnswers } from "@/api/chat/questions";
 import { isApiError } from "@/api/errors";
@@ -30,6 +31,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
 import { followUserAnswer } from "@/hooks/followUserAnswer";
+import { watchBackgroundAgents } from "@/hooks/useChatSessionController";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import SvgBubbleText from "@/icons/bubble-text";
 import SvgCheckCircle from "@/icons/check-circle";
@@ -379,6 +381,7 @@ function ToolQuestionCardComponent({
     setSubmitting(true);
     setError(null);
     let continuation: ChatStream | null = null;
+    let gone = false;
     try {
       const response = await postQuestionAnswers(
         request.question_request_id,
@@ -394,6 +397,7 @@ function ToolQuestionCardComponent({
     } catch (cause) {
       if (isApiError(cause) && (cause.status === 409 || cause.status === 404)) {
         recordStatuses([request.question_request_id], CLOSED_QUESTION);
+        gone = true;
       } else {
         // The server's reason for a refused answer, such as a blocked note; the answers stay.
         console.warn("Could not submit the answers", cause);
@@ -408,10 +412,19 @@ function ToolQuestionCardComponent({
     } finally {
       setSubmitting(false);
     }
-    followUserAnswer(sessionId, continuation, serverUrl, queryClient);
+    // A background agent's later requests and outcomes show only in the saved session.
+    followUserAnswer(
+      sessionId,
+      continuation,
+      serverUrl,
+      queryClient,
+      !gone && request.agent_name
+        ? (id) => void watchBackgroundAgents(id, serverUrl, queryClient)
+        : undefined,
+    );
   }
 
-  return (
+  const card = (
     <View
       testID="tool-question-card"
       className="overflow-hidden rounded-08 border border-status-info-02 bg-background-neutral-00"
@@ -607,6 +620,16 @@ function ToolQuestionCardComponent({
           </Button>
         )}
       </View>
+    </View>
+  );
+  if (!request.agent_name) return card;
+  // A subagent's questions name its agent, since the response shows them among the root's cards.
+  return (
+    <View className="gap-8">
+      <Text font="secondary-body" color="text-03">
+        {`${stripBidiControls(request.agent_name)} wants your answer`}
+      </Text>
+      {card}
     </View>
   );
 }

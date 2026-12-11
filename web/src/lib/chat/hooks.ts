@@ -235,7 +235,8 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
           request: entry.request,
           status,
         });
-      else if (status.kind === "pending") awaitingAnswer = true;
+      else if (entry.request.agent_name === null && status.kind === "pending")
+        awaitingAnswer = true;
     });
     const awaiting: AwaitingUser | null = awaitingApproval
       ? viewerDecides
@@ -311,7 +312,9 @@ export function useShowPendingRequest(): (
         kind === "approval" || !session
           ? undefined
           : readWaitingQuestions(session.messageTree, localAnswers).find(
-              (item) => item.status.kind === "pending"
+              (item) =>
+                item.request.agent_name === null &&
+                item.status.kind === "pending"
             );
       toast.warning(
         t(
@@ -454,8 +457,9 @@ export function useToolQuestionAnswers(
 }
 
 /**
- * The questions on the selected branch that wait for the user's answer, by
- * request ID, oldest first. A typed message goes to the first. The server's
+ * The questions of the replies' own runs on the selected branch that wait for
+ * the user's answer, by request ID, oldest first. A typed message goes to the
+ * first; a background subagent's questions take answers only on their cards. The server's
  * response names the questions that the message answered; the other
  * questions still wait.
  * They wait also while a foreground part of their response still runs.
@@ -467,7 +471,11 @@ export function useWaitingQuestionIds(): string[] {
     () =>
       tree
         ? readWaitingQuestions(tree, localAnswers)
-            .filter((item) => item.status.kind === "pending")
+            .filter(
+              (item) =>
+                item.request.agent_name === null &&
+                item.status.kind === "pending"
+            )
             .map((item) => item.request.question_request_id)
             .join(" ")
         : "",

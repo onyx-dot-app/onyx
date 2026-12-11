@@ -23,10 +23,14 @@ import {
   QuestionResolution,
   ToolQuestion,
   useToolQuestionUi,
+  waitingQuestionIds,
 } from "@/chat/toolQuestions";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { ToolQuestionCard } from "@/components/chat/ToolQuestionCard";
-import { recoverChatSession } from "@/hooks/useChatSessionController";
+import {
+  recoverChatSession,
+  watchBackgroundAgents,
+} from "@/hooks/useChatSessionController";
 import { useChatSessionStore } from "@/state/chatSessionStore";
 
 jest.mock("@/api/chat/questions", () => ({ postQuestionAnswers: jest.fn() }));
@@ -412,6 +416,69 @@ describe("ToolQuestionCard", () => {
       expect(view.queryByText(/Could not submit/)).toBeNull();
     },
   );
+
+  it("names the subagent that asks while its questions wait", () => {
+    const agentRequest = { ...request, agent_name: "Researcher" };
+    const waiting = render(
+      <ToolQuestionCard
+        question={{ turnIndex: 0, request: agentRequest, resolution: null }}
+        showsTypedAnswer
+      />,
+    );
+    expect(waiting.getByText("Researcher wants your answer")).toBeTruthy();
+
+    const answered = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: agentRequest,
+          resolution: { outcome: "cancelled" },
+        }}
+        showsTypedAnswer
+      />,
+    );
+    expect(answered.queryByText("Researcher wants your answer")).toBeNull();
+  });
+
+  it("leaves a subagent's questions out of typed input", () => {
+    const reply = assistant([
+      {
+        placement: { turn_index: 0 },
+        obj: {
+          ...request,
+          question_request_id: "agent",
+          agent_name: "Researcher",
+        },
+      },
+      { placement: { turn_index: 1 }, obj: request },
+    ]);
+    expect(waitingQuestionIds([reply], new Map())).toEqual(["q1"]);
+  });
+
+  it("watches the background agents after answering an agent's questions", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "q1",
+      answered_question_request_ids: ["q1"],
+      continuation: null,
+    });
+    const view = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: { ...request, agent_name: "Researcher" },
+          resolution: null,
+        }}
+        showsTypedAnswer
+      />,
+    );
+
+    answerBoth(view);
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(watchBackgroundAgents).toHaveBeenCalled());
+    expect(jest.mocked(watchBackgroundAgents).mock.calls[0]?.[0]).toBe("s");
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
 
   // A message from the composer won the race; the server then refuses the card's answers.
   it("keeps an answer that already won when the server answers 409", async () => {

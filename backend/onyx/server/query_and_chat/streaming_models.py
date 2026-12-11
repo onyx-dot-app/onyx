@@ -604,6 +604,10 @@ class ToolQuestionRequest(BaseObj):
     question_request_id: str
     tool_call_id: str
     questions: list[ToolQuestion]
+    # The background agent that asks; its questions show in the reply's call
+    # that started the agent and wait whether or not the reply ended. None for
+    # the reply's own runs.
+    agent_name: str | None = None
     # The MCP server that asks with its form, and the form's Markdown
     # message; None for the other questions.
     elicitation: ElicitationPrompt | None = None

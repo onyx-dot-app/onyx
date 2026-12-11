@@ -387,6 +387,7 @@ describe("CustomToolRenderer", () => {
       placement,
       obj: {
         type: PacketType.TOOL_QUESTION_REQUEST,
+        agent_name: null,
         question_request_id: "connect-1",
         tool_call_id: "call-1",
         questions: [

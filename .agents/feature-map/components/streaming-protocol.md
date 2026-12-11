@@ -167,8 +167,8 @@ citations, one family per tool, tool approval, tool question, and deep research.
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
 requests that `ToolApprovals` opened (`PendingToolInput.approval`). A
-background agent's request shows at the card of the root response's call that
-started the agent, with `agent_name` set
+background agent's request or question shows at the card of the root
+response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
 `app_name` is the action's integration name, live (`chat/tool_approvals.py`)
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".

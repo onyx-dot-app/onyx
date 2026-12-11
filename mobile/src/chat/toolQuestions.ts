@@ -72,6 +72,7 @@ export function waitingQuestionIds(
   return readToolQuestions(reply.packets)
     .filter(
       (entry) =>
+        !entry.request.agent_name &&
         entry.resolved === null &&
         !localStatuses.has(entry.request.question_request_id),
     )
