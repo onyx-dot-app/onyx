@@ -1161,6 +1161,105 @@ describe("`/` skill mentions", () => {
     }
   });
 
+  test.each([
+    {
+      name: "opens on a `/` query typed before the chat skills load",
+      integrations: [],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "opens on a `/` query typed while only other entries have loaded",
+      integrations: [
+        makeMemberIntegration({
+          id: 7,
+          name: "Google Calendar",
+          status: { state: "connected", reason: null },
+        }),
+      ],
+      leave: "none",
+      opens: true,
+    },
+    {
+      name: "stays closed when the input lost the focus and got it back before the skills load",
+      integrations: [],
+      leave: "focus",
+      opens: false,
+    },
+    {
+      name: "stays closed when the caret moved away and back before the skills load",
+      integrations: [],
+      leave: "caret",
+      opens: false,
+    },
+  ] as const)("$name", async ({ integrations, leave, opens }) => {
+    mockChatSkills = null;
+    mockIntegrations = [...integrations];
+    const skills = deferred<Response>();
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (url) =>
+        url === "/api/plugins/chat-skills"
+          ? skills.promise
+          : new Response(JSON.stringify([]))
+      );
+    try {
+      render(<Composer />);
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith("/api/plugins/chat-skills")
+      );
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "use /co");
+      expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+      if (leave === "caret") {
+        clickAt(0);
+        // A browser reports each caret move before the next one.
+        fireEvent(document, new Event("selectionchange"));
+        clickAt("use /co".length);
+      }
+      if (leave === "focus") {
+        // A browser keeps the editor's selection while a button has the
+        // focus; jsdom moves it, so put it back.
+        const selection = window.getSelection();
+        const caret = selection?.getRangeAt(0).cloneRange();
+        act(() =>
+          screen.getByRole("button", { name: "Prefer selected tool" }).focus()
+        );
+        act(() => screen.getByRole("textbox").focus());
+        if (caret) {
+          selection?.removeAllRanges();
+          selection?.addRange(caret);
+        }
+      }
+
+      await act(async () => {
+        skills.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                name: "code-review",
+                source: null,
+                description: "Review code",
+                short_description: null,
+                version_id: "v1",
+                path: "",
+                built_in_skill_id: null,
+                plugin_id: null,
+              } satisfies ChatSkill,
+            ])
+          )
+        );
+      });
+      if (opens)
+        expect(
+          await screen.findByTestId("skill-picker-row-code-review")
+        ).toBeVisible();
+      else expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   test("keeps the input focus handler while the chat skills fetch", async () => {
     mockChatSkills = null;
     const response = deferred<Response>();
@@ -1504,6 +1603,22 @@ describe("`/` skill mentions", () => {
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
     await user.keyboard("e");
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
+  });
+
+  test("stays closed after an outside click when the skills change", async () => {
+    const { rerender } = render(<Composer />);
+    const user = setupUser();
+    await user.type(screen.getByRole("textbox"), "use /co");
+    await screen.findByTestId("skill-picker-popover");
+    // The menu listens for outside pointer downs after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    mockChatSkills = { ...NO_SKILLS, ...mockChatSkills };
+    rerender(<Composer />);
+    await act(async () => {});
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
   });
 
   test("a pick by Enter replaces the whole word around the caret", async () => {
