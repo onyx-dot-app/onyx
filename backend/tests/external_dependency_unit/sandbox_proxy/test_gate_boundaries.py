@@ -9,6 +9,7 @@ import base64
 import hashlib
 import os
 import re
+import secrets
 import socket
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import suppress
@@ -28,7 +29,7 @@ from onyx.db.enums import (
 )
 from onyx.db.models import ChatSession, User
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.sandbox_proxy import destination_policy, server
+from onyx.sandbox_proxy import approval_cache, destination_policy, server
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import UpstreamEventLoop
@@ -36,6 +37,7 @@ from onyx.sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from onyx.sandbox_proxy.sandbox_identity.resolution import IdentityResolver
+from onyx.server.features.sandbox.daemon_harness import command_proxy_user
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
@@ -199,7 +201,11 @@ def setup(
 
 def _command_tag(chat_session_id: UUID) -> str:
     """The proxy user of a new command of the chat, as the API server sets it."""
-    return f"{chat_session_id}.{uuid4().hex}"
+    command_id, secret = uuid4(), secrets.token_hex(16)
+    approval_cache.register_command(
+        command_id, chat_session_id, secret, get_cache_backend(tenant_id=TENANT)
+    )
+    return command_proxy_user(chat_session_id, command_id, secret)
 
 
 def _proxy_auth(tag: str) -> str:
@@ -347,6 +353,46 @@ def test_a_websocket_upgrade_on_an_api_app_is_refused(
         )
         assert plain.startswith(b"HTTP/1.1 200"), plain
         assert len(upstream.heads) == 1
+        assert f"X-Api-Key: {_KEY}" in upstream.heads[0]
+
+    _run_proxy(tmp_path, monkeypatch, setup.user, upstream, exercise)
+
+
+@pytest.mark.usefixtures("network")
+def test_a_command_cannot_use_the_tag_of_another_chat(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setup: _Setup,
+    upstream: _Upstream,
+) -> None:
+    """A command of chat A that knows chat B's ID sends chat B's tag with a
+    command of its own, or with the command of chat A. It must not get chat
+    B's Always allowed action with the user's key. A command that the API
+    server started for chat B gets it."""
+    target = f"{_APP_HOST}:{upstream.port}"
+    chat_a_command = _command_tag(setup.chat_a).split(".")
+    forged = [
+        f"{setup.chat_b}.{uuid4().hex}",
+        f"{setup.chat_b}.{uuid4().hex}.{secrets.token_hex(16)}",
+        ".".join([str(setup.chat_b), *chat_a_command[1:]]),
+    ]
+
+    def get(tag: str) -> str:
+        return (
+            f"GET http://{target}/items/7 HTTP/1.1\r\nHost: {target}\r\n"
+            f"Proxy-Authorization: {_proxy_auth(tag)}\r\n"
+            "Connection: close\r\n\r\n"
+        )
+
+    async def exercise(port: int) -> None:
+        for tag in forged:
+            response = await _send(port, get(tag))
+            assert response.startswith(b"HTTP/1.1 403"), response
+            assert b"no_active_session" in response
+        assert upstream.heads == []
+
+        response = await _send(port, get(_command_tag(setup.chat_b)))
+        assert response.startswith(b"HTTP/1.1 200"), response
         assert f"X-Api-Key: {_KEY}" in upstream.heads[0]
 
     _run_proxy(tmp_path, monkeypatch, setup.user, upstream, exercise)
