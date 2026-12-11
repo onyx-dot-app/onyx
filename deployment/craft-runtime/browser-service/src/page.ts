@@ -169,6 +169,77 @@ export const requirePinned = async (page: Page, pin: string | undefined) => {
   if (pin !== undefined && !(await isPinned(page, pin))) throw documentChanged();
 };
 
+const MAX_FRAME_DEPTH = 8;
+
+const frameRefused = (url: string) => {
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {}
+  return new OperationError(
+    "site_not_allowed",
+    `That input goes into a frame on ${host}, a site that this chat may not use yet. ` +
+      "Open its URL with browser_open, so Onyx asks the user about that site.",
+  );
+};
+
+const requireFrames = (frame: Frame | null, allowed: (url: string) => boolean) => {
+  for (let each = frame; each !== null; each = each.parentFrame())
+    if (!allowed(each.url())) throw frameRefused(each.url());
+};
+
+type DomRoot = { elementFromPoint(x: number, y: number): unknown; readonly activeElement: unknown };
+
+/**
+ * Refuses an input that goes into a frame on a site that `allowed` refuses: the target's frame, the
+ * frame under a point (through nested frames), or the frame that holds the focus.
+ */
+export const requireInputFrames = async (
+  page: Page,
+  input: Target & { readonly x?: number | undefined; readonly y?: number | undefined },
+  allowed: (url: string) => boolean,
+  timeoutMs: number,
+) => {
+  const locator = targetLocator(page, input);
+  if (locator !== null) {
+    const handle = await locator.elementHandle({ timeout: timeoutMs }).catch(() => null);
+    if (handle === null) return;
+    try {
+      requireFrames(await handle.ownerFrame(), allowed);
+    } finally {
+      void handle.dispose().catch(noop);
+    }
+    return;
+  }
+  const point = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : null;
+  let frame = page.mainFrame();
+  let local = point;
+  for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
+    const handle = await frame.evaluateHandle(
+      // Serialized into the page, so it must not reference module scope.
+      (at) => {
+        const doc = (globalThis as unknown as { document: DomRoot }).document;
+        return (at === null ? doc.activeElement : doc.elementFromPoint(at.x, at.y)) ?? null;
+      },
+      local,
+    );
+    const element = handle.asElement();
+    const child = element === null ? null : await element.contentFrame();
+    if (element === null || child === null) {
+      void handle.dispose().catch(noop);
+      return;
+    }
+    if (!allowed(child.url())) throw frameRefused(child.url());
+    const box = point === null ? null : await element.boundingBox();
+    void handle.dispose().catch(noop);
+    if (point !== null) {
+      if (box === null) return;
+      local = { x: point.x - box.x, y: point.y - box.y };
+    }
+    frame = child;
+  }
+};
+
 const targetLocator = (page: Page, input: Target): Locator | null => {
   if (input.ref !== undefined) return refLocator(page, input.ref);
   const selector = input.selector;
@@ -945,7 +1016,8 @@ export const stopUnresponsiveScript = async (cdp: CDPSession, budgetMs = Infinit
 };
 
 /** Terminate expired page scripts so a hung expression cannot block the tab's control queue. */
-export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: number) => {
+/** With `contextId`, the evaluation fails instead of running in a document that replaced it. */
+export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: number, contextId?: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
   const expired = new Promise<never>((_, reject) => {
@@ -960,7 +1032,7 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
       );
     }, timeoutMs);
   });
-  const params = { expression, awaitPromise: true, returnByValue: true };
+  const params = { expression, awaitPromise: true, returnByValue: true, ...(contextId === undefined ? {} : { contextId }) };
   // replMode allows top-level await, so it only retries what the page's parser rejected.
   const evaluation = cdp.send("Runtime.evaluate", params).then((classic) => {
     const failure = classic.exceptionDetails;

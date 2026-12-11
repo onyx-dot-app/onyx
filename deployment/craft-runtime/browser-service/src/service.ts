@@ -143,6 +143,8 @@ type Tab = {
   dialog: Dialog | null;
   dialogOrigin: string | null;
   dialogFrameId: string | null;
+  // The main frame's page context, so a guarded evaluate runs only in the checked document.
+  mainContextId: number | null;
   dialogOpened: PromiseWithResolvers<void>;
   fileChooser: OpenChooser | null;
   loading: boolean;
@@ -629,6 +631,7 @@ export class BrowserService {
       dialog: null,
       dialogOrigin: null,
       dialogFrameId: null,
+      mainContextId: null,
       dialogOpened: Promise.withResolvers(),
       fileChooser: null,
       loading: false,
@@ -659,6 +662,17 @@ export class BrowserService {
     const { targetInfo } = await cdp.send("Target.getTargetInfo");
     this.frameChats.set(targetInfo.targetId, chat);
     await cdp.send("Page.enable");
+    cdp.on("Runtime.executionContextCreated", ({ context }) => {
+      const aux = context.auxData as { frameId?: string; isDefault?: boolean } | undefined;
+      if (aux?.isDefault && aux.frameId === targetInfo.targetId) tab.mainContextId = context.id;
+    });
+    cdp.on("Runtime.executionContextDestroyed", ({ executionContextId }) => {
+      if (tab.mainContextId === executionContextId) tab.mainContextId = null;
+    });
+    cdp.on("Runtime.executionContextsCleared", () => {
+      tab.mainContextId = null;
+    });
+    await cdp.send("Runtime.enable");
     page.setDefaultTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     await page
@@ -867,6 +881,15 @@ export class BrowserService {
           const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
           try {
             await this.checkTab(tab, origins);
+            const allowed = (url: string) => {
+              const origin = originOf(url);
+              return origin === null || origins.includes(origin);
+            };
+            const input = { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
+            await BrowserPage.requireInputFrames(tab.page, input, allowed, remainingMs(deadlineMs));
+            const dropRef = optString(params, "targetRef");
+            if (dropRef !== undefined)
+              await BrowserPage.requireInputFrames(tab.page, { ref: dropRef, pin }, allowed, remainingMs(deadlineMs));
             return await this.act(tab, params, deadlineMs, pin);
           } catch (cause) {
             await this.checkTab(tab, origins, leftDuringAction);
@@ -888,11 +911,13 @@ export class BrowserService {
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
         const value = await this.agentWrite(tab, deadlineMs, async () => {
           if (origins === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
-          // The result is kept only when the evaluation ran in the checked document.
+          // Read before the check: an evaluation in this context cannot run in a later document.
+          const contextId = tab.mainContextId;
+          if (contextId === null) throw BrowserPage.documentChanged();
           const pin = await BrowserPage.pinDocument(tab.page, remainingMs(deadlineMs));
           try {
             await this.checkTab(tab, origins);
-            const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+            const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs), contextId);
             await BrowserPage.requirePinned(tab.page, pin);
             return result;
           } finally {
