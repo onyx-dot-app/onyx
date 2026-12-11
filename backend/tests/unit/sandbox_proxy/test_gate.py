@@ -161,6 +161,9 @@ def _patch_gate_session(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(gate, "pin_destination", lambda _host, _port, _address: None)
     monkeypatch.setattr(
+        gate.approval_cache, "command_is_registered", lambda *_args: True
+    )
+    monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
         _as_effective(
@@ -780,7 +783,7 @@ def _basic_auth(username: str, password: str = "") -> str:
 
 _TAG_UUID = "44444444-4444-4444-4444-444444444444"
 _COMMAND = UUID("55555555-5555-5555-5555-555555555555")
-_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}"
+_COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}.s"
 
 
 @pytest.mark.parametrize(
@@ -1989,11 +1992,11 @@ def _approved_command_row(
 
 
 def test_parse_session_tag() -> None:
-    assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND)
+    assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND, "s")
     with pytest.raises(ValueError):
-        gate.parse_session_tag(f"{_TAG_UUID}.not-a-command")
+        gate.parse_session_tag(f"{_TAG_UUID}.not-a-command.s")
     with pytest.raises(ValueError):
-        gate.parse_session_tag(_TAG_UUID)
+        gate.parse_session_tag(f"{_TAG_UUID}.{_COMMAND.hex}")
 
 
 @pytest.mark.asyncio

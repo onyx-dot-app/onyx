@@ -108,7 +108,7 @@ which builds `citationMap`.
 `MemoizedAnchor`. `app/app/services/packetUtils.ts:getCitations` feeds only the
 sources panel (`web/src/sections/chat/SourcesPanel.tsx`). The Sources button
 under an answer
-(`web/src/lib/timeline/chat/message/messageComponents/MessageToolbar.tsx`)
+(`web/src/lib/timeline/chat/message/messageComponents/SourcesButton.tsx`)
 lists the cited documents it finds in the processor's `documentMap`, which
 `handleDocumentPacket` fills from the steps' document packets and from the
 answer's `final_documents`, so a document cited from an agent's result is

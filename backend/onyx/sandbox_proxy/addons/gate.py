@@ -301,7 +301,7 @@ class GateAddon:
             conn_id or "-",
             flow.request.host,
             flow.request.port,
-            short_log_id(tag),
+            short_log_id(tag.partition(".")[0] if tag else None),
             str(auth_header is not None).lower(),
         )
         if conn_id is None:
@@ -438,6 +438,7 @@ class GateAddon:
                 integration_resolver=self._integration_resolver,
                 upstream_addresses=upstream_addresses,
                 sandbox=self._conn_signed_sandboxes.get(flow.client_conn.id),
+                host_header=flow.request.host_header,
             )
             is None
         ):
@@ -714,6 +715,11 @@ class GateAddon:
                 )
             return None
 
+        if "upgrade" in flow.request.headers:
+            # Frames after an upgrade would carry the credential unchecked.
+            logger.info("egress_block_upgrade host=%s", flow.request.host)
+            flow.response = http_403(SandboxProxyError.POLICY_DENIED)
+            return None
         action_label = (
             matched_actions.governing_action.action_type
             if isinstance(matched_actions, AllMatchedActions)
@@ -808,7 +814,7 @@ class GateAddon:
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
     ) -> AllMatchedActions | McpProtocolRequest | None:
         try:
-            session, command = parse_session_tag(tag) if tag else (None, None)
+            session, command, _ = parse_session_tag(tag) if tag else (None, None, "")
         except ValueError:
             session, command = None, None
         # Only a chat's tag names a command; the chat's agent picks the
@@ -1571,7 +1577,7 @@ class GateAddon:
             )
             return None
         try:
-            tagged_id, command_id = parse_session_tag(tag)
+            tagged_id, command_id, secret = parse_session_tag(tag)
         except ValueError:
             logger.warning(
                 "session_malformed tenant=%s sandbox=%s host=%s",
@@ -1580,8 +1586,15 @@ class GateAddon:
                 flow.request.host,
             )
             return None
-        exact = self._identity.resolve_chat_session(
-            tagged_id, sandbox.user_id, sandbox.tenant_id
+        # A chat ID alone is no proof: a process can learn another chat's ID.
+        exact = (
+            self._identity.resolve_chat_session(
+                tagged_id, sandbox.user_id, sandbox.tenant_id
+            )
+            if approval_cache.command_is_registered(
+                command_id, tagged_id, secret, self._cache_factory(sandbox.tenant_id)
+            )
+            else None
         )
         if exact is None:
             # Stale, foreign, or tampered tag. Fail closed — do not guess.
@@ -1618,15 +1631,14 @@ class GateAddon:
         return cached or direct
 
 
-def parse_session_tag(tag: str) -> tuple[UUID, UUID]:
-    """The chat session of a tag, and the chat VM command that it names. A
-    chat command sends `<chat session>.<command hex>`
-    (`daemon_harness.py:command_proxy_user`). Raises ValueError for a
-    malformed tag, including a tag with no command."""
-    session, separator, command = tag.partition(".")
-    if not separator:
-        raise ValueError("session tag names no command")
-    return UUID(session), UUID(command)
+def parse_session_tag(tag: str) -> tuple[UUID, UUID, str]:
+    """The chat session, command and secret of a tag
+    `<chat session>.<command hex>.<secret>` (`daemon_harness.py:command_proxy_user`).
+    Raises ValueError for a malformed tag."""
+    session, command, secret = tag.split(".")
+    if not secret:
+        raise ValueError("session tag has no secret")
+    return UUID(session), UUID(command), secret
 
 
 # The CLI reads a stream line of at most 1 MiB, and the card is one line.

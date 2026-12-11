@@ -25,7 +25,7 @@ from onyx.llm.models import UserMessage as AppUserMessage
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
 from onyx.tracing.flows import LLMFlow
-from tests.common.models import CI_OPENAI_MODEL
+from tests.common.models import CI_ANTHROPIC_MODEL, CI_OPENAI_MODEL
 from tests.utils.secret_names import TestSecret
 
 VERTEX_CLAUDE_MODEL_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_MODEL"
@@ -223,7 +223,7 @@ def test_anthropic_prompt_caching_reduces_costs(
         ]
     else:
         candidate_models = [
-            "claude-haiku-4-5-20251001",
+            CI_ANTHROPIC_MODEL,
             "claude-sonnet-5",
         ]
 

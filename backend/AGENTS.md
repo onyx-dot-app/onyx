@@ -71,7 +71,7 @@ Run pytest from the repo root with `uv run`:
   mocks. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and the Manager
   classes in `common_utils/` instead of raw `requests`.
 - Playwright: see `web/AGENTS.md`.
-- A real LLM call in a test uses `gpt-6-luna` (OpenAI) or `claude-haiku-4-5` (Anthropic).
+- A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`, and `CI_OPENAI_SECOND_MODEL` when a test needs two models from one provider.
 
 More detail: `backend/tests/README.md`.
 
