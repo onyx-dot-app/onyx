@@ -151,6 +151,7 @@ func main() {
 	if *caBundle != "" {
 		paths := sysops.CAPaths{Anchor: *caAnchor, Bundle: *caBundle, NSSDB: *caNSSDB, Certutil: *certutil,
 			Nickname: sysops.DefaultCAPaths.Nickname, Log: log}
+		paths.NSSOwner = uint32(os.Geteuid())
 		if bident != nil {
 			paths.NSSOwner = bident.cred.Uid
 		}
