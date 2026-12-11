@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { ScrollContainerProvider } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { cn, prefersReducedMotion } from "@opal/utils";
+import { FOLD_OPEN_MS } from "@opal/components";
 import { CHAT_GUTTER } from "@/lib/chat/layout";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 
@@ -20,6 +21,10 @@ const DEFAULT_BUTTON_THRESHOLD_PX = 32; // 2rem
 // the scrollend event).
 const GLIDE_TIMEOUT_MS = 800;
 /** How far below the top a glide to a tall turn leaves its user message. */
+/** The share of what is still hidden that a reveal scrolls each frame. */
+const REVEAL_EASE_SHARE = 0.18;
+/** A reveal stops after this long, in case the row never comes into view. */
+const REVEAL_EASE_MAX_MS = 1500;
 const TURN_TOP_OFFSET_PX = 16;
 
 /**
@@ -204,6 +209,9 @@ const ChatScrollContainer = React.memo(
     // on the view (a scrollbar drag). Only read, never acted on directly.
     const userInputAtRef = useRef(-Infinity);
     const scrollInputRevisionRef = useRef(0);
+    // A reveal is easing a row into view: its own scroll steps are layout,
+    // not the user's, also right after the click that opened the row.
+    const revealEasingRef = useRef(false);
     const pointerHeldRef = useRef(false);
     // A catch-up deferred until the user's scroll input settles.
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -502,35 +510,83 @@ const ChatScrollContainer = React.memo(
       };
       pendingRevealRef.current = reveal;
       modeRef.current = "reading";
+      // The returned action eases the row into view while its fold opens:
+      // each frame it scrolls a share of what is still hidden, so the row and
+      // the view move together. Scroll input, another reveal, a change of
+      // mode or a closed row stops it.
+      let frame: number | null = null;
+      const restore = () => {
+        if (reveal.restoreFollowing) modeRef.current = "following";
+      };
+      const stillOurs = () =>
+        scrollContainerRef.current === container &&
+        scrollInputRevisionRef.current === inputRevision &&
+        modeRef.current === "reading";
       return (cancelled = false) => {
+        if (frame !== null) {
+          if (cancelled) {
+            cancelAnimationFrame(frame);
+            frame = null;
+            revealEasingRef.current = false;
+          }
+          return;
+        }
         if (pendingRevealRef.current !== reveal) return;
         pendingRevealRef.current = null;
-        if (
-          scrollContainerRef.current !== container ||
-          scrollInputRevisionRef.current !== inputRevision ||
-          modeRef.current !== "reading"
-        )
-          return;
+        if (!stillOurs()) return;
         // A step whose card closed sits in an inert fold until it unmounts.
         if (cancelled || !row.isConnected || row.closest("[inert]")) {
-          if (reveal.restoreFollowing) modeRef.current = "following";
+          restore();
           return;
         }
-        const viewport = container.getBoundingClientRect();
-        const rect = row.getBoundingClientRect();
-        const hiddenBelow =
-          rect.bottom -
-          (viewport.bottom - footerHeight(contentWrapperRef.current));
-        const roomAbove = rect.top - viewport.top - TURN_TOP_OFFSET_PX;
-        const delta = Math.min(hiddenBelow, roomAbove);
-        if (delta <= 0) {
-          if (reveal.restoreFollowing) modeRef.current = "following";
+        const hidden = () => {
+          const viewport = container.getBoundingClientRect();
+          const rect = row.getBoundingClientRect();
+          const hiddenBelow =
+            rect.bottom -
+            (viewport.bottom - footerHeight(contentWrapperRef.current));
+          const roomAbove = rect.top - viewport.top - TURN_TOP_OFFSET_PX;
+          return Math.min(hiddenBelow, roomAbove);
+        };
+        if (prefersReducedMotion()) {
+          const delta = hidden();
+          if (delta > 0) container.scrollTop += delta;
+          else restore();
           return;
         }
-        container.scrollBy({
-          top: delta,
-          behavior: prefersReducedMotion() ? "instant" : "smooth",
-        });
+        const start = performance.now();
+        const stop = () => {
+          frame = null;
+          revealEasingRef.current = false;
+        };
+        revealEasingRef.current = true;
+        const ease = (now: number) => {
+          // A held pointer (dragging the scrollbar) is the user's: stop.
+          if (
+            !stillOurs() ||
+            pointerHeldRef.current ||
+            !row.isConnected ||
+            row.closest("[inert]")
+          ) {
+            stop();
+            return;
+          }
+          frame = null;
+          const delta = hidden();
+          const elapsed = now - start;
+          if (delta > 0.5 && elapsed < REVEAL_EASE_MAX_MS) {
+            // At least a pixel, so the browser's rounding does not stall it.
+            container.scrollTop += Math.min(
+              delta,
+              Math.max(1, delta * REVEAL_EASE_SHARE)
+            );
+          } else if (elapsed > FOLD_OPEN_MS || elapsed >= REVEAL_EASE_MAX_MS) {
+            stop();
+            return;
+          }
+          frame = requestAnimationFrame(ease);
+        };
+        frame = requestAnimationFrame(ease);
       };
     }, []);
 
@@ -597,7 +653,7 @@ const ChatScrollContainer = React.memo(
       // pointer is held.
       const anchoring = Math.abs(endDistance - endDistanceRef.current) < 1;
       endDistanceRef.current = endDistance;
-      if (userIsScrolling() && !anchoring) {
+      if (userIsScrolling() && !anchoring && !revealEasingRef.current) {
         // A fling keeps moving past its last input; each step stays the
         // user's. It also ends a glide.
         userInputAtRef.current = performance.now();
