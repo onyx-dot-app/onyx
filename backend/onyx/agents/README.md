@@ -300,8 +300,8 @@ Approval is separate from the callbacks. An `AgentTool` lists the call names tha
 The runtime gates those calls through the coordinator's `ToolApprovals` (`AgentCoordinator(approvals=...)`).
 A call whose `before_tool_call` request the user approves runs without asking `ToolApprovals`.
 `ToolApprovals.request_approval(run, tool_call, nested_call)` returns a `PendingToolInput` to wait for, a `ToolResult` for a call that cannot wait, or `None` when a standing grant approves the call or the call needs no approval. `tool_call` is the call of the run's step; `nested_call` is the call that its tool makes for the model, or `None` for a direct call.
-`ToolApprovals.withdraw_approval(request_id)` ends the request of a call that a tool made for the model when that call stops waiting while the run goes on: its program ended or its park was refused.
-The runtime logs a `withdraw_approval` that raises, so the waiting call still ends.
+`ToolApprovals.withdraw_input(request)` ends the request of a call that a tool made for the model when that call stops waiting while the run goes on: its program ended or its park was refused. An approval ends as expired, and a question or form ends as cancelled unless it already has an answer.
+The runtime logs a `withdraw_input` that raises, so the waiting call still ends.
 The requests of a run that ends are the application's to close; the run store does it when it releases the run.
 Answers live in `RunProgress.human_tool_answers`. A request ends with the answer recorded there, or none, and the run reports it in `input_ended`.
 To stop a run with answers, such as the user's rejection on Stop, submit them and cancel while holding `Run.execution_lock`; the run applies them only after it sees the cancellation.
@@ -904,7 +904,7 @@ The application must supply matching input history and supported feature reconst
 There is no durable generic control ledger. Human messages sent to a running response are stored in `chat_input`, as described above.
 Tool approval decisions are saved in `approval_request`, and answers to questions in `question_request`, before their API returns, which then dispatches.
 A run that waits for them has handed off, so the resumed run reads the saved decisions and answers; requests have no deadline.
-When a run ends, the run store closes its open requests as it releases the run; a program's call that stops waiting while its run goes on ends its request through `withdraw_approval`.
+When a run ends, the run store closes its open requests as it releases the run; a program's call that stops waiting while its run goes on ends its request through `withdraw_input`.
 The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then gives each of those runs its answers through `Run.submit` and cancels it, under the run's execution lock, so the requests end rejected, as with Reject, and each question call has a result.
 The existing chat Stop route keeps its cache signal; child Stop requests also use tenant-scoped cache state.
 An expired owner is reported as interrupted when its response is inspected. Uncertain external work is never automatically replayed.

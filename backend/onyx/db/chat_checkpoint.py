@@ -349,11 +349,11 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     ]
 
 
-def parked_tree_approval_ids(
+def parked_tree_response_ids(
     session: Session, response_ids: Collection[int]
-) -> list[UUID]:
-    """The undecided approval requests of parked runs and of the foreground
-    children that their checkpoints name, at any depth."""
+) -> set[int]:
+    """The responses, and the foreground children that the checkpoints of
+    parked runs among them name, at any depth."""
     tree: set[int] = set()
     frontier = set(response_ids)
     while frontier:
@@ -367,6 +367,15 @@ def parked_tree_approval_ids(
             )
             for child_id in child_ids
         } - tree
+    return tree
+
+
+def parked_tree_approval_ids(
+    session: Session, response_ids: Collection[int]
+) -> list[UUID]:
+    """The undecided approval requests of parked runs and of the foreground
+    children that their checkpoints name, at any depth."""
+    tree = parked_tree_response_ids(session, response_ids)
     if not tree:
         return []
     return list(

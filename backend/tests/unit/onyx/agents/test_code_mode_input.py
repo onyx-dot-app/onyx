@@ -974,7 +974,7 @@ def test_a_stopped_program_reports_its_request_end_once_the_run_ends(
     withdrawn_after_run_end = threading.Event()
 
     class Approvals:
-        def withdraw_approval(self, _request_id: str) -> None:
+        def withdraw_input(self, _request: PendingToolInput) -> None:
             withdrawing.set()
             run.wait_for_completion(10)
             withdrawn_after_run_end.set()
@@ -1715,7 +1715,7 @@ class _FormApprovals:
             request_id=f"form-{self.opened}", prompt="Fill", mode=InputMode.RESULT
         )
 
-    def withdraw_approval(self, _request_id: str) -> None:
+    def withdraw_input(self, _request: PendingToolInput) -> None:
         pass
 
 

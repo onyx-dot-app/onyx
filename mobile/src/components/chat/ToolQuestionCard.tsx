@@ -341,7 +341,8 @@ function ToolQuestionCardComponent({
   const choice = choices.get(item.id) ?? NO_CHOICE;
   const choose = (next: Choice) =>
     setChoices((current) => new Map(current).set(item.id, next));
-  // A multi-select question toggles each choice; a single-select one keeps only the last.
+  // A multi-select question toggles each choice; a single-select one keeps only the last, and
+  // one that is not required clears its choice when the user chooses it again.
   const chooseOption = (label: string) =>
     choose(
       item.multi_select
@@ -351,7 +352,11 @@ function ToolQuestionCardComponent({
               ? choice.labels.filter((each) => each !== label)
               : [...choice.labels, label],
           }
-        : { labels: [label], other: false },
+        : {
+            labels:
+              item.optional && choice.labels.includes(label) ? [] : [label],
+            other: false,
+          },
     );
   const goToPage = (next: number) => {
     setPage(next);

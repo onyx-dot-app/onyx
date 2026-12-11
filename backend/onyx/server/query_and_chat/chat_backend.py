@@ -123,13 +123,18 @@ from onyx.db.chat import (
     get_incognito_session_ids_for_user,
     get_owned_chat_session,
     get_selected_branch,
+    response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
     translate_db_message_to_chat_message_detail,
     update_chat_session,
 )
-from onyx.db.chat_checkpoint import parked_response_ids, parked_tree_approval_ids
+from onyx.db.chat_checkpoint import (
+    parked_response_ids,
+    parked_tree_approval_ids,
+    parked_tree_response_ids,
+)
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -2519,10 +2524,10 @@ def answer_questions(
     `answers` answer this request's questions from its card: each question
     once, with its option labels, a note, or both. A question takes one option
     label at most, or several when its `multi_select` is true. A `message` is text
-    that the user typed in the chat instead: it answers every question of the
-    response that waits, and the agent reads it as the user typed it. A
-    message is a conflict (APPROVAL_PENDING) while an approval request of the
-    response, or of a foreground run that it waits for, waits.
+    that the user typed in the chat instead: it answers every waiting question
+    of the turn's root response and of its foreground agents, and the agent
+    reads it as the user typed it. A message is a conflict
+    (APPROVAL_PENDING) while an approval request of those responses waits.
 
     The questions of an MCP server's form (`elicitation` on the request)
     take values that the form allows: a field question takes its text as
@@ -2556,6 +2561,15 @@ def answer_questions(
         )
 
         asked_at = question.created_at
+        # The clients show the questions of the turn's root response and of
+        # its foreground agents, and the message answers all of them.
+        turn_response_ids = parked_tree_response_ids(
+            db_session,
+            [
+                response_id,
+                response_invocation_chain(db_session, response_id)[-1].message_id,
+            ],
+        )
 
         def answered_by_message() -> bool:
             # Only a message saved after this question was asked can be a
@@ -2565,10 +2579,10 @@ def answer_questions(
                 and row.message == message
                 and row.resolved_at is not None
                 and row.resolved_at >= asked_at
-                for row in get_response_question_requests(db_session, [response_id])
+                for row in get_response_question_requests(db_session, turn_response_ids)
             )
 
-        # A message answers every question of the response that waits; a
+        # A message answers every question of those responses that waits; a
         # retry of it answers none asked since.
         answered = (
             []
@@ -2576,13 +2590,13 @@ def answer_questions(
             else resolve_question_requests__no_commit(
                 db_session,
                 QuestionOutcome.ANSWERED,
-                chat_message_ids=[response_id],
+                chat_message_ids=turn_response_ids,
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
         )
         # The request's session rolls back the answers.
-        if answered and parked_tree_approval_ids(db_session, [response_id]):
+        if answered and parked_tree_approval_ids(db_session, turn_response_ids):
             raise OnyxError(
                 OnyxErrorCode.APPROVAL_PENDING,
                 "Approve or reject the pending requests before you answer "

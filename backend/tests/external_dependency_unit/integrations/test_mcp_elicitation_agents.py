@@ -1,7 +1,9 @@
 """MCP forms of runs that the chat turn does not stream: a foreground and a
 background agent park on a form as they park on an approval, and a fresh
 store continues them after the answer. A Stop ends a form that waits, with
-no answer sent to the server, for a direct call and for a program's call."""
+no answer sent to the server, for a direct call and for a program's call. A
+program that cannot pause ends its form. A typed message answers the forms of
+the root and of its foreground agent."""
 
 from collections.abc import Callable
 from typing import Any
@@ -302,3 +304,125 @@ def test_a_stop_ends_a_waiting_form_and_sends_nothing(
     assert row.outcome == QuestionOutcome.CANCELLED
     until(lambda: owned.run.status.is_terminal)
     assert len(_rounds(vendor)) == 1
+
+
+def test_a_program_that_cannot_pause_cancels_its_form(
+    chat: ApprovalChat,
+    owned_runs: list[OwnedRun],
+    vendor: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The saved copy of the call's arguments does not fit, so the program
+    # cannot pause for the form.
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.code_mode.cells.MAX_TOOL_ARGUMENT_BYTES", 1
+    )
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    call = ToolCall(
+        id="send",
+        name="execute_code",
+        arguments={
+            "code": f"print(await tools.mcp__{chat.integration_id}__confirmer"
+            "__send_message(to='ann@example.com', body='Hi'))"
+        },
+    )
+    owner = _store(chat, [])
+    coordinator = AgentCoordinator()
+    agent = chat_agent(
+        FakeModelClient(_replies(AssistantMessage(content=[call]))),
+        agent_id=str(chat.chat_session_id),
+        tools=[tool],
+        code_mode=True,
+    )
+    view = owner.bind(coordinator, build_agent=lambda _checkpoint, _depth: agent)
+    owned = OwnedRun(
+        owner=owner,
+        coordinator=coordinator,
+        run=agent.start(messages=[chat.question], max_steps=3, coordinator=view),
+    )
+    owned_runs.append(owned)
+
+    until(lambda: _poll(owned) and owned.run.status.is_terminal, timeout=60)
+
+    [row] = _rows(chat)
+    assert row.outcome == QuestionOutcome.CANCELLED
+    assert len(_rounds(vendor)) == 1
+
+
+@pytest.mark.parametrize("posted_to", ["root", "agent"])
+def test_a_typed_message_answers_the_forms_of_the_root_and_its_foreground_agent(
+    chat: ApprovalChat,
+    owned_runs: list[OwnedRun],
+    vendor: str,
+    posted_to: str,
+) -> None:
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+
+    def delegate(invocation: ToolInvocation) -> ToolOutcome:
+        run_id = invocation.agents.spawn_agent(
+            Agent(
+                FakeModelClient(_sends(tool)),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                tools=[tool.bind(ToolContext)],
+            ),
+            name="mailer",
+            description="Email",
+            messages=[UserMessage(content="Email Ann")],
+            max_steps=3,
+        ).run_id
+        return ChildRunWait(run_ids=[run_id])
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(id="delegate", name="delegate", arguments={}),
+                    ToolCall(id="send", name=tool.name, arguments=ARGUMENTS),
+                ]
+            )
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="delegate", description="", parameters={}
+                ),
+                execute=delegate,
+                result_from_children=lambda _invocation, states: ToolResult(
+                    content=states[0].messages[-1].text
+                ),
+            ),
+            tool.bind(ToolContext),
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 2)
+    rows = {row.chat_message_id: row for row in _rows(chat)}
+    root_row = rows.pop(chat.response_id)
+    [agent_row] = rows.values()
+    until(
+        lambda: (
+            _poll(owned)
+            and _parked(agent_row.chat_message_id)
+            and _parked(chat.response_id)
+        )
+    )
+
+    with (
+        get_session_with_current_tenant() as session,
+        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
+    ):
+        answer_questions(
+            question_request_id=root_row.id if posted_to == "root" else agent_row.id,
+            body=ChatQuestionAnswersRequest(message="Not now"),
+            request=_NO_HEADERS,
+            user=chat.user,
+            db_session=session,
+        )
+
+    assert [(row.outcome, row.message) for row in _rows(chat)] == [
+        (QuestionOutcome.ANSWERED, "Not now")
+    ] * 2

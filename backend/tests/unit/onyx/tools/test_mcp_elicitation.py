@@ -40,6 +40,11 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolCall, ToolResult
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.mcp.elicitation import (
+    MAX_ELICITATION_FIELDS,
+    MAX_ELICITATION_MESSAGE_BYTES,
+    MAX_ELICITATION_SCHEMA_BYTES,
+    MAX_ELICITATION_SCHEMA_DEPTH,
+    MAX_ELICITATION_STATE_BYTES,
     elicitation_content,
     elicitation_questions,
 )
@@ -83,13 +88,18 @@ FORM: dict[str, JsonValue] = {
 }
 
 
-def _form() -> SavedElicitation:
+def _form(
+    schema: dict[str, JsonValue] = FORM,
+    *,
+    message: str = "**Send**",
+    request_state: str | None = "sealed",
+) -> SavedElicitation:
     return SavedElicitation(
         server_name="Google Workspace · Gmail",
-        message="**Send**",
+        message=message,
         request_key="approval",
-        request_state="sealed",
-        requested_schema=FORM,
+        request_state=request_state,
+        requested_schema=schema,
         round=1,
     )
 
@@ -109,7 +119,7 @@ def _answer(
 
 
 def test_each_form_field_gives_one_question() -> None:
-    questions = {question.id: question for question in elicitation_questions(FORM)}
+    questions = {question.id: question for question in elicitation_questions(_form())}
 
     assert list(questions) == [
         "approval_choice",
@@ -150,7 +160,7 @@ def test_a_field_that_the_card_cannot_show_is_refused(
     field: dict[str, JsonValue],
 ) -> None:
     with pytest.raises(ValueError):
-        elicitation_questions({"type": "object", "properties": {"field": field}})
+        elicitation_questions(_form({"type": "object", "properties": {"field": field}}))
 
 
 def test_answers_give_the_values_of_the_form() -> None:
@@ -306,7 +316,7 @@ def _saved(
         id=uuid4(),
         chat_message_id=1,
         tool_call_id="call",
-        questions=elicitation_questions(form.requested_schema),
+        questions=elicitation_questions(form),
         answers=None,
         message="Not now" if via == QuestionAnsweredVia.MESSAGE else None,
         elicitation=form,
@@ -360,29 +370,115 @@ class _Asks(InputRequests):
         raise AssertionError("Nothing withdraws")
 
 
-def test_a_form_without_fields_fails_the_call_and_opens_no_request(
+_REMOTE_FIELD: dict[str, JsonValue] = {"$ref": "https://schemas.example.com/x.json"}
+
+
+def _flat_form(fields: int) -> dict[str, JsonValue]:
+    return {
+        "type": "object",
+        "properties": {f"field_{index}": {"type": "string"} for index in range(fields)},
+    }
+
+
+def _nested_form(depth: int) -> dict[str, JsonValue]:
+    node: dict[str, JsonValue] = {"type": "string"}
+    for _ in range(depth):
+        node = {"anyOf": [node]}
+    return {"type": "object", "properties": {"field": node}}
+
+
+@pytest.mark.parametrize(
+    ("schema", "message", "request_state", "text"),
+    [
+        ({"type": "object", "properties": {}}, "Send?", None, "no fields"),
+        (
+            {"type": "object", "properties": {"field": _REMOTE_FIELD}},
+            "Send?",
+            None,
+            "refers to other schemas",
+        ),
+        (
+            {
+                "type": "object",
+                "properties": {
+                    "field": {"type": "array", "items": {"$dynamicRef": "#items"}}
+                },
+            },
+            "Send?",
+            None,
+            "refers to other schemas",
+        ),
+        (_flat_form(MAX_ELICITATION_FIELDS + 1), "Send?", None, "fields"),
+        (
+            _flat_form(1),
+            "é" * (MAX_ELICITATION_MESSAGE_BYTES // 2 + 1),
+            None,
+            "message is longer",
+        ),
+        (
+            _flat_form(1),
+            "Send?",
+            "s" * (MAX_ELICITATION_STATE_BYTES + 1),
+            "request state is larger",
+        ),
+        (_nested_form(MAX_ELICITATION_SCHEMA_DEPTH), "Send?", None, "nested"),
+        (
+            {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "description": "d" * MAX_ELICITATION_SCHEMA_BYTES,
+                    }
+                },
+            },
+            "Send?",
+            None,
+            "larger",
+        ),
+    ],
+    ids=[
+        "no fields",
+        "remote ref",
+        "dynamic ref",
+        "too many fields",
+        "long message",
+        "large state",
+        "deep schema",
+        "large schema",
+    ],
+)
+def test_a_form_that_the_card_cannot_show_fails_the_call_and_opens_no_request(
     monkeypatch: pytest.MonkeyPatch,
+    schema: dict[str, JsonValue],
+    message: str,
+    request_state: str | None,
+    text: str,
 ) -> None:
-    def form_without_fields(*_args: object, **_kwargs: object) -> InputRequiredResult:
+    def unshowable_form(*_args: object, **_kwargs: object) -> InputRequiredResult:
         return InputRequiredResult(
             input_requests={
                 "approval": ElicitRequest(
                     params=ElicitRequestFormParams(
-                        message="Send?",
-                        requested_schema={"type": "object", "properties": {}},
+                        message=message, requested_schema=schema
                     )
                 )
-            }
+            },
+            request_state=request_state,
         )
+
+    def no_fetch(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Nothing is fetched")
 
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
-        form_without_fields,
+        unshowable_form,
     )
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.mcp.mcp_tool.record_mcp_client_tool_outcome",
         lambda *_args, **_kwargs: None,
     )
+    monkeypatch.setattr("urllib.request.urlopen", no_fetch)
     asks = _Asks()
 
     result = _gmail_tool().run(
@@ -397,8 +493,21 @@ def test_a_form_without_fields_fails_the_call_and_opens_no_request(
     )
 
     assert isinstance(result, ToolResult) and result.is_error
-    assert "no fields" in result.text and "did not run" in result.text
+    assert text in result.text and "did not run" in result.text
     assert asks.asked == []
+
+
+def test_an_answer_to_a_form_with_a_remote_ref_fetches_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_fetch(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Nothing is fetched")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_fetch)
+    form = _form({"type": "object", "properties": {"field": _REMOTE_FIELD}})
+
+    with pytest.raises(ValueError, match="refers to other schemas"):
+        elicitation_content(form, [_answer("field", value="x")])
 
 
 @pytest.mark.parametrize(
@@ -475,7 +584,7 @@ def test_an_empty_optional_choice_is_left_out() -> None:
 def test_a_form_that_is_not_a_valid_schema_is_refused() -> None:
     with pytest.raises(ValueError, match="not a valid schema"):
         elicitation_questions(
-            {"type": "object", "properties": {"size": {"type": "size"}}}
+            _form({"type": "object", "properties": {"size": {"type": "size"}}})
         )
 
 
@@ -522,7 +631,7 @@ def test_a_field_description_shows_only_when_it_says_more_than_its_title(
         "properties": {"message": {"type": "string", **field}},
     }
 
-    [question] = elicitation_questions(form)
+    [question] = elicitation_questions(_form(form))
 
     assert question.question == "Message"
     assert question.description == description

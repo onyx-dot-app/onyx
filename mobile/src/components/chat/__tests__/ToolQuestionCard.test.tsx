@@ -662,6 +662,46 @@ describe("ToolQuestionCard with an MCP server's form", () => {
     });
   });
 
+  it("clears a single-select field that is not required when the user chooses its choice again", async () => {
+    postMock.mockResolvedValue({
+      question_request_id: "f1",
+      continuation: null,
+    });
+    const choiceField = { ...form.questions[0]!, defaults: ["Deny"] };
+    const view = render(
+      <ToolQuestionCard
+        question={{
+          turnIndex: 0,
+          request: {
+            ...form,
+            questions: [
+              choiceField,
+              { ...choiceField, id: "kept", optional: true },
+            ],
+          },
+          resolution: null,
+        }}
+        showsTypedAnswer
+      />,
+    );
+    const deny = () => view.getByRole("radio", { name: /^Deny/ });
+
+    fireEvent.press(deny());
+    expect(deny().props.accessibilityState.checked).toBe(true);
+    fireEvent.press(view.getByLabelText("Next question"));
+    fireEvent.press(deny());
+    expect(deny().props.accessibilityState.checked).toBe(false);
+    fireEvent.press(view.getByLabelText("Submit your answers"));
+
+    await waitFor(() => expect(postMock).toHaveBeenCalled());
+    expect(postMock.mock.calls[0]![1]).toEqual({
+      answers: [
+        { question_id: "approval_choice", option_labels: ["Deny"] },
+        { question_id: "kept", option_labels: [] },
+      ],
+    });
+  });
+
   it("declines the form", async () => {
     postMock.mockResolvedValue({
       question_request_id: "f1",

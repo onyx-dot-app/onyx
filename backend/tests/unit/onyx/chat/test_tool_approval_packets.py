@@ -96,7 +96,7 @@ class _Approvals(ToolApprovals):
             app_name=APP_NAME,
         )
 
-    def withdraw_approval(self, request_id: str) -> None:  # noqa: ARG002
+    def withdraw_input(self, request: PendingToolInput) -> None:  # noqa: ARG002
         return None
 
 

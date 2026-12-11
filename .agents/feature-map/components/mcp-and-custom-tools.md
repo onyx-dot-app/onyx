@@ -941,8 +941,9 @@ user Stop: chat/execution.py:ChatTurnExecution._poll_control
      questions CANCELLED where outcome IS NULL; each run takes its answers
      through Run.submit and cancels, under its execution lock
 a program call that stops waiting while its run goes on
-  -> ToolApprovals.withdraw_approval = ChatRunStore.withdraw_approval
-     -> EXPIRED if it still waits
+  -> ToolApprovals.withdraw_input = ChatRunStore.withdraw_input
+     -> an approval EXPIRED if it still waits; a question or form CANCELLED
+        if it has no outcome
   -> input_ended (the answer the run recorded, or none -> "cancelled")
 a run that ends: input_ended for each wait, with its recorded answer; a direct
   call whose answer denies it or supplies its result keeps that result

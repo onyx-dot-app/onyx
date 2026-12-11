@@ -8,11 +8,13 @@ field. The answers route checks the values against the schema before it
 saves them.
 """
 
+import json
 import math
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
+from referencing import Registry
 
 from onyx.tools.tool_implementations.question.models import (
     MAX_QUESTION_HEADER_CHARS,
@@ -25,6 +27,18 @@ from onyx.tools.tool_implementations.question.models import (
 )
 
 MAX_ELICITATION_ROUNDS = 3
+# A server's form is untrusted input. Real forms have a few flat fields and a
+# short message, far below these limits.
+MAX_ELICITATION_FIELDS = 20
+MAX_ELICITATION_MESSAGE_BYTES = 8 * 1024
+MAX_ELICITATION_SCHEMA_BYTES = 32 * 1024
+# The objects and lists inside each other in a schema: a field whose items
+# have `oneOf` options is 6 deep.
+MAX_ELICITATION_SCHEMA_DEPTH = 8
+# The server's opaque state, which the call sends back with the answer.
+MAX_ELICITATION_STATE_BYTES = 64 * 1024
+# Keywords that refer to other schemas. jsonschema can fetch a remote one.
+_REFERENCE_KEYWORDS = ("$ref", "$dynamicRef")
 _YES = "Yes"
 _NO = "No"
 _FIELD_TYPES = ("string", "number", "integer")
@@ -73,6 +87,26 @@ def _field_choices(
 def _fields(
     form: dict[str, JsonValue],
 ) -> list[tuple[str, dict[str, JsonValue]]]:
+    pending: list[tuple[dict[str, JsonValue] | list[JsonValue], int]] = [(form, 1)]
+    while pending:
+        node, depth = pending.pop()
+        if depth > MAX_ELICITATION_SCHEMA_DEPTH:
+            raise ValueError(
+                f"The form is nested more than {MAX_ELICITATION_SCHEMA_DEPTH} deep"
+            )
+        if isinstance(node, dict) and any(
+            keyword in node for keyword in _REFERENCE_KEYWORDS
+        ):
+            raise ValueError("The form refers to other schemas")
+        pending.extend(
+            (child, depth + 1)
+            for child in (node.values() if isinstance(node, dict) else node)
+            if isinstance(child, (dict, list))
+        )
+    if len(json.dumps(form).encode()) > MAX_ELICITATION_SCHEMA_BYTES:
+        raise ValueError(
+            f"The form is larger than {MAX_ELICITATION_SCHEMA_BYTES // 1024} KB"
+        )
     properties = form.get("properties")
     if form.get("type") != "object" or not isinstance(properties, dict):
         raise ValueError("The form is not an object schema")
@@ -81,21 +115,38 @@ def _fields(
     ]
     if len(fields) != len(properties):
         raise ValueError("A form field has no schema")
+    if len(fields) > MAX_ELICITATION_FIELDS:
+        raise ValueError(
+            f"The form has {len(fields)} fields; the card shows at most "
+            f"{MAX_ELICITATION_FIELDS}"
+        )
     return fields
 
 
-def elicitation_questions(form: dict[str, JsonValue]) -> list[ToolQuestion]:
+def elicitation_questions(form: SavedElicitation) -> list[ToolQuestion]:
     """One question for each field of the form, in the form's order. Raises
-    ValueError for a schema that is not valid JSON Schema or a field that the
-    card cannot show."""
+    ValueError for a form over a limit, a schema that is not valid JSON Schema
+    or a field that the card cannot show."""
+    if len(form.message.encode()) > MAX_ELICITATION_MESSAGE_BYTES:
+        raise ValueError(
+            f"The message is longer than {MAX_ELICITATION_MESSAGE_BYTES // 1024} KB"
+        )
+    if (
+        form.request_state is not None
+        and len(form.request_state.encode()) > MAX_ELICITATION_STATE_BYTES
+    ):
+        raise ValueError(
+            f"The request state is larger than {MAX_ELICITATION_STATE_BYTES // 1024} KB"
+        )
+    fields = _fields(form.requested_schema)
     try:
-        Draft202012Validator.check_schema(form)
+        Draft202012Validator.check_schema(form.requested_schema)
     except SchemaError as error:
         raise ValueError(f"The form is not a valid schema: {error.message}") from error
-    required = form.get("required")
+    required = form.requested_schema.get("required")
     required_keys = set(required) if isinstance(required, list) else set()
     questions: list[ToolQuestion] = []
-    for key, schema in _fields(form):
+    for key, schema in fields:
         title = str(schema.get("title") or key)
         description = schema.get("description")
         choices, multi_select = _field_choices(schema)
@@ -196,8 +247,11 @@ def elicitation_content(
         if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"Answer {key!r} with a finite number")
         content[key] = value
+    # An empty registry resolves no schema outside the form and fetches none.
     validator = Draft202012Validator(
-        form.requested_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+        form.requested_schema,
+        format_checker=Draft202012Validator.FORMAT_CHECKER,
+        registry=Registry(),
     )
     error = next(iter(validator.iter_errors(content)), None)
     if error is not None:

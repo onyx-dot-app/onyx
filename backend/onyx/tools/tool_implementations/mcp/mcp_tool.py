@@ -460,26 +460,23 @@ class MCPTool(Tool):
                 f"{self._server_name} asks the user for input, and no one can "
                 "answer in this run. The action did not run."
             )
-        schema = params.requested_schema
         try:
-            questions = elicitation_questions(schema)
+            form = SavedElicitation(
+                server_name=self._server_name,
+                message=params.message,
+                request_key=key,
+                request_state=required.request_state,
+                requested_schema=params.requested_schema,
+                round=form_round,
+            )
+            questions = elicitation_questions(form)
         except ValueError as error:
             return self._error_result(
                 f"{self._server_name} asked for input that Onyx cannot show: "
                 f"{error}. The action did not run."
             )
         opened = asks.ask(
-            FormRequest(
-                questions=questions,
-                form=SavedElicitation(
-                    server_name=self._server_name,
-                    message=params.message,
-                    request_key=key,
-                    request_state=required.request_state,
-                    requested_schema=schema,
-                    round=form_round,
-                ),
-            ),
+            FormRequest(questions=questions, form=form),
             nested_call=ToolCall(
                 id=invocation.call_id, name=self._name, arguments=invocation.arguments
             )

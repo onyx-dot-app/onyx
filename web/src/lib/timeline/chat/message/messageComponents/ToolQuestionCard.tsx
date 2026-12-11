@@ -116,7 +116,8 @@ function answerOf(question: ToolQuestion, choice: Choice): ToolQuestionAnswer {
  * The form of an MCP server names the server and shows its Markdown message
  * above the questions. Its questions have no "Other" answer: a field
  * question takes typed text, a question that is not required can stay
- * empty, and Decline declines the form.
+ * empty, and Decline declines the form. Choosing the chosen option of a
+ * single-select question that is not required again clears it.
  */
 function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const { request, status } = question;
@@ -295,7 +296,14 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                           setChoice(
                             item,
                             !item.multi_select
-                              ? { optionLabels: [optionLabel], note: "" }
+                              ? {
+                                  optionLabels:
+                                    item.optional &&
+                                    choice.optionLabels.includes(optionLabel)
+                                      ? []
+                                      : [optionLabel],
+                                  note: "",
+                                }
                               : {
                                   ...choice,
                                   optionLabels: choice.optionLabels.includes(
@@ -460,7 +468,7 @@ function QuestionOptions({
               : index - 1;
     const option = options[next];
     if (!option) return;
-    onSelect(option.label);
+    if (!selected.includes(option.label)) onSelect(option.label);
     refs.current[next]?.focus();
   }
   return (

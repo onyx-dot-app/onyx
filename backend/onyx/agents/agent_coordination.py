@@ -136,10 +136,11 @@ class ToolApprovals(Protocol):
         `InputKind.FORM`."""
         ...
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def withdraw_input(self, request: PendingToolInput) -> None:
         """A call that a tool made for the model stopped waiting for this
-        request while its run goes on, for example because its program ended.
-        Ends the request."""
+        request, an approval or a form, while its run goes on, for example
+        because its program ended. Ends the request; an answer already saved
+        stays."""
         ...
 
 

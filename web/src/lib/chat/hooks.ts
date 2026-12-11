@@ -456,7 +456,8 @@ export function useToolQuestionAnswers(
 /**
  * The questions on the selected branch that wait for the user's answer, by
  * request ID, oldest first. A typed message answers them all: it goes to the
- * first, and the server answers every question of its response that waits.
+ * first, and the server answers every question that waits in the turn's root
+ * response and its foreground agents.
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {

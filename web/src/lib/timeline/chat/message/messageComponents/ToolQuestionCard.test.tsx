@@ -666,6 +666,46 @@ test("an MCP server's form names the server, shows its message and has no Other 
   });
 });
 
+test("choosing the chosen option again clears a single-select field only when it is not required", async () => {
+  const fetchSpy = respond(200, {
+    question_request_id: "form-1",
+    continuation,
+  });
+  const user = setupUser();
+  const choiceField = form.questions[0]!;
+  render(
+    <Harness
+      questions={{
+        ...form,
+        questions: [
+          choiceField,
+          { ...choiceField, id: "kept", optional: true },
+        ],
+      }}
+    />
+  );
+
+  const deny = () => screen.getByRole("radio", { name: /^Deny/ });
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "true");
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(deny());
+  expect(deny()).toHaveAttribute("aria-checked", "false");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+    answers: [
+      {
+        question_id: "approval_choice",
+        option_labels: ["Deny"],
+        user_note: null,
+      },
+      { question_id: "kept", option_labels: [], user_note: null },
+    ],
+  });
+});
+
 test("Decline declines the form and the record says so", async () => {
   const fetchSpy = respond(200, {
     question_request_id: "form-1",

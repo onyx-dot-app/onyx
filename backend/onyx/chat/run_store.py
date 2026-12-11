@@ -1751,18 +1751,25 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._form_opened = True
         return pending
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def withdraw_input(self, request: PendingToolInput) -> None:
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                close_pending_approval_requests__no_commit(
-                    session,
-                    ApprovalDecision.EXPIRED,
-                    None,
-                    approval_ids=[UUID(request_id)],
-                )
+                if request.approval:
+                    close_pending_approval_requests__no_commit(
+                        session,
+                        ApprovalDecision.EXPIRED,
+                        None,
+                        approval_ids=[UUID(request.request_id)],
+                    )
+                elif _is_question(request):
+                    resolve_question_requests__no_commit(
+                        session,
+                        QuestionOutcome.CANCELLED,
+                        question_request_ids=[UUID(request.request_id)],
+                    )
                 session.commit()
         except Exception:
-            logger.exception("Could not end a tool approval request")
+            logger.exception("Could not end a tool input request")
 
     def reject_waiting_inputs(self) -> None:
         """Save the user's Stop as the rejection of the approval requests that

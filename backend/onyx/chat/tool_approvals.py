@@ -301,7 +301,7 @@ class StorelessAutoApprovals(ToolApprovals):
             )
         )
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def withdraw_input(self, request: PendingToolInput) -> None:  # noqa: ARG002
         """No request is ever opened."""
 
 
