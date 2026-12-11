@@ -82,6 +82,7 @@ when content appears or leaves.
 | `swapKey`   | `React.Key`           | —           | Identity of the content. A change swaps |
 | `direction` | `"forward" \| "back"` | `"forward"` | Which way the content moves on a swap   |
 | `axis`      | `"block" \| "inline"` | `"block"`   | Which size follows the content          |
+| `align`     | `"start" \| "end"`    | `"start"`   | Which end of the box the content keeps to on the block axis; `"end"` opens a bottom-anchored panel upward |
 | `children`  | `ReactNode`           | —           | The content for the current `swapKey`   |
 
 A change of `swapKey` plays three phases, one after the other:

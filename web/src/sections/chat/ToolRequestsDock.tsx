@@ -189,7 +189,9 @@ function ChatRequestsDock({
       </div>
       {/* Each request has its own card: a decided one swaps out, and the
           next one swaps in. */}
-      <Presence.Swap swapKey={shown.id}>
+      {/* The dock sits on the input bar, so a card that unfolds opens
+          upward. */}
+      <Presence.Swap swapKey={shown.id} align="end">
         <div
           data-dock-card=""
           key={shown.id}

@@ -77,6 +77,12 @@ type PresenceSwapProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   direction?: PresenceSwapDirection;
   /** @default "block" */
   axis?: PresenceSwapAxis;
+  /**
+   * Which end of the box the content keeps to on the block axis while the
+   * box follows a new height. `"end"` keeps it at the bottom, so content that
+   * grows opens upward, as a bottom-anchored panel does. @default "start"
+   */
+  align?: "start" | "end";
   children: React.ReactNode;
 };
 
@@ -291,6 +297,7 @@ function PresenceSwap({
   swapKey,
   direction = "forward",
   axis = "block",
+  align = "start",
   children,
   ...props
 }: PresenceSwapProps) {
@@ -388,6 +395,7 @@ function PresenceSwap({
       {...props}
       className="opal-presence-swap"
       data-swap-axis={axis}
+      data-swap-align={align === "end" ? "end" : undefined}
       style={
         size === null
           ? undefined
