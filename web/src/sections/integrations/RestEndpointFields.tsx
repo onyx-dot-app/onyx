@@ -251,10 +251,13 @@ export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 export interface EndpointRow {
-  method: HttpMethod;
+  /** Null when the line does not start with a method that the server takes. */
+  method: HttpMethod | null;
   path: string;
   name: string;
-  /** Preserves an unrecognized raw line when switching between views. */
+  /** The line as read. The row serializes to it until the user changes the
+   * row, because the server matches a line of a stored endpoint by its exact
+   * text. */
   raw?: string;
 }
 
@@ -276,30 +279,31 @@ export function parseEndpointLine(line: string): EndpointRow {
   if (!trimmed) {
     return { method: "GET", path: "", name: "" };
   }
-  const match = trimmed.match(
-    /^([\S\uFEFF]+)(?:[^\S\uFEFF]+([\S\uFEFF]+)(?:[^\S\uFEFF]+([\s\S]*))?)?$/
-  );
-  if (!match) {
-    return { method: "GET", path: trimmed, name: "" };
-  }
-  const first = match[1] ?? "";
-  const second = match[2] ?? "";
-  const third = match[3] ?? "";
+  const [first = "", second = "", third = ""] = splitWords(trimmed, 3);
   const upper = first.toUpperCase();
   const method = HTTP_METHODS.find((m) => m === upper);
-  if (method) {
-    return {
-      method,
-      path: second,
-      name: third,
-    };
+  if (method) return { method, path: second, name: third, raw: line };
+  // A line that starts with a path has no method. Any other first word is a
+  // method that the server does not take.
+  if (first.startsWith("/")) {
+    const [path = "", name = ""] = splitWords(trimmed, 2);
+    return { method: null, path, name, raw: line };
   }
-  return {
-    method: "GET",
-    path: trimmed,
-    name: "",
-    raw: line,
-  };
+  return { method: null, path: second, name: third, raw: line };
+}
+
+/** Splits like Python `str.split(maxsplit=count - 1)`. */
+function splitWords(text: string, count: number): string[] {
+  const words: string[] = [];
+  let rest = text;
+  while (words.length < count - 1) {
+    const gap = rest.search(/[^\S\uFEFF]/);
+    if (gap === -1) break;
+    words.push(rest.slice(0, gap));
+    rest = rest.slice(gap).replace(EDGE_WS, "");
+  }
+  words.push(rest);
+  return words;
 }
 
 export function serializeEndpointRow(row: EndpointRow): string {
@@ -307,9 +311,11 @@ export function serializeEndpointRow(row: EndpointRow): string {
   const path = row.path.replace(EDGE_WS, "").replace(INNER_WS, "%20");
   const name = row.name.replace(EDGE_WS, "").replace(/[\r\n]+/g, " ");
   if (!path && !name) return "";
-  if (path && name) return `${row.method} ${path} ${name}`;
-  if (path) return `${row.method} ${path}`;
-  return `${row.method} ${name}`;
+  // The line format has no place for a name with no path: the name would be
+  // read as the path. The line keeps only the method, and the server asks
+  // for the path on that row.
+  const words = path ? [row.method, path, name] : [row.method];
+  return words.filter(Boolean).join(" ");
 }
 
 export function parseEndpointLines(value: string): EndpointRow[] {
@@ -441,17 +447,17 @@ export function EndpointLinesField({
             height="auto"
           >
             <div className="w-28 shrink-0">
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("endpoints.methodLabel")}
               </Text>
             </div>
             <div className="flex-1 min-w-0">
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("endpoints.pathLabel")}
               </Text>
             </div>
             <div className="flex-1 min-w-0">
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("endpoints.nameLabel")}
               </Text>
             </div>
@@ -473,8 +479,7 @@ export function EndpointLinesField({
                     <InputSingleSelect
                       aria-label={t("endpoints.method", { index: index + 1 })}
                       placeholder={t("endpoints.methodLabel")}
-                      value={row.method}
-                      defaultOption="GET"
+                      value={row.method ?? ""}
                       disabled={disabled}
                       options={HTTP_METHODS.map((method) => ({
                         value: method,

@@ -225,6 +225,9 @@ export class AdminIntegrationDetailPage {
   }
 
   async expectEndpoints(endpoints: string[]): Promise<void> {
+    await expect(
+      this.activePanel.getByRole("textbox", { name: /^Path for endpoint \d+$/ })
+    ).toHaveCount(endpoints.length);
     for (let i = 0; i < endpoints.length; i++) {
       const line = endpoints[i];
       const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);

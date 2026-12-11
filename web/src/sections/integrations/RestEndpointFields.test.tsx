@@ -42,6 +42,7 @@ describe("parseEndpointLine / serializeEndpointRow", () => {
       method: "GET",
       path: "/tickets?status&limit",
       name: "List open tickets",
+      raw: line,
     });
     expect(serializeEndpointRow(parsed)).toBe(line);
   });
@@ -52,8 +53,9 @@ describe("parseEndpointLine / serializeEndpointRow", () => {
       method: "DELETE",
       path: "/tickets/{id}",
       name: "Delete a ticket",
+      raw: "delete /tickets/{id} Delete a ticket",
     });
-    expect(serializeEndpointRow(parsed)).toBe(
+    expect(serializeEndpointRow({ ...parsed, raw: undefined })).toBe(
       "DELETE /tickets/{id} Delete a ticket"
     );
   });
@@ -82,8 +84,30 @@ describe("parseEndpointLine / serializeEndpointRow", () => {
       method: "GET",
       path: "/items?a\uFEFFb",
       name: "List items",
+      raw: line,
     });
-    expect(serializeEndpointRow(parsed)).toBe(line);
+    expect(serializeEndpointRow({ ...parsed, raw: undefined })).toBe(line);
+  });
+
+  test("keeps the path and the name of a line with a method that is not valid", () => {
+    expect(parseEndpointLine("GTE /tickets List tickets")).toEqual({
+      method: null,
+      path: "/tickets",
+      name: "List tickets",
+      raw: "GTE /tickets List tickets",
+    });
+    expect(parseEndpointLine("/tickets List tickets")).toEqual({
+      method: null,
+      path: "/tickets",
+      name: "List tickets",
+      raw: "/tickets List tickets",
+    });
+  });
+
+  test("does not write a name with no path into the place of the path", () => {
+    expect(
+      serializeEndpointRow({ method: "GET", path: "", name: "List tickets" })
+    ).toBe("GET");
   });
 
   test("serializes empty rows to an empty string", () => {
@@ -162,5 +186,61 @@ describe("EndpointLinesField", () => {
     expect(
       screen.getByText("Put a path that starts with / after the method.")
     ).toBeInTheDocument();
+  });
+
+  test("a change to one row keeps the text of the other lines", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(<ControlledField initial={"GET /a  b Read AB"} />);
+    await user.click(screen.getByRole("button", { name: epCopy.add }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Path for endpoint 2" }),
+      "/c"
+    );
+    await user.click(screen.getByRole("button", { name: epCopy.editAsText }));
+    expect(screen.getByRole("textbox", { name: epCopy.title })).toHaveValue(
+      "GET /a  b Read AB\nGET /c"
+    );
+  });
+
+  test("a new method repairs a line and keeps its path and name", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(<ControlledField initial={"GTE /tickets List tickets"} />);
+    expect(
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/tickets");
+    await user.click(
+      screen.getByRole("combobox", { name: "Method for endpoint 1" })
+    );
+    await user.click(await screen.findByRole("option", { name: "POST" }));
+    expect(screen.getByTestId("serialized")).toHaveTextContent(
+      "POST /tickets List tickets"
+    );
+  });
+
+  test("a name with no path stays in its field after a text edit", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(<ControlledField />);
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" }),
+      "List tickets"
+    );
+    expect(screen.getByTestId("serialized")).toHaveTextContent(/^GET$/);
+    await user.click(screen.getByRole("button", { name: epCopy.editAsText }));
+    await user.type(
+      screen.getByRole("textbox", { name: epCopy.title }),
+      "{Enter}GET /c Read C"
+    );
+    await user.click(
+      screen.getByRole("button", { name: epCopy.structuredView })
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("");
   });
 });
