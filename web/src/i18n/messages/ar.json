@@ -10004,6 +10004,10 @@
           "placeholder": "أدخل اسمًا",
           "required": "أدخل اسمًا."
         },
+        "description": {
+          "title": "الوصف",
+          "placeholder": "اشرح ما يفعله هذا التكامل ومتى يُستخدم"
+        },
         "mcp": {
           "url": {
             "title": "عنوان URL للخادم",

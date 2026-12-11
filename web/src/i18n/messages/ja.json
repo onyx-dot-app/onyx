@@ -10004,6 +10004,10 @@
           "placeholder": "名前を入力",
           "required": "名前を入力してください。"
         },
+        "description": {
+          "title": "説明",
+          "placeholder": "この連携の機能と使用タイミングを説明してください"
+        },
         "mcp": {
           "url": {
             "title": "サーバー URL",

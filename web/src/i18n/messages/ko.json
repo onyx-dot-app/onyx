@@ -10004,6 +10004,10 @@
           "placeholder": "이름 입력",
           "required": "이름을 입력하세요."
         },
+        "description": {
+          "title": "설명",
+          "placeholder": "이 연동의 기능과 사용 시점을 설명하세요"
+        },
         "mcp": {
           "url": {
             "title": "서버 URL",
