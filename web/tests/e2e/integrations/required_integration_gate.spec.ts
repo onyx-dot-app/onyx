@@ -108,7 +108,7 @@ test.describe("Required integration gate @exclusive", () => {
     await gate.expectAppUsable();
   });
 
-  test("an admin continues without connecting once per browser session", async ({
+  test("an admin cannot continue without connecting, and can open the Admin Panel", async ({
     page,
   }) => {
     const gate = new RequiredIntegrationGate(page);
@@ -117,10 +117,13 @@ test.describe("Required integration gate @exclusive", () => {
     await gate.expectVisible();
     await gate.expectRequired(integrationName);
     await gate.expectAdminDescription();
-    await gate.continue();
-    await gate.expectAppUsable();
+    await gate.expectContinueDisabled();
 
-    await page.reload();
-    await gate.expectAppUsable();
+    await gate.openAdminPanel();
+    await gate.expectHidden();
+
+    await gate.gotoApp();
+    await gate.expectVisible();
+    await gate.expectRequired(integrationName);
   });
 });

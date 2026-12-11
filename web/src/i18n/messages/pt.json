@@ -17257,11 +17257,10 @@
     "requiredGate": {
       "title": "Conecte suas ferramentas de trabalho",
       "description": "Seu administrador exige estas integrações. Conecte cada uma para continuar.",
-      "adminDescription": "Os membros precisam conectar estas integrações antes de usar o Onyx. Você pode continuar sem elas porque é administrador.",
+      "adminDescription": "Você precisa conectar estas integrações antes de usar o Onyx. Para alterar quais são obrigatórias, abra o painel de administração.",
+      "adminPanel": "Abrir painel de administração",
       "connected": "Conectada",
       "progress": "{connected} de {total} conectadas",
-      "askAdmin": "Não consegue conectar {name}? Peça ajuda ao seu administrador. Você pode pular por enquanto.",
-      "skip": "Pular por enquanto",
       "continue": "Continuar",
       "signOut": "Sair",
       "signOutFailed": "Não foi possível sair. Tente novamente."

@@ -385,11 +385,10 @@ a dialog of the gate centers on the screen. It shows while any integration's `in
 Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
 stays after it connects (`status.state` is `connected`), and a count shows how many
 rows are connected. A row that stops being required with no connection leaves the
-gate. Continue opens when no row needs a sign-in. An admin can continue at once; the
-choice is kept in `sessionStorage` for the browser tab. After a member's
-connect attempt fails or is abandoned (`IntegrationConnectButton` `onConnectFailed`:
-an OAuth error or cancel, or the credentials modal closed), the gate shows an
-"ask your admin" line and Skip for now, which uses the same `sessionStorage` key. The gate renders nothing for
+gate. Continue opens when no row needs a sign-in. No user has a way past the
+gate, an admin included: a failed or cancelled connect attempt leaves it in place. An admin
+gets a link to `/admin/integrations`; the admin layout does not mount the gate, so an admin
+can always change the setting. The gate renders nothing for
 an anonymous user, until the first `GET /integrations` succeeds (a failed refresh
 keeps the last list), and on an OAuth callback path
 (`lib/oauth/desktopCallback.ts:isOAuthCallbackPath`), so a sign-in can finish.
