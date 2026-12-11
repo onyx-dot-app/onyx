@@ -108,7 +108,7 @@ def schedule_compaction_before_expiry(
 
     The compaction rebuilds the next turn as the server starts one, so only a
     turn that the server starts with the question tool qualifies: one model,
-    no deep research, no bot or incognito chat. A deployment without Celery
+    no bot or incognito chat. A deployment without Celery
     workers sends nothing.
     """
     record = outcome.response.response

@@ -1,4 +1,3 @@
-import { ValidSources } from "@/lib/connectors/types/source";
 import type {
   Connector,
   ConnectorBase,
@@ -86,21 +85,6 @@ export async function updateConnector<T>(
   return await response.json();
 }
 
-export async function deleteConnector(
-  connectorId: number
-): Promise<string | null> {
-  const response = await fetch(`/api/manage/admin/connector/${connectorId}`, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
-  if (response.ok) {
-    return null;
-  }
-  return (await response.json()).detail;
-}
-
 export async function runConnector(
   connectorId: number,
   credentialIds: number[],
@@ -117,34 +101,6 @@ export async function runConnector(
   });
   if (!response.ok) {
     return (await response.json()).detail;
-  }
-  return null;
-}
-
-export async function deleteConnectorIfExistsAndIsUnlinked({
-  source,
-  name,
-}: {
-  source: ValidSources;
-  name?: string;
-}): Promise<string | null> {
-  const connectorsResponse = await fetch("/api/manage/connector");
-  if (connectorsResponse.ok) {
-    const connectors: Connector<any>[] = await connectorsResponse.json();
-    const matchingConnectors = connectors.filter(
-      (connector) =>
-        connector.source === source && (!name || connector.name === name)
-    );
-    if (
-      matchingConnectors.length > 0 &&
-      matchingConnectors[0] &&
-      matchingConnectors[0].credential_ids.length === 0
-    ) {
-      const errorMsg = await deleteConnector(matchingConnectors[0].id);
-      if (errorMsg) {
-        return errorMsg;
-      }
-    }
   }
   return null;
 }

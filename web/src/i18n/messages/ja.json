@@ -10001,6 +10001,10 @@
           "placeholder": "名前を入力",
           "required": "名前を入力してください。"
         },
+        "description": {
+          "title": "説明",
+          "placeholder": "この連携の機能と使用タイミングを説明してください"
+        },
         "mcp": {
           "url": {
             "title": "サーバー URL",
@@ -10049,10 +10053,22 @@
           },
           "endpoints": {
             "title": "エンドポイント",
-            "description": "1 行に 1 つのエンドポイントを入力します: メソッド、パス、任意のクエリパラメーター、名前。各エンドポイントがアクションになります。",
+            "description": "各エンドポイントがアクションになります。'{id}' のようなパスパラメータや ?status&limit のような任意のクエリパラメータを追加できます。",
             "placeholder": "GET /tickets?status&limit チケットを一覧表示",
             "required": "エンドポイントを 1 つ以上追加してください。",
-            "lineError": "{line} 行目 ({text}): {message}"
+            "lineError": "{line} 行目 ({text}): {message}",
+            "methodLabel": "メソッド",
+            "pathLabel": "パス",
+            "nameLabel": "アクション名",
+            "method": "エンドポイント {index} のメソッド",
+            "path": "エンドポイント {index} のパス",
+            "name": "エンドポイント {index} の名前",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "チケット一覧を取得",
+            "add": "エンドポイントを追加",
+            "remove": "エンドポイント {index} を削除",
+            "editAsText": "テキストで編集",
+            "structuredView": "構造化ビュー"
           }
         },
         "graphql": {
@@ -10245,7 +10261,7 @@
           "delete": {
             "label": "アンインストール",
             "confirmTitle": "{name} をアンインストールしますか？",
-            "confirmDescription": "Onyx は統合とその接続およびアクション設定を取り除き、各エージェントとタスクから外します。元に戻すことはできません。",
+            "confirmDescription": "Onyx は統合とその接続およびアクション設定を取り除き、各エージェントとオートメーションから外します。元に戻すことはできません。",
             "confirm": "アンインストール"
           },
           "deleted": "{name} をアンインストールしました。",
@@ -10262,7 +10278,9 @@
             "remove": "{url} を削除",
             "removeFailed": "リンクを削除できませんでした。"
           },
-          "menuFor": "{name} のその他の操作"
+          "menuFor": "{name} のその他の操作",
+          "descriptionPlaceholder": "この連携の機能と使用場面を説明してください",
+          "descriptionSaved": "説明を保存しました。"
         },
         "configuration": {
           "readOnly": "この連携は表示できますが、変更はできません。",
@@ -11840,11 +11858,6 @@
         "attachFilesButton": {
           "tooltip": "ファイルを添付"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
-          "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "このチャットは履歴に表示されず、メモリにも使用されません。"
         },
@@ -12895,19 +12908,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {スケジュールタスクを作成しています} failed {スケジュールタスクを作成できませんでした} canceled {キャンセルしました} other {スケジュールタスクを作成しました}}"
+            "status": "{phase, select, running {オートメーションを作成しています} failed {オートメーションを作成できませんでした} canceled {キャンセルしました} other {オートメーションを作成しました}}"
           },
           "update": {
-            "status": "{phase, select, running {スケジュールタスクを更新しています} failed {スケジュールタスクを更新できませんでした} canceled {キャンセルしました} other {スケジュールタスクを更新しました}}"
+            "status": "{phase, select, running {オートメーションを更新しています} failed {オートメーションを更新できませんでした} canceled {キャンセルしました} other {オートメーションを更新しました}}"
           },
           "delete": {
-            "status": "{phase, select, running {スケジュールタスクを削除しています} failed {スケジュールタスクを削除できませんでした} canceled {キャンセルしました} other {スケジュールタスクを削除しました}}"
+            "status": "{phase, select, running {オートメーションを削除しています} failed {オートメーションを削除できませんでした} canceled {キャンセルしました} other {オートメーションを削除しました}}"
           },
           "list": {
-            "status": "{phase, select, running {スケジュールタスクを確認しています} failed {スケジュールタスクを確認できませんでした} canceled {キャンセルしました} other {スケジュールタスクを確認しました}}"
+            "status": "{phase, select, running {オートメーションを確認しています} failed {オートメーションを確認できませんでした} canceled {キャンセルしました} other {オートメーションを確認しました}}"
           },
           "runNow": {
-            "status": "{phase, select, running {スケジュールタスクの実行を開始しています} failed {スケジュールタスクを開始できませんでした} canceled {キャンセルしました} other {スケジュールタスクの実行を開始しました}}"
+            "status": "{phase, select, running {オートメーションの実行を開始しています} failed {オートメーションを開始できませんでした} canceled {キャンセルしました} other {オートメーションの実行を開始しました}}"
           },
           "task": {
             "nextRun": "{schedule} · 次回の実行 {time} · {timeZone}",
@@ -15071,7 +15084,7 @@
             }
           },
           "scheduledTask": {
-            "title": "毎週のタスクをスケジュール",
+            "title": "毎週のオートメーションをスケジュール",
             "hint": {
               "hr": "チームの成果をまとめる金曜日のアップデート",
               "engineering": "リリース内容をまとめる金曜日のアップデート",
@@ -15490,7 +15503,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "あなたの Chrome",
-        "description": "新しいチャットの開始時に使うブラウザです。各チャットは独自の「あなたの Chrome」スイッチを保持します。サイドパネルのチャットは、接続されているときにあなたの Chrome を使います。あなたの Chrome には Onyx 拡張機能が必要です。その他のチャットでは、Chrome が接続されていない場合、エージェントが接続を求めます。マルチモデルと Deep Research の応答はブラウザを使いません。",
+        "description": "新しいチャットの開始時に使うブラウザです。各チャットは独自の「あなたの Chrome」スイッチを保持します。サイドパネルのチャットは、接続されているときにあなたの Chrome を使います。あなたの Chrome には Onyx 拡張機能が必要です。その他のチャットでは、Chrome が接続されていない場合、エージェントが接続を求めます。マルチモデルの応答はブラウザを使いません。",
         "sandboxOption": "サンドボックスブラウザー",
         "title": "既定のブラウザー"
       },
@@ -16010,7 +16023,7 @@
         "label": "チャット"
       },
       "scheduled": {
-        "label": "スケジュール"
+        "label": "オートメーション"
       }
     },
     "appSidebar": {
@@ -16768,7 +16781,9 @@
           "notUsed": "Onyx では使用しない部分",
           "localServers": "ローカル MCP サーバー ({count})",
           "remoteServers": "Onyx が使用できないリモート MCP サーバー ({count})",
-          "skippedHooks": "Onyx がスキップするフック ({count})"
+          "skippedHooks": "Onyx がスキップするフック ({count})",
+          "inChat": "チャットで使う",
+          "copyChatName": "{name} をコピー"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
@@ -16777,7 +16792,10 @@
           "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
           "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
-          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。"
+          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。",
+          "sourceBuiltIn": "{plugin} の一部 · Onyx に組み込み",
+          "editBuiltIn": "Onyx に組み込まれている {plugin} の一部です。変更できません。",
+          "inChat": "チャットでは: {name}"
         },
         "actions": {
           "share": "共有",
@@ -17403,7 +17421,12 @@
         "title": "問題",
         "unavailable": "{kind, select, plugin {このプラグインのオンとオフを切り替えることはできません。} other {このスキルのオンとオフを切り替えることはできません。}}",
         "invalid": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
-      }
+      },
+      "editDescription": "編集",
+      "addDescription": "説明を追加",
+      "save": "保存",
+      "saving": "保存中…",
+      "cancel": "キャンセル"
     },
     "skillPage": {
       "title": "スキル",
@@ -17539,7 +17562,7 @@
       "weekly": "毎週{days} {time}"
     },
     "list": {
-      "new": "新しいタスク"
+      "new": "新しいオートメーション"
     },
     "actions": {
       "runNow": "1回実行",
@@ -17551,16 +17574,16 @@
       "toasts": {
         "runQueued": "「{name}」の実行を開始しました。",
         "runFailed": "実行を開始できませんでした。",
-        "resumed": "タスクを再開しました。",
-        "paused": "タスクを一時停止しました。",
-        "completed": "このタスクにはこれ以上の実行がないため、完了しました。",
-        "statusFailed": "タスクのステータスを変更できませんでした。",
+        "resumed": "オートメーションを再開しました。",
+        "paused": "オートメーションを一時停止しました。",
+        "completed": "このオートメーションにはこれ以上の実行がないため、完了しました。",
+        "statusFailed": "オートメーションのステータスを変更できませんでした。",
         "deleted": "「{name}」を削除しました。",
-        "deleteFailed": "タスクを削除できませんでした。"
+        "deleteFailed": "オートメーションを削除できませんでした。"
       },
       "confirmDelete": {
         "title": "「{name}」を削除しますか？",
-        "description": "タスクの実行は停止します。過去の実行のチャットは保持されます。",
+        "description": "オートメーションの実行は停止します。過去の実行のチャットは保持されます。",
         "submit": "削除"
       }
     },
@@ -17573,10 +17596,11 @@
       "markAllViewed": "すべて既読にする",
       "markAllViewedFailed": "実行を既読にできませんでした。もう一度お試しください。",
       "trigger": "{source, select, MANUAL_RUN_NOW {1回実行} other {スケジュール}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、タスクは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、タスクは一時停止されました。} other {失敗: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {失敗: 実行が時間内に開始されませんでした。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、オートメーションは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、オートメーションは一時停止されました。} needs_integration {失敗: 連携へのサインインが必要です。} other {失敗: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携を待っています。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。} other {スキップしました。}}",
       "retiredDetail": "利用できなくなりました",
       "errorDetail": "失敗: {detail}",
+      "needsIntegration": "失敗: この実行を完了するには、実行のチャットで {names} を接続してください。",
       "columns": {
         "started": "開始",
         "status": "ステータス",
@@ -17587,19 +17611,19 @@
       "closed": {
         "queued": "この実行はまだ開始されていないため、開くチャットはありません。",
         "skipped": "この実行はスキップされたため、開くチャットはありません。",
-        "noChat": "この実行には開くチャットがありません。チャットの開始前に終了したか、スケジュールされたタスクがチャットに移行する前の実行です。",
+        "noChat": "この実行には開くチャットがありません。チャットの開始前に終了したか、オートメーションがチャットに移行する前の実行です。",
         "deleted": "この実行のチャットは削除されたため、開くチャットがありません。",
-        "retired": "この実行はもう利用できません。スケジュールされたタスクがチャットに移行する前の実行は開けません。"
+        "retired": "この実行はもう利用できません。オートメーションがチャットに移行する前の実行は開けません。"
       },
       "empty": {
         "title": "まだ実行はありません",
-        "description": "タスクは発火するたびに実行を追加します。今すぐ開始するには「1回実行」を使用してください。"
+        "description": "オートメーションは発火するたびに実行を追加します。今すぐ開始するには「1回実行」を使用してください。"
       }
     },
     "detail": {
-      "title": "タスク",
-      "back": "スケジュール",
-      "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
+      "title": "オートメーション",
+      "back": "オートメーション",
+      "loadFailed": "このオートメーションを読み込めませんでした。",
       "tabs": {
         "runs": "実行",
         "overview": "概要"
@@ -17615,14 +17639,14 @@
         "never": "なし"
       },
       "menu": "その他の操作",
-      "notFound": "このスケジュールタスクは削除されたか、別のユーザーのタスクです。"
+      "notFound": "このオートメーションは削除されたか、別のユーザーのオートメーションです。"
     },
     "editor": {
-      "newTitle": "新しいタスク",
+      "newTitle": "新しいオートメーション",
       "userLoadFailed": "アカウントを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
-      "editTitle": "タスクを編集",
+      "editTitle": "オートメーションを編集",
       "description": "各実行は、デフォルトのエージェントを使用する新しいチャットにプロンプトを送信します。",
-      "loadFailed": "このスケジュールされたタスクを読み込めませんでした。",
+      "loadFailed": "このオートメーションを読み込めませんでした。",
       "save": "保存",
       "saveAndRun": "保存して今すぐ実行",
       "errors": {
@@ -17631,10 +17655,10 @@
         "tooLong": "{max, number} 文字以内で入力してください。"
       },
       "toasts": {
-        "created": "スケジュールされたタスクを作成しました。",
-        "createdAndRun": "スケジュールされたタスクを作成しました。最初の実行を開始しました。",
-        "updated": "スケジュールされたタスクを更新しました。",
-        "saveFailed": "スケジュールされたタスクを保存できませんでした。"
+        "created": "オートメーションを作成しました。",
+        "createdAndRun": "オートメーションを作成しました。最初の実行を開始しました。",
+        "updated": "オートメーションを更新しました。",
+        "saveFailed": "オートメーションを保存できませんでした。"
       },
       "fields": {
         "name": {
@@ -17649,9 +17673,9 @@
         "schedule": {
           "label": "スケジュール",
           "timeZone": "タイムゾーン: {timeZone}",
-          "timeZoneChange": "このタスクは {taskTimeZone} で実行されます。保存すると、あなたのタイムゾーン ({timeZone}) に変わります。",
+          "timeZoneChange": "このオートメーションは {taskTimeZone} で実行されます。保存すると、あなたのタイムゾーン ({timeZone}) に変わります。",
           "readOnly": "エディターではこのスケジュールを表示できません。保存してもスケジュールは変わりません。",
-          "completed": "このタスクは完了しました。スケジュールにこれ以上の実行はありません。",
+          "completed": "このオートメーションは完了しました。スケジュールにこれ以上の実行はありません。",
           "nextRuns": "次回の実行（{timeZone}）: {runs}"
         }
       }
@@ -17660,24 +17684,24 @@
       "title": "{task} のスケジュール実行",
       "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたを待っています。} other {この実行は進行中です。}}",
       "startedAt": "{time} に開始",
-      "viewTask": "タスクを表示"
+      "viewTask": "オートメーションを表示"
     },
     "home": {
-      "title": "スケジュール",
-      "explore": "タスクを探す",
-      "search": "タスクを検索",
-      "empty": "タスク",
+      "title": "オートメーション",
+      "explore": "オートメーションを探す",
+      "search": "オートメーションを検索",
+      "empty": "オートメーション",
       "sections": {
-        "mine": "あなたのタスク",
+        "mine": "あなたのオートメーション",
         "suggested": "おすすめ"
       },
       "row": {
         "nextRun": "{schedule} · 次回実行 {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "タスク",
-      "noTasks": "スケジュール済みのタスクはありません",
-      "loadFailed": "タスクを読み込めませんでした。",
+      "sidebarTitle": "オートメーション",
+      "noTasks": "オートメーションはありません",
+      "loadFailed": "オートメーションを読み込めませんでした。",
       "retry": "再試行"
     },
     "templates": {
@@ -17762,8 +17786,8 @@
     },
     "approval": {
       "headline": {
-        "create": "スケジュールタスクを作成",
-        "resume": "スケジュールタスクを再開"
+        "create": "オートメーションを作成",
+        "resume": "オートメーションを再開"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17771,7 +17795,7 @@
         "count": "{count, plural, one {# 件の連携} other {# 件の連携}}",
         "countNeedsSignIn": "{count, plural, =1 {# 件の連携（サインインが必要）} other {# 件の連携（一部サインインが必要）}}",
         "loadFailed": "連携を読み込めませんでした",
-        "removeHint": "{count, plural, other {このタスクは#件の連携を使用できます。}} 不要なものはタスクページで削除してください。"
+        "removeHint": "{count, plural, other {このオートメーションは#件の連携を使用できます。}} 不要なものはオートメーションページで削除してください。"
       },
       "skills": {
         "count": "{count, plural, one {# 件のスキル} other {# 件のスキル}}",
@@ -17780,17 +17804,17 @@
       "approve": {
         "create": {
           "button": "作成",
-          "ariaLabel": "このスケジュールタスクを作成"
+          "ariaLabel": "このオートメーションを作成"
         },
         "resume": {
           "button": "再開",
-          "ariaLabel": "このスケジュールタスクを再開"
+          "ariaLabel": "このオートメーションを再開"
         }
       },
-      "openTask": "タスクを開く",
+      "openTask": "オートメーションを開く",
       "title": {
-        "create": "{requester} がスケジュールタスクを作成しようとしています",
-        "resume": "{requester} がスケジュールタスクを再開しようとしています"
+        "create": "{requester} がオートメーションを作成しようとしています",
+        "resume": "{requester} がオートメーションを再開しようとしています"
       }
     },
     "integrationProblems": {
@@ -17800,18 +17824,13 @@
         "no_access": "{name}は利用できなくなりました。",
         "removed": "{name}は削除されました。"
       },
-      "title": {
-        "waits": "これらの連携を使う実行は、使えるようになるまで待機します",
-        "without": "これらの連携なしで実行が続きます"
-      },
-      "fix": "エディタで修正",
-      "removeFromTask": "タスクから削除",
-      "removeLabel": "{name}をこのタスクから削除",
+      "removeFromTask": "オートメーションから削除",
+      "removeLabel": "{name}をこのオートメーションから削除",
       "removeFailed": "削除できませんでした。もう一度お試しください。"
     },
     "connectIntegrations": {
       "title": "連携を接続",
-      "description": "連携をオンにするか、サインインします。このタスクに追加され、編集内容は保持されます。",
+      "description": "連携をオンにするか、サインインします。このオートメーションに追加され、編集内容は保持されます。",
       "loading": "連携を読み込み中…",
       "empty": "接続できる連携は他にありません。",
       "browse": "カスタマイズですべて表示",
@@ -17872,7 +17891,7 @@
   "actionPolicies": {
     "appTitle": "{name} の承認設定",
     "title": "承認設定",
-    "taskDescription": "このタスクで使用できる連携と、各アクションの実行方法を選択します。変更はこのタスクにのみ適用されます。",
+    "taskDescription": "このオートメーションで使用できる連携と、各アクションの実行方法を選択します。変更はこのオートメーションにのみ適用されます。",
     "userManagement": "ユーザーによる承認設定の管理を許可",
     "userManagementDescription": "ユーザーは利用可能なアクションの承認設定を変更できます。",
     "loading": "承認設定を読み込み中…",
@@ -17881,14 +17900,14 @@
     "saving": "保存中…",
     "cancel": "キャンセル",
     "emptyActions": "既知のアクションがありません。不明なアクションには承認が必要です。",
-    "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してタスクを再実行してください。",
-    "enableAppForTask": "このタスクで{app}を有効にする",
-    "disabledForTask": "このタスクで無効",
+    "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してオートメーションを再実行してください。",
+    "enableAppForTask": "このオートメーションで{app}を有効にする",
+    "disabledForTask": "このオートメーションで無効",
     "taskAppsTitle": "統合",
     "taskAccessTitle": "統合へのアクセス",
-    "noEnabledApps": "このタスクでオンになっている統合はありません。",
+    "noEnabledApps": "このオートメーションでオンになっている統合はありません。",
     "actionPolicies": "承認設定",
-    "taskModalDescription": "変更はタスクの保存時に適用されます。ワークスペースの制限は常に適用されます。",
+    "taskModalDescription": "変更はオートメーションの保存時に適用されます。ワークスペースの制限は常に適用されます。",
     "searchActions": "アクションを検索",
     "setPermissions": "権限を設定",
     "applyMatching": "一致する編集可能なアクション {count} 件",
@@ -17899,7 +17918,7 @@
     "taskPolicyCounts": "許可 {allow} ·確認 {ask} · ブロック {blocked}",
     "actionSetting": "{action} の設定",
     "lockedAllow": "このアクションにはワークスペースの設定が適用されるため、許可は効果がありません。",
-    "newTaskIntegrationsDescription": "このタスクで使用できる接続済みの連携を選択します。変更するまで、各アクションは連携の設定を使用します。",
+    "newTaskIntegrationsDescription": "このオートメーションで使用できる接続済みの連携を選択します。変更するまで、各アクションは連携の設定を使用します。",
     "emptyIntegrations": "接続済みの連携はありません。",
     "notRunnable": "{name} は現在実行できません。これを使う実行は、使えるようになるまで待機します。",
     "moreIntegrations": {

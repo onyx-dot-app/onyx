@@ -53,13 +53,13 @@ def test_failing_user_is_reported_and_the_others_sync(
         )
     )
 
-    assert [item.id for item in items] == [
-        "folder-a@a.com",
+    assert sorted(item.id for item in items) == [
         "b@a.com",
+        "folder-a@a.com",
         "folder-c@a.com",
     ]
-    failure = items[1]
-    assert isinstance(failure, SyncEntityFailure)
+    [failure] = [item for item in items if isinstance(item, SyncEntityFailure)]
+    assert failure.id == "b@a.com"
     assert failure.kind == SyncEntityKind.USER
     assert failure.message == "403 for b"
 

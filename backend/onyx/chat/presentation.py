@@ -56,6 +56,7 @@ from onyx.chat.renderer import (
     question_resolved,
     tool_renderer,
 )
+from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
 from onyx.chat.response import response_record, tool_arguments_for_display
 from onyx.chat.tool_approvals import ended_answer
 from onyx.chat.tool_questions import question_answer
@@ -66,7 +67,6 @@ from onyx.chat.tool_results import (
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.db.enums import ApprovalDecidedVia
-from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
 from onyx.server.query_and_chat.placement import Placement

@@ -14,9 +14,9 @@ from onyx.agents.models import (
     ToolExecutionRecord,
 )
 from onyx.chat.models import ChatMessageMetadata, MessageRendering, ResponseRecord
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.chat.tool_results import restored_result_details, saved_result_details
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.llm.models import (
     AssistantMessage,
     Message,

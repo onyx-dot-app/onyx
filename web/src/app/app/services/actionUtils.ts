@@ -56,7 +56,3 @@ export function getIconForAction(
   if (isOpenUrlTool(action)) return SvgLink;
   return SvgCpu;
 }
-
-export function hasSearchToolsAvailable(tools: ToolSnapshot[]): boolean {
-  return tools.some((tool) => isSearchTool(tool) || isWebSearchTool(tool));
-}

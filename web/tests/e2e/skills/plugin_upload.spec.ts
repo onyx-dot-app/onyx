@@ -3,7 +3,7 @@ import {
   test,
   type APIRequestContext,
   type Browser,
-} from "@playwright/test";
+} from "@tests/e2e/fixtures/base";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { CustomizePluginPage } from "@tests/e2e/pages/CustomizePluginPage";
 import { pluginZip, zipFile } from "@tests/e2e/utils/plugins";

@@ -70,7 +70,7 @@ prepare_chat_turn                        chat/process_message.py
      fits    -> file_texts, image_files  -> project message (context-assembly)
      too big -> use_as_search_filter     -> no file text in the prompt
   determine_search_params                project_id_filter, persona_id_filter, search usage
-create_chat_agent                        chat/execution.py: rejects deep research in a project
+prepare_chat_turn                        chat/process_message.py: refuses the deep_research option in a project
 ```
 
 **The fit check.** `extract_context_files` sums `token_count` for every file
@@ -167,8 +167,8 @@ get tool metadata.
   a conflict. When the agent replaces the base system prompt, only
   the project instructions go in this message, so the agent text is not sent
   twice.
-- **No deep research in projects.** `chat/execution.py:create_chat_agent`
-  raises for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
+- **No deep research in projects.** `chat/process_message.py:prepare_chat_turn`
+  refuses the `deep_research` option for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
   is active.
 
 ---

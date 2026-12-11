@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ 'Deep Research' if harness == 'research' else 'Chat' }} · Prompt visualizer</title>
+  <title>Chat · Prompt visualizer</title>
   <style>{% include "viewer.css" %}</style>
 </head>
 <body>
@@ -22,7 +22,6 @@
     {% for key, value in overrides.items() %}
       <input type="hidden" name="{{ key }}" value="{{ value }}">
     {% endfor %}
-    {% if harness == 'research' %}<input type="hidden" name="harness" value="research">{% endif %}
     <input type="hidden" name="stage" value="{{ stage }}">
     <input type="hidden" name="setting" id="selected-setting" value="{{ selected_setting }}">
 
@@ -54,28 +53,19 @@
             <strong>Walkthrough instructions</strong>
             <p>Follow the graph from left to right. Select a stage, choose a branch, then select an option to update the prompt. Use the stage switches for on/off settings. Use Back and Next to move through stages.</p>
             <p>Drag or scroll to pan. Use the zoom controls to change the map size.</p>
-            {% if harness == 'chat' %}<p>Choose <b>Final model input</b> to inspect the complete prompt with your current settings.</p>{% else %}<p>Each phase shows one model request. Choose <b>Report request</b> to see what the report writer receives.</p>{% endif %}
+            <p>Choose <b>Final model input</b> to inspect the complete prompt with your current settings.</p>
           </div>
         </div>
         <div class="harness-controls">
-          <nav class="branch-control" aria-label="Agent harness">
-            <span class="branch-label">Harness</span>
+          <nav class="branch-control" aria-label="Code mode" aria-describedby="code-mode-help">
+            <span class="branch-label">Code mode</span>
             <div class="branch-options">
-              <a href="{{ chat_url }}" {% if harness == 'chat' %}aria-current="page"{% endif %}>Chat</a>
-              <a href="{{ research_url }}" {% if harness == 'research' %}aria-current="page"{% endif %}>Deep Research</a>
+              {% for mode in ['On', 'Off'] %}
+                <a href="{{ path_url(stage=stage, setting=selected_setting, changes={'Code mode': mode}) }}" data-mode="{{ mode }}" {% if choices['Code mode'] == mode %}aria-current="true"{% endif %}>{{ mode }}</a>
+              {% endfor %}
             </div>
           </nav>
-          {% if harness == 'chat' %}
-            <nav class="branch-control" aria-label="Code mode" aria-describedby="code-mode-help">
-              <span class="branch-label">Code mode</span>
-              <div class="branch-options">
-                {% for mode in ['On', 'Off'] %}
-                  <a href="{{ path_url(stage=stage, setting=selected_setting, changes={'Code mode': mode}) }}" data-mode="{{ mode }}" {% if choices['Code mode'] == mode %}aria-current="true"{% endif %}>{{ mode }}</a>
-                {% endfor %}
-              </div>
-            </nav>
-            <p class="mode-note" id="code-mode-help">{% if choices['Code mode'] == 'On' %}The model calls eligible tools through a code program.{% else %}The model receives each offered tool as a separate definition.{% endif %}</p>
-          {% endif %}
+          <p class="mode-note" id="code-mode-help">{% if choices['Code mode'] == 'On' %}The model calls eligible tools through a code program.{% else %}The model receives each offered tool as a separate definition.{% endif %}</p>
         </div>
         {% set active_name, active_desc, _ = stages[stage] %}
         {% set group = graph_groups[stage] %}
@@ -107,7 +97,7 @@
             {% endif %}
           </section>
         {% endif %}
-        {% if harness == 'chat' and stage == 0 and choices['Tools'] in ['New workspace', 'Connected workspace'] %}
+        {% if stage == 0 and choices['Tools'] in ['New workspace', 'Connected workspace'] %}
           <details class="workspace-assumptions">
             <summary>{{ choices['Tools'] }} assumptions</summary>
             {% if choices['Tools'] == 'Connected workspace' %}
@@ -211,7 +201,7 @@
             <p class="stage-caption">Stage {{ viewed_stage + 1 }} of {{ stages|length }} <span aria-hidden="true">/</span> {{ stages[viewed_stage][0] }}</p>
           </div>
           <div class="view-switch" role="group" aria-label="Message assembly">
-            {% set view_labels = ('At this step', 'Final model input') if harness == 'chat' else ('Selected call', 'Report request') %}
+            {% set view_labels = ('At this step', 'Final model input') %}
             {% for label, value in [(view_labels[0], false), (view_labels[1], true)] %}
               <button name="final" value="{{ 'true' if value else 'false' }}"
                       aria-pressed="{{ 'true' if final == value else 'false' }}">{{ label }}</button>
@@ -227,11 +217,11 @@
         </div>
       </div>
 
-      {% set final_tools_url = path_url(stage=stage, setting=selected_setting, final=true if harness == 'chat' else final) ~ '#tools' %}
+      {% set final_tools_url = path_url(stage=stage, setting=selected_setting, final=true) ~ '#tools' %}
       <div class="transcript">
         <div id="messages" role="tabpanel" aria-labelledby="tab-messages" tabindex="0">
           <div class="message-actions">
-            <a class="final-tools-link" href="{{ final_tools_url }}">{{ 'View final tool definitions' if harness == 'chat' else 'View tools for this call' }} <span aria-hidden="true">→</span></a>
+            <a class="final-tools-link" href="{{ final_tools_url }}">View final tool definitions <span aria-hidden="true">→</span></a>
             {% if messages|length > 1 %}
               <button type="button" id="toggle-messages">Expand all</button>
             {% endif %}
@@ -334,9 +324,9 @@
         {% endmacro %}
         <div id="tools" role="tabpanel" aria-labelledby="tab-tools" tabindex="0" hidden>
           {% if definitions %}
-            <h3 class="inspector-title">{{ 'Final tool definitions' if harness == 'chat' and (final or viewed_stage == stages|length - 1) else 'Tool definitions' }}</h3>
+            <h3 class="inspector-title">{{ 'Final tool definitions' if final or viewed_stage == stages|length - 1 else 'Tool definitions' }}</h3>
             <p class="inspector-note">{{ config.model_name }} · Tool choice <code>{{ options.tool_choice.value }}</code></p>
-            {% if harness == 'chat' and choices['Tools'] == 'All tools' %}
+            {% if choices['Tools'] == 'All tools' %}
               <p class="inspector-note"><strong>All tools sample.</strong> This view combines tools from different deployments. File reader requires a disabled vector index (Onyx Lite). Internal search requires an enabled index.</p>
             {% endif %}
             <div class="tools-toolbar">
@@ -362,7 +352,7 @@
             {% endfor %}
             <p class="inspector-empty" id="no-tool-matches" role="status" hidden>No matching tools or functions.</p>
           {% else %}
-            <p class="inspector-empty">{{ 'No tools configured for this path.' if harness == 'chat' else 'This call offers no tools.' }}</p>
+            <p class="inspector-empty">No tools configured for this path.</p>
           {% endif %}
         </div>
 
@@ -377,7 +367,7 @@
         <div id="raw" role="tabpanel" aria-labelledby="tab-raw" tabindex="0" hidden>
           <div class="request-heading">
             <h3 class="group-title">Model request preview</h3>
-            <a class="final-tools-link" href="{{ final_tools_url }}">{{ 'View final tool definitions' if harness == 'chat' else 'View tools for this call' }} <span aria-hidden="true">→</span></a>
+            <a class="final-tools-link" href="{{ final_tools_url }}">View final tool definitions <span aria-hidden="true">→</span></a>
           </div>
           <p class="inspector-note">{{ config.model_provider }} · Reasoning effort: {{ options.reasoning_effort.value }}. Fields below show the selected stage before provider-specific formatting.</p>
           <pre id="request-json">{{ request_fields|tojson(indent=2) }}</pre>
