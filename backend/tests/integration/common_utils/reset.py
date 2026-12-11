@@ -1,6 +1,8 @@
 import logging
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,17 +11,27 @@ import psycopg2.extensions
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from kombu import Queue
 from psycopg2 import sql
 from sqlalchemy.orm import Session
+from tenacity import (
+    RetryError,
+    Retrying,
+    retry_if_result,
+    stop_before_delay,
+    wait_fixed,
+)
 
+from onyx.background.celery.apps.client import celery_app
 from onyx.configs.app_configs import (
     CACHE_BACKEND,
+    DISABLE_VECTOR_DB,
     POSTGRES_HOST,
     POSTGRES_PASSWORD,
     POSTGRES_PORT,
     POSTGRES_USER,
 )
-from onyx.configs.constants import CacheBackendType
+from onyx.configs.constants import CELERY_WORKER_QUEUES, CacheBackendType
 from onyx.db.engine.shard_registry import ALEMBIC_TARGET_URL_ATTRIBUTE
 from onyx.db.engine.sql_engine import (
     build_connection_string,
@@ -35,6 +47,96 @@ from tests.integration.common_utils.timeout import run_with_timeout_multiproc
 logger = setup_logger()
 
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+_CELERY_CONTROL_TIMEOUT_S = 10.0
+_CELERY_DRAIN_TIMEOUT_S = 120.0
+
+
+def celery_worker_name(app_name: str) -> str:
+    """The node name of the worker that this test process starts for a Celery
+    app. The process ID keeps the control commands of a reset away from the
+    workers of another test process on the same broker."""
+    return f"{app_name}@pytest-{os.getpid()}"
+
+
+@contextmanager
+def background_work_stopped() -> Iterator[None]:
+    """Runs the block while no Celery task of this test process runs.
+
+    A task from before a reset must not write into the reset database or file
+    store. So the workers stop taking tasks, the tasks that they hold but did
+    not start are revoked, and the block starts when the running tasks end.
+    Beat keeps sending tasks to the queues. At the end, every queued task is
+    deleted and the workers take tasks again, so only tasks sent after the
+    block run."""
+    if DISABLE_VECTOR_DB:
+        yield
+        return
+
+    consumers = {
+        celery_worker_name(app_name): queues
+        for app_name, queues in CELERY_WORKER_QUEUES.items()
+    }
+    control = celery_app.control
+
+    def tasks_of_every_worker[Task](
+        replies: dict[str, list[Task]] | None,
+    ) -> list[Task]:
+        if replies is None or len(replies) < len(consumers):
+            raise RuntimeError(
+                f"Not every Celery worker replied: {sorted(replies or {})}"
+            )
+        return [task for tasks in replies.values() for task in tasks]
+
+    try:
+        for worker, queues in consumers.items():
+            for queue in queues:
+                if not control.cancel_consumer(
+                    queue,
+                    destination=[worker],
+                    reply=True,
+                    timeout=_CELERY_CONTROL_TIMEOUT_S,
+                ):
+                    raise RuntimeError(f"Worker {worker} did not stop taking {queue}")
+
+        inspector = control.inspect(
+            destination=list(consumers), timeout=_CELERY_CONTROL_TIMEOUT_S
+        )
+        held = [task["id"] for task in tasks_of_every_worker(inspector.reserved())]
+        held += [
+            entry["request"]["id"]
+            for entry in tasks_of_every_worker(inspector.scheduled())
+        ]
+        if held:
+            control.revoke(held)
+
+        try:
+            Retrying(
+                retry=retry_if_result(bool),
+                stop=stop_before_delay(_CELERY_DRAIN_TIMEOUT_S),
+                wait=wait_fixed(0.2),
+            )(lambda: tasks_of_every_worker(inspector.active()))
+        except RetryError as error:
+            running = error.last_attempt.result()
+            raise TimeoutError(
+                f"Celery tasks still run after {_CELERY_DRAIN_TIMEOUT_S}s: "
+                f"{sorted(task['name'] for task in running)}"
+            ) from error
+
+        yield
+    finally:
+        with celery_app.connection_for_write() as connection:
+            for queues in consumers.values():
+                for queue in queues:
+                    Queue(queue, channel=connection.default_channel).purge()
+        for worker, queues in consumers.items():
+            for queue in queues:
+                control.add_consumer(
+                    queue,
+                    destination=[worker],
+                    reply=True,
+                    timeout=_CELERY_CONTROL_TIMEOUT_S,
+                )
 
 
 def alembic_config(config_name: str = "alembic") -> Config:
@@ -399,7 +501,8 @@ def reset_file_store() -> None:
     """Reset the FileStore."""
     filestore = get_default_file_store()
     for file_record in filestore.list_files_by_prefix(""):
-        filestore.delete_file(file_record.file_id)
+        # The file of a running upload can go after the listing.
+        filestore.delete_file(file_record.file_id, error_on_missing=False)
 
 
 def reset_all() -> None:
@@ -414,12 +517,13 @@ def reset_all() -> None:
         logger.info("Skipping reset.")
         return
 
-    logger.info("Resetting Postgres...")
-    reset_postgres()
-    logger.info("Resetting the cache...")
-    reset_cache()
-    logger.info("Resetting FileStore...")
-    reset_file_store()
+    with background_work_stopped():
+        logger.info("Resetting Postgres...")
+        reset_postgres()
+        logger.info("Resetting the cache...")
+        reset_cache()
+        logger.info("Resetting FileStore...")
+        reset_file_store()
 
 
 def reset_all_multitenant() -> None:
@@ -433,8 +537,9 @@ def reset_all_multitenant() -> None:
         logger.info("SKIPPING multitenant reset due to SKIP_RESET=true")
         return
 
-    logger.info("Resetting Postgres for all tenants...")
-    reset_postgres_multitenant()
-    logger.info("Resetting the cache...")
-    reset_cache()
+    with background_work_stopped():
+        logger.info("Resetting Postgres for all tenants...")
+        reset_postgres_multitenant()
+        logger.info("Resetting the cache...")
+        reset_cache()
     logger.info("Finished resetting all.")

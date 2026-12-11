@@ -9,6 +9,7 @@ from onyx.db.models import IndexAttempt, IndexingStatus
 from onyx.db.search_settings import get_current_search_settings
 from onyx.server.documents.models import IndexAttemptSnapshot, PaginatedReturn
 from tests.integration.common_utils.constants import API_SERVER_URL, MAX_DELAY
+from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestIndexAttempt, DATestUser
 
@@ -191,6 +192,7 @@ class IndexAttemptManager:
                 print(
                     f"IndexAttempt {index_attempt_id} completed with status {index_attempt.status}"
                 )
+                DocumentIndexClient().refresh()
                 return
 
             elapsed = time.monotonic() - start
@@ -247,6 +249,7 @@ class IndexAttemptManager:
                 if not (attempt.status and attempt.status.is_terminal())
             ]
             if not unfinished:
+                DocumentIndexClient().refresh()
                 return attempts
 
             elapsed = time.monotonic() - start

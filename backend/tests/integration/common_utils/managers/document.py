@@ -116,6 +116,7 @@ class DocumentManager:
                 headers=api_key.headers,
             )
             response.raise_for_status()
+        DocumentIndexClient().refresh()
 
         print(
             f"Seeding docs for api_key_id={api_key.api_key_id} completed successfully."
@@ -151,6 +152,7 @@ class DocumentManager:
             headers=api_key.headers,
         )
         response.raise_for_status()
+        DocumentIndexClient().refresh()
 
         print(
             f"Seeding doc for api_key_id={api_key.api_key_id} completed successfully."
@@ -293,4 +295,5 @@ class IngestionManager(DocumentManager):
             headers=api_key.headers,
         )
         response.raise_for_status()
+        DocumentIndexClient().refresh()
         print(f"Deleted document {document_id} successfully.")

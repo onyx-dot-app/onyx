@@ -100,6 +100,7 @@ from tests.integration.common_utils.managers.user_group import (  # noqa: E402
 from tests.integration.common_utils.reset import (  # noqa: E402
     _seed_dev_license_if_set,
     alembic_config,
+    celery_worker_name,
     reset_all,
     reset_all_multitenant,
     restore_postgres_from_template,
@@ -219,7 +220,7 @@ def _start_celery_workers(
             "-A",
             f"onyx.background.celery.versioned_apps.{app_name}",
             "worker",
-            f"--hostname={app_name}@%n",
+            f"--hostname={celery_worker_name(app_name)}",
             "--pool=threads",
             # Startup sync and event broadcasts between workers add seconds
             # to boot and nothing in the tests uses them.

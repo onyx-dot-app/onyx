@@ -55,7 +55,7 @@ class DocumentIndexClient:
     """
 
     def __init__(self) -> None:
-        self._client = OpenSearch(
+        self.opensearch = OpenSearch(
             hosts=[{"host": OPENSEARCH_HOST, "port": OPENSEARCH_REST_API_PORT}],
             http_auth=(OPENSEARCH_ADMIN_USERNAME, OPENSEARCH_ADMIN_PASSWORD),
             use_ssl=OPENSEARCH_USE_SSL,
@@ -68,14 +68,11 @@ class DocumentIndexClient:
         with get_session_with_current_tenant() as db_session:
             return get_current_search_settings(db_session).index_name
 
-    def refresh(self) -> bool:
-        """Make chunks indexed just before the call visible to searches and
-        id reads. False when the index does not exist yet."""
-        try:
-            self._client.indices.refresh(index=self.index_name)
-        except NotFoundError:
-            return False
-        return True
+    def refresh(self) -> None:
+        """Make the writes done before the call visible to searches, in every
+        index: a write during a reindex also goes to the index that the reindex
+        builds."""
+        self.opensearch.indices.refresh()
 
     def get_chunks_by_document_id(
         self, document_ids: list[str], wanted_chunk_count: int = 1_000
@@ -83,15 +80,14 @@ class DocumentIndexClient:
         """Returns the stored fields (``_source``) of every chunk that belongs
         to one of the given documents."""
         index_name = self.index_name
-        if not self.refresh():
-            return []
+        self.refresh()
 
         body: dict[str, Any] = {
             "size": wanted_chunk_count,
             "query": {"terms": {"document_id": document_ids}},
         }
         try:
-            result = self._client.search(index=index_name, body=body)
+            result = self.opensearch.search(index=index_name, body=body)
         except NotFoundError:
             return []
 
