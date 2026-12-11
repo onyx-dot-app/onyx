@@ -1,9 +1,7 @@
 """pin plugin hooks to the version a user turned on
 
-Adds user_plugin_preference.enabled_version_id: the current version of the
-plugin when the user last turned it on. A share recipient runs only the hooks
-of that version. Each row that is on now gets the plugin's current version,
-so the hooks that run today keep running.
+A share recipient runs only the hooks of enabled_version_id. Rows that are on
+get the current version, so the hooks that run today keep running.
 
 Revision ID: c9304887effc
 Revises: a3c51e9d27f4

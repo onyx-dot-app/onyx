@@ -1105,9 +1105,8 @@ def set_plugin_preferences__no_commit(
     enabled: bool,
     db_session: Session,
 ) -> None:
-    """Write the user's on/off choice. Each time the user turns a plugin on,
-    enabled_at is set and enabled_version_id becomes the plugin's current
-    version."""
+    """Write the user's on/off choice. enabled_at is set each time the user
+    turns a plugin on."""
     ids = sorted(set(plugin_ids))
     if not ids:
         return

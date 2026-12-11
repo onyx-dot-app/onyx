@@ -1115,16 +1115,12 @@ the app from the same rule
     Installed by default, OFF; set on the admin skills page's
     `SkillPublishingCard`). Under ALL, a share recipient who is not the
     author runs the hooks of a plugin that is not Required or Installed by
-    default only when `user_plugin_preference.enabled_version_id` (the
-    current version when they last turned it on, written by
-    `db/plugin.py:set_plugin_preferences__no_commit`) is the version they
-    run (`UserPluginState.runs_current_hooks`). Skills still follow
-    `current_version_id`. `SkillResponse.hooks_paused` (set only under ALL)
-    makes the plugin page's Hooks tab say that the plugin was updated, tell
-    the recipient to install it again and mark all its hooks Paused. The
-    page reads it from the detail, or from the list entry while the detail
-    loads; `usePluginEnablement` writes it into the detail cache after each
-    install and uninstall. Under OPEN publishing,
+    default only at `user_plugin_preference.enabled_version_id`, which
+    `set_plugin_preferences__no_commit` writes on each turn-on
+    (`UserPluginState.runs_current_hooks`). Skills still follow
+    `current_version_id`. When the versions differ, `SkillResponse.hooks_paused`
+    gives the Hooks tab a notice and marks each hook Paused, from the list
+    entry while the detail loads. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each

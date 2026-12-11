@@ -108,8 +108,6 @@ class SkillResponse(BaseModel):
     # The setting for the current user is REQUIRED, from the company setting
     # or one of their groups.
     required_for_user: bool = False
-    # The plugin is on, but the hooks of its newer version do not run for
-    # the current user until they turn it on again.
     hooks_paused: bool = False
     author_user_id: UUID | None = None
     author_email: str | None = None
