@@ -41,13 +41,29 @@ _TOOLS = "onyx.tools.tool_implementations.sandbox.browser_tools"
 _SITES = "onyx.tools.tool_implementations.sandbox.browser_sites"
 
 
-def _turn(result: dict[str, JsonValue] | Exception) -> tuple[MagicMock, MagicMock]:
+def _turn(
+    result: dict[str, JsonValue] | Exception,
+    status: dict[str, JsonValue] | None = None,
+) -> tuple[MagicMock, MagicMock]:
+    """A turn whose browser gives `result` to each call, and `status` (by
+    default a browser that checks sites) to a status call."""
     ref = HarnessSandboxRef(tenant_id="public", sandbox_id=uuid4(), session_id=uuid4())
     sandbox = MagicMock(spec=HarnessSandbox)
-    if isinstance(result, Exception):
-        sandbox.browser_call.side_effect = result
-    else:
-        sandbox.browser_call.return_value = result
+
+    def browser_call(
+        _ref: HarnessSandboxRef,
+        method: str,
+        _params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,  # noqa: ARG001
+    ) -> dict[str, JsonValue]:
+        if isinstance(result, Exception):
+            raise result
+        if method == "status":
+            return status if status is not None else {"checksSites": True}
+        return result
+
+    sandbox.browser_call.side_effect = browser_call
     sandbox.browser_running.return_value = False
     turn = MagicMock(spec=SandboxTurn)
     turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
@@ -130,7 +146,10 @@ def test_act_sends_the_service_params_with_session_paths() -> None:
         MagicMock(),
     )
 
-    sandbox.browser_call.assert_called_once()
+    assert [call.args[1] for call in sandbox.browser_call.call_args_list] == [
+        "status",
+        "act",
+    ]
     args, kwargs = sandbox.browser_call.call_args
     assert args == (
         ref,
@@ -160,9 +179,11 @@ def test_a_timeout_out_of_range_is_a_tool_error(timeout_ms: int) -> None:
 
 def test_open_and_snapshot_map_their_arguments() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}})
-    BrowserOpenTool(SandboxBrowser(turn, response_id=1))._run(
-        _invocation({"url": "example.com", "new_tab": True}), MagicMock()
-    )
+    tool = BrowserOpenTool(SandboxBrowser(turn, response_id=1))
+    arguments: dict[str, JsonValue] = {"url": "example.com", "new_tab": True}
+    # The user approves the site once.
+    assert tool.approval_details_for_call("call", arguments) is not None
+    tool._run(_invocation(arguments), MagicMock())
     assert sandbox.browser_call.call_args.args[1:] == (
         "open",
         {"url": "example.com", "newTab": True, "origins": ["https://example.com"]},
@@ -284,7 +305,7 @@ def _status_turn(
         timeout_seconds: float,  # noqa: ARG001
     ) -> dict[str, JsonValue]:
         if method == "status":
-            return {"tabs": list(tabs), "current": current}
+            return {"tabs": list(tabs), "current": current, "checksSites": True}
         return {"tab": {"id": "t1"}}
 
     sandbox.browser_call.side_effect = browser_call
@@ -463,3 +484,31 @@ def test_a_turn_that_runs_without_asking_sends_no_site_list() -> None:
     browser = SandboxBrowser(turn, response_id=1, guard_sites=False)
     browser.call("navigate", {"history": "back"}, timeout_seconds=5, call_id="call")
     assert "origins" not in sandbox.browser_call.call_args.args[2]
+
+
+def test_a_call_whose_site_check_is_gone_does_not_allow_the_site() -> None:
+    """The check's record expired or the cache lost it, so nothing shows
+    which site the user approved."""
+    turn, sandbox = _status_turn([{"id": "t1", "url": "https://mail.example/"}], "t1")
+    browser = SandboxBrowser(turn, response_id=1)
+    with pytest.raises(ToolCallException) as refused:
+        browser.call("snapshot", {}, timeout_seconds=5, call_id="call")
+    assert "on mail.example" in refused.value.llm_facing_message
+    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
+    assert browser.site_approval("snapshot", {}, call_id="call") is not None
+
+
+def test_an_older_browser_that_does_not_check_sites_gets_no_guarded_call() -> None:
+    turn, sandbox = _turn({}, status={"tabs": [], "current": None})
+    with pytest.raises(ToolCallException) as refused:
+        SandboxBrowser(turn, response_id=1).call(
+            "open", {"newTab": True}, timeout_seconds=5, call_id="call"
+        )
+    assert "older" in refused.value.llm_facing_message
+    assert all(call.args[1] == "status" for call in sandbox.browser_call.call_args_list)
+
+    # A turn that runs without asking sends no site list, so it needs no check.
+    SandboxBrowser(turn, response_id=1, guard_sites=False).call(
+        "open", {"newTab": True}, timeout_seconds=5, call_id="call"
+    )
+    assert sandbox.browser_call.call_args.args[1] == "open"

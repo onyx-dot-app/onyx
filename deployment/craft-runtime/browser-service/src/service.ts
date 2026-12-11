@@ -798,7 +798,8 @@ export class BrowserService {
       case "status": {
         const current = chat.current;
         const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab)));
-        return { tabs, current };
+        // The backend sends `origins` only to a service that checks them.
+        return { tabs, current, checksSites: true };
       }
       case "open":
         return this.open(chat, params, deadlineMs, origins);
@@ -868,8 +869,9 @@ export class BrowserService {
               // The files go to the open file picker, in the frame that opened it.
               checkOrigin(tab.fileChooser?.origin ?? null, origins, "The open file picker is in a frame on");
               picker = tab.fileChooser?.chooser ?? null;
-            } else if (allowed) {
-              // A key press goes to the focused element, whatever target the call names.
+            } else if (allowed && !(action === "scroll" && !hasTarget(targetOf(params)))) {
+              // A key press goes to the focused element, whatever target the call names. A scroll with
+              // no target scrolls the main document, which `guarded` checked.
               const target = action === "press" ? {} : { ...targetOf(params), x: optNumber(params, "x"), y: optNumber(params, "y") };
               const dropRef = optString(params, "targetRef");
               for (const input of dropRef === undefined ? [target] : [target, { ref: dropRef }])
@@ -894,7 +896,7 @@ export class BrowserService {
             if (pin === undefined) return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
             if (contextId === null) throw BrowserPage.documentChanged();
             const result = await BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs), contextId);
-            await BrowserPage.requirePinned(tab.page, pin);
+            await BrowserPage.requirePinned(tab.page, pin, BrowserPage.evaluationUnchecked);
             return result;
           });
         });

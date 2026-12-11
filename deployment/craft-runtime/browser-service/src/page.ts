@@ -150,9 +150,16 @@ export const documentChanged = () =>
     "The page changed while the action waited, so the action did not run. Check the page and call again.",
   );
 
+export const evaluationUnchecked = () =>
+  new OperationError(
+    "page_changed",
+    "The evaluation ran, but the page changed, so Onyx could not check its result and does not return it. " +
+      "Check the page before you call again.",
+  );
+
 /** For an input at a point, which has no target to pin. */
-export const requirePinned = async (page: Page, pin: string | undefined) => {
-  if (pin !== undefined && !(await pinStep(page, "check", pin).catch(() => false))) throw documentChanged();
+export const requirePinned = async (page: Page, pin: string | undefined, changed = documentChanged) => {
+  if (pin !== undefined && !(await pinStep(page, "check", pin).catch(() => false))) throw changed();
 };
 
 const MAX_FRAME_DEPTH = 8;
@@ -191,6 +198,9 @@ export const requireInputFrames = async (
     return;
   }
   const point = input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : null;
+  const deadline = Date.now() + timeoutMs;
+  // A slow frame that answers within PIN_ANSWER_MS must not use up the call's time.
+  const stepMs = () => Math.max(0, Math.min(PIN_ANSWER_MS, deadline - Date.now()));
   let frame = page.mainFrame();
   let local = point;
   for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
@@ -210,17 +220,17 @@ export const requireInputFrames = async (
         },
         local,
       ),
-      PIN_ANSWER_MS,
+      stepMs(),
       frameUnresponsive,
     );
     const element = handle.asElement();
-    const child = element === null ? null : await within(element.contentFrame(), PIN_ANSWER_MS, frameUnresponsive);
+    const child = element === null ? null : await within(element.contentFrame(), stepMs(), frameUnresponsive);
     if (element === null || child === null) {
       void handle.dispose().catch(noop);
       return;
     }
     if (!allowed(child.url())) throw siteNotAllowed("That input goes into a frame on", child.url());
-    const box = point === null ? null : await within(element.boundingBox(), PIN_ANSWER_MS, frameUnresponsive);
+    const box = point === null ? null : await within(element.boundingBox(), stepMs(), frameUnresponsive);
     void handle.dispose().catch(noop);
     if (point !== null) {
       if (box === null) return;
@@ -699,7 +709,7 @@ export const click = async (
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   try {
-    await clickTarget(page, locator, input, remaining, pointer);
+    await clickTarget(page, locator, input, remaining, pointer, deadline);
   } catch (cause) {
     throw locator === null ? cause : await namedTargetTimeout(locator, input, cause);
   }
@@ -736,11 +746,17 @@ const clickTarget = async (
   input: ClickInput,
   timeout: () => number,
   pointer: PointerReporter,
+  deadline: number,
 ) => {
   const point = await targetPoint(page, locator, input, timeout);
   await pointer(point, "click");
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
-  if (locator === null) await requirePinned(page, input.pin);
+  if (locator === null) {
+    await requirePinned(page, input.pin);
+    // The caller gets a timeout at the deadline, so a later click is one that it does not know of.
+    if (Date.now() >= deadline)
+      throw new OperationError("timeout", "The call ran out of time before the click, so the click was not sent. Try again.");
+  }
   const clicked =
     locator === null
       ? page.mouse.click(point.x, point.y, options)

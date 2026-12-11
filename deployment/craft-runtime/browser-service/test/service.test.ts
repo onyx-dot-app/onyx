@@ -92,6 +92,13 @@ describe("browser service", () => {
     if (errors.length > 0) throw errors[0];
   });
 
+  // An open dialog holds its site's renderer, which later tests share. With no dialog the call fails.
+  const answerDialog = (chat: string) =>
+    call(service.socketPath, chat, "dialog", { accept: true }).then(
+      () => undefined,
+      () => undefined,
+    );
+
   test("server closes a connection that sends an oversize length", async () => {
     const socket = await rawSocket(service.socketPath);
     const header = Buffer.alloc(5);
@@ -117,7 +124,7 @@ describe("browser service", () => {
     const closed = new Promise((resolve) => socket.on("close", resolve));
     socket.end(encodeJson({ op: "call", chat: newChat(), method: "status", params: {} }));
     await closed;
-    assert.deepEqual(replies, [{ ok: true, result: { tabs: [], current: null } }]);
+    assert.deepEqual(replies, [{ ok: true, result: { tabs: [], current: null, checksSites: true } }]);
   });
 
   test("agent opens, snapshots, clicks and types with refs", async () => {
@@ -158,6 +165,8 @@ describe("browser service", () => {
     const chat = newChat();
     const siteOrigin = new URL(site.url).origin;
     const otherOrigin = siteOrigin.replace("127.0.0.1", "localhost");
+    // The backend sends origins only to a service that says it checks them.
+    assert.equal((await ok(service.socketPath, chat, "status")).checksSites, true);
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: [siteOrigin] });
     await ok(service.socketPath, chat, "snapshot", { origins: [siteOrigin] });
 
@@ -315,17 +324,19 @@ describe("browser service", () => {
     // cannot be read while the dialog is open, so the agent may not answer it.
     for (const inner of ["alert", "blank-frame-alert"]) {
       const chat = newChat();
-      await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=${inner}`, origins: [siteOrigin] });
-      await waitUntil(async () => {
-        const status = await ok(service.socketPath, chat, "status", {});
-        return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
-      });
-      const refused = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin] });
-      assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", inner);
-      const otherSite = await call(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
-      assert.equal(otherSite.ok ? "ok" : otherSite.error.code, inner === "alert" ? "ok" : "site_not_allowed", inner);
-      // An open alert holds the other site's renderer, which later tests share.
-      if (inner !== "alert") await ok(service.socketPath, chat, "dialog", { accept: true });
+      try {
+        await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=${inner}`, origins: [siteOrigin] });
+        await waitUntil(async () => {
+          const status = await ok(service.socketPath, chat, "status", {});
+          return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
+        });
+        const refused = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin] });
+        assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", inner);
+        const otherSite = await call(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
+        assert.equal(otherSite.ok ? "ok" : otherSite.error.code, inner === "alert" ? "ok" : "site_not_allowed", inner);
+      } finally {
+        await answerDialog(chat);
+      }
     }
 
     // The renderer of a blank frame waits while its dialog is open, so nothing can read its site.
@@ -335,21 +346,28 @@ describe("browser service", () => {
       const status = await ok(service.socketPath, chat, "status", {});
       return (status.tabs as Array<{ dialog: unknown }>)[0]?.dialog != null;
     });
-    const started = Date.now();
-    const blank = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin], timeoutMs: 3_000 });
-    assert.equal(blank.ok ? "ok" : blank.error.code, "site_not_allowed");
-    assert.ok(Date.now() - started < 1_000, `the dialog call took ${Date.now() - started}ms`);
-    await ok(service.socketPath, chat, "dialog", { accept: true });
+    try {
+      const started = Date.now();
+      const blank = await call(service.socketPath, chat, "dialog", { accept: true, origins: [siteOrigin], timeoutMs: 3_000 });
+      assert.equal(blank.ok ? "ok" : blank.error.code, "site_not_allowed");
+      assert.ok(Date.now() - started < 1_000, `the dialog call took ${Date.now() - started}ms`);
+    } finally {
+      await answerDialog(chat);
+    }
   });
 
   test("an act with origins that opens a dialog returns at once", async () => {
     const chat = newChat();
     const origins = [new URL(site.url).origin];
     await ok(service.socketPath, chat, "open", { url: `${site.url}/ask`, origins });
-    const started = Date.now();
-    await ok(service.socketPath, chat, "act", { action: "click", selector: "#ask", origins });
-    assert.ok(Date.now() - started < 1_500, `the click waited ${Date.now() - started}ms for the dialog`);
-    await ok(service.socketPath, chat, "dialog", { accept: true, origins });
+    try {
+      const started = Date.now();
+      await ok(service.socketPath, chat, "act", { action: "click", selector: "#ask", origins });
+      assert.ok(Date.now() - started < 1_500, `the click waited ${Date.now() - started}ms for the dialog`);
+      await ok(service.socketPath, chat, "dialog", { accept: true, origins });
+    } finally {
+      await answerDialog(chat);
+    }
   });
 
   test("a snapshot hides a frame on a site that the call may not use", async () => {
@@ -391,6 +409,52 @@ describe("browser service", () => {
     }
   });
 
+  test("an act sends no input after its deadline", async () => {
+    const origins = [new URL(site.url).origin, `http://spin.localhost:${new URL(site.url).port}`];
+    // The frame checks of a click on a busy frame stop at the deadline.
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/spin-frame`, origins });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      const box = await boxOf(service.socketPath, chat, "iframe");
+      const started = Date.now();
+      const reply = await call(service.socketPath, chat, "act", { action: "click", ...box, origins, timeoutMs: 300 });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
+      assert.ok(Date.now() - started < 1_500, `the act took ${Date.now() - started}ms`);
+    } finally {
+      await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
+    }
+
+    // The agent cursor that a viewer sees uses up the time before the click.
+    const shown = newChat();
+    await ok(service.socketPath, shown, "open", { url: `${site.url}/form`, origins });
+    const center = await boxOf(service.socketPath, shown, "#btn");
+    const viewer = await ViewerClient.connect(service.socketPath, shown);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("viewport");
+      const late = await call(service.socketPath, shown, "act", { action: "click", ...center, origins, timeoutMs: 100 });
+      assert.equal(late.ok ? "ok" : late.error.code, "timeout");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const text = await ok(service.socketPath, shown, "evaluate", { expression: "document.getElementById('out').textContent" });
+      assert.equal(text.value, "not clicked");
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("an evaluation that replaces the checked document says that it ran", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins });
+    const reply = await call(service.socketPath, chat, "evaluate", {
+      expression: "(() => { document.replaceChild(document.createElement('html'), document.documentElement); return 1; })()",
+      origins,
+    });
+    assert.equal(reply.ok ? "ok" : reply.error.code, "page_changed");
+    if (!reply.ok) assert.match(reply.error.message, /evaluation ran/);
+  });
+
   test("an act does not send input into a frame on a site that the call may not use", async () => {
     const chat = newChat();
     const siteOrigin = new URL(site.url).origin;
@@ -416,6 +480,8 @@ describe("browser service", () => {
       origins: [siteOrigin],
     });
     assert.equal(press.ok ? "ok" : press.error.code, "site_not_allowed", press.ok ? "" : press.error.message);
+    // A scroll with no target scrolls the main page, wherever the focus is.
+    await ok(service.socketPath, chat, "act", { action: "scroll", deltaY: 10, origins: [siteOrigin] });
 
     // Below the frames that the check reads, the other site's frame is not checked.
     await ok(service.socketPath, chat, "open", { url: `${site.url}/nest?depth=8`, origins: [siteOrigin] });
@@ -1045,7 +1111,7 @@ describe("browser service", () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
         status = await ok(service.socketPath, chat, "status");
       }
-      assert.deepEqual(status, { tabs: [], current: null });
+      assert.deepEqual(status, { tabs: [], current: null, checksSites: true });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/second` });
     } finally {
       await session.detach().catch(() => {});

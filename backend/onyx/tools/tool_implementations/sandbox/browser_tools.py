@@ -95,6 +95,10 @@ SANDBOX_SITE_APPROVAL = ToolApprovalScope(
 )
 SANDBOX_SITE_ACTION_PREFIX = f"{SANDBOX_SITE_APPROVAL.action_id}:"
 _STATUS_SECONDS = 15.0
+_OLDER_BROWSER_MESSAGE = (
+    "This sandbox runs an older browser that does not check sites, so Onyx "
+    "does not use it. It updates after the sandbox restarts."
+)
 
 _INTERRUPTED_BROWSER_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
@@ -152,6 +156,7 @@ class SandboxBrowser(BrowserBackend):
         self._turn = turn
         self._response_id = response_id
         self._guard_sites = guard_sites
+        self._checks_sites = False
 
     def _cache(self) -> CacheBackend:
         return get_cache_backend(tenant_id=self._turn.tenant_id)
@@ -280,6 +285,7 @@ class SandboxBrowser(BrowserBackend):
                 del params["screenshotPath"]
                 params["screenshot"] = True
             if origins is not None:
+                self._require_site_checks(ref)
                 params["origins"] = sorted(origins)
             result = self._turn.sandbox.browser_call(
                 ref, method, params, timeout_seconds=timeout_seconds
@@ -295,6 +301,18 @@ class SandboxBrowser(BrowserBackend):
             self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
             return result
 
+    def _require_site_checks(self, ref: HarnessSandboxRef) -> None:
+        """A sandbox that runs an older image until it restarts has a browser
+        service that ignores `origins` and acts on any site."""
+        if self._checks_sites:
+            return
+        status = self._turn.sandbox.browser_call(
+            ref, "status", {}, timeout_seconds=_STATUS_SECONDS
+        )
+        if status.get("checksSites") is not True:
+            raise HarnessSandboxError(_OLDER_BROWSER_MESSAGE)
+        self._checks_sites = True
+
     def _allowed_call_origins(
         self,
         ref: HarnessSandboxRef,
@@ -303,14 +321,15 @@ class SandboxBrowser(BrowserBackend):
         params: dict[str, JsonValue],
     ) -> set[str]:
         """The sites that the call may use. A site that the chat has not
-        approved got here because the user approved it once, or because
-        approvals are off: it stays allowed for this response."""
+        approved got here because the user approved it once for this call:
+        it stays allowed for this response."""
         allowed = self._allowed_origins()
         origin = self._target_origin(ref, method, params)
         if origin is None or origin in allowed:
             return allowed
+        # No record (expired or lost) does not show which site the user saw.
         asked = self._cache().get(self._asked_key(call_id, method, params))
-        if asked is not None and asked.decode() != origin:
+        if asked is None or asked.decode() != origin:
             raise tool_error(
                 f"The tab is on {urlsplit(origin).netloc}, a site that Onyx did "
                 "not check before the call. Call again, so Onyx asks the user "

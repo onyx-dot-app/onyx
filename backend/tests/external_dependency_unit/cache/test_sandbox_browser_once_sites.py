@@ -32,7 +32,7 @@ def _use_cache(cache: CacheBackend) -> Iterator[None]:
 def _browser() -> SandboxBrowser:
     ref = HarnessSandboxRef(tenant_id="public", sandbox_id=uuid4(), session_id=uuid4())
     sandbox = MagicMock(spec=HarnessSandbox)
-    sandbox.browser_call.return_value = {}
+    sandbox.browser_call.return_value = {"checksSites": True}
     sandbox.browser_running.return_value = False
     turn = MagicMock(spec=SandboxTurn)
     turn.tenant_id = "public"
@@ -45,7 +45,8 @@ def _browser() -> SandboxBrowser:
 def test_a_site_approved_once_expires() -> None:
     browser = _browser()
     params: dict[str, JsonValue] = {"url": "https://mail.example/"}
-    # A call that runs without a card allows its site once.
+    # The user approves the call's card once.
+    assert browser.site_approval("open", params, call_id="call") is not None
     browser.call("open", params, timeout_seconds=5, call_id="call")
     assert browser.site_approval("open", params, call_id="call") is None
 
