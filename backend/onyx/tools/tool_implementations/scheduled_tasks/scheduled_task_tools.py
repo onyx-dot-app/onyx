@@ -165,7 +165,7 @@ def task_view(
         next_run_time=task.next_run_at,
         last_run_time=None if run is None else run.started_at,
         updated_at=task.updated_at,
-        url=f"{WEB_DOMAIN}/app/scheduled-tasks/{task.id}",
+        url=f"{WEB_DOMAIN}/app/automations/{task.id}",
         run_details=None
         if run is None
         else TaskRunDetails(
@@ -319,7 +319,7 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         except (ToolCallException, ValueError):
             return None
         return ToolApprovalDetails(
-            display_name="Create scheduled task",
+            display_name="Create automation",
             payload=operations.create_approval(self._user_id, task).model_dump(
                 mode="json"
             ),
@@ -462,7 +462,7 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         if approval is None:
             return None
         return ToolApprovalDetails(
-            display_name="Resume scheduled task",
+            display_name="Resume automation",
             payload=approval.model_dump(mode="json"),
         )
 

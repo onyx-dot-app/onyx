@@ -78,7 +78,7 @@ function run(
 
 beforeEach(() => {
   pageSize = 50;
-  window.history.replaceState(null, "", "/app/scheduled-tasks/task");
+  window.history.replaceState(null, "", "/app/automations/task");
   mockReplace.mockReset();
   jest.mocked(listScheduledTaskRuns).mockReset();
   jest.mocked(markScheduledRunsViewed).mockReset();
@@ -115,9 +115,9 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
 });
 
 const RETIRED =
-  "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.";
+  "This run is no longer available. Runs from before automations moved to chat cannot be opened.";
 const NO_CHAT =
-  "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.";
+  "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.";
 const DELETED = "This run's chat was deleted, so there is no chat to open.";
 
 it.each([
@@ -280,7 +280,7 @@ it("names why a run failed on, skipped for or waited for an integration", async 
   ).toBeInTheDocument();
   expect(
     screen.getByText(
-      "Cancelled: an integration did not work for 7 days, so the task was paused."
+      "Cancelled: an integration did not work for 7 days, so the automation was paused."
     )
   ).toBeInTheDocument();
   expect(

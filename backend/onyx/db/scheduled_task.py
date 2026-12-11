@@ -150,7 +150,7 @@ def get_scheduled_task(
         query = query.with_for_update().execution_options(populate_existing=True)
     task = db_session.scalar(query)
     if task is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
     return task
 
 
@@ -206,8 +206,8 @@ def update_scheduled_task(
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "This task is completed: its schedule has no more runs. "
-            "Create a new task to run it on a schedule again.",
+            "This automation is completed: its schedule has no more runs. "
+            "Create a new automation to run it on a schedule again.",
         )
 
     if name is not None:
@@ -280,7 +280,7 @@ def soft_delete_scheduled_task(
         )
     ).scalar_one_or_none()
     if task is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
     if task.deleted:
         return
     task.deleted = True
@@ -465,7 +465,7 @@ def mark_run_status(
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if run is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task run not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
     newly_failed = (
         status == ScheduledTaskRunStatus.FAILED
         and run.status != ScheduledTaskRunStatus.FAILED
@@ -575,7 +575,7 @@ def get_run(
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     run = db_session.execute(stmt).scalar_one_or_none()
     if run is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task run not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
     return run
 
 
@@ -849,13 +849,13 @@ def record_removed_task_integration__no_commit(
                     notif_type=NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED,
                     db_session=db_session,
                     title=(
-                        f'{name} was removed, so scheduled task "{task.name}" '
+                        f'{name} was removed, so automation "{task.name}" '
                         "no longer uses it"
                     ),
                     additional_data={
                         "task_id": str(task.id),
                         "integration_id": integration_id,
-                        "link": f"/app/scheduled-tasks/{task.id}",
+                        "link": f"/app/automations/{task.id}",
                     },
                     autocommit=False,
                 )
@@ -870,7 +870,7 @@ def notify_run_owner__no_commit(
 ) -> None:
     """Best effort: a notification error must not undo the status change."""
     task = run.task
-    title = f'Scheduled task "{task.name}" ' + {
+    title = f'Automation "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
         NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "needs an integration",
         NotificationType.SCHEDULED_TASK_PAUSED: (
@@ -894,7 +894,7 @@ def notify_run_owner__no_commit(
                     "link": (
                         f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
-                        else f"/app/scheduled-tasks/{task.id}"
+                        else f"/app/automations/{task.id}"
                     ),
                 },
                 autocommit=False,
@@ -1055,7 +1055,7 @@ def resume_needs_integration_run__no_commit(
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "Another run of this task is in progress. Try again when it ends.",
+            "Another run of this automation is in progress. Try again when it ends.",
         )
     run.status = ScheduledTaskRunStatus.RUNNING
     run.finished_at = None

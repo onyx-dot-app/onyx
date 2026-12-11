@@ -11,11 +11,16 @@
 
 ## User experience
 
-A user opens the Scheduled window of the app rail (`/app/scheduled-tasks`,
-`ScheduledTasksSidebarContent` lists the tasks under Explore Tasks;
-`ScheduledTasksPage` lists them with search), selects New Task or one of the
+The UI calls a task an **automation** (rail item, pages, notifications,
+`/app/automations/**`). Code, the API (`/api/scheduled-tasks`), the tables and
+the i18n keys (`scheduledTasks.*`) keep the scheduled-task names.
+
+A user opens the Automations window of the app rail (`/app/automations`; the old
+`/app/scheduled-tasks/**` paths redirect in `web/next.config.js`;
+`ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
+`ScheduledTasksPage` lists them with search), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
-`/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
+`/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
@@ -38,7 +43,7 @@ queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
-names the task. A run's chat always shows in the Scheduled window, with the
+names the task. A run's chat always shows in the Automations window, with the
 task's sidebar row selected while the task exists
 (`lib/sidebar/hooks.ts:useScheduledRunTaskId`). The
 run history and the notification link name the task in `scheduledTask`, so the
