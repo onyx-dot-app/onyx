@@ -320,105 +320,105 @@ export default function IntegrationConfigurationTab({
           disabled={disabled}
         />
       </Card>
-        <Card padding={4}>
-          <Section gap={4} alignItems="stretch" height="auto">
-            <Content
-              font="main-ui-action"
-              title={
-                integration.config.shape === "mcp_server" &&
-                integration.config.catalog_key !== null
-                  ? productsCopy("title")
-                  : t("connection.title")
-              }
-              description={
-                integration.config.shape === "mcp_server" &&
-                integration.config.catalog_key !== null
-                  ? productsCopy("description")
+      <Card padding={4}>
+        <Section gap={4} alignItems="stretch" height="auto">
+          <Content
+            font="main-ui-action"
+            title={
+              integration.config.shape === "mcp_server" &&
+              integration.config.catalog_key !== null
+                ? productsCopy("title")
+                : t("connection.title")
+            }
+            description={
+              integration.config.shape === "mcp_server" &&
+              integration.config.catalog_key !== null
+                ? productsCopy("description")
+                : undefined
+            }
+          />
+          {integration.config.shape === "mcp_server" &&
+          integration.config.catalog_key !== null ? (
+            <>
+              {integration.config.products.map((product) => (
+                <InputHorizontal
+                  key={product.key}
+                  withLabel
+                  center
+                  title={product.name}
+                  description={
+                    stateCopy.productReason(
+                      !allowed(product)
+                        ? "needs_own_client"
+                        : product.reason === "needs_own_client"
+                          ? null
+                          : product.reason
+                    ) ?? undefined
+                  }
+                  disabled={disabled || !allowed(product)}
+                >
+                  <InputCheckbox
+                    aria-label={product.name}
+                    checked={productOn(product)}
+                    onCheckedChange={(checked) =>
+                      setProducts((current) => ({
+                        ...current,
+                        [product.key]: checked,
+                      }))
+                    }
+                  />
+                </InputHorizontal>
+              ))}
+              {showErrors && nextConfig() === null && (
+                <Text as="p" font="secondary-body" color="status-error-05">
+                  {productsCopy("required")}
+                </Text>
+              )}
+            </>
+          ) : integration.config.shape === "mcp_server" ? (
+            <InputVertical
+              title={t("connection.serverUrl")}
+              error={
+                showErrors && !normalizedUrl(serverUrl)
+                  ? t("connection.serverUrlError")
                   : undefined
               }
+            >
+              <InputTypeIn
+                aria-label={t("connection.serverUrl")}
+                value={serverUrl}
+                variant={disabled ? "disabled" : "primary"}
+                onChange={(event) => setServerUrl(event.target.value)}
+              />
+            </InputVertical>
+          ) : graphql ? (
+            <GraphQLFields
+              draft={graphql}
+              onChange={setGraphql}
+              showErrors={showErrors}
+              disabled={disabled || loadingSchema}
+              onLoadingChange={setLoadingSchema}
+              importError={importError}
+              onImportErrorChange={setImportError}
             />
-            {integration.config.shape === "mcp_server" &&
-            integration.config.catalog_key !== null ? (
-              <>
-                {integration.config.products.map((product) => (
-                  <InputHorizontal
-                    key={product.key}
-                    withLabel
-                    center
-                    title={product.name}
-                    description={
-                      stateCopy.productReason(
-                        !allowed(product)
-                          ? "needs_own_client"
-                          : product.reason === "needs_own_client"
-                            ? null
-                            : product.reason
-                      ) ?? undefined
-                    }
-                    disabled={disabled || !allowed(product)}
-                  >
-                    <InputCheckbox
-                      aria-label={product.name}
-                      checked={productOn(product)}
-                      onCheckedChange={(checked) =>
-                        setProducts((current) => ({
-                          ...current,
-                          [product.key]: checked,
-                        }))
-                      }
-                    />
-                  </InputHorizontal>
-                ))}
-                {showErrors && nextConfig() === null && (
-                  <Text as="p" font="secondary-body" color="status-error-05">
-                    {productsCopy("required")}
-                  </Text>
-                )}
-              </>
-            ) : integration.config.shape === "mcp_server" ? (
-              <InputVertical
-                title={t("connection.serverUrl")}
-                error={
-                  showErrors && !normalizedUrl(serverUrl)
-                    ? t("connection.serverUrlError")
-                    : undefined
-                }
-              >
-                <InputTypeIn
-                  aria-label={t("connection.serverUrl")}
-                  value={serverUrl}
-                  variant={disabled ? "disabled" : "primary"}
-                  onChange={(event) => setServerUrl(event.target.value)}
-                />
-              </InputVertical>
-            ) : graphql ? (
-              <GraphQLFields
-                draft={graphql}
-                onChange={setGraphql}
-                showErrors={showErrors}
-                disabled={disabled || loadingSchema}
-                onLoadingChange={setLoadingSchema}
-                importError={importError}
-                onImportErrorChange={setImportError}
-              />
-            ) : (
-              <RestEndpointFields
-                draft={rest}
-                onChange={(next) => {
-                  setRest(next);
-                  setLineErrors([]);
-                }}
-                lineErrors={lineErrors}
-                showErrors={showErrors}
-                endpointsRequired={endpointsRequired}
-                disabled={disabled || loadingSchema}
-                onImportingChange={setLoadingSchema}
-                importError={importError}
-                onImportErrorChange={setImportError}
-              />
-            )}
-          </Section>
-        </Card>
+          ) : (
+            <RestEndpointFields
+              draft={rest}
+              onChange={(next) => {
+                setRest(next);
+                setLineErrors([]);
+              }}
+              lineErrors={lineErrors}
+              showErrors={showErrors}
+              endpointsRequired={endpointsRequired}
+              disabled={disabled || loadingSchema}
+              onImportingChange={setLoadingSchema}
+              importError={importError}
+              onImportErrorChange={setImportError}
+            />
+          )}
+        </Section>
+      </Card>
       <Card padding={4}>
         <Section gap={4} alignItems="stretch" height="auto">
           <Content
