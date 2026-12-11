@@ -147,9 +147,8 @@ async function startOAuth(
 }
 
 /** Who gets an integration, in one write: the access for everyone
- * (`off`, `available` or `required`), and the groups to change. A group
- * left out keeps its setting. The write also turns on an integration that
- * an admin turned off. */
+ * (`off`, `available` or `required`), the groups to change and the users
+ * that get it. A group left out keeps its setting. */
 export async function setIntegrationAvailability(
   id: number,
   body: IntegrationAvailabilityUpdate
