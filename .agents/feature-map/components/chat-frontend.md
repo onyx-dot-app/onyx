@@ -492,8 +492,9 @@
   full screen, so Escape skips that step. Then it closes the active file's
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
-- **A user rates, copies or shares an answer.** Copy turns markdown tables into
-  tab-separated text so a spreadsheet keeps the columns. Each answer table
+- **A user rates, copies or shares an answer.** Copy renders rich text from the answer Markdown
+  so code and tables keep their structure without chat controls. Its plain text
+  uses tabs between table cells so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
   names (`lib/timeline/chat/message/tableCopyUtils.ts`). A share link opens a
   read-only copy. The page needs a session, so a visitor with none goes to
@@ -1293,7 +1294,8 @@ snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is t
 load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
-`MEMBER_STEPS` (intro, name, finish). Unless it was finished or dismissed, a
+`MEMBER_STEPS` (intro, name, finish). On the playground an admin gets the member
+steps too, since models come set up (`onboardingSteps`). Unless it was finished or dismissed, a
 user without a name always gets onboarding; otherwise, an admin with saved
 progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped
@@ -1325,7 +1327,7 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens

@@ -5563,11 +5563,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "取消后将还原为之前的 embedding 模型，并且所有重新索引的进度都会丢失。",
-        "submit": {
-          "label": "取消"
+        "cancel": {
+          "label": "继续重新索引"
         },
-        "title": "取消重新索引"
+        "description": "重新索引将停止，设置将还原为之前的值。",
+        "submit": {
+          "label": "取消并还原"
+        },
+        "title": "取消当前重新索引",
+        "warning": "新重新索引的文档将被丢弃，且先前删除的索引无法恢复。"
       },
       "captioningModel": {
         "description": "此模型将用于在索引期间分析图片。",
@@ -10186,7 +10190,6 @@
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
       "status": {
         "needsSetup": "需要设置",
-        "off": "已关闭",
         "needsReconnect": "需要重新连接",
         "ready": "就绪"
       },
@@ -10280,7 +10283,6 @@
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
           },
-          "turnOn": "开启",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10316,7 +10318,8 @@
             "connected": "已连接组织账户。",
             "disconnected": "已断开组织账户。",
             "failed": "无法更改组织连接。",
-            "newToken": "获取新令牌"
+            "newToken": "获取新令牌",
+            "disconnectBlocked": "此集成为必需项。请先降低其安装设置，然后再断开组织账户。"
           },
           "preset": {
             "title": "账户设置",
@@ -10366,7 +10369,7 @@
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
         "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
-        "needsSetup": "完成设置之前不可用。"
+        "needsSetup": "请先完成设置，再将此集成提供给更多人。您可以降低该设置。"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {
@@ -11194,11 +11197,15 @@
       "accessRestrictionIssue": {
         "description": "账户访问限制或权限问题"
       },
+      "cloudSignupHeading": {
+        "title": "新建工作区需要注册链接"
+      },
       "cloudSupportPrompt": {
         "text": "如果问题持续存在，请通过 <link>support@onyx.app</link> 联系 Onyx 团队"
       },
       "code": {
         "accessDenied": "您的身份提供方拒绝了访问。",
+        "cloudSignupCodeRequired": "此邮箱地址不属于任何 Onyx Cloud 工作区。要创建工作区，请打开 Onyx 团队提供的注册链接。要加入您团队的工作区，请让您的管理员邀请您。",
         "consentRequired": "您的身份提供方要求先同意授权才能继续。",
         "interactionRequired": "需要与您的身份提供方进行额外的交互。",
         "invalidScope": "请求的权限不可用。",
@@ -11431,6 +11438,61 @@
         "label": "包含大写字母。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "基于公司数据、附带来源的回答"
+          },
+          "models": {
+            "text": "已包含模型，无需设置"
+          },
+          "people": {
+            "text": "最多 5 位公司同事"
+          },
+          "trial": {
+            "text": "14 天试用，无需银行卡"
+          }
+        },
+        "heading": {
+          "title": "Playground 包含什么"
+        },
+        "limits": {
+          "text": "Playground 有使用限制，试用结束后会保持只读 7 天。它无法成为你的长期工作区，但如有需要，我们可以延长几天。"
+        }
+      },
+      "factsLine": {
+        "text": "14 天试用 · 无需银行卡 · 最多 5 人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business 或 Enterprise，联系我们",
+          "title": "为你的公司使用 Onyx"
+        },
+        "compare": {
+          "text": "[比较版本]({url})"
+        },
+        "heading": {
+          "title": "需要长期使用 Onyx？"
+        },
+        "note": {
+          "text": "Playground 在试用结束后关闭，无法成为你的长期工作区。"
+        },
+        "selfHost": {
+          "description": "Community Edition，免费开源",
+          "title": "自行托管"
+        }
+      },
+      "subtitle": {
+        "text": "使用工作邮箱登录，开始 14 天试用。"
+      },
+      "terms": {
+        "text": "使用 Google 或邮箱继续，即表示你同意 [Playground 条款]({url})。你的工作区及其数据会在注册 21 天后删除。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[返回登录](/auth/login)"
@@ -11547,6 +11609,10 @@
       },
       "referralQuestion": {
         "label": "您是如何了解到我们的？"
+      },
+      "signupCodeNotice": {
+        "description": "要创建工作区，请打开 Onyx 团队提供的注册链接，或[联系销售]({salesUrl})。要加入您团队的工作区，请使用管理员邀请的邮箱地址注册。",
+        "title": "新建工作区需要注册链接"
       },
       "subtitle": {
         "text": "开始使用 {appName}"
@@ -12159,6 +12225,11 @@
           "title": "验证错误"
         }
       },
+      "navigation": {
+        "user": "用户消息",
+        "assistant": "助手回复",
+        "actions": "跳转到消息操作"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "编辑"
@@ -12191,9 +12262,21 @@
           "withAlt": "{alt} · 图片不可用"
         }
       },
+      "scrollableEquation": {
+        "label": "可滚动的公式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "可滚动的表格"
+        },
         "copyButton": {
           "label": "复制表格"
+        },
+        "expandButton": {
+          "label": "展开表格"
+        },
+        "expandedDialog": {
+          "title": "展开的表格"
         }
       },
       "memoizedLink": {
@@ -13040,6 +13123,9 @@
         },
         "makePrivateErrorToast": {
           "message": "将对话设为私有失败"
+        },
+        "manualCopyToast": {
+          "message": "聊天已共享。请选择链接并手动复制。"
         },
         "nowPrivateToast": {
           "message": "对话现在为私有"
@@ -14827,6 +14913,223 @@
       },
       "title": "连接您的 LLM 模型"
     },
+    "playground": {
+      "back": {
+        "label": "返回"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "添加其他来源"
+        },
+        "description": "现在就可以聊天。随着更多文档进入，回答会越来越好。",
+        "done": "你的第一个来源已索引完成。",
+        "goToChat": {
+          "label": "前往聊天"
+        },
+        "inProgress": "正在索引你的第一个来源…",
+        "title": "已开始索引"
+      },
+      "industry": {
+        "choices": {
+          "software": "软件",
+          "financial_services": "金融服务",
+          "healthcare": "医疗健康",
+          "manufacturing": "制造业",
+          "retail": "零售",
+          "education": "教育",
+          "professional_services": "专业服务",
+          "other": "其他"
+        },
+        "confirm": {
+          "description": "我们根据你的邮箱域名找到了它。",
+          "detail": "{industry} · {size} 人",
+          "no": "不是，我来选",
+          "size": "{size} 人",
+          "title": "这是你的公司吗？",
+          "yes": "是的，没错"
+        },
+        "lookingUp": "正在根据你的邮箱域名查找公司…",
+        "notFoundDescription": "无法根据你的邮箱域名找到公司。",
+        "pickDescription": "选择最接近你公司的行业。",
+        "title": "你的公司属于哪个行业？"
+      },
+      "progress": {
+        "text": "第 {step} 步，共 {total} 步"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT、工程或知识管理负责人",
+          "manager_or_team_lead": "经理或团队负责人",
+          "individual_contributor": "个人贡献者",
+          "other": "其他"
+        },
+        "description": "以便为你展示相关的内容。",
+        "title": "你的角色是什么？"
+      },
+      "saveFailed": {
+        "error": "无法保存你的回答，请重试。"
+      },
+      "source": {
+        "allConnectors": {
+          "label": "查看全部 50+ 个连接器"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "description": {
+          "engineering": "Onyx 根据你连接的内容回答。工程文档类问题，从文档所在的地方开始。",
+          "hr": "Onyx 根据你连接的内容回答。政策与人事类问题，先从员工手册开始。",
+          "other": "Onyx 根据你连接的内容回答。先连接一个来源，之后再添加更多。",
+          "sales": "Onyx 根据你连接的内容回答。销售类问题，先从你的 CRM 开始。",
+          "support": "Onyx 根据你连接的内容回答。客户支持类问题，先从你的服务台开始。"
+        },
+        "fastest": {
+          "label": "最快"
+        },
+        "skip": {
+          "label": "稍后再说"
+        },
+        "title": "连接你的第一个来源",
+        "upload": {
+          "connectorName": "已上传的文件",
+          "files": {
+            "label": "文件"
+          },
+          "start": {
+            "label": "开始索引"
+          },
+          "title": "上传文件"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "只有我",
+          "two_to_ten": "2 到 10 人",
+          "eleven_to_fifty": "11 到 50 人",
+          "fifty_one_to_two_hundred": "51 到 200 人",
+          "more_than_two_hundred": "超过 200 人"
+        },
+        "description": "会和你一起使用 Onyx 的人数。",
+        "title": "你的团队有多大？"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“我们的育儿假政策是什么？”",
+            "title": "政策与人事"
+          },
+          "engineering": {
+            "example": "“计费服务如何重试？”",
+            "title": "工程文档"
+          },
+          "support": {
+            "example": "“我们如何处理 Globex 的退款？”",
+            "title": "客户支持"
+          },
+          "sales": {
+            "example": "“我们在价格上向 Initech 承诺了什么？”",
+            "title": "销售"
+          },
+          "other": {
+            "example": "从任意来源开始。",
+            "title": "其他"
+          }
+        },
+        "description": "我们会据此设置你的第一个来源。之后可以添加任何内容。",
+        "title": "你希望 Onyx 回答什么？"
+      },
+      "checklist": {
+        "title": "快速入门",
+        "progressShort": "{done}/{total}",
+        "stepDone": "已完成",
+        "collapse": {
+          "ariaLabel": "收起清单"
+        },
+        "expand": {
+          "ariaLabel": "展开清单"
+        },
+        "steps": {
+          "source": {
+            "title": "连接来源",
+            "hint": "上传文件或连接工具"
+          },
+          "question": {
+            "title": "提一个问题",
+            "hint": {
+              "hr": "试试：我们的育儿假政策是什么？",
+              "engineering": "试试：如何在本地运行测试？",
+              "support": "试试：客户如何重置密码？",
+              "sales": "试试：我们对最新的客户做了哪些承诺？",
+              "other": "试试：这些文档讲的是什么？"
+            }
+          },
+          "file": {
+            "title": "用你的文档生成文件",
+            "hint": {
+              "hr": "一页关于休假政策的 PDF",
+              "engineering": "一页架构概览",
+              "support": "根据帮助文章整理的一页常见问题",
+              "sales": "一页关于最大客户的简报",
+              "other": "一页文档摘要"
+            },
+            "prompt": {
+              "hr": "根据员工手册，生成一页关于我们休假政策的 PDF。",
+              "engineering": "根据工程文档，生成一页概述我们架构的 PDF。",
+              "support": "根据最常用的帮助文章，生成一页常见问题 PDF。",
+              "sales": "根据笔记，生成一页关于我们最大客户的 PDF 简报。",
+              "other": "生成一页 PDF，总结我的文档中的主要主题。"
+            }
+          },
+          "agent": {
+            "title": "创建智能体",
+            "hint": {
+              "hr": "根据员工手册回答问题的 HR 助手",
+              "engineering": "根据工程文档回答问题的工程助手",
+              "support": "根据帮助文章回答问题的客服助手",
+              "sales": "根据客户笔记回答问题的商机助手",
+              "other": "根据你的文档回答问题的知识助手"
+            }
+          },
+          "scheduledTask": {
+            "title": "安排每周任务",
+            "hint": {
+              "hr": "每周五总结团队完成的工作",
+              "engineering": "每周五总结已发布的内容",
+              "support": "每周五汇总客户反馈",
+              "sales": "每周五总结团队完成的工作",
+              "other": "每周五总结团队完成的工作"
+            }
+          },
+          "invite": {
+            "title": "邀请同事",
+            "hint": "使用 @{domain} 邮箱的同事"
+          }
+        },
+        "agentName": {
+          "hr": "HR 助手",
+          "engineering": "工程助手",
+          "support": "客服助手",
+          "sales": "商机助手",
+          "other": "知识助手"
+        },
+        "indexing": {
+          "note": "仍在建立索引。等待时可以先创建你的{agent}。",
+          "build": {
+            "label": "创建{agent}"
+          }
+        },
+        "done": {
+          "title": "一切就绪",
+          "description": "你已体验了 Onyx 的核心功能。想在公司使用时，欢迎联系我们。",
+          "hide": {
+            "label": "隐藏"
+          }
+        },
+        "rail": {
+          "label": "快速入门：{done}/{total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "连接一个模型即可开始聊天。"
@@ -15151,6 +15454,7 @@
         "placeholder": "选择宽度"
       },
       "responseFont": {
+        "serif": "衬线体（IBM Plex Serif）",
         "default": "默认",
         "match": "与界面一致",
         "title": "回复字体",
@@ -16613,7 +16917,6 @@
         "turn_on": "已关闭",
         "sign_in": "未登录",
         "no_access": "无访问权限",
-        "turned_off": "管理员已关闭",
         "not_added": "未添加",
         "not_supported": "不支持"
       },
@@ -16951,10 +17254,6 @@
         "label": "无访问权限",
         "reason": "无访问权限：此集成未与你共享。",
         "reasonOwner": "无访问权限：{owner} 未与你共享。"
-      },
-      "turned_off": {
-        "label": "已关闭",
-        "reason": "已被管理员关闭。"
       }
     },
     "menu": {
@@ -16979,11 +17278,10 @@
     "requiredGate": {
       "title": "连接您的工作工具",
       "description": "您的管理员要求使用这些集成。请逐一连接后继续。",
-      "adminDescription": "成员必须先连接这些集成才能使用 Onyx。您是管理员，因此可以不连接直接继续。",
+      "adminDescription": "您必须先连接这些集成才能使用 Onyx。要更改必需的集成，请打开管理面板。",
+      "adminPanel": "打开管理面板",
       "connected": "已连接",
       "progress": "已连接 {connected}/{total}",
-      "askAdmin": "无法连接 {name}？请联系管理员寻求帮助。您可以暂时跳过。",
-      "skip": "暂时跳过",
       "continue": "继续",
       "signOut": "退出登录",
       "signOutFailed": "无法退出登录，请重试。"
@@ -17515,7 +17813,6 @@
       "kind": {
         "needs_sign_in": "{name} 需要登录。",
         "needs_admin": "{name} 需要管理员重新连接。",
-        "disabled": "管理员已关闭 {name}。",
         "no_access": "{name} 已不再对您可用。",
         "removed": "{name} 已被删除。"
       },

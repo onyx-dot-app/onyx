@@ -102,6 +102,13 @@ def message_tokens(
             for part in message.content
             if isinstance(part, ImageContentPart)
         )
+    elif isinstance(message, ToolResultMessage) and message.model_parts:
+        count += sum(
+            IMAGE_TOKEN_ESTIMATE
+            if isinstance(part, ImageContentPart)
+            else token_counter(part.text)
+            for part in message.model_parts
+        )
     return count
 
 

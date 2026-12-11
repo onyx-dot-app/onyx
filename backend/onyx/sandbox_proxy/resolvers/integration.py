@@ -120,7 +120,7 @@ class IntegrationResolver(CredentialResolver):
     ) -> dict[str, str]:
         with get_session_with_tenant(tenant_id=sandbox.tenant_id) as db:
             integration = get_integration_by_id(target.integration_id, db)
-            if integration is None or not integration.enabled:
+            if integration is None:
                 raise CredentialUnavailableError(
                     f"integration {target.integration_id} is no longer available",
                     sandbox_detail=f'"{target.app_name}" is no longer available.',

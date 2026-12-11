@@ -33,7 +33,12 @@ from onyx.tools.constants import (
     EXECUTE_CODE_TOOL_NAME,
     OPEN_URL_TOOL_NAME,
 )
-from onyx.tools.models import SearchResult, SearchResults
+from onyx.tools.models import (
+    CustomToolCallSummary,
+    SearchResult,
+    SearchResults,
+    ToolResultFile,
+)
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.prompt import (
     format_content,
@@ -324,6 +329,24 @@ def test_a_large_result_goes_to_the_chat_directory_with_a_preview(
     )
     assert f"Preview (last 1,000 characters):\n{'t' * 1_000}\n" in result.content
     assert result.content.endswith("</persisted-output>")
+
+
+def test_a_spilled_mcp_result_keeps_its_files(turn: _FakeVMTurn) -> None:
+    files = [ToolResultFile(file_id="file-1", name="chart.png", mime_type="image/png")]
+    text = "x" * 60_000
+    details = CustomToolCallSummary(
+        tool_name="mcp__1__charts",
+        response_type="json",
+        tool_result={"tool_result": text},
+        files=files,
+    )
+
+    result = _spill(turn, ToolResult(content=text, details=details))
+
+    assert result.content.startswith("<persisted-output")
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.tool_result is None
+    assert result.details.files == files
 
 
 def test_a_result_over_the_byte_limit_saves_a_utf8_prefix(

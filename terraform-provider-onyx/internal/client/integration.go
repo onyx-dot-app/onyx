@@ -63,7 +63,6 @@ type Integration struct {
 	AuthMode           string             `json:"auth_mode"`
 	InstallationPolicy string             `json:"installation_policy"`
 	ID                 int64              `json:"id"`
-	Enabled            bool               `json:"enabled"`
 }
 
 type integrationInstallationPolicy struct {
@@ -99,16 +98,6 @@ func (c *Client) UpdateIntegration(ctx context.Context, id int64, req Integratio
 	}
 	var integration Integration
 	if err := c.doJSON(ctx, http.MethodPatch, fmt.Sprintf("/admin/integrations/%d", id), req, &integration); err != nil {
-		return nil, err
-	}
-	return &integration, nil
-}
-
-// UpdateIntegrationEnabled turns the integration on or off for every user.
-func (c *Client) UpdateIntegrationEnabled(ctx context.Context, id int64, enabled bool) (*Integration, error) {
-	var integration Integration
-	body := map[string]bool{"enabled": enabled}
-	if err := c.doJSON(ctx, http.MethodPatch, fmt.Sprintf("/admin/integrations/%d", id), body, &integration); err != nil {
 		return nil, err
 	}
 	return &integration, nil

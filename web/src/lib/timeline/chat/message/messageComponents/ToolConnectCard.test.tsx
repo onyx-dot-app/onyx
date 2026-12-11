@@ -156,7 +156,7 @@ test("a connect request shows the connect card, not the agent's options", async 
 
 test("a request that only an admin can fix offers no sign-in", async () => {
   mockIntegrations.current = [
-    makeMemberIntegration({ access: makeAccess({ state: "turned_off" }) }),
+    makeMemberIntegration({ access: makeAccess({ state: "no_access" }) }),
   ];
   render(
     <Harness
@@ -173,7 +173,7 @@ test("a request that only an admin can fix offers no sign-in", async () => {
 });
 
 test("an admin card offers the sign-in once the integration needs only the user's", async () => {
-  // An admin turned it on again; the user's own sign-in is missing.
+  // An admin gave access again; the user's own sign-in is missing.
   render(
     <Harness
       connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
@@ -184,11 +184,11 @@ test("an admin card offers the sign-in once the integration needs only the user'
   ).toBeInTheDocument();
 });
 
-test("a turned-off integration offers no Continue, though its sign-in works", async () => {
+test("an integration without access offers no Continue, though its sign-in works", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
       status: { state: "connected", reason: null },
-      access: makeAccess({ state: "turned_off" }),
+      access: makeAccess({ state: "no_access" }),
     }),
   ];
   render(

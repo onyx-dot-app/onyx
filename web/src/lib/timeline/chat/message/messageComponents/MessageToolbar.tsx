@@ -1,8 +1,8 @@
 "use client";
 
-import React, { RefObject, useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Packet, StreamingCitation } from "@/app/app/services/streamingModels";
+import { StreamingCitation } from "@/app/app/services/streamingModels";
 import { FeedbackType, Message } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
 import { TooltipGroup } from "@/components/tooltip/CustomTooltip";
@@ -17,9 +17,6 @@ import {
   type ChatRightPanelAction,
 } from "@/lib/chat/rightPanel";
 import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
-import { convertMarkdownTablesToTsv } from "@/lib/timeline/chat/message/copyingUtils";
-import { getTextContent } from "@/app/app/services/packetUtils";
-import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { documentIcon } from "@/refresh-components/WebResultIcon";
@@ -34,7 +31,6 @@ import FeedbackModal, {
   FeedbackModalProps,
 } from "@/sections/modals/FeedbackModal";
 import TTSButton from "@/lib/timeline/chat/message/messageComponents/TTSButton";
-import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { Section } from "@opal/layouts";
@@ -114,8 +110,8 @@ export interface MessageToolbarProps {
   getNextMessage: () => number | undefined;
   onMessageSelection?: (nodeId: number) => void;
 
-  rawPackets: Packet[];
-  answerRefs: RefObject<(HTMLDivElement | null)[]>;
+  getCopyContent: () => { text: string; html: string };
+  getSpokenText: () => string;
 
   currentFeedback?: FeedbackType | null;
 
@@ -140,8 +136,8 @@ export default function MessageToolbar({
   getPreviousMessage,
   getNextMessage,
   onMessageSelection,
-  rawPackets,
-  answerRefs,
+  getCopyContent,
+  getSpokenText,
   currentFeedback,
   onRegenerate,
   parentMessage,
@@ -184,12 +180,7 @@ export default function MessageToolbar({
     (state) => state.updateCurrentSelectedNodeForDocDisplay
   );
 
-  const { isTTSPlaying, activeMessageNodeId, isAwaitingAutoPlaybackStart } =
-    useVoiceMode();
   const { ttsEnabled } = useVoiceStatus();
-  const isTTSActiveForThisMessage =
-    (isTTSPlaying || isAwaitingAutoPlaybackStart) &&
-    activeMessageNodeId === nodeId;
 
   const { handleFeedbackChange } = useFeedbackController();
   const modal = useCreateModal();
@@ -238,10 +229,6 @@ export default function MessageToolbar({
     [messageId, currentFeedback, handleFeedbackChange, modal]
   );
 
-  if (isTTSActiveForThisMessage) {
-    return null;
-  }
-
   return (
     <>
       <modal.Provider>
@@ -262,7 +249,6 @@ export default function MessageToolbar({
           {includeMessageSwitcher && (
             <div>
               <MessageSwitcher
-                size="sm"
                 currentPage={(currentMessageInd ?? 0) + 1}
                 totalPages={otherMessagesCanSwitchTo?.length || 0}
                 handlePrevious={() => {
@@ -282,16 +268,7 @@ export default function MessageToolbar({
           )}
 
           <CopyButton
-            getCopyText={() =>
-              convertMarkdownTablesToTsv(
-                removeThinkingTokens(getTextContent(rawPackets)) as string
-              )
-            }
-            getHtmlContent={() =>
-              answerRefs.current
-                .map((element) => element?.innerHTML || "")
-                .join("\n")
-            }
+            getCopyContent={getCopyContent}
             size="sm"
             data-testid="AgentMessage/copy-button"
           />
@@ -299,6 +276,8 @@ export default function MessageToolbar({
             <>
               <SelectButton
                 icon={SvgThumbsUp}
+                aria-label={t("toolbar.likeButton.tooltip")}
+                aria-pressed={currentFeedback === "like"}
                 onClick={() => handleFeedbackClick("like")}
                 variant="select-light"
                 state={isFeedbackTransient("like") ? "selected" : "empty"}
@@ -312,6 +291,8 @@ export default function MessageToolbar({
               />
               <SelectButton
                 icon={SvgThumbsDown}
+                aria-label={t("toolbar.dislikeButton.tooltip")}
+                aria-pressed={currentFeedback === "dislike"}
                 onClick={() => handleFeedbackClick("dislike")}
                 variant="select-light"
                 state={isFeedbackTransient("dislike") ? "selected" : "empty"}
@@ -325,11 +306,7 @@ export default function MessageToolbar({
               />
             </>
           )}
-          {ttsEnabled && (
-            <TTSButton
-              text={removeThinkingTokens(getTextContent(rawPackets)) as string}
-            />
-          )}
+          {ttsEnabled && <TTSButton getText={getSpokenText} />}
 
           {nodeId && (citations.length > 0 || documentMap.size > 0) && (
             <SourcesButton

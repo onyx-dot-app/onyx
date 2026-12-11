@@ -169,7 +169,6 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | **Off** | **Turn on** turns the integration on for you in default Chat. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
 | **Not signed in** | **Connect** opens the sign-in of the integration. |
 | **No access** | **Ask an admin**. The integration is not shared with you. |
-| **Turned off** | **Turned off by your admin**. |
 | **Not added** | No integration has this URL. If you can add integrations, **Add integration** opens the **Add an Integration** page with the name and the URL filled in. For an admin, the page is the admin page and the owner is the organization. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see **Ask an admin**. |
 | **Not supported** | **Not supported in Onyx**. The server is a local (stdio) server, which Onyx does not run, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
 
@@ -484,13 +483,12 @@ The page of an integration shows your state under its name:
 | --- | --- |
 | **Installed for you** | You installed it, or it is your own. You can use it in Chat. |
 | **Installed by your admin** | Your admin turned it on for you, and it needs no sign-in from you, or you signed in. |
-| **Not installed** | An admin turned it off or removed your access. The page says why. |
+| **Not installed** | An admin removed your access. The page says why. |
 | **Sign-in expired** or **Not signed in** | The integration does not work for you. The text after it says what to do: **Install to sign in**, **Sign in to use it**, **Sign in to Onyx again**, **Sign in to Onyx with single sign-on**, or **Waiting for an admin** when your admin must sign in for the organization. Point to the icon after the state to see the reason. |
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account,
 so the integration can do what that account can do. **Your own account** means that you sign in with your own account,
-so the integration can do only what you can do.
-Integrations that an admin turned off or did not share with you do not show,
+so the integration can do only what you can do. Integrations that an admin did not share with you do not show,
 unless you added them or installed them before. Their pages say what changed.
 
 Click an integration to open its page. The page shows its state under the name, and **Install**,
@@ -535,8 +533,8 @@ The actions that your admin blocks are not in the list. A line under the list sh
 
 ### Remove your sign-in
 
-**Uninstall** removes your own sign-in. For a Required integration, or one that an admin turned off,
-click **...** on its page, then click **Disconnect**. Onyx deletes your connection.
+**Uninstall** removes your own sign-in. For a Required integration, click **...** on its page,
+then click **Disconnect**. Onyx deletes your connection.
 
 ## Add your own integration
 

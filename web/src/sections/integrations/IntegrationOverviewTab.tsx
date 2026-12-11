@@ -63,11 +63,7 @@ export default function IntegrationOverviewTab({
             : []),
           {
             label: installation("title"),
-            value: policyCopy.label(
-              integration.needs_setup
-                ? "NOT_AVAILABLE"
-                : integration.installation_policy
-            ),
+            value: policyCopy.label(integration.installation_policy),
           },
           ...(integration.group_settings.length > 0
             ? [

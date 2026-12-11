@@ -1,5 +1,4 @@
 import {
-  act,
   render,
   screen,
   setupUser,
@@ -7,7 +6,6 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
-import { loadPage } from "@opal/navigation";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
 import { integrationInstallState } from "@/lib/customize/integrations";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -26,10 +24,6 @@ jest.mock("@/providers/UserProvider", () => ({
     user: { id: "user-1", is_anonymous_user: false },
     isAdmin: mockIsAdmin,
   }),
-}));
-jest.mock("@opal/navigation", () => ({
-  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
-  loadPage: jest.fn(),
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ logoUrl: null }),
@@ -52,7 +46,6 @@ const connected: MemberIntegration = {
 afterEach(() => {
   jest.restoreAllMocks();
   mockIsAdmin = false;
-  window.sessionStorage.clear();
 });
 
 const APP = "The app";
@@ -215,16 +208,57 @@ test("a row that stops being required without a connection leaves the gate", asy
   expect(within(gate).getAllByText(copy.connected)).toHaveLength(1);
 });
 
-test("an admin continues without connecting, once per browser session", async () => {
+test("an admin has no way past the gate, and has a link to the Admin Panel", async () => {
+  mockIsAdmin = true;
+  mockFetch({ "/api/integrations": [required] });
+
+  render(<Gate />);
+
+  const gate = await screen.findByRole("main", { name: copy.title });
+  expect(within(gate).getByText(copy.adminDescription)).toBeInTheDocument();
+  expect(
+    within(gate).getByRole("button", { name: copy.continue })
+  ).toBeDisabled();
+  expect(
+    within(gate).getByRole("link", { name: copy.adminPanel })
+  ).toHaveAttribute("href", "/admin/integrations");
+});
+
+test("a member has no link to the Admin Panel", async () => {
+  mockFetch({ "/api/integrations": [required] });
+
+  render(<Gate />);
+
+  const gate = await screen.findByRole("main", { name: copy.title });
+  expect(
+    within(gate).queryByRole("link", { name: copy.adminPanel })
+  ).not.toBeInTheDocument();
+});
+
+test("an admin who connected everything sees the gate again after a disconnect", async () => {
   mockIsAdmin = true;
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  const fetchMock = mockFetch({ "/api/integrations": [required] });
+  let list = [required];
+  mockFetch({
+    "/api/integrations": () => list,
+    "PUT /api/integrations/1/connection": () => {
+      list = [connected];
+      return { state: "connected", reason: null };
+    },
+  });
 
   const { unmount } = render(<Gate />);
 
   const gate = await screen.findByRole("main", { name: copy.title });
-  expect(within(gate).getByText(copy.adminDescription)).toBeInTheDocument();
-  expect(within(gate).queryByText(copy.description)).not.toBeInTheDocument();
+  await user.click(
+    within(gate).getByRole("button", { name: "Connect Reports API" })
+  );
+  const modal = await screen.findByRole("dialog", {
+    name: /^Connect Reports API/,
+  });
+  await user.type(within(modal).getByLabelText(/Token/), "secret");
+  await user.click(within(modal).getByRole("button", { name: "Connect" }));
+  await within(gate).findByText(copy.connected);
   await user.click(within(gate).getByRole("button", { name: copy.continue }));
   await waitFor(() =>
     expect(
@@ -233,12 +267,11 @@ test("an admin continues without connecting, once per browser session", async ()
   );
 
   unmount();
-  const calls = fetchMock.mock.calls.length;
+  list = [required];
   render(<Gate />);
-  await waitFor(() =>
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(calls)
-  );
-  expect(screen.queryByRole("main")).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole("main", { name: copy.title })
+  ).toBeInTheDocument();
 });
 
 test("a failed refresh keeps the gate open", async () => {
@@ -376,75 +409,34 @@ test("a failed read does not block the user", async () => {
   expect(screen.queryByRole("main")).not.toBeInTheDocument();
 });
 
-test("a member who cannot connect can skip the gate for the browser session", async () => {
+test("a member who cancels a connect stays at the gate, with no way past it", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockFetch({ "/api/integrations": () => [required] });
 
   const { unmount } = render(<Gate />);
 
   const gate = await screen.findByRole("main", { name: copy.title });
-  expect(
-    within(gate).queryByRole("button", { name: copy.skip })
-  ).not.toBeInTheDocument();
-
-  await user.click(
-    within(gate).getByRole("button", { name: "Connect Reports API" })
-  );
+  const connect = within(gate).getByRole("button", {
+    name: "Connect Reports API",
+  });
+  await user.click(connect);
   await screen.findByRole("dialog", { name: /^Connect Reports API/ });
   await user.keyboard("{Escape}");
+  await waitFor(() => expect(connect).toBeEnabled());
 
   expect(
-    await within(gate).findByText(
-      copy.askAdmin.replace("{name}", "Reports API")
-    )
-  ).toBeInTheDocument();
-  await user.click(within(gate).getByRole("button", { name: copy.skip }));
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("main", { name: copy.title })
-    ).not.toBeInTheDocument()
-  );
+    within(gate)
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+  ).toEqual(["Connect", copy.continue, copy.signOut]);
+  expect(
+    within(gate).getByRole("button", { name: copy.continue })
+  ).toBeDisabled();
+  expect(window.sessionStorage).toHaveLength(0);
 
-  expect(window.sessionStorage.getItem("onyx:required-gate-dismissed")).toBe(
-    "user-1"
-  );
   unmount();
   render(<Gate />);
-  await act(async () => {});
   expect(
-    screen.queryByRole("main", { name: copy.title })
-  ).not.toBeInTheDocument();
-});
-
-test("a same-tab sign-in that does not connect offers skip on return", async () => {
-  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  const oauthRequired = makeMemberIntegration({
-    id: 2,
-    name: "Linear",
-    access: makeAccess({ installation_policy: "REQUIRED" }),
-  });
-  jest.spyOn(window, "open").mockReturnValue(null);
-  mockFetch({
-    "/api/integrations": () => [oauthRequired],
-    "POST /api/integrations/2/oauth/start": () => ({
-      authorization_url: "https://provider.example/authorize",
-    }),
-  });
-
-  const { unmount } = render(<Gate />);
-  const gate = await screen.findByRole("main", { name: copy.title });
-  await user.click(
-    within(gate).getByRole("button", { name: "Connect Linear" })
-  );
-  await waitFor(() => expect(loadPage).toHaveBeenCalled());
-  unmount();
-
-  render(<Gate />);
-  const returned = await screen.findByRole("main", { name: copy.title });
-  expect(
-    await within(returned).findByText(copy.askAdmin.replace("{name}", "Linear"))
-  ).toBeInTheDocument();
-  expect(
-    within(returned).getByRole("button", { name: copy.skip })
+    await screen.findByRole("main", { name: copy.title })
   ).toBeInTheDocument();
 });

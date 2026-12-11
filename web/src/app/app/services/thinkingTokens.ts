@@ -91,11 +91,7 @@ export function isThinkingComplete(content: string | JSX.Element): boolean {
 /**
  * Remove thinking tokens from content
  */
-export function removeThinkingTokens(
-  content: string | JSX.Element
-): string | JSX.Element {
-  if (typeof content !== "string") return content;
-
+export function removeThinkingTokens(content: string): string {
   // First, remove complete thinking blocks
   let result = content.replace(/<think>[\s\S]*?<\/think>/g, "");
   result = result.replace(/<thinking>[\s\S]*?<\/thinking>/g, "");
@@ -112,7 +108,7 @@ export function removeThinkingTokens(
     }
   }
 
-  return result.trim();
+  return result;
 }
 
 export function cleanThinkingContent(thinkingContent: string): string {

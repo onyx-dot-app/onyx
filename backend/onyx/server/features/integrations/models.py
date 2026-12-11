@@ -41,7 +41,6 @@ class MemberIntegrationState(str, Enum):
     # The user has no access. Only a user who manages the integration gets
     # such a row.
     NO_ACCESS = "no_access"
-    TURNED_OFF = "turned_off"
     TURN_ON = "turn_on"
     # On for the user, with no working connection: the user must sign in,
     # or an admin must finish the setup (``status`` gives which).
@@ -235,7 +234,6 @@ class AdminIntegration(BaseModel):
     name: str
     description: str | None
     preset_id: str | None
-    enabled: bool
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
     installation_policy: PluginInstallationPolicy
@@ -268,9 +266,12 @@ class IntegrationGroupSettingChange(BaseModel):
 
 
 class IntegrationGroupSettingsUpdate(BaseModel):
-    """The groups to change. A group left out keeps its setting."""
+    """The groups to change. A group left out keeps its setting.
+    ``installation_policy``: a company setting to save in the same
+    transaction, so the two are checked against the stored settings."""
 
     group_settings: list[IntegrationGroupSettingChange]
+    installation_policy: PluginInstallationPolicy | None = None
 
     @field_validator("group_settings")
     @classmethod
@@ -326,7 +327,6 @@ class IntegrationUpdate(BaseModel):
 
     name: str | None = None
     description: str | None = None
-    enabled: bool | None = None
     auth_mode: IntegrationAuthMode | None = None
     auth_method: IntegrationAuthMethod | None = None
     credential_fields: list[CredentialField] | None = None
@@ -417,5 +417,11 @@ class IntegrationOAuthStartResponse(BaseModel):
 
 
 class IntegrationOAuthCallbackRequest(BaseModel):
-    code: str
+    """The query parameters of the authorization response, as received."""
+
     state: str
+    code: str | None = None
+    # RFC 9207 issuer identification, also sent with error responses.
+    iss: str | None = None
+    error: str | None = None
+    error_description: str | None = None

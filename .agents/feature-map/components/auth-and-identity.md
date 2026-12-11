@@ -22,7 +22,8 @@ Business tier.
   email with no SSO, so the page cannot be used to find workspaces.
 - **The first person to register** in a new deployment or workspace becomes its
   admin. Later signups may need an invite, an allowed email domain or a
-  captcha.
+  captcha. On Onyx Cloud a new workspace can need a sign-up link from Onyx;
+  see "Sign-up codes" in [[multi-tenancy]].
 - **A session ends** in a way the user can tell apart. With the default Redis
   session store, log out, an admin password reset and an expired session each
   show a "session ended" message with its reason. A password change signs out
@@ -146,7 +147,11 @@ should do: the address, the `start_new_team` choice and the next URL
 copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
 sign-in and sign-up pages ask for the link
 (`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
-password form's place. The link opens a web page
+password form's place. On the playground, `GET /auth/type` reports `is_playground`;
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
+the link beside a panel with the trial facts, its limits and the ways to run
+Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
+short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
 playground's join-or-new question itself. The request sets an HttpOnly cookie in

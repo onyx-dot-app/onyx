@@ -103,8 +103,8 @@ function renderToolbar(
       currentMessageInd={undefined}
       getPreviousMessage={() => undefined}
       getNextMessage={() => undefined}
-      rawPackets={[]}
-      answerRefs={{ current: [] }}
+      getCopyContent={() => ({ html: "", text: "" })}
+      getSpokenText={() => ""}
       llmManager={null}
       citations={[{ citation_num: 1, document_id: CITED.document_id }]}
       documentMap={new Map([[CITED.document_id, CITED]])}
@@ -186,4 +186,21 @@ test("the read-only model label is the toolbar's last control, after Sources", (
 
   expect(buttons.at(-1)).toHaveTextContent("GPT-5");
   expect(buttons.at(-2)).toBe(screen.getByRole("button", { name: "Sources" }));
+});
+
+test("feedback exposes the saved vote and the branch endpoints disable only the unavailable direction", () => {
+  renderToolbar({
+    currentFeedback: "like",
+    includeMessageSwitcher: true,
+    currentMessageInd: 0,
+    otherMessagesCanSwitchTo: [2, 3],
+  });
+  expect(
+    screen.getByRole("button", { name: "Good Response", pressed: true })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Bad Response", pressed: false })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
 });

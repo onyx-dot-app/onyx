@@ -6,16 +6,13 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import Permission
+from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_connection import delete_connection__no_commit
-from onyx.db.models import Integration, User
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError
+from onyx.db.models import User
 from onyx.integrations.access import (
     set_company_policy__no_commit,
     set_group_settings__no_commit,
 )
-from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import (
     IntegrationStatus,
 )
@@ -24,6 +21,8 @@ from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
+    check_company_setting_change,
+    check_group_setting_changes,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -36,6 +35,8 @@ from onyx.integrations.service import (
     organization_status,
     preset_views,
     refresh_actions__no_commit,
+    refuse_disconnect_while_required,
+    refuse_wider_access_while_needs_setup,
     save_connection_fields__no_commit,
     set_admin_actions__no_commit,
     unlink_server_url__no_commit,
@@ -60,14 +61,6 @@ from onyx.server.features.integrations.models import (
 )
 
 router = APIRouter(prefix="/admin/integrations")
-
-
-def _refuse_while_needs_setup(integration: Integration, db_session: Session) -> None:
-    if organization_status(integration, db_session).state is ConnectionState.NOT_SET_UP:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Finish the setup of this integration before you change who gets it.",
-        )
 
 
 _manager = require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)
@@ -119,6 +112,15 @@ def create_integration(
     db_session: Session = Depends(get_session),
 ) -> AdminIntegrationDetail:
     integration = create_integration__no_commit(user, request, db_session)
+    if integration.installation_policy == PluginInstallationPolicy.REQUIRED:
+        # The gate would block each user on an integration nobody can use.
+        db_session.flush()
+        refuse_wider_access_while_needs_setup(
+            integration,
+            db_session,
+            "Create this integration with a lower install setting. Finish its "
+            "setup, then make it Required.",
+        )
     db_session.commit()
     return admin_detail(user, integration, db_session)
 
@@ -168,8 +170,7 @@ def set_integration_installation_policy(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    if request.installation_policy != integration.installation_policy:
-        _refuse_while_needs_setup(integration, db_session)
+    check_company_setting_change(integration, request.installation_policy, db_session)
     set_company_policy__no_commit(integration, request.installation_policy, db_session)
     db_session.commit()
     return request
@@ -185,16 +186,17 @@ def set_integration_group_settings(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    _refuse_while_needs_setup(integration, db_session)
-    set_group_settings__no_commit(
-        user,
-        integration,
-        {
-            setting.group_id: setting.installation_policy
-            for setting in request.group_settings
-        },
-        db_session,
-    )
+    changes = {
+        setting.group_id: setting.installation_policy
+        for setting in request.group_settings
+    }
+    company = request.installation_policy
+    if company is not None:
+        check_company_setting_change(integration, company, db_session)
+    check_group_setting_changes(integration, changes, db_session, company)
+    if company is not None:
+        set_company_policy__no_commit(integration, company, db_session)
+    set_group_settings__no_commit(user, integration, changes, db_session)
     db_session.commit()
     return admin_detail(user, integration, db_session)
 
@@ -287,6 +289,7 @@ def delete_organization_connection(
     db_session: Session = Depends(get_session),
 ) -> IntegrationStatus:
     integration = get_manageable_integration(user, integration_id, db_session)
+    refuse_disconnect_while_required(integration, db_session)
     delete_connection__no_commit(db_session, integration.id, None)
     db_session.commit()
     return organization_status(integration, db_session)

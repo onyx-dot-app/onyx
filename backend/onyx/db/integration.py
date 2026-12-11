@@ -2,7 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, func, select, update
+from sqlalchemy import ColumnElement, Select, and_, delete, func, select, true, update
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
@@ -47,20 +47,6 @@ def get_integration_by_id(
     return db_session.get(Integration, integration_id)
 
 
-def list_enabled_integrations_by_id(
-    db_session: Session, integration_ids: Collection[int]
-) -> list[Integration]:
-    if not integration_ids:
-        return []
-    return list(
-        db_session.scalars(
-            select(Integration)
-            .where(Integration.id.in_(integration_ids), Integration.enabled.is_(True))
-            .order_by(Integration.id)
-        ).all()
-    )
-
-
 def list_integrations(db_session: Session) -> list[Integration]:
     return list(db_session.scalars(select(Integration).order_by(Integration.id)).all())
 
@@ -93,53 +79,50 @@ def get_external_app_for_integration(
     )
 
 
-def _enabled(integration_id: int | None) -> ColumnElement[bool]:
-    enabled = Integration.enabled.is_(True)
-    if integration_id is None:
-        return enabled
-    return and_(enabled, Integration.id == integration_id)
+def _only(integration_id: int | None) -> ColumnElement[bool]:
+    return true() if integration_id is None else Integration.id == integration_id
 
 
-def list_enabled_mcp_server_urls(
+def list_mcp_server_urls(
     db_session: Session, integration_id: int | None = None
 ) -> list[tuple[int, str]]:
-    """``(integration_id, server_url)`` of each enabled MCP integration, or of
+    """``(integration_id, server_url)`` of each MCP integration, or of
     only ``integration_id``."""
     return list(
         db_session.execute(
             select(Integration.id, MCPServer.server_url)
             .join(MCPServer, MCPServer.id == Integration.mcp_server_id)
-            .where(_enabled(integration_id))
+            .where(_only(integration_id))
             .order_by(Integration.id)
         ).tuples()
     )
 
 
-def list_enabled_api_apps(
+def list_api_apps(
     db_session: Session, integration_id: int | None = None
 ) -> list[tuple[int, ApiApp]]:
-    """``(integration_id, api_app)`` of each enabled REST or GraphQL app, or of
+    """``(integration_id, api_app)`` of each REST or GraphQL app, or of
     only ``integration_id``."""
     return list(
         db_session.execute(
             select(Integration.id, ApiApp)
             .join(ApiApp, ApiApp.id == Integration.api_app_id)
-            .where(_enabled(integration_id))
+            .where(_only(integration_id))
             .order_by(Integration.id)
         ).tuples()
     )
 
 
-def list_enabled_external_apps(
+def list_external_apps(
     db_session: Session, integration_id: int | None = None
 ) -> list[tuple[int, ExternalApp]]:
-    """``(integration_id, external_app)`` of each enabled preset or custom app,
+    """``(integration_id, external_app)`` of each preset or custom app,
     or of only ``integration_id``."""
     return list(
         db_session.execute(
             select(Integration.id, ExternalApp)
             .join(ExternalApp, ExternalApp.id == Integration.external_app_id)
-            .where(_enabled(integration_id))
+            .where(_only(integration_id))
             .order_by(Integration.id)
         ).tuples()
     )

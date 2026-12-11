@@ -158,6 +158,20 @@ test("shows every waiting card of the branch, oldest response first", () => {
   expect(screen.getByText("Researcher wants to run agent_tool")).toBeVisible();
 });
 
+test("insets a waiting card as far as the reply's timeline", () => {
+  showChat([question(1, null, [2]), answer(2, 1, [request("create_issue")])]);
+
+  render(<ToolApprovalsRegion modelProviderLookup={new Map()} />);
+
+  const card = screen.getByTestId("tool-approval-card");
+  const insets = document.querySelectorAll(
+    ".ps-\\(--timeline-agent-message-padding-left\\)"
+  );
+  expect(
+    Array.from(insets).filter((inset) => inset.contains(card))
+  ).toHaveLength(1);
+});
+
 test("names the model of each answer in a multi-model turn", () => {
   showChat([
     question(1, null, [2, 3]),

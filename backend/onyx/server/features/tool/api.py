@@ -43,6 +43,7 @@ from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, Use
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.access import check_user_choice
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     literal_header_value,
@@ -55,6 +56,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.service import (
     check_api_document_size,
+    check_company_setting_change,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -181,6 +183,9 @@ def _set_default_chat(
         return
     is_default_chat = integration.installation_policy in _DEFAULT_CHAT_POLICIES
     if enabled and not is_default_chat:
+        check_company_setting_change(
+            integration, PluginInstallationPolicy.DEFAULT, db_session
+        )
         integration.installation_policy = PluginInstallationPolicy.DEFAULT
     elif not enabled and is_default_chat:
         integration.installation_policy = PluginInstallationPolicy.AVAILABLE
@@ -266,7 +271,6 @@ def _alias_snapshot(
         ),
         oauth_config_id=None,
         oauth_config_name=None,
-        enabled=integration.enabled,
         default_chat_enabled=integration.installation_policy in _DEFAULT_CHAT_POLICIES,
         integration_id=integration.id,
     )
@@ -458,8 +462,6 @@ def _openapi_snapshots(
         can_manage = manages_integration(user, integration)
         if state is None and not (include_managed and can_manage):
             continue
-        if not include_managed and not integration.enabled:
-            continue
         if tool.mcp_server_id is not None:
             snapshot = ToolSnapshot.from_model(tool, integration_id=integration.id)
         else:
@@ -537,10 +539,12 @@ def update_tool_user_preferences(
             "Only OpenAPI plugins support these preferences",
         )
     _, integration, _ = _openapi_tool_or_404(tool_id, db_session)
-    if not load_user_integration_states([user.id], db_session, [integration.id]):
+    states = load_user_integration_states([user.id], db_session, [integration.id])
+    if not states:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
+    check_user_choice(states[0], request.enabled_in_chat)
     set_integration_preferences__no_commit(
         user.id, [integration.id], request.enabled_in_chat, db_session
     )

@@ -131,6 +131,22 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
+one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
+with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in
+`get_or_provision_tenant` after the mapping lookup, so a member or an invited
+user never needs a code, and a caller that passes no code can only resolve an
+existing tenant. A sign-up link carries the code as `?signup_code=`. The proxy
+(`web/src/proxy.ts:proxy`) stores it in a cookie
+(`backend/onyx/configs/constants.py:SIGNUP_CODE_COOKIE_NAME`), because a sign-up
+can leave the page for an IdP or an emailed link. Password sign-up and the OAuth
+callback read the cookie (`onyx/auth/users.py:signup_code_from_request`), which
+is `SameSite=Lax` so that it comes back with the IdP redirect. The magic link
+copies it to its record when the link is requested, since the link can open in
+another browser. `GET /auth/type` reports `signup_code_required` for the notice
+on the sign-up page (`web/src/lib/auth/utils.ts:showsSignupCodeNotice`); the
+check above is the only enforcement.
+
 **Control plane registration.** After the schema and the `user_tenant_mapping`
 row exist, `register_tenant_with_control_plane` calls `POST /tenants/create`
 (skipped in `DEV_MODE`). A tenant with a mapping and no control plane row runs
@@ -218,6 +234,50 @@ the sign-up rules above run when the link is redeemed, through
 question, a running trial from the domain: the redeem route answers
 `team_choice` with a fresh token that carries "start a new team", so the
 question costs no second email.
+
+**Playground onboarding.** The workspace creator's answers live in one KV record
+per tenant (`onyx/server/features/playground_onboarding/`, key
+`playground_onboarding`), not on the user, since the use case is the company's.
+`on_after_register` seeds it for the first user of a playground tenant, so a
+tenant made before the feature has no record and no onboarding; a failed seed
+is logged and does not fail the sign-up. Admin routes under
+`/playground/onboarding` read it (GET never writes); only the creator
+(`owner_user_id`) sets answers and the step (PATCH) and looks up the company
+once (`POST /company-lookup`). The EE hook `fetch_company_info` asks the control
+plane's `/company-info` with a 5 s timeout and returns None on any failure, so
+the web asks for the industry instead. Writers and GET hold a lock and read
+Postgres, so an unlocked cache refill cannot bring back an older record; the
+lookup has its own lock, so it runs once without blocking answers. The web asks role,
+team size, use case and industry in a full-screen dialog over `/app`
+(`web/src/sections/playground-onboarding/PlaygroundOnboardingGate.tsx`), only
+for the creator. The source step uploads files in place, with `submitFiles`
+as the File add page does, and offers the tools that fit the use case; those
+send the creator to the admin add pages with `?return_to=/app`; the catalog passes `return_to` on, and the add page
+goes back there once the connector is added (the federated setup too; the Google sign-in keeps it in a `connector_return_to_<route>` cookie, which the callback route passes on). A
+connector, indexed or federated, then moves the step to `indexing`, once by
+itself and again with "Continue". Without one, "I'll do this later" ends
+onboarding with `source_skipped`. The `indexing` step polls the connector
+list while connector pairs exist and none has a successful run yet; a federated
+source has no pair, so the step shows no indexing line and nothing polls; "Go to chat" sets the step to `done` at any
+time, which ends onboarding. It starts the
+company lookup when it opens, so the industry step can ask "Is this your
+company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
+`onyx/server/features/suggested_questions/store.py` reads the record.
+Once onboarding is done, the creator's Chats panel shows a getting-started card
+(`web/src/sections/playground-onboarding/GettingStartedCard.tsx`, mounted in
+`web/src/sections/sidebar/AppSidebar.tsx`). `GET /playground/onboarding/checklist`
+(creator only) computes each step from what exists now.
+`backend/onyx/server/features/playground_onboarding/checklist.py` assembles it
+from `backend/onyx/db/playground_checklist.py` and the connector, federated
+source, agent and invite lookups. The steps: a connector or federated source, a sent question, a
+published file, a custom agent, a scheduled task, and an invite or a second
+active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
+shows only while `sandbox_tools_available()` is true. Before the first question,
+while an added connector that can run waits for its first index and none has
+finished one, the status says `still_indexing`
+and the card offers the agent.
+Once all steps are done, "Hide" sets `checklist_hidden` on the record, and the card
+never shows again, whatever is deleted later.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`

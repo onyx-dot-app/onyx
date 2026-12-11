@@ -269,7 +269,6 @@ class PluginNeedState(str, Enum):
     TURN_ON = "turn_on"
     SIGN_IN = "sign_in"
     NO_ACCESS = "no_access"
-    TURNED_OFF = "turned_off"
     NOT_ADDED = "not_added"
     NOT_SUPPORTED = "not_supported"
 

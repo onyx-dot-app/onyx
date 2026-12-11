@@ -14,21 +14,16 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// followUpCalls runs applyFollowUps for a new shared MCP integration that
-// Onyx created turned on, and returns the requests in order.
-func followUpCalls(t *testing.T, enabled bool) []string {
-	t.Helper()
-	return followUpCallsWith(t, enabled, map[string]string{"api_key": "k"}, false)
-}
-
-func followUpCallsWith(t *testing.T, enabled bool, credentials map[string]string, serverChanged bool) []string {
+// followUpCallsWith runs applyFollowUps for a new shared MCP integration and
+// returns the requests in order.
+func followUpCallsWith(t *testing.T, credentials map[string]string, serverChanged bool) []string {
 	t.Helper()
 	var calls []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		body, _ := json.Marshal(map[string]any{
-			"id": 7, "name": "tickets", "kind": "mcp", "enabled": enabled,
+			"id": 7, "name": "tickets", "kind": "mcp",
 			"installation_policy": "AVAILABLE", "auth_mode": "shared",
 			"config": map[string]any{"shape": "mcp_server"},
 		})
@@ -36,8 +31,8 @@ func followUpCallsWith(t *testing.T, enabled bool, credentials map[string]string
 	}))
 	t.Cleanup(server.Close)
 	r := &integrationResource{client: client.NewClient(client.Config{ServerURL: server.URL, APIKey: "on_test_key"})}
-	plan := integrationResourceModel{Enabled: types.BoolValue(enabled), InstallationPolicy: types.StringNull()}
-	remote := &client.Integration{ID: 7, Kind: "mcp", Enabled: true, InstallationPolicy: "AVAILABLE"}
+	plan := integrationResourceModel{InstallationPolicy: types.StringNull()}
+	remote := &client.Integration{ID: 7, Kind: "mcp", InstallationPolicy: "AVAILABLE"}
 	var diags diag.Diagnostics
 	r.applyFollowUps(context.Background(), 7, plan, remote, credentials, serverChanged, &fakePrivateState{}, &diags)
 	if diags.HasError() {
@@ -46,10 +41,9 @@ func followUpCallsWith(t *testing.T, enabled bool, credentials map[string]string
 	return calls
 }
 
-func TestApplyFollowUpsTurnsOffBeforeSavingCredentials(t *testing.T) {
-	calls := followUpCalls(t, false)
+func TestApplyFollowUpsSavesCredentialsThenRefreshesActions(t *testing.T) {
+	calls := followUpCallsWith(t, map[string]string{"api_key": "k"}, false)
 	want := []string{
-		"PATCH /admin/integrations/7",
 		"PUT /admin/integrations/7/organization-connection",
 		"POST /admin/integrations/7/actions/refresh",
 		"GET /admin/integrations/7",
@@ -59,15 +53,8 @@ func TestApplyFollowUpsTurnsOffBeforeSavingCredentials(t *testing.T) {
 	}
 }
 
-func TestApplyFollowUpsSkipsSwitchWhenAlreadyOn(t *testing.T) {
-	calls := followUpCalls(t, true)
-	if slices.Contains(calls, "PATCH /admin/integrations/7") {
-		t.Fatalf("calls = %v, want no switch change", calls)
-	}
-}
-
 func TestApplyFollowUpsRefreshesActionsAfterServerChange(t *testing.T) {
-	calls := followUpCallsWith(t, true, nil, true)
+	calls := followUpCallsWith(t, nil, true)
 	want := []string{
 		"POST /admin/integrations/7/actions/refresh",
 		"GET /admin/integrations/7",
@@ -78,7 +65,7 @@ func TestApplyFollowUpsRefreshesActionsAfterServerChange(t *testing.T) {
 }
 
 func TestApplyFollowUpsSkipsRefreshWithoutCredentialsOrServerChange(t *testing.T) {
-	calls := followUpCallsWith(t, true, nil, false)
+	calls := followUpCallsWith(t, nil, false)
 	if slices.Contains(calls, "POST /admin/integrations/7/actions/refresh") {
 		t.Fatalf("calls = %v, want no action refresh", calls)
 	}
@@ -143,17 +130,17 @@ func TestUpdateSendsCredentialsForANewVersionOrAChangedConnectionWithoutAWorking
 	}
 }
 
-func TestRestrictAccessTurnsOffAndHidesBeforeTheUpdate(t *testing.T) {
+func TestRestrictAccessHidesBeforeTheUpdate(t *testing.T) {
 	var calls []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id": 7, "kind": "mcp", "enabled": false, "installation_policy": "AVAILABLE"}`))
+		_, _ = w.Write([]byte(`{"id": 7, "kind": "mcp", "installation_policy": "AVAILABLE"}`))
 	}))
 	t.Cleanup(server.Close)
 	r := &integrationResource{client: client.NewClient(client.Config{ServerURL: server.URL, APIKey: "on_test_key"})}
-	hidden := integrationResourceModel{Enabled: types.BoolValue(false), InstallationPolicy: types.StringValue("NOT_AVAILABLE")}
-	shown := integrationResourceModel{Enabled: types.BoolValue(true), InstallationPolicy: types.StringValue("AVAILABLE")}
+	hidden := integrationResourceModel{InstallationPolicy: types.StringValue("NOT_AVAILABLE")}
+	shown := integrationResourceModel{InstallationPolicy: types.StringValue("AVAILABLE")}
 
 	cases := []struct {
 		name    string
@@ -161,10 +148,10 @@ func TestRestrictAccessTurnsOffAndHidesBeforeTheUpdate(t *testing.T) {
 		current *client.Integration
 		want    []string
 	}{
-		{"turned off and made not available", hidden, &client.Integration{Enabled: true, InstallationPolicy: "AVAILABLE"},
-			[]string{"PATCH /admin/integrations/7", "PUT /admin/integrations/7/installation-policy"}},
-		{"already off and not available", hidden, &client.Integration{InstallationPolicy: "NOT_AVAILABLE"}, nil},
-		{"turned on and made available", shown, &client.Integration{InstallationPolicy: "NOT_AVAILABLE"}, nil},
+		{"made not available", hidden, &client.Integration{InstallationPolicy: "AVAILABLE"},
+			[]string{"PUT /admin/integrations/7/installation-policy"}},
+		{"already not available", hidden, &client.Integration{InstallationPolicy: "NOT_AVAILABLE"}, nil},
+		{"made available", shown, &client.Integration{InstallationPolicy: "NOT_AVAILABLE"}, nil},
 	}
 	for _, c := range cases {
 		calls = nil
@@ -178,21 +165,19 @@ func TestRestrictAccessTurnsOffAndHidesBeforeTheUpdate(t *testing.T) {
 	}
 }
 
-func TestCreateKeepsAnIntegrationMeantToBeOffPrivate(t *testing.T) {
+func TestCreateKeepsAnIntegrationMeantToBeNotAvailablePrivate(t *testing.T) {
 	cases := []struct {
-		enabled types.Bool
-		policy  string
-		want    bool
+		policy string
+		want   bool
 	}{
-		{types.BoolValue(false), "AVAILABLE", false},
-		{types.BoolValue(true), "AVAILABLE", true},
-		{types.BoolNull(), "REQUIRED", true},
-		{types.BoolValue(true), "NOT_AVAILABLE", false},
+		{"AVAILABLE", true},
+		{"REQUIRED", true},
+		{"NOT_AVAILABLE", false},
 	}
 	for _, c := range cases {
-		plan := integrationResourceModel{Enabled: c.enabled, InstallationPolicy: types.StringValue(c.policy)}
+		plan := integrationResourceModel{InstallationPolicy: types.StringValue(c.policy)}
 		if got := createsForOrganization(plan); got != c.want {
-			t.Errorf("enabled %v, %s: for organization = %v, want %v", c.enabled, c.policy, got, c.want)
+			t.Errorf("%s: for organization = %v, want %v", c.policy, got, c.want)
 		}
 	}
 }

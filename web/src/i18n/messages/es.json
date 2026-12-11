@@ -5563,11 +5563,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Si cancelas, se volverá al modelo de embeddings anterior y se perderá todo el progreso de la reindexación.",
-        "submit": {
-          "label": "Cancelar"
+        "cancel": {
+          "label": "Continuar reindexación"
         },
-        "title": "Cancelar la reindexación"
+        "description": "La reindexación se detendrá y la configuración volverá a sus valores anteriores.",
+        "submit": {
+          "label": "Cancelar y revertir"
+        },
+        "title": "Cancelar reindexación",
+        "warning": "Se descartarán los documentos recién reindexados y no se podrán recuperar los índices eliminados anteriormente."
       },
       "captioningModel": {
         "description": "Este modelo se usará para analizar imágenes durante la indexación.",
@@ -10186,7 +10190,6 @@
       "signInSummary": "{mode, select, none {Sin inicio de sesión} shared {{method, select, oauth2 {Cuenta de la organización (OAuth)} api_key {Clave de API de la organización} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cuenta de la organización}}} individual {{method, select, oauth2 {Cada usuario (OAuth)} api_key {Cada usuario (clave de API)} onyx_login {Inicio de sesión de Onyx} managed {Administrado por Onyx} other {Cada usuario}}} other {Desconocido}}",
       "status": {
         "needsSetup": "Requiere configuración",
-        "off": "Desactivada",
         "needsReconnect": "Requiere reconexión",
         "ready": "Lista"
       },
@@ -10280,7 +10283,6 @@
             "title": "Esta app usa patrones de URL",
             "description": "Onyx ya no añade apps con patrones de URL. Para reemplazar esta app, añade una app REST personalizada para cada host al que llegan sus patrones de URL. Sigue los pasos de configuración de la documentación antes de eliminar esta app."
           },
-          "turnOn": "Activar",
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Quitar {url}",
@@ -10316,7 +10318,8 @@
             "connected": "Se conectó la cuenta de la organización.",
             "disconnected": "Se desconectó la cuenta de la organización.",
             "failed": "No se pudo cambiar la conexión de la organización.",
-            "newToken": "Obtener un token nuevo"
+            "newToken": "Obtener un token nuevo",
+            "disconnectBlocked": "Esta integración es obligatoria. Reduce su configuración de instalación antes de desconectar la cuenta de la organización."
           },
           "preset": {
             "title": "Configuración de la cuenta",
@@ -10366,7 +10369,7 @@
         "description": "Quién recibe esta integración en la organización.",
         "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
         "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat.",
-        "needsSetup": "No disponible hasta que termine su configuración."
+        "needsSetup": "Termina la configuración antes de dar esta integración a más personas. Puedes bajar el ajuste."
       },
       "ownedBy": "Propiedad de {owner}",
       "groupAccess": {
@@ -11194,11 +11197,15 @@
       "accessRestrictionIssue": {
         "description": "Restricciones de acceso o permisos de la cuenta"
       },
+      "cloudSignupHeading": {
+        "title": "Los espacios de trabajo nuevos necesitan un enlace de registro"
+      },
       "cloudSupportPrompt": {
         "text": "Si el problema continúa, contacta al equipo de Onyx en <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Tu proveedor de identidad denegó el acceso.",
+        "cloudSignupCodeRequired": "Esta dirección de correo no pertenece a ningún espacio de trabajo de Onyx Cloud. Para crear un espacio de trabajo, abre el enlace de registro del equipo de Onyx. Para unirte al espacio de trabajo de tu equipo, pide a tu administrador que te invite.",
         "consentRequired": "Tu proveedor de identidad requiere tu consentimiento antes de continuar.",
         "interactionRequired": "Se requiere una interacción adicional con tu proveedor de identidad.",
         "invalidScope": "Los permisos solicitados no están disponibles.",
@@ -11431,6 +11438,61 @@
         "label": "Contiene una letra mayúscula."
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Respuestas con fuentes a partir de los datos de tu empresa"
+          },
+          "models": {
+            "text": "Modelos incluidos, nada que configurar"
+          },
+          "people": {
+            "text": "Hasta 5 personas de tu empresa"
+          },
+          "trial": {
+            "text": "Prueba de 14 días, sin tarjeta"
+          }
+        },
+        "heading": {
+          "title": "Qué incluye el playground"
+        },
+        "limits": {
+          "text": "El playground tiene límites y termina después de la prueba; luego queda en solo lectura durante 7 días. No puede convertirse en tu espacio de trabajo a largo plazo, pero podemos añadir unos días si los necesitas."
+        }
+      },
+      "factsLine": {
+        "text": "Prueba de 14 días · Sin tarjeta · Hasta 5 personas"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business o Enterprise, habla con nosotros",
+          "title": "Onyx para tu empresa"
+        },
+        "compare": {
+          "text": "[Comparar ediciones]({url})"
+        },
+        "heading": {
+          "title": "¿Necesitas Onyx a largo plazo?"
+        },
+        "note": {
+          "text": "El playground termina después de la prueba y no puede convertirse en tu espacio de trabajo a largo plazo."
+        },
+        "selfHost": {
+          "description": "Community Edition, gratis y de código abierto",
+          "title": "Alójalo tú mismo"
+        }
+      },
+      "subtitle": {
+        "text": "Inicia sesión con tu correo de trabajo para empezar tu prueba de 14 días."
+      },
+      "terms": {
+        "text": "Al continuar con Google o por correo, aceptas los [términos del playground]({url}). Tu espacio de trabajo y sus datos se eliminan 21 días después del registro."
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[Volver al inicio de sesión](/auth/login)"
@@ -11547,6 +11609,10 @@
       },
       "referralQuestion": {
         "label": "¿Cómo nos conociste?"
+      },
+      "signupCodeNotice": {
+        "description": "Para crear un espacio de trabajo, abre el enlace de registro del equipo de Onyx o [habla con ventas]({salesUrl}). Para unirte al espacio de trabajo de tu equipo, regístrate con la dirección de correo que invitó tu administrador.",
+        "title": "Los espacios de trabajo nuevos necesitan un enlace de registro"
       },
       "subtitle": {
         "text": "Empieza a usar {appName}"
@@ -12159,6 +12225,11 @@
           "title": "Error de validación"
         }
       },
+      "navigation": {
+        "user": "Mensaje del usuario",
+        "assistant": "Respuesta del asistente",
+        "actions": "Ir a las acciones del mensaje"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "Editar"
@@ -12191,9 +12262,21 @@
           "withAlt": "{alt} · Imagen no disponible"
         }
       },
+      "scrollableEquation": {
+        "label": "Ecuación con desplazamiento horizontal"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Tabla con desplazamiento horizontal"
+        },
         "copyButton": {
           "label": "Copiar tabla"
+        },
+        "expandButton": {
+          "label": "Ampliar tabla"
+        },
+        "expandedDialog": {
+          "title": "Tabla ampliada"
         }
       },
       "memoizedLink": {
@@ -13040,6 +13123,9 @@
         },
         "makePrivateErrorToast": {
           "message": "No se pudo hacer privado el chat"
+        },
+        "manualCopyToast": {
+          "message": "Chat compartido. Selecciona el enlace y cópialo manualmente."
         },
         "nowPrivateToast": {
           "message": "El chat ahora es privado"
@@ -14827,6 +14913,223 @@
       },
       "title": "Conecta tus modelos de LLM"
     },
+    "playground": {
+      "back": {
+        "label": "Atrás"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Añadir otra fuente"
+        },
+        "description": "Ya puedes chatear. Las respuestas mejoran a medida que llegan más documentos.",
+        "done": "Tu primera fuente está indexada.",
+        "goToChat": {
+          "label": "Ir al chat"
+        },
+        "inProgress": "Indexando tu primera fuente…",
+        "title": "Indexación iniciada"
+      },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Servicios financieros",
+          "healthcare": "Salud",
+          "manufacturing": "Fabricación",
+          "retail": "Comercio minorista",
+          "education": "Educación",
+          "professional_services": "Servicios profesionales",
+          "other": "Otra cosa"
+        },
+        "confirm": {
+          "description": "La encontramos a partir del dominio de tu correo.",
+          "detail": "{industry} · {size} personas",
+          "no": "No, prefiero elegir",
+          "size": "{size} personas",
+          "title": "¿Es esta tu empresa?",
+          "yes": "Sí, es correcto"
+        },
+        "lookingUp": "Buscando tu empresa a partir del dominio de tu correo…",
+        "notFoundDescription": "No la encontramos a partir del dominio de tu correo.",
+        "pickDescription": "Elige el más parecido a tu empresa.",
+        "title": "¿En qué sector está tu empresa?"
+      },
+      "progress": {
+        "text": "Paso {step} de {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Responsable de TI, ingeniería o conocimiento",
+          "manager_or_team_lead": "Manager o líder de equipo",
+          "individual_contributor": "Colaborador individual",
+          "other": "Otra cosa"
+        },
+        "description": "Para mostrarte lo que te importa.",
+        "title": "¿Cuál es tu rol?"
+      },
+      "saveFailed": {
+        "error": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "Ver los más de 50 conectores"
+        },
+        "continue": {
+          "label": "Continuar"
+        },
+        "description": {
+          "engineering": "Onyx responde a partir de lo que conectas. Para documentación de ingeniería, empieza donde está.",
+          "hr": "Onyx responde a partir de lo que conectas. Para políticas y RR. HH., empieza con tu manual.",
+          "other": "Onyx responde a partir de lo que conectas. Empieza con una fuente; añade más después.",
+          "sales": "Onyx responde a partir de lo que conectas. Para ventas, empieza con tu CRM.",
+          "support": "Onyx responde a partir de lo que conectas. Para soporte, empieza con tu servicio de ayuda."
+        },
+        "fastest": {
+          "label": "Lo más rápido"
+        },
+        "skip": {
+          "label": "Lo haré más tarde"
+        },
+        "title": "Conecta tu primera fuente",
+        "upload": {
+          "connectorName": "Archivos subidos",
+          "files": {
+            "label": "Archivos"
+          },
+          "start": {
+            "label": "Empezar a indexar"
+          },
+          "title": "Subir archivos"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Solo yo",
+          "two_to_ten": "2 a 10",
+          "eleven_to_fifty": "11 a 50",
+          "fifty_one_to_two_hundred": "51 a 200",
+          "more_than_two_hundred": "Más de 200"
+        },
+        "description": "Las personas que usarían Onyx contigo.",
+        "title": "¿Qué tamaño tiene tu equipo?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“¿Cuál es nuestra política de baja parental?”",
+            "title": "Políticas y RR. HH."
+          },
+          "engineering": {
+            "example": "“¿Cómo reintenta el servicio de facturación?”",
+            "title": "Documentación de ingeniería"
+          },
+          "support": {
+            "example": "“¿Cómo gestionamos los reembolsos de Globex?”",
+            "title": "Atención al cliente"
+          },
+          "sales": {
+            "example": "“¿Qué le prometimos a Initech sobre el precio?”",
+            "title": "Ventas"
+          },
+          "other": {
+            "example": "Empieza con cualquier fuente.",
+            "title": "Otra cosa"
+          }
+        },
+        "description": "Configuramos tu primera fuente para esto. Puedes añadir lo que quieras después.",
+        "title": "¿Qué quieres que responda Onyx?"
+      },
+      "checklist": {
+        "title": "Primeros pasos",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Hecho",
+        "collapse": {
+          "ariaLabel": "Contraer la lista"
+        },
+        "expand": {
+          "ariaLabel": "Expandir la lista"
+        },
+        "steps": {
+          "source": {
+            "title": "Conectar una fuente",
+            "hint": "Sube un archivo o conecta una herramienta"
+          },
+          "question": {
+            "title": "Hacer una pregunta",
+            "hint": {
+              "hr": "Prueba: ¿Cuál es nuestra política de baja parental?",
+              "engineering": "Prueba: ¿Cómo ejecuto las pruebas en local?",
+              "support": "Prueba: ¿Cómo restablece un cliente su contraseña?",
+              "sales": "Prueba: ¿Qué le prometimos a nuestro cliente más reciente?",
+              "other": "Prueba: ¿De qué tratan estos documentos?"
+            }
+          },
+          "file": {
+            "title": "Crear un archivo a partir de tus documentos",
+            "hint": {
+              "hr": "Un PDF de una página sobre la política de permisos",
+              "engineering": "Una visión general de la arquitectura en una página",
+              "support": "Unas preguntas frecuentes de una página a partir de los artículos de ayuda",
+              "sales": "Un informe de una página sobre tu mayor cliente",
+              "other": "Un resumen de una página de tus documentos"
+            },
+            "prompt": {
+              "hr": "Haz un PDF de una página sobre nuestra política de permisos a partir del manual.",
+              "engineering": "Haz un PDF de una página con una visión general de nuestra arquitectura a partir de la documentación técnica.",
+              "support": "Haz un PDF de una página con preguntas frecuentes a partir de nuestros artículos de ayuda más comunes.",
+              "sales": "Haz un informe en PDF de una página sobre nuestro mayor cliente a partir de las notas.",
+              "other": "Haz un PDF de una página que resuma los temas principales de mis documentos."
+            }
+          },
+          "agent": {
+            "title": "Crear un agente",
+            "hint": {
+              "hr": "Un Asistente de RR. HH. que responde a partir de tu manual",
+              "engineering": "Un Asistente de ingeniería que responde a partir de tu documentación",
+              "support": "Un Asistente de soporte que responde a partir de tus artículos de ayuda",
+              "sales": "Un Asistente de oportunidades que responde a partir de tus notas de cuentas",
+              "other": "Un Asistente de conocimiento que responde a partir de tus documentos"
+            }
+          },
+          "scheduledTask": {
+            "title": "Programar una tarea semanal",
+            "hint": {
+              "hr": "Un resumen del viernes de lo que hizo el equipo",
+              "engineering": "Un resumen del viernes de lo que se lanzó",
+              "support": "Un resumen del viernes de los comentarios de clientes",
+              "sales": "Un resumen del viernes de lo que hizo el equipo",
+              "other": "Un resumen del viernes de lo que hizo el equipo"
+            }
+          },
+          "invite": {
+            "title": "Invitar a un compañero",
+            "hint": "Compañeros con un correo @{domain}"
+          }
+        },
+        "agentName": {
+          "hr": "Asistente de RR. HH.",
+          "engineering": "Asistente de ingeniería",
+          "support": "Asistente de soporte",
+          "sales": "Asistente de oportunidades",
+          "other": "Asistente de conocimiento"
+        },
+        "indexing": {
+          "note": "Aún se está indexando. Crea tu {agent} mientras esperas.",
+          "build": {
+            "label": "Crear {agent}"
+          }
+        },
+        "done": {
+          "title": "Ya está todo listo",
+          "description": "Ya conoces lo esencial de Onyx. Habla con nosotros cuando lo quieras para tu empresa.",
+          "hide": {
+            "label": "Ocultar"
+          }
+        },
+        "rail": {
+          "label": "Primeros pasos: {done} de {total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Conecta un modelo para empezar a chatear."
@@ -15151,6 +15454,7 @@
         "placeholder": "Selecciona un ancho"
       },
       "responseFont": {
+        "serif": "Con serifa (IBM Plex Serif)",
         "default": "Predeterminada",
         "match": "Igual que la interfaz",
         "title": "Fuente de las respuestas",
@@ -16613,7 +16917,6 @@
         "turn_on": "Desactivado",
         "sign_in": "Sin iniciar sesión",
         "no_access": "Sin acceso",
-        "turned_off": "Desactivado por admin",
         "not_added": "No añadido",
         "not_supported": "No compatible"
       },
@@ -16951,10 +17254,6 @@
         "label": "Sin acceso",
         "reason": "Sin acceso: esta integración no se ha compartido contigo.",
         "reasonOwner": "Sin acceso: {owner} no la ha compartido contigo."
-      },
-      "turned_off": {
-        "label": "Desactivada",
-        "reason": "Un administrador la desactivó."
       }
     },
     "menu": {
@@ -16979,11 +17278,10 @@
     "requiredGate": {
       "title": "Conecta tus herramientas de trabajo",
       "description": "Tu administrador requiere estas integraciones. Conecta cada una para continuar.",
-      "adminDescription": "Los miembros deben conectar estas integraciones antes de usar Onyx. Puedes continuar sin ellas porque eres administrador.",
+      "adminDescription": "Debes conectar estas integraciones antes de usar Onyx. Para cambiar cuáles son obligatorias, abre el panel de administración.",
+      "adminPanel": "Abrir panel de administración",
       "connected": "Conectada",
       "progress": "{connected} de {total} conectadas",
-      "askAdmin": "¿No puede conectar {name}? Pida ayuda a su administrador. Puede omitirlo por ahora.",
-      "skip": "Omitir por ahora",
       "continue": "Continuar",
       "signOut": "Cerrar sesión",
       "signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo."
@@ -17515,7 +17813,6 @@
       "kind": {
         "needs_sign_in": "{name} necesita que inicies sesión.",
         "needs_admin": "{name} necesita que un administrador lo vuelva a conectar.",
-        "disabled": "Un administrador desactivó {name}.",
         "no_access": "{name} ya no está disponible para ti.",
         "removed": "{name} se eliminó."
       },

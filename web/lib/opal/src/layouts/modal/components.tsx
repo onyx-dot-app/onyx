@@ -3,13 +3,15 @@
 import React from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
-import { Button, Modal, Text } from "@opal/components";
+import { Button, Modal, Text, type TextColor } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
 
 interface ConfirmationModalProps {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
   color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
 
@@ -18,6 +20,9 @@ interface ConfirmationModalProps {
 
   /** The confirm action, rendered in the footer after Cancel unless `hideCancel`. */
   submit: React.ReactNode;
+
+  /** Label for the Cancel button. Defaults to `"Cancel"`. */
+  cancelLabel?: string | RichStr;
 
   hideCancel?: boolean;
 
@@ -42,10 +47,12 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
   const {
     icon,
     color,
+    titleColor,
     title,
     description,
     children,
     submit,
+    cancelLabel = "Cancel",
     hideCancel,
     onClose: externalOnClose,
     twoTone = true,
@@ -75,6 +82,7 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
         <Modal.Header
           icon={icon}
           color={color}
+          titleColor={titleColor}
           title={title}
           description={description}
           onClose={canClose ? onClose : undefined}
@@ -88,10 +96,10 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
             children
           )}
         </Modal.Body>
-        <Modal.Footer>
+        <Modal.Footer wrap>
           {!hideCancel && canClose && (
             <Button prominence="secondary" onClick={onClose}>
-              Cancel
+              {cancelLabel}
             </Button>
           )}
           {submit}
