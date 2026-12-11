@@ -26,7 +26,7 @@ Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `interna
 | cgroup v2 | Mounted at `/sys/fs/cgroup` by init. The daemon mounts it if it is missing, and makes `/sys/fs/cgroup/guestd/` (commands) and `/sys/fs/cgroup/guestd-browser/` (the browser). |
 | Drives | Init runs `/craft-fc/lib/attach` (scratch on `/mnt/scratch`, overlays, read-only managed drives). It does nothing if init already attached them. |
 | Managed mounts | `user-uploads` on `/mnt/user-uploads` (`/dev/vdg`, `/dev/vdh`), `spaces` on `/mnt/spaces` (`/dev/vdi`, `/dev/vdj`). Attach mounts slot A of each (`MANAGED_MOUNTS` in `init.conf`); slot B is never mounted by attach. `MountManaged` changes the drive of one mount. Needs a guest kernel with `MOVE_MOUNT_BENEATH` (6.5+). |
-| Sessions | One directory per session: `/home/onyx/workspaces/<session_id>`. The build makes `/home/onyx` and `/home/onyx/workspaces`, owned by the sandbox user. |
+| Sessions | One directory per session: `/home/onyx/workspaces/<session_id>`. The rootfs build makes `/home/onyx` and `/home/onyx/workspaces`, owned by root, so no command can move a session directory, for example the browser profile. |
 | Egress relay | Init sends SIGHUP to the PID in `/run/craft-fc/egress-relay.pid`. |
 | Scratch disk | ext4 on `/mnt/scratch`. Init grows it to the device size, and fails if the device is still smaller than `scratch_bytes` after about 1 s. |
 | Init state | `/run/craft-fc/guest-daemon-init.json` (mode 0600, tmpfs). A restarted daemon keeps its key, egress CA, env and session list. |
