@@ -570,7 +570,6 @@ def test_a_no_access_row_that_the_user_manages_is_listed(
         )
         for integration_id in (1, 2, 3)
     ]
-    monkeypatch.setattr(service, "_external_apps", lambda *_args: {})
     monkeypatch.setattr(service, "list_mcp_servers_by_integration", lambda *_args: {})
     monkeypatch.setattr(service, "managed_integration_ids", lambda *_args: {2})
 

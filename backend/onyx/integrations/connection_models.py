@@ -228,10 +228,6 @@ def access_token_fingerprint(access_token: str) -> str:
     return hashlib.sha256(access_token.encode()).hexdigest()
 
 
-def connection_secret_fingerprint(connection: IntegrationConnection) -> str:
-    return secret_fingerprint(read_connection_secret(connection))
-
-
 def legacy_organization_defaults(
     organization: IntegrationConnection, *, template_in_headers: bool
 ) -> ConnectionSecret | None:

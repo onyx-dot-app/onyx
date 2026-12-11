@@ -1445,7 +1445,7 @@ publishes.
   views.
 - [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
   connection to a GitHub integration from the catalog (`catalog_key` `github`), and
-  a sync uses the login user's: the first GitHub app that the user has
+  a sync uses the login user's: the first GitHub integration from the catalog that the user has
   access to and a working connection for
   (`integrations/github_auth.py:github_authorization_for`, through
   `resolve_call_credentials`).

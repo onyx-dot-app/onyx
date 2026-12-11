@@ -531,16 +531,16 @@ def test_a_private_repository_syncs_with_the_github_connection_of_the_login(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    github_app, _ = make_mcp_integration(
+    github_integration, _ = make_mcp_integration(
         db_session,
         server_url="https://api.githubcopilot.com/mcp/",
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
-    github_app.catalog_key = "github"
+    github_integration.catalog_key = "github"
     db_session.commit()
     try:
-        give_access(db_session, [github_app], turned_on_for=[owner.id])
+        give_access(db_session, [github_integration], turned_on_for=[owner.id])
 
         assert (
             sync.sync_marketplace(marketplace.id, full=True).status
@@ -553,7 +553,7 @@ def test_a_private_repository_syncs_with_the_github_connection_of_the_login(
 
         add_connection(
             db_session,
-            github_app,
+            github_integration,
             owner.id,
             ConnectionSecret(
                 access_token=GOOD_TOKEN.removeprefix("Bearer "), token_type="Bearer"
@@ -563,7 +563,7 @@ def test_a_private_repository_syncs_with_the_github_connection_of_the_login(
         assert result.status == MarketplaceSyncStatus.APPLIED
         assert set(synced_plugins(db_session, marketplace.id)) == {"deploy"}
     finally:
-        delete_integrations(db_session, [github_app.id])
+        delete_integrations(db_session, [github_integration.id])
 
 
 def _push_remote_marketplace(

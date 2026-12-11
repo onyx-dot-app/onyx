@@ -15,7 +15,9 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 
 
-def _github_app(db_session: Session, auth_mode: IntegrationAuthMode) -> Integration:
+def _github_integration(
+    db_session: Session, auth_mode: IntegrationAuthMode
+) -> Integration:
     integration, _ = make_mcp_integration(
         db_session,
         auth_mode=auth_mode,
@@ -33,7 +35,7 @@ def test_uses_the_first_accessible_github_app_with_a_working_connection(
 ) -> None:
     user = make_test_user("github_auth_member")
     other = make_test_user("github_auth_other")
-    not_given = _github_app(db_session, IntegrationAuthMode.SHARED)
+    not_given = _github_integration(db_session, IntegrationAuthMode.SHARED)
     give_access(db_session, [not_given], for_everyone=False, owner_user_id=other.id)
     upsert_connection__no_commit(
         db_session,
@@ -43,8 +45,8 @@ def test_uses_the_first_accessible_github_app_with_a_working_connection(
         expires_at=None,
         granted_scopes=None,
     )
-    not_connected = _github_app(db_session, IntegrationAuthMode.INDIVIDUAL)
-    connected = _github_app(db_session, IntegrationAuthMode.INDIVIDUAL)
+    not_connected = _github_integration(db_session, IntegrationAuthMode.INDIVIDUAL)
+    connected = _github_integration(db_session, IntegrationAuthMode.INDIVIDUAL)
     give_access(db_session, [not_connected, connected])
     upsert_connection__no_commit(
         db_session,
@@ -65,7 +67,7 @@ def test_a_github_app_without_access_gives_no_credential(
 ) -> None:
     user = make_test_user("github_auth_no_access")
     owner = make_test_user("github_auth_owner")
-    shared = _github_app(db_session, IntegrationAuthMode.SHARED)
+    shared = _github_integration(db_session, IntegrationAuthMode.SHARED)
     give_access(db_session, [shared], for_everyone=False, owner_user_id=owner.id)
     upsert_connection__no_commit(
         db_session,

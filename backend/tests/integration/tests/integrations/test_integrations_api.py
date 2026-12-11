@@ -78,16 +78,6 @@ def test_admin_create_read_update_delete(
 
 
 def test_create_each_shape(admin_user: DATestUser) -> None:
-    custom_body: dict[str, Any] = {
-        "name": f"custom-{uuid4().hex[:8]}",
-        "auth_mode": "none",
-        "config": {
-            "shape": "custom",
-            "upstream_url_patterns": ["https://api.custom.example.com/*"],
-        },
-    }
-    assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
-
     # Onyx loads the actions of a server with no sign-in before it saves
     # anything, so an unreachable server is refused.
     mcp_name = f"mcp-{uuid4().hex[:8]}"

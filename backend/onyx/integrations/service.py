@@ -262,7 +262,6 @@ _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
 _MAX_SPEC_BYTES = 5 * 1024 * 1024
 _SPEC_FETCH_TIMEOUT_SECONDS = 15
 
-_CLIENT_CREDENTIAL_KEYS = ("client_id", "client_secret")
 
 _TOKEN_METHODS = frozenset(
     {
