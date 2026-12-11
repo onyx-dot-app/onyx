@@ -69,10 +69,7 @@
   `skill_files` call, streams its result text, and its step
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
-- **Built-in skills** are always on. A built-in that depends on an unavailable
-  service, such as image generation with no provider or the browser with
-  `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
-  still sees it, and its page's Status shows the server's reason. The built-in skill of a preset app, such
+- **Built-in skills** are always on. The built-in skill of a preset app, such
   as Slack or Linear, shows and loads only for a user who runs a plugin that
   holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
   app is an ordinary custom skill: it loads before the user connects the app.
@@ -285,7 +282,7 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx; chats browse with the browser tools, not the browser skill). In this catalog, a skill's
+  pptx). In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -307,8 +304,8 @@
   folder is shared by the user's chats on the VM, one copy per skill; a new
   version replaces it. To change a file, the agent copies the skill into its
   working directory. Without the sandbox tools, chat cannot open a custom
-  skill's other files. App built-ins, company-search,
-  image-generation and craft-documentation stay out of chat.
+  skill's other files. App built-ins and craft-documentation stay out of
+  chat; chat has its own tools for search, browsing and images.
   A built-in is a built-in plugin in code (`BuiltInSkillDefinition.skills`):
   one skill with SKILL.md at its root, or one skill per
   `skills/<name>/SKILL.md`, as in an uploaded plugin version. Each skill of a
@@ -424,8 +421,9 @@ preference lock, then plugin rows in id order.
 a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
 (`is_valid` of the version the user runs not false), the built-in app skills
-the user gets ([[#built-in-app-skill-rule]]) and built-in availability
-(`_built_in_skill_select`). Every user gets each available built-in. These inputs stay independent. A
+the user gets ([[#built-in-app-skill-rule]]) and the built-in rows
+(`_built_in_skill_select`). Every user gets each built-in that is not an app
+skill; an app built-in follows the app rule. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
@@ -651,8 +649,7 @@ publishes.
 
 The library preview of a built-in app skill calls the same renderer, with
 the app from the same rule
-(`server/features/skill/response_helpers.py:skill_preview_response`). The
-`company-search` preview shows the unrendered template.
+(`server/features/skill/response_helpers.py:skill_preview_response`).
 
 ---
 
@@ -1488,16 +1485,12 @@ the app from the same rule
 - [[authorization]]: `MANAGE_PLUGINS` and the scoped-manager group check
   (`assert_within_scope`).
 - [[file-store-and-user-files]]: bundle blobs.
-- [[image-generation]]: the image skill is available only when image
-  generation is configured.
 
 ---
 
 ## Recipes
 
-- `add-built-in-skill` **Add a built-in skill.** Copy `pptx` for a static skill, or
-  `image-generation` for one that depends on a service through
-  `is_available`. List the current set with `ls backend/onyx/skills/builtin/`
+- `add-built-in-skill` **Add a built-in skill.** Copy `pptx`. List the current set with `ls backend/onyx/skills/builtin/`
   and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
   on a duplicate id, a duplicate app type, a missing source file, or
   frontmatter whose `name` does not match the directory. A seeded
@@ -1511,7 +1504,7 @@ the app from the same rule
   `load_user_plugin_states` (setting and choice), the skill names
   (`skills/naming.py:name_custom_skills`: another skill may keep the name,
   so this one has a 6-character suffix), `plugin_version.is_valid` of the
-  version the user runs (`version_user_runs`), and built-in availability.
+  version the user runs (`version_user_runs`).
   For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
   check that `skills/skill_files.py:build_chat_skill_files` returns files for
   it: a skill past the run-time caps loads nothing ([[#runtime-skill-limit]]).

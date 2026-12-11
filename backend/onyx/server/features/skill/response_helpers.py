@@ -175,13 +175,10 @@ def skill_response_for_user(
     if state is None:
         state = skill_user_states(user, [skill.id], db_session)[skill.id]
     if isinstance(skill, Skill):
-        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id or "")
-        if definition is None:
+        if skill.built_in_skill_id not in BUILT_IN_SKILLS:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
         return SkillResponse.from_builtin(
             skill,
-            definition,
-            db_session,
             enabled=state.enabled,
             can_toggle=state.can_toggle,
         )

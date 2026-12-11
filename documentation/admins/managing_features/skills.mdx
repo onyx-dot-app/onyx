@@ -39,12 +39,8 @@ or the organization when others should use them.
 | -------------------- | ------------------------------------------------------------------------------------------------ |
 | **Presentations**    | Available on deployments with chat sandboxes. Provides the workflow for creating and validating `.pptx` files. |
 
-Chat uses only the Presentations built-in. The Skills list can also show other built-ins: Company search, Browser,
-Image generation, and one App Skill for each App a user has, such as Slack, Gmail or GitHub. Chat does not load them.
-It uses its own tools for search, browsing, images and Apps.
-
-An unavailable built-in remains visible to Admins with the reason it cannot be used.
-Configure the missing dependency rather than uploading a custom Skill with the same slug.
+Chat uses only the Presentations built-in. The Skills list can also show one App Skill for each App a user has,
+such as Slack, Gmail or GitHub. Chat does not load them. It uses its own tools for search, browsing, images and Apps.
 Chat offers built-in Skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
 deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
 
@@ -602,7 +598,7 @@ Onyx reports invalid bundles separately.
   </Accordion>
 
 <Accordion title="A built-in Skill is unavailable">
-  Open its page: its **Status** shows why it is unavailable. **Presentations** needs chat sandboxes:
+  **Presentations** needs chat sandboxes:
   ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
   the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.
