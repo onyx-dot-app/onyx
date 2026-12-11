@@ -375,7 +375,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   generation (Init again; old exec records end); session files follow the
   attempt (`RunningInstance.files_identity`), so they outlive the restart.
   An unusable container is replaced by the next attempt. Saves stream CaptureSession into the file store and back
-  (`.../container/transfer.py:FileStoreSessionTransfer`). The Celery sweep
+  (`.../container/transfer.py:FileStoreSessionTransfer`), encrypted with a
+  new data key each (`onyx/microvm/archive_crypt.py:encrypt_archive`). The Celery sweep
   (`SWEEP_HARNESS_CONTAINERS`, beat only with
   `backend/onyx/configs/sandbox_configs.py:CONTAINER_HARNESS_ENABLED`) deletes containers without a
   record after the resource grace time and sends

@@ -584,6 +584,10 @@ def test_idle_stop_saves_and_the_next_call_restores(
     assert _container_names(docker_client, ref) == []
     save = get_session_save(tenant_cache, ref.session_id)
     assert save is not None and save.file_id is not None
+    assert save.wrapped_data_key
+    stored = get_default_file_store().read_file(save.file_id).read()
+    assert stored.startswith(b"OXSA")
+    assert len(stored) == save.size_bytes != save.plain_size_bytes
 
     assert sandbox.read_file(ref, "work/result.txt", max_bytes=100) == b"kept"
     second = get_container_record(tenant_cache, ref.sandbox_id)
