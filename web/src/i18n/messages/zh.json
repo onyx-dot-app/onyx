@@ -11169,11 +11169,15 @@
       "accessRestrictionIssue": {
         "description": "账户访问限制或权限问题"
       },
+      "cloudSignupHeading": {
+        "title": "新建工作区需要注册链接"
+      },
       "cloudSupportPrompt": {
         "text": "如果问题持续存在，请通过 <link>support@onyx.app</link> 联系 Onyx 团队"
       },
       "code": {
         "accessDenied": "您的身份提供方拒绝了访问。",
+        "cloudSignupCodeRequired": "此邮箱地址不属于任何 Onyx Cloud 工作区。要创建工作区，请打开 Onyx 团队提供的注册链接。要加入您团队的工作区，请让您的管理员邀请您。",
         "consentRequired": "您的身份提供方要求先同意授权才能继续。",
         "interactionRequired": "需要与您的身份提供方进行额外的交互。",
         "invalidScope": "请求的权限不可用。",
@@ -11577,6 +11581,10 @@
       },
       "referralQuestion": {
         "label": "您是如何了解到我们的？"
+      },
+      "signupCodeNotice": {
+        "description": "要创建工作区，请打开 Onyx 团队提供的注册链接，或[联系销售]({salesUrl})。要加入您团队的工作区，请使用管理员邀请的邮箱地址注册。",
+        "title": "新建工作区需要注册链接"
       },
       "subtitle": {
         "text": "开始使用 {appName}"
@@ -12189,6 +12197,11 @@
           "title": "验证错误"
         }
       },
+      "navigation": {
+        "user": "用户消息",
+        "assistant": "助手回复",
+        "actions": "跳转到消息操作"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "编辑"
@@ -12221,9 +12234,21 @@
           "withAlt": "{alt} · 图片不可用"
         }
       },
+      "scrollableEquation": {
+        "label": "可滚动的公式"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "可滚动的表格"
+        },
         "copyButton": {
           "label": "复制表格"
+        },
+        "expandButton": {
+          "label": "展开表格"
+        },
+        "expandedDialog": {
+          "title": "展开的表格"
         }
       },
       "memoizedLink": {
@@ -13070,6 +13095,9 @@
         },
         "makePrivateErrorToast": {
           "message": "将对话设为私有失败"
+        },
+        "manualCopyToast": {
+          "message": "聊天已共享。请选择链接并手动复制。"
         },
         "nowPrivateToast": {
           "message": "对话现在为私有"
@@ -15398,6 +15426,7 @@
         "placeholder": "选择宽度"
       },
       "responseFont": {
+        "serif": "衬线体（IBM Plex Serif）",
         "default": "默认",
         "match": "与界面一致",
         "title": "回复字体",

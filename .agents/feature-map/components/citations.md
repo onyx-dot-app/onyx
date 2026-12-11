@@ -233,7 +233,7 @@ of only markers stays empty.
    exponential backtracking risk.
 10. `partial-link-hidden` **`stripPartialCitations` hides a partial link at the
     end of the text.**
-    `web/src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx:stripPartialCitations`
+    `web/src/lib/answerText/utils.ts:stripPartialCitations`
     (chat answers call it directly; `processContent` calls it for the other
     renderers) strips a trailing incomplete `[[n]](url`, so a broken link does not flash
     during streaming. A citation that never completes because of a backend bug

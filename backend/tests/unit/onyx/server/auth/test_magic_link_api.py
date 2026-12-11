@@ -18,6 +18,7 @@ from onyx.auth.magic_link import (
 )
 from onyx.auth.users import auth_backend, get_user_manager
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.configs.constants import SIGNUP_CODE_COOKIE_NAME
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
 from onyx.server.auth import magic_link_api
@@ -107,7 +108,10 @@ class TestRequest:
         response = client.post(
             "/auth/magic-link/request",
             json={"email": EMAIL, "start_new_team": True, "next_url": "/app?x=1"},
-            cookies={"referral_source": "ads"},
+            cookies={
+                "referral_source": "ads",
+                SIGNUP_CODE_COOKIE_NAME: "spring-launch",
+            },
         )
 
         assert response.status_code == 202
@@ -118,6 +122,7 @@ class TestRequest:
             start_new_team=True,
             next_url="/app?x=1",
             referral_source="ads",
+            signup_code="spring-launch",
         ).model_dump(exclude={"browser_hash"})
         # This browser holds the secret; the record holds only its hash.
         secret = response.cookies.get(MAGIC_LINK_BROWSER_COOKIE)
@@ -173,6 +178,7 @@ class TestRequest:
         assert record.next_url == "/"
         assert record.start_new_team is False
         assert record.referral_source is None
+        assert record.signup_code is None
 
     @pytest.mark.usefixtures("mail_is_configured")
     def test_a_disposable_address_is_refused_before_any_email(
@@ -296,6 +302,7 @@ RECORD = MagicLinkRecord(
     start_new_team=True,
     next_url="/app",
     referral_source="ads",
+    signup_code="spring-launch",
     browser_hash=hashlib.sha256(BROWSER_SECRET.encode()).hexdigest(),
 )
 TEAM_CHOICE = OnyxError(OnyxErrorCode.REGISTRATION_DISABLED, "PLAYGROUND_ACTIVE_TENANT")
@@ -356,7 +363,11 @@ class TestRedeem:
 
         kwargs: dict[str, Any] = user_manager.magic_link_login.await_args.kwargs
         assert user_manager.magic_link_login.await_args.args[0] == RECORD.email
-        assert kwargs == {"start_new_team": True, "referral_source": "ads"}
+        assert kwargs == {
+            "start_new_team": True,
+            "referral_source": "ads",
+            "signup_code": "spring-launch",
+        }
         user_manager.on_after_login.assert_awaited_once()
 
     def test_a_used_or_expired_token_is_one_generic_refusal(

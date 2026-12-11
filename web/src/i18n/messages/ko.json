@@ -11169,11 +11169,15 @@
       "accessRestrictionIssue": {
         "description": "계정 액세스 제한 또는 권한 문제"
       },
+      "cloudSignupHeading": {
+        "title": "새 워크스페이스에는 가입 링크가 필요합니다"
+      },
       "cloudSupportPrompt": {
         "text": "문제가 계속되면 <link>support@onyx.app</link>으로 Onyx 팀에 문의하세요"
       },
       "code": {
         "accessDenied": "ID 공급자가 액세스를 거부했습니다.",
+        "cloudSignupCodeRequired": "이 이메일 주소는 Onyx Cloud 워크스페이스에 속해 있지 않습니다. 워크스페이스를 만들려면 Onyx 팀이 보낸 가입 링크를 여세요. 팀의 워크스페이스에 참여하려면 관리자에게 초대를 요청하세요.",
         "consentRequired": "계속하려면 ID 공급자의 동의가 필요합니다.",
         "interactionRequired": "ID 공급자와의 추가 상호작용이 필요합니다.",
         "invalidScope": "요청한 권한을 사용할 수 없습니다.",
@@ -11577,6 +11581,10 @@
       },
       "referralQuestion": {
         "label": "저희를 어떻게 알게 되셨나요?"
+      },
+      "signupCodeNotice": {
+        "description": "워크스페이스를 만들려면 Onyx 팀이 보낸 가입 링크를 열거나 [영업팀에 문의]({salesUrl})하세요. 팀의 워크스페이스에 참여하려면 관리자가 초대한 이메일 주소로 가입하세요.",
+        "title": "새 워크스페이스에는 가입 링크가 필요합니다"
       },
       "subtitle": {
         "text": "{appName} 시작하기"
@@ -12189,6 +12197,11 @@
           "title": "검증 오류"
         }
       },
+      "navigation": {
+        "user": "사용자 메시지",
+        "assistant": "어시스턴트 답변",
+        "actions": "메시지 작업으로 이동"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "편집"
@@ -12221,9 +12234,21 @@
           "withAlt": "{alt} · 이미지를 사용할 수 없습니다"
         }
       },
+      "scrollableEquation": {
+        "label": "가로로 스크롤할 수 있는 수식"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "가로로 스크롤할 수 있는 표"
+        },
         "copyButton": {
           "label": "표 복사"
+        },
+        "expandButton": {
+          "label": "표 확대"
+        },
+        "expandedDialog": {
+          "title": "확대된 표"
         }
       },
       "memoizedLink": {
@@ -13070,6 +13095,9 @@
         },
         "makePrivateErrorToast": {
           "message": "채팅을 비공개로 전환하지 못했습니다"
+        },
+        "manualCopyToast": {
+          "message": "채팅을 공유했습니다. 링크를 선택하여 직접 복사하세요."
         },
         "nowPrivateToast": {
           "message": "채팅이 비공개로 전환되었습니다"
@@ -15398,6 +15426,7 @@
         "placeholder": "너비 선택"
       },
       "responseFont": {
+        "serif": "세리프 (IBM Plex Serif)",
         "default": "기본값",
         "match": "인터페이스와 동일",
         "title": "응답 글꼴",

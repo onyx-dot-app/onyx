@@ -1,13 +1,19 @@
 """Background copies of chat files and of search result files into the
 chat's sandbox VM, in the chat's working directory. No call waits for a copy.
 
-Two roots, each with its own copy:
+Three roots, each with its own copy:
 - Chat files: at the turn's first sandbox call, `SandboxTurn` starts the
   turn's `TurnFileCopies` with the chat's complete set of chat files in
-  attachments/, attachments/project/ and attachments/agent/.
+  attachments/, attachments/project/, attachments/agent/ and, for the files
+  that tools returned in earlier turns, attachments/tools/.
 - Search result files: when a search returns, `TurnSearchFiles.offer` takes
   the files of the results that the model is shown and copies them into
   attachments/search/.
+- Tool files of the turn: after each step, `TurnToolFiles.offer` takes the
+  files that the step's tool results saved and copies them into
+  attachments/tools/. The files are the chat's own (stamped with its
+  session), so no access check runs. The next turn's chat file copy has them
+  again, and finds them in place.
 
 The rules:
 
@@ -76,7 +82,8 @@ The rules:
   instance gone, fails the copy's remaining files at once. Per-VM slot caps
   keep a hung VM from holding the other VMs' copies.
 - Status. Only chat files have the `[files]` status line; the search result
-  is the only place that names search files.
+  is the only place that names search files. No result names a VM path of
+  a tool file.
 - Session saves skip attachments/, since the copies come from the file store
   again after a restart.
 - Pod shutdown stops the copies before their next try; a write in flight
@@ -128,14 +135,17 @@ from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
+    TOOL_FILES_DIR,
     HarnessSandbox,
     SandboxPathError,
     SessionFiles,
+    chat_file_name,
     search_file_name,
     session_relative_path,
 )
 from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.settings.store import load_settings
+from onyx.tools.models import ToolResultFile
 from onyx.tools.tool_implementations.sandbox.models import (
     SEARCH_FILE_MAX_BYTES,
     SearchResultFile,
@@ -158,7 +168,7 @@ MAX_TURN_BYTES = _GIB
 COPY_CACHE_SECONDS = 5.0
 BUSY_MARK_SECONDS = 120.0
 MAX_LISTED = 100_000
-_CHAT_FILE_DIRS = (CHAT_FILES_DIR, PROJECT_FILES_DIR, AGENT_FILES_DIR)
+_CHAT_FILE_DIRS = (CHAT_FILES_DIR, PROJECT_FILES_DIR, AGENT_FILES_DIR, TOOL_FILES_DIR)
 _CLEANED_DIRS = (PROJECT_FILES_DIR, AGENT_FILES_DIR)
 MAX_TURN_SEARCH_FILES = 50
 MAX_TURN_SEARCH_BYTES = 512 * _MIB
@@ -1190,6 +1200,139 @@ class TurnSearchFiles:
             else:
                 logger.warning(
                     "sandbox_search_file_not_copied path=%s reason=%r",
+                    file.path,
+                    failure.reason,
+                )
+
+
+class TurnToolFiles:
+    """The files that tools returned in one turn of a chat, which the root
+    agent and its subagents share. `offer` only queues; the listing and the
+    writes run in the pod's copy slots."""
+
+    def __init__(self, target: Callable[[], CopyTarget]) -> None:
+        """`target`: the turn's copy target, which the first offer of new
+        files resolves."""
+        self._target = target
+        self._lock = threading.Lock()
+        self._offered: set[str] = set()
+        # Offered files that no intake took yet, and whether an intake is
+        # queued or runs; it takes them all.
+        self._waiting: list[VmChatFile] = []
+        self._intake_queued = False
+
+    def offer(self, files: Sequence[ToolResultFile]) -> None:
+        """Copy each file that the turn did not offer before into
+        attachments/tools/, in the background."""
+        with self._lock:
+            new = {
+                file.file_id: VmChatFile(
+                    file_id=file.file_id,
+                    path=f"{TOOL_FILES_DIR}/{chat_file_name(file.file_id, file.name)}",
+                )
+                for file in files
+                if file.file_id not in self._offered
+            }
+            self._offered.update(new)
+            self._waiting.extend(new.values())
+            start = bool(new) and not self._intake_queued
+            self._intake_queued = self._intake_queued or start
+        if not start:
+            return
+        try:
+            target = self._target()
+        except Exception:
+            logger.exception("sandbox_tool_files_no_sandbox")
+            with self._lock:
+                self._waiting = []
+                self._intake_queued = False
+            return
+        self._start_intake(target)
+
+    def _start_intake(self, target: CopyTarget) -> None:
+        pool = file_copy_pool()
+        intake = [partial(self._intake, target, pool)]
+        pool.intake.want(
+            target.ref.sandbox_id, lambda: intake.pop() if intake else None
+        )
+
+    def _intake(self, target: CopyTarget, pool: FileCopyPool) -> None:
+        """Take in the waiting files: list attachments/tools/ and queue the
+        writes of the files that are not in place. Files that an offer queues
+        meanwhile get the next intake."""
+        superseded = partial(
+            _superseded,
+            get_cache_backend(
+                tenant_id=target.ref.tenant_id, operation_timeout_s=COPY_CACHE_SECONDS
+            ),
+            target.ref.session_id,
+            target.generation,
+        )
+        with self._lock:
+            batch, self._waiting = self._waiting, []
+        try:
+            if superseded() or pool.stopped.is_set():
+                return
+            with get_session_with_current_tenant() as db_session:
+                sizes = {
+                    record.file_id: record.file_size
+                    for record in get_filerecords_by_file_ids(
+                        [file.file_id for file in batch], db_session
+                    )
+                    if record.file_size is not None
+                    and record.file_size != FILE_SIZE_MISSING_SENTINEL
+                }
+            files = target.sandbox.session_files(target.ref)
+            held: dict[str, FileEntry] = {}
+            try:
+                held = {
+                    entry.path: entry
+                    for entry in files.list_files(
+                        TOOL_FILES_DIR, max_entries=MAX_LISTED
+                    ).entries
+                }
+            except Exception as error:
+                # An unknown listing writes every file.
+                logger.warning(
+                    "sandbox_file_listing_failed sandbox=%s path=%s",
+                    target.ref.sandbox_id,
+                    TOOL_FILES_DIR,
+                    exc_info=True,
+                )
+                if no_response(error):
+                    return
+            writes = [
+                FileWrite(file.path, file.file_id, sizes[file.file_id])
+                for file in batch
+                if file.file_id in sizes
+                and not in_place(held.get(file.path), sizes[file.file_id])
+            ]
+            logger.info(
+                "sandbox_tool_files_intake session=%s offered=%d copying=%d",
+                target.ref.session_id,
+                len(batch),
+                len(writes),
+            )
+            if writes:
+                FileWrites(target.ref, pool, files, writes, superseded, self._written)
+        except Exception:
+            logger.exception(
+                "sandbox_tool_files_failed session=%s", target.ref.session_id
+            )
+        finally:
+            with self._lock:
+                restart = bool(self._waiting) and not pool.stopped.is_set()
+                self._intake_queued = restart
+            if restart:
+                self._start_intake(target)
+
+    def _written(self, files: Sequence[FileWrite], failure: CopyFailure | None) -> None:
+        for file in files:
+            if failure is None:
+                logger.info("sandbox_tool_file_copied path=%s", file.path)
+            else:
+                logger.warning(
+                    "sandbox_tool_file_not_copied path=%s reason=%r",
                     file.path,
                     failure.reason,
                 )

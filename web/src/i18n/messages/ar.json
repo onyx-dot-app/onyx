@@ -11169,11 +11169,15 @@
       "accessRestrictionIssue": {
         "description": "قيود أو أذونات الوصول إلى الحساب"
       },
+      "cloudSignupHeading": {
+        "title": "مساحات العمل الجديدة تتطلب رابط تسجيل"
+      },
       "cloudSupportPrompt": {
         "text": "إذا استمرت المشكلة، يرجى التواصل مع فريق Onyx على <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "رفض موفر الهوية الوصول.",
+        "cloudSignupCodeRequired": "عنوان البريد الإلكتروني هذا ليس ضمن أي مساحة عمل في Onyx Cloud. لإنشاء مساحة عمل، افتح رابط التسجيل الذي أرسله فريق Onyx. للانضمام إلى مساحة عمل فريقك، اطلب من مسؤولك دعوتك.",
         "consentRequired": "يتطلب موفر الهوية موافقتك قبل المتابعة.",
         "interactionRequired": "مطلوب تفاعل إضافي مع موفر الهوية.",
         "invalidScope": "الأذونات المطلوبة غير متاحة.",
@@ -11577,6 +11581,10 @@
       },
       "referralQuestion": {
         "label": "كيف سمعت عنا؟"
+      },
+      "signupCodeNotice": {
+        "description": "لإنشاء مساحة عمل، افتح رابط التسجيل الذي أرسله فريق Onyx، أو [تحدث إلى المبيعات]({salesUrl}). للانضمام إلى مساحة عمل فريقك، سجّل بعنوان البريد الإلكتروني الذي دعاه مسؤولك.",
+        "title": "مساحات العمل الجديدة تتطلب رابط تسجيل"
       },
       "subtitle": {
         "text": "ابدأ مع {appName}"
@@ -12189,6 +12197,11 @@
           "title": "خطأ في التحقق"
         }
       },
+      "navigation": {
+        "user": "رسالة المستخدم",
+        "assistant": "رد المساعد",
+        "actions": "انتقل إلى إجراءات الرسالة"
+      },
       "humanMessage": {
         "editButton": {
           "tooltip": "تعديل"
@@ -12221,9 +12234,21 @@
           "withAlt": "{alt} · الصورة غير متاحة"
         }
       },
+      "scrollableEquation": {
+        "label": "معادلة قابلة للتمرير أفقياً"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "جدول قابل للتمرير أفقياً"
+        },
         "copyButton": {
           "label": "نسخ الجدول"
+        },
+        "expandButton": {
+          "label": "توسيع الجدول"
+        },
+        "expandedDialog": {
+          "title": "الجدول الموسّع"
         }
       },
       "memoizedLink": {
@@ -13070,6 +13095,9 @@
         },
         "makePrivateErrorToast": {
           "message": "فشل جعل المحادثة خاصة"
+        },
+        "manualCopyToast": {
+          "message": "تمت مشاركة المحادثة. حدّد الرابط وانسخه يدويًا."
         },
         "nowPrivateToast": {
           "message": "المحادثة الآن خاصة"
@@ -15398,6 +15426,7 @@
         "placeholder": "اختر عرضًا"
       },
       "responseFont": {
+        "serif": "خط مُذيّل (IBM Plex Serif)",
         "default": "افتراضي",
         "match": "مطابقة الواجهة",
         "title": "خط الردود",
