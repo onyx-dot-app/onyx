@@ -234,7 +234,14 @@ const HumanMessage = React.memo(function HumanMessage({
         height="fit"
         gap={0.5}
         id={actionsId}
-        className={cn(MESSAGE_FOOTER_REVEAL, MESSAGE_ACTION_SIZING)}
+        // The bubble's fill makes the space under it look smaller than under
+        // a reply's bare text, so this band moves down 0.25rem. A translate
+        // leaves the layout, so messages stay 4rem apart.
+        className={cn(
+          MESSAGE_FOOTER_REVEAL,
+          MESSAGE_ACTION_SIZING,
+          "translate-y-1"
+        )}
       >
         {siblingIndex >= 0 &&
           onMessageSelection &&
