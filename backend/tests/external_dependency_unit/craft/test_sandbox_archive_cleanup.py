@@ -827,7 +827,8 @@ def test_a_row_that_another_run_postponed_after_the_read_stays(
 
 def test_purge_marks_fence_saves(tenant_context: None) -> None:  # noqa: ARG001
     """A sandbox mark that a release before the owner set wrote still counts,
-    and a purge with the same owner as a mark renews its TTL."""
+    a purge also writes that mark for older workers and a user delete does
+    not, and a purge with the same owner as a mark renews its TTL."""
     tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     sandbox_id = uuid4()
     legacy_key = LEGACY_PURGED_SANDBOX_PREFIX + str(sandbox_id)
@@ -837,7 +838,10 @@ def test_purge_marks_fence_saves(tenant_context: None) -> None:  # noqa: ARG001
         assert is_purged(tenant_cache, sandbox_id, uuid4())
         tenant_cache.delete(legacy_key)
 
+        mark_purged(tenant_cache, sandbox_id=sandbox_id, owner=str(uuid4()))
+        assert tenant_cache.get(legacy_key) is None
         mark_purged(tenant_cache, sandbox_id=sandbox_id)
+        assert tenant_cache.get(legacy_key) is not None
         raw = tenant_cache.get(key)
         assert raw is not None
         assert tenant_cache.replace_if_value(key, raw, raw, ex=5)

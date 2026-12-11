@@ -50,8 +50,10 @@ SAVED_SESSIONS_PREFIX = "sandbox_fc:saved_sessions:"
 WANTED_PREFIX = "sandbox_fc:wanted:"
 PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
 PURGED_SANDBOX_PREFIX = "sandbox_fc:sandbox_purge_owners:"
-# Sandbox marks that releases before the owner set wrote. They expire within
-# PURGE_MARK_SECONDS of the upgrade; drop the read after that.
+# The sandbox mark of releases before the owner set. A purge also writes it,
+# so older workers see the mark during an upgrade; a user delete does not,
+# because a rollback cannot clear it. Drop it PURGE_MARK_SECONDS after the
+# upgrade.
 LEGACY_PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
 BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
@@ -337,6 +339,12 @@ def mark_purged(
     (`clear_sandbox_purge_mark`)."""
     if sandbox_id is not None:
         add_id(cache, PURGED_SANDBOX_PREFIX, sandbox_id, owner, PURGE_MARK_SECONDS)
+        if owner == _PURGE_OWNER:
+            cache.set(
+                LEGACY_PURGED_SANDBOX_PREFIX + str(sandbox_id),
+                "1",
+                ex=PURGE_MARK_SECONDS,
+            )
     if session_id is not None:
         key = PURGED_SESSION_PREFIX + str(session_id)
         if retention:
