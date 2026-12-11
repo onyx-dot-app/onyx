@@ -1551,6 +1551,22 @@ describe("`/` skill mentions", () => {
     expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
   });
 
+  test("stays closed after an outside click when the skills change", async () => {
+    const { rerender } = render(<Composer />);
+    const user = setupUser();
+    await user.type(screen.getByRole("textbox"), "use /co");
+    await screen.findByTestId("skill-picker-popover");
+    // The menu listens for outside pointer downs after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+    mockChatSkills = { ...NO_SKILLS, ...mockChatSkills };
+    rerender(<Composer />);
+    await act(async () => {});
+    expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+  });
+
   test("a pick by Enter replaces the whole word around the caret", async () => {
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);

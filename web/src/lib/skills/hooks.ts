@@ -237,9 +237,9 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
  * paste or drop ends the session. Any selection change that leaves the caret
  * elsewhere than the last input put it ends the session. When `entries`
  * change while open, the query is matched again, and a query that matches
- * nothing ends the session. When they change without a session, the text at
- * the caret that the last input left is matched, so a trigger typed before
- * the entries load opens the picker. */
+ * nothing ends the session. Text typed before the first entries arrive is
+ * matched once when they do, so a trigger typed before the entries load
+ * opens the picker. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -254,6 +254,9 @@ export function useEntryPicker({
     node: Node;
     offset: number;
   } | null>(null);
+  // The last input came while there were no entries; the first entries
+  // match it once.
+  const pendingRef = useRef(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const hasEntries = useMemo(
     () => flattenSections(entries).length > 0,
@@ -264,7 +267,10 @@ export function useEntryPicker({
     sessionRef.current = next;
     setSession(next);
   }, []);
-  const reset = useCallback(() => commit(INITIAL_PICKER_SESSION), [commit]);
+  const reset = useCallback(() => {
+    pendingRef.current = false;
+    commit(INITIAL_PICKER_SESSION);
+  }, [commit]);
   const onEscape = useCallback(
     () => commit(reduceOnEscape(sessionRef.current)),
     [commit]
@@ -338,20 +344,22 @@ export function useEntryPicker({
         event.nativeEvent instanceof InputEvent &&
         /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
       ) {
-        caretRef.current = null;
+        pendingRef.current = false;
         if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
         return;
       }
       const input = event.currentTarget;
       const caret = readCaret(input);
       caretRef.current = caret && { input, ...caret };
+      pendingRef.current = !hasEntries;
       if (hasEntries) matchAtCaret(input, caret);
     },
     [hasEntries, matchAtCaret, commit]
   );
 
-  // Entries can arrive after the user typed the trigger. Without an open
-  // session, the last input is matched while the caret stays where it left it.
+  // Entries can arrive after the user typed the trigger. The first entries
+  // match an input typed without entries, while the caret stays where it
+  // left it.
   useEffect(() => {
     const current = sessionRef.current;
     if (current.open) {
@@ -363,14 +371,11 @@ export function useEntryPicker({
       );
       return;
     }
+    if (!hasEntries || !pendingRef.current) return;
+    pendingRef.current = false;
     const last = caretRef.current;
     const caret = last && readCaret(last.input);
-    if (
-      hasEntries &&
-      caret &&
-      caret.node === last?.node &&
-      caret.offset === last.offset
-    )
+    if (caret && caret.node === last?.node && caret.offset === last.offset)
       matchAtCaret(last.input, caret);
   }, [entries, filter, commit, hasEntries, matchAtCaret]);
 
