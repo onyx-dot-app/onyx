@@ -398,16 +398,17 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		}
 		form := card.request.Elicitation != nil
 		switch {
+		case form && selected == lastRow(card.request, current):
+			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
+			return m, cmd, true
+		case form && selected == lastRow(card.request, current)-1 && current.Optional:
+			// The Skip row of an optional field. A draft is that field's value.
+			m.input.textInput.SetValue("")
+			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
+			return m, cmd, true
 		case form && current.Input != nil && draft != "":
 			m.input.textInput.SetValue("")
 			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, Value: draft})
-			return m, cmd, true
-		case form && draft == "" && selected == lastRow(card.request, current):
-			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
-			return m, cmd, true
-		case form && draft == "" && selected == lastRow(card.request, current)-1 && current.Optional:
-			// The Skip row of an optional field.
-			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
 			return m, cmd, true
 		case draft == "" && !card.noting && len(current.Defaults) > 0 && (current.Input != nil || !card.moved):
 			m, cmd := m.answerStep(index, question.Parse(current, draft, form))

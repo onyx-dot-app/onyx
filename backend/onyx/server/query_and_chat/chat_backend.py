@@ -2592,7 +2592,9 @@ def answer_questions(
 
         # A message answers every question of those responses that waits; a
         # retry of it answers none asked since, and returns the questions
-        # that it answered.
+        # that it answered. Either includes the question that it was posted
+        # to, so a message to a question that ended answers nothing: the
+        # request's session rolls back the answers.
         answered = answered_by_message()
         if not answered:
             answered = resolve_question_requests__no_commit(
@@ -2602,8 +2604,9 @@ def answer_questions(
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
-            # The request's session rolls back the answers.
-            if answered and parked_tree_approval_ids(db_session, turn_response_ids):
+            if question_request_id in answered and parked_tree_approval_ids(
+                db_session, turn_response_ids
+            ):
                 raise OnyxError(
                     OnyxErrorCode.APPROVAL_PENDING,
                     "Approve or reject the pending requests before you answer "
@@ -2611,7 +2614,7 @@ def answer_questions(
                 )
             # A message that a concurrent request saved is a repeat.
             answered = answered or answered_by_message()
-        conflict = not answered
+        conflict = question_request_id not in answered
     elif body.decline:
         if saved.elicitation is None:
             raise OnyxError(

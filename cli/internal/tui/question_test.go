@@ -345,10 +345,10 @@ func TestALateReplyOfAnotherChatLeavesTheCardsAndDraftAlone(t *testing.T) {
 		m.questions = []questionCard{{request: questionRequest("q9"), sending: true}}
 		entries := len(m.viewport.entries)
 		updated, _ := m.handleQuestionsAnswered(questionsAnsweredMsg{
-			sessionID:  waitingSessionID,
-			requestID:  "q1",
-			answers:    models.QuestionAnswers{Message: "Only Ana"},
-			err:        err,
+			sessionID: waitingSessionID,
+			requestID: "q1",
+			answers:   models.QuestionAnswers{Message: "Only Ana"},
+			err:       err,
 		})
 		got := updated.(Model)
 		if card := got.questions[0]; !card.sending || card.decided != "" {
@@ -704,6 +704,54 @@ func TestARequiredTypedFormFieldShowsItsFormatAndDeclinesOnlyFromDecline(t *test
 	}
 	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m, cmd = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func draftFormRequest() models.ToolQuestionRequestEvent {
+	request := formRequest("f1")
+	request.Questions = []models.ToolQuestion{
+		{ID: "title", Header: "Title", Question: "Title", Optional: true, Input: &models.ToolQuestionInput{Type: "string"}},
+		{ID: "note", Header: "Note", Question: "Note", Input: &models.ToolQuestionInput{Type: "string"}},
+	}
+	return request
+}
+
+func TestSkipWithADraftSendsTheFieldWithNoValue(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m = receive(t, m, ch, draftFormRequest())
+
+	m.input.textInput.SetValue("Draft title")
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.input.textInput.Value() != "" {
+		t.Fatalf("the skipped field's draft stays: %q", m.input.textInput.Value())
+	}
+	m.input.textInput.SetValue("Thanks")
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{
+		{QuestionID: "title"},
+		{QuestionID: "note", Value: "Thanks"},
+	}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestDeclineWithADraftDeclinesTheForm(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	request := draftFormRequest()
+	request.Questions = request.Questions[1:]
+	m = receive(t, m, ch, request)
+
+	m.input.textInput.SetValue("Draft note")
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	decide(t, m, cmd)
 	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
 		t.Fatalf("answers = %+v, want %+v", client.answers, want)

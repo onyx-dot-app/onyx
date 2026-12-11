@@ -339,6 +339,10 @@ function ToolQuestionCardComponent({
   const lastPage = page === pageCount - 1;
   const item = request.questions[page]!;
   const choice = choices.get(item.id) ?? NO_CHOICE;
+  // React Native has no required state, so a form field's label says it.
+  const fieldLabel = form
+    ? `${item.question}, ${item.optional ? "optional" : "required"}`
+    : item.question;
   const choose = (next: Choice) =>
     setChoices((current) => new Map(current).set(item.id, next));
   // A multi-select question toggles each choice; a single-select one keeps only the last, and
@@ -454,7 +458,7 @@ function ToolQuestionCardComponent({
           accessibilityRole={
             item.input || item.multi_select ? undefined : "radiogroup"
           }
-          accessibilityLabel={item.input ? undefined : item.question}
+          accessibilityLabel={item.input ? undefined : fieldLabel}
           className="gap-6"
         >
           {/* A form field shows its title, and its description only when it says more. */}
@@ -499,7 +503,7 @@ function ToolQuestionCardComponent({
                       ? "Optional"
                       : "Your answer"
               }
-              accessibilityLabel={item.question}
+              accessibilityLabel={fieldLabel}
             />
           ) : null}
           {item.options.map((option, index) => (

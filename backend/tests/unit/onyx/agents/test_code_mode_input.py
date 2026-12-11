@@ -13,6 +13,7 @@ import pydantic_monty
 import pytest
 from pydantic import BaseModel, JsonValue
 
+from onyx.agents.agent_coordination import ToolApprovals
 from onyx.agents.concurrency import WorkTracker
 from onyx.agents.events import (
     AgentEvent,
@@ -42,6 +43,7 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolInvocation,
     ToolOutcome,
+    ToolProgress,
 )
 from onyx.chat.emitter import Emitter
 from onyx.chat.models import ResponseReplayData
@@ -1697,26 +1699,34 @@ class _Form(BaseModel):
     title: str = "Fill"
 
 
-class _FormApprovals:
+class _FormApprovals(ToolApprovals):
     """Opens each form that a call asks for as `form-1`, `form-2`, ..."""
 
     def __init__(self) -> None:
         self.opened = 0
 
+    def request_approval(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        raise NotImplementedError("No call of these tests asks for approval")
+
     def request_input(
         self,
-        _run: Run,
-        _tool_call: ToolCall,
-        _nested_call: ToolCall | None,
-        _request: BaseModel,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,  # noqa: ARG002
     ) -> PendingToolInput:
         self.opened += 1
         return PendingToolInput(
             request_id=f"form-{self.opened}", prompt="Fill", mode=InputMode.RESULT
         )
 
-    def withdraw_input(self, _request: PendingToolInput) -> None:
-        pass
+    def withdraw_input(self, request: PendingToolInput) -> None:
+        """A withdrawn form has nothing to end."""
 
 
 def test_a_background_cell_asks_for_a_second_form_after_its_first_answer(

@@ -88,6 +88,14 @@ FORM: dict[str, JsonValue] = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _form(
     schema: dict[str, JsonValue] = FORM,
     *,
@@ -235,6 +243,34 @@ def test_values_that_the_form_does_not_allow_are_refused(
         elicitation_content(_form(), answers)
 
 
+@pytest.mark.parametrize(
+    ("field_format", "valid", "invalid"),
+    [
+        ("date", "2026-12-10", "2026-13-01"),
+        ("date-time", "2026-12-10T09:30:00Z", "not-a-date"),
+        ("date-time", "2026-12-10T09:30:00+02:00", "2026-12-10T09:30:00"),
+        ("email", "ann@example.com", "not an address"),
+        ("uri", "https://example.com/a", "example.com/a"),
+        ("uri", "mailto:ann@example.com", "not a uri"),
+    ],
+)
+def test_a_field_takes_only_values_of_its_format(
+    field_format: str, valid: str, invalid: str
+) -> None:
+    form = _form(
+        {
+            "type": "object",
+            "properties": {"field": {"type": "string", "format": field_format}},
+        }
+    )
+
+    assert elicitation_content(form, [_answer("field", value=valid)]) == {
+        "field": valid
+    }
+    with pytest.raises(ValueError):
+        elicitation_content(form, [_answer("field", value=invalid)])
+
+
 def _tool(annotations: ToolAnnotations | None) -> MCPLibTool:
     return MCPLibTool(
         name="send_message", input_schema={"type": "object"}, annotations=annotations
@@ -329,6 +365,7 @@ def _saved(
 
 def _gmail_tool() -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=1,
         integration_name="Google Workspace",
         namespace_description=None,

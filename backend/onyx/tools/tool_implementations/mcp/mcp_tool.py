@@ -20,6 +20,8 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolOutcome,
 )
+from onyx.chat.tool_approvals import action_now_blocked, disabled_result
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IntegrationAuthMethod, MCPTransport
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
@@ -396,7 +398,9 @@ class MCPTool(Tool):
     ) -> ToolOutcome:
         """Continue a call whose server asked for a form: send the user's
         reply. A Stop, or a message that the user typed in place of the form,
-        sends nothing, and the action does not run."""
+        sends nothing, and the action does not run. An action that the
+        current policies block sends nothing either, as its approval would
+        not let it run."""
         answer = answers[0].answer.result
         details = answer.details if answer is not None else None
         reply = (
@@ -415,6 +419,17 @@ class MCPTool(Tool):
             return self._error_result(
                 f"{said} The action of {self._server_name} did not run.".strip()
             )
+        if self._acting_user_id is not None and self._chat_session_id is not None:
+            with get_session_with_current_tenant() as db_session:
+                blocked = action_now_blocked(
+                    db_session,
+                    integration_id=self._integration_id,
+                    action_id=self._action_key,
+                    user_id=self._acting_user_id,
+                    chat_session_id=self._chat_session_id,
+                )
+            if blocked:
+                return disabled_result(self._display_name)
         content: dict[str, JsonValue] | None = None
         if reply.action == "accept":
             try:

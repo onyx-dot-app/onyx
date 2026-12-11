@@ -581,7 +581,10 @@ again with accept or decline. Onyx does not run the server's `pattern`
 checks on the values; the server checks them. A form with
 `patternProperties`, `$ref` or `$dynamicRef`, or with a part that names its own
 `$schema`, fails the call. A Stop or a
-typed message sends nothing and gives an error result. In a program, the cell keeps the request
+typed message sends nothing and gives an error result. Before an answer
+continues the call, the tool rechecks the action policy
+(`action_now_blocked`); a Blocked action sends nothing and gets
+`disabled_result`. In a program, the cell keeps the request
 (`InputKind.FORM`) and continues the nested call (`Tool.resume`). Field values
 travel as `ToolQuestionAnswer.value` and skip the query hook. A catalog
 product with `confirms_actions` (the Google products on `/mcp/v1`) gives each
@@ -912,14 +915,15 @@ POST /chat/approvals/{id}/decision (public)   db/approval_request.py:record_appr
 POST /chat/question-requests/{id}/answers (public)
   db/question_request.py:resolve_question_requests__no_commit (card: the row;
   a typed message: every open question of the nearest turn root or
-  background agent of the named row and of its foreground agents, whatever
-  the named row's state; `answered_question_request_ids` in the response
+  background agent of the named row and of its foreground agents; the named
+  row must be among them, else 409 and nothing is saved; `answered_question_request_ids` in the response
   names them, and the clients show only those as answered; 409 while an
   approval of its parked tree waits; the query hook processes typed text
   and card notes first; a repeat of the saved
-  answer is 200, and a request that ends no question is otherwise 409;
+  answer is 200;
   an MCP form's values must pass its schema, except its `pattern` checks,
-  which the server runs, else 400; `decline` declines
+  which the server runs, with the formats date, date-time with an offset,
+  email and uri, else 400; `decline` declines
   an MCP form: outcome DECLINED)
   -> chat/process_message.py:dispatch_pending_chat_messages(mcp_headers,
      decided_response_id)   the decided response's resume starts first, inline

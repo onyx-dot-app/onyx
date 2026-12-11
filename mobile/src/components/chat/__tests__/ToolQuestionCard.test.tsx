@@ -663,11 +663,13 @@ describe("ToolQuestionCard with an MCP server's form", () => {
     expect(view.queryByText("Approval ch…")).toBeNull();
     expect(view.getByTestId("tool-question-form-message")).toBeTruthy();
     expect(view.queryByText("Other")).toBeNull();
+    // React Native has no required state, so each field's label says it.
+    expect(view.getByLabelText("Approval choice, required")).toBeTruthy();
     fireEvent.press(view.getByText("Allow once"));
     fireEvent.press(view.getByLabelText("Next question"));
     // A field shows its description under its title.
     expect(view.getByText("A note for the owner")).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Note"), "Thanks");
+    fireEvent.changeText(view.getByLabelText("Note, optional"), "Thanks");
     fireEvent.press(view.getByLabelText("Submit your answers"));
 
     await waitFor(() => expect(postMock).toHaveBeenCalled());
@@ -785,7 +787,7 @@ describe("ToolQuestionCard with a date-time field", () => {
     const view = render(startCard(["2026-12-10T22:30:45Z"]));
 
     const field = view.getByPlaceholderText("YYYY-MM-DD HH:MM");
-    expect(field.props.accessibilityLabel).toBe("Start");
+    expect(field.props.accessibilityLabel).toBe("Start, required");
     expect(field.props.value).toBe("2026-12-10 14:30");
     fireEvent.changeText(field, "2026-12-11 09:05");
     fireEvent.press(view.getByLabelText("Submit your answers"));

@@ -10,6 +10,8 @@ saves them.
 
 import json
 import math
+from datetime import datetime
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
@@ -40,19 +42,31 @@ MAX_ELICITATION_SCHEMA_DEPTH = 8
 MAX_ELICITATION_STATE_BYTES = 64 * 1024
 # Keywords that refer to other schemas. jsonschema can fetch a remote one.
 _REFERENCE_KEYWORDS = ("$ref", "$dynamicRef")
+# The answer validator checks the formats that the card shows. jsonschema
+# checks date-time and uri only when optional packages are installed.
+_FORMATS = FormatChecker(["date", "email"])
+
+
+@_FORMATS.checks("date-time", raises=ValueError)
+def _is_date_time(instance: object) -> bool:
+    return (
+        not isinstance(instance, str)
+        or datetime.fromisoformat(instance).tzinfo is not None
+    )
+
+
+@_FORMATS.checks("uri", raises=ValueError)
+def _is_uri(instance: object) -> bool:
+    if not isinstance(instance, str):
+        return True
+    return bool(urlsplit(instance).scheme)
+
+
 # The local check of an answer runs no regex from the server: a server can send
 # a pattern that backtracks without end. The server checks its own patterns
 # when it gets the answer.
 _AnswerValidator = extend(
-    Draft202012Validator,
-    {"pattern": lambda *_args: None},
-    format_checker=FormatChecker(
-        [
-            name
-            for name in Draft202012Validator.FORMAT_CHECKER.checkers
-            if name != "regex"
-        ]
-    ),
+    Draft202012Validator, {"pattern": lambda *_args: None}, format_checker=_FORMATS
 )
 _YES = "Yes"
 _NO = "No"

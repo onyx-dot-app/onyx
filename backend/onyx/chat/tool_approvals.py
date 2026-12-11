@@ -120,7 +120,7 @@ def open_tool_approval(
                 chat_session_id=chat_session_id,
             ):
                 return None
-            return _disabled_result(details.display_name or tool_name)
+            return disabled_result(details.display_name or tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
         shown_arguments = arguments if details.payload is None else details.payload
@@ -179,7 +179,7 @@ def record_auto_approval(
             db_session, scope=scope, user_id=user_id, chat_session_id=chat_session_id
         )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return None
         shown = arguments if details.payload is None else details.payload
@@ -284,7 +284,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
@@ -359,7 +359,7 @@ def action_now_blocked(
     )
 
 
-def _disabled_result(display_name: str) -> ToolResult:
+def disabled_result(display_name: str) -> ToolResult:
     """The result of a call whose action the policies now disable. It names
     the action as its approval card does: the model may quote it to the user,
     and the internal tool name (custom__<id>__<action>) means nothing to them."""
@@ -395,7 +395,7 @@ def tool_answer(
             standing=approval.decided_via == ApprovalDecidedVia.SESSION_GRANT,
         )
     if approval.decided_via == ApprovalDecidedVia.POLICY:
-        result = _disabled_result(name)
+        result = disabled_result(name)
     else:
         result = ToolResult(
             content=f'The user rejected "{name}", so it did not run.',

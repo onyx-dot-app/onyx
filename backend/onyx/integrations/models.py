@@ -101,8 +101,6 @@ class McpEndpoint(BaseModel):
     # tools. None for a server that an admin added by URL: an action key is
     # then the tool name.
     product: str | None = None
-    # The catalog's name of the product, which the user's form cards show.
-    product_name: str | None = None
     # The catalog product asks the user to confirm actions with its own forms.
     confirms_actions: bool = False
 

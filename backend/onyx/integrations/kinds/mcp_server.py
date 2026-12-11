@@ -399,6 +399,7 @@ class McpServerKindHandler(IntegrationKindHandler):
         oauth_server = mcp_oauth_server(
             integration, ctx.credentials, config, db_session
         )
+        entry = catalog_entry_of(integration)
         return [
             MCPTool(
                 integration_id=integration.id,
@@ -429,8 +430,8 @@ class McpServerKindHandler(IntegrationKindHandler):
                 additional_headers=ctx.mcp_headers,
                 approval=ctx.approval_for(action.key),
                 chat_session_id=ctx.chat_session_id,
-                server_name=f"{integration.name} · {endpoint.product_name}"
-                if endpoint.product_name is not None
+                server_name=f"{integration.name} · {product.name}"
+                if product is not None
                 else None,
                 chat_meta=(
                     OnyxChatMeta(
@@ -440,13 +441,13 @@ class McpServerKindHandler(IntegrationKindHandler):
                     else None
                 ),
                 file_fields=(
-                    product.file_fields.get(tool_name)
-                    if (entry := catalog_entry_of(integration)) is not None
-                    and (product := entry.product(endpoint.product)) is not None
-                    else None
+                    product.file_fields.get(tool_name) if product is not None else None
                 ),
             )
             for action, (endpoint, tool_name) in routed
+            for product in [
+                entry.product(endpoint.product) if entry is not None else None
+            ]
         ]
 
     def match_request(

@@ -213,7 +213,6 @@ def mcp_server_config(
                 sends_chat_file_ids=server.sends_chat_file_ids,
                 enabled=server.enabled,
                 product=server.product_key,
-                product_name=product.name if product is not None else None,
                 # Only the product's own endpoint confirms actions with forms.
                 confirms_actions=product is not None
                 and product.confirms_actions

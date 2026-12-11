@@ -4,8 +4,10 @@ store continues them after the answer. A Stop ends a form that waits, with
 no answer sent to the server, for a direct call and for a program's call. A
 program that cannot pause ends its form. A typed message answers the forms of
 the root and of its foreground agent, and not the forms of a background agent
-and of its spawner, which do not wait for each other."""
+and of its spawner, which do not wait for each other. An action that becomes
+Blocked while its form waits does not run with the answer."""
 
+import threading
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import patch
@@ -27,8 +29,11 @@ from onyx.agents.tools import (
     ToolOutcome,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import QuestionOutcome
+from onyx.db.enums import IntegrationActionPolicyValue, QuestionOutcome
+from onyx.db.integration import list_mcp_servers
 from onyx.db.models import QuestionRequest
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
@@ -62,6 +67,7 @@ from tests.external_dependency_unit.chat.test_chat_tool_approvals import (
     owned_runs,
 )
 from tests.external_dependency_unit.chat.test_run_store import chat_agent
+from tests.external_dependency_unit.integration_helpers import set_policy
 from tests.external_dependency_unit.integrations.test_integration_catalog import (  # noqa: F401
     _loopback_allowed,
 )
@@ -71,15 +77,26 @@ from tests.unit.onyx.tools.code_mode.fakes import until
 __all__ = ["chat", "owned_runs"]
 
 ARGUMENTS: dict[str, Any] = {"to": "ann@example.com", "body": "Hi", "forms": 1}
+
+
 _NO_HEADERS = Request({"type": "http", "headers": []})
 
 
 def _tool(chat: ApprovalChat, vendor: str) -> MCPTool:
+    """The confirming tool of the chat's stored server, which now has the
+    mock vendor's URL."""
+    server_url = f"{vendor}/confirm/mcp"
+    with get_session_with_current_tenant() as session:
+        [server] = list_mcp_servers(chat.integration_id, session)
+        server.server_url = server_url
+        session.commit()
+        mcp_server_id = server.id
     return MCPTool(
+        mcp_server_id=mcp_server_id,
         integration_id=chat.integration_id,
         integration_name="confirmer",
         namespace_description=None,
-        server_url=f"{vendor}/confirm/mcp",
+        server_url=server_url,
         transport=None,
         action_key="send_message",
         tool_name="send_message",
@@ -89,6 +106,7 @@ def _tool(chat: ApprovalChat, vendor: str) -> MCPTool:
             "properties": {"to": {"type": "string"}, "body": {"type": "string"}},
         },
         acting_user_id=chat.user.id,
+        chat_session_id=chat.chat_session_id,
         credentials=CallCredentials(
             integration_id=chat.integration_id,
             auth_method=None,
@@ -509,3 +527,154 @@ def test_a_typed_message_leaves_the_form_of_a_background_agent_or_its_spawner(
     }
     assert response.answered_question_request_ids == [answered.id]
     assert repeat.answered_question_request_ids == [answered.id]
+
+
+def test_an_action_blocked_while_its_form_waits_does_not_run_with_the_answer(
+    chat: ApprovalChat, owned_runs: list[OwnedRun], vendor: str
+) -> None:
+    """Another call keeps the run live while the form waits, so the answer
+    continues the call in the same run. The action is Blocked by then, so
+    the call gives the blocked result and sends nothing to the server."""
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    release = threading.Event()
+
+    def slow(_invocation: ToolInvocation) -> ToolResult:
+        assert release.wait(30)
+        return ToolResult(content="slow")
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(id="send", name=tool.name, arguments=ARGUMENTS),
+                    ToolCall(id="slow", name="slow", arguments={}),
+                ]
+            )
+        ),
+        tools=[
+            tool.bind(ToolContext),
+            AgentTool(
+                definition=ToolDefinition(name="slow", description="", parameters={}),
+                execute=slow,
+            ),
+        ],
+        gated=[],
+    )
+    try:
+        until(lambda: _poll(owned) and len(_rows(chat)) == 1)
+        [row] = _rows(chat)
+        until(
+            lambda: (
+                _poll(owned)
+                and str(row.id)
+                in {request.request_id for request in owned.run.pending_inputs}
+            )
+        )
+        with get_session_with_current_tenant() as session:
+            set_policy(
+                session,
+                chat.integration_id,
+                "send_message",
+                IntegrationActionPolicyValue.BLOCKED,
+            )
+
+        _allow(chat, row.id)
+        until(
+            lambda: (
+                _poll(owned)
+                and owned.run.snapshot().steps[0].tools["send"].result is not None
+            )
+        )
+    finally:
+        release.set()
+    until(lambda: _poll(owned) and owned.run.status.is_terminal)
+
+    assert owned.first_result("send") == (
+        '"send_message" is blocked, so this call did not run.'
+    )
+    assert len(_rounds(vendor)) == 1
+
+
+def test_a_typed_message_to_a_form_that_ended_answers_no_other_form(
+    chat: ApprovalChat, owned_runs: list[OwnedRun], vendor: str
+) -> None:
+    """The root's form and its foreground agent's form wait. The agent's
+    form was answered on its card, so a message posted to it is a conflict,
+    and the root's form still waits."""
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+
+    def delegate(invocation: ToolInvocation) -> ToolOutcome:
+        run_id = invocation.agents.spawn_agent(
+            Agent(
+                FakeModelClient(_sends(tool)),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                tools=[tool.bind(ToolContext)],
+            ),
+            name="mailer",
+            description="Email",
+            messages=[UserMessage(content="Email Ann")],
+            max_steps=3,
+        ).run_id
+        return ChildRunWait(run_ids=[run_id])
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(id="delegate", name="delegate", arguments={}),
+                    ToolCall(id="send", name=tool.name, arguments=ARGUMENTS),
+                ]
+            )
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="delegate", description="", parameters={}
+                ),
+                execute=delegate,
+                result_from_children=lambda _invocation, states: ToolResult(
+                    content=states[0].messages[-1].text
+                ),
+            ),
+            tool.bind(ToolContext),
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 2)
+    rows = {row.chat_message_id: row for row in _rows(chat)}
+    root_row = rows.pop(chat.response_id)
+    [agent_row] = rows.values()
+    until(
+        lambda: (
+            _poll(owned)
+            and _parked(agent_row.chat_message_id)
+            and _parked(chat.response_id)
+        )
+    )
+    _allow(chat, agent_row.id)
+
+    with (
+        get_session_with_current_tenant() as session,
+        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
+        pytest.raises(OnyxError) as conflict,
+    ):
+        answer_questions(
+            question_request_id=agent_row.id,
+            body=ChatQuestionAnswersRequest(message="Not now"),
+            request=_NO_HEADERS,
+            user=chat.user,
+            db_session=session,
+        )
+
+    assert conflict.value.error_code == OnyxErrorCode.CONFLICT
+    outcomes = {row.id: row.outcome for row in _rows(chat)}
+    assert outcomes == {
+        agent_row.id: QuestionOutcome.ANSWERED,
+        root_row.id: None,
+    }
