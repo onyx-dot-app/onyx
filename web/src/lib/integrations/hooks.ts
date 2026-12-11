@@ -52,6 +52,19 @@ export function useRefreshIntegrationLists(
   }, [mutate, withSkills]);
 }
 
+/** Refreshes each cache that holds one integration, after a change to it:
+ * the admin list, its admin detail and the member list. */
+export function useRefreshIntegration(id: number): () => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(async () => {
+    await Promise.all([
+      mutate(SWR_KEYS.adminIntegrations),
+      mutate(SWR_KEYS.adminIntegration(id)),
+      mutate(SWR_KEYS.integrations),
+    ]);
+  }, [mutate, id]);
+}
+
 /** The integrations that the user can attach to an agent. */
 export function useAgentIntegrationCatalog() {
   return useSWR<AgentCatalogIntegration[], Error>(

@@ -38,7 +38,7 @@ export default function IntegrationDetailPage({
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
-  const { data, error, isLoading, mutate } = useAdminIntegration(integrationId);
+  const { data, error, isLoading } = useAdminIntegration(integrationId);
   const menuCopy = useTranslations("integrations.menu");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
@@ -68,7 +68,6 @@ export default function IntegrationDetailPage({
             <IntegrationConfigurationTab
               key={`${data.id}:${data.auth_mode}:${data.auth_method ?? ""}`}
               integration={data}
-              onChanged={() => mutate()}
             />
           ),
         },
