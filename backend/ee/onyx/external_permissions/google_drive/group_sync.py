@@ -1,5 +1,7 @@
+import threading
 import time
-from collections.abc import Generator
+from collections import Counter
+from collections.abc import Generator, Iterator
 
 from pydantic import BaseModel
 
@@ -32,8 +34,14 @@ from onyx.connectors.source_api_limiter import build_source_api_limiter
 from onyx.db.enums import SyncEntityKind
 from onyx.db.models import ConnectorCredentialPair
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import ThreadSafeSet, drain
 
 logger = setup_logger()
+
+# Users, Google groups and shared drives each list on their own, so each phase
+# lists this many of them at once. The source API limiter, when it is on,
+# still paces every call against the credential's budget.
+CRAWL_WORKERS = 16
 
 
 """
@@ -77,42 +85,34 @@ def _get_all_folders(
     """Have to get all folders since the group syncing system assumes all groups
     are returned every time.
 
-    Folders are yielded as they are discovered rather than accumulated into a
-    list, so the full folder/permission graph is never resident at once.
+    Users are crawled ``CRAWL_WORKERS`` at a time. Folders are yielded as they
+    are discovered rather than accumulated into a list, so the full
+    folder/permission graph is never resident at once.
 
     TODO: tweak things so we can fetch deltas.
     """
-    SKIP_LOG_INTERVAL = 1000
-
     crawl_deadline = (
         deadline if deadline is not None else time.monotonic() + PERMISSION_SYNC_TIMEOUT
     )
 
-    seen_folder_ids: set[str] = set()
-    skipped_already_seen = 0
-    skipped_no_permissions = 0
+    seen_folder_ids: ThreadSafeSet[str] = ThreadSafeSet()
+    skip_counts: Counter[str] = Counter()
+    skip_counts_lock = threading.Lock()
+    # Set when the consumer stops early, so the other users' crawls end at
+    # their next folder and do not hold the pool open until the deadline.
+    stop = threading.Event()
 
-    def _get_all_folders_for_user(
-        google_drive_connector: GoogleDriveConnector,
-        skip_folders_without_permissions: bool,
-        user_email: str,
-    ) -> Generator[FolderInfo, None, None]:
-        """Helper to get folders for a specific user + update shared seen_folder_ids"""
-        nonlocal skipped_already_seen, skipped_no_permissions
-
+    def _get_all_folders_for_user(user_email: str) -> Generator[FolderInfo, None, None]:
         ops = google_drive_connector.ops
         for folder in get_modified_folders(ops=ops, user_email=user_email):
             _check_sync_deadline(crawl_deadline)
+            if stop.is_set():
+                return
             folder_id = folder["id"]
-            if folder_id in seen_folder_ids:
-                skipped_already_seen += 1
-                if skipped_already_seen % SKIP_LOG_INTERVAL == 0:
-                    logger.debug(
-                        "Skipped %d already-seen folders so far.", skipped_already_seen
-                    )
+            if seen_folder_ids.check_and_add(folder_id):
+                with skip_counts_lock:
+                    skip_counts["already_seen"] += 1
                 continue
-
-            seen_folder_ids.add(folder_id)
 
             permission_ids = folder.get("permissionIds", [])
             raw_permissions = folder.get("permissions", [])
@@ -139,12 +139,8 @@ def _get_all_folders(
             ]
 
             if not permissions and skip_folders_without_permissions:
-                skipped_no_permissions += 1
-                if skipped_no_permissions % SKIP_LOG_INTERVAL == 0:
-                    logger.debug(
-                        "Skipped %d folders without permissions so far.",
-                        skipped_no_permissions,
-                    )
+                with skip_counts_lock:
+                    skip_counts["no_permissions"] += 1
                 continue
 
             yield FolderInfo(
@@ -152,13 +148,9 @@ def _get_all_folders(
                 permissions=permissions,
             )
 
-    failed_count = 0
-    user_emails = google_drive_connector._get_all_user_emails()
-    for user_email in user_emails:
+    def _list_user(user_email: str) -> Iterator[FolderInfo | SyncEntityFailure]:
         try:
-            yield from _get_all_folders_for_user(
-                google_drive_connector, skip_folders_without_permissions, user_email
-            )
+            yield from _get_all_folders_for_user(user_email)
         except TimeoutError:
             raise
         except Exception as e:
@@ -172,20 +164,33 @@ def _get_all_folders(
                 )
             else:
                 logger.exception("Error getting folders for user %s", user_email)
-            failed_count += 1
             yield SyncEntityFailure(
                 kind=SyncEntityKind.USER, id=user_email, message=str(e)
             )
 
-            if failed_count > MAX_FAILED_ENTITY_FRACTION * len(user_emails):
-                raise RuntimeError("Too many failed folder fetches during group sync")
+    failed_count = 0
+    user_emails = google_drive_connector._get_all_user_emails()
+    crawl = drain(user_emails, _list_user, CRAWL_WORKERS)
+    try:
+        for item in crawl:
+            yield item
+            if isinstance(item, SyncEntityFailure):
+                failed_count += 1
+                if failed_count > MAX_FAILED_ENTITY_FRACTION * len(user_emails):
+                    raise RuntimeError(
+                        "Too many failed folder fetches during group sync"
+                    )
+    finally:
+        # Stop before the close: the close waits for the running crawls.
+        stop.set()
+        crawl.close()
 
-    if skipped_no_permissions or skipped_already_seen:
+    if skip_counts:
         logger.info(
             "Folder scan complete: skipped %d folders without permissions "
             "and %d already-seen folders.",
-            skipped_no_permissions,
-            skipped_already_seen,
+            skip_counts["no_permissions"],
+            skip_counts["already_seen"],
         )
 
 
@@ -248,7 +253,6 @@ def _get_drive_members(
     # fetches shared drives only
     drive_ids = google_drive_connector.get_all_drive_ids()
 
-    drive_id_to_members_map: dict[str, tuple[set[str], set[str]]] = {}
     ops = google_drive_connector.ops
 
     try:
@@ -270,7 +274,9 @@ def _get_drive_members(
         raise
     is_admin = admin_user.is_admin or admin_user.is_delegated_admin
 
-    for drive_id in drive_ids:
+    def _list_drive(
+        drive_id: str,
+    ) -> Iterator[tuple[str, tuple[set[str], set[str]]]]:
         _check_sync_deadline(deadline)
         group_emails: set[str] = set()
         user_emails: set[str] = set()
@@ -303,8 +309,9 @@ def _get_drive_members(
             else:
                 raise e
 
-        drive_id_to_members_map[drive_id] = (group_emails, user_emails)
-    return drive_id_to_members_map
+        yield drive_id, (group_emails, user_emails)
+
+    return dict(drain(list(drive_ids), _list_drive, CRAWL_WORKERS))
 
 
 def _drive_member_map_to_onyx_groups(
@@ -412,27 +419,33 @@ def gdrive_group_sync(
     # Each google group is an Onyx group, yield those. A group whose members
     # cannot be read is left out of the map, so drives and folders shared
     # with it grant its members nothing.
-    group_email_to_member_emails_map: dict[str, list[str]] = {}
-    failed_group_count: int = 0
-    for group_email in all_group_emails:
+    def _list_group(
+        group_email: str,
+    ) -> Iterator[ExternalUserGroup | SyncEntityFailure]:
         _check_sync_deadline(sync_deadline)
         try:
-            onyx_group = _google_group_to_onyx_group(ops, group_email, sync_deadline)
+            yield _google_group_to_onyx_group(ops, group_email, sync_deadline)
         except TimeoutError:
             raise
         except Exception as e:
             logger.exception("Error getting members for group %s", group_email)
-            failed_group_count += 1
             yield SyncEntityFailure(
                 kind=SyncEntityKind.GROUP, id=group_email, message=str(e)
             )
+
+    group_email_to_member_emails_map: dict[str, list[str]] = {}
+    failed_group_count: int = 0
+    for item in drain(list(all_group_emails), _list_group, CRAWL_WORKERS):
+        if isinstance(item, SyncEntityFailure):
+            failed_group_count += 1
+            yield item
             if failed_group_count > MAX_FAILED_ENTITY_FRACTION * len(all_group_emails):
                 raise RuntimeError(
                     "Too many failed group member fetches during group sync"
                 )
             continue
-        group_email_to_member_emails_map[group_email] = onyx_group.user_emails
-        yield onyx_group
+        group_email_to_member_emails_map[item.id] = item.user_emails
+        yield item
 
     for onyx_group in _drive_member_map_to_onyx_groups(
         drive_id_to_members_map, group_email_to_member_emails_map
