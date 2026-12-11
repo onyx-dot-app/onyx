@@ -2211,11 +2211,13 @@ jobs:
               $images
           fi
 
-  # Move the edge tag and the :edge images to this build when its commit is
-  # the newest commit of main that built. It runs only when every image of
-  # the edge set published, so the images of :edge are always from one
-  # commit. The images move before the git tag, so the git tag never points
-  # past the images. The GITHUB_TOKEN push does not start another run.
+  # Move the edge tag and the :edge images to the newest commit of main that
+  # built. The job does not always promote its own build: a concurrency group
+  # keeps only one waiting job, so a newer build's promotion can be cancelled.
+  # Each run therefore promotes the newest tagged commit of main, not older
+  # than edge, whose images all published. The images move before the git
+  # tag, so the git tag never points past the images, and a failed step puts
+  # the images back. The GITHUB_TOKEN update does not start another run.
   promote-edge:
     needs:
       - determine-builds
@@ -2245,6 +2247,8 @@ jobs:
     permissions:
       contents: write # move the edge tag
       id-token: write # OIDC for the registry credentials
+    env:
+      EDGE_REPOS: onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server onyxdotapp/sandbox
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -2255,28 +2259,13 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # Another build can promote while this one builds.
-      - name: Check that this build is still the newest
-        id: check
-        run: |
-          set -euo pipefail
-          edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
-          if [ -n "${edge}" ] && ! git merge-base --is-ancestor "${edge}" "${GITHUB_SHA}"; then
-            echo "The edge tag is at ${edge}, which is newer than ${GITHUB_SHA}. Not promoting."
-            echo "promote=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "promote=true" >> "$GITHUB_OUTPUT"
-
       - name: Configure AWS credentials
-        if: steps.check.outputs.promote == 'true'
         uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           aws-region: us-east-2
 
       - name: Get AWS Secrets
-        if: steps.check.outputs.promote == 'true'
         uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
         with:
           secret-ids: |
@@ -2285,41 +2274,103 @@ jobs:
           parse-json-secrets: true
 
       - name: Set up Docker Buildx
-        if: steps.check.outputs.promote == 'true'
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
       - name: Login to Docker Hub
-        if: steps.check.outputs.promote == 'true'
         uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
         with:
           username: ${{ env.DOCKER_USERNAME }}
           password: ${{ env.DOCKER_TOKEN }}
 
-      - name: Point the edge images at this build
-        if: steps.check.outputs.promote == 'true'
-        env:
-          REF_NAME: ${{ github.ref_name }}
+      # Writes edge-sources.txt: "<repo> <edge tag> <digest>" for each image,
+      # so the writes use digests that cannot move under them.
+      - name: Find the newest build to promote
+        id: pick
         run: |
           set -euo pipefail
-          for repo in onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server onyxdotapp/sandbox; do
-            docker buildx imagetools create -t "${repo}:edge" "${repo}:${REF_NAME}"
-            docker buildx imagetools create -t "${repo}:edge-dev" "${repo}:${REF_NAME}-dev"
+          edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
+          if [ -n "${edge}" ]; then
+            commits="$(git rev-list --max-count=200 "${edge}..origin/main"; echo "${edge}")"
+          else
+            commits="$(git rev-list --max-count=200 origin/main)"
+          fi
+          for commit in ${commits}; do
+            for tag in $(git tag --points-at "${commit}"); do
+              case "${tag}" in edge | */*) continue ;; esac
+              : > edge-sources.txt
+              complete=true
+              for repo in ${EDGE_REPOS}; do
+                for suffix in "" "-dev"; do
+                  if ! digest="$(docker buildx imagetools inspect "${repo}:${tag}${suffix}" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
+                    complete=false
+                    break 2
+                  fi
+                  echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
+                done
+              done
+              if [ "${complete}" = true ]; then
+                if [ "${commit}" = "${edge}" ]; then
+                  echo "edge is already at the newest build, ${tag} (${commit}). Writing the images again."
+                fi
+                echo "Promoting ${tag} (${commit})."
+                echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+                echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
           done
+          echo "No tagged commit of main, not older than edge, has all its images. Not promoting."
 
-      - name: Point the edge tag at this commit
-        if: steps.check.outputs.promote == 'true'
+      - name: Point the edge images and the edge tag at the build
+        if: steps.pick.outputs.commit != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.pick.outputs.commit }}
+          TAG: ${{ steps.pick.outputs.tag }}
         run: |
           set -euo pipefail
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/edge" --silent 2>/dev/null; then
-            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/edge" \
-              -f sha="${GITHUB_SHA}" -F force=true --silent
-          else
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref=refs/tags/edge -f sha="${GITHUB_SHA}" --silent
-          fi
-          echo "edge is now ${GITHUB_SHA} (${GITHUB_REF_NAME})."
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              if "$@"; then return 0; fi
+              echo "Attempt ${attempt} failed: $*"
+              sleep $((attempt * 10))
+            done
+            return 1
+          }
+
+          # Save where each edge tag points now, so a failure can put it back.
+          : > edge-previous.txt
+          while read -r -u 3 repo edge_tag _; do
+            previous="$(docker buildx imagetools inspect "${repo}:${edge_tag}" --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+            echo "${repo} ${edge_tag} ${previous}" >> edge-previous.txt
+          done 3< edge-sources.txt
+
+          restore() {
+            echo "::error::Promoting ${TAG} failed. Putting the edge images back."
+            while read -r -u 4 repo edge_tag previous; do
+              [ -n "${previous}" ] || continue
+              retry docker buildx imagetools create -t "${repo}:${edge_tag}" "${repo}@${previous}" ||
+                echo "::error::Could not put back ${repo}:${edge_tag} (was ${previous})."
+            done 4< edge-previous.txt
+            exit 1
+          }
+
+          while read -r -u 3 repo edge_tag digest; do
+            retry docker buildx imagetools create -t "${repo}:${edge_tag}" "${repo}@${digest}" || restore
+          done 3< edge-sources.txt
+
+          move_tag() {
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/edge" --silent 2>/dev/null; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/edge" \
+                -f sha="${COMMIT}" -F force=true --silent
+            else
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+                -f ref=refs/tags/edge -f sha="${COMMIT}" --silent
+            fi
+          }
+          retry move_tag || restore
+          echo "edge is now ${COMMIT} (${TAG})."
 
   dispatch-cloud-deployment:
     needs:
