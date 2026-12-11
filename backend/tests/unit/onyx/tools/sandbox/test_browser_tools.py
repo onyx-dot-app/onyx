@@ -166,6 +166,14 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
         )
     sandbox.write_file.assert_not_called()
 
+    # A bad path takes no snapshot, which would replace the tab's refs.
+    turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
+    with pytest.raises(ToolCallException):
+        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+            _invocation({"screenshot_path": "../out.png"}), MagicMock()
+        )
+    sandbox.browser_call.assert_not_called()
+
 
 def test_evaluate_keeps_its_description_from_the_service() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}, "value": 3})
