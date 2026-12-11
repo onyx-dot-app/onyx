@@ -1664,8 +1664,6 @@ class OpenSearchIndexClient(OpenSearchClient):
         version_conflicts = 0
         for _ in range(_DELETE_BY_QUERY_MAX_PASSES):
             if max_docs is not None:
-                if num_deleted >= max_docs:
-                    break
                 params["max_docs"] = max_docs - num_deleted
             try:
                 result = self._client.delete_by_query(**params)
@@ -1682,7 +1680,9 @@ class OpenSearchIndexClient(OpenSearchClient):
                 )
             num_deleted += result.get("deleted", 0)
             version_conflicts = result.get("version_conflicts", 0)
-            if not version_conflicts:
+            if not version_conflicts or (
+                max_docs is not None and num_deleted >= max_docs
+            ):
                 break
             # The next pass searches only refreshed chunks, and must see the
             # versions the concurrent writer left.

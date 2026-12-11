@@ -53,3 +53,12 @@ def test_stops_once_max_docs_are_deleted() -> None:
 
     assert client.delete_by_query({"query": {"match_all": {}}}, max_docs=5) == 5
     assert client._client.delete_by_query.call_count == 1
+
+
+def test_last_pass_that_reaches_max_docs_does_not_raise() -> None:
+    client = _client(
+        [{"deleted": 0, "version_conflicts": 1}] * (_DELETE_BY_QUERY_MAX_PASSES - 1)
+        + [{"deleted": 5, "version_conflicts": 1}]
+    )
+
+    assert client.delete_by_query({"query": {"match_all": {}}}, max_docs=5) == 5
