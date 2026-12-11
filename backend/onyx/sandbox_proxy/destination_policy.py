@@ -70,13 +70,21 @@ def parse_destination_policy(
     )
 
 
-def _hostname(url_or_authority: str) -> str | None:
-    """ASCII (IDNA) host, the form a client sends, of a URL or Host header."""
+def _hostname(value: str) -> str | None:
+    """The host of a URL, Host header or bare host, as a client sends it: a
+    canonical IP address or an ASCII (IDNA) name."""
     try:
-        host = urlsplit(
-            url_or_authority if "//" in url_or_authority else f"//{url_or_authority}"
-        ).hostname
-        return host.rstrip(".").encode("idna").decode() if host else None
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        pass
+    try:
+        host = urlsplit(value if "//" in value else f"//{value}").hostname
+        if not host:
+            return None
+        try:
+            return str(ipaddress.ip_address(host))
+        except ValueError:
+            return host.rstrip(".").encode("idna").decode()
     except ValueError:
         return None
 

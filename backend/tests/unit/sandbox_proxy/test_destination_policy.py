@@ -213,3 +213,18 @@ def test_onyx_web_host_is_blocked_in_its_ascii_form(
     config = parse_destination_policy("", (), ["https://onyx.bücher.de"])
     assert resolve_destination(config, host, 443, host_header=host_header) is None
     assert resolve_destination(config, "8.8.8.8", 443, host_header="[") is not None
+
+
+@pytest.mark.parametrize(
+    "host,host_header",
+    [
+        ("2600:ffff:ffff::99", None),
+        ("8.8.8.8", "[2600:ffff:ffff:0::99]:443"),
+        ("203.0.113.7", None),
+    ],
+)
+def test_onyx_web_ip_address_is_blocked(host: str, host_header: str | None) -> None:
+    config = parse_destination_policy(
+        "", (), ["http://[2600:ffff:ffff::99]", "https://203.0.113.7:8443"]
+    )
+    assert resolve_destination(config, host, 443, host_header=host_header) is None
