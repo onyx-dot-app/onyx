@@ -122,9 +122,11 @@ def background_work_stopped() -> Iterator[None]:
                 stop=stop_before_delay(_CELERY_DRAIN_TIMEOUT_S),
                 wait=wait_fixed(0.2),
             )(
+                # Reserved first: a task that starts between the two reads
+                # leaves the reserved reply and is then in the active reply.
                 lambda: (
-                    tasks_of_every_worker(inspector.active())
-                    + tasks_of_every_worker(inspector.reserved())
+                    tasks_of_every_worker(inspector.reserved())
+                    + tasks_of_every_worker(inspector.active())
                 )
             )
         except RetryError as error:
