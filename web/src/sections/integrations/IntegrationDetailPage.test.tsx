@@ -240,6 +240,68 @@ test("a scoped manager changes only the groups and users in scope, with no acces
   );
 });
 
+test("a scoped manager reads the groups and users out of scope and cannot change them", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      access_scope: { can_set_company_access: false, group_ids: [3] },
+      group_settings: [
+        { group_id: 3, group_name: "Sales", state: "required" },
+        { group_id: 4, group_name: "Ops", state: "off" },
+      ],
+      user_grants: [
+        { user_id: "u1", email: "bo@example.com" },
+        { user_id: "u2", email: "al@example.com" },
+      ],
+    }),
+    [`PUT ${URL_DETAIL}/availability`]: makeDetail(),
+    [USERS]: [{ id: "u1", email: "bo@example.com" }],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  mockGroups = [
+    { id: 3, name: "Sales" },
+    { id: 4, name: "Ops" },
+  ];
+  const u = user();
+  open();
+  const view = await inPanel();
+
+  await waitFor(() =>
+    expect(
+      view.getByRole("button", { name: "Remove bo@example.com" })
+    ).toBeInTheDocument()
+  );
+  expect(
+    view.queryByRole("button", { name: "Remove al@example.com" })
+  ).not.toBeInTheDocument();
+  expect(view.getByText("al@example.com")).toBeInTheDocument();
+  expect(
+    view.getByRole("combobox", { name: "Setting for Ops" })
+  ).toBeDisabled();
+  expect(view.getByRole("combobox", { name: "Setting for Ops" })).toHaveValue(
+    "Off"
+  );
+  expect(
+    view.queryByRole("button", { name: "Remove Ops" })
+  ).not.toBeInTheDocument();
+  expect(view.getByRole("button", { name: "Remove Sales" })).toBeEnabled();
+
+  await u.click(view.getByRole("button", { name: "Remove bo@example.com" }));
+  await u.click(view.getByRole("combobox", { name: "Setting for Sales" }));
+  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await u.click(view.getByRole("button", { name: copy.access.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", `${URL_DETAIL}/availability`)).toEqual(
+      {
+        state: "available",
+        group_settings: [{ group_id: 3, state: "available" }],
+        user_ids: ["u2"],
+      }
+    )
+  );
+});
+
 test("a group-only Save keeps the access for everyone that another admin changed", async () => {
   mockGlobalHolder = true;
   mockGroups = [{ id: 3, name: "Sales" }];

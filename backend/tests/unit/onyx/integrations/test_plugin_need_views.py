@@ -436,3 +436,68 @@ def test_a_plugin_that_needs_only_an_off_product_uses_the_integration(
     assert plugin_needs.need_integration_ids([need], [integration]) == [
         ("files", frozenset())
     ]
+
+
+def _no_access(
+    integration: MemberIntegration, *, listed: bool, can_manage: bool
+) -> MemberIntegration:
+    return integration.model_copy(
+        update={
+            "listed": listed,
+            "access": integration.access.model_copy(
+                update={
+                    "state": MemberIntegrationState.NOT_AVAILABLE,
+                    "reason": IntegrationStateReason.NO_ACCESS,
+                    "can_manage": can_manage,
+                }
+            ),
+        }
+    )
+
+
+def test_a_need_on_an_integration_the_user_cannot_see_hides_the_integration() -> None:
+    """A row that only matches plugin servers is not in the member list. A
+    group-limited row is, so its view keeps its name."""
+    integration = _integration(7, IntegrationKind.MCP, "https://mail.example.com/mcp")
+    integration = integration.model_copy(
+        update={"off_server_urls": ["https://files.example.com/mcp"]}
+    )
+    needs = [
+        PluginNeed(name="mail", url="https://mail.example.com/mcp", transport="http"),
+        PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
+    ]
+
+    member = app_need_views(
+        needs,
+        [_no_access(integration, listed=False, can_manage=False)],
+        can_set_up=True,
+    )
+    [manager] = app_need_views(
+        needs,
+        [_no_access(integration, listed=False, can_manage=True)],
+        can_set_up=True,
+    )
+    [group_limited] = app_need_views(
+        needs,
+        [_no_access(integration, listed=True, can_manage=False)],
+        can_set_up=True,
+    )
+
+    assert [
+        (view.name, view.integration_id, view.state, view.reason, view.can_set_up)
+        for view in member
+    ] == [
+        (
+            name,
+            None,
+            PluginNeedState.NOT_AVAILABLE,
+            IntegrationStateReason.NO_ACCESS,
+            False,
+        )
+        for name in ("mail", "files")
+    ]
+    assert need_counts(member).integration_ids == []
+    assert [
+        (view.name, view.integration_id, view.reason)
+        for view in (manager, group_limited)
+    ] == [("integration-7", 7, IntegrationStateReason.PRODUCT_OFF)] * 2

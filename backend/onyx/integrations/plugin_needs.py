@@ -151,7 +151,10 @@ def app_need_views(
     yet. The view takes the name of the integration or the app. A need on a
     product that is off in its integration joins that integration's view
     with the reason product_off. Other needs keep a view each, as Not
-    available. `can_set_up`: the user can add integrations."""
+    available. A need on an integration that the member list does not show
+    and that the user does not manage keeps the need's own name and no
+    integration ID: it is Not available (no_access). `can_set_up`: the user
+    can add integrations."""
     by_id = {integration.id: integration for integration in integrations}
     off_server: dict[str, int] = {
         key: integration.id
@@ -176,6 +179,21 @@ def app_need_views(
             else None
         )
         integration = by_id.get(integration_id) if integration_id else None
+        if (
+            integration is not None
+            and not integration.listed
+            and not integration.access.can_manage
+        ):
+            views.append(
+                view.model_copy(
+                    update={
+                        "integration_id": None,
+                        "state": PluginNeedState.NOT_AVAILABLE,
+                        "reason": IntegrationStateReason.NO_ACCESS,
+                    }
+                )
+            )
+            continue
         if integration is not None:
             group: tuple[str, int | str] = ("integration", integration.id)
             update = {

@@ -3010,6 +3010,7 @@ def list_member_integrations(
     ``each_integration``, a ``no_access`` row for each other integration
     too, for server-side matching only: never return these rows to the user."""
     states = _integration_states(user, db_session)
+    listed = group_limited_integration_ids(user.id, db_session)
     return _member_views(
         user,
         list_integrations_by_ids(list(states), db_session),
@@ -3019,22 +3020,25 @@ def list_member_integrations(
     ) + _no_access_views(
         user,
         list_integrations_by_ids(
-            (
-                inaccessible_integration_ids
-                if each_integration
-                else group_limited_integration_ids
-            )(user.id, db_session),
+            inaccessible_integration_ids(user.id, db_session)
+            if each_integration
+            else listed,
             db_session,
         ),
+        set(listed),
         db_session,
     )
 
 
 def _no_access_views(
-    user: User, integrations: Collection[Integration], db_session: Session
+    user: User,
+    integrations: Collection[Integration],
+    listed: Collection[int],
+    db_session: Session,
 ) -> list[MemberIntegration]:
     """Only what a row shows: no configuration or connection, and of the
-    owner only ``created_by_you``."""
+    owner only ``created_by_you``. ``listed``: the integrations that the
+    member list shows."""
     shapes = _shapes(
         integrations, _external_apps(integrations, db_session), skip_unknown=True
     )
@@ -3078,6 +3082,7 @@ def _no_access_views(
             server_url=None,
             catalog_key=integration.catalog_key,
             created_by_you=integration.owner_user_id == user.id,
+            listed=integration.id in listed,
             extra_server_urls=list(integration.extra_server_urls),
             mcp_server_urls=match_urls[integration.id][0],
             off_server_urls=match_urls[integration.id][1],

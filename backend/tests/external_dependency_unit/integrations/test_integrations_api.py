@@ -1988,7 +1988,8 @@ def test_a_product_that_was_never_on_meets_no_need_but_names_its_app(
     db_session: Session, member: User, created: Created
 ) -> None:
     """A plugin that needs a product that the admin left unchecked sees the
-    app's integration with the product off, and not a second app to add."""
+    app's integration with the product off, and not a second app to add. A
+    member without access sees only that the need is not available."""
     app = CATALOG["google_workspace"]
     on_product, off_product = app.products[:2]
     integration, server = make_mcp_integration(db_session, server_url=on_product.url)
@@ -2009,9 +2010,9 @@ def test_a_product_that_was_never_on_meets_no_need_but_names_its_app(
         )
 
         assert (view.integration_id, view.mcp_app, view.reason) == (
-            integration.id,
-            None,
-            IntegrationStateReason.PRODUCT_OFF,
+            (integration.id, None, IntegrationStateReason.PRODUCT_OFF)
+            if can_see
+            else (None, None, IntegrationStateReason.NO_ACCESS)
         )
         assert need_counts([view]).available_count == 0
 

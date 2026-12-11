@@ -99,9 +99,14 @@ export default function IntegrationAccessSection({
     manageableFor: Permission.MANAGE_ACTIONS,
   });
   const { data: allGroups } = useShareableGroups();
-  const groups = (allGroups ?? []).filter(
-    (group) => scope.group_ids === null || scope.group_ids.includes(group.id)
+  const inScope = (groupId: number) =>
+    scope.group_ids === null || scope.group_ids.includes(groupId);
+  const groups = (allGroups ?? []).filter((group) => inScope(group.id));
+  // The server refuses a Save that changes a group or a user out of scope.
+  const readOnlyGroupIds = new Set(
+    groupRows.map((row) => row.group_id).filter((id) => !inScope(id))
   );
+  const grantableUserIds = new Set((allUsers ?? []).map((user) => user.id));
   const { stagedUsers, setStagedUsers, pickerProps } = useStagedPeople();
   const [busy, setBusy] = useState(false);
   const needsSetup = integration.setup_reason !== null;
@@ -191,6 +196,7 @@ export default function IntegrationAccessSection({
         company={POLICY_OF[policy]}
         groups={groups}
         disabled={locked}
+        readOnlyGroupIds={readOnlyGroupIds}
         onChoice={(groupId, choice) => {
           const row = groupAccess.find((r) => r.group_id === groupId);
           if (!row) return;
@@ -245,18 +251,21 @@ export default function IntegrationAccessSection({
           avatarInitials={getUserInitials(null, user.email)}
           title={user.email}
           rightChildren={
-            <Button
-              size="sm"
-              prominence="tertiary"
-              icon={SvgX}
-              disabled={locked}
-              aria-label={t("users.remove", { name: user.email })}
-              onClick={() =>
-                setUserDraft(
-                  users.filter((other) => other.user_id !== user.user_id)
-                )
-              }
-            />
+            (scope.group_ids === null ||
+              grantableUserIds.has(user.user_id)) && (
+              <Button
+                size="sm"
+                prominence="tertiary"
+                icon={SvgX}
+                disabled={locked}
+                aria-label={t("users.remove", { name: user.email })}
+                onClick={() =>
+                  setUserDraft(
+                    users.filter((other) => other.user_id !== user.user_id)
+                  )
+                }
+              />
+            )
           }
         />
       ))}

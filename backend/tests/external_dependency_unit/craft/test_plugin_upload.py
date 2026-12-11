@@ -485,7 +485,7 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     )
     give_access(db_session, [gone])
     integration_ids.extend([available.id, twin_a.id, twin_b.id, private.id, gone.id])
-    available_id, gone_id, private_id = available.id, gone.id, private.id
+    available_id, gone_id = available.id, gone.id
 
     saved = _save(
         author,
@@ -513,8 +513,9 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
         ("Gone", PluginNeedState.CONNECTED, gone_id),
         ("local", PluginNeedState.NOT_AVAILABLE, None),
         ("Main", PluginNeedState.CONNECTED, available_id),
-        # Off and given to someone else: no access for the author.
-        ("Private", PluginNeedState.NOT_AVAILABLE, private_id),
+        # Off and given to someone else: no access for the author, who does
+        # not learn the name or the ID of the integration.
+        ("private", PluginNeedState.NOT_AVAILABLE, None),
     ]
     assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(

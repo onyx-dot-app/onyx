@@ -26,6 +26,8 @@ interface SkillGroupAccessProps {
   company: SkillInstallationPolicy | null;
   groups: MinimalUserGroupSnapshot[];
   disabled?: boolean;
+  /** The groups whose rows the user can read but not change or remove. */
+  readOnlyGroupIds?: ReadonlySet<number>;
   onChoice: (groupId: number, choice: PolicyChoice) => void;
   onAdd: (group: MinimalUserGroupSnapshot) => void;
   onRemove: (groupId: number) => void;
@@ -41,6 +43,7 @@ export default function SkillGroupAccess({
   company,
   groups,
   disabled = false,
+  readOnlyGroupIds,
   onChoice,
   onAdd,
   onRemove,
@@ -92,24 +95,27 @@ export default function SkillGroupAccess({
       />
       {rows.length > 0 && (
         <Section gap={1} height="auto" alignItems="stretch">
-          {rows.map((row) => (
-            <GroupPolicyRow
-              key={row.group_id}
-              name={row.group_name}
-              description={
-                row.permission === null ? t("settingOnly") : t("shared")
-              }
-              value={row.choice}
-              options={row.permission === null ? options : sharedOptions}
-              disabled={disabled}
-              onChange={(choice) => onChoice(row.group_id, choice)}
-              onRemove={
-                row.permission === null
-                  ? () => onRemove(row.group_id)
-                  : undefined
-              }
-            />
-          ))}
+          {rows.map((row) => {
+            const readOnly = readOnlyGroupIds?.has(row.group_id) ?? false;
+            return (
+              <GroupPolicyRow
+                key={row.group_id}
+                name={row.group_name}
+                description={
+                  row.permission === null ? t("settingOnly") : t("shared")
+                }
+                value={row.choice}
+                options={row.permission === null ? options : sharedOptions}
+                disabled={disabled || readOnly}
+                onChange={(choice) => onChoice(row.group_id, choice)}
+                onRemove={
+                  row.permission === null && !readOnly
+                    ? () => onRemove(row.group_id)
+                    : undefined
+                }
+              />
+            );
+          })}
         </Section>
       )}
     </Section>

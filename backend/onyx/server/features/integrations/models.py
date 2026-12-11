@@ -145,6 +145,9 @@ class MemberIntegration(BaseModel):
     # The names of the user's installed plugins that need this integration.
     # Only the member list and page fill it (plugin_needs.with_plugin_users).
     used_by_plugins: list[str] = []
+    # False for a no_access row that only matches plugin servers: the member
+    # list does not show it, so the user may not learn its name or ID.
+    listed: bool = Field(default=True, exclude=True)
     # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
     mcp_server_urls: list[str] = Field(default=[], exclude=True)
