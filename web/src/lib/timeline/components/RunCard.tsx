@@ -95,11 +95,30 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/** The share of what is still hidden that the list scrolls each frame while
+ *  a step that opens eases into view. */
+const OPEN_EASE_SHARE = 0.1;
+/** The opening ease stops after this long, in case it never settles. */
+const EASE_MAX_MS = 1500;
+
 /**
- * Scrolls the step list as a step closes, and keeps it at its end while the run works and the user is at the end (opening a step or
+ * How far the list should scroll to show as much of an opened step as fits:
+ * the part hidden below, but no further than its top reaching the list's
+ * top. A step that fits shows whole; a taller one shows its top and as much
+ * of its body as the list holds.
+ */
+function fitDelta(list: HTMLElement, row: HTMLElement): number {
+  const rowBox = row.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  return Math.min(rowBox.bottom - listBox.bottom, rowBox.top - listBox.top);
+}
+
+/**
+ * Scrolls the step list as a step opens or closes, and keeps it at its end while the run works and the user is at the end (opening a step or
  * a scroll up stops that).
  *
- * A step that opens scrolls nothing. A step that closes scrolls the list up
+ * A step that opens eases into view while its fold opens, once, showing as
+ * much of it as fits (`easeOpened`). A step that closes scrolls the list up
  * by what it lost each frame (`followClose`), so its header moves down at the
  * fold's own speed while the content above fills in and the list keeps its
  * height, until none is left.
@@ -119,7 +138,9 @@ function useStepListScroll(
   }, [isRunning]);
   const atEndRef = useRef(true);
   const lastTopRef = useRef(0);
-  // The frame of a step's closing follow.
+  // A scroll up stops a step's opening ease.
+  const scrolledUpRef = useRef(false);
+  // The frame of a step's opening ease or closing follow.
   const frameRef = useRef<number | null>(null);
   const cancelPending = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -154,9 +175,33 @@ function useStepListScroll(
       atEndRef.current = true;
     } else if (list.scrollTop < lastTopRef.current) {
       atEndRef.current = false;
+      scrolledUpRef.current = true;
     }
     lastTopRef.current = list.scrollTop;
   }, [list]);
+
+  // While a step opens, the list scrolls a share of what is still hidden
+  // each frame (`fitDelta`), so it moves with the growing step in one motion
+  // and settles once as much of the step shows as fits. It runs once.
+  const easeOpened = useCallback((list: HTMLElement, id: string) => {
+    scrolledUpRef.current = false;
+    const start = performance.now();
+    const ease = (now: number) => {
+      frameRef.current = null;
+      const row = findRunStepRow(list, id);
+      if (!row || scrolledUpRef.current || now - start > EASE_MAX_MS) return;
+      const delta = fitDelta(list, row);
+      if (delta > 0.5) {
+        // At least a pixel, so the browser's rounding does not stall it.
+        list.scrollTop += Math.min(delta, Math.max(1, delta * OPEN_EASE_SHARE));
+        lastTopRef.current = list.scrollTop;
+      } else if (now - start > FOLD_OPEN_MS) {
+        return;
+      }
+      frameRef.current = requestAnimationFrame(ease);
+    };
+    frameRef.current = requestAnimationFrame(ease);
+  }, []);
 
   // While a step closes, the list scrolls up by exactly what the step lost
   // since the last frame, so the closing and the scroll share one speed and
@@ -188,9 +233,21 @@ function useStepListScroll(
       cancelPending();
       if (open) atEndRef.current = false;
       else if (list && distanceFromEnd(list) <= 1) atEndRef.current = true;
-      if (list && !open && !prefersReducedMotion()) followClose(list, id);
+      if (!list) return;
+      if (!prefersReducedMotion()) {
+        if (open) easeOpened(list, id);
+        else followClose(list, id);
+        return;
+      }
+      // Reduced motion: the fold moves at once; an opened step moves once.
+      if (!open) return;
+      const row = findRunStepRow(list, id);
+      requestAnimationFrame(() => {
+        const delta = row ? fitDelta(list, row) : 0;
+        if (delta > 0) list.scrollTop += delta;
+      });
     },
-    [list, cancelPending, followClose]
+    [list, cancelPending, easeOpened, followClose]
   );
 
   return { onScroll, onStepToggle };
