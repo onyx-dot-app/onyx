@@ -14,6 +14,7 @@ packet of a `browser_open` call, so that name must stay.
 import abc
 import base64
 import json
+import time
 from typing import ClassVar
 from urllib.parse import urlsplit
 
@@ -94,7 +95,7 @@ SANDBOX_SITE_APPROVAL = ToolApprovalScope(
 )
 SANDBOX_SITE_ACTION_PREFIX = f"{SANDBOX_SITE_APPROVAL.action_id}:"
 _STATUS_SECONDS = 15.0
-_MAX_ONCE_ORIGINS = 200
+_ONCE_WRITE_ATTEMPTS = 5
 
 _INTERRUPTED_BROWSER_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
@@ -163,14 +164,29 @@ class SandboxBrowser(BrowserBackend):
             self._turn.chat_session_id,
             SANDBOX_SITE_ACTION_PREFIX,
         )
-        once = self._cache().set_members(self._once_key(), limit=_MAX_ONCE_ORIGINS)
-        allowed.update(member.decode() for member in once)
+        allowed.update(_unexpired(self._cache().get(self._once_key())))
         return allowed
 
     def _record_once(self, origin: str) -> None:
+        """Allow `origin` for ONCE_SECONDS. Each site keeps its own deadline
+        in one key, which expires on every cache backend; a write that
+        another call changed first tries again."""
         cache = self._cache()
-        cache.set_add(self._once_key(), origin)
-        cache.expire(self._once_key(), browser_sites.ONCE_SECONDS)
+        key = self._once_key()
+        for _ in range(_ONCE_WRITE_ATTEMPTS):
+            current = cache.get(key)
+            sites = _unexpired(current)
+            sites[origin] = time.time() + browser_sites.ONCE_SECONDS
+            value = json.dumps(sites, sort_keys=True)
+            if current is None:
+                written = cache.set_if_absent(key, value, ex=browser_sites.ONCE_SECONDS)
+            else:
+                written = cache.replace_if_value(
+                    key, current, value, ex=browser_sites.ONCE_SECONDS
+                )
+            if written:
+                return
+        raise HarnessSandboxError("Onyx could not record the approved site.")
 
     def _tab_origin(
         self, ref: HarnessSandboxRef, tab_id: str | None, *, dialog: bool = False
@@ -293,6 +309,13 @@ class SandboxBrowser(BrowserBackend):
             )
         self._record_once(origin)
         return allowed | {origin}
+
+
+def _unexpired(value: bytes | None) -> dict[str, float]:
+    """The sites in a once-approval key whose deadline has not passed."""
+    sites = json.loads(value) if value else {}
+    now = time.time()
+    return {site: deadline for site, deadline in sites.items() if deadline > now}
 
 
 def _session_path(ref: HarnessSandboxRef, path: str) -> str:
