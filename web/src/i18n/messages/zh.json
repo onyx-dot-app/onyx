@@ -10004,6 +10004,10 @@
           "placeholder": "添加名称",
           "required": "请添加名称。"
         },
+        "description": {
+          "title": "描述",
+          "placeholder": "说明此集成的功能以及何时使用"
+        },
         "mcp": {
           "url": {
             "title": "服务器 URL",

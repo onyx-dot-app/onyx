@@ -10004,6 +10004,10 @@
           "placeholder": "Adicione um nome",
           "required": "Adicione um nome."
         },
+        "description": {
+          "title": "Descrição",
+          "placeholder": "Descreva o que esta integração faz e quando usá-la"
+        },
         "mcp": {
           "url": {
             "title": "URL do servidor",

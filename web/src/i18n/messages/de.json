@@ -10004,6 +10004,10 @@
           "placeholder": "Namen eingeben",
           "required": "Geben Sie einen Namen ein."
         },
+        "description": {
+          "title": "Beschreibung",
+          "placeholder": "Beschreiben Sie, was diese Integration tut und wann sie verwendet wird"
+        },
         "mcp": {
           "url": {
             "title": "Server-URL",

@@ -9,6 +9,7 @@ import {
   Collapsible,
   FilePickerButton,
   InputSingleSelect,
+  InputTextArea,
   InputTypeIn,
   MessageCard,
   Text,
@@ -198,6 +199,7 @@ export default function AddIntegrationForm({
         : "connect"
   );
   const [name, setName] = useState(prefill?.name ?? "");
+  const [integrationDescription, setIntegrationDescription] = useState("");
   const [url, setUrl] = useState(prefill?.serverUrl ?? "");
   const [file, setFile] = useState<SpecFile | null>(null);
   const [readingFile, setReadingFile] = useState(false);
@@ -470,10 +472,11 @@ export default function AddIntegrationForm({
     setBusy(true);
     setLineErrors([]);
     try {
+      const trimmedDescription = integrationDescription.trim();
       const request: IntegrationCreate = {
         for_organization: isGlobalHolder && forOrganization,
         name: name.trim(),
-        description: null,
+        description: trimmedDescription || null,
         ...signInPayload(signIn),
         config: body,
       };
@@ -553,6 +556,24 @@ export default function AddIntegrationForm({
     detection?.shape === "mcp_server" ||
     isGlobalHolder;
 
+  const showDescriptionOnSetup =
+    flow === "preset" || (prefill !== null && !badPrefillUrl);
+
+  function descriptionField(disabled = false) {
+    return (
+      <InputVertical title={t("description.title")} suffix="optional">
+        <InputTextArea
+          aria-label={t("description.title")}
+          placeholder={t("description.placeholder")}
+          rows={3}
+          value={integrationDescription}
+          variant={disabled ? "disabled" : "primary"}
+          onChange={(event) => setIntegrationDescription(event.target.value)}
+        />
+      </InputVertical>
+    );
+  }
+
   function connectStep() {
     const apiUrl = normalizedUrl(url);
     const urlKey = flow === "mcp_server" ? "mcp.url" : "api.url";
@@ -578,6 +599,7 @@ export default function AddIntegrationForm({
             onChange={(event) => setName(event.target.value)}
           />
         </InputVertical>
+        {!showDescriptionOnSetup && descriptionField()}
         <InputVertical
           title={t(`${urlKey}.title`)}
           description={
@@ -686,6 +708,7 @@ export default function AddIntegrationForm({
         {unreachable && (
           <MessageCard variant="warning" title={summary(found)} />
         )}
+        {showDescriptionOnSetup && descriptionField(busy)}
         {found.shape === "openapi" && (
           <SkippedOperations lines={found.view.skipped} />
         )}
