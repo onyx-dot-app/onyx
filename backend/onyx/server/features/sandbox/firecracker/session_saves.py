@@ -23,6 +23,8 @@ its archives are deleted (`delete_session_archives`).
 """
 
 import abc
+import base64
+import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -30,7 +32,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from uuid import UUID
 
-from pydantic import SecretStr
+from pydantic import SecretBytes, SecretStr
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -83,6 +85,7 @@ from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
 )
 from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -141,6 +144,21 @@ _IDLE_STOP_LOCKED_RETRIES = 5
 _IDLE_STOP_LOCKED_PAUSE_SECONDS = 0.2
 _IDLE_STOP_WORKERS = 4
 _TURN_SAVE_WORKERS = 2
+
+
+_DATA_KEY_BYTES = 32
+
+
+def wrap_data_key(key: bytes) -> str:
+    return base64.b64encode(
+        encrypt_string_to_bytes(base64.b64encode(key).decode("ascii"))
+    ).decode("ascii")
+
+
+def unwrap_data_key(wrapped: str) -> SecretBytes:
+    return SecretBytes(
+        base64.b64decode(decrypt_bytes_to_string(base64.b64decode(wrapped)))
+    )
 
 
 class SessionSaveError(HarnessSandboxError):
@@ -313,6 +331,7 @@ class AgentSessionTransfer(SessionTransfer):
     ) -> CapturedArchive:
         """An upload that fails leaves the capture on the node until it
         expires."""
+        data_key = secrets.token_bytes(_DATA_KEY_BYTES)
         try:
             capture = self._agent.capture_session(
                 self._instance,
@@ -320,6 +339,7 @@ class AgentSessionTransfer(SessionTransfer):
                 roots=roots,
                 exclude_names=exclude_names,
                 cancelled=cancelled,
+                data_key=SecretBytes(data_key),
             )
         except HostAgentCallCancelledError as e:
             raise SessionSaveCancelledError(f"save of {session_id} cancelled") from e
@@ -340,6 +360,11 @@ class AgentSessionTransfer(SessionTransfer):
             size_bytes=capture.size_bytes,
             sha256=capture.sha256,
             roots=capture.roots,
+            # An agent from before encryption ignores the key and spools the
+            # plaintext archive, with no plaintext digest.
+            wrapped_data_key=wrap_data_key(data_key) if capture.plain_sha256 else "",
+            plain_size_bytes=capture.plain_size_bytes,
+            plain_sha256=capture.plain_sha256,
         )
 
     def restore(self, *, session_id: UUID, save: SessionSave) -> None:
@@ -352,6 +377,11 @@ class AgentSessionTransfer(SessionTransfer):
             size_bytes=save.size_bytes,
             sha256=save.sha256,
             roots=save.roots,
+            data_key=unwrap_data_key(save.wrapped_data_key)
+            if save.wrapped_data_key
+            else None,
+            plain_size_bytes=save.plain_size_bytes,
+            plain_sha256=save.plain_sha256,
         )
 
 
@@ -418,6 +448,9 @@ def save_session(
                 "size_bytes": captured.size_bytes,
                 "sha256": captured.sha256,
                 "roots": captured.roots,
+                "wrapped_data_key": captured.wrapped_data_key,
+                "plain_size_bytes": captured.plain_size_bytes,
+                "plain_sha256": captured.plain_sha256,
             }
         )
     set_session_save(cache, session_id, save)

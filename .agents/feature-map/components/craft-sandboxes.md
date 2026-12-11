@@ -91,7 +91,9 @@ This component owns:
   file copies in `attachments/` and browser uploads (tar + zstd). The
   browser profile, with its sign-in cookies, is a session save too: the
   session named by the sandbox ID. The node agent moves the archive to and from object storage
-  with presigned URLs from the API server.
+  with presigned URLs from the API server. It encrypts each archive with a
+  new data key before it spools it, so the node spool and the stored object
+  are ciphertext.
 
 Neighbours:
 - [[craft-external-apps]]: the egress proxy, its CA and action policies.
@@ -474,7 +476,14 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   directory; a later save sends that directory as a root, and the daemon
   takes its files back as top-level files), presigned upload, file
   store finalize, commit of the new save in the cache, then deletion of the
-  old archive. A busy sandbox (running command, turn, background file
+  old archive. Each capture gets a new 32-byte data key; the node agent
+  encrypts the archive with it (`microvm/internal/archivecrypt`). The save
+  record keeps the key wrapped with `encrypt_string_to_bytes` (a no-op in
+  CE) and the plaintext size and SHA-256. A record without a key (a save
+  from before encryption, or from an older agent, which returns no plaintext
+  SHA-256) restores without one. The container backend decrypts in the API
+  server (`onyx/microvm/archive_crypt.py`). EE key rotation
+  (`rotate_session_save_keys`) wraps the saved keys again. A busy sandbox (running command, turn, background file
   copy, parked approval) or a
   failed save keeps the VM. A session's first use on a new VM instance
   restores its last save, once across pods (cache lock + session-instance
