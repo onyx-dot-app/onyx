@@ -37,8 +37,8 @@ bun run prebuild -- -p ios   # or: bunx expo prebuild --clean -p ios  (generates
 bun run run:ios              # or: bunx expo run:ios --port 8082
 ```
 
-> The first iOS build compiles React Native **from source (~15 min)** — RN 0.86 has no prebuilt
-> CocoaPods artifact; this is expected, not a hang. Subsequent builds are incremental.
+> The first iOS build compiles React Native **from source (~15 min)** because `app.json` sets
+> `buildReactNativeFromSource` to `true`; this is expected, not a hang. Subsequent builds are incremental.
 > Metro runs on **port 8082** (8081 is commonly taken by Docker).
 >
 > **Android** (`bun run run:android`): the build must compile with **JDK 17** — point `JAVA_HOME`

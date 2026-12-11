@@ -60,7 +60,8 @@ updates:
       - "dependabot:javascript"
     # The major version of each Expo package is the Expo SDK version. A major
     # bump of one package alone leaves it on a different SDK from `expo`.
-    # Upgrade the SDK for all packages together with `npx expo install --fix`.
+    # Upgrade the SDK for all packages together with
+    # `npx expo install expo@^<SDK> --fix`.
     ignore:
       - dependency-name: "expo"
         update-types: ["version-update:semver-major"]
