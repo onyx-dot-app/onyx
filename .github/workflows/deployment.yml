@@ -2213,7 +2213,8 @@ jobs:
   # built. The job does not always promote its own build: a concurrency group
   # keeps only one waiting job, so a newer build's promotion can be cancelled.
   # Each run therefore promotes the newest tagged commit of main, not older
-  # than edge, whose images all published. The images move before the git
+  # than edge, whose tag builds the standalone web image and whose images all
+  # published. The images move before the git
   # tag, so the git tag never points past the images, and a failed step puts
   # the images back. The tag moves with the deploy key, the only writer that
   # the "Edge Protection" tag ruleset allows.
@@ -2281,6 +2282,18 @@ jobs:
           username: ${{ env.DOCKER_USERNAME }}
           password: ${{ env.DOCKER_TOKEN }}
 
+      # The search asks `ods release classify` which tags build the standalone
+      # web image: a cloud tag also publishes onyx-web-server, with the cloud
+      # app. No cache, as in determine-builds.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: tools/ods/go.mod
+          cache: false
+
+      - name: Build ods
+        working-directory: tools/ods
+        run: go build -o "${RUNNER_TEMP}/ods" .
+
       # Writes edge-sources.txt: "<repo> <edge tag> <digest>" for each image,
       # so the writes use digests that cannot move under them.
       - name: Find the newest build to promote
@@ -2296,6 +2309,9 @@ jobs:
           for commit in ${commits}; do
             for tag in $(git tag --points-at "${commit}"); do
               case "${tag}" in edge | */*) continue ;; esac
+              # Only a tag that builds the standalone web image can be edge.
+              routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
+              grep -qx 'build-web=true' <<< "${routing}" || continue
               : > edge-sources.txt
               complete=true
               for repo in ${EDGE_REPOS}; do
@@ -2318,7 +2334,7 @@ jobs:
               fi
             done
           done
-          echo "No tagged commit of main, not older than edge, has all its images. Not promoting."
+          echo "No standalone build of main, not older than edge, has all its images. Not promoting."
 
       - name: Point the edge images and the edge tag at the build
         if: steps.pick.outputs.commit != ''
