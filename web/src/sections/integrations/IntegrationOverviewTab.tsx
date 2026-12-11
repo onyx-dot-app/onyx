@@ -9,7 +9,6 @@ import {
   useIntegrationLabels,
   useIntegrationStateCopy,
 } from "@/sections/integrations/integrationLabels";
-import { useIntegrationPolicyOptions } from "@/sections/integrations/IntegrationAccessSetting";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
@@ -28,7 +27,6 @@ export default function IntegrationOverviewTab({
   const access = useTranslations("admin.integrations.access");
   const stateCopy = useIntegrationStateCopy();
   const groupCopy = useTranslations("skills.groups");
-  const policyOptions = useIntegrationPolicyOptions();
   const format = useFormatter();
 
   return (
@@ -77,10 +75,7 @@ export default function IntegrationOverviewTab({
                     integration.group_settings.map((setting) =>
                       groupCopy("entry", {
                         name: setting.group_name,
-                        policy:
-                          policyOptions.find(
-                            (option) => option.value === setting.state
-                          )?.title ?? setting.state,
+                        policy: stateCopy.adminLabel(setting.state),
                       })
                     )
                   ),

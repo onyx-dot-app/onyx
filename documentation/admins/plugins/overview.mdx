@@ -85,14 +85,19 @@ and the user get it.
 
 ## The Integrations page
 
-The list shows each integration with its type next to the name, and its **Access**.
-The sign-in shows on the integration's page. If you manage an integration that you do not get,
-the row shows **No access** and the reason. To find an integration,
+The list shows each integration with its type next to the name. The **State** column holds one control:
+
+- The **Access** menu, with **Off**, **Available**, and **Required**.
+  Only users with the organization-wide **Manage Actions** permission can change it.
+- A **Needs setup** button, when the integration is not set up and you can set it up. It opens the setup.
+- A **Needs setup** badge, when the integration is not set up and you cannot set it up.
+
+Under the name, the row shows what the setup needs, for example a missing organization connection or OAuth client.
+Otherwise, it shows the description. An integration that needs setup comes first. After the integrations,
+the list shows each catalog entry that you can set up, with **Needs setup**.
+The sign-in shows on the integration's page. To find an integration,
 use the search field and the type filter in the table bar: **All types**, **MCP servers**, or **Apps**.
-Click **...** on a row to view its details or to delete it.
-An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
-or **Off**. An integration that needs setup comes first, and the row shows the reason under its name,
-for example a missing organization connection or OAuth client.
+Click **...** on an integration row to view its details or to delete it.
 
 The list shows ten integrations to a page. Use the arrows below it to see the next page.
 
@@ -133,7 +138,7 @@ Onyx shows a **Connect your work tools** page on the next page load,
 with a **Connect** button for each Required integration. **Continue** stays off until the user connects each one.
 The same rule applies to admins: an admin cannot continue without a connection. For an admin,
 the page has an **Open Admin Panel** button, and the page does not cover the Admin Panel,
-so an admin can always change the install setting. If a connection fails or the user cancels it, the page stays.
+so an admin can always change the **Access**. If a connection fails or the user cancels it, the page stays.
 The user can try again. A Required integration that only an admin can connect, such as one with an organization account,
 does not block users. A Required integration with **Onyx login** also does not block a user whose Onyx sign-in expired.
 That user signs in to Onyx again with single sign-on. The page is a prompt in the Onyx web and desktop apps.

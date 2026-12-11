@@ -10,7 +10,6 @@ import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton, {
   type CatalogEntryTarget,
 } from "@/sections/plugins/IntegrationConnectButton";
-import { integrationHref } from "@/lib/customize/paths";
 
 interface IntegrationCardControlProps {
   /** An integration, or a catalog entry that the user can set up. */
@@ -65,23 +64,6 @@ export function IntegrationCardControl({
         hideReason
       />
     </Section>
-  );
-}
-
-interface IntegrationActionsProps {
-  integration: MemberIntegration;
-}
-
-/** Connect or Disconnect on an integration's page. */
-export function IntegrationActions({ integration }: IntegrationActionsProps) {
-  return (
-    <IntegrationConnectButton
-      integration={integration}
-      returnPath={integrationHref(integration.id)}
-      prominence="primary"
-      allowDisconnect
-      hideReason
-    />
   );
 }
 

@@ -15,10 +15,10 @@ import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
-  IntegrationActions,
   IntegrationStatus,
 } from "@/sections/customize/IntegrationAccessControls";
 import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
+import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
@@ -67,7 +67,17 @@ export default function CustomizeIntegrationPage({
         detailCopy("notFoundMessage", { kind: "integration" })
       }
       status={integration && <IntegrationStatus integration={integration} />}
-      actions={integration && <IntegrationActions integration={integration} />}
+      actions={
+        integration && (
+          <IntegrationConnectButton
+            integration={integration}
+            returnPath={pageHref}
+            prominence="primary"
+            allowDisconnect
+            hideReason
+          />
+        )
+      }
       tabs={
         integration
           ? [

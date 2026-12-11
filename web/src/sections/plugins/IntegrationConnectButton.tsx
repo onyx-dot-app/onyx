@@ -150,32 +150,6 @@ export function useIntegrationConnect(
   };
 }
 
-/** Disconnect: the server turns the integration off for the user and
- * deletes the user's own sign-in. */
-export function useIntegrationDisconnect(
-  integration: MemberIntegration | undefined
-) {
-  const t = useTranslations("plugins.member.connection");
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  async function disconnect() {
-    if (!integration) return;
-    setBusy(true);
-    try {
-      await deleteUserConnection(integration.id);
-      toast.success(t("disconnected", { name: integration.name }));
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("disconnectFailed")
-      );
-    } finally {
-      await mutate(SWR_KEYS.integrations);
-      setBusy(false);
-    }
-  }
-  return { busy, disconnect: () => void disconnect() };
-}
-
 type IntegrationConnectButtonProps = ConnectTarget &
   ConnectOptions & {
     /** Show Disconnect for a connected integration that is not Required. */
@@ -217,7 +191,25 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const disconnect = useIntegrationDisconnect(integration);
+  const { mutate } = useSWRConfig();
+  const [disconnecting, setDisconnecting] = useState(false);
+  // The server turns the integration off for the user and deletes the
+  // user's own sign-in.
+  async function disconnect() {
+    if (!integration) return;
+    setDisconnecting(true);
+    try {
+      await deleteUserConnection(integration.id);
+      toast.success(t("disconnected", { name: integration.name }));
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("disconnectFailed")
+      );
+    } finally {
+      await mutate(SWR_KEYS.integrations);
+      setDisconnecting(false);
+    }
+  }
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
@@ -289,13 +281,13 @@ export default function IntegrationConnectButton({
         size={size}
         variant="danger"
         prominence={iconOnly ? "tertiary" : "secondary"}
-        icon={disconnect.busy ? IconLoader : SvgXCircle}
-        disabled={disconnect.busy}
+        icon={disconnecting ? IconLoader : SvgXCircle}
+        disabled={disconnecting}
         aria-label={t("disconnect.ariaLabel", { name })}
         tooltip={iconOnly ? t("disconnect.ariaLabel", { name }) : undefined}
         onClick={(event) => {
           event.stopPropagation();
-          disconnect.disconnect();
+          void disconnect();
         }}
       >
         {iconOnly ? undefined : t("disconnect.label")}

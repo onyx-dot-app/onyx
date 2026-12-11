@@ -191,7 +191,7 @@ test("Overview holds who gets the integration, and Save stores it in one request
   expect(
     fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")
   ).toHaveLength(1);
-  // A header Share no longer holds the access.
+  // The Overview tab holds the access.
   expect(
     screen.queryByRole("button", { name: "Share" })
   ).not.toBeInTheDocument();
@@ -2326,9 +2326,7 @@ const GOOGLE_ENTRY: CatalogEntry = {
   needs_oauth_client: true,
   onyx_client_available: true,
   redirect_uri: "https://onyx.example.com/oauth/callback",
-  console_url: null,
   setup_steps: [{ text: "Create an OAuth client.", url: null }],
-  apis_to_enable: [],
   enable_command: null,
   can_set_up: false,
   products: [],

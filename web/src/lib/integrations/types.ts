@@ -338,9 +338,7 @@ export interface CatalogEntry {
   /** Onyx's own client can sign in, so the client can be left out. */
   onyx_client_available: boolean;
   redirect_uri: string;
-  console_url: string | null;
   setup_steps: CatalogSetupStep[];
-  apis_to_enable: string[];
   enable_command: string | null;
   /** The caller can add integrations, so it can set up the entry. */
   can_set_up: boolean;

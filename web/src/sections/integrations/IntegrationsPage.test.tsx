@@ -100,9 +100,7 @@ const NOTION_ENTRY: CatalogEntry = {
   needs_oauth_client: false,
   onyx_client_available: false,
   redirect_uri: "https://onyx.example.com/oauth/callback",
-  console_url: null,
   setup_steps: [],
-  apis_to_enable: [],
   enable_command: null,
   can_set_up: true,
   products: [
