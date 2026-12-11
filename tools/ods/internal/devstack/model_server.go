@@ -54,13 +54,13 @@ var ComposeDownProject ComposeDownFunc = func(ctx context.Context, project strin
 
 // useModelServer points the stack at the shared model server of this run's
 // image, or at none with a local model server, and starts that server when
-// it does not run. The stack records the server under the server's lock, so
+// it does not serve. The stack records the server under the server's lock, so
 // a concurrent leaveModelServer counts this stack as a user. The image pull
 // runs before the lock, so a slow download does not block other stacks.
 func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts Options) error {
-	project, req := "", PortRequest{}
+	project, req, healthy := "", PortRequest{}, false
 	if !opts.LocalModelServer {
-		project, req = p.ModelServer()
+		project, req, healthy = p.ModelServer()
 	}
 	if st.ModelServer != project {
 		if err := s.leaveModelServer(ctx, st, ComposeDownProject, opts.LockWait); err != nil {
@@ -71,7 +71,7 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 		delete(st.Ports, docker.InferenceModelServer.Ports[0].ComposeVar)
 		return s.WriteState(st)
 	}
-	if req.Fixed == 0 {
+	if !healthy {
 		if err := p.PullModelServer(ctx); err != nil {
 			return err
 		}
@@ -83,31 +83,30 @@ func (s *Stack) useModelServer(ctx context.Context, p Provider, st *State, opts 
 	}
 	defer release()
 	// Another stack can start or stop the server until this lock is held.
-	_, req = p.ModelServer()
+	_, req, healthy = p.ModelServer()
+	// Other stacks keep the port they recorded, so a recreated server keeps
+	// its lease instead of moving down to a lower free port.
+	req.Running = true
 	ports, err := s.Registry.LeaseFor(dir, dir, []PortRequest{req})
 	if err != nil {
 		return err
 	}
 	st.ModelServer = project
 	st.Ports[req.Name] = ports[req.Name]
-	if err := s.WriteState(st); err != nil || req.Fixed > 0 {
+	if err := s.WriteState(st); err != nil || healthy {
 		return err
 	}
 	return p.ModelServerUp(ctx, project, ports[req.Name])
 }
 
-// leaveModelServer removes the stack's shared model server record. It then
-// stops that server when no stack with running containers records it. A
+// leaveModelServer stops the stack's shared model server when no other stack
+// with running containers uses it, and then removes the stack's record. A
 // stack that only stopped its application keeps its containers, so it keeps
-// the server.
+// the server. The record stays until this succeeds, so a retry finds it.
 func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDownFunc, wait time.Duration) error {
 	project := st.ModelServer
 	if project == "" {
 		return nil
-	}
-	st.ModelServer = ""
-	if err := s.WriteState(st); err != nil {
-		return err
 	}
 	dir := modelServerDir(s.Registry, project)
 	release, err := (&Stack{StateDir: dir}).Lock(ctx, "model server lifecycle", wait)
@@ -115,18 +114,41 @@ func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDow
 		return err
 	}
 	defer release()
-	owners, err := readOwners(s.Registry)
+	users, err := modelServerUsers(s.Registry, project, s.StateDir)
 	if err != nil {
 		return err
 	}
+	if len(users) == 0 {
+		if err := down(ctx, project, false); err != nil {
+			return err
+		}
+		if err := s.Registry.Release(dir); err != nil {
+			return err
+		}
+	}
+	st.ModelServer = ""
+	return s.WriteState(st)
+}
+
+// modelServerUsers lists the projects of the stacks, other than the one in
+// exceptStateDir, that record the shared model server project and whose
+// containers run. Like `ods stack ls`, it skips a record it cannot read.
+func modelServerUsers(registry *Registry, project, exceptStateDir string) ([]string, error) {
+	owners, err := readOwners(registry)
+	if err != nil {
+		return nil, err
+	}
+	var users []string
 	for _, owner := range owners {
 		err := owner.Err
+		if err == nil && owner.StateDir == exceptStateDir {
+			continue
+		}
 		var user *State
 		if err == nil {
 			user, err = (&Stack{StateDir: owner.StateDir}).ReadState()
 		}
 		if err != nil {
-			// `ods stack ls` also skips an unreadable record.
 			log.Warnf("Skipping a stack record while checking the users of %s: %v", project, err)
 			continue
 		}
@@ -134,12 +156,12 @@ func (s *Stack) leaveModelServer(ctx context.Context, st *State, down ComposeDow
 			continue
 		}
 		running, err := projectContainersRunning(user.Project)
-		if err != nil || running {
-			return err
+		if err != nil {
+			return nil, err
+		}
+		if running {
+			users = append(users, user.Project)
 		}
 	}
-	if err := down(ctx, project, false); err != nil {
-		return err
-	}
-	return s.Registry.Release(dir)
+	return users, nil
 }

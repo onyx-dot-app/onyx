@@ -69,7 +69,7 @@ Read `"$ODS" stack up --help` before choosing a different profile:
 - `default` adds the workers needed for ordinary indexing and background tasks.
 - `full` runs the full launch compound for integration work.
 
-All stacks on the machine use one shared model server. The first `up` starts it, and the `down` of the last stack that uses it stops it.
+Stacks on the machine that use the same model server image share one model server. The first `up` starts it, and the `down` of the last stack that uses it stops it.
 Use `--local-model-server` only when changing model-server code. The stack then runs its own model server from the checkout and does not use the shared one.
 Repeat the profile and local-model flag with `start` or `restart`. Use `up` to change model mode or recover infrastructure.
 

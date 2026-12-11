@@ -451,15 +451,20 @@ func (p *stackProvider) ComposeUp(_ context.Context, ports map[string]int, _ dev
 }
 
 // ModelServer keys the shared project by image, so stacks with different
-// model server images do not share one.
-func (p *stackProvider) ModelServer() (string, devstack.PortRequest) {
+// model server images do not share one. The server serves only when its
+// health check passes.
+func (p *stackProvider) ModelServer() (string, devstack.PortRequest, bool) {
 	project := devstack.ModelServerProject(modelServerImage(os.Getenv))
 	spec := docker.InferenceModelServer.Ports[0]
 	req := devstack.PortRequest{Name: spec.ComposeVar, Preferred: spec.DefaultHost}
-	if port, err := docker.GetHostPort(docker.ContainerName(project, docker.InferenceModelServer.Name), spec.ContainerPort); err == nil {
-		req.Fixed = port
+	container := docker.ContainerName(project, docker.InferenceModelServer.Name)
+	port, err := docker.GetHostPort(container, spec.ContainerPort)
+	if err != nil {
+		return project, req, false
 	}
-	return project, req
+	req.Fixed = port
+	health, err := exec.Command("docker", "inspect", "--format", "{{if .State.Health}}{{.State.Health.Status}}{{end}}", container).Output()
+	return project, req, err == nil && strings.TrimSpace(string(health)) == "healthy"
 }
 
 // PullModelServer refreshes the dev image, because edge is a moving tag and
@@ -475,8 +480,8 @@ func (p *stackProvider) PullModelServer(context.Context) error {
 }
 
 // ModelServerUp recreates the shared model server, so a stopped container
-// cannot keep an old port binding or image. No stack uses a server that does
-// not run, so the recreate interrupts nothing.
+// cannot keep an old port binding or image. It runs only when the server does
+// not serve, so the recreate interrupts no working request.
 func (p *stackProvider) ModelServerUp(_ context.Context, project string, port int) error {
 	spec := docker.InferenceModelServer.Ports[0]
 	env := []string{"ONYX_MODEL_SERVER_IMAGE=" + modelServerImage(os.Getenv), fmt.Sprintf("%s=%d", spec.ComposeVar, port)}

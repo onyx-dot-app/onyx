@@ -4,7 +4,9 @@ package devstack
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -288,5 +290,89 @@ func TestPruneOfTheLastOrphanedUserStopsTheModelServer(t *testing.T) {
 	}
 	if !slices.Equal(compose.projects, []string{stack.Project, project}) {
 		t.Fatalf("prune compose down calls = %v, want the orphan and then its model server", compose.projects)
+	}
+}
+
+func TestRecreatedModelServerKeepsThePortOtherStacksUse(t *testing.T) {
+	const project = "ods-model-server-test"
+	registry := t.TempDir()
+	a := newTestStack(t, registry)
+	b := newTestStack(t, registry)
+	fakeRunningProjects(t, map[string]bool{a.Project: true, b.Project: true})
+	fakeModelServerDown(t)
+	busy, err := net.Listen("tcp", fmt.Sprintf(":%d", testBasePort+500))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &fakeProvider{services: []string{"api"}, modelServer: project}
+	mustUp(t, a, provider)
+	stA, _ := a.ReadState()
+	port := stA.Ports["MODEL_SERVER_HOST_PORT"]
+	if port == testBasePort+500 {
+		t.Fatal("the shared model server took a busy port")
+	}
+	_ = busy.Close()
+	delete(provider.modelServerPorts, project)
+
+	mustUp(t, b, provider)
+	if got := provider.modelServerUps[len(provider.modelServerUps)-1]; got != fmt.Sprintf("%s:%d", project, port) {
+		t.Fatalf("recreated model server = %s, want the port %d that the other stack records", got, port)
+	}
+}
+
+func TestUnhealthyModelServerIsRecreatedOnItsPort(t *testing.T) {
+	const project = "ods-model-server-test"
+	registry := t.TempDir()
+	a := newTestStack(t, registry)
+	b := newTestStack(t, registry)
+	fakeRunningProjects(t, map[string]bool{a.Project: true, b.Project: true})
+	fakeModelServerDown(t)
+	provider := &fakeProvider{services: []string{"api"}, modelServer: project}
+	mustUp(t, a, provider)
+	provider.modelServerUnhealthy = true
+	mustUp(t, b, provider)
+	if len(provider.modelServerUps) != 2 || provider.modelServerUps[0] != provider.modelServerUps[1] {
+		t.Fatalf("model server starts = %v, want a second start on the same port", provider.modelServerUps)
+	}
+}
+
+func TestFailedModelServerStopKeepsTheRecordForARetry(t *testing.T) {
+	const project = "ods-model-server-test"
+	stack := newTestStack(t, t.TempDir())
+	running := map[string]bool{stack.Project: true}
+	fakeRunningProjects(t, running)
+	compose := fakeModelServerDown(t)
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+	running[stack.Project] = false
+
+	ComposeDownProject = func(context.Context, string, bool) error { return errors.New("docker failed") }
+	if err := stack.Down(context.Background(), &fakeProvider{}, testOptions()); err == nil {
+		t.Fatal("down hid the failed model server stop")
+	}
+	if st, _ := stack.ReadState(); st.ModelServer != project {
+		t.Fatalf("a failed stop dropped the model server record: %+v", st)
+	}
+	ComposeDownProject = compose.down
+	if err := stack.Down(context.Background(), &fakeProvider{}, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(compose.projects, []string{project}) {
+		t.Fatalf("retry did not stop the model server: %v", compose.projects)
+	}
+}
+
+func TestCleanupRowReadsModelServerUsersAgainUnderTheLock(t *testing.T) {
+	const project = "ods-model-server-test"
+	stack := newTestStack(t, t.TempDir())
+	fakeRunningProjects(t, map[string]bool{stack.Project: true})
+	fakeModelServerDown(t)
+	// The row was listed before the stack started to use the server.
+	row := StackRow{Project: project, Mode: SharedModelServer, Status: StatusOrphaned, Errors: []string{}}
+	mustUp(t, stack, &fakeProvider{services: []string{"api"}, modelServer: project})
+
+	compose := &fakeCompose{}
+	_, err := CleanupRow(context.Background(), stack.Registry, row, compose.down, ProjectOptions{LockWait: time.Second})
+	if err == nil || !strings.Contains(err.Error(), stack.Project) || len(compose.projects) != 0 {
+		t.Fatalf("cleanup of an old listing stopped a model server in use: %v %v", err, compose.projects)
 	}
 }

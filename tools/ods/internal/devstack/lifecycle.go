@@ -32,12 +32,13 @@ type Provider interface {
 	ComposeDown(ctx context.Context) error
 	// ModelServer names the shared model server project of the configured
 	// image and requests its host port. The request is Fixed while the
-	// server runs.
-	ModelServer() (string, PortRequest)
+	// server's container runs, and healthy reports whether it serves.
+	ModelServer() (project string, port PortRequest, healthy bool)
 	// PullModelServer refreshes the shared model server image.
 	PullModelServer(ctx context.Context) error
-	// ModelServerUp creates the shared model server project on port and
-	// waits until it is healthy. It runs only when the server does not run.
+	// ModelServerUp creates the shared model server project again on port
+	// and waits until it is healthy. It runs only when the server does not
+	// serve.
 	ModelServerUp(ctx context.Context, project string, port int) error
 	// Migrate runs the database migrations with env.
 	Migrate(ctx context.Context, env []string) error

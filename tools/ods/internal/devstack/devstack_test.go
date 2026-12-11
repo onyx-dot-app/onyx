@@ -116,7 +116,8 @@ type fakeProvider struct {
 	modelServerUps   []string
 	modelServerPulls int
 	// modelServerPorts are the ports of the running shared model servers.
-	modelServerPorts map[string]int
+	modelServerPorts     map[string]int
+	modelServerUnhealthy bool
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -147,13 +148,14 @@ func (p *fakeProvider) ComposeDown(context.Context) error { return nil }
 
 // ModelServer names no shared model server unless the test sets one. The
 // request is Fixed while the server that ModelServerUp started runs.
-func (p *fakeProvider) ModelServer() (string, PortRequest) {
+func (p *fakeProvider) ModelServer() (string, PortRequest, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.modelServer == "" {
-		return "", PortRequest{}
+		return "", PortRequest{}, false
 	}
-	return p.modelServer, PortRequest{Name: "MODEL_SERVER_HOST_PORT", Preferred: testBasePort + 500, Fixed: p.modelServerPorts[p.modelServer]}
+	port := p.modelServerPorts[p.modelServer]
+	return p.modelServer, PortRequest{Name: "MODEL_SERVER_HOST_PORT", Preferred: testBasePort + 500, Fixed: port}, port > 0 && !p.modelServerUnhealthy
 }
 
 func (p *fakeProvider) PullModelServer(context.Context) error {

@@ -124,9 +124,6 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	if !opts.IdleCutoff.IsZero() && stack == nil {
 		return nil, ErrNotIdle
 	}
-	if len(row.Users) > 0 && !opts.Force {
-		return nil, fmt.Errorf("the shared model server %s serves %s; it stops with the last of them, or add --force to stop it now", row.Project, strings.Join(row.Users, ", "))
-	}
 	infra := compose != nil && row.Mode != Frontend && row.Project != ""
 	if lockDir := projectLockDir(registry, row, infra); lockDir != "" {
 		lock := &Stack{StateDir: lockDir}
@@ -135,6 +132,16 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return nil, err
 		}
 		defer release()
+	}
+	// The listing can be old, so the users are read again under the lock.
+	if row.Mode == SharedModelServer && !opts.Force && registry != nil {
+		users, err := modelServerUsers(registry, row.Project, "")
+		if err != nil {
+			return nil, err
+		}
+		if len(users) > 0 {
+			return nil, fmt.Errorf("the shared model server %s serves %s; it stops with the last of them, or add --force to stop it now", row.Project, strings.Join(users, ", "))
+		}
 	}
 
 	if stack != nil {

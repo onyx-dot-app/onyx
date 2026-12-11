@@ -370,8 +370,8 @@ func TestStackProvider_modelServerPullAndRecreate(t *testing.T) {
 			t.Setenv("ONYX_MODEL_SERVER_IMAGE", tc.image)
 			_, calls := stackTestRepo(t)
 			_, provider := openStack(nil)
-			project, req := provider.ModelServer()
-			if project != devstack.ModelServerProject(modelServerImage(os.Getenv)) || req.Name != "MODEL_SERVER_HOST_PORT" || req.Preferred != 9000 || req.Fixed != 0 {
+			project, req, healthy := provider.ModelServer()
+			if project != devstack.ModelServerProject(modelServerImage(os.Getenv)) || req.Name != "MODEL_SERVER_HOST_PORT" || req.Preferred != 9000 || req.Fixed != 0 || healthy {
 				t.Fatalf("model server %s request %+v", project, req)
 			}
 			if err := provider.PullModelServer(context.Background()); err != nil {
