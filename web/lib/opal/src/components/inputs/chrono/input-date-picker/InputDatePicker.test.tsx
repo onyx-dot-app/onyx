@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import { InputDatePicker } from "@opal/components";
 
 function renderEmpty() {
@@ -11,10 +11,6 @@ function renderEmpty() {
     year: screen.getByLabelText<HTMLInputElement>("Year"),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Typing
-// ---------------------------------------------------------------------------
 
 describe("typing", () => {
   it("fills each segment in turn and commits on Enter", async () => {
@@ -88,10 +84,6 @@ describe("typing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
-
 describe("pasting", () => {
   it.each([
     ["month", "10/19/2026"],
@@ -155,10 +147,6 @@ describe("pasting", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Actions
-// ---------------------------------------------------------------------------
-
 it("Escape on the calendar button returns focus to the first segment", async () => {
   const user = setupUser();
   render(
@@ -169,7 +157,7 @@ it("Escape on the calendar button returns focus to the first segment", async () 
     />
   );
 
-  screen.getByRole("button", { name: "Open calendar" }).focus();
+  act(() => screen.getByRole("button", { name: "Open calendar" }).focus());
   await user.keyboard("{Escape}");
   expect(screen.getByLabelText("Month")).toHaveFocus();
 });

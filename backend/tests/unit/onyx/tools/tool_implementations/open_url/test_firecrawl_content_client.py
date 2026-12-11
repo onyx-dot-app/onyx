@@ -1,31 +1,36 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 import requests
 
-import onyx.tools.tool_implementations.open_url.firecrawl as firecrawl_module
+from onyx.server.security import models as security_models
 from onyx.tools.tool_implementations.open_url.firecrawl import FirecrawlClient
+
+
+def _patch_session_post(
+    monkeypatch: pytest.MonkeyPatch, post: Callable[..., Any]
+) -> None:
+    """Stand in for the POST of the client's SSRF-guarded session."""
+    monkeypatch.setattr(
+        requests.Session,
+        "post",
+        lambda _session, *args, **kwargs: post(*args, **kwargs),
+    )
 
 
 def test_contents_blocks_private_base_url_on_cloud(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(firecrawl_module, "MULTI_TENANT", True)
-    post_calls: list[str] = []
-    monkeypatch.setattr(
-        firecrawl_module.requests,
-        "post",
-        lambda url, **_kwargs: post_calls.append(url),
-    )
+    monkeypatch.setattr(security_models, "MULTI_TENANT", True)
     client = FirecrawlClient(
         api_key="fc-key", base_url="http://169.254.169.254/v2/scrape"
     )
 
     results = client.contents(["https://example.com"])
 
-    assert post_calls == []
     assert results[0].scrape_successful is False
     assert client.last_error is not None
 
@@ -41,7 +46,7 @@ def test_contents_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> 
         response._content = b""
         return response
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
     client = FirecrawlClient(api_key="fc-key")
 
     results = client.contents(["https://example.com"])

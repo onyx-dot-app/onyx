@@ -18,21 +18,33 @@ return the job_id + per-request counts for the API response.
 
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
-from sqlalchemy import case, select, tuple_, update
+from sqlalchemy import and_, case, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
+from onyx.configs.constants import (
+    TARGETED_REINDEX_TASK_EXPIRES,
+    TARGETED_REINDEX_TIMEOUT,
+)
 from onyx.connectors.models import ConnectorFailure, DocumentFailure
 from onyx.db.cc_pair_run_resolution import index_attempt_error_closure
+from onyx.db.document import (
+    filter_existing_cc_pair_document_ids,
+    get_external_user_emails_by_document_id,
+)
 from onyx.db.enums import (
     IndexAttemptErrorResolvedReason,
     IndexingStatus,
     IndexModelStatus,
 )
-from onyx.db.index_attempt import get_connector_config_hash_for_cc_pair
+from onyx.db.index_attempt import (
+    get_connector_config_hash_for_cc_pair,
+    get_document_ids_failed_by_indexing,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     IndexAttempt,
@@ -131,7 +143,6 @@ def resolve_error_ids_to_targets(
                 source_error_id=err.id,
             )
         )
-    # Errors not found in DB (caller passed invalid IDs) are also skipped.
     found_ids = {err.id for err in rows}
     skipped += len(set(error_ids) - found_ids)
     return targets, skipped
@@ -147,7 +158,7 @@ def create_targeted_reindex_job(
 
     Writes the job row, target rows, and one synthetic IndexAttempt per
     `(cc_pair_id, search_settings_id)` tuple. Pre-allocates the celery
-    task UUID so the orphan-detector can clean up if `apply_async` fails
+    task UUID so the stale-job validator can clean up if enqueue fails
     after this returns.
 
     `upstream_skipped_count` is added to the dedup-skipped count and
@@ -222,7 +233,8 @@ def create_targeted_reindex_job(
 
     # Spawn a synthetic IndexAttempt per (cc_pair_id, search_settings_id).
     # These bypass try_create_index_attempt — full crawls are allowed to
-    # overlap with retries (per-doc row-locks handle write conflicts).
+    # overlap with retries (per-document write locks keep their writes apart
+    # while the locks are held).
     # Active search settings = primary plus the secondary if a model swap
     # is in progress (FUTURE); reusing the canonical helper here keeps
     # the targeted-reindex flow aligned with the main indexing path.
@@ -264,9 +276,12 @@ def create_targeted_reindex_job(
 
 
 def get_targeted_reindex_job(
-    db_session: Session, job_id: int
+    db_session: Session, job_id: int, *, for_update: bool = False
 ) -> TargetedReindexJob | None:
-    return db_session.get(TargetedReindexJob, job_id)
+    stmt = select(TargetedReindexJob).where(TargetedReindexJob.id == job_id)
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db_session.scalar(stmt)
 
 
 def count_targets_for_job(db_session: Session, job_id: int) -> int:
@@ -415,9 +430,15 @@ def resolve_failure_derived_targets(
     return len(error_rows), summary
 
 
+def _merged_reader_hints(*hint_lists: list[str] | None) -> list[str] | None:
+    merged = list(dict.fromkeys(h for hints in hint_lists for h in hints or []))
+    return merged or None
+
+
 def targets_to_connector_failures(
     targets: Sequence[TargetedReindexJobTarget],
     db_session: Session,
+    with_reader_hints: bool = True,
 ) -> list[ConnectorFailure]:
     """Build the `ConnectorFailure` list `Resolver.reindex` expects.
 
@@ -427,7 +448,34 @@ def targets_to_connector_failures(
     (no source error) are synthesized with a generic
     `failure_message` — `Resolver.reindex` only consumes
     `failed_document.document_id`, so the message body is informational.
+
+    With `with_reader_hints`, a target the cc-pair already owns (a normal
+    indexing run of the cc-pair failed on it, or the cc-pair links the
+    document) is marked `in_connector_scope`, and its `reader_hints` hold
+    the readers the original error recorded, then the external user emails
+    stored for the document. A connector that impersonates users reads only
+    such a target as users other than its admin: an admin can target any
+    document id, and a file outside the connector's scope must not be read
+    as an arbitrary user. Without it, no document row is read: the failures
+    only record an outcome, and keep the readers their errors saved.
     """
+    owned: set[tuple[int, str]] = set()
+    readers_by_doc_id: dict[str, list[str]] = {}
+    if with_reader_hints:
+        doc_ids_by_pair: dict[int, list[str]] = defaultdict(list)
+        for t in targets:
+            doc_ids_by_pair[t.cc_pair_id].append(t.document_id)
+        for pair_id, doc_ids in doc_ids_by_pair.items():
+            owned.update(
+                (pair_id, doc_id)
+                for doc_id in filter_existing_cc_pair_document_ids(
+                    db_session, pair_id, doc_ids
+                )
+                | get_document_ids_failed_by_indexing(db_session, pair_id, doc_ids)
+            )
+        readers_by_doc_id = get_external_user_emails_by_document_id(
+            db_session, [t.document_id for t in targets]
+        )
     error_ids = [t.source_error_id for t in targets if t.source_error_id is not None]
     error_rows: dict[int, IndexAttemptError] = {}
     if error_ids:
@@ -443,11 +491,20 @@ def targets_to_connector_failures(
         err = (
             error_rows.get(t.source_error_id) if t.source_error_id is not None else None
         )
+        in_scope = (t.cc_pair_id, t.document_id) in owned
         failures.append(
             ConnectorFailure(
                 failed_document=DocumentFailure(
                     document_id=t.document_id,
                     document_link=err.document_link if err else None,
+                    # The readers the error saved are always kept, so a
+                    # failure filed from this one keeps them too. The
+                    # connector reads as them only for an in-scope target.
+                    reader_hints=_merged_reader_hints(
+                        err.reader_hints if err else None,
+                        readers_by_doc_id.get(t.document_id) if in_scope else None,
+                    ),
+                    in_connector_scope=in_scope,
                 ),
                 failure_message=(
                     err.failure_message
@@ -457,3 +514,56 @@ def targets_to_connector_failures(
             )
         )
     return failures
+
+
+def fail_stale_targeted_reindex_jobs(db_session: Session) -> None:
+    """Fails a job that did not start before its task expired, or one in
+    progress whose attempts showed no activity for the task timeout: no
+    start and no indexed batch. A pair can take longer than the timeout
+    while its batches keep landing."""
+    # GREATEST ignores NULL, so an attempt with no batch yet counts its start.
+    last_activity = (
+        select(
+            func.max(
+                func.greatest(
+                    IndexAttempt.time_started, IndexAttempt.last_progress_time
+                )
+            )
+        )
+        .where(IndexAttempt.targeted_reindex_job_id == TargetedReindexJob.id)
+        .correlate(TargetedReindexJob)
+        .scalar_subquery()
+    )
+    grace = timedelta(minutes=5)
+    jobs = db_session.scalars(
+        select(TargetedReindexJob)
+        .where(
+            or_(
+                and_(
+                    TargetedReindexJob.status == IndexingStatus.NOT_STARTED,
+                    TargetedReindexJob.requested_at
+                    < func.now()
+                    - timedelta(seconds=TARGETED_REINDEX_TASK_EXPIRES)
+                    - grace,
+                ),
+                and_(
+                    TargetedReindexJob.status == IndexingStatus.IN_PROGRESS,
+                    func.coalesce(last_activity, TargetedReindexJob.requested_at)
+                    < func.now() - timedelta(seconds=TARGETED_REINDEX_TIMEOUT) - grace,
+                ),
+            )
+        )
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    for job in jobs:
+        for attempt in get_index_attempts_for_targeted_reindex_job(db_session, job.id):
+            if not attempt.status.is_terminal():
+                attempt.status = IndexingStatus.FAILED
+                attempt.error_msg = (
+                    "Targeted reindex did not start or finish before its deadline."
+                )
+                attempt.time_finished = func.now()
+        job.status = IndexingStatus.FAILED
+        job.completed_at = func.now()
+    db_session.commit()

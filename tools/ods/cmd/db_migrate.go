@@ -128,8 +128,6 @@ func loopbackDBPort(root string) (int, error) {
 	return port, nil
 }
 
-// getAlembicSchema converts the schema flag value to alembic.Schema.
-// Returns the schema and true if valid, or SchemaDefault and false if invalid.
 func getAlembicSchema(schema string) (alembic.Schema, bool) {
 	switch schema {
 	case "default", "":

@@ -1,8 +1,9 @@
 import logging
+import re
 import sys
 import traceback
 import warnings
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -20,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import Lifespan
 
 from onyx import __version__
-from onyx.auth.schemas import AuthBackend, UserCreate, UserRead, UserUpdate
+from onyx.auth.schemas import UserCreate, UserRead, UserUpdate
 from onyx.auth.users import (
     auth_backend,
     create_onyx_oauth_router,
@@ -29,7 +30,6 @@ from onyx.auth.users import (
     verify_auth_setting,
     verify_user_auth_secret,
 )
-from onyx.cache.interface import CacheBackendType
 from onyx.chat.execution import chat_turn_work
 from onyx.configs.app_configs import (
     API_SERVER_THREADPOOL_SIZE,
@@ -43,6 +43,7 @@ from onyx.configs.app_configs import (
     GOOGLE_LOGIN_BASE_SCOPES,
     GOOGLE_OAUTH_SCOPE_OVERRIDE,
     LOG_ENDPOINT_LATENCY,
+    MAGIC_LINK_ENABLED,
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_ENABLED,
@@ -55,7 +56,8 @@ from onyx.configs.app_configs import (
     WEB_DOMAIN,
 )
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
-from onyx.configs.constants import POSTGRES_WEB_APP_NAME
+from onyx.configs.constants import POSTGRES_WEB_APP_NAME, AuthBackend, CacheBackendType
+from onyx.configs.sandbox_configs import SANDBOX_FIRECRACKER_ENABLED
 from onyx.db.engine.async_sql_engine import (
     get_sqlalchemy_async_engine,
     reset_sqlalchemy_async_engine,
@@ -72,6 +74,7 @@ from onyx.redis.redis_pool import log_redis_server_diagnostics
 from onyx.server.api_key.api import router as api_key_router
 from onyx.server.auth.captcha_api import CaptchaCookieMiddleware, LoginCaptchaMiddleware
 from onyx.server.auth.captcha_api import router as captcha_router
+from onyx.server.auth.magic_link_api import router as magic_link_router
 from onyx.server.auth.mobile import router as mobile_auth_router
 from onyx.server.auth_check import check_router_auth
 from onyx.server.documents.cc_pair import router as cc_pair_router
@@ -86,50 +89,57 @@ from onyx.server.documents.index_monitoring import router as index_monitoring_ro
 from onyx.server.documents.standard_oauth import router as standard_oauth_router
 from onyx.server.documents.targeted_reindex import router as targeted_reindex_router
 from onyx.server.features.admin_banner.api import admin_router as admin_banner_router
-from onyx.server.features.build.api import admin_router as build_admin_router
-from onyx.server.features.build.api import router as build_router
-from onyx.server.features.build.configs import SANDBOX_RUNTIME, SandboxRuntime
-from onyx.server.features.build.static_preview import (
-    public_router as static_preview_router,
-)
-from onyx.server.features.build.webapp_proxy import public_build_router
 from onyx.server.features.default_assistant.api import (
     router as default_assistant_router,
 )
 from onyx.server.features.document_set.api import router as document_set_router
 from onyx.server.features.hierarchy.api import router as hierarchy_router
 from onyx.server.features.image_generation.api import router as image_generation_router
-from onyx.server.features.input_prompt.api import (
-    admin_router as admin_input_prompt_router,
+from onyx.server.features.integrations.admin_api import (
+    router as admin_integrations_router,
 )
-from onyx.server.features.input_prompt.api import basic_router as input_prompt_router
+from onyx.server.features.integrations.api import (
+    action_policies_router,
+    mobile_plugins_router,
+)
+from onyx.server.features.integrations.api import router as integrations_router
+from onyx.server.features.integrations.connections_api import (
+    router as integration_connections_router,
+)
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router
+from onyx.server.features.microvm.admin_api import (
+    admin_router as sandbox_admin_router,
+)
 from onyx.server.features.microvm.api import router as microvm_router
 from onyx.server.features.notifications.api import router as notification_router
-from onyx.server.features.oauth_config.api import (
-    admin_router as admin_oauth_config_router,
-)
-from onyx.server.features.oauth_config.api import router as oauth_config_router
 from onyx.server.features.password.api import router as password_router
 from onyx.server.features.persona.api import admin_agents_router, agents_router
 from onyx.server.features.persona.api import admin_router as admin_persona_router
 from onyx.server.features.persona.api import basic_router as persona_router
+from onyx.server.features.playground_onboarding.api import (
+    router as playground_onboarding_router,
+)
 from onyx.server.features.projects.api import router as projects_router
+from onyx.server.features.scheduled_tasks.api import (
+    router as scheduled_tasks_router,
+)
 from onyx.server.features.search.api import router as search_api_router
-from onyx.server.features.skill.api import user_router as skill_router
+from onyx.server.features.skill.api import plugin_router as skill_plugin_router
+from onyx.server.features.skill.marketplace_api import (
+    router as marketplace_router,
+)
+from onyx.server.features.suggested_questions.api import (
+    router as suggested_questions_router,
+)
 from onyx.server.features.tool.api import admin_router as admin_tool_router
 from onyx.server.features.tool.api import router as tool_router
 from onyx.server.features.usage.api import admin_usage_router, user_usage_router
 from onyx.server.features.usage.api import router as cost_override_router
-from onyx.server.features.user_oauth_token.api import router as user_oauth_token_router
 from onyx.server.features.web_search.api import router as web_search_router
 from onyx.server.federated.api import router as federated_router
 from onyx.server.kg.api import admin_router as kg_admin_router
 from onyx.server.manage.administrative import router as admin_router
-from onyx.server.manage.code_interpreter.api import (
-    admin_router as code_interpreter_admin_router,
-)
 from onyx.server.manage.discord_bot.api import router as discord_bot_router
 from onyx.server.manage.embedding.api import admin_router as embedding_admin_router
 from onyx.server.manage.embedding.api import basic_router as embedding_router
@@ -140,13 +150,11 @@ from onyx.server.manage.image_generation.api import (
 from onyx.server.manage.llm.api import admin_router as llm_admin_router
 from onyx.server.manage.llm.api import basic_router as llm_router
 from onyx.server.manage.oauth_test import router as oauth_test_admin_router
-from onyx.server.manage.opensearch_health.api import router as opensearch_health_router
 from onyx.server.manage.search_settings import router as search_settings_router
 from onyx.server.manage.slack_bot import router as slack_bot_management_router
 from onyx.server.manage.sso.api import admin_router as sso_admin_router
 from onyx.server.manage.tracing.api import admin_router as tracing_admin_router
 from onyx.server.manage.users import router as user_router
-from onyx.server.manage.voice.api import admin_router as voice_admin_router
 from onyx.server.manage.voice.user_api import router as voice_router
 from onyx.server.manage.voice.websocket_api import router as voice_websocket_router
 from onyx.server.manage.web_search.api import admin_router as web_search_admin_router
@@ -165,7 +173,12 @@ from onyx.server.middleware.rate_limiting import (
 from onyx.server.oidc_multi import router as oidc_multi_router
 from onyx.server.onyx_api.ingestion import router as onyx_api_router
 from onyx.server.pat.api import router as pat_router
+from onyx.server.playground_caps import router as playground_caps_router
 from onyx.server.query_and_chat.chat_backend import router as chat_router
+from onyx.server.query_and_chat.chat_browser import router as chat_browser_router
+from onyx.server.query_and_chat.chrome_browser import (
+    router as chrome_browser_router,
+)
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
 from onyx.server.saml_multi import router as saml_multi_router
@@ -176,14 +189,17 @@ from onyx.server.settings.api import basic_router as settings_router
 from onyx.server.sso_discovery import router as sso_discovery_router
 from onyx.server.utils import BasicAuthenticationError
 from onyx.setup import setup_multitenant_onyx, setup_onyx
+from onyx.tools.tool_implementations.sandbox.file_copies import shutdown_file_copies
 from onyx.tracing.setup import setup_tracing
 from onyx.utils.client_ip import ClientIPMiddleware
+from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.fleet_telemetry import start_telemetry
 from onyx.utils.logger import setup_logger, setup_uvicorn_logger
 from onyx.utils.middleware import (
     add_endpoint_context_middleware,
     request_id_middleware,
 )
+from onyx.utils.text_processing import escape_control_chars
 from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
@@ -193,6 +209,7 @@ from onyx.utils.variable_functionality import (
 from shared_configs.configs import (
     CORS_ALLOW_CREDENTIALS,
     CORS_ALLOWED_ORIGIN,
+    IS_PLAYGROUND,
     MULTI_TENANT,
     POSTGRES_DEFAULT_SCHEMA,
     SENTRY_DSN,
@@ -216,7 +233,44 @@ file_handlers = [
 setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 
-def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+# Bounds the log line when a large body fails on many fields.
+_MAX_LOGGED_VALIDATION_ERRORS = 10
+_SAFE_LOC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _describe_location(loc: Sequence[int | str], error_type: str) -> str:
+    """Only the source and the top-level field name are logged. Deeper string
+    parts can be dict keys, and an extra_forbidden key, both chosen by the
+    caller even when they look like field names, so they are masked."""
+    shown: list[str] = []
+    for index, part in enumerate(loc):
+        is_caller_key = index == len(loc) - 1 and error_type == "extra_forbidden"
+        if isinstance(part, int):
+            shown.append(str(part))
+        elif index <= 1 and not is_caller_key and _SAFE_LOC_PART.fullmatch(part):
+            shown.append(part)
+        else:
+            shown.append("<key>")
+    return ".".join(shown)
+
+
+def _describe_validation_errors(exc: RequestValidationError) -> str:
+    """Location and error type of each failure. The message is left out: a
+    custom validator's message can repeat the input, which can be a secret."""
+    errors = exc.errors()
+    parts = [
+        "{} ({})".format(
+            _describe_location(error.get("loc", ()), error.get("type", "unknown")),
+            error.get("type", "unknown"),
+        )
+        for error in errors[:_MAX_LOGGED_VALIDATION_ERRORS]
+    ]
+    if len(errors) > _MAX_LOGGED_VALIDATION_ERRORS:
+        parts.append(f"and {len(errors) - _MAX_LOGGED_VALIDATION_ERRORS} more")
+    return "; ".join(parts)
+
+
+def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         logger.error(
             "Unexpected exception type in validation_exception_handler - %s", type(exc)
@@ -224,7 +278,15 @@ def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         raise exc
 
     exc_str = "Request validation failed."
-    logger.warning(exc_str)
+    # The route template, not the request path: the path is caller text.
+    route = request.scope.get("route")
+    logger.warning(
+        "%s %s %s %s",
+        exc_str,
+        escape_control_chars(request.method),
+        route.path if isinstance(route, APIRoute) else "<unmatched route>",
+        _describe_validation_errors(exc),
+    )
     # message/status_code/data are kept for existing clients; error_code and
     # detail make the body match every other error the API returns.
     content = {
@@ -324,7 +386,7 @@ def validate_cache_backend_settings() -> None:
 def validate_no_vector_db_settings() -> None:
     """Validate that DISABLE_VECTOR_DB is not combined with incompatible settings.
 
-    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT or ENABLE_CRAFT,
+    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT,
     since these modes require infrastructure that is removed in no-vector-DB deployments.
     """
     if not DISABLE_VECTOR_DB:
@@ -336,16 +398,6 @@ def validate_no_vector_db_settings() -> None:
             "Multi-tenant deployments require the vector database for "
             "per-tenant document indexing and search. Run in single-tenant "
             "mode when disabling the vector database."
-        )
-
-    from onyx.server.features.build.configs import ENABLE_CRAFT
-
-    if ENABLE_CRAFT:
-        raise RuntimeError(
-            "DISABLE_VECTOR_DB cannot be used with ENABLE_CRAFT. "
-            "Onyx Craft requires background workers for sandbox lifecycle "
-            "management, which are removed in no-vector-DB deployments. "
-            "Disable Craft (ENABLE_CRAFT=false) when disabling the vector database."
         )
 
 
@@ -466,6 +518,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         except Exception:
             logger.exception("Failed to drain chat turns on shutdown")
 
+        try:
+            shutdown_file_copies()
+        except Exception:
+            logger.exception("Failed to stop chat file copies on shutdown")
+
         # Flush buffered per-user usage before disposing the DB engines its drain
         # thread writes through.
         from onyx.tracing.setup import shutdown_tracing
@@ -508,6 +565,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
                 logger.exception("Failed to close auth rate limiter on shutdown")
 
 
+def _format_exception_chain(exc: BaseException) -> str:
+    """Like traceback.format_exception, with each exception message escaped:
+    messages can repeat request text. The chain matters because Starlette
+    wraps an error raised after a streamed response began in a RuntimeError,
+    and the original error is only in __cause__/__context__."""
+    chain: list[BaseException] = []
+    current: BaseException | None = exc
+    while current is not None and all(current is not seen for seen in chain):
+        chain.append(current)
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    blocks = [
+        "Traceback (most recent call last):\n"
+        + "".join(traceback.format_tb(error.__traceback__))
+        + f"{type(error).__name__}: {escape_control_chars(str(error))}\n"
+        for error in reversed(chain)
+    ]
+    return "\nThe above exception led to the following exception:\n\n".join(blocks)
+
+
 def log_http_error(request: Request, exc: Exception) -> JSONResponse:
     status = getattr(exc, "status_code", None)  # ods: ignore[getattr]
     status_code = status if isinstance(status, int) else 500
@@ -522,8 +600,8 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
         logger.debug("404 error for /metrics endpoint: %s", str(exc))
 
     elif status_code >= 400:
-        error_msg = f"{str(exc)}\n"
-        error_msg += "".join(traceback.format_tb(exc.__traceback__))
+        error_msg = f"{escape_control_chars(str(exc))}\n"
+        error_msg += _format_exception_chain(exc)
         logger.error(error_msg)
 
     if isinstance(exc, HTTPException):
@@ -545,6 +623,7 @@ def log_http_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
+    validate_encryption_configuration()
     application = FastAPI(
         title="Onyx Backend",
         version=__version__,
@@ -562,51 +641,64 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     )
     if SENTRY_DSN:
         from onyx.configs.sentry import init_sentry
+        from onyx.utils.telemetry import get_or_generate_uuid
 
         init_sentry(
             traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
             integrations=[StarletteIntegration(), FastApiIntegration()],
+            instance_id_resolver=get_or_generate_uuid,
         )
     else:
         logger.debug("Sentry DSN not provided, skipping Sentry initialization")
 
-    application.add_exception_handler(status.HTTP_400_BAD_REQUEST, log_http_error)
-    application.add_exception_handler(status.HTTP_401_UNAUTHORIZED, log_http_error)
-    application.add_exception_handler(status.HTTP_403_FORBIDDEN, log_http_error)
-    application.add_exception_handler(status.HTTP_404_NOT_FOUND, log_http_error)
-    application.add_exception_handler(
-        status.HTTP_500_INTERNAL_SERVER_ERROR, log_http_error
+    # http-exception: allow these register the handler that gives an
+    # HTTPException from FastAPI or a library the OnyxError body.
+    legacy_statuses = (
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
+    for legacy_status in legacy_statuses:
+        application.add_exception_handler(legacy_status, log_http_error)
 
     register_onyx_exception_handlers(application)
 
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, chat_router)
+    include_router_with_global_prefix_prepended(application, chat_browser_router)
+    include_router_with_global_prefix_prepended(application, chrome_browser_router)
+    include_router_with_global_prefix_prepended(application, scheduled_tasks_router)
     include_router_with_global_prefix_prepended(application, query_router)
     include_router_with_global_prefix_prepended(application, document_router)
     include_router_with_global_prefix_prepended(application, user_router)
     include_router_with_global_prefix_prepended(application, oauth_test_admin_router)
     include_router_with_global_prefix_prepended(application, admin_query_router)
     include_router_with_global_prefix_prepended(application, admin_router)
-    include_router_with_global_prefix_prepended(application, opensearch_health_router)
     include_router_with_global_prefix_prepended(application, connector_router)
+    include_router_with_global_prefix_prepended(application, playground_caps_router)
     include_router_with_global_prefix_prepended(application, credential_router)
     include_router_with_global_prefix_prepended(
         application, credential_capabilities_router
     )
-    include_router_with_global_prefix_prepended(application, input_prompt_router)
-    include_router_with_global_prefix_prepended(application, admin_input_prompt_router)
     include_router_with_global_prefix_prepended(application, cc_pair_router)
     include_router_with_global_prefix_prepended(application, index_monitoring_router)
     include_router_with_global_prefix_prepended(application, connector_edit_router)
     include_router_with_global_prefix_prepended(application, targeted_reindex_router)
     include_router_with_global_prefix_prepended(application, projects_router)
-    include_router_with_global_prefix_prepended(application, public_build_router)
-    if SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER:
+    # The chat page's suggested questions and the onboarding exist only on the
+    # playground.
+    if IS_PLAYGROUND:
+        include_router_with_global_prefix_prepended(
+            application, suggested_questions_router
+        )
+        include_router_with_global_prefix_prepended(
+            application, playground_onboarding_router
+        )
+    if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)
-    include_router_with_global_prefix_prepended(application, static_preview_router)
-    include_router_with_global_prefix_prepended(application, build_router)
-    include_router_with_global_prefix_prepended(application, build_admin_router)
+    include_router_with_global_prefix_prepended(application, sandbox_admin_router)
     include_router_with_global_prefix_prepended(application, image_generation_router)
     include_router_with_global_prefix_prepended(application, document_set_router)
     include_router_with_global_prefix_prepended(application, hierarchy_router)
@@ -625,9 +717,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, admin_banner_router)
     include_router_with_global_prefix_prepended(application, tool_router)
     include_router_with_global_prefix_prepended(application, admin_tool_router)
-    include_router_with_global_prefix_prepended(application, oauth_config_router)
-    include_router_with_global_prefix_prepended(application, admin_oauth_config_router)
-    include_router_with_global_prefix_prepended(application, user_oauth_token_router)
     include_router_with_global_prefix_prepended(application, state_router)
     include_router_with_global_prefix_prepended(application, onyx_api_router)
     include_router_with_global_prefix_prepended(application, settings_router)
@@ -638,9 +727,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, kg_admin_router)
     include_router_with_global_prefix_prepended(application, llm_router)
     include_router_with_global_prefix_prepended(
-        application, code_interpreter_admin_router
-    )
-    include_router_with_global_prefix_prepended(
         application, image_generation_admin_router
     )
     include_router_with_global_prefix_prepended(application, embedding_admin_router)
@@ -648,7 +734,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, web_search_router)
     include_router_with_global_prefix_prepended(application, web_search_admin_router)
     include_router_with_global_prefix_prepended(application, tracing_admin_router)
-    include_router_with_global_prefix_prepended(application, voice_admin_router)
     include_router_with_global_prefix_prepended(application, voice_router)
     include_router_with_global_prefix_prepended(application, voice_websocket_router)
     include_router_with_global_prefix_prepended(application, cost_override_router)
@@ -659,7 +744,15 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, federated_router)
     include_router_with_global_prefix_prepended(application, mcp_router)
     include_router_with_global_prefix_prepended(application, mcp_admin_router)
-    include_router_with_global_prefix_prepended(application, skill_router)
+    include_router_with_global_prefix_prepended(application, integrations_router)
+    include_router_with_global_prefix_prepended(application, admin_integrations_router)
+    include_router_with_global_prefix_prepended(
+        application, integration_connections_router
+    )
+    include_router_with_global_prefix_prepended(application, action_policies_router)
+    include_router_with_global_prefix_prepended(application, mobile_plugins_router)
+    include_router_with_global_prefix_prepended(application, skill_plugin_router)
+    include_router_with_global_prefix_prepended(application, marketplace_router)
 
     include_router_with_global_prefix_prepended(application, pat_router)
     include_router_with_global_prefix_prepended(application, captcha_router)
@@ -712,6 +805,10 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
         mobile_auth_router,
         prefix="/auth/mobile",
     )
+
+    # Sign in with a link sent by email. Off unless MAGIC_LINK_ENABLED.
+    if MAGIC_LINK_ENABLED:
+        include_auth_router_with_prefix(application, magic_link_router)
 
     # Env-credential Google login rides alongside provider rows when OAuth
     # credentials are configured.

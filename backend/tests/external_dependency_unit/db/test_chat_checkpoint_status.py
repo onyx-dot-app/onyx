@@ -62,7 +62,6 @@ def test_response_status_reads_only_identity_and_status(db_session: Session) -> 
     statements: list[str] = []
 
     def capture_statement(statement: str, **_event: object) -> None:
-        # SQLAlchemy supplies unused connection, cursor, and execution parameters.
         statements.append(statement)
 
     engine = db_session.get_bind()

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -43,6 +43,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import resolve_inline_disposition
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.server.utils import BasicAuthenticationError
@@ -51,7 +52,12 @@ from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import get_current_tenant_id
 
-admin_router = APIRouter(prefix="/admin/enterprise-settings")
+admin_router = APIRouter(
+    prefix="/admin/enterprise-settings",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.WHITELABEL))
+    ],
+)
 basic_router = APIRouter(prefix="/enterprise-settings")
 
 logger = setup_logger()
@@ -114,7 +120,6 @@ def _caller_owns_subject(
     try:
         resolved_tenant_id = resolve_tenant_id(user.email, "custom", account_id)
     except OnyxError:
-        # An address that names several workspaces is not one to guess at.
         return False
     return resolved_tenant_id in (None, get_current_tenant_id())
 
@@ -141,7 +146,6 @@ async def refresh_access_token(
     try:
         logger.debug("Received response from Meechum auth URL for user %s", user.id)
 
-        # Extract new tokens
         new_access_token = refresh_token.access_token
         new_refresh_token = refresh_token.refresh_token
 
@@ -170,29 +174,22 @@ async def refresh_access_token(
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 401:
             logger.warning("Full authentication required for user %s", user.id)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Full authentication required",
+            raise OnyxError(
+                OnyxErrorCode.UNAUTHENTICATED, "Full authentication required"
             )
         logger.error(
             "HTTP error occurred while refreshing token for user %s: %s",
             user.id,
             str(e),
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to refresh token",
-        )
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to refresh token")
     except Exception as e:
         logger.error(
             "Unexpected error occurred while refreshing token for user %s: %s",
             user.id,
             str(e),
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An unexpected error occurred",
-        )
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "An unexpected error occurred")
 
 
 @admin_router.put("")
@@ -265,10 +262,7 @@ def fetch_logo_helper(db_session: Session) -> Response:  # noqa: ARG001
             raise ValueError("get_onyx_file returned None!")
     except Exception:
         logger.exception("Faield to fetch logo file")
-        raise HTTPException(
-            status_code=404,
-            detail="No logo file found",
-        )
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "No logo file found")
     else:
         return _logo_response(onyx_file, cache_control="no-cache")
 
@@ -280,10 +274,7 @@ def fetch_logotype_helper(db_session: Session) -> Response:  # noqa: ARG001
         if not onyx_file:
             raise ValueError("get_onyx_file returned None!")
     except Exception:
-        raise HTTPException(
-            status_code=404,
-            detail="No logotype file found",
-        )
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "No logotype file found")
     else:
         return _logo_response(onyx_file, cache_control=None)
 
@@ -311,7 +302,7 @@ def upload_custom_analytics_script(
     try:
         store_analytics_script(script_upload)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
 @basic_router.get("/custom-analytics-script")
@@ -319,19 +310,9 @@ def fetch_custom_analytics_script() -> str | None:
     if MULTI_TENANT:
         tenant_id = get_current_tenant_id()
         if not tenant_id or tenant_id == POSTGRES_DEFAULT_SCHEMA:
-            # Pre-auth / anonymous page loads reach this route with no tenant
-            # context resolved (the contextvar defaults to the public schema,
-            # which has no per-tenant key_value_store). Such a visitor has no
-            # custom analytics script by definition — return None rather than
-            # letting the KV lookup 500 against public.key_value_store.
             return None
 
     return load_analytics_script()
-
-
-# ---------------------------------------------------------------------------
-# SCIM token management
-# ---------------------------------------------------------------------------
 
 
 def _get_scim_dal(db_session: Session = Depends(get_session)) -> ScimDAL:
@@ -367,7 +348,11 @@ def get_active_scim_token(
     )
 
 
-@admin_router.post("/scim/token", status_code=201)
+@admin_router.post(
+    "/scim/token",
+    status_code=201,
+    dependencies=[Depends(restrict_in_playground(PlaygroundRestrictedFeature.SCIM))],
+)
 def create_scim_token(
     body: ScimTokenCreate,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),

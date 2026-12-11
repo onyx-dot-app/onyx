@@ -12,8 +12,6 @@ import type { ReactNode, SVGProps } from "react";
 //   - ContentAction          (padding only)
 // ---------------------------------------------------------------------------
 
-// Base Size Types:
-
 /**
  * Full range of size variants.
  *
@@ -93,10 +91,6 @@ export type LineHeight = 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12;
  */
 export type ExtremaSizeVariants = Extract<SizeVariants, "fit" | "full">;
 
-// ---------------------------------------------------------------------------
-// Spacing Scale
-// ---------------------------------------------------------------------------
-
 /**
  * A spacing step. `N` is `N / 4` rem, so `4` is `1rem` and `2` is `0.5rem`.
  *
@@ -136,16 +130,8 @@ export type ShadowVariants = "none" | Extract<SizeVariants, "sm" | "md" | "lg">;
  */
 export type OverridableExtremaSizeVariants = ExtremaSizeVariants | Spacing;
 
-// ---------------------------------------------------------------------------
-// Orientation Variants
-// ---------------------------------------------------------------------------
-
 /** Axis orientation — `"horizontal"` or `"vertical"`. */
 export type OrientationVariants = "horizontal" | "vertical";
-
-// ---------------------------------------------------------------------------
-// Border Variants
-// ---------------------------------------------------------------------------
 
 /**
  * Border style variants shared across card-like surfaces.
@@ -172,10 +158,6 @@ export type CardColor =
   | "theme-amber-01"
   | "theme-purple-01";
 
-// ---------------------------------------------------------------------------
-// Status Colors
-// ---------------------------------------------------------------------------
-
 /**
  * Severity / status variants used by alert-style components (e.g. {@link
  * MessageCard}, {@link Card}'s `borderColor`). Each variant maps to a
@@ -189,10 +171,6 @@ export type StatusColor =
   | "pending"
   | "queued"
   | "error";
-
-// ---------------------------------------------------------------------------
-// Icon Props
-// ---------------------------------------------------------------------------
 
 /**
  * Base props for SVG icon components.
@@ -228,10 +206,6 @@ export type WithoutStyles<T> = T extends unknown
   ? Omit<T, "className" | "style">
   : never;
 
-// ---------------------------------------------------------------------------
-// Rich Strings
-// ---------------------------------------------------------------------------
-
 /**
  * A branded string wrapper that signals inline markdown should be parsed.
  *
@@ -249,7 +223,8 @@ export interface RichStr {
 }
 
 /**
- * A branded wrapper marking React nodes as deliberate `Text` children.
+ * A branded wrapper marking React nodes as deliberate `Text` or `TextButton`
+ * children.
  *
  * Created via the `richNodes()` function. `Text` renders the inner nodes
  * verbatim; the brand exists so arbitrary JSX is still rejected at the type
@@ -259,17 +234,14 @@ export interface RichStr {
  * translated sentences embed inline components mid-sentence.
  *
  * Unlike `RichStr`, a `RichNodes` value cannot be reduced to a plain string,
- * so it is only accepted by `Text` children — never by `string | RichStr`
- * props, which must stay derivable for tooltips and aria labels.
+ * so it is only accepted by `Text` and `TextButton` children — never by
+ * `string | RichStr` props, which must stay derivable for tooltips and aria
+ * labels.
  */
 export interface RichNodes {
   readonly __brand: "RichNodes";
   readonly nodes: ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Input Variants
-// ---------------------------------------------------------------------------
 
 /**
  * Visual state variants for text input components.
@@ -286,10 +258,6 @@ export type InputVariants =
   | "error"
   | "disabled"
   | "readOnly";
-
-// ---------------------------------------------------------------------------
-// Currency
-// ---------------------------------------------------------------------------
 
 /**
  * An active ISO 4217 currency code, for `InputCurrency`'s `currency` prop.

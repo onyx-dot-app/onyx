@@ -11,11 +11,20 @@ from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolOutcome
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.server.features.mcp.models import MCPServerConnection
 from onyx.tools.interface import Tool
-from onyx.tools.models import CodeModeExposure, ToolContext
+from onyx.tools.models import (
+    CodeModeExposure,
+    CodeModeFunctionName,
+    CustomToolCallSummary,
+    IntegrationActionRef,
+    ToolContext,
+)
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.code_mode.models import (
     SandboxLimits,
+)
+from onyx.tools.tool_implementations.images.image_generation_tool import (
+    ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -24,6 +33,8 @@ RunFunction = Callable[[ToolInvocation, ToolContext], ToolOutcome]
 
 
 class FakeTool(Tool):
+    rank = ToolRank.INTEGRATION
+
     def __init__(
         self,
         name: str,
@@ -33,8 +44,12 @@ class FakeTool(Tool):
         description: str = "A fake tool.",
         execution_mode: ToolExecutionMode = ToolExecutionMode.PARALLEL,
         exposure: CodeModeExposure = CodeModeExposure.IMMEDIATE,
+        namespace: str | None = None,
+        namespace_description: str | None = None,
     ) -> None:
         self._name = name
+        self._namespace = namespace
+        self._namespace_description = namespace_description
         self._exposure = exposure
         self._run_function = run
         self._parameters: dict[str, JsonValue] = (
@@ -72,6 +87,14 @@ class FakeTool(Tool):
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
         return self._exposure
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        return CodeModeFunctionName(
+            name=self._name,
+            namespace=self._namespace,
+            namespace_description=self._namespace_description,
+        )
 
     def tool_definition(self) -> ToolDefinition:
         return ToolDefinition(
@@ -140,14 +163,26 @@ def search_result(document_ids: list[str], citation_start: int) -> ToolResult:
 class FakeWebSearchTool(WebSearchTool):
     """A web search tool with a scripted run; stubs treat it as a search tool."""
 
-    def __init__(self, run: RunFunction) -> None:
+    def __init__(self, run: RunFunction, *, supports_site_filter: bool = True) -> None:
         self._id = 3
         self._run_function = run
+        self._supports_site_filter = supports_site_filter
+
+    @property
+    def supports_site_filter(self) -> bool:
+        return self._supports_site_filter
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         outcome = self._run_function(invocation, context)
         assert isinstance(outcome, ToolResult)
         return outcome
+
+
+class FakeImageGenerationTool(ImageGenerationTool):
+    """An image generation tool without a provider; only its stub is used."""
+
+    def __init__(self) -> None:
+        self._id = 5
 
 
 class FakeMCPTool(MCPTool):
@@ -160,10 +195,13 @@ class FakeMCPTool(MCPTool):
         parameters: dict[str, JsonValue],
         *,
         server: str = "acme",
+        server_description: str | None = None,
         output_schema: dict[str, JsonValue] | None = None,
     ) -> None:
-        self._id = 12
-        self.mcp_server = MCPServerConnection.model_construct(id=1, name=server)
+        self.integration_action = IntegrationActionRef(integration_id=1, action=name)
+        self._integration_id = 1
+        self._integration_name = server
+        self._namespace_description = server_description
         self._mcp_tool_name = name
         self._output_schema = output_schema
         self._name = name
@@ -173,9 +211,30 @@ class FakeMCPTool(MCPTool):
         self._run_function = run
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        """A `{"tool_result": value}` result gets the CallToolResult that
+        MCPTool attaches: the value as text, and as structured content when
+        it is an object."""
         outcome = self._run_function(invocation, context)
         assert isinstance(outcome, ToolResult)
-        return outcome
+        if outcome.is_error or outcome.details is not None:
+            return outcome
+        value = json.loads(outcome.content)["tool_result"]
+        call_result: dict[str, JsonValue] = {
+            "content": [{"type": "text", "text": json.dumps(value)}],
+            "isError": False,
+        }
+        if isinstance(value, dict):
+            call_result["structuredContent"] = value
+        return outcome.model_copy(
+            update={
+                "details": CustomToolCallSummary(
+                    tool_name=self._name,
+                    response_type="json",
+                    tool_result={"tool_result": value},
+                    call_result=call_result,
+                )
+            }
+        )
 
 
 def echo(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:

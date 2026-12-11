@@ -12,7 +12,6 @@ const SvgNotificationBubble = ({
   count,
   ...props
 }: NotificationBubbleProps) => {
-  // When no count is provided, render a simple dot
   if (count === undefined) {
     return (
       <svg
@@ -28,7 +27,6 @@ const SvgNotificationBubble = ({
     );
   }
 
-  // With a count, render a badge with the number inside
   const displayCount =
     count > MAX_NOTIFICATIONS ? `${MAX_NOTIFICATIONS}+` : String(count);
 

@@ -11,11 +11,13 @@ It renders open, so mount it inside the `Provider` from `useCreateModal`. When `
 | Prop          | Type                    | Default        | Description                                                   |
 | ------------- | ----------------------- | -------------- | ------------------------------------------------------------- |
 | `icon`        | `IconFunctionComponent` | **(required)** | Header icon                                                   |
-| `color`       | `StatusColor \| "interactive"` | `"default"`    | Colour mode of the header icon and title, as on `Content`     |
-| `title`       | `string \| RichStr`     | **(required)** | Header title                                                  |
-| `description` | `string \| RichStr`     | —              | Header description                                            |
-| `submit`      | `ReactNode`             | **(required)** | Confirm action, rendered in the footer after Cancel           |
-| `children`    | `ReactNode`             | —              | Body content. Plain strings render as `text-03` body copy     |
+| `color`       | `StatusColor \| "interactive"`    | `"default"`    | Colour mode of the header icon and title, as on `Content`     |
+| `titleColor`  | `Exclude<TextColor, "inherit">`   | per `color`    | Overrides the title colour only; the icon keeps `color`'s     |
+| `title`       | `string \| RichStr`               | **(required)** | Header title                                                  |
+| `description` | `string \| RichStr`               | —              | Header description                                            |
+| `submit`      | `ReactNode`                       | **(required)** | Confirm action, rendered in the footer after Cancel           |
+| `children`    | `ReactNode`                       | —              | Body content. Plain strings render as `text-03` body copy     |
+| `cancelLabel` | `string \| RichStr`               | `"Cancel"`     | Label for the Cancel button                                   |
 | `hideCancel`  | `boolean`               | `false`        | Hides the Cancel button (leaves only `submit`)                |
 | `onClose`     | `() => void`            | —              | Closes the modal; it must close the owner itself. `undefined` blocks closing; omitted, the owner closes it |
 | `twoTone`     | `boolean`               | `true`         | Gray body background separating it from the header and footer |

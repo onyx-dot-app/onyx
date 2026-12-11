@@ -1,3 +1,4 @@
+import { FetchError } from "@/lib/fetcher";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import type { SkillVersion } from "@/lib/skills/types";
@@ -15,22 +16,9 @@ jest.mock("@/lib/fetcher", () => ({
 
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
-  restoreSkillVersion: (...args: unknown[]) => mockRestoreSkillVersion(...args),
-  publishSkill: (...args: unknown[]) => mockPublishSkill(...args),
-}));
-
-let mockPublishing = "OPEN";
-let mockIsManager = false;
-
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_publishing: mockPublishing }),
-}));
-
-jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: mockIsManager,
-    isScopedManager: false,
-  }),
+  restorePluginVersion: (...args: unknown[]) =>
+    mockRestoreSkillVersion(...args),
+  publishPlugin: (...args: unknown[]) => mockPublishSkill(...args),
 }));
 
 jest.mock("@opal/layouts", () => ({
@@ -50,6 +38,7 @@ function version(overrides: Partial<SkillVersion> = {}): SkillVersion {
     created_by_email: "owner@example.com",
     is_current: false,
     review_status: "draft",
+    manifest_version: null,
     ...overrides,
   };
 }
@@ -63,6 +52,7 @@ const VERSIONS: SkillVersion[] = [
 const SKILL = customFixture({
   id: "skill-1",
   user_permission: "OWNER",
+  current_version_id: "version-3",
   current_version_number: 3,
 });
 
@@ -80,18 +70,16 @@ function renderTab(
 }
 
 function staleError(): Error {
-  return Object.assign(new Error("stale"), {
-    errorCode: "PLUGIN_VERSION_STALE",
+  return new FetchError("stale", 409, {
+    error_code: "PLUGIN_VERSION_STALE",
   });
 }
 
 describe("SkillVersionsTab", () => {
   beforeEach(() => {
-    mockPublishing = "OPEN";
-    mockIsManager = false;
     mockFetch.mockReset().mockImplementation(async (url: string) => {
-      if (url === "/api/skills/custom/skill-1/versions") return VERSIONS;
-      if (url === "/api/skills/custom/skill-1/versions/version-2") {
+      if (url === "/api/plugins/skill-1/versions") return VERSIONS;
+      if (url === "/api/plugins/skill-1/versions/version-2") {
         return {
           description: "Older description",
           instructions_markdown: "Older instructions.",
@@ -107,9 +95,9 @@ describe("SkillVersionsTab", () => {
   it("lists versions with their author and offers Restore for every older version", async () => {
     renderTab();
 
-    expect(await screen.findByText("Version 3")).toBeVisible();
+    expect(await screen.findByText("v3")).toBeVisible();
     expect(screen.getByText("Current")).toBeVisible();
-    expect(screen.getAllByText("owner@example.com")).toHaveLength(3);
+    expect(screen.getAllByText(/owner@example\.com/)).toHaveLength(3);
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
     ).toBeVisible();
@@ -139,27 +127,21 @@ describe("SkillVersionsTab", () => {
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 
-  it("turns Restore off while the open editor has unsaved changes", async () => {
-    renderTab({ restoreBlocked: true });
-
-    expect(
-      await screen.findByRole("button", { name: "Restore version 2" })
-    ).toBeDisabled();
-    expect(screen.getByText("Save your changes first")).toBeVisible();
-  });
-
-  it("opens a preview of a version from its row", async () => {
-    const user = setupUser();
+  it("lists each version with its plugin.json version and no preview", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/skill-1/versions")
+        return [
+          version({ id: "v2", version_number: 2, is_current: true }),
+          version({ id: "v1", version_number: 1, manifest_version: "1.0.0" }),
+        ];
+      throw new Error(`unexpected ${url}`);
+    });
     renderTab();
 
-    await user.click(
-      await screen.findByRole("row", { name: "Preview version 2" })
-    );
-
-    expect(await screen.findByText("Older instructions.")).toBeVisible();
-    expect(screen.getByText("Older description")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "All versions" }));
-    expect(await screen.findByText("Version 3")).toBeVisible();
+    expect(await screen.findByText(/^1\.0\.0 · /)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /^Preview version/ })
+    ).not.toBeInTheDocument();
   });
 
   it("shows the current, in-review and published states as badges on the version", async () => {
@@ -169,7 +151,7 @@ describe("SkillVersionsTab", () => {
       version({ id: "v2", version_number: 2 }),
       version({ id: "v1", version_number: 1, review_status: "published" }),
     ]);
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v4" } });
 
     expect(await screen.findByText("Pending review")).toBeVisible();
     expect(screen.getByText("Published")).toBeVisible();
@@ -177,6 +159,29 @@ describe("SkillVersionsTab", () => {
     expect(screen.queryByText("Draft")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
+    ).toBeVisible();
+  });
+
+  it("shows the version an admin did not approve, with the reason", async () => {
+    mockFetch.mockResolvedValue([
+      version({
+        id: "version-3",
+        version_number: 3,
+        is_current: true,
+        review_status: "denied",
+      }),
+    ]);
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        denied_review: { version_number: 3, reason: "Remove the API key." },
+      },
+    });
+
+    expect(await screen.findByText("Not approved")).toBeVisible();
+    expect(
+      screen.getByText("Version 3 was not approved: Remove the API key.")
     ).toBeVisible();
   });
 
@@ -190,16 +195,15 @@ describe("SkillVersionsTab", () => {
       canPublish: false,
     });
 
-    await screen.findByRole("row", { name: "Preview version 3" });
+    await screen.findByText("v3");
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
   });
 
   it("explains that publishing is off instead of offering Publish update", async () => {
-    mockPublishing = "OFF";
     const { unmount } = renderTab({
-      skill: { ...SKILL, published_version_number: 2 },
+      skill: { ...SKILL, published_version_number: 2, publish_action: "off" },
     });
 
     expect(
@@ -212,11 +216,18 @@ describe("SkillVersionsTab", () => {
     ).not.toBeInTheDocument();
     unmount();
 
-    mockIsManager = true;
-    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
-    expect(
-      await screen.findByRole("button", { name: "Publish update" })
-    ).toBeVisible();
+    renderTab({
+      skill: {
+        ...SKILL,
+        published_version_number: 2,
+        publish_action: "publish",
+      },
+    });
+    const button = await screen.findByRole("button", {
+      name: "Publish update",
+    });
+    expect(button).toBeVisible();
+    expect(button.closest("tr")).toHaveTextContent("v3");
   });
 
   it("hides the button while the current version is pending", async () => {

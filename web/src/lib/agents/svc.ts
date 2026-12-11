@@ -24,6 +24,7 @@ function buildAgentUpsertRequest(
     groups: params.groups,
     users: params.users,
     tool_ids: params.tool_ids,
+    integrations: params.integrations,
     remove_image: params.remove_image,
     search_start_date: params.search_start_date,
     datetime_aware: params.datetime_aware,
@@ -49,8 +50,6 @@ export async function parseErrorDetail(res: Response, fallback: string) {
     return fallback;
   }
 }
-
-// ── Agent CRUD ───────────────────────────────────────────────────────────────
 
 /**
  * Creates a new agent. Returns the raw Response so the caller can read the
@@ -111,8 +110,6 @@ export async function uploadFile(file: File): Promise<string | null> {
   }
   return ((await res.json()) as { file_id: string }).file_id;
 }
-
-// ── Sharing & visibility ─────────────────────────────────────────────────────
 
 /**
  * Updates the agent's sharing settings (users, groups, public flag, labels).
@@ -246,8 +243,6 @@ export async function removeSelfFromAgentShares(
   }
 }
 
-// ── Featured / listed / display priority ─────────────────────────────────────
-
 /**
  * Sets the agent's featured status. Admin-only endpoint.
  * Returns an error string on failure, null on success.
@@ -326,8 +321,6 @@ export async function updateAgentDisplayPriorities(
     );
   }
 }
-
-// ── Pinned agents ─────────────────────────────────────────────────────────────
 
 /**
  * Replaces the user's full ordered list of pinned agents. The order of the

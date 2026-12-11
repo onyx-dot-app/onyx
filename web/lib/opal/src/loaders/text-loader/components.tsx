@@ -3,7 +3,9 @@
 import "@opal/loaders/styles.css";
 import { useLayoutEffect, useRef } from "react";
 import { Text, type TextFont } from "@opal/components";
-
+import { TEXT_FONT_CLASSES } from "@opal/components/text/components";
+import type { RichStr } from "@opal/types";
+import { cn } from "@opal/utils";
 // The block shimmer in loaders/styles.css (LineLoader, CardLoader) uses the
 // same wave; keep the two in step.
 
@@ -19,13 +21,17 @@ const GAP_S = 1;
 
 interface TextLoaderProps {
   /**
-   * The text to shimmer, e.g. a status like "Thinking…". Plain text only:
-   * markdown could render blocks outside the measured inline run.
+   * The text to shimmer, e.g. a status like "Thinking…". Markdown (`RichStr`)
+   * renders inline only, so the wave stays one measured run; a code span
+   * keeps its chip, with plain text.
    */
-  children: string;
+  children: string | RichStr;
 
   /** Typography preset. @default "main-ui-action" */
   font?: TextFont;
+
+  /** Keeps the text on one line, cut with an ellipsis. */
+  truncate?: boolean;
 }
 
 /**
@@ -38,7 +44,13 @@ interface TextLoaderProps {
  * measures the text's run length (every line fragment) and scales the wave's
  * width and rate to it.
  */
-function TextLoader({ children, font = "main-ui-action" }: TextLoaderProps) {
+function TextLoader({
+  children,
+  font = "main-ui-action",
+  truncate = false,
+}: TextLoaderProps) {
+  // A RichStr is a new object on each render; its text is what is measured.
+  const content = typeof children === "string" ? children : children.raw;
   const rootRef = useRef<HTMLDivElement>(null);
   const waveRef = useRef<HTMLSpanElement>(null);
 
@@ -49,7 +61,6 @@ function TextLoader({ children, font = "main-ui-action" }: TextLoaderProps) {
 
     function measure() {
       if (!wave) return;
-      // An inline element's run length is the sum of its line fragments.
       const length = Array.from(wave.getClientRects()).reduce(
         (total, rect) => total + rect.width,
         0
@@ -65,15 +76,24 @@ function TextLoader({ children, font = "main-ui-action" }: TextLoaderProps) {
     }
 
     measure();
-    // A new width can rewrap the text and change its run length.
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [children, font]);
+  }, [content, font]);
 
   return (
-    <div ref={rootRef} className="opal-text-loader">
-      <span ref={waveRef} className="opal-text-loader-wave">
+    <div
+      ref={rootRef}
+      className="opal-text-loader"
+      data-truncate={truncate || undefined}
+    >
+      <span
+        ref={waveRef}
+        className={cn(
+          "opal-text-loader-wave",
+          truncate && TEXT_FONT_CLASSES[font]
+        )}
+      >
         <Text font={font} color="inherit">
           {children}
         </Text>

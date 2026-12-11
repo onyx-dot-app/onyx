@@ -10,7 +10,7 @@
 #    in OVERLAY_DIRS gets an overlay: the read-only root is the lower layer,
 #    the upper layer is on the scratch disk. A saved scratch disk therefore
 #    holds only the user's changes, and can go on top of a new template.
-# 2. Managed mounts (MANAGED_MOUNTS: skills, user-uploads, spaces): slot A
+# 2. Managed mounts (MANAGED_MOUNTS: user-uploads, spaces): slot A
 #    of each (ext4, Firecracker is_read_only) is mounted read-only and noexec
 #    on /mnt/<name>, with private propagation. The device itself is
 #    read-only, so root in the guest cannot write to it, also not after a
@@ -28,7 +28,7 @@ set -euo pipefail
 PATH=/nonexistent
 
 SCRATCH_DEV=/dev/vdb
-MANAGED_MOUNTS="skills:/mnt/skills:/dev/vdc:/dev/vdf"
+MANAGED_MOUNTS=""
 SCRATCH_MNT=/mnt/scratch
 OVERLAY_DIRS="/etc /home /root /opt /srv /usr /var /workspace"
 LAYOUT_VERSION=1
@@ -58,7 +58,6 @@ for dir in ${OVERLAY_DIRS}; do
 done
 
 dev_ro() { cat "/sys/block/${1##*/}/ro"; }
-# is_mnt <dir>: true if dir is a mount point (paths here have no spaces).
 is_mnt() { grep -q "^[^ ]* $1 " /proc/self/mounts; }
 
 if [ -e /run/craft-fc/attached ]; then
@@ -74,7 +73,6 @@ fi
   log "${SCRATCH_DEV} is read-only"
   exit 1
 }
-# managed_mount <name:mount point:slot A:slot B>: sets m_name, m_mnt, m_a, m_b.
 managed_mount() {
   m_name=${1%%:*}
   rest=${1#*:}
@@ -126,7 +124,6 @@ for dir in ${OVERLAY_DIRS}; do
   work="${SCRATCH_MNT}/overlay/${name}/work"
   if [ ! -d "${upper}" ]; then
     mkdir -p "${upper}" "${work}"
-    # The merged directory shows the owner and mode of the upper directory.
     chown "$(stat -c %u:%g "${dir}")" "${upper}"
     chmod "$(stat -c %a "${dir}")" "${upper}"
   fi

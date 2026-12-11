@@ -26,14 +26,13 @@ from tests.external_dependency_unit.craft_helm.test_craft_fc_host_agent import (
     _render,
 )
 
-# Firecracker on, with no image tags and no certificate Secrets.
 _BASE = [
     "--set",
     "craft.sandboxRuntime=firecracker",
     "--set",
     "auth.sandboxNodeRegistration.enabled=true",
     "--set-string",
-    "auth.sandboxNodeRegistration.values.sandbox_node_registration_secret=reg-test",
+    "auth.sandboxNodeRegistration.values.sandbox_node_registration_secret=reg-test-0123456789abcdef0123456789",
 ]
 _RELEASE = [*_BASE, "--set-string", "global.version=v5.2.0"]
 _EXISTING = [
@@ -121,7 +120,6 @@ def test_pod_runtime_sets_no_template() -> None:
 @pytest.mark.parametrize(
     ("extra_args", "template", "message"),
     [
-        # Default global.version is "latest": no drive is published for it.
         ([], _TEMPLATE, "pinned root drive version"),
         ([], "templates/configmap.yaml", "pinned root drive version"),
         (["--set-string", "global.version=edge"], _TEMPLATE, "edge"),
@@ -148,7 +146,6 @@ def test_pod_runtime_sets_no_template() -> None:
             "craft.hostAgent.rootfs.version",
         ),
         (
-            # The template tag of a hand-picked drive is unknown.
             [
                 "--set-string",
                 "global.version=v5.2.0",
@@ -175,7 +172,6 @@ def test_chart_makes_the_mtls_certificates() -> None:
 
     assert agent["metadata"]["namespace"] == _AGENT_NS
     assert client["metadata"]["namespace"] == "onyx"
-    # One CA signs both sides.
     assert agent["data"]["ca.crt"] == client["data"]["ca.crt"]
     ca = _cert(agent, "ca.crt")
     server_cert = _cert(agent, "tls.crt")
@@ -195,6 +191,37 @@ def test_chart_makes_the_mtls_certificates() -> None:
 
     tls_volume = next(v for v in _pod_spec(docs)["volumes"] if v["name"] == "tls")
     assert tls_volume["secret"]["secretName"] == _AGENT_SECRET
+
+
+def test_agents_accept_only_the_chart_made_client_certificate() -> None:
+    docs = _render(_RELEASE)
+    secrets = _tls_secrets(docs)
+    server_cert = _cert(secrets[_AGENT_SECRET], "tls.crt")
+    client_names = _dns_names(_cert(secrets[_CLIENT_SECRET], "tls.crt"))
+    args = _pod_spec(docs)["containers"][0]["args"]
+
+    # The agent certificate also has the client usage and the same CA, so
+    # without the pin one node's agent certificate opens every other agent.
+    assert (
+        ExtendedKeyUsageOID.CLIENT_AUTH
+        in server_cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+    )
+    assert client_names == ["onyx-craft-fc-client.onyx.svc"]
+    assert f"--client-allowed-sans={client_names[0]}" in args
+    assert not set(client_names) & set(_dns_names(server_cert))
+
+    override = _pod_spec(
+        _render(
+            [
+                *_RELEASE,
+                "--set-string",
+                "craft.hostAgent.clientAllowedSans=spiffe://onyx/api-server",
+            ]
+        )
+    )["containers"][0]["args"]
+    assert [a for a in override if a.startswith("--client-allowed-sans")] == [
+        "--client-allowed-sans=spiffe://onyx/api-server"
+    ]
 
 
 @pytest.mark.parametrize("template", _CLIENT_TEMPLATES)
@@ -383,17 +410,14 @@ def test_upgrade_makes_a_new_set(kube_api: FakeKubeApi, change: str) -> None:
         second[_AGENT_SECRET]["data"]["ca.crt"]
         == second[_CLIENT_SECRET]["data"]["ca.crt"]
     )
-    # The clients restart: their annotation is the new set's revision.
     assert revision == "1"
 
 
 @pytest.mark.parametrize(
     ("extra", "allow_http"),
     [
-        # The bundled store is plain HTTP inside the cluster.
         (["--set", "minio.enabled=true"], True),
         (["--set", "minio.enabled=false", "--set", "objectStore.enabled=true"], True),
-        # External stores: S3 / GCS / Azure, or the bundled store not in use.
         (["--set", "minio.enabled=false", "--set", "objectStore.enabled=false"], False),
         (
             [
@@ -446,7 +470,6 @@ _MINIO_ONLY = ["--set", "minio.enabled=true", "--set", "objectStore.enabled=fals
 def test_bundled_store_endpoint_resolves_from_the_agent_namespace(
     extra: list[str], endpoint: str, legacy: str | None
 ) -> None:
-    # The host agent uploads to the presigned URL host from its own namespace.
     data = _configmap_data([*_RELEASE, *extra])
     assert data["S3_ENDPOINT_URL"] == endpoint
     assert data.get("S3_LEGACY_ENDPOINT_URL") == legacy

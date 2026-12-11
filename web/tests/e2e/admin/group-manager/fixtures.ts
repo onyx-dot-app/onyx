@@ -70,7 +70,6 @@ export const test = base.extend<
     { scope: "worker" },
   ],
 
-  // authority is the is_manager edge alone — no global permission is granted
   scopedManager: [
     async ({ adminClient }, use) => {
       const email = `e2e-scoped-mgr-${uniqueId("user")}@example.com`;
@@ -94,7 +93,6 @@ export const test = base.extend<
         });
       } finally {
         if (groupId !== undefined) {
-          // a group with connectors still attached refuses deletion
           await softCleanup(() =>
             adminClient.setGroupCcPairs(groupId!, groupName, [], {
               waitForSync: false,
@@ -128,9 +126,9 @@ export interface ScopedWorld {
   grouplessDocSetId: number;
   grouplessDocSetName: string;
   ownActionId: number;
-  /** admin's, visible only via an agent in the managed group */
+  /** admin's Organization library action, on an agent in the managed group */
   connectedActionId: number;
-  /** admin's, on no agent — invisible */
+  /** admin's Organization library action, on no agent */
   orphanActionId: number;
 }
 
@@ -163,7 +161,6 @@ export const worldTest = test.extend<{}, { world: ScopedWorld }>({
         "public",
         []
       );
-      // an agent in the managed group is the only path from that group to an action
       const bridgeAgentId = await adminClient.createAgent(
         `bridge-agent-${stamp}`,
         "",

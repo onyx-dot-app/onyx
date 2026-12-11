@@ -225,7 +225,6 @@ def test_dependencies_name_registered_checks_without_a_cycle(
         assert check.check_id not in check.dependency_ids, check.check_id
         if not check.discovery:
             assert not discovery_ids & set(check.dependency_ids), check.check_id
-    # Raises on a cycle.
     run_order(checks)
 
 
@@ -259,8 +258,10 @@ _SIGN_IN_CHECK_IDS: dict[DocumentSource, frozenset[str]] = {
     DocumentSource.SHAREPOINT: frozenset({"sharepoint_token_auth"}),
     DocumentSource.SLACK: frozenset({"slack_token_auth"}),
     DocumentSource.YOUTRACK: frozenset({"youtrack_token"}),
+    DocumentSource.ZENDESK: frozenset({"zendesk_token"}),
     DocumentSource.AZURE_DATALAKE: frozenset({"adls_sign_in"}),
     DocumentSource.EGNYTE: frozenset({"egnyte_token"}),
+    DocumentSource.SMB: frozenset({"smb_sign_in"}),
 }
 
 

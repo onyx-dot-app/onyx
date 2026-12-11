@@ -2,15 +2,22 @@
 
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import { Button, Text } from "@opal/components";
+import { useNavigation } from "@opal/navigation";
 import { richNodes } from "@opal/utils";
 import { useTranslations } from "next-intl";
 
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import { loginPath } from "@/lib/auth/paths";
+import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
+import { loginPath, signupPath } from "@/lib/auth/paths";
+import { CLOUD_SIGNUP_CODE_REQUIRED, MagicLinkRefusal } from "@/lib/auth/types";
 import { isStaleSsoStateError } from "@/lib/auth/utils";
+import AuthNotice from "@/sections/auth/AuthNotice";
+import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoice";
 
 // Raw IdP/OAuth error codes that map to a friendlier translated message.
 // Stale-state codes get their own message. Any other code is shown as-is.
+// PLAYGROUND_* codes are not errors: the playground refused a sign-up and
+// this page tells the person what to do next. CLOUD_SIGNUP_CODE_REQUIRED is
+// the same for Cloud: a new workspace needs a sign-up link.
 const KNOWN_ERROR_CODES = [
   "OAUTH_USER_ALREADY_EXISTS",
   "LOGIN_BAD_CREDENTIALS",
@@ -21,7 +28,17 @@ const KNOWN_ERROR_CODES = [
   "invalid_scope",
   "server_error",
   "temporarily_unavailable",
+  "PLAYGROUND_EMAIL_USED",
+  "PLAYGROUND_FREE_MAIL",
+  "PLAYGROUND_LIMIT_REACHED",
+  "PLAYGROUND_CHECK_FAILED",
+  CLOUD_SIGNUP_CODE_REQUIRED,
+  "MAGIC_LINK_INVALID",
+  "MAGIC_LINK_WRONG_EMAIL",
+  "MAGIC_LINK_USE_SSO",
 ] as const;
+
+const TEAM_CHOICE_CODE = "PLAYGROUND_ACTIVE_TENANT";
 
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];
 
@@ -45,6 +62,7 @@ interface AuthErrorContentProps {
 
 function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   const t = useTranslations("auth");
+  const navigation = useNavigation();
   const errorCodeMessages = {
     OAUTH_USER_ALREADY_EXISTS: t("error.code.oauthUserAlreadyExists"),
     LOGIN_BAD_CREDENTIALS: t("error.code.loginBadCredentials"),
@@ -55,65 +73,128 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     invalid_scope: t("error.code.invalidScope"),
     server_error: t("error.code.serverError"),
     temporarily_unavailable: t("error.code.temporarilyUnavailable"),
+    PLAYGROUND_EMAIL_USED: t("error.code.playgroundEmailUsed"),
+    PLAYGROUND_FREE_MAIL: t("error.code.playgroundFreeMail"),
+    PLAYGROUND_LIMIT_REACHED: t("error.code.playgroundLimitReached"),
+    PLAYGROUND_CHECK_FAILED: t("error.code.playgroundCheckFailed"),
+    CLOUD_SIGNUP_CODE_REQUIRED: t("error.code.cloudSignupCodeRequired"),
+    MAGIC_LINK_INVALID: t("error.code.magicLinkInvalid"),
+    MAGIC_LINK_WRONG_EMAIL: t("error.code.magicLinkWrongEmail"),
+    MAGIC_LINK_USE_SSO: t("magicLink.useSso.error"),
   } satisfies Record<KnownErrorCode, string>;
+
+  if (rawMessage === TEAM_CHOICE_CODE) {
+    return (
+      <AuthFlowContainer>
+        <PlaygroundTeamChoice
+          startNewTeam={navigation.linkTo(signupPath({ startNewTeam: true }))}
+        />
+      </AuthFlowContainer>
+    );
+  }
+
+  // Every other playground page points to sales. So does Cloud's refusal.
+  const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
+  const isCloudSignupRefusal = rawMessage === CLOUD_SIGNUP_CODE_REQUIRED;
+  const pointsToSales = isPlayground || isCloudSignupRefusal;
   const message = isStaleSsoStateError(rawMessage)
     ? t("error.code.staleSignIn")
     : resolveMessage(rawMessage, errorCodeMessages);
-  return (
-    <AuthFlowContainer>
-      <div className="flex flex-col items-center gap-4">
-        <Text font="heading-headline" color="text-05">
-          {t("error.heading.title")}
-        </Text>
-        <Text font="main-content-body" color="text-03">
-          {t("error.heading.description")}
-        </Text>
-        {/* TODO: Error card component */}
-        <div className="w-full rounded-12 border border-status-error-05 bg-status-error-00 p-4">
-          {message ? (
-            <Text font="main-content-body" color="status-error-05">
-              {message}
-            </Text>
-          ) : (
-            <div className="flex flex-col gap-2 px-4">
-              <Text font="main-content-emphasis" color="status-error-05">
-                {t("error.possibleIssues.title")}
-              </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.credentialsIssue.description")}
-              </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.systemDisruptionIssue.description")}
-              </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
-                {t("error.accessRestrictionIssue.description")}
-              </Text>
-            </div>
-          )}
-        </div>
+  // Held on the button: the IdP just failed, so no bounce back to it.
+  const backToLogin = navigation.linkTo(
+    loginPath({ autoRedirectToSso: false })
+  );
+  const isRefusedLink =
+    rawMessage === MagicLinkRefusal.INVALID ||
+    rawMessage === MagicLinkRefusal.WRONG_EMAIL;
 
-        {/* Held on the button: the IdP just failed, so no bounce back to it. */}
-        <Button href={loginPath({ autoRedirectToSso: false })} width="full">
+  let title = t("error.heading.title");
+  if (isPlayground) title = t("error.playgroundHeading.title");
+  if (isCloudSignupRefusal) title = t("error.cloudSignupHeading.title");
+
+  let actions: React.ReactNode;
+  if (pointsToSales) {
+    actions = (
+      <>
+        <Button
+          href={CONTACT_SALES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          width="full"
+        >
+          {t("error.contactSalesButton.label")}
+        </Button>
+        <Button prominence="secondary" {...backToLogin} width="full">
           {t("error.returnToLoginButton.label")}
         </Button>
+      </>
+    );
+  } else if (rawMessage === MagicLinkRefusal.USE_SSO) {
+    // SSO is the way in here, so the login page may start it at once.
+    actions = (
+      <Button {...navigation.linkTo(loginPath())} width="full">
+        {t("login.ssoSignInButton.label")}
+      </Button>
+    );
+  } else {
+    actions = (
+      <Button {...backToLogin} width="full">
+        {isRefusedLink
+          ? t("error.newLinkButton.label")
+          : t("error.returnToLoginButton.label")}
+      </Button>
+    );
+  }
 
-        <Text font="main-content-body" color="text-04">
-          {NEXT_PUBLIC_CLOUD_ENABLED
-            ? richNodes(
-                t.rich("error.cloudSupportPrompt.text", {
-                  link: (chunks) => (
-                    <a
-                      href="mailto:support@onyx.app"
-                      className="text-action-selection-05"
-                    >
-                      {chunks}
-                    </a>
-                  ),
-                })
-              )
-            : t("error.selfHostedSupportPrompt.text")}
-        </Text>
-      </div>
+  return (
+    <AuthFlowContainer>
+      <AuthNotice
+        title={title}
+        description={message ?? t("error.heading.description")}
+        details={
+          !message && (
+            <>
+              <Text as="p" font="main-ui-action" color="text-04">
+                {t("error.possibleIssues.title")}
+              </Text>
+              <ul className="list-disc ps-5">
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.credentialsIssue.description")}
+                </Text>
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.systemDisruptionIssue.description")}
+                </Text>
+                <Text as="li" font="main-ui-muted" color="text-03">
+                  {t("error.accessRestrictionIssue.description")}
+                </Text>
+              </ul>
+            </>
+          )
+        }
+        footer={
+          // The refusal pages point to sales instead.
+          !pointsToSales && (
+            <Text as="p" font="main-ui-muted" color="text-03">
+              {NEXT_PUBLIC_CLOUD_ENABLED
+                ? richNodes(
+                    t.rich("error.cloudSupportPrompt.text", {
+                      link: (chunks) => (
+                        <a
+                          href="mailto:support@onyx.app"
+                          className="text-action-selection-05"
+                        >
+                          {chunks}
+                        </a>
+                      ),
+                    })
+                  )
+                : t("error.selfHostedSupportPrompt.text")}
+            </Text>
+          )
+        }
+      >
+        {actions}
+      </AuthNotice>
     </AuthFlowContainer>
   );
 }

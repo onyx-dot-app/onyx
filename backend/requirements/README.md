@@ -25,6 +25,7 @@ backend/
     ├── default.txt
     ├── dev.txt
     ├── ee.txt
+    ├── kerberos.txt
     ├── model_server.txt
     └── combined.txt
 ```
@@ -33,11 +34,7 @@ backend/
 
 ### 1. Installing uv
 
-If you don't have `uv` installed, follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/). On macOS/Linux:
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+Install a version that meets `tool.uv.required-version` in the root `pyproject.toml`. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
 ### 2. Adding/Updating Dependencies
 
@@ -66,6 +63,7 @@ uv lock
 uv export --no-emit-project --no-default-groups --group backend -o backend/requirements/default.txt
 uv export --no-emit-project --no-default-groups --group dev -o backend/requirements/dev.txt
 uv export --no-emit-project --no-default-groups --group ee -o backend/requirements/ee.txt
+uv export --no-emit-project --no-default-groups --group kerberos -o backend/requirements/kerberos.txt
 uv export --no-emit-project --no-default-groups --group model_server -o backend/requirements/model_server.txt
 ```
 

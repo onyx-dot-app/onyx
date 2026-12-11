@@ -41,7 +41,7 @@ def event_telemetry(
     # the enriched payload via the capture call below.
     logger.info("Capturing PostHog event: %s %s %s", distinct_id, event, properties)
     try:
-        posthog.capture(distinct_id, event, enriched)
+        posthog.capture(event, distinct_id=distinct_id, properties=enriched)
         posthog.flush()
     except Exception as e:
         logger.error("Error capturing PostHog event: %s", e)
@@ -57,7 +57,7 @@ def identify_user(
 
     enriched = _with_client_ip(properties)
     try:
-        posthog.identify(distinct_id, enriched)
+        posthog.set(distinct_id=distinct_id, properties=enriched)
         posthog.flush()
     except Exception as e:
         logger.error("Error identifying PostHog user: %s", e)

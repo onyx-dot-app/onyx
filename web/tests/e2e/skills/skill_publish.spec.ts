@@ -21,14 +21,6 @@ async function authorPage(
 
 // Both tests change the organization-wide Publishing setting, so they run alone.
 test.describe("skill publishing", () => {
-  test.beforeEach(async ({ page }) => {
-    const settings = await (await page.request.get("/api/settings")).json();
-    test.skip(
-      settings?.onyx_craft_enabled !== true,
-      "Onyx Craft is disabled in this environment"
-    );
-  });
-
   test.afterEach(async ({ page }) => {
     await setPublishing(page.request, "OPEN");
   });
@@ -58,9 +50,11 @@ test.describe("skill publishing", () => {
 
       const skills = new SkillsLibraryPage(author);
       await skills.goto();
-      await skills.expectCardUnpublishedChanges(name, true);
       await skills.openSkill(name);
-      await skills.openVersionsTab();
+      await skills.expectLiveVersion(created.current_version_number);
+      await skills.openContentsTab();
+      await expect(skills.publishUpdateButton).toBeVisible();
+      await skills.expectPublishUpdateMatchesPicker();
       await skills.publishUpdate();
 
       await skills.expectToast(
@@ -70,8 +64,7 @@ test.describe("skill publishing", () => {
         saved.current_version_number,
         "Published"
       );
-      await skills.closeDialog();
-      await skills.expectCardUnpublishedChanges(name, false);
+      await skills.expectLiveVersion(null);
     } finally {
       await author.context().close();
     }
@@ -81,7 +74,8 @@ test.describe("skill publishing", () => {
     browser,
     page: adminPage,
   }, testInfo) => {
-    await setPublishing(adminPage.request, "REQUIRES_REVIEW");
+    // Version 1 is published under Open, so version 2 is an update.
+    await setPublishing(adminPage.request, "OPEN");
     const author = await authorPage(browser, testInfo.workerIndex);
     try {
       const name = uniqueSkillName("publish-review");
@@ -93,6 +87,7 @@ test.describe("skill publishing", () => {
           publish: true,
         }
       );
+      await setPublishing(adminPage.request, "REQUIRES_REVIEW");
       const saved = await editSkillInstructions(
         author.request,
         created.id,
@@ -102,7 +97,7 @@ test.describe("skill publishing", () => {
       const skills = new SkillsLibraryPage(author);
       await skills.goto();
       await skills.openSkill(name);
-      await skills.openVersionsTab();
+      await skills.openContentsTab();
       await skills.publishUpdate();
       await skills.expectToast(
         `Version ${saved.current_version_number} went to an admin for review.`
@@ -114,6 +109,7 @@ test.describe("skill publishing", () => {
 
       const adminSkills = new AdminSkillsPage(adminPage);
       await adminSkills.goto();
+      await adminSkills.openRequests();
       await adminSkills.expectRequest(
         name,
         `v${saved.current_version_number} · Update from v${created.current_version_number}`

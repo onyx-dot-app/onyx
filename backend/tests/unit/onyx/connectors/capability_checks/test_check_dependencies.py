@@ -136,7 +136,6 @@ def test_a_failed_dependency_stops_its_chain_without_calling_it() -> None:
     assert results["list"].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED
     assert results["list"].blocked_by == "sign_in"
     assert results["list"].message == "Not run: Run sign_in failed"
-    # The chain names the check that failed.
     assert results["content"].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED
     assert results["content"].blocked_by == "sign_in"
     assert results["content"].message == "Not run: Run sign_in failed"

@@ -114,7 +114,8 @@ Onyx checks these rules before each LLM request. The user must pass all of them:
 API keys and other shared accounts use only the workspace shared budget.
 
 <Note>
-  Spending limits count LLM usage from chat, agents, Craft, the Slack bot, and the API.
+  Spending limits count LLM usage from chat, agents, the Slack bot, and the API. Craft adds no new usage,
+  but Craft usage recorded earlier in the current period still counts.
   Onyx records usage a few seconds after each response,
   so a user can go slightly over a budget before the block applies.
 </Note>

@@ -9,30 +9,40 @@ from typing import Annotated, Literal, Self, get_args
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 from pydantic_monty import FunctionSnapshot, FutureSnapshot
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import NestedInputRequest, ToolInvocation
 from onyx.context.search.models import SearchDocsResponse
 from onyx.llm.models import Message, ToolResultMessage
+from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
-    LlmBashExecutionResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryResult,
     ToolExecutionError,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
+from onyx.tools.tool_implementations.sandbox.models import (
+    ApplyPatchResult,
+    PublishedFiles,
+    SandboxExecResult,
+    SpilledOutput,
+)
 from onyx.tools.tool_implementations.search.models import SearchPlanningResult
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 
-# Durable details of the tools that programs can call.
 CodeModeCallDetails = Annotated[
     SearchDocsResponse
     | CustomToolCallSummary
     | FinalImageGenerationResponse
     | FileReadResult
-    | LlmBashExecutionResult
     | LlmPythonExecutionResult
-    | MemoryUpdated
-    | ToolExecutionError,
+    | MemoryResult
+    | LegacyMemoryResult
+    | ToolExecutionError
+    | SandboxExecResult
+    | ApplyPatchResult
+    | PublishedFiles,
     Field(discriminator="type"),
 ]
 CODE_MODE_CALL_DETAIL_TYPES: tuple[type[BaseModel], ...] = get_args(
@@ -40,12 +50,8 @@ CODE_MODE_CALL_DETAIL_TYPES: tuple[type[BaseModel], ...] = get_args(
 )
 
 
-# How a program ended.
 SandboxStatus = Literal["completed", "failed", "timed_out", "cancelled"]
-# How a cell ended: `terminated` cells were stopped by wait_code or by the end of
-# the response.
 ClosedStatus = Literal[SandboxStatus, "terminated"]
-# The state of a cell at the end of an observation: `running` cells continue.
 CodeModeStatus = Literal[ClosedStatus, "running"]
 # How a call ended: `running` calls had not ended when the observation ended;
 # `unfinished` calls were still running when the program ended.
@@ -53,12 +59,25 @@ CodeModeCallState = Literal["running", "ok", "error", "unfinished"]
 UNFINISHED_CALL_MESSAGE = "The call did not finish before the program ended."
 
 
+def nested_call_id(program_call_id: str, index: int) -> str:
+    """The ID of the call at `index` of the program that `program_call_id`
+    runs."""
+    return f"{program_call_id}:{index}"
+
+
+def nested_call_index(call_id: str) -> int | None:
+    """The index in its program of a call that `nested_call_id` named, or None
+    for another ID. A program that a `wait` or `poll` call continues keeps
+    the IDs of the `execute_code` call that started it, so the index does not
+    depend on the ID of the call that observes the program."""
+    _program_call_id, separator, index = call_id.rpartition(":")
+    return int(index) if separator and index.isdigit() else None
+
+
 class CodeModeCall(BaseModel):
     """One tool call made by the program, with the result the program received."""
 
     index: int
-    # Tool call id: the id of the `execute_code` call that started the cell, then
-    # `:<index>`. Traces, saved history and the UI all use it.
     id: str
     tool_name: str
     # Tool row of the called tool; the UI uses it to reconnect custom and MCP tools.
@@ -69,6 +88,10 @@ class CodeModeCall(BaseModel):
     # a valid identifier.
     function_name: str
     arguments: dict[str, JsonValue]
+    # The ID of the call's approval request (`approval_request.id`), once the
+    # call asked for approval. Replay places the request's packets on the call
+    # by it.
+    approval_id: str | None = None
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState
@@ -76,12 +99,7 @@ class CodeModeCall(BaseModel):
     # chat/tool_results.py removes the documents on save and looks them up again on
     # restore.
     details: CodeModeCallDetails | None = None
-    # Set while the turn runs: the planning decisions of a search call. Saving
-    # (chat/tool_results.py) clears it.
     metadata: SearchPlanningResult | None = None
-    # Set by saving a search (chat/tool_results.py): ids of the documents it
-    # displayed, which are all its documents when it selected none. Restoring
-    # rebuilds `details.displayed_docs` from them. None while the turn runs.
     displayed_document_ids: list[str] | None = None
 
     @property
@@ -200,13 +218,11 @@ class CellWindow(BaseModel):
     """What a cell did in one time window."""
 
     stdout: str = ""
-    # Calls that ended in the window, and calls still running at its end.
     calls: list[CodeModeCall] = Field(default_factory=list)
     # Set on the window in which the cell ended by itself with store() writes. Later
     # programs read the store as the fold of commits over the conversation, in
     # ordinal order (code_mode/store.py).
     commit: StoreCommit | None = None
-    # Calls the cell had started by the end of the window.
     tool_call_count: int = 0
     # Set on the window that reports the program's end. `result` is the repr()
     # of the JSON copy of the final expression, when it is not None; a value
@@ -229,7 +245,7 @@ class CellClosing(CellWindow):
 
 
 class CodeModeExecutionResult(CellWindow):
-    """Saved result of one observation of a cell (an `execute_code` or `wait_code`
+    """Saved result of one observation of a cell (a run or wait
     call); replay renders everything from it.
 
     Its window covers this observation; `closing` covers the cell after it.
@@ -237,7 +253,6 @@ class CodeModeExecutionResult(CellWindow):
 
     type: Literal["code_mode_execution"] = "code_mode_execution"
     cell_id: int
-    # 0 for the `execute_code` call that started the cell, then 1, 2, ...
     observation: int = 0
     # Set on observation 0 only.
     code: str = ""
@@ -247,6 +262,7 @@ class CodeModeExecutionResult(CellWindow):
     closing: CellClosing | None = None
     # Set on observation 0 of the first program after the store dropped commits.
     lost_store_writes: LostStoreWrites | None = None
+    spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     def windows(self) -> list[CellWindow]:
         """The observation's window, then its closing record's."""
@@ -315,7 +331,6 @@ class CodeModeStdout(BaseModel):
     text: str
 
 
-# What a cell reports to its observer while it runs.
 CellEvent = (
     CodeModeCallStarted | CodeModeCallProgress | CodeModeCallFinished | CodeModeStdout
 )
@@ -329,12 +344,11 @@ MAX_CPU_SECONDS = 30.0
 class SandboxLimits(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # Wall clock for one program, including the time its tool calls take.
     lifetime_seconds: float = Field(default=900.0, gt=0)
     max_tool_calls: int = Field(default=100, gt=0)
     # Characters of printed text, the result and the error collected for one
-    # observation, cut in the middle; bounds host memory and the text that the
-    # output budget tokenizes. About 16 times the default output budget.
+    # observation, cut in the middle; bounds host memory. 16 times the default
+    # output budget (tools/constants.py:DEFAULT_MAX_OUTPUT_CHARS).
     max_output_chars: int = Field(default=640_000, gt=0)
     # Bytes of compact JSON in the host copy of the last expression's value;
     # bounds host memory before the copy's repr() is cut to max_output_chars.
@@ -360,7 +374,6 @@ class ExternalCall(BaseModel):
 class SandboxResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # result and error each hold at most `max_output_chars`, cut in the middle.
     status: SandboxStatus
     # repr() of the JSON copy of the final expression, when it is not None. A
     # value that is not JSON data or is too large gives `error` instead.
@@ -369,9 +382,6 @@ class SandboxResult(BaseModel):
     duration_seconds: float = 0.0
     # Non-fatal type checker diagnostics, kept for failed executions.
     type_check_notes: str | None = None
-    # The program's store() writes take effect: it completed, or stopped at an
-    # exception it raised. A program that was stopped, timed out or did not start
-    # does not commit.
     commits_store: bool = False
     # Tool calls not finished when the program completed without awaiting them.
     # They are not waited for; the caller cancels them.
@@ -398,6 +408,9 @@ class PendingCall(BaseModel):
     external: ExternalCall
     # The call's thread; None while the call waits in the queue.
     future: Future[object] | None = None
+    # The handler returned AWAITS_INPUT: the call waits for the user's input,
+    # without a thread, until the caller runs it again (`_Run.requeue_waiting`).
+    awaits_input: bool = False
 
 
 class ProgramWaiting(BaseModel):
@@ -425,6 +438,41 @@ class ProgramSuspended(BaseModel):
     call_ids: list[int]
 
 
+class ProgramState(BaseModel):
+    """What a parked program needs besides its dump to continue."""
+
+    model_config = ConfigDict(frozen=True)
+
+    waiting: dict[int, ExternalCall]
+    tool_calls: int
+    elapsed_seconds: float
+    type_check_notes: str | None = None
+
+
+class ParkedProgram(BaseModel):
+    """A program dumped while it waits only for calls that wait for the user's
+    input, so it can continue in any process (`sandbox.execute_program`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state: ProgramState
+    snapshot: bytes
+
+
+class SavedProgram(BaseModel):
+    """A parked program as its cell keeps it. The dump stays in memory until
+    the run's checkpoint saves it in the file store (`persist_checkpoint_files`)."""
+
+    state: ProgramState
+    dump: SavedChatFile
+    # The Monty and host interface versions that made the dump
+    # (cells.py:PROGRAM_VERSION); another version cannot continue it.
+    monty_version: str
+    # The parameters schema of each waiting call's tool, by tool name; a
+    # restored call runs only with an unchanged schema.
+    parameters: dict[str, dict[str, JsonValue]]
+
+
 class ProgramCompleted(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -436,7 +484,6 @@ class ProgramStopped(BaseModel):
 
     status: SandboxStatus
     error: str
-    # The program raised an exception that it did not catch.
     raised: bool = False
 
 
@@ -468,8 +515,6 @@ class StubParameter(BaseModel):
     annotation: str
     # The schema requires the argument.
     required: bool
-    # The schema accepts null for it. A required nullable argument is optional
-    # in the stub and sent as null when a program leaves it out.
     nullable: bool
     description: str
 
@@ -508,16 +553,20 @@ class SchemaType(BaseModel):
 
 
 class SearchableFunction(BaseModel):
-    """A deferred function as tool_search() matches and returns it."""
+    """A deferred function as the program search matches and returns it."""
 
     model_config = ConfigDict(frozen=True)
 
     name: str
     description: str
-    # The function's stub with the declarations of its result types.
     stub: str
-    # Text that the search matches: the name (weighted), namespace and description.
+    # Text that the search matches: the name (weighted), namespace and
+    # description.
     text: str
+    # The argument schema's property names and descriptions; scored apart from
+    # `text`, so a large schema does not dilute it, and weighted lower
+    # (tool_search.py:PARAMETER_WEIGHT).
+    parameter_text: str
 
 
 class CellCallRecord(BaseModel):
@@ -543,13 +592,12 @@ class CellObserver(BaseModel):
 
     invocation: ToolInvocation
     number: int
-    # Tokens of output that the observation returns.
-    max_tokens: int
+    max_chars: int
 
 
 class ObservationCut(BaseModel):
     """An ended observation, taken under the cell lock and formatted after it, so
-    tokenizing large output does not hold up the cell."""
+    cutting large output does not hold up the cell."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -557,10 +605,43 @@ class ObservationCut(BaseModel):
     # The parts as collected; `saved` holds them cut for saving.
     details: CodeModeExecutionResult
     saved: CodeModeExecutionResult
-    max_tokens: int
+    max_chars: int
     # Every call of the cell, earlier observations' included, in index order.
     cell_calls: list[CodeModeCall]
-    # Set when the observation reports the program's end.
     end: SandboxResult | None
     discarded: DiscardedWrites | None
     elided_chars: int
+
+
+class SavedObserver(BaseModel):
+    """The observation of a saved cell that waits for the user's input: its
+    call, number and output budget."""
+
+    call_id: str
+    number: int
+    max_chars: int
+
+
+class SavedCodeCell(BaseModel):
+    """A cell whose program parked for the user's input, saved with the
+    suspended run (`CodeCells.saved`)."""
+
+    cell_id: int
+    # The run call that started the cell; nested call ids use it.
+    call_id: str
+    code: str
+    limits: SandboxLimits
+    observations: int
+    window: int
+    observer: SavedObserver | None
+    calls: list[CellCallRecord]
+    requests: dict[int, NestedInputRequest]
+    saved_chars: int
+    stdout: str
+    lost_store_writes: LostStoreWrites | None
+    # The store that the program started with, and its writes since.
+    store: StoreSnapshot
+    store_writes: dict[str, JsonValue]
+    citations: dict[int, str]
+    staged_files: list[SavedChatFile]
+    program: SavedProgram

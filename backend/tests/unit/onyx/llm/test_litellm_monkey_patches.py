@@ -222,6 +222,25 @@ def test_responses_transform_response_preserves_reasoning_summary_sections() -> 
     )
 
 
+def test_responses_transform_response_keeps_summaries_of_every_reasoning_item() -> None:
+    """A reply can follow several reasoning items, and the last one can have
+    an empty summary. The reply must keep the text of all of them."""
+    result = _invoke_transform_response(
+        _build_responses_response(
+            output=[
+                _reasoning_item("plan the itinerary"),
+                _reasoning_item("check each restaurant", "check the budget"),
+                _reasoning_item(),
+                _message_item("answer"),
+            ]
+        )
+    )
+
+    assert result.choices[0].message.reasoning_content == (
+        "plan the itinerary\n\ncheck each restaurant\n\ncheck the budget"
+    )
+
+
 def test_responses_transform_response_maps_incomplete_reply_to_empty_message() -> None:
     """A reasoning model that spends max_output_tokens on reasoning returns an
     incomplete reply with no message item. Upstream maps it to an empty message
@@ -498,6 +517,47 @@ def test_anthropic_api_keeps_enabled_thinking_after_tool_calls() -> None:
     chose not to think, and the Anthropic API accepts it."""
     body = _anthropic_body({"type": "adaptive"}, list(_TOOL_HISTORY))
     assert body["thinking"] == {"type": "adaptive"}
+
+
+def test_anthropic_api_keeps_the_effort_of_an_aliased_deployment() -> None:
+    """LiteLLM drops output_config for a model name it does not know; the alias
+    of a Claude deployment is such a name."""
+    apply_monkey_patches()
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    with mock.patch("litellm.drop_params", True):
+        body = AnthropicConfig().transform_request(
+            model="prod-chat",
+            messages=[{"role": "user", "content": "Hi"}],
+            optional_params={
+                "thinking": {"type": "adaptive"},
+                "output_config": {"effort": "low"},
+                "max_tokens": 1024,
+            },
+            litellm_params={},
+            headers={},
+        )
+
+    assert body["output_config"] == {"effort": "low"}
+
+
+def test_anthropic_mapping_keeps_adaptive_thinking_for_a_name_it_does_not_know() -> (
+    None
+):
+    """Upstream rewrites adaptive thinking to a fixed budget for a model name
+    it does not know. Onyx picks the thinking shape from the model's identity."""
+    apply_monkey_patches()
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    params = AnthropicConfig().map_openai_params(
+        non_default_params={"thinking": {"type": "adaptive"}},
+        optional_params={},
+        model="prod-chat",
+        drop_params=True,
+    )
+
+    assert params["thinking"] == {"type": "adaptive"}
+    assert "max_tokens" not in params
 
 
 def test_vertex_keeps_enabled_thinking_after_tool_calls() -> None:

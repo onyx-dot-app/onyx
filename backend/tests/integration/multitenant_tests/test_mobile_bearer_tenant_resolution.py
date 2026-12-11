@@ -30,7 +30,6 @@ def test_mobile_bearer_resolves_tenant(reset_multitenant: None) -> None:  # noqa
     )
     assert UserManager.is_admin(user)
 
-    # Obtain a Bearer session token via the mobile login endpoint.
     resp = mobile_login(user.email, user.password)
     resp.raise_for_status()
     token = resp.json()["access_token"]

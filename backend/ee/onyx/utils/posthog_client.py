@@ -63,8 +63,10 @@ def capture_and_sync_with_alternate_posthog(
     props = properties.copy()
 
     try:
-        marketing_posthog.identify(distinct_id=alternate_distinct_id, properties=props)
-        marketing_posthog.capture(alternate_distinct_id, event, props)
+        marketing_posthog.set(distinct_id=alternate_distinct_id, properties=props)
+        marketing_posthog.capture(
+            event, distinct_id=alternate_distinct_id, properties=props
+        )
         marketing_posthog.flush()
     except Exception as e:
         logger.error("Error capturing marketing posthog event: %s", e)
@@ -74,10 +76,7 @@ def capture_and_sync_with_alternate_posthog(
             cloud_props = props.copy()
             cloud_props.pop("onyx_cloud_user_id", None)
 
-            posthog.identify(
-                distinct_id=cloud_user_id,
-                properties=cloud_props,
-            )
+            posthog.set(distinct_id=cloud_user_id, properties=cloud_props)
     except Exception as e:
         logger.error("Error identifying cloud posthog user: %s", e)
 

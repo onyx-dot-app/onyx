@@ -121,9 +121,6 @@ _ENDPOINTS: list[EndpointSpec] = [
             RestRoute(method="GET", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.completeUploadExternal"),
-            # The raw bytes POST to a pre-signed /upload/v1/<token> URL on
-            # the cloud's files host — route it to FILES_WRITE, not the domain
-            # fallback.
             RestRoute(method="POST", path="/upload/v1/{token...}"),
         ),
     ),
@@ -169,8 +166,6 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         descriptor=AdminDescriptorSpec(
             upstream_url_patterns=[
                 slack_url_pattern("/api/.*"),
-                # files.getUploadURLExternal hands back a pre-signed upload URL
-                # on the cloud's files host that the raw bytes are POSTed to.
                 slack_files_url_pattern("/upload/v1/.*"),
             ],
             auth_template={"Authorization": "Bearer {access_token}"},
@@ -193,17 +188,14 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
                     secret=True,
                 ),
             ],
-            setup_instructions=(
-                f"Create a Slack app at {SLACK_APPS_URL}. Under OAuth & "
-                "Permissions, add this Onyx instance's callback URL "
-                "(/craft/v1/apps/oauth/callback) to Redirect URLs, and add the "
-                "User Token Scopes you want the agent to use (channels:history, "
-                "channels:read, chat:write, files:write, groups:history, "
-                "groups:read, im:history, im:read, im:write, search:read, "
-                "users:read). No "
-                "bot user is required. Then paste the app's Client ID and "
-                "Client Secret below."
-            ),
+            setup_steps=[
+                "Create a Slack app. The app does not need a bot user.",
+                "Open OAuth & Permissions.",
+                "Add the callback URL to Redirect URLs.",
+                "Add the scopes to User Token Scopes.",
+                "Paste the Client ID and Client Secret into the fields.",
+            ],
+            setup_url=SLACK_APPS_URL,
         ),
         endpoint_catalog=_ENDPOINTS,
     )

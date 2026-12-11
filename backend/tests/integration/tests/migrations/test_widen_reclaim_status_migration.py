@@ -116,7 +116,6 @@ def search_settings_id_at_pre_reclaimed_length(engine: Engine) -> int:
         search_settings_id = conn.execute(
             text("SELECT min(id) FROM search_settings")
         ).scalar_one()
-    # The migrations seed search_settings rows.
     assert search_settings_id is not None
     return search_settings_id
 

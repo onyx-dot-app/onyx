@@ -25,7 +25,7 @@ from onyx.agents.models import (
     messages_from_steps,
 )
 from onyx.cache.factory import get_cache_backend
-from onyx.chat.chat_processing_checker import get_processing_stream_id
+from onyx.chat.chat_processing_checker import get_processing_stream
 from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.stop_signal_checker import request_stop
@@ -33,11 +33,8 @@ from onyx.db.chat_inputs import submit_human_message__no_commit
 from onyx.db.chat_response import read_response_steps
 from onyx.db.enums import (
     IncognitoRecordMode,
-    MCPAuthenticationPerformer,
-    MCPAuthenticationType,
-    MCPTransport,
+    IntegrationActionPolicyValue,
 )
-from onyx.db.mcp import create_mcp_server__no_commit
 from onyx.db.models import ChatMessage, ChatResponseItem, Persona, Tool, ToolCall, User
 from onyx.llm.model_response import (
     ChatCompletionDeltaToolCall,
@@ -61,6 +58,7 @@ from onyx.server.query_and_chat.streaming_models import (
     SectionEnd,
 )
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
@@ -80,6 +78,12 @@ from tests.external_dependency_unit.code_mode_helpers import (
     wait_step,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    give_access,
+    link_persona,
+    make_mcp_integration,
+    set_policy,
+)
 from tests.external_dependency_unit.mock_image_provider import (
     use_mock_image_generation_provider,
 )
@@ -146,7 +150,7 @@ def mcp_server_url() -> Generator[str, None, None]:
         """Return a caption with an image."""
         return [
             TextContent(type="text", text=f"Chart for {name}"),
-            ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
+            ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
         ]
 
     @mcp.tool
@@ -183,7 +187,14 @@ def mcp_server_url() -> Generator[str, None, None]:
     sock.close()
 
 
-# Code mode includes the server ID in each MCP function namespace.
+# FastMCP wraps a str result as {"result": str}.
+GREETING_SCHEMA: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {"result": {"type": "string"}},
+    "required": ["result"],
+    "x-fastmcp-wrap-result": True,
+}
+
 MCP_SERVER = "acme"
 
 
@@ -192,47 +203,24 @@ def _persona_with_mcp_tool(
     user: User,
     server_url: str,
     tool_names: Sequence[str] = ("hello",),
-    output_schema: dict[str, JsonValue] | None = None,
+    output_schema: dict[str, JsonValue] | None = GREETING_SCHEMA,
 ) -> tuple[Persona, str]:
-    mcp_server = create_mcp_server__no_commit(
-        owner_email=user.email,
-        name=MCP_SERVER,
-        description="In-process MCP server",
+    integration, _ = make_mcp_integration(
+        db_session,
         server_url=server_url,
-        auth_type=MCPAuthenticationType.NONE,
-        transport=MCPTransport.STREAMABLE_HTTP,
-        auth_performer=MCPAuthenticationPerformer.ADMIN,
-        db_session=db_session,
+        name=MCP_SERVER,
+        tools=tool_names,
+        description="Say hi.",
+        output_schema=output_schema,
     )
-    db_session.flush()
-    tools = [
-        Tool(
-            name=name,
-            display_name=name.title(),
-            description="Say hi.",
-            mcp_server_id=mcp_server.id,
-            mcp_input_schema={
-                "type": "object",
-                "properties": {"name": {"type": "string"}},
-                "required": ["name"],
-            },
-            # FastMCP wraps a str result as {"result": str}.
-            mcp_output_schema=output_schema
-            or {
-                "type": "object",
-                "properties": {"result": {"type": "string"}},
-                "required": ["result"],
-            },
-            user_id=user.id,
-        )
-        for name in tool_names
-    ]
+    integration.description = "Greets people by name.\nSends no email."
+    give_access(db_session, [integration])
     persona = Persona(
         name=f"Code Mode Persona {uuid4().hex[:8]}",
         description="Persona with one MCP tool",
         system_prompt="You are a helpful assistant",
         task_prompt="",
-        tools=tools,
+        tools=[],
         document_sets=[],
         user_id=user.id,
         groups=[],
@@ -242,10 +230,14 @@ def _persona_with_mcp_tool(
         starter_messages=None,
         deleted=False,
     )
-    db_session.add_all([*tools, persona])
-    db_session.commit()
+    db_session.add(persona)
+    db_session.flush()
+    link_persona(db_session, persona.id, integration.id)
+    # These tests run programs, not approvals, so the tools run without asking.
+    for name in tool_names:
+        set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
     db_session.refresh(persona)
-    return persona, f"mcp__{mcp_server.id}__{MCP_SERVER}"
+    return persona, f"mcp__{integration.id}__{MCP_SERVER}"
 
 
 def _code_mode_packets(packets: Sequence[object]) -> list[Packet]:
@@ -299,9 +291,9 @@ def _assert_code_mode_block(packets: Sequence[object], program: str) -> None:
 
 def _press_stop(chat_session_id: UUID) -> None:
     cache = get_cache_backend()
-    stream_id = get_processing_stream_id(chat_session_id, cache)
-    assert stream_id is not None
-    request_stop(chat_session_id, cache, stream_id=stream_id)
+    stream = get_processing_stream(chat_session_id, cache)
+    assert stream is not None
+    request_stop(chat_session_id, cache, stream_id=stream.stream_id)
 
 
 def _stop_on_stdout(chat_session_id: UUID, text: str) -> Callable[[object], None]:
@@ -336,16 +328,20 @@ def test_code_mode_program_calls_mcp_tool_in_parallel(
     )
     program = (
         "import asyncio\n"
-        f"a, b = await asyncio.gather({namespace}__hello(name='alpha'), {namespace}__hello(name='beta'))\n"
-        "print(a['result'] + ' | ' + b['result'])\n"
+        f"a, b = await asyncio.gather(tools.{namespace}__hello(name='alpha'), tools.{namespace}__hello(name='beta'))\n"
+        "print(a['structuredContent']['result'] + ' | ' + b['structuredContent']['result'])\n"
     )
-    llm = ChatLLM([code_step("code", program), Delta(content="Both greetings worked.")])
+    llm = ChatLLM(
+        [
+            code_step(OPENAI_CODE_MODE, "code", program),
+            Delta(content="Both greetings worked."),
+        ]
+    )
     parts = send(chat_session.id, user, llm, "Greet alpha and beta.")
 
     assert final_answer(parts) == "Both greetings worked."
     _assert_code_mode_block(parts, program)
 
-    # The second model step receives the program output as the tool result.
     assert len(llm.requests) == 2
     assert PRINTED in last_tool_text(llm, "code")
 
@@ -383,12 +379,13 @@ def test_saved_mcp_calls_replay_the_tool_display_name(
     parts = send(chat_session.id, user, llm, "Greet alpha.", code_mode=False)
 
     assert final_answer(parts) == "Done."
-    assert _tool_labels(parts) == [(tool_name, "hello")]
+    # FastMCP 4 gives the tool the title "Hello"; the label is that display name.
+    assert _tool_labels(parts) == [(tool_name, "Hello")]
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
     assert len(chat_detail.packets) == 1
-    assert _tool_labels(chat_detail.packets[0]) == [(tool_name, "hello")]
+    assert _tool_labels(chat_detail.packets[0]) == [(tool_name, "Hello")]
 
 
 @pytest.mark.parametrize("temporary", [False, True])
@@ -414,9 +411,10 @@ def test_stored_values_reach_a_program_in_a_later_turn(
         first = ChatLLM(
             [
                 code_step(
+                    OPENAI_CODE_MODE,
                     "store",
-                    f"greeting = await {namespace}__hello(name='alpha')\n"
-                    "store('greeting', {'text': greeting['result']})\n"
+                    f"greeting = await tools.{namespace}__hello(name='alpha')\n"
+                    "store('greeting', {'text': greeting['structuredContent']['result']})\n"
                     "store('unused', None)\n"
                     "raise ValueError('after storing')\n",
                 ),
@@ -436,6 +434,7 @@ def test_stored_values_reach_a_program_in_a_later_turn(
         second = ChatLLM(
             [
                 code_step(
+                    OPENAI_CODE_MODE,
                     "load",
                     "print(load('greeting')['text'])\n"
                     "try:\n"
@@ -484,14 +483,14 @@ def test_stop_keeps_the_calls_a_program_made(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "code",
-                f"a = await {namespace}__hello(name='alpha')\nb = await {namespace}__slow(name='beta')\nprint(b)\n",
+                f"a = await tools.{namespace}__hello(name='alpha')\nb = await tools.{namespace}__slow(name='beta')\nprint(b)\n",
             )
         ]
     )
 
     def stop_when_slow_starts() -> None:
-        # The user presses Stop while the program waits on its second call.
         assert signals.slow_started.wait(30)
         _press_stop(chat_session.id)
 
@@ -518,7 +517,6 @@ def test_stop_keeps_the_calls_a_program_made(
         for part in parts
     )
 
-    # A reload shows the same cancelled step with the call that ran.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
@@ -527,7 +525,6 @@ def test_stop_keeps_the_calls_a_program_made(
     assert (final.status, final.tool_call_count) == ("cancelled", 2)
     assert any("Hello, alpha!" in data for data in _nested_hello_data(replayed))
 
-    # The next turn's model learns which calls ran.
     follow_up = ChatLLM([Delta(content="Alpha was greeted.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "Alpha was greeted."
@@ -552,13 +549,13 @@ def test_stop_during_computation_saves_the_cancelled_program(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "busy",
-                f"await {namespace}__hello(name='alpha')\nprint('looping')\nwhile True:\n    pass\n",
+                f"await tools.{namespace}__hello(name='alpha')\nprint('looping')\nwhile True:\n    pass\n",
             )
         ]
     )
     started = time.monotonic()
-    # The live output shows the program in its busy loop on a sandbox worker.
     parts = send(
         chat_session.id,
         user,
@@ -587,15 +584,15 @@ def test_stop_during_computation_saves_the_cancelled_program(
         (f"{namespace}__hello", "ok")
     ]
 
-    # A reload shows the cancelled step.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
     [replayed] = chat_detail.packets
     assert final_deltas(replayed)[0].status == "cancelled"
 
-    # The sandbox replaced the killed worker: the next program runs.
-    follow_up = ChatLLM([code_step("next", "print(6 * 7)\n"), Delta(content="42.")])
+    follow_up = ChatLLM(
+        [code_step(OPENAI_CODE_MODE, "next", "print(6 * 7)\n"), Delta(content="42.")]
+    )
     assert final_answer(send(chat_session.id, user, follow_up, "Compute.")) == "42."
     assert "Output:\n42" in last_tool_text(follow_up, "next")
 
@@ -650,8 +647,9 @@ def test_a_program_generates_an_image(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "draw",
-                "images = await generate_image(prompt='A dog on a rocketship')\n"
+                "images = await tools.generate_image(prompt='A dog on a rocketship')\n"
                 "print(images[0]['file_id'])\n",
             ),
             Delta(content="Here is the dog."),
@@ -689,7 +687,7 @@ def test_a_program_generates_an_image(
     assert _image_final_placements(replayed) == [0]
 
 
-def test_wait_code_collects_the_result_of_a_yielded_cell(
+def test_wait_collects_the_result_of_a_yielded_cell(
     db_session: Session,
     make_test_user: MakeTestUser,
     mcp_server_url: str,
@@ -704,12 +702,13 @@ def test_wait_code_collects_the_result_of_a_yielded_cell(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "start",
                 "print('started')\nyield_control()\n"
-                f"greeting = await {namespace}__hello(name='alpha')\nprint(greeting['result'])\n"
+                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['structuredContent']['result'])\n"
                 "store('greeting', greeting)\n",
             ),
-            wait_step("wait", 1),
+            wait_step(OPENAI_CODE_MODE, "wait", 1),
             Delta(content="Done."),
         ]
     )
@@ -753,7 +752,11 @@ def test_wait_code_collects_the_result_of_a_yielded_cell(
 
     follow_up = ChatLLM(
         [
-            code_step("load", "print(load('greeting')['result'])\n"),
+            code_step(
+                OPENAI_CODE_MODE,
+                "load",
+                "print(load('greeting')['structuredContent']['result'])\n",
+            ),
             Delta(content="Read."),
         ]
     )
@@ -787,10 +790,11 @@ def test_a_cell_running_at_the_answer_gets_a_closing_record(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "start",
                 "yield_control()\n"
-                f"greeting = await {namespace}__hello(name='alpha')\nprint(greeting['result'])\n"
-                f"await {namespace}__slow(name='beta')\n",
+                f"greeting = await tools.{namespace}__hello(name='alpha')\nprint(greeting['structuredContent']['result'])\n"
+                f"await tools.{namespace}__slow(name='beta')\n",
             ),
             Delta(content="Answered early."),
         ],
@@ -841,7 +845,7 @@ def test_a_cell_running_at_the_answer_gets_a_closing_record(
     )
 
 
-def test_stop_during_wait_code_stops_the_cell(
+def test_stop_during_wait_stops_the_cell(
     db_session: Session,
     make_test_user: MakeTestUser,
     mcp_server_url: str,
@@ -856,15 +860,16 @@ def test_stop_during_wait_code_stops_the_cell(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "start",
-                f"import asyncio\nawait {namespace}__hello(name='alpha')\nprint('a')\n"
+                f"import asyncio\nawait tools.{namespace}__hello(name='alpha')\nprint('a')\n"
                 "yield_control()\nprint('b')\nawait asyncio.sleep(60)\n",
             ),
-            wait_step("wait", 1),
+            wait_step(OPENAI_CODE_MODE, "wait", 1),
         ]
     )
     started = time.monotonic()
-    # wait_code streams the output printed since the last observation.
+    # wait streams the output printed since the last observation.
     parts = send(
         chat_session.id,
         user,
@@ -897,7 +902,6 @@ def test_stop_during_wait_code_stops_the_cell(
     assert waited.result.is_error
     assert waited.result.text.startswith("Execution was cancelled in cell 1 after ")
 
-    # A later turn reads the end of the cell with the calls of all its observations.
     follow_up = ChatLLM([Delta(content="It was stopped.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "It was stopped."
@@ -940,11 +944,12 @@ def test_an_unobserved_commit_after_a_later_one_keeps_the_live_store(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "first",
-                f"yield_control()\nawait {namespace}__slow(name='a')\nstore('k', 'a')\n",
+                f"yield_control()\nawait tools.{namespace}__slow(name='a')\nstore('k', 'a')\n",
             ),
-            code_step("second", "store('k', 'b')\n"),
-            code_step("live", "print(load('k'))\n"),
+            code_step(OPENAI_CODE_MODE, "second", "store('k', 'b')\n"),
+            code_step(OPENAI_CODE_MODE, "live", "print(load('k'))\n"),
             Delta(content="Done."),
         ],
         gates={2: after_cell_1_completes},
@@ -971,7 +976,10 @@ def test_an_unobserved_commit_after_a_later_one_keeps_the_live_store(
     ] == ["completed"]
 
     follow_up = ChatLLM(
-        [code_step("next", "print(load('k'))\n"), Delta(content="Read.")]
+        [
+            code_step(OPENAI_CODE_MODE, "next", "print(load('k'))\n"),
+            Delta(content="Read."),
+        ]
     )
     assert final_answer(send(chat_session.id, user, follow_up, "Read k.")) == "Read."
     assert "Output:\na" in last_tool_text(follow_up, "next")
@@ -991,15 +999,14 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
         user=user,
         db_session=db_session,
     )
-    # A program can catch the error and sees the server's text.
     program = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "code",
-                "try:\n"
-                f"    await {namespace}__deny(name='onyx')\n"
-                "except Exception as error:\n"
-                "    print('caught', error)\n",
+                f"result = await tools.{namespace}__deny(name='onyx')\n"
+                "if result['isError']:\n"
+                "    print('caught', result['content'][0]['text'])\n",
             ),
             Delta(content="The server refused."),
         ]
@@ -1009,9 +1016,6 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     )
     assert f"Output:\ncaught {DENIED} for onyx" in last_tool_text(program, "code")
 
-    # A direct call returns the same text as an error result. The refusal is the
-    # tool's result, not a credentials failure. A direct call that succeeds reads
-    # the server's text, not its structured content.
     direct = ChatLLM(
         [
             Delta(
@@ -1043,8 +1047,10 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     assert json.loads(last_tool_text(direct, "direct")) == {
         "error": f"{DENIED} for onyx"
     }
+    # The text only repeats the structured content, so the model reads it
+    # once, without FastMCP's {"result": ...} wrapper.
     assert json.loads(last_tool_text(direct, "greet")) == {
-        "tool_result": "Hello, onyx!"
+        "structured_content": "Hello, onyx!"
     }
 
     rows = {
@@ -1071,7 +1077,7 @@ def test_mcp_media_results_reach_the_model_as_their_text(
 ) -> None:
     user = make_test_user("code_mode_mcp_media_user")
     persona, namespace = _persona_with_mcp_tool(
-        db_session, user, mcp_server_url, tool_names=("chart",)
+        db_session, user, mcp_server_url, tool_names=("chart",), output_schema=None
     )
     chat_session = create_chat_session_from_request(
         chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
@@ -1080,7 +1086,11 @@ def test_mcp_media_results_reach_the_model_as_their_text(
     )
     program = ChatLLM(
         [
-            code_step("code", f"print(await {namespace}__chart(name='q2'))\n"),
+            code_step(
+                OPENAI_CODE_MODE,
+                "code",
+                f"print(await tools.{namespace}__chart(name='q2'))\n",
+            ),
             Delta(content="Charted."),
         ]
     )
@@ -1131,31 +1141,36 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "find",
-                "[match] = await tool_search('say hi', limit=1)\n"
+                "[match] = (await tool_search('say hi', limit=1))['tools']\n"
                 "print(match['name'])\n"
-                "print(match['stub'])\n"
-                f"greeting = await {namespace}__hello(name='alpha')\n"
-                "print(greeting['result'])\n",
+                "print(match['description'])\n"
+                f"greeting = await tools.{namespace}__hello(name='alpha')\n"
+                "print(greeting['structuredContent']['result'])\n",
             ),
             Delta(content="Found it."),
         ]
     )
     assert final_answer(send(chat_session.id, user, llm, "Say hi.")) == "Found it."
 
-    # MCP functions are deferred: the description names the server, not the stub.
+    # MCP functions are deferred: the description lists their namespace with
+    # the first line of the integration's description, not the stub.
     [description] = [
         tool["function"]["description"]
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == "execute_code"
     ]
-    assert f"the MCP server `{namespace}`" in description
+    assert (
+        f"call each by the name in its stub):\n  - {namespace}: Greets people "
+        "by name.\n" in description
+    )
+    assert "Sends no email." not in description
     assert f"{namespace}__hello" not in description
 
     text = last_tool_text(llm, "find")
     assert f"Output:\n{namespace}__hello\n" in text
-    # The stub types the result from the server's output schema.
-    assert f"-> Mcp{persona.tools[0].mcp_server_id}AcmeHelloResult" in text
+    assert f"-> Mcp{namespace.split('__')[1]}AcmeHelloResult" in text
     assert text.rstrip().endswith("Hello, alpha!")
 
 
@@ -1178,10 +1193,13 @@ def test_a_program_receives_the_structured_result_of_an_mcp_tool(
         db_session=db_session,
     )
     program = (
-        f"forecast = await {namespace}__forecast(name='Oslo')\n"
-        "print(type(forecast).__name__, forecast['city'], forecast['high'] + 1)\n"
+        f"forecast = await tools.{namespace}__forecast(name='Oslo')\n"
+        "content = forecast['structuredContent']\n"
+        "print(type(content).__name__, content['city'], content['high'] + 1)\n"
     )
-    llm = ChatLLM([code_step("code", program), Delta(content="Forecasted.")])
+    llm = ChatLLM(
+        [code_step(OPENAI_CODE_MODE, "code", program), Delta(content="Forecasted.")]
+    )
     assert final_answer(send(chat_session.id, user, llm, "Forecast Oslo.")) == (
         "Forecasted."
     )
@@ -1198,7 +1216,7 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
 ) -> None:
     """An input that arrives while a tool runs waits for the next step boundary.
 
-    In code mode it arrives while `wait_code` waits for a yielded program.
+    In code mode it arrives while `wait` waits for a yielded program.
     """
     user = make_test_user("code_mode_step_input_user")
     persona, namespace = _persona_with_mcp_tool(
@@ -1212,12 +1230,13 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
     if code_mode:
         steps = [
             code_step(
+                OPENAI_CODE_MODE,
                 "start",
                 "yield_control()\n"
-                f"reply = await {namespace}__slow(name='alpha')\n"
-                "print(reply['result'])\n",
+                f"reply = await tools.{namespace}__slow(name='alpha')\n"
+                "print(reply['structuredContent']['result'])\n",
             ),
-            wait_step("waited", 1),
+            wait_step(OPENAI_CODE_MODE, "waited", 1),
             Delta(content="Done."),
         ]
     else:
@@ -1225,14 +1244,12 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
             tool_step(f"{namespace}__slow", "waited", {"name": "alpha"}),
             Delta(content="Done."),
         ]
-    # The step whose tool is running when the input arrives, and the next one.
     running_step = len(steps) - 2
     incoming = "Use the newer source"
 
     def arrive_while_the_tool_runs() -> None:
         def arrive() -> None:
             assert signals.slow_started.wait(30)
-            # The user sends to the running response, which reads it later.
             with Session(db_session.get_bind()) as session:
                 submit_human_message__no_commit(
                     session,
@@ -1241,6 +1258,7 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
                     delivery=MessageDelivery.SEND,
                     target_response_id=None,
                     turn_preparing=False,
+                    mentions=[],
                 )
                 session.commit()
             signals.slow_release.set()

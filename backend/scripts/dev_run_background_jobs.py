@@ -1,8 +1,10 @@
 import os
 import subprocess
+import sys
 import threading
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CELERY = [sys.executable, "-m", "celery"]
 
 
 def monitor_process(process_name: str, process: subprocess.Popen) -> None:
@@ -20,7 +22,7 @@ def monitor_process(process_name: str, process: subprocess.Popen) -> None:
 
 def run_jobs() -> None:
     cmd_worker_primary = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.primary",
         "worker",
@@ -29,12 +31,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=primary@%n",
-        "-Q",
-        "celery",
     ]
 
     cmd_worker_light = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.light",
         "worker",
@@ -43,12 +43,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
         "--hostname=light@%n",
-        "-Q",
-        "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup,index_reclaim,capability_checks_draft",
     ]
 
     cmd_worker_docprocessing = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.docprocessing",
         "worker",
@@ -57,11 +55,22 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docprocessing@%n",
-        "--queues=docprocessing,port",
+    ]
+
+    cmd_worker_docconversion = [
+        *CELERY,
+        "-A",
+        "onyx.background.celery.versioned_apps.docconversion",
+        "worker",
+        "--pool=threads",
+        "--concurrency=2",
+        "--prefetch-multiplier=1",
+        "--loglevel=INFO",
+        "--hostname=docconversion@%n",
     ]
 
     cmd_worker_docfetching = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.docfetching",
         "worker",
@@ -70,11 +79,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docfetching@%n",
-        "--queues=connector_doc_fetching",
     ]
 
     cmd_worker_heavy = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.heavy",
         "worker",
@@ -83,12 +91,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=heavy@%n",
-        "-Q",
-        "connector_pruning,connector_doc_permissions_sync,connector_external_group_sync,csv_generation,sandbox,capability_checks",
     ]
 
     cmd_worker_monitoring = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.monitoring",
         "worker",
@@ -97,12 +103,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=monitoring@%n",
-        "-Q",
-        "monitoring",
     ]
 
     cmd_worker_user_file_processing = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.user_file_processing",
         "worker",
@@ -111,12 +115,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=user_file_processing@%n",
-        "-Q",
-        "user_file_processing,user_file_project_sync,user_file_delete,user_file_port",
     ]
 
     cmd_worker_scheduled_tasks = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.scheduled_tasks",
         "worker",
@@ -125,12 +127,10 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=scheduled_tasks@%n",
-        "-Q",
-        "scheduled_tasks",
     ]
 
     cmd_beat = [
-        "celery",
+        *CELERY,
         "-A",
         "onyx.background.celery.versioned_apps.beat",
         "beat",
@@ -142,6 +142,7 @@ def run_jobs() -> None:
         ("LIGHT", cmd_worker_light),
         ("DOCPROCESSING", cmd_worker_docprocessing),
         ("DOCFETCHING", cmd_worker_docfetching),
+        ("DOCCONVERSION", cmd_worker_docconversion),
         ("HEAVY", cmd_worker_heavy),
         ("MONITORING", cmd_worker_monitoring),
         ("USER_FILE_PROCESSING", cmd_worker_user_file_processing),

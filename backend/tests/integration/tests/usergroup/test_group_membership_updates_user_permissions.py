@@ -1,6 +1,6 @@
 import os
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import update
 
@@ -38,7 +38,7 @@ def _set_membership_is_manager(user_id: str, group_id: int, value: bool) -> None
 
 def _set_members(
     group_id: int, user_ids: list[str], admin_user: DATestUser
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/manage/admin/user-group/{group_id}",
         json={"user_ids": user_ids, "cc_pair_ids": []},
@@ -58,14 +58,12 @@ def test_user_gets_permissions_when_added_to_group(admin_user: DATestUser) -> No
     assert "basic" in initial_permissions
     assert "add:agents" not in initial_permissions
 
-    # Create a new group and add basic_user
     group = UserGroupManager.create(
         name="perm-test-group",
         user_ids=[admin_user.id, basic_user.id],
         user_performing_action=admin_user,
     )
 
-    # Grant a non-basic permission to the group and recompute
     with get_session_with_current_tenant() as db_session:
         db_group = db_session.get(UserGroupModel, group.id)
         assert db_group is not None
@@ -107,11 +105,9 @@ def test_group_permission_change_propagates_to_all_members(
         user_performing_action=admin_user,
     )
 
-    # Neither user should have add:agents yet
     for u in (user_a, user_b):
         assert "add:agents" not in UserManager.get_permissions(u)
 
-    # Grant add:agents to the group, then batch-recompute
     with get_session_with_current_tenant() as db_session:
         grant = PermissionGrant(
             group_id=group.id,

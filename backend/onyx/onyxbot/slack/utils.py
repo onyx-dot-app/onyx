@@ -584,7 +584,6 @@ def read_slack_thread(
                 is_onyx_bot_response = True
 
             if is_onyx_bot_response:
-                # OnyxBot response
                 message_type = MessageType.ASSISTANT
                 user_sem_id = "Assistant"
 
@@ -615,8 +614,6 @@ def read_slack_thread(
                 )
                 user_sem_id = bot_user_name or "Unknown" + " Bot"
 
-                # For other bots, just use the text as we have no way of knowing that the
-                # useful portion is
                 message = reply.get("text")
                 if not message:
                     message = (
@@ -646,7 +643,6 @@ class SlackRateLimiter:
         self.waiting_questions: list[int] = []
 
     def refill(self) -> None:
-        # If elapsed time is greater than the period, reset the active question count
         if (time.time() - self.last_reset_time) > 60:
             self.active_question = 0
             self.last_reset_time = time.time()

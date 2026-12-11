@@ -24,13 +24,14 @@ but the bytes themselves live only here:
 - Files attached to chats and images generated in chats
 - Files uploaded to projects and the user library
 - Documents uploaded through the File connector
-- Craft sandbox snapshots and coding history
+- Sandbox snapshots and session files
 - Enterprise branding assets such as the logo
 - Images and attachments extracted from connector documents during indexing
 - Indexing checkpoints, generated reports, and query history and log exports
 
-Starting the new store empty would break every attachment in old chats, lose uploaded documents and Craft work for good,
-and drop the branding. Only the connector images come back on a re-index.
+Starting the new store empty would break every attachment in old chats,
+lose uploaded documents and sandbox files for good, and drop the branding.
+Only the connector images come back on a re-index.
 
 ## Migration
 
@@ -259,5 +260,5 @@ false` once the copy completes.
 <Warning>
   Upgrade through `v5.0.0` and let the copy complete before moving to a release that no longer bundles MinIO.
   Skipping it leaves your files in a MinIO volume that the newer release does not read, and every chat attachment,
-  upload, Craft snapshot and branding asset is unavailable until you go back and run the copy.
+  upload, sandbox snapshot and branding asset is unavailable until you go back and run the copy.
 </Warning>

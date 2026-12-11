@@ -18,8 +18,6 @@
 
 import posthog from "posthog-js";
 
-// ─── Event Registry ────────────────────────────────────────────────────────
-
 /**
  * All tracked PostHog event names.
  *
@@ -28,17 +26,11 @@ import posthog from "posthog-js";
  */
 export enum AnalyticsEvent {
   CONFIGURED_LLM_PROVIDER = "configured_llm_provider",
-  COMPLETED_CRAFT_ONBOARDING = "completed_craft_onboarding",
-  SENT_CRAFT_MESSAGE = "sent_craft_message",
-  SAW_CRAFT_INTRO = "saw_craft_intro",
   CLICKED_GO_HOME = "clicked_go_home",
-  CLICKED_TRY_CRAFT = "clicked_try_craft",
-  CLICKED_CRAFT_IN_SIDEBAR = "clicked_craft_in_sidebar",
   RELEASE_NOTIFICATION_CLICKED = "release_notification_clicked",
   EXTENSION_CHAT_QUERY = "extension_chat_query",
+  CLICKED_SUGGESTED_QUESTION = "clicked_suggested_question",
 }
-
-// ─── Shared Enums ──────────────────────────────────────────────────────────
 
 /**
  * Identifies which surface triggered an LLM provider configuration.
@@ -47,10 +39,7 @@ export enum AnalyticsEvent {
 export enum LLMProviderConfiguredSource {
   ADMIN_PAGE = "admin_page",
   CHAT_ONBOARDING = "chat_onboarding",
-  CRAFT_ONBOARDING = "craft_onboarding",
 }
-
-// ─── Event Property Types ──────────────────────────────────────────────────
 
 /**
  * Maps each `AnalyticsEvent` to its required property shape.
@@ -68,12 +57,7 @@ interface AnalyticsEventProperties {
     /** Which surface the user configured the provider from. */
     source: LLMProviderConfiguredSource;
   };
-  [AnalyticsEvent.COMPLETED_CRAFT_ONBOARDING]: void;
-  [AnalyticsEvent.SENT_CRAFT_MESSAGE]: void;
-  [AnalyticsEvent.SAW_CRAFT_INTRO]: void;
   [AnalyticsEvent.CLICKED_GO_HOME]: void;
-  [AnalyticsEvent.CLICKED_TRY_CRAFT]: void;
-  [AnalyticsEvent.CLICKED_CRAFT_IN_SIDEBAR]: void;
   [AnalyticsEvent.RELEASE_NOTIFICATION_CLICKED]: {
     /** Semver string of the release that was clicked, if available. */
     version: string | undefined;
@@ -88,9 +72,13 @@ interface AnalyticsEventProperties {
     /** Whether deep research mode was active. */
     deep_research: boolean;
   };
+  [AnalyticsEvent.CLICKED_SUGGESTED_QUESTION]: {
+    /** 0-based place among the buttons shown. */
+    position: number;
+    /** From the person's own documents rather than company-wide ones. */
+    private: boolean;
+  };
 }
-
-// ─── Typed Track Function ──────────────────────────────────────────────────
 
 /**
  * Fire a PostHog analytics event.
@@ -101,7 +89,7 @@ interface AnalyticsEventProperties {
  *
  * @example
  * // Event with no properties:
- * track(AnalyticsEvent.SENT_CRAFT_MESSAGE);
+ * track(AnalyticsEvent.CLICKED_GO_HOME);
  *
  * // Event with required properties:
  * track(AnalyticsEvent.CONFIGURED_LLM_PROVIDER, {

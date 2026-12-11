@@ -82,7 +82,6 @@ def github_test_env_setup(
     # Reset all resources before setting up the test environment
     reset_all()
 
-    # Get user emails from environment (with fallbacks)
     admin_email = os.environ.get("ONYX_GITHUB_ADMIN_EMAIL", "admin@example.com")
     test_user_1_email = os.environ.get(
         "ONYX_GITHUB_TEST_USER_1_EMAIL", "subash@onyx.app"
@@ -96,15 +95,12 @@ def github_test_env_setup(
             "Skipping GitHub test environment setup due to missing environment variables"
         )
 
-    # Create users
     admin_user: DATestUser = UserManager.create(email=admin_email)
     test_user_1: DATestUser = UserManager.create(email=test_user_1_email)
     test_user_2: DATestUser = UserManager.create(email=test_user_2_email)
 
-    # Create LLM provider - required for document search to work
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # Create GitHub credentials
     github_credentials = {
         "github_access_token": github_access_token,
     }
@@ -115,7 +111,6 @@ def github_test_env_setup(
         user_performing_action=admin_user,
     )
 
-    # Create GitHub connector
     github_connector: DATestConnector = ConnectorManager.create(
         name="GitHub Test Connector",
         input_type=InputType.POLL,
@@ -130,7 +125,6 @@ def github_test_env_setup(
         user_performing_action=admin_user,
     )
 
-    # Create CC pair linking connector and credential
     github_cc_pair: DATestCCPair = CCPairManager.create(
         credential_id=github_credential.id,
         connector_id=github_connector.id,

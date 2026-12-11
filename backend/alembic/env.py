@@ -17,13 +17,27 @@ from sqlalchemy import pool
 from sqlalchemy import text
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.engine.base import Connection
+from sqlalchemy.schema import (
+    Column,
+    ColumnCollectionConstraint,
+    Constraint,
+    Index,
+    SchemaItem,
+    Table,
+)
 import os
+import time
 from itertools import chain
 import asyncio
 import logging
 from logging.config import fileConfig
+from collections.abc import Collection
+from collections.abc import Mapping
+from typing import Any
 
 from alembic import context
+from alembic.runtime.migration import MigrationContext
+from alembic.runtime.migration import MigrationInfo
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import create_async_engine
 from onyx.configs.constants import SSL_CERT_FILE
@@ -39,10 +53,12 @@ from celery.backends.database.session import (
 )
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.utils.variable_functionality import set_is_ee_if_available
+from onyx.utils.encryption import validate_encryption_configuration
 
 # Match the app processes' edition so migrations that use versioned
 # implementations (e.g. encrypt_string_to_bytes) resolve the EE variants.
 set_is_ee_if_available()
+validate_encryption_configuration()
 
 # Make sure in alembic.ini [logger_root] level=INFO is set or most logging will be
 # hidden! (defaults to level=WARN)
@@ -59,7 +75,116 @@ if config.config_file_name is not None and config.attributes.get(
 
 target_metadata = [Base.metadata, ResultModelBase.metadata]
 
+# Tables that stay in the database for rollback after their model was deleted.
+# Without this filter, autogenerate proposes to drop them.
+_TABLES_KEPT_WITHOUT_MODEL = frozenset(
+    {
+        "external_app__skill",
+        "external_app_user_credential",
+        "mcp_server__user",
+        "mcp_server_user_preference",
+        "oauth_user_token",
+        "scheduled_task_action_policy",
+        "scheduled_task_enabled_app",
+        "skill__user",
+        "skill__user_group",
+        "tool_user_preference",
+        "user_action_policy",
+        "user_skill_preference",
+        "workspace_action_policy",
+    }
+)
+
+# Columns of a mapped table that stay in the database for rollback after they
+# left the model, and the indexes and constraints that use them.
+_COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
+    ("skill", column)
+    for column in (
+        "bundle_file_id",
+        "bundle_sha256",
+        "is_valid",
+        "author_user_id",
+        "public_permission",
+        "installation_policy",
+    )
+)
+# Kept indexes that the column rule above does not catch, for example one
+# that uses a kept column only in its predicate.
+_INDEXES_KEPT_WITHOUT_MODEL = frozenset({"uq_skill_automatic_name"})
+
+
+def include_object(
+    object_: SchemaItem,
+    _name: str | None,
+    _type: str,
+    reflected: bool,
+    compare_to: SchemaItem | None,
+) -> bool:
+    if not reflected or compare_to is not None:
+        return True
+    if isinstance(object_, Table):
+        return object_.name not in _TABLES_KEPT_WITHOUT_MODEL
+    if isinstance(object_, Column):
+        table = object_.table
+        return table is None or (
+            table.name not in _TABLES_KEPT_WITHOUT_MODEL
+            and (table.name, object_.name) not in _COLUMNS_KEPT_WITHOUT_MODEL
+        )
+    if isinstance(object_, (Constraint, Index)):
+        table = object_.table
+        return table is None or (
+            table.name not in _TABLES_KEPT_WITHOUT_MODEL
+            and object_.name not in _INDEXES_KEPT_WITHOUT_MODEL
+            and not (
+                isinstance(object_, (ColumnCollectionConstraint, Index))
+                and any(
+                    (table.name, column.name) in _COLUMNS_KEPT_WITHOUT_MODEL
+                    for column in object_.columns
+                )
+            )
+        )
+    return True
+
+
 logger = logging.getLogger(__name__)
+
+# The number of slowest revisions that the per-schema summary names.
+_SLOWEST_REVISIONS_LOGGED = 10
+
+
+class _RevisionTimer:
+    """Times each revision of one schema's run, and logs one summary line."""
+
+    def __init__(self) -> None:
+        self._start = time.perf_counter()
+        self._last = self._start
+        self._durations: list[tuple[str, float]] = []
+
+    def on_version_apply(
+        self,
+        ctx: MigrationContext,  # noqa: ARG002
+        step: MigrationInfo,
+        heads: Collection[Any],  # noqa: ARG002
+        run_args: Mapping[str, Any],  # noqa: ARG002
+    ) -> None:
+        now = time.perf_counter()
+        self._durations.append((str(step.up_revision_id), now - self._last))
+        self._last = now
+
+    def log_summary(self, schema_name: str) -> None:
+        if not self._durations:
+            return
+        slowest = sorted(self._durations, key=lambda item: item[1], reverse=True)
+        logger.info(
+            "Migration timing: schema=%s revisions=%d seconds=%.2f slowest_ms=%s",
+            schema_name,
+            len(self._durations),
+            time.perf_counter() - self._start,
+            ",".join(
+                f"{revision}:{seconds * 1000:.0f}"
+                for revision, seconds in slowest[:_SLOWEST_REVISIONS_LOGGED]
+            ),
+        )
 
 
 def connection_url(shard_name: str | None = None) -> str:
@@ -256,14 +381,17 @@ def do_run_migrations(
     # on another server connection behind PgBouncer transaction pooling.
     pin_search_path_per_transaction(connection, schema_name)
 
+    timer = _RevisionTimer()
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
         version_table_schema=schema_name,
         include_schemas=True,
+        include_object=include_object,
         compare_type=True,
         compare_server_default=True,
         script_location=config.get_main_option("script_location"),
+        on_version_apply=timer.on_version_apply,
     )
 
     # Migrations may call into code that reads CURRENT_TENANT_ID_CONTEXTVAR
@@ -275,6 +403,7 @@ def do_run_migrations(
             context.run_migrations()
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+        timer.log_summary(schema_name)
 
 
 def create_migration_engine(target_url: str) -> AsyncEngine:
@@ -533,18 +662,26 @@ def run_migrations_online() -> None:
         with connectable.connect() as connection:
             pin_search_path_per_transaction(connection, schema_name)
 
+            timer = _RevisionTimer()
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
-                version_table_schema=schema_name,
-                include_schemas=True,
+                version_table_schema=(
+                    None if schema_name == POSTGRES_DEFAULT_SCHEMA else schema_name
+                ),
+                include_schemas=schema_name != POSTGRES_DEFAULT_SCHEMA,
+                include_object=include_object,
                 compare_type=True,
                 compare_server_default=True,
                 script_location=config.get_main_option("script_location"),
+                on_version_apply=timer.on_version_apply,
             )
 
-            with context.begin_transaction():
-                context.run_migrations()
+            try:
+                with context.begin_transaction():
+                    context.run_migrations()
+            finally:
+                timer.log_summary(schema_name)
 
             # Commit the transaction to ensure changes are visible to next migration
             connection.commit()

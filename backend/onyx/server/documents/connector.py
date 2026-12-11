@@ -13,7 +13,6 @@ from fastapi import (
     Depends,
     File,
     Form,
-    HTTPException,
     Query,
     Request,
     Response,
@@ -42,6 +41,7 @@ from onyx.configs.app_configs import (
     WEB_DOMAIN,
 )
 from onyx.configs.constants import (
+    CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     ONYX_METADATA_FILENAME,
     PUBLIC_API_TAGS,
     DocumentSource,
@@ -81,6 +81,7 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -106,6 +107,7 @@ from onyx.db.connector_credential_pair import (
     verify_user_can_edit_connector,
     verify_user_can_manage_all_cc_pairs,
 )
+from onyx.db.connector_edit_requests import request_prune__no_commit
 from onyx.db.connector_event_inbox import get_active_event_cc_pairs
 from onyx.db.credentials import (
     create_credential,
@@ -124,6 +126,7 @@ from onyx.db.enums import (
     IndexingMode,
     Permission,
     ProcessingMode,
+    UsageType,
 )
 from onyx.db.federated import fetch_all_federated_connectors_parallel
 from onyx.db.file_record import (
@@ -145,6 +148,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
+from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -162,6 +166,8 @@ from onyx.file_store.file_store import (
     FileStore,
     get_default_file_store,
 )
+
+# no-direct-redis: allow client for a Celery task helper
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.server.documents.capability_check_runs import (
@@ -203,10 +209,17 @@ from onyx.server.documents.models import (
     ObjectCreationIdResponse,
     RunConnectorRequest,
     SourceSummary,
+    StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import (
+    check_connector_cap,
+    check_storage_limit,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -220,6 +233,7 @@ from onyx.utils.threadpool_concurrency import (
     CallableProtocol,
     run_functions_tuples_in_parallel,
 )
+from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_CONNECTOR_FILE_MAX_MB
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -232,6 +246,14 @@ SEEN_ZIP_DETAIL = "Only one zip file is allowed per file connector, \
 use the ingestion APIs for multiple files"
 
 MAX_UNZIPPED_BYTES = 500 * 1024 * 1024
+_BYTES_PER_MB = 1024 * 1024
+# Bytes one file uploaded to a File connector may have. None: no limit.
+CONNECTOR_FILE_MAX_BYTES: int | None = (
+    PLAYGROUND_CONNECTOR_FILE_MAX_MB * _BYTES_PER_MB if IS_PLAYGROUND else None
+)
+_CONNECTOR_UPLOAD_ORIGINS = frozenset(
+    {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
+)
 _CONTENT_HASHED_ORIGINS = frozenset(
     {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
 )
@@ -322,7 +344,6 @@ def check_drive_tokens(
             source=DocumentSource.GOOGLE_DRIVE,
         )
     except GoogleUnreachableError as e:
-        # No answer from Google says nothing about the token.
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, str(e)) from e
     if google_drive_creds is None:
         return AuthStatus(authenticated=False)
@@ -333,6 +354,7 @@ def save_zip_metadata_to_file_store(
     zf: zipfile.ZipFile,
     file_store: FileStore,
     file_metadata: dict[str, Any] | None = None,
+    max_file_bytes: int | None = None,
 ) -> tuple[str | None, int]:
     """
     Extract .onyx_metadata.json from zip and save to file store.
@@ -343,7 +365,11 @@ def save_zip_metadata_to_file_store(
         metadata_bytes: bytes = read_zip_member(
             zf,
             metadata_file_info,
-            max_bytes=min(MAX_ZIP_MEMBER_DECOMPRESSED_BYTES, MAX_UNZIPPED_BYTES),
+            max_bytes=min(
+                MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+                MAX_UNZIPPED_BYTES,
+                max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+            ),
         )
         try:
             json.loads(metadata_bytes)
@@ -410,6 +436,79 @@ def _uploaded_file_metadata(
     return metadata or None
 
 
+def _should_process_file(file_path: str) -> bool:
+    """False for a zip entry with a hidden part in its path, such as macOS
+    metadata."""
+    normalized_path = os.path.normpath(file_path)
+    return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+
+
+def _upload_size(file: UploadFile) -> int:
+    if file.size is not None:
+        return file.size
+    file.file.seek(0, os.SEEK_END)
+    size = file.file.tell()
+    file.file.seek(0)
+    return size
+
+
+def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
+    """Each file an upload stores, with its size. With ``unzip``, each file in
+    a zip, by the size its entry declares; extraction enforces the real size."""
+    sizes: list[StoredFileSize] = []
+    for file in files:
+        if not file.filename:
+            continue
+        file_sizes = [StoredFileSize(name=file.filename, size=_upload_size(file))]
+        if unzip and is_zip_file(file):
+            try:
+                with zipfile.ZipFile(file.file, "r") as zf:
+                    file_sizes = [
+                        StoredFileSize(
+                            name=os.path.basename(info.filename),
+                            size=info.file_size,
+                            charged=info.filename != ONYX_METADATA_FILENAME,
+                        )
+                        for info in map(zf.getinfo, zf.namelist())
+                        if not info.is_dir()
+                        and (
+                            _should_process_file(info.filename)
+                            or info.filename == ONYX_METADATA_FILENAME
+                        )
+                    ]
+            except zipfile.BadZipFile:
+                # Not a zip after all: the save below reports it.
+                pass
+            file.file.seek(0)
+        sizes.extend(file_sizes)
+    return sizes
+
+
+def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
+    for file in sizes:
+        if file.size > max_bytes:
+            raise OnyxError(
+                OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                f"This is a playground limit. {file.name} is "
+                f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
+                f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
+                "smaller file, or talk to sales to raise it.",
+            )
+
+
+def _delete_saved_uploads(file_ids: list[str | None]) -> None:
+    """Deletes the files a failed upload saved before it failed. The caller
+    never learns their ids, and they would count toward the storage limit."""
+    file_store = get_default_file_store()
+    for file_id in file_ids:
+        if file_id is None:
+            continue
+        try:
+            file_store.delete_file(file_id, error_on_missing=False)
+        except Exception:
+            logger.exception("Could not delete %s after a failed upload", file_id)
+
+
 def upload_files(
     files: list[UploadFile],
     file_origin: FileOrigin = FileOrigin.CONNECTOR,
@@ -417,13 +516,20 @@ def upload_files(
     staged_for_cc_pair_id: int | None = None,
 ) -> FileUploadResponse:
     """Saves the uploads to the file store. Connector files record the sha256
-    of their bytes. ``staged_for_cc_pair_id`` marks every saved file as
-    staged for that pair's edit (see ``file_connector_staging``)."""
-
-    # Skip directories and known macOS metadata entries
-    def should_process_file(file_path: str) -> bool:
-        normalized_path = os.path.normpath(file_path)
-        return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+    of their bytes and are held to ``CONNECTOR_FILE_MAX_BYTES``. On the
+    playground the upload is held to the tenant's storage limit
+    (``check_storage_limit``). ``staged_for_cc_pair_id`` marks every saved
+    file as staged for that pair's edit (see ``file_connector_staging``)."""
+    max_file_bytes = (
+        CONNECTOR_FILE_MAX_BYTES if file_origin in _CONNECTOR_UPLOAD_ORIGINS else None
+    )
+    if IS_PLAYGROUND:
+        sizes = _upload_sizes(files, unzip)
+        if max_file_bytes is not None:
+            _refuse_files_over(sizes, max_file_bytes)
+        check_storage_limit(
+            get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
+        )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []
@@ -439,7 +545,7 @@ def upload_files(
 
             if is_zip_file(file):
                 if seen_zip:
-                    raise HTTPException(status_code=400, detail=SEEN_ZIP_DETAIL)
+                    raise OnyxError(OnyxErrorCode.BAD_REQUEST, SEEN_ZIP_DETAIL)
                 seen_zip = True
 
                 # Validate the zip by opening it (catches corrupt/non-zip files)
@@ -452,13 +558,14 @@ def upload_files(
                                 zf,
                                 file_store,
                                 _uploaded_file_metadata(staged_for_cc_pair_id),
+                                max_file_bytes,
                             )
                         )
                         for file_info in zf.namelist():
                             if zf.getinfo(file_info).is_dir():
                                 continue
 
-                            if not should_process_file(file_info):
+                            if not _should_process_file(file_info):
                                 continue
 
                             sub_file_bytes: bytes = read_zip_member(
@@ -467,6 +574,7 @@ def upload_files(
                                 max_bytes=min(
                                     MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                     MAX_UNZIPPED_BYTES - unzipped_bytes,
+                                    max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                 ),
                             )
                             unzipped_bytes += len(sub_file_bytes)
@@ -490,7 +598,6 @@ def upload_files(
                             deduped_file_names.append(os.path.basename(file_info))
                         continue
 
-                # Store the zip as-is (unzip=False)
                 file.file.seek(0)
                 file_id = file_store.save_file(
                     content=file.file,
@@ -518,9 +625,14 @@ def upload_files(
             deduped_file_names.append(file.filename)
 
     except ZipSizeLimitError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    except Exception:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
+        raise
     return FileUploadResponse(
         file_paths=deduped_file_paths,
         file_names=deduped_file_names,
@@ -552,12 +664,11 @@ def _fetch_and_check_file_connector_cc_pair_permissions(
 ) -> ConnectorCredentialPair:
     cc_pair = fetch_connector_credential_pair_for_connector(db_session, connector_id)
     if cc_pair is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No Connector-Credential Pair found for this connector",
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND,
+            "No Connector-Credential Pair found for this connector",
         )
 
-    # The file list is connector config shared by every pair on the connector.
     if not verify_user_can_manage_all_cc_pairs(
         get_cc_pair_ids_for_connector(db_session, connector_id),
         db_session,
@@ -603,11 +714,11 @@ def list_connector_files(
     """
     connector = fetch_connector_by_id(connector_id, db_session)
     if connector is None:
-        raise HTTPException(status_code=404, detail="Connector not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector not found")
 
     if connector.source != DocumentSource.FILE:
-        raise HTTPException(
-            status_code=400, detail="This endpoint only works with file connectors"
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "This endpoint only works with file connectors"
         )
 
     # READ is the obvious choice for a read, but its filter passes any public
@@ -638,10 +749,6 @@ def list_connector_files(
     file_locations = all_file_locations[page_start:page_end]
     file_names = file_names[page_start:page_end]
 
-    # Single batched query — per-file record + object-store size lookups made
-    # this endpoint O(N) round-trips and unusably slow for large connectors.
-    # A record-lookup failure degrades to basic entries (id + name) rather
-    # than failing the whole listing, matching the old per-file behavior.
     records_by_id: dict[str, FileRecord] = {}
     try:
         records_by_id = {
@@ -709,7 +816,6 @@ def list_connector_files(
                 if record.file_size is not None
                 else backfilled_sizes.get(file_id)
             )
-            # The missing-object sentinel (negative) renders as unknown.
             file_size = raw_size if raw_size is not None and raw_size >= 0 else None
             upload_date = record.created_at.isoformat() if record.created_at else None
         files.append(
@@ -741,15 +847,13 @@ def update_connector_files(
     files = files or []
     connector = fetch_connector_by_id(connector_id, db_session)
     if connector is None:
-        raise HTTPException(status_code=404, detail="Connector not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector not found")
 
     if connector.source != DocumentSource.FILE:
-        raise HTTPException(
-            status_code=400, detail="This endpoint only works with file connectors"
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "This endpoint only works with file connectors"
         )
 
-    # Get the connector-credential pair for indexing/pruning triggers and validate
-    # user permissions for file management. The file list is the connector's config.
     cc_pair = _fetch_and_check_file_connector_cc_pair_permissions(
         connector_id=connector_id,
         user=user,
@@ -757,25 +861,21 @@ def update_connector_files(
         access_level=CCPairAccessLevel.EDIT,
     )
 
-    # Parse file IDs to remove
     try:
         file_ids_list = json.loads(file_ids_to_remove)
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid file_ids_to_remove format")
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid file_ids_to_remove format")
 
     if not isinstance(file_ids_list, list):
-        raise HTTPException(
-            status_code=400,
-            detail="file_ids_to_remove must be a JSON-encoded list",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "file_ids_to_remove must be a JSON-encoded list"
         )
 
-    # Get current connector config
     current_config = connector.connector_specific_config
     current_file_locations = current_config.get("file_locations", [])
     current_file_names = current_config.get("file_names", [])
     current_zip_metadata_file_id = current_config.get("zip_metadata_file_id")
 
-    # Load existing metadata from file store if available
     file_store = get_default_file_store()
     current_zip_metadata: dict[str, Any] = {}
     if current_zip_metadata_file_id:
@@ -791,12 +891,11 @@ def update_connector_files(
                 current_zip_metadata = loaded_metadata
         except Exception as e:
             logger.warning("Failed to load existing metadata file: %s", e)
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to load existing connector metadata file",
+            raise OnyxError(
+                OnyxErrorCode.INTERNAL_ERROR,
+                "Failed to load existing connector metadata file",
             )
 
-    # Upload new files if any
     new_file_paths = []
     new_file_names_list = []
     new_zip_metadata_file_id: str | None = None
@@ -808,7 +907,6 @@ def update_connector_files(
         new_file_names_list = upload_response.file_names
         new_zip_metadata_file_id = upload_response.zip_metadata_file_id
 
-        # Load new metadata from file store if available
         if new_zip_metadata_file_id:
             try:
                 metadata_io = file_store.read_file(
@@ -823,7 +921,6 @@ def update_connector_files(
             except Exception as e:
                 logger.warning("Failed to load new metadata file: %s", e)
 
-    # Remove specified files
     files_to_remove_set = set(file_ids_list)
 
     # Normalize file_names for backwards compatibility with legacy data
@@ -844,18 +941,15 @@ def update_connector_files(
         else:
             removed_file_names.add(file_name)
 
-    # Combine remaining files with new files
     final_file_locations = remaining_file_locations + new_file_paths
     final_file_names = remaining_file_names + new_file_names_list
 
-    # Validate that at least one file remains
     if not final_file_locations:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot remove all files from connector. At least one file must remain.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "Cannot remove all files from connector. At least one file must remain.",
         )
 
-    # Merge and filter metadata (remove metadata for deleted files)
     final_zip_metadata = {
         key: value
         for key, value in current_zip_metadata.items()
@@ -863,7 +957,6 @@ def update_connector_files(
     }
     final_zip_metadata.update(new_zip_metadata)
 
-    # Save merged metadata to file store if we have any metadata
     final_zip_metadata_file_id: str | None = None
     if final_zip_metadata:
         final_zip_metadata_file_id = file_store.save_file(
@@ -873,7 +966,6 @@ def update_connector_files(
             file_type="application/json",
         )
 
-    # Update connector config
     updated_config = {
         **current_config,
         "file_locations": final_file_locations,
@@ -894,13 +986,16 @@ def update_connector_files(
         indexing_start=connector.indexing_start,
     )
 
+    if file_ids_list:
+        # Commits with the file list, so a failed task send below keeps the
+        # request for the pruning beat.
+        request_prune__no_commit(db_session, cc_pair.id)
     updated_connector = update_connector(connector_id, connector_base, db_session)
     if updated_connector is None:
-        raise HTTPException(
-            status_code=500, detail="Failed to update connector configuration"
+        raise OnyxError(
+            OnyxErrorCode.INTERNAL_ERROR, "Failed to update connector configuration"
         )
 
-    # Trigger re-indexing for new files and pruning for removed files
     try:
         tenant_id = get_current_tenant_id()
 
@@ -910,11 +1005,11 @@ def update_connector_files(
                 cc_pair.id, IndexingMode.UPDATE, db_session
             )
 
-            # Send task to check for indexing immediately
             client_app.send_task(
                 OnyxCeleryTask.CHECK_FOR_INDEXING,
                 kwargs={"tenant_id": tenant_id},
                 priority=OnyxCeleryPriority.HIGH,
+                expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
             )
             logger.info(
                 "Marked cc_pair %s for UPDATE indexing (new files) for connector %s",
@@ -922,8 +1017,8 @@ def update_connector_files(
                 connector_id,
             )
 
-        # If files were removed, trigger pruning immediately
         if file_ids_list:
+            # no-direct-redis: allow client for a Celery task helper
             r = get_redis_client()
             payload_id = try_creating_prune_generator_task(
                 client_app, cc_pair, db_session, r, tenant_id
@@ -983,7 +1078,6 @@ def get_connectors_by_credential(
     return filtered_connectors
 
 
-# Retrieves most recent failure cases for connectors that are currently failing
 @router.get("/admin/connector/failed-indexing-status", tags=PUBLIC_API_TAGS)
 def get_currently_failed_indexing_status(
     secondary_index: bool = False,
@@ -993,21 +1087,18 @@ def get_currently_failed_indexing_status(
         False, description="If true, return editable document sets"
     ),
 ) -> list[FailedConnectorIndexingStatus]:
-    # Get the latest failed indexing attempts
     latest_failed_indexing_attempts = get_latest_index_attempts_by_status(
         secondary_index=secondary_index,
         db_session=db_session,
         status=IndexingStatus.FAILED,
     )
 
-    # Get the latest successful indexing attempts
     latest_successful_indexing_attempts = get_latest_index_attempts_by_status(
         secondary_index=secondary_index,
         db_session=db_session,
         status=IndexingStatus.SUCCESS,
     )
 
-    # Get all connector credential pairs
     cc_pairs = get_connector_credential_pairs_for_user(
         db_session=db_session,
         user=user,
@@ -1016,7 +1107,6 @@ def get_currently_failed_indexing_status(
         ),
     )
 
-    # Filter out failed attempts that have a more recent successful attempt
     filtered_failed_attempts = [
         failed_attempt
         for failed_attempt in latest_failed_indexing_attempts
@@ -1038,7 +1128,6 @@ def get_currently_failed_indexing_status(
         )
     ]
 
-    # Create a mapping of cc_pair_id to its latest failed index attempt
     cc_pair_to_latest_index_attempt = {
         attempt.connector_credential_pair_id: attempt
         for attempt in filtered_failed_attempts
@@ -1047,7 +1136,6 @@ def get_currently_failed_indexing_status(
     indexing_statuses = []
 
     for cc_pair in cc_pairs:
-        # Skip DefaultCCPair
         if cc_pair.name == "DefaultCCPair":
             continue
 
@@ -1187,7 +1275,6 @@ def get_connector_indexing_status(
         ]
 
     parallel_functions: list[tuple[CallableProtocol, tuple[Any, ...]]] = [
-        # Get editable connector/credential pairs
         (
             lambda: get_connector_credential_pairs_for_user_parallel(
                 user,
@@ -1201,23 +1288,19 @@ def get_connector_indexing_status(
             ),
             (),
         ),
-        # Get federated connectors
         (fetch_all_federated_connectors_parallel, ()),
-        # Get most recent index attempts
         (
             lambda: get_latest_index_attempts_parallel(
                 request.secondary_index, False, False
             ),
             (),
         ),
-        # Get most recent finished index attempts
         (
             lambda: get_latest_index_attempts_parallel(
                 request.secondary_index, False, True
             ),
             (),
         ),
-        # Get most recent successful index attempts
         (
             lambda: get_latest_successful_index_attempts_parallel(
                 request.secondary_index,
@@ -1261,7 +1344,6 @@ def get_connector_indexing_status(
             non_editable_cc_pairs,
         ) = run_functions_tuples_in_parallel(parallel_functions)
 
-    # Cast results to proper types
     non_editable_cc_pairs = cast(list[ConnectorCredentialPair], non_editable_cc_pairs)
     editable_cc_pairs = cast(list[ConnectorCredentialPair], editable_cc_pairs)
     federated_connectors = cast(list[FederatedConnector], federated_connectors)
@@ -1283,7 +1365,6 @@ def get_connector_indexing_status(
 
     document_count_info = get_document_counts_for_all_cc_pairs(db_session)
 
-    # Create lookup dictionaries for efficient access
     cc_pair_to_document_cnt: dict[tuple[int, int], int] = {
         (connector_id, credential_id): cnt
         for connector_id, credential_id, cnt in document_count_info
@@ -1346,14 +1427,12 @@ def get_connector_indexing_status(
             is_connectors_admin=is_connectors_admin,
         )
 
-    # Process editable cc_pairs
     editable_statuses: list[ConnectorIndexingStatusLite] = []
     for cc_pair in editable_cc_pairs:
         status = build_connector_indexing_status(cc_pair, True)
         if status:
             editable_statuses.append(status)
 
-    # Process non-editable cc_pairs
     non_editable_statuses: list[ConnectorIndexingStatusLite] = []
     for cc_pair in non_editable_cc_pairs:
         status = build_connector_indexing_status(cc_pair, False)
@@ -1408,7 +1487,6 @@ def get_connector_indexing_status(
             request.name_filter,
         )
 
-    # Calculate source summary
     for connector_status in (
         editable_statuses + non_editable_statuses + federated_statuses
     ):
@@ -1438,18 +1516,15 @@ def get_connector_indexing_status(
                 source
             ].total_docs_indexed += connector_status.docs_indexed
 
-    # Track admin page visit for analytics
     mt_cloud_telemetry(
         tenant_id=tenant_id,
         distinct_id=str(user.id),
         event=MilestoneRecordType.VISITED_ADMIN_PAGE,
     )
 
-    # Group statuses by source for pagination
     source_to_all_statuses: dict[
         DocumentSource, list[ConnectorIndexingStatusLite | FederatedConnectorStatus]
     ] = {}
-    # Group by source
     for connector_status in (
         editable_statuses + non_editable_statuses + federated_statuses
     ):
@@ -1466,7 +1541,6 @@ def get_connector_indexing_status(
             source_to_all_statuses[source] = []
         source_to_all_statuses[source].append(connector_status)
 
-    # Create paginated response objects by source
     response_list: list[ConnectorIndexingStatusLiteResponse] = []
 
     source_list = list(source_to_all_statuses.keys())
@@ -1474,20 +1548,16 @@ def get_connector_indexing_status(
 
     for source in source_list:
         statuses = source_to_all_statuses[source]
-        # Get current page for this source (default to page 1, 1-indexed)
         current_page = request.source_to_page.get(source, 1)
 
-        # Calculate start and end indices for pagination (convert to 0-indexed)
         start_idx = (current_page - 1) * _INDEXING_STATUS_PAGE_SIZE
         end_idx = start_idx + _INDEXING_STATUS_PAGE_SIZE
 
         if request.get_all_connectors:
             page_statuses = statuses
         else:
-            # Get the page slice for this source
             page_statuses = statuses[start_idx:end_idx]
 
-        # Create response object for this source
         if page_statuses:  # Only include sources that have data on this page
             response_list.append(
                 ConnectorIndexingStatusLiteResponse(
@@ -1513,7 +1583,6 @@ def _get_connector_indexing_status_lite(
     can_edit: bool,
     is_connectors_admin: bool,
 ) -> ConnectorIndexingStatusLite | None:
-    # TODO remove this to enable ingestion API
     if cc_pair.name == "DefaultCCPair":
         return None
 
@@ -1566,7 +1635,6 @@ def _apply_connector_status_filters(
 ) -> list[ConnectorIndexingStatusLite]:
     """Apply filters to a list of ConnectorIndexingStatusLite objects"""
     filtered_statuses: list[ConnectorIndexingStatusLite] = []
-    # The "sync" filter covers restricted perm-synced pairs too.
     if AccessType.SYNC in access_type_filters:
         access_type_filters = [*access_type_filters, AccessType.SYNC_RESTRICTED]
     # The "private" filter covers owner-only pairs too.
@@ -1574,15 +1642,12 @@ def _apply_connector_status_filters(
         access_type_filters = [*access_type_filters, AccessType.PERSONAL]
 
     for status in statuses:
-        # Filter by access type
         if access_type_filters and status.access_type not in access_type_filters:
             continue
 
-        # Filter by last status
         if last_status_filters and status.last_status not in last_status_filters:
             continue
 
-        # Filter by document count
         if docs_count_operator and docs_count_value is not None:
             if docs_count_operator == DocsCountOperator.GREATER_THAN and not (
                 status.docs_indexed > docs_count_value
@@ -1598,7 +1663,6 @@ def _apply_connector_status_filters(
             ):
                 continue
 
-        # Filter by name
         if status.name:
             if name_filter and name_filter.lower() not in status.name.lower():
                 continue
@@ -1627,6 +1691,10 @@ def _apply_federated_connector_status_filters(
 
 
 def _validate_connector_allowed(source: DocumentSource) -> None:
+    # The registry has the mock connector only in test mode.
+    if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
+        raise ValueError("The mock connector is available only in test mode.")
+
     valid_connectors = [
         x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
     ]
@@ -1661,6 +1729,11 @@ def create_connector_from_model(
     # No GATE 2: creates only the Connector row (no cc_pair, no group/access
     # binding yet). Scope is enforced at credential association.
     tenant_id = get_current_tenant_id()
+    # The pair that follows is the connector that counts; refused here, the
+    # File and Google Sites flows stop before their connector row exists.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
 
     try:
         _validate_connector_request(connector_data)
@@ -1688,7 +1761,7 @@ def create_connector_from_model(
         return connector_response
     except ValueError as e:
         logger.error("Error creating connector: %s", e)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
 @router.post("/admin/connector-with-mock-credential")
@@ -1712,7 +1785,6 @@ def create_connector_with_mock_credential(
             "Restricted perm-synced connectors must be created with a credential.",
         )
 
-    # GATE 2 write authorization (see assert_within_scope).
     assert_within_scope(
         user,
         db_session,
@@ -1731,6 +1803,9 @@ def create_connector_with_mock_credential(
 
     connector_id: int | None = None
     credential_id: int | None = None
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
     try:
         _validate_connector_request(connector_data)
         connector_response = create_connector(
@@ -1774,6 +1849,7 @@ def create_connector_with_mock_credential(
                 if paused
                 else ConnectorCredentialPairStatus.SCHEDULED
             ),
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not paused:
@@ -1781,7 +1857,6 @@ def create_connector_with_mock_credential(
             # seconds instead of one full-fanout interval.
             maybe_mark_tenant_active(tenant_id, caller="cc_pair_lifecycle")
 
-            # trigger indexing immediately
             client_app.send_task(
                 OnyxCeleryTask.CHECK_FOR_INDEXING,
                 priority=OnyxCeleryPriority.HIGH,
@@ -1801,6 +1876,10 @@ def create_connector_with_mock_credential(
         )
         return response
 
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(db_session, connector_id, credential_id)
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
@@ -1836,8 +1915,11 @@ def create_connector_with_credential(
         access_type=request.pairing.access_type,
         data_access_group_ids=request.pairing.data_access,
     )
+    # Before the form's credential is saved, so a refusal writes nothing.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, request.pairing.processing_mode
+    )
 
-    # GATE 2 on the credential: validation builds and probes the connector.
     credential = resolve_form_credential(
         credential_id=request.credential_id,
         credential_json=request.credential_json,
@@ -1898,9 +1980,16 @@ def create_connector_with_credential(
             manage_access=manage_access,
             data_access_group_ids=request.pairing.data_access,
             processing_mode=request.pairing.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
         if not response.success:
             raise OnyxError(OnyxErrorCode.CONFLICT, response.message)
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(
+            db_session, connector_id, None, promoted_draft_id=promoted_draft_id
+        )
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
@@ -2060,7 +2149,6 @@ def update_connector_from_model(
 
 @router.delete(
     "/admin/connector/{connector_id}",
-    response_model=StatusResponse[int],
     tags=PUBLIC_API_TAGS,
 )
 def delete_connector_by_id(
@@ -2078,7 +2166,7 @@ def delete_connector_by_id(
                 connector_id=connector_id,
             )
     except AssertionError:
-        raise HTTPException(status_code=400, detail="Connector is not deletable")
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Connector is not deletable")
 
     emit_audit_event(
         AuditAction.CONNECTOR_DELETE,
@@ -2110,9 +2198,8 @@ def connector_run_once(
             run_info.connector_id, db_session
         )
     except ValueError:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Connector by id {connector_id} does not exist.",
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"Connector by id {connector_id} does not exist."
         )
 
     if not specified_credential_ids:
@@ -2121,15 +2208,15 @@ def connector_run_once(
         if set(specified_credential_ids).issubset(set(possible_credential_ids)):
             credential_ids = specified_credential_ids
         else:
-            raise HTTPException(
-                status_code=400,
-                detail="Not all specified credentials are associated with connector",
+            raise OnyxError(
+                OnyxErrorCode.BAD_REQUEST,
+                "Not all specified credentials are associated with connector",
             )
 
     if not credential_ids:
-        raise HTTPException(
-            status_code=400,
-            detail="Connector has no valid credentials, cannot create index attempts.",
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "Connector has no valid credentials, cannot create index attempts.",
         )
 
     # GATE 2, all pairs up front — a mid-loop reject would leave attempts already queued
@@ -2158,7 +2245,7 @@ def connector_run_once(
             db_session,
         )
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
     logger.info("connector_run_once - running check_for_indexing")
 
@@ -2180,7 +2267,6 @@ def gmail_auth(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> AuthUrl:
-    # set a cookie that we can read in the callback (used for `verify_csrf`)
     response.set_cookie(
         key=_GMAIL_CREDENTIAL_ID_COOKIE_NAME,
         value=credential_id,
@@ -2203,7 +2289,6 @@ def google_drive_auth(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> AuthUrl:
-    # set a cookie that we can read in the callback (used for `verify_csrf`)
     response.set_cookie(
         key=_GOOGLE_DRIVE_CREDENTIAL_ID_COOKIE_NAME,
         value=credential_id,
@@ -2228,8 +2313,8 @@ def gmail_callback(
 ) -> StatusResponse:
     credential_id_cookie = request.cookies.get(_GMAIL_CREDENTIAL_ID_COOKIE_NAME)
     if credential_id_cookie is None or not credential_id_cookie.isdigit():
-        raise HTTPException(
-            status_code=401, detail="Request did not pass CSRF verification."
+        raise OnyxError(
+            OnyxErrorCode.UNAUTHENTICATED, "Request did not pass CSRF verification."
         )
     credential_id = int(credential_id_cookie)
     verify_csrf(credential_id, callback.state)
@@ -2242,8 +2327,8 @@ def gmail_callback(
         GoogleOAuthAuthenticationMethod.UPLOADED,
     )
     if credentials is None:
-        raise HTTPException(
-            status_code=500, detail="Unable to fetch Gmail access tokens"
+        raise OnyxError(
+            OnyxErrorCode.INTERNAL_ERROR, "Unable to fetch Gmail access tokens"
         )
 
     return StatusResponse(success=True, message="Updated Gmail access tokens")
@@ -2258,8 +2343,8 @@ def google_drive_callback(
 ) -> StatusResponse:
     credential_id_cookie = request.cookies.get(_GOOGLE_DRIVE_CREDENTIAL_ID_COOKIE_NAME)
     if credential_id_cookie is None or not credential_id_cookie.isdigit():
-        raise HTTPException(
-            status_code=401, detail="Request did not pass CSRF verification."
+        raise OnyxError(
+            OnyxErrorCode.UNAUTHENTICATED, "Request did not pass CSRF verification."
         )
     credential_id = int(credential_id_cookie)
     verify_csrf(credential_id, callback.state)
@@ -2272,8 +2357,8 @@ def google_drive_callback(
         GoogleOAuthAuthenticationMethod.UPLOADED,
     )
     if credentials is None:
-        raise HTTPException(
-            status_code=500, detail="Unable to fetch Google Drive access tokens"
+        raise OnyxError(
+            OnyxErrorCode.INTERNAL_ERROR, "Unable to fetch Google Drive access tokens"
         )
 
     return StatusResponse(success=True, message="Updated Google Drive access tokens")
@@ -2296,13 +2381,15 @@ def get_connectors(
 
 @router.get("/indexed-sources", tags=PUBLIC_API_TAGS)
 def get_indexed_sources(
-    # Filter vocabulary for search, not the admin connector surface — hence
-    # READ_SEARCH rather than READ_CONNECTORS.
+    include_ingestion_api: bool = False,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
     db_session: Session = Depends(get_session),
 ) -> IndexedSourcesResponse:
     sources = sorted(
-        fetch_unique_document_sources(db_session), key=lambda source: source.value
+        fetch_unique_document_sources(
+            db_session, include_ingestion_api=include_ingestion_api
+        ),
+        key=lambda source: source.value,
     )
     return IndexedSourcesResponse(sources=sources)
 
@@ -2315,8 +2402,8 @@ def get_connector_by_id(
 ) -> ConnectorSnapshot | StatusResponse[int]:
     connector = fetch_connector_by_id(connector_id, db_session)
     if connector is None:
-        raise HTTPException(
-            status_code=404, detail=f"Connector {connector_id} does not exist"
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"Connector {connector_id} does not exist"
         )
 
     return ConnectorSnapshot(
@@ -2350,7 +2437,7 @@ def submit_connector_request(
     connector_name = request_data.connector_name.strip()
 
     if not connector_name:
-        raise HTTPException(status_code=400, detail="Connector name cannot be empty")
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Connector name cannot be empty")
 
     user_email = user.email
 
@@ -2368,10 +2455,9 @@ def submit_connector_request(
             },
         )
 
-    # Send email notification (if email is configured)
     if EMAIL_CONFIGURED:
         try:
-            subject = "Onyx Craft Connector Request"
+            subject = "Onyx Connector Request"
             email_body_text = f"""A new connector request has been submitted:
 
 Connector Name: {connector_name}
@@ -2436,7 +2522,6 @@ def get_basic_connector_indexing_status(
         user=user,
     )
 
-    # NOTE: This endpoint excludes Craft connectors
     return [
         BasicCCPairInfo(
             has_successful_run=cc_pair.last_successful_index_time is not None,
@@ -2534,12 +2619,12 @@ def trigger_indexing_for_cc_pair(
 
     priority = OnyxCeleryPriority.HIGH
 
-    # run the beat task to pick up the triggers immediately
     logger.info("Sending indexing check task with priority %s", priority)
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_INDEXING,
         priority=priority,
         kwargs={"tenant_id": tenant_id},
+        expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     )
 
     return num_triggers

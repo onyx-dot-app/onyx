@@ -231,7 +231,6 @@ class RemoteCluster(Cluster):
 
     def pinned_environment(self, settings: dict[str, str]) -> dict[str, str]:
         """Keep the deployed sandbox backend; only the context is local."""
-        # The API loads K8S_CONTEXT from the kubeconfig that the checks used.
         pins = {
             "K8S_CONTEXT": self.kube_context,
             "KUBECONFIG": str(self.kubeconfig)

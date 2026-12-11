@@ -31,18 +31,27 @@ from ee.onyx.server.log_export.storage import (
 from onyx import __version__
 from onyx.auth.permissions import require_permission
 from onyx.background.celery.versioned_apps.client import app as client_app
-from onyx.cache.interface import CacheBackendType
 from onyx.configs.app_configs import CACHE_BACKEND
 from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
+    CacheBackendType,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxCeleryWorker,
 )
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import STANDARD_CHUNK_SIZE
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.platform_utils import is_running_in_kubernetes
 from onyx.utils.threadpool_concurrency import start_thread_with_context
@@ -50,7 +59,11 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-router = APIRouter()
+router = APIRouter(
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.LOG_EXPORT))
+    ]
+)
 
 
 class _ExpiringLock:
@@ -99,17 +112,14 @@ class _ExpiringLock:
 
 API_SERVER_WORKER_NAME = "api_server"
 
-# One collector task per worker type, each routed to a queue that worker
-# consumes (queue assignments in ``backend/supervisord.conf``).
-WORKER_COLLECT_QUEUES: dict[str, str] = {
-    "primary": OnyxCeleryQueues.PRIMARY,
-    "light": OnyxCeleryQueues.VESPA_METADATA_SYNC,
-    "heavy": OnyxCeleryQueues.CSV_GENERATION,
-    "docprocessing": OnyxCeleryQueues.DOCPROCESSING,
-    "docfetching": OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,
-    "user_file_processing": OnyxCeleryQueues.USER_FILE_PROCESSING,
-    "scheduled_tasks": OnyxCeleryQueues.SCHEDULED_TASKS,
-    "monitoring": OnyxCeleryQueues.MONITORING,
+# One collector task per worker type, routed to the first queue that worker
+# consumes, except heavy below.
+WORKER_COLLECT_QUEUES: dict[OnyxCeleryWorker, str] = {
+    worker: queues[0] for worker, queues in CELERY_WORKER_QUEUES.items()
+} | {
+    # The heavy worker's first queue, connector_pruning, can hold a long
+    # backlog. csv_generation usually holds less.
+    OnyxCeleryWorker.HEAVY: OnyxCeleryQueues.CSV_GENERATION,
 }
 
 # Covers every replica, stdout, and crashed containers, which file collection
@@ -302,7 +312,7 @@ def get_log_export_status(
 @router.get("/admin/log-export/{export_id}/download")
 def download_log_export(
     export_id: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> StreamingResponse:
     """Streams the bundle of whatever pieces have arrived so far.
 
@@ -315,6 +325,13 @@ def download_log_export(
 
     built = build_export_bundle(snapshot)
     zip_buffer = built.zip_buffer
+    emit_audit_event(
+        AuditAction.EXPORT_LOGS,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="log_export",
+        resource_id=export_id,
+    )
 
     def cleanup() -> None:
         # Wired to both the generator's ``finally`` and the response background

@@ -66,7 +66,11 @@ def downloads(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     asked: list[str] = []
 
     def download(
-        get_access_token: Callable[[], str], url: str, cap: int, description: str
+        get_access_token: Callable[[], str],
+        url: str,
+        cap: int,
+        description: str,
+        pacer: object = None,  # noqa: ARG001
     ) -> bytes:
         assert get_access_token() == "token" and cap > 0 and description
         asked.append(url)
@@ -196,8 +200,6 @@ def test_the_thread_cap_counts_downloads_not_kept_images(
 
     assert downloads["asked"] == urls[:2]
     assert _kinds(items).count("ImageSection") == 1
-    # Three images the document does not carry: the oversized one, the third of
-    # the root, and the one the reply pasted with the budget spent.
     document = next(item for item in items if isinstance(item, Document))
     assert document.metadata[images_module.IMAGES_NOT_INDEXED] == "3"
 
@@ -248,7 +250,6 @@ def test_a_refused_image_is_skipped_and_an_outage_fails_the_attempt(
 
     assert [entry["image_data"] for entry in stored] == [PNG]
     assert not any(isinstance(item, ConnectorFailure) for item in items)
-    # The refused one is an image the document does not carry, and says so.
     document = next(item for item in items if isinstance(item, Document))
     assert document.metadata[images_module.IMAGES_NOT_INDEXED] == "1"
 

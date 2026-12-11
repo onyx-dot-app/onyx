@@ -101,7 +101,6 @@ function NodeRow({ entry }: NodeRowProps) {
       <Text
         maxLines={1}
         overflowTooltip
-        // A numeric key (a Confluence page ID) reads as an ID.
         font={
           /^\d+$/.test(entry.raw_node_id) ? "main-ui-mono" : "main-ui-action"
         }
@@ -169,7 +168,12 @@ function BreakdownGroup({ title, children }: BreakdownGroupProps) {
       </Section>
       <Fold open={open}>
         {/* The gap to the title lives inside the fold, so a closed group has none. */}
-        <Section alignItems="stretch" gap={2} height="fit" className="mt-2">
+        <Section
+          alignItems="stretch"
+          gap={2}
+          height="fit"
+          padding={[2, 0, 0, 0]}
+        >
           {children}
         </Section>
       </Fold>

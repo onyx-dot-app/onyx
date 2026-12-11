@@ -2,24 +2,38 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
 
 // ModelConfigurationUpsert mirrors ModelConfigurationUpsertRequest
-// (backend/onyx/server/manage/llm/models.py).
+// (backend/onyx/server/manage/llm/models.py). IsEnabled: the admin enabled the
+// model on the provider, so pickers show it. It is sent as is_enabled and as
+// the deprecated is_visible (see MarshalJSON).
 type ModelConfigurationUpsert struct {
 	Name               string  `json:"name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	SupportsImageInput *bool   `json:"supports_image_input"`
 	SupportsReasoning  *bool   `json:"supports_reasoning"`
-	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
+	// The name the model shows. Omitted when unset: Onyx then keeps the saved
+	// name, or gives a new model its starter name.
+	DisplayName *string `json:"display_name,omitempty"`
 	// Omitted when unset: Onyx then keeps the stored value.
 	ReasoningEffortMax     *string  `json:"reasoning_effort_max,omitempty"`
 	ReasoningEffortDefault *string  `json:"reasoning_effort_default,omitempty"`
 	TemperatureDefault     *float64 `json:"temperature_default,omitempty"`
+}
+
+// MarshalJSON also sends is_enabled as is_visible, the only name that older
+// Onyx reads. Newer Onyx reads is_enabled; the values are equal.
+func (m ModelConfigurationUpsert) MarshalJSON() ([]byte, error) {
+	type plain ModelConfigurationUpsert
+	return json.Marshal(struct {
+		plain
+		IsVisible bool `json:"is_visible"`
+	}{plain(m), m.IsEnabled})
 }
 
 // ModelConfigurationView mirrors ModelConfigurationView. Only fields the
@@ -29,14 +43,35 @@ type ModelConfigurationView struct {
 	ID                 *int64  `json:"id"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	SupportsImageInput bool    `json:"supports_image_input"`
 	SupportsReasoning  bool    `json:"supports_reasoning"`
 
 	ReasoningEffortMax     *string  `json:"reasoning_effort_max"`
 	ReasoningEffortDefault *string  `json:"reasoning_effort_default"`
 	TemperatureDefault     *float64 `json:"temperature_default"`
+}
+
+// UnmarshalJSON reads is_enabled, else the deprecated is_visible, the only
+// name that older Onyx sends.
+func (v *ModelConfigurationView) UnmarshalJSON(data []byte) error {
+	type plain ModelConfigurationView
+	var raw struct {
+		plain
+		IsEnabled *bool `json:"is_enabled"`
+		IsVisible *bool `json:"is_visible"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*v = ModelConfigurationView(raw.plain)
+	switch {
+	case raw.IsEnabled != nil:
+		v.IsEnabled = *raw.IsEnabled
+	case raw.IsVisible != nil:
+		v.IsEnabled = *raw.IsVisible
+	}
+	return nil
 }
 
 // LLMProviderUpsertRequest mirrors the backend model. No omitempty: the PUT
@@ -89,7 +124,6 @@ type LLMProviderList struct {
 	DefaultText       *DefaultModel     `json:"default_text"`
 	DefaultVision     *DefaultModel     `json:"default_vision"`
 	DefaultChatNaming *DefaultModel     `json:"default_chat_naming"`
-	DefaultCraft      *DefaultModel     `json:"default_craft"`
 	// Onyx v5.0.0 and later.
 	DefaultSearchSelection *DefaultModel `json:"default_search_selection"`
 }
@@ -160,17 +194,6 @@ func (c *Client) SetDefaultChatNamingModel(ctx context.Context, req DefaultModel
 // vision defaults have no equivalent unset endpoint.
 func (c *Client) ClearDefaultChatNamingModel(ctx context.Context) error {
 	return c.doJSON(ctx, http.MethodDelete, "/admin/llm/default-chat-naming", nil, nil)
-}
-
-// SetDefaultCraftModel sets the default model for Onyx Craft sessions.
-func (c *Client) SetDefaultCraftModel(ctx context.Context, req DefaultModel) error {
-	return c.doJSON(ctx, http.MethodPost, "/admin/llm/default-craft", req, nil)
-}
-
-// ClearDefaultCraftModel clears the Craft default. Craft then uses the text
-// default.
-func (c *Client) ClearDefaultCraftModel(ctx context.Context) error {
-	return c.doJSON(ctx, http.MethodDelete, "/admin/llm/default-craft", nil, nil)
 }
 
 // SetDefaultSearchSelectionModel sets the model that selects search results.

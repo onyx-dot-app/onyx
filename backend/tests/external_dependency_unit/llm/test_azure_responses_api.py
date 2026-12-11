@@ -26,9 +26,9 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.nightly
 
-# Deployment that exists on the shared Azure test resource (the same resource
-# AZURE_API_URL points at; see tests/daily/embedding for its embedding use).
-_CHAT_DEPLOYMENT = "gpt-6-sol"
+# An Azure deployment name, not a model choice: the only chat deployment on
+# the shared test resource that AZURE_API_URL points at.
+_CHAT_DEPLOYMENT = "gpt-4o"
 
 # A dated api-version, as admins configure for Azure chat completions. Before
 # the v1-surface fix this routed responses-bridge calls to the legacy surface.

@@ -19,3 +19,9 @@ export const SidebarFoldedContext = createContext(false);
 export function useSidebarFolded(): boolean {
   return useContext(SidebarFoldedContext);
 }
+
+/**
+ * Whether a tab's label tooltip is off: a rail tab that peeks shows its
+ * sidebar instead of its name. Provided by `SidebarLayouts.RailPeek`.
+ */
+export const SidebarLabelTooltipOffContext = createContext(false);

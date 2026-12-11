@@ -33,11 +33,10 @@ Whenever there is any ambiguity around the user's query (or more information wou
 The current date is {DATETIME_REPLACEMENT_PAT}.{CITATION_GUIDANCE_REPLACEMENT_PAT}
 
 # Response Style
-You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
+Answer directly in plain paragraphs. Use headings to organize longer answers and bold text sparingly.
 You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\\n[expression]\\n$$' for standalone cases and '\\( [expression] \\)' when inline.
-For code you prefer to use Markdown and specify the language.
-You can use horizontal rules (---) to separate sections of your responses.
-You can use Markdown tables to format your responses for data, lists, and other structured information.
+Use inline code for identifiers and short commands. For code blocks, specify the language.
+Use tables when the reader needs to compare values.
 
 {REMINDER_TAG_REPLACEMENT_PAT}
 """.lstrip()
@@ -69,8 +68,6 @@ DO NOT provide any links following the citations. Cite inline as opposed to leav
 """
 
 
-# Pushes answers to cover every part of the question with the exact values the
-# sources state. Validated on EnterpriseRAG-Bench (500 questions, paired runs).
 ANSWER_COMPLETENESS_REMINDER = """
 Address every part of the question explicitly. When the source documents state specific values, limits, dates, names, commands, or steps relevant to the question, include them exactly rather than summarizing them away. Before finishing, check the question for sub-parts you have not answered. If the documents do not contain the requested information, say so directly rather than answering with adjacent information that does not address the question.
 """.strip()
@@ -80,10 +77,9 @@ You are on your last cycle and no longer have any tool calls available. You must
 """.strip()
 
 
-# Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
-Remember that after using web_search, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
-Open the pages that look the most promising and high quality by calling the open_url tool with an array of URLs. Open as many as you want.
+Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
+Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
 
 If you do have enough to answer, remember to provide INLINE citations using the "document" field in the format [1], [2], [3], etc.
 """.strip()
@@ -94,12 +90,6 @@ Do not link or embed the generated image(s). Continue the task if needed; otherw
 """.strip()
 
 
-FILE_REMINDER = """
-Your code execution generated file(s) with download links.
-If you reference or share these files, use the exact markdown format [filename](file_link) with the file_link from the execution result.
-""".strip()
-
-
 # Wrapped in <system-reminder> tags by prepare_model_messages when
 # the per-request image cap drops images from the outgoing request.
 IMAGE_DROP_REMINDER = """
@@ -107,12 +97,28 @@ IMAGE_DROP_REMINDER = """
 """.strip()
 
 
-# This is just for Slack context today
 ADDITIONAL_CONTEXT_PROMPT = """
 Here is some additional context which may be relevant to the user query:
 
 {additional_context}
 """.strip()
+
+
+# The files of a chat, for tools that take a chat session ID or a file ID.
+SESSION_FILES_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, tool, project or agent). A tool file is a file that a tool returned, not a file from the user. When a tool asks for a chat session ID or a file ID, use these values.
+{file_lines}
+""".strip()
+
+SESSION_FILES_OVER_LIMIT_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+This chat has {file_count} files, too many to list here. Use the list_files tool to find them and their file IDs. When a tool asks for a chat session ID, use this value.
+""".strip()
+
+SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
 
 
 TOOL_PREFERENCE_REMINDER = (
@@ -140,8 +146,18 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
-# This is used to add the current date and time to the prompt in the case where the Agent should be aware of the current
-# date and time but the replacement pattern is not present in the prompt.
+# Before each image that a tool returned. The image is tool output, so it
+# must not read as an attachment from the user.
+TOOL_IMAGE_LABEL = (
+    "[The tool {tool_name} returned this image (file_id: {file_id}). It is tool "
+    "output, not a message from the user.]"
+)
+# In place of an image that a tool returned and that is not sent.
+TOOL_IMAGE_MARKER = (
+    "[The tool {tool_name} returned an image (file_id: {file_id}), not the user. "
+    "It is not shown: {reason}.]"
+)
+
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
@@ -167,5 +183,9 @@ SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent age
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 
-ROOT_AGENT_INSTRUCTIONS = """You are the root agent in a team of agents that works for the user. Results from your agents arrive automatically as messages.
-To answer with the combined results of your agents, call wait_agents. To answer now, end your response; later results start a new response."""
+# The root agent's block; `{wait_line}` is the agent shape's
+# (AgentShape.wait_line).
+ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
+Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
+Don't predict or invent the results of agents that are still running.
+Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""

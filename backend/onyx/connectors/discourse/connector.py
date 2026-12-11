@@ -24,6 +24,7 @@ from onyx.connectors.models import (
     ImageSection,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -38,11 +39,14 @@ class DiscoursePerms(BaseModel):
 
 @retry_builder()
 def discourse_request(
-    endpoint: str, perms: DiscoursePerms, params: dict | None = None
+    session: requests.Session,
+    endpoint: str,
+    perms: DiscoursePerms,
+    params: dict | None = None,
 ) -> Response:
     headers = {"Api-Key": perms.api_key, "Api-Username": perms.api_username}
 
-    response = requests.get(
+    response = session.get(
         endpoint, headers=headers, params=params, timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
@@ -67,18 +71,20 @@ class DiscourseConnector(PollConnector):
 
         self.batch_size = batch_size
         self.permissions: DiscoursePerms | None = None
+        self.session: requests.Session | None = None
         self.active_categories: set | None = None
 
     @rate_limit_builder(max_calls=50, period=60)
     def _make_request(self, endpoint: str, params: dict | None = None) -> Response:
-        if not self.permissions:
+        if not self.permissions or self.session is None:
             raise ConnectorMissingCredentialError("Discourse")
-        return discourse_request(endpoint, self.permissions, params)
+        return discourse_request(self.session, endpoint, self.permissions, params)
 
     def _get_categories_map(
         self,
     ) -> None:
-        assert self.permissions is not None
+        if self.permissions is None:
+            raise ConnectorMissingCredentialError("Discourse")
         categories_endpoint = urllib.parse.urljoin(self.base_url, "categories.json")
         response = self._make_request(
             endpoint=categories_endpoint,
@@ -93,7 +99,8 @@ class DiscourseConnector(PollConnector):
         self.active_categories = set(self.category_id_map)
 
     def _get_doc_from_topic(self, topic_id: int) -> Document:
-        assert self.permissions is not None
+        if self.permissions is None:
+            raise ConnectorMissingCredentialError("Discourse")
         topic_endpoint = urllib.parse.urljoin(self.base_url, f"t/{topic_id}.json")
         response = self._make_request(endpoint=topic_endpoint)
         topic = response.json()
@@ -138,7 +145,6 @@ class DiscourseConnector(PollConnector):
             source=DocumentSource.DISCOURSE,
             semantic_identifier=topic["title"],
             doc_updated_at=time_str_to_utc(topic["last_posted_at"]),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=time_str_to_utc(topic["created_at"]),
             primary_owners=[poster] if poster else None,
             secondary_owners=responders or None,
@@ -149,7 +155,8 @@ class DiscourseConnector(PollConnector):
     def _get_latest_topics(
         self, start: datetime | None, end: datetime | None, page: int
     ) -> list[int]:
-        assert self.permissions is not None
+        if self.permissions is None:
+            raise ConnectorMissingCredentialError("Discourse")
         topic_ids = []
 
         if not self.categories:
@@ -217,6 +224,7 @@ class DiscourseConnector(PollConnector):
             api_key=credentials["discourse_api_key"],
             api_username=credentials["discourse_api_username"],
         )
+        self.session = connector_http_session()
         return None
 
     def poll_source(

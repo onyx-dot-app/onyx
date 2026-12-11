@@ -142,7 +142,6 @@ test("the account's run wins, and another account's run is ignored", async () =>
   );
   expect(result.current.labels).toEqual(["from-report-1"]);
 
-  // A run of account 1 seeds the session and run keys as a check start does.
   await act(async () => {
     await result.current.swr.mutate(
       SWR_KEYS.connectorCheckSession(SOURCE),

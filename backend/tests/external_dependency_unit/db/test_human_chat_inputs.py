@@ -59,6 +59,7 @@ def test_follow_up_question_keeps_history_and_pending_messages(
         delivery=MessageDelivery.QUEUE,
         target_response_id=response.id,
         turn_preparing=False,
+        mentions=[],
     )
     results = create_new_chat_message(
         conversation.id,
@@ -86,7 +87,6 @@ def test_follow_up_question_keeps_history_and_pending_messages(
         MessageType.AGENT_RESULTS,
         MessageType.ASSISTANT,
     ]
-    # Queued input belongs to the session, not to a response.
     assert list_human_messages(db_session, conversation.id) == [pending]
     assert pending.target_response_id is None
 

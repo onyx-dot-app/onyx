@@ -25,7 +25,6 @@ for (const theme of THEMES) {
         page.getByRole("link", { name: "Start a new chat" })
       ).toBeVisible();
 
-      // Sidebar should still be visible
       await expect(page.getByTestId("AppSidebar/new-session")).toBeVisible();
 
       const container = page.locator("[data-main-container]");

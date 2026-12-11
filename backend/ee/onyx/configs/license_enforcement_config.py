@@ -42,10 +42,8 @@ LICENSE_ENFORCEMENT_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/me",
         "/settings",
         "/enterprise-settings",
-        # Billing endpoints (unified API for both MT and self-hosted)
         "/billing",
         "/admin/billing",
-        # Proxy endpoints for self-hosted billing (no tenant context)
         "/proxy",
         "/mcp/oauth/client-metadata",
         # Legacy tenant billing endpoints (kept for backwards compatibility)
@@ -59,7 +57,6 @@ LICENSE_ENFORCEMENT_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/manage/admin/deactivate-user",
         "/manage/admin/delete-user",
         "/users",
-        # Notifications - needed for UI to load properly
         "/notifications",
         # SCIM discovery is unauthenticated. A bearer-less cloud probe resolves
         # to the default schema, which never reaches the /scim ENTERPRISE floor.
@@ -71,17 +68,16 @@ LICENSE_ENFORCEMENT_ALLOWED_PREFIXES: frozenset[str] = frozenset(
 
 
 PATH_PREFIX_MIN_TIER: dict[str, Tier] = {
-    # ----- BUSINESS -----
     "/admin/chat-sessions": Tier.BUSINESS,
     "/admin/chat-session-history": Tier.BUSINESS,
     "/admin/query-history": Tier.BUSINESS,
     "/admin/usage-report": Tier.BUSINESS,
+    "/admin/service-status": Tier.BUSINESS,  # OpenSearch cluster status
     "/analytics/admin": Tier.BUSINESS,  # query/user/onyxbot/persona analytics
     "/admin/api-key": Tier.BUSINESS,  # service-account keys (no user-bound variant)
     "/admin/enterprise-settings": Tier.BUSINESS,  # admin writes; public /enterprise-settings stays open
     "/manage/admin/user-group": Tier.BUSINESS,  # groups + RBAC (Curator roles, group-scoped access)
     GATEWAY_PATH_PREFIX: LLM_GATEWAY_MIN_TIER,  # external LLM gateway API
-    # ----- ENTERPRISE -----
     "/admin/enterprise-settings/custom-analytics-script": Tier.ENTERPRISE,  # JS injection
     "/admin/enterprise-settings/scim": Tier.ENTERPRISE,  # SCIM token mgmt
     "/manage/admin/standard-answer": Tier.ENTERPRISE,

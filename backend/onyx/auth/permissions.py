@@ -125,8 +125,8 @@ SCOPED_MANAGER_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.MANAGE_AGENTS,
         Permission.ADD_AGENTS,
         Permission.MANAGE_USER_GROUPS,
-        Permission.MANAGE_ACTIONS,  # scoped to actions the manager owns (can_manage_tool)
-        Permission.MANAGE_PLUGINS,  # scoped via Skill__UserGroup at GATE 2
+        Permission.MANAGE_ACTIONS,  # scoped via manages_integration
+        Permission.MANAGE_PLUGINS,  # scoped via Plugin__UserGroup at GATE 2
     }
 )
 
@@ -171,8 +171,8 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
     # Group 0 — System Configuration
     PermissionRegistryEntry(
         id="manage_llms",
-        display_name="Manage LLMs",
-        description="Add and update configurations for language models (LLMs).",
+        display_name="Manage Providers",
+        description="Set up AI providers (chat, decisions and voice) and pick the default models.",
         permissions=[Permission.MANAGE_LLMS],
         group=0,
     ),
@@ -247,6 +247,17 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
         display_name="View Query History",
         description="View query history of everyone in the organization.",
         permissions=[Permission.READ_QUERY_HISTORY],
+        group=3,
+    ),
+    PermissionRegistryEntry(
+        id="read_mcp_chat_files",
+        display_name="Read Chat Files for Actions",
+        description=(
+            "Download the files of any chat by its chat session ID and file ID. "
+            "Give it to the service account of an agent behind an MCP server. "
+            "Admins also need this grant."
+        ),
+        permissions=[Permission.READ_MCP_CHAT_FILES],
         group=3,
     ),
     PermissionRegistryEntry(
@@ -333,6 +344,24 @@ def has_global_permission(user: User, permission: Permission) -> bool:
     return has_permission(user, permission) is PermissionAuthority.GLOBAL
 
 
+def has_explicit_permission(user: User, permission: Permission) -> bool:
+    """True iff a group of *user* grants *permission* itself. Admin rights do
+    not count: a permission that reads other users' private data needs a grant
+    on purpose."""
+    return permission in parse_permission_values(user.effective_permissions or [])
+
+
+def token_allows(request: Request, permission: Permission) -> bool:
+    """Whether the token of the request allows ``permission``. A session or
+    an unrestricted token has no cap."""
+    token_scopes: list[Permission] | None = getattr(  # ods: ignore[getattr]
+        request.state, "token_scopes", None
+    )
+    return token_scopes is None or permission.value in resolve_effective_permissions(
+        {scope.value for scope in token_scopes}
+    )
+
+
 def require_permission(
     required: Permission,
     *,
@@ -354,20 +383,13 @@ def require_permission(
     base_user = current_chat_accessible_user if allow_anonymous else current_user
 
     async def dependency(request: Request, user: User = Depends(base_user)) -> User:
-        token_scopes: list[Permission] | None = getattr(  # ods: ignore[getattr]
-            request.state, "token_scopes", None
-        )
         authority = has_permission(user, required)
         # allow_scope: GATE 1 lets a SCOPED manager reach the route; default GLOBAL-only.
         if allow_scope:
             permitted_by_user = authority is not PermissionAuthority.NONE
         else:
             permitted_by_user = authority is PermissionAuthority.GLOBAL
-        token_implies = token_scopes is not None and required.value in (
-            resolve_effective_permissions({s.value for s in token_scopes})
-        )
-        permitted_by_token = token_scopes is None or token_implies
-        permitted = permitted_by_user and permitted_by_token
+        permitted = permitted_by_user and token_allows(request, required)
         if not permitted:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,

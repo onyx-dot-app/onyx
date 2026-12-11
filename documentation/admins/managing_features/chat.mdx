@@ -14,8 +14,6 @@ The page is available in all editions.
 ## Chat Settings
 
 - **Default Language**: UI language for users who have not set one in their own settings.
-- **Chat Naming Model**: The model that generates chat session titles. A fast, low-cost model works well.
-  Choose **Chat Default** to use the default chat model.
 - **Multi-Model Generation**: Lets users run several models in parallel on the same message.
 - **Deep Research**: Agentic research across the web and connected sources.
   It uses many more tokens per query than normal chat.
@@ -27,25 +25,25 @@ The page is available in all editions.
 - **Auto-Detect Search Filters**: Applies source and time filters that Onyx infers from the query,
   for example "in Slack" or "last quarter".
 
-<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_features.webp" alt="Chat Preferences switches for Multi-Model Generation, Deep Research, Chat Auto-Scroll, Search Mode, and Auto-Detect Search Filters"/>
-
 ## Search Settings
 
-**Search Decision Model** sets the model that picks the retrieved documents for an answer.
-The same model decides how much of each document's surrounding text to add. The list shows your decision models first,
-then your language models.
+**Search Decision Model**,
+in the **Decisions** section of the [Default Models](/admins/ai_models/overview#default-models) page,
+sets the model that picks the retrieved documents for an answer. It accepts a chat model or a decision model.
+The same model decides how much of each document's surrounding text to add.
 
 | Choice | How internal search picks documents |
 | --- | --- |
-| A decision model | The decision model ranks all candidate documents in one request and keeps the best ones. |
-| A language model | The language model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. |
+| A chat model | The chat model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. |
+| A decision model | The decision model ranks a larger set of candidates in one request and keeps the best ones. If the decision model fails, the chat model selects the documents, within the chat model's budget. If that budget is used up, the search stops without a selection. |
 | **Chat Default** | The default chat model selects the documents. |
 
-A model that can work as both is listed in each section. Pick it under **Decision Models** to use the decision model,
-or under its provider to use it as a language model. To add a decision model, open **Admin Panel → Decision Models**.
-The selection on that page and **Search Decision Model** are the same setting.
+An incognito chat that keeps no conversation content does not use a decision model:
+the chat's own model selects the documents. A search API request that names a `provider` and `model` uses that model,
+not the Search Decision Model.
 
-If a decision model request fails, search uses the chat's language model to pick the documents for that search.
+You can connect a decision model provider in the **Add Provider** section of the **AI Providers** page.
+A provider such as OpenAI lists its decision models with its chat models.
 
 ## Team Information
 
@@ -74,11 +72,10 @@ You are an expert assistant who is truthful, nuanced, insightful, and efficient.
 The current date is {{CURRENT_DATETIME}}.{{CITATION_GUIDANCE}}
 
 # Response Style
-You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
+Answer directly in plain paragraphs. Use headings to organize longer answers and bold text sparingly.
 You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\n[expression]\n$$' for standalone cases and '\( [expression] \)' when inline.
-For code you prefer to use Markdown and specify the language.
-You can use horizontal rules (---) to separate sections of your responses.
-You can use Markdown tables to format your responses for data, lists, and other structured information.
+Use inline code for identifiers and short commands. For code blocks, specify the language.
+Use tables when the reader needs to compare values.
 
 {{REMINDER_TAG_DESCRIPTION}}
 ```
@@ -98,6 +95,32 @@ See [Connectors](/admins/connectors/overview) for setup details.
 
 ## Actions & Tools
 
+Use the **Browser** and **Memory** cards to set these options for your workspace.
+
+- **Browser**: Lets the agent use a web browser in the user's sandbox. In the chat panel, the user can
+  watch the browser live, open pages, and take control of a tab.
+  Sign-ins stay in the user's browser across all of that user's chats. Only the chat's owner can see it,
+  and only where chat sandboxes run.
+- **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
+  [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).
+  The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
+  The chat's activity card shows the agent's tab, with a button that brings it to the front in Chrome. Page text,
+  page URLs and form values go to Onyx and to the model provider. This switch is off by default.
+  It shows only when **Browser** is on. It does not need chat sandboxes.
+  Users choose their default browser in their own settings, and turn Chrome on or off for each chat.
+  Chats in the extension side panel use Chrome, except incognito, multi-model and Deep Research chats,
+  which get no browser.
+- **Memory**: Lets the agent remember facts about each user across chats.
+  Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
+  and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,
+  and you cannot turn it off, so the agent can still find facts in a user's earlier chats. Once a day,
+  memory also reviews the last 25 hours of chats of each user who has **Update Memories** on at that time.
+  It adds facts that the chats missed and updates entries that are out of date.
+  It also merges duplicate entries and removes stale ones without asking the user first, so memory does not only grow.
+  Each user sees the result in their memory. It skips a user who is over a usage limit,
+  and its cost counts against each user's usage limits. It also runs on Onyx Lite, which has no background workers.
+  To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
+
 Turn on the tools that the default chat can use:
 
 - **Internal Search**: Searches your connected sources.
@@ -105,36 +128,29 @@ Turn on the tools that the default chat can use:
   page first.
 - **Web Search**: Searches the web. Configure a provider on the [Web Search](/admins/actions/web_search) page.
 - **Open URL**: Reads the content of a URL that a user pastes.
-- **Code Interpreter**: Writes and runs code. See [Code Interpreter](/admins/actions/code_interpreter).
-- **Coding Agent**: Delegates coding tasks to a coding agent.
 
-To add MCP servers and OpenAPI actions to the default chat, configure them in **Admin Panel → Plugins**.
+Where chat sandboxes run, the default chat also gets the sandbox tools. With them,
+the model runs commands and Python code in the user's sandbox. You cannot turn them off here.
+See [chat sandboxes on Docker Compose](/deployment/local/docker#chat-sandboxes)
+and [on Kubernetes](/deployment/local/kubernetes#chat-sandboxes).
+
+To add MCP servers and OpenAPI actions to the default chat, configure them in **Admin Panel → Integrations**.
 See [Plugins](/admins/plugins/overview).
 
 <Note>
-  These settings do not apply to [Agents](/admins/agents/overview).
+  The Internal Search, Image Generation, Web Search,
+  and Open URL switches do not apply to [Agents](/admins/agents/overview).
   Configure knowledge and tools for each Agent on its own page.
 </Note>
-
-<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_connectors_actions_tools.webp" alt="Connectors and Actions & Tools on Chat Preferences"/>
 
 ## Advanced Options
 
 <img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_advanced_options.webp" alt="Advanced Options on Chat Preferences"/>
 
-### Keep Chat History
-
-Set how long Onyx keeps chats for your organization. Choose **Forever**, a preset period, or **Custom**.
-This setting needs an Enterprise plan or Onyx Cloud.
-
-<Warning>
-  If you **shorten** retention, Onyx permanently deletes chats with no activity for longer than the new period.
-</Warning>
-
-### Query History Visibility
-
-Set what admins see on the [Query History](/admins/analytics/query_history) page: **Show with User Info**,
-**Anonymized**, or **Hidden**.
+<Note>
+  Chat retention, query history visibility,
+  and anonymous access are on the [Security & Hardening](/admins/advanced_configs/security_hardening) page.
+</Note>
 
 ### File Attachment Size Limit
 
@@ -149,18 +165,14 @@ Files attached in chats and projects must fit within **both** limits:
   Large text files such as CSVs can stay under the size limit but exceed the token limit.
 </Info>
 
-### Allow Anonymous Users
-
-When on, visitors can start chats **without signing in**. Anonymous users see only their own chats.
-They cannot create Agents or change settings. Their chats use your models and count toward usage and cost.
-
 ### Always Start with an Agent
 
 When on, Onyx removes the default chat. Users always start in an Agent, and new chats open in their last active Agent.
 
 <Note>
-  This mode disables the **Connectors** and **Actions & Tools** sections on this page.
-  Configure knowledge and tools on each [Agent](/admins/agents/overview) instead.
+  This mode disables the connector controls and the Internal Search, Image Generation, Web Search,
+  and Open URL switches. Configure knowledge and tools on each [Agent](/admins/agents/overview).
+  The **Browser** and **Memory** cards still apply to the workspace.
 </Note>
 
 Set [featured Agents](/admins/agents/overview) so new users have a clear starting point.

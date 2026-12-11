@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { Formik, type FormikProps } from "formik";
@@ -166,6 +172,39 @@ describe("InputSingleUploadField", () => {
     expect(form?.touched.key).toBe(true);
   });
 
+  test("text mode: a failed read does not clear text pasted after it", async () => {
+    const user = userEvent.setup({ delay: null });
+    const readers: FileReader[] = [];
+    const RealFileReader = window.FileReader;
+    jest.spyOn(window, "FileReader").mockImplementation(() => {
+      const reader = new RealFileReader();
+      reader.readAsText = () => {};
+      readers.push(reader);
+      return reader;
+    });
+    let form: FormikProps<KeyForm> | null = null;
+    const { container } = render(
+      <Formik<KeyForm> initialValues={{ key: "" }} onSubmit={() => {}}>
+        {(formik) => {
+          form = formik;
+          return (
+            <InputSingleUploadField name="key" placeholder="Upload a key" />
+          );
+        }}
+      </Formik>
+    );
+
+    await user.upload(picker(container), new File(["old"], "old.txt"));
+    await user.click(screen.getByRole("button", { name: "Upload a key" }));
+    await user.paste("pasted");
+    await waitFor(() => expect(form?.values.key).toBe("pasted"));
+    act(() => readers[0]?.onerror?.(new ProgressEvent("error")));
+
+    expect(form?.values.key).toBe("pasted");
+    expect(screen.getByText("Pasted text")).toBeInTheDocument();
+    jest.restoreAllMocks();
+  });
+
   test("text mode: a form reset clears the field", async () => {
     const user = userEvent.setup({ delay: null });
     let form: FormikProps<KeyForm> | null = null;
@@ -180,7 +219,7 @@ describe("InputSingleUploadField", () => {
 
     await user.upload(picker(container), new File(["secret"], "key.txt"));
     await waitFor(() => expect(form?.values.key).toBe("secret"));
-    form?.resetForm();
+    act(() => form?.resetForm());
 
     await waitFor(() =>
       expect(screen.queryByText("key.txt")).not.toBeInTheDocument()
@@ -248,7 +287,6 @@ describe("InputSingleUploadField", () => {
     await user.click(trigger);
     await user.tab();
     expect(select).toHaveFocus();
-    // Moving between the field and its button is not leaving the field.
     expect(form?.touched.key).toBeFalsy();
 
     await user.click(select);
@@ -418,7 +456,6 @@ describe("upload paste", () => {
     const file = new File(["one"], "one.pfx");
     trigger.focus();
 
-    // Browsers send the event to the text selection, here the page body.
     fireEvent.paste(document.body, {
       clipboardData: {
         types: ["Files"],

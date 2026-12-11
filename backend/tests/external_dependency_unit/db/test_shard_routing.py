@@ -104,7 +104,6 @@ def two_shards(
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARDS_JSON", shards_json)
     monkeypatch.setattr(shard_registry, "ONYX_DB_DEFAULT_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
-    # Routing short-circuits to the default shard outside multi-tenant mode.
     monkeypatch.setattr(shard_routing, "MULTI_TENANT", True)
     monkeypatch.setattr(shard_routing, "ONYX_DB_SHARD_OVERRIDES_JSON", "")
 
@@ -125,7 +124,6 @@ def two_shards(
         checkfirst=True,
     )
 
-    # Tenant A on the default shard, tenant B on the second one.
     for tenant_id, engine in (
         (tenant_a, get_engine_for_tenant(tenant_a)),
         (tenant_b, shard_registry.get_engine_for_shard(SECOND_SHARD)),
@@ -329,7 +327,6 @@ def test_shard_pool_settings_are_rejected_at_config_parse(
             with pytest.raises(ValueError, match=setting):
                 importlib.reload(app_configs)
 
-    # Restore the module other tests imported from.
     importlib.reload(app_configs)
 
 
@@ -374,7 +371,6 @@ def test_shard_engines_are_actually_built_with_their_own_pool(
     assert default_pool.size() == 7
     assert shard_pool.size() == 7
 
-    # Same for the async engines, which size themselves independently.
     async_shard_pool = cast(
         QueuePool, get_async_engine_for_shard(SECOND_SHARD).sync_engine.pool
     )
@@ -395,7 +391,6 @@ def test_extra_shards_can_be_given_a_smaller_pool(
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARD_POOL_SIZE", 4)
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARD_POOL_OVERFLOW", 2)
 
-    # The default shard is deliberately unaffected by the override.
     assert shard_registry.pool_budget_for_shard(DEFAULT_SHARD, 20, 10) == (20, 10)
     assert shard_registry.pool_budget_for_shard(SECOND_SHARD, 20, 10) == (4, 2)
 
@@ -455,7 +450,6 @@ def test_redis_failure_leaves_cached_routing_intact(
 
     monkeypatch.setattr(shard_version._VersionPoller, "_read_version", _explode)
 
-    # No raise, no invalidation — and routing still resolves.
     assert poll_shard_map_version() is False
     assert get_shard_for_tenant(tenant_b) == SECOND_SHARD
 
@@ -527,7 +521,6 @@ def test_alembic_url_targets_the_tenants_shard(two_shards: dict[str, Any]) -> No
 
     assert url_a.endswith(f"/{POSTGRES_DB}")
     assert url_b.endswith(f"/{two_shards['second_db']}")
-    # Byte-identical to the historical call for the default shard.
     assert url_a == build_connection_string()
 
 
@@ -627,7 +620,6 @@ def test_stale_lookup_cannot_repopulate_cache_after_invalidation(
     invalidate_shard_cache()
 
     generation = shard_routing._ShardCache.generation()
-    # Simulate a flip landing while a lookup was in flight.
     invalidate_shard_cache()
     shard_routing._ShardCache.put(tenant_b, DEFAULT_SHARD, generation)
 

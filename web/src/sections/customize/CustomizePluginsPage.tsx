@@ -1,0 +1,310 @@
+"use client";
+
+import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button, MessageCard } from "@opal/components";
+import SvgNoResult from "@opal/illustrations/no-result";
+import { Section } from "@opal/layouts";
+import { SvgPackage, SvgUploadCloud } from "@opal/icons";
+import { PageLoader } from "@opal/loaders";
+import { SvgGitHub } from "@opal/logos";
+import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { groupBySection, searchItems } from "@/lib/customize/catalog";
+import { pluginSearchText } from "@/lib/customize/plugins";
+import { catalogShows, skillSection } from "@/lib/customize/skills";
+import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
+import {
+  isPluginId,
+  createPluginHref,
+  marketplacesHref,
+  pluginHref,
+  pluginsHref,
+  CUSTOMIZE_SUBVIEW_PARAMS,
+} from "@/lib/customize/paths";
+import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
+import type { MemberPluginEntry } from "@/lib/plugins/directory";
+import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
+import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
+import { needsAttention } from "@/lib/plugins/needs";
+import { isPartlySupported } from "@/lib/plugins/support";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
+import { useUser } from "@/providers/UserProvider";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
+import AddSkillMenu from "@/sections/customize/AddSkillMenu";
+import {
+  CustomizeCatalog,
+  CustomizeEmpty,
+  InstallControl,
+  useCatalogQuery,
+  type CatalogCard,
+} from "@/sections/customize/CustomizeList";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import { skillIcon } from "@/sections/customize/skillIcon";
+import MarketplacesPages, {
+  marketplacesViewParam,
+  parseMarketplacesView,
+  type MarketplacesView,
+} from "@/sections/marketplaces/MarketplacesPages";
+import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
+import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
+import AdminSkillsTable, {
+  NO_ADMIN_SKILLS_FILTERS,
+  type AdminSkillsFilters,
+} from "@/sections/skills/AdminSkillsTable";
+
+/** The Plugins tab is the catalog of plugins to install; the admin panel
+ * lists every plugin the admin sees in one table. In both panels a plugin,
+ * the marketplaces and the upload are subpages. */
+export default function CustomizePluginsPage() {
+  const t = useTranslations("customize");
+  const navigation = useNavigation();
+  const panel = usePanel();
+  const params = useParams<{ pluginId?: string }>();
+  const openId =
+    params.pluginId && isPluginId(params.pluginId) ? params.pluginId : null;
+  const adminCopy = useTranslations("admin.plugins");
+  const marketplaceCopy = useTranslations("plugins.marketplaces");
+  const onMarketplaceAdded = useMarketplaceAdded();
+  const marketplaceList = useMarketplaces();
+  const locale = useLocale();
+  const { isAdmin } = useUser();
+  const revalidate = useRefreshPluginLists();
+  const { skills, entries } = usePluginEntries(panel);
+  const [sharing, setSharing] = useState<CustomSkill | null>(null);
+  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
+  const [adminFilters, setAdminFilters] = useState<AdminSkillsFilters>(
+    NO_ADMIN_SKILLS_FILTERS
+  );
+  const searchParams = useSearchParams();
+  const marketplacesView = parseMarketplacesView(
+    searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
+  );
+  const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
+  const [query, setQuery] = useCatalogQuery("plugins");
+  const pluginsCrumb = useListCrumb("plugins");
+  const openPlugin = (id: string) =>
+    navigation.go(pluginHref(id, undefined, panel));
+  function openMarketplaces(view: MarketplacesView) {
+    navigation.go(marketplacesHref(panel, marketplacesViewParam(view)));
+  }
+  const uploadPlugin = () => navigation.go(createPluginHref(panel));
+  const addMarketplace = () => openMarketplaces({ kind: "add" });
+
+  const enablement = usePluginEnablement(skills.refresh, (skill) => {
+    if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
+  });
+  const addMenu = (
+    <AddSkillMenu
+      upload="plugin"
+      onUploadPlugin={uploadPlugin}
+      onAddMarketplace={addMarketplace}
+    />
+  );
+  const showMarketplaces =
+    marketplaceList.isLoading ||
+    (marketplaceList.marketplaces?.length ?? 0) > 0 ||
+    marketplaceList.error !== undefined;
+  const manageMarketplaces = showMarketplaces && (
+    <Button
+      prominence="tertiary"
+      icon={SvgPackage}
+      aria-label={t("plugins.manageMarketplaces")}
+      tooltip={t("plugins.manageMarketplaces")}
+      onClick={() => openMarketplaces({ kind: "list" })}
+    >
+      {marketplaceCopy("page.title")}
+    </Button>
+  );
+
+  const modals = (
+    <>
+      {turnedOn && (
+        <PluginTurnOnModal
+          plugin={turnedOn}
+          onClose={() => setTurnedOn(null)}
+        />
+      )}
+      {sharing && (
+        <ShareSkillModal
+          mode="edit"
+          skillId={sharing.id}
+          fallbackTitle={sharing.name}
+          open
+          onClose={() => setSharing(null)}
+          onSaved={revalidate}
+        />
+      )}
+    </>
+  );
+
+  if (openId) return <MemberPluginDetailPage key={openId} pluginId={openId} />;
+  if (creating)
+    return (
+      <UploadPluginFlow
+        onClose={() => navigation.go(pluginsHref(panel))}
+        page={{ trail: [pluginsCrumb] }}
+      />
+    );
+  if (marketplacesView)
+    return (
+      <MarketplacesPages
+        view={marketplacesView}
+        list={marketplaceList}
+        onView={openMarketplaces}
+        onOpenPlugin={openPlugin}
+        onAdded={(marketplace) => {
+          onMarketplaceAdded(marketplace);
+          openMarketplaces({ kind: "detail", id: marketplace.id });
+        }}
+      />
+    );
+
+  const emptyState = (
+    <CustomizeEmpty
+      illustration={SvgNoResult}
+      title={t("plugins.empty.title")}
+      description={t("plugins.empty.description")}
+      action={
+        <Section
+          flexDirection="row"
+          justifyContent="center"
+          gap={2}
+          height="auto"
+          wrap
+        >
+          <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
+            {t("plugins.empty.upload")}
+          </Button>
+          {/* Only once the list loads empty: no flash for users who already
+              have marketplaces. */}
+          {marketplaceList.marketplaces?.length === 0 && (
+            <Button
+              prominence="secondary"
+              icon={SvgGitHub}
+              onClick={addMarketplace}
+            >
+              {marketplaceCopy("add.menuItem")}
+            </Button>
+          )}
+        </Section>
+      }
+    />
+  );
+
+  if (panel === "admin") {
+    return (
+      <CustomizeLayout
+        tab="plugins"
+        icon={ADMIN_ROUTES.PLUGINS.icon}
+        description={adminCopy("description")}
+        controls={
+          <>
+            {manageMarketplaces}
+            {addMenu}
+          </>
+        }
+      >
+        {skills.isLoading ? (
+          <PageLoader />
+        ) : skills.error ? (
+          <MessageCard
+            variant="error"
+            outerPadding={1}
+            innerPadding={1}
+            title={t("plugins.loadFailed")}
+          />
+        ) : (
+          <AdminSkillsTable
+            skills={entries.map((entry) => entry.skill)}
+            search={{
+              value: query,
+              onChange: setQuery,
+              placeholder: t("search"),
+            }}
+            filters={adminFilters}
+            onFiltersChange={setAdminFilters}
+            enablement={enablement}
+            noun="plugin"
+            emptyState={() =>
+              // The table is empty either because the search or a filter
+              // matches no plugin or because there are none.
+              entries.length > 0 ? (
+                <CustomizeEmpty
+                  illustration={SvgNoResult}
+                  title={t("plugins.noMatches.title")}
+                  description={t("plugins.noMatches.description")}
+                  action={
+                    <Button prominence="secondary" onClick={() => setQuery("")}>
+                      {t("plugins.noMatches.clear")}
+                    </Button>
+                  }
+                />
+              ) : (
+                emptyState
+              )
+            }
+            label={adminCopy("title")}
+            onOpen={(skill) => openPlugin(skill.id)}
+            onShare={setSharing}
+          />
+        )}
+        {modals}
+      </CustomizeLayout>
+    );
+  }
+
+  function card({ skill, state }: MemberPluginEntry): CatalogCard {
+    return {
+      id: skill.id,
+      icon: skillIcon(skill),
+      title: skill.name,
+      description: skill.description || undefined,
+      badge: isPartlySupported(skill.plugin)
+        ? t("skills.partlySupported")
+        : undefined,
+      href: pluginHref(skill.id),
+      control: (
+        <InstallControl
+          state={state}
+          name={skill.name}
+          disabled={enablement.isPending(skill.id)}
+          onInstall={() => void enablement.setEnabled(skill, true)}
+          onUninstall={() => void enablement.setEnabled(skill, false)}
+        />
+      ),
+    };
+  }
+  // The plugins the catalog shows, by section; the search filters them.
+  const shown = entries.filter((entry) =>
+    catalogShows(entry.skill, entry.state)
+  );
+  const sections = groupBySection(
+    searchItems(shown, query, locale, pluginSearchText),
+    (entry) => skillSection(entry.skill),
+    locale
+  ).map((section) => ({ ...section, items: section.items.map(card) }));
+  return (
+    <CustomizeCatalog
+      tab="plugins"
+      query={query}
+      onQueryChange={setQuery}
+      sections={sections}
+      canCreate
+      empty={shown.length === 0}
+      emptyState={emptyState}
+      loading={skills.isLoading}
+      error={skills.error ? t("plugins.loadFailed") : false}
+      adminLink={isAdmin}
+      controls={
+        <>
+          {manageMarketplaces}
+          {addMenu}
+        </>
+      }
+    >
+      {modals}
+    </CustomizeCatalog>
+  );
+}

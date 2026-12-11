@@ -70,8 +70,6 @@ img.img-polaroid {
 .img-box {
   max-width: 100%;
 }
-/*  Header
-==================================== */
 
 header .navbar {
   margin-bottom: 0;
@@ -221,7 +219,6 @@ header .nav li .dropdown-menu li a {
   color: #fff;
   background-color: #9c9c9c;
 }
-/* --- menu --- */
 
 header .navigation {
   float: right;
@@ -323,9 +320,6 @@ select.selectmenu {
   padding: 0;
 }
 
-/*  Sliders
-==================================== */
-/* --- flexslider --- */
 
 #featured .flexslider {
   padding: 0;
@@ -474,8 +468,6 @@ select.selectmenu {
   border-radius: 0;
 }
 
-/* Testimonial
-----------------------------------*/
 .testimonial-area {
   padding: 0 0 0 0;
   margin: 0;
@@ -497,8 +489,6 @@ section.callaction {
   padding: 50px 0 0 0;
 }
 
-/* Content
-==================================== */
 
 #content {
   position: relative;
@@ -544,14 +534,11 @@ section.callaction {
   text-decoration: none;
 }
 
-/* Bottom
-==================================== */
 
 #bottom {
   background: #fcfcfc;
   padding: 50px 0 0;
 }
-/* twitter */
 #twitter-wrapper {
   text-align: center;
   width: 70%;
@@ -579,8 +566,6 @@ section.callaction {
   word-break: break-word;
 }
 
-/* page headline
-==================================== */
 
 #inner-headline {
   background: #14a085;
@@ -588,7 +573,6 @@ section.callaction {
   margin: 0;
   padding: 0;
   color: #fefefe;
-  /* margin: 15px; */
   border-top: 10px solid #11967c;
 }
 
@@ -597,7 +581,6 @@ section.callaction {
   margin: 20px 0 0 0;
 }
 
-/* --- breadcrumbs --- */
 #inner-headline ul.breadcrumb {
   margin: 30px 0 0;
   float: left;
@@ -624,10 +607,7 @@ ul.breadcrumb li a:hover {
   text-decoration: none;
 }
 
-/* Forms
-============================= */
 
-/* --- contact form  ---- */
 form#contactform input[type="text"] {
   width: 100%;
   border: 1px solid #f5f5f5;
@@ -700,7 +680,6 @@ form#commentform textarea {
   border-radius: 2px 2px 2px 2px;
 }
 
-/* --- search form --- */
 .search {
   float: right;
   margin: 35px 0 0;
@@ -712,8 +691,6 @@ form#commentform textarea {
   padding: 0;
 }
 
-/*  Portfolio
-================================ */
 
 .work-nav #filters {
   margin: 0;
@@ -910,7 +887,6 @@ ul.portfolio-categ li a:active {
 .progress .progress-bar.progress-bar-lblue {
   background: #32c8de;
 }
-/* --- portfolio detail --- */
 .top-wrapper {
   margin-bottom: 20px;
 }
@@ -967,7 +943,6 @@ blockquote cite a:visited {
   color: #555;
 }
 
-/* --- pullquotes --- */
 
 .pullquote-left {
   display: block;
@@ -987,7 +962,6 @@ blockquote cite a:visited {
   padding-right: 20px;
 }
 
-/* --- button --- */
 .btn {
   text-align: center;
   background: #318cca;
@@ -1002,7 +976,6 @@ blockquote cite a:visited {
   color: #eee;
 }
 
-/* --- list style --- */
 
 ul.general {
   list-style: none;
@@ -1029,7 +1002,6 @@ footer ul.link-list li a {
 footer ul.link-list li a:hover {
   color: #e2e2e2;
 }
-/* --- Heading style --- */
 
 h4.heading {
   font-weight: 700;
@@ -1087,7 +1059,6 @@ footer .widget .widgetheading span {
   background-color: #f9f9f9;
   position: relative;
 }
-/* --- Map --- */
 .map {
   position: relative;
   margin-top: -50px;
@@ -1294,9 +1265,7 @@ ul.team-detail li ul.social-network li i {
   padding: 30px 0 30px 0;
 }
 
-/* ===== Widgets ===== */
 
-/* --- flickr --- */
 .widget .flickr_badge {
   width: 100%;
 }
@@ -1318,7 +1287,6 @@ footer .widget .flickr_badge img {
   margin: 0 9px 20px 0;
 }
 
-/* --- Recent post widget --- */
 
 .recent-post {
   margin: 20px 0 0 0;
@@ -1403,7 +1371,6 @@ ul.social-network li {
   float: right;
 }
 
-/* scroll to top */
 .scrollup {
   position: fixed;
   width: 32px;
@@ -1529,8 +1496,6 @@ article .align-right {
   margin-top: 40px;
 }
 
-/*  Media queries 
-============================= */
 
 @media (min-width: 768px) and (max-width: 979px) {
   a.detail {

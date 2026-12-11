@@ -1,8 +1,11 @@
 "use client";
 
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { SvgSparkle } from "@opal/icons";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useLatestAction } from "@opal/hooks";
 import {
   InputSingleSelect,
   type InputSingleSelectProps,
@@ -15,6 +18,7 @@ import { optionMatchesSearch } from "@opal/components/dropdown/model";
 import {
   buildModelSelectOptions,
   fromSelectValue,
+  hasModelCapability,
   toSelectValue,
 } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -22,13 +26,22 @@ import type {
   ModelOptionProvider,
   ModelPaging,
 } from "@/lib/languageModels/types";
+import {
+  CAPABILITY_ORDER,
+  CapabilityBadges,
+  type Capability,
+  type ModelCapability,
+} from "@/lib/languageModels/capabilities";
+import { richNodes } from "@opal/utils";
 
 /** The select value of the Global Default row; `fromSelectValue` reads it as null. */
 const GLOBAL_DEFAULT_SELECT_VALUE = "global-default";
 
-/** Prefixes a decision-section row's select value, so a model listed among
- *  both decision and language models has two distinct rows. */
-const DECISION_SELECT_PREFIX = "decision:";
+/** The value of the disabled row that says no model fits, under other rows. */
+const NO_MODELS_SELECT_VALUE = "no-supported-models";
+
+/** Stable, so the default does not rebuild the options on every render. */
+const DEFAULT_CAPABILITIES: readonly ModelCapability[] = ["chat"];
 
 /** A keystroke storm settles before a search leaves for the server. */
 export const SERVER_SEARCH_DEBOUNCE_MS = 300;
@@ -59,17 +72,41 @@ export interface GlobalDefaultRow {
   /** The row's title, when "Global Default" is not the right name. */
   label?: string;
   /** The model null resolves to, shown under the row's title. */
-  description?: string | null;
+  description?: string | RichStr | null;
+  /**
+   * The row's icon. A null that turns a feature off uses `SvgSlash` with a
+   * "Disable {feature}" label and no description.
+   */
+  icon?: IconFunctionComponent;
 }
 
-export interface DecisionSection {
-  /** The section's divider title. */
-  title: string;
-  providers: ModelOptionProvider[];
-  /** True when `value` is one of this section's models. */
-  selected: boolean;
-  /** Called instead of `onChange` when a row of this section is picked. */
-  onChange: (modelConfigurationId: number) => void;
+/** Applies `edit` to each row, in and out of dividers. */
+function mapRows(
+  options: SelectOptions,
+  edit: (row: SelectOption) => SelectOption
+): SelectOptions {
+  return options.map((option) =>
+    "options" in option
+      ? { ...option, options: option.options.map(edit) }
+      : edit(option)
+  );
+}
+
+/** The Auto row: the admin's router model, shown as "Auto Model". */
+/** Loose rows go under an untitled divider, so a line separates them. */
+function wrapLoose(options: SelectOptions): SelectOptions {
+  const loose = options.filter(
+    (option): option is SelectOption => !("options" in option)
+  );
+  return loose.length === options.length ? [{ options: loose }] : options;
+}
+
+export interface AutoOptionRow {
+  /** The router model the row stands for; picking it emits this id. */
+  modelConfigurationId: number;
+  /** Plain text: it is also the closed select's value and a search key. */
+  label: string;
+  description?: string | RichStr;
 }
 
 /** What `onChange` emits: only a nullable selector can emit null. */
@@ -77,13 +114,29 @@ type EmittedModelConfigurationId<Nullable extends boolean> =
   Nullable extends true ? number | null : number;
 
 export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
-  includeDecisionOnly?: boolean;
+  /**
+   * Offer models with any of these capabilities: `["chat"]` (the default)
+   * for a setting that needs a model to chat with, `["vision"]` for one that
+   * reads images, `["chat", "decision"]` for one that takes either, `["image"]`
+   * for image generation. An image model is listed only when `providers`
+   * carries it, i.e. a listing fetched with `include_image_gen`.
+   */
+  capabilities?: readonly ModelCapability[];
+  /**
+   * Every set-up provider; the capability filter picks the models. A
+   * provider with no model that passes is left out.
+   */
   providers: ModelOptionProvider[];
   /** The chosen model configuration id; null shows the placeholder. */
   value: number | null;
+  /**
+   * Called with the picked model. Return the save's promise: until it
+   * settles the select shows a spinner; a pick made meanwhile waits for it,
+   * and only the latest waiting pick is saved, so saves never overlap.
+   */
   onChange: (
     modelConfigurationId: EmittedModelConfigurationId<Nullable>
-  ) => void;
+  ) => void | Promise<void>;
   /**
    * When true, null is a real state the user can return to: re-picking the
    * chosen model clears it. Otherwise a chosen model is a floor, a re-pick
@@ -92,8 +145,8 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
   nullable?: Nullable;
   /**
    * Group models under a foldable divider per provider. Pass
-   * `!settings.hide_provider_grouping` to honour the admin setting. A
-   * single provider always renders flat.
+   * `!settings.hide_provider_grouping` to honour the admin setting. Models
+   * from a single provider always render flat.
    */
   grouped?: boolean;
   /**
@@ -104,6 +157,17 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * `nullable`.
    */
   globalDefault?: Nullable extends true ? GlobalDefaultRow : never;
+  /**
+   * Picking the Global Default row emits null even while `value` is null,
+   * for a row that is an action rather than the current state (e.g.
+   * "Disable Auto Mode" while Auto Mode is on without a router).
+   */
+  emitNullWhenEmpty?: Nullable extends true ? boolean : never;
+  /**
+   * An Auto row at the top, with the sparkle icon, standing for the router
+   * model. The router's own row is left out so it is not listed twice.
+   */
+  autoOption?: AutoOptionRow;
   disabled?: boolean;
   /**
    * Error chrome, e.g. while the models failed to load. Left undefined, the
@@ -111,19 +175,12 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    */
   isError?: boolean;
   placeholder?: InputSingleSelectProps["placeholder"];
+  "aria-label"?: InputSingleSelectProps["aria-label"];
   /** Pages a truncated listing in: the end of the list loads more models,
    *  and a search no loaded model matches asks the server. */
   modelPaging?: ModelPaging;
-  /** Where the list portals to; inside a modal, pass the modal content. */
-  container?: InputSingleSelectProps["container"];
   /** The select input's id, so a `<label htmlFor>` (`withLabel="<id>"`) opens it. */
   id?: string;
-  /**
-   * Decision models in their own section above `providers`, for a setting
-   * that takes either kind. A model can be in both lists; each copy is its
-   * own row with its own callback.
-   */
-  decisionSection?: DecisionSection;
   /**
    * The row for `value` while the listing has not loaded that model, e.g. a
    * saved choice past the first page, so the select shows its name instead
@@ -145,61 +202,130 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   onChange,
   nullable,
   grouped = true,
-  includeDecisionOnly = false,
+  capabilities = DEFAULT_CAPABILITIES,
   globalDefault,
+  emitNullWhenEmpty,
+  autoOption,
   disabled,
   isError,
   placeholder,
+  "aria-label": ariaLabel,
   modelPaging,
-  container,
   id,
-  decisionSection,
   selectedFallback,
 }: SimpleModelSelectorProps<Nullable>) {
   const t = useTranslations("common.modelSelectors");
   const providerNames = useProviderNames();
-  const decisionTitle = decisionSection?.title;
-  const decisionProviders = decisionSection?.providers;
-  const decisionRows = useMemo(
-    (): SelectOption[] =>
-      decisionProviders
-        ? buildModelSelectOptions(decisionProviders, {
-            grouped: false,
-            providerNames,
-            includeDecisionOnly: true,
-          }).flatMap((option): SelectOption[] =>
-            "options" in option
-              ? []
-              : [{ ...option, value: DECISION_SELECT_PREFIX + option.value }]
-          )
-        : [],
-    [decisionProviders, providerNames]
-  );
-  // Under a decision section, a lone provider keeps its header so its rows
-  // are not read as part of that section.
-  const hasDecisionRows = decisionRows.length > 0;
+  // Every pick runs through one queue: saves never overlap, and a pick made
+  // while one runs replaces any older pick still waiting. The select stays
+  // usable meanwhile and shows the latest pick until its save settles.
+  const pick = useLatestAction(async (save: () => void | Promise<void>) => {
+    try {
+      await save();
+    } catch (error) {
+      console.error(error);
+    }
+  });
+  const [latestPick, setLatestPick] = useState<string | null>(null);
   const models = useMemo(
     () =>
       buildModelSelectOptions(providers, {
         grouped,
         providerNames,
-        includeDecisionOnly,
-        labelSingleGroup: hasDecisionRows,
+        capabilities,
       }),
-    [providers, grouped, providerNames, includeDecisionOnly, hasDecisionRows]
+    [providers, grouped, providerNames, capabilities]
   );
+  // Each row shows its model's capabilities as badges.
+  const capabilitiesByValue = useMemo(() => {
+    const byValue = new Map<string, Capability[]>();
+    for (const provider of providers) {
+      for (const model of provider.model_configurations) {
+        if (model.id == null) continue;
+        byValue.set(
+          String(model.id),
+          CAPABILITY_ORDER.filter((capability) =>
+            hasModelCapability(model, [capability])
+          )
+        );
+      }
+    }
+    return byValue;
+  }, [providers]);
+  const shownModelRows = useMemo(() => {
+    const describeRow = (row: SelectOption): SelectOption => {
+      const rowCapabilities = capabilitiesByValue.get(row.value) ?? [];
+      // The same badges as the model rows on AI Providers, as the description.
+      return rowCapabilities.length > 0
+        ? {
+            ...row,
+            description: richNodes(
+              <CapabilityBadges capabilities={rowCapabilities} />
+            ),
+          }
+        : row;
+    };
+    return mapRows(models, describeRow);
+  }, [models, capabilitiesByValue]);
   const fallbackRow =
     selectedFallback?.value === toSelectValue(value) &&
     !hasOptionValue(models, selectedFallback.value)
       ? selectedFallback
       : undefined;
   const options = useMemo((): SelectOptions => {
-    if (!globalDefault && decisionRows.length === 0 && !fallbackRow) {
-      return models;
+    const autoValue = autoOption
+      ? toSelectValue(autoOption.modelConfigurationId)
+      : undefined;
+    // The router's own row is hidden below, so Auto keeps its search terms.
+    const routerRow = autoValue
+      ? models
+          .flatMap((option) =>
+            "options" in option ? option.options : [option]
+          )
+          .find((row) => row.value === autoValue)
+      : undefined;
+    const autoRows: SelectOption[] = autoOption
+      ? [
+          {
+            value: toSelectValue(autoOption.modelConfigurationId),
+            title: autoOption.label,
+            description: autoOption.description,
+            icon: SvgSparkle,
+            keywords: routerRow
+              ? [routerRow.title, ...(routerRow.keywords ?? [])]
+              : undefined,
+          },
+        ]
+      : [];
+    const shownModels: SelectOptions = autoValue
+      ? shownModelRows.flatMap((option): SelectOptions => {
+          if (!("options" in option)) {
+            return option.value === autoValue ? [] : [option];
+          }
+          const rows = option.options.filter((row) => row.value !== autoValue);
+          return rows.length > 0 ? [{ ...option, options: rows }] : [];
+        })
+      : shownModelRows;
+    // With no model to offer, the rows above say why in a disabled row, so
+    // the select stays open to them. With no row at all, `emptyText` says it.
+    // A router that matched is offered as Auto, so it counts as a model.
+    const modelRows: SelectOptions =
+      shownModels.length > 0 || shownModelRows.length > 0
+        ? shownModels
+        : [
+            {
+              value: NO_MODELS_SELECT_VALUE,
+              title: t("noSupportedModels"),
+              disabled: true,
+            },
+          ];
+    if (!globalDefault && !fallbackRow) {
+      if (autoRows.length === 0) return shownModels;
+      return [...autoRows, ...wrapLoose(modelRows)];
     }
     // Loose model rows go under an untitled divider, so a line always
     // separates them from the rows above.
-    const looseModels = models.filter(
+    const looseModels = modelRows.filter(
       (option): option is SelectOption => !("options" in option)
     );
     return [
@@ -209,19 +335,17 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
               value: GLOBAL_DEFAULT_SELECT_VALUE,
               title: globalDefault.label ?? t("globalDefault.label"),
               description: globalDefault.description ?? undefined,
-              icon: getModelIcon("", ""),
+              icon: globalDefault.icon ?? getModelIcon("", ""),
             },
           ]
         : []),
+      ...autoRows,
       ...(fallbackRow ? [fallbackRow] : []),
-      ...(decisionTitle && decisionRows.length > 0
-        ? [{ title: decisionTitle, options: decisionRows }]
-        : []),
-      ...(looseModels.length === models.length
+      ...(looseModels.length === modelRows.length
         ? [{ options: looseModels }]
-        : models),
+        : modelRows),
     ];
-  }, [models, globalDefault, t, decisionTitle, decisionRows, fallbackRow]);
+  }, [models, shownModelRows, globalDefault, autoOption, t, fallbackRow]);
 
   // Server search only when nothing loaded matches. The query is remembered
   // so a merged page, which changes `modelPaging`, does not re-run it.
@@ -237,8 +361,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       lastServerSearchRef.current = "";
       return;
     }
-    // Only the paged models count: the decision section is fully loaded, so
-    // its match must not hide a language model that is not loaded yet.
     if (!modelPaging?.hasMore || hasLoadedMatch(models, trimmedQuery)) return;
     if (lastServerSearchRef.current === trimmedQuery) return;
     const handle = setTimeout(() => {
@@ -297,49 +419,68 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     [modelPaging, trimmedQuery, providerIdByValue]
   );
 
-  const selectValue =
-    decisionSection?.selected && value !== null
-      ? DECISION_SELECT_PREFIX + value
-      : toSelectValue(value);
+  // Disabled by its caller, or with no row to offer, the select shows the
+  // placeholder rather than a value or the Global Default row. A pending
+  // save keeps showing the value it saves.
+  const showPlaceholder =
+    disabled ||
+    (models.length === 0 && !autoOption && !globalDefault && !fallbackRow);
+  const savedValue = toSelectValue(value);
+  const selectValue = showPlaceholder
+    ? ""
+    : pick.isPending && latestPick !== null
+      ? latestPick
+      : savedValue;
 
   // The Global Default row is what null shows as; otherwise a non-nullable
   // field's own value is its floor. Either way a re-pick is a no-op.
-  const defaultOption = globalDefault
-    ? GLOBAL_DEFAULT_SELECT_VALUE
-    : nullable || value === null
-      ? undefined
-      : selectValue;
+  const defaultOption = showPlaceholder
+    ? undefined
+    : globalDefault
+      ? GLOBAL_DEFAULT_SELECT_VALUE
+      : nullable || value === null
+        ? undefined
+        : selectValue;
 
   return (
     <InputSingleSelect
-      // Provider lists run long: the list always carries a search field.
       search
       value={selectValue}
       defaultOption={defaultOption}
       disabled={disabled}
+      // A spinner beside the chevron while a pick saves; the field stays usable.
+      loading={pick.isPending}
       isError={isError}
       onValueChange={(next) => {
-        if (decisionSection && next.startsWith(DECISION_SELECT_PREFIX)) {
-          const decisionId = fromSelectValue(
-            next.slice(DECISION_SELECT_PREFIX.length)
-          );
-          if (decisionId !== null) decisionSection.onChange(decisionId);
-          return;
-        }
+        if (next === NO_MODELS_SELECT_VALUE) return;
+        // A non-nullable field never emits null, and an empty emission (a
+        // re-pick of the pending model) must not blank what it shows.
+        if (!nullable && fromSelectValue(next) === null) return;
+        setLatestPick(next);
         const id = fromSelectValue(next);
         // The Global Default row stands for null, so picking it while
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
-        if (id === null && value === null) return;
-        // SAFETY: a non-nullable select never emits an empty value, since
-        // its own value is the default option.
-        onChange(id as EmittedModelConfigurationId<Nullable>);
+        // While a pick saves, the value is about to change, so a null pick
+        // queues behind it.
+        if (
+          id === null &&
+          value === null &&
+          !emitNullWhenEmpty &&
+          !pick.isPending
+        )
+          return;
+        pick.run(() =>
+          // SAFETY: a null id returned above unless the field is nullable.
+          onChange(id as EmittedModelConfigurationId<Nullable>)
+        );
       }}
       placeholder={placeholder ?? t("placeholder")}
+      aria-label={ariaLabel}
       options={options}
+      emptyText={t("noSupportedModels")}
       onSearchChange={modelPaging ? setQuery : undefined}
       onReachEnd={modelPaging ? loadNextWindow : undefined}
-      container={container}
       id={id}
     />
   );

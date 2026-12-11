@@ -9,12 +9,18 @@ import multiprocessing as mp
 import sys
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
 from multiprocessing.context import SpawnProcess
+from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
+from onyx.server.metrics.child_process_relay import (
+    start_relay_writer,
+    stop_relay_writer,
+)
 from onyx.utils.fleet_telemetry import (
     EXIT_FLUSH_SECONDS,
     start_telemetry,
@@ -71,7 +77,6 @@ def _initializer(
     become_child_subreaper()
     install_sigterm_drain()
 
-    # 1. Get tenant_id from args or fallback to default
     tenant_id = POSTGRES_DEFAULT_SCHEMA
     for arg in reversed(args):
         if isinstance(arg, str) and arg.startswith(TENANT_ID_PREFIX):
@@ -81,21 +86,18 @@ def _initializer(
     # 2. Set the tenant context before running anything
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-    # Reset the engine in the child process
     SqlEngine.reset_engine()
 
-    # Optionally set a custom app name for database logging purposes
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME)
 
-    # Initialize a new engine with desired parameters
     SqlEngine.init_engine(
         pool_size=4, max_overflow=12, pool_recycle=60, pool_pre_ping=True
     )
 
     # The parent worker reports this container; the child only delivers its counters.
     start_telemetry("indexing", report_process=False)
+    start_relay_writer()
 
-    # Proceed with executing the target function
     try:
         return func(*args, **kwargs)
     except SimpleJobException as e:
@@ -111,11 +113,11 @@ def _initializer(
 
         sys.exit(255)  # use 255 to indicate a generic exception
     finally:
+        stop_relay_writer()
         # Bounded: the child exits after at most this wait, delivered or not.
         stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        # os._exit entrypoints skip this finally and drain themselves
         reaped = reap_children_before_exit()
         if reaped:
             logger.info("Spawned worker child reaped %s orphaned processes.", reaped)
@@ -130,14 +132,15 @@ def _run_in_process(
     _initializer(func, queue, args, kwargs)
 
 
-@dataclass
-class SimpleJob:
+class SimpleJob(BaseModel):
     """Drop in replacement for `dask.distributed.Future`"""
+
+    model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
     id: int
     process: Optional["SpawnProcess"] = None
-    queue: Optional[mp.Queue] = None
-    _exception: Optional[str] = None
+    queue: Queue | None = None
+    _exception: Optional[str] = PrivateAttr(default=None)
 
     def cancel(self) -> bool:
         return self.release()

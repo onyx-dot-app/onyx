@@ -44,6 +44,7 @@ function makeMessage(
     is_agentic: null,
     preferred_response_id: null,
     model_display_name: null,
+    is_multi_model_response: false,
     error: null,
     ...overrides,
   };
@@ -134,7 +135,12 @@ describe("exportChatSession", () => {
     ]);
     const accepted: Packet = {
       placement: { turn_index: 1 },
-      obj: { type: "user_message", id: "accepted", message: "Avoid flights" },
+      obj: {
+        type: "user_message",
+        id: "accepted",
+        message: "Avoid flights",
+        mentions: [],
+      },
     };
     session.packets = [[accepted]];
 

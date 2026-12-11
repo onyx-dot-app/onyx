@@ -1,331 +1,221 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Form, Formik, useFormikContext } from "formik";
 import { useTranslations } from "next-intl";
+import { useSWRConfig } from "swr";
+import { useFormikContext } from "formik";
 import * as Yup from "yup";
-import { markdown } from "@opal/utils";
-import { Button, Card, InputCheckbox, Modal, Text } from "@opal/components";
-import { InputDivider, InputHorizontal, Section, toast } from "@opal/layouts";
-import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
+import { InputDivider } from "@opal/layouts";
 import {
   fetchOpenRouterModels,
   fetchTypeSafeModels,
   fetchVercelAIGatewayModels,
 } from "@/lib/languageModels/svc";
 import { getProvider } from "@/lib/languageModels/utils";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import type { ErrorResponseBody } from "@/lib/fetcher";
-import type {
-  LLMProviderView,
-  ModelConfiguration,
+import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
+import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
+import {
+  LLMProviderName,
+  type LLMProviderFormProps,
+  type LLMProviderView,
+  type ModelConfiguration,
 } from "@/lib/languageModels/types";
 import {
   APIBaseField,
   APIKeyField,
   DisplayNameField,
-  RefetchButton,
+  ModalWrapper,
+  ModelSelectionField,
 } from "@/sections/modals/languageModels/shared";
+import { APISecretField } from "@/sections/modals/languageModels/voice";
+import {
+  buildValidationSchema,
+  useInitialValues,
+  type BaseLLMFormValues,
+} from "@/sections/modals/languageModels/utils";
+import {
+  decisionProviderRequests,
+  submitProvider,
+} from "@/sections/modals/languageModels/svc";
 
-interface DecisionProviderValues {
-  name: string;
-  api_key: string;
-  api_base: string;
-  selected_model_names: string[];
-}
+/** The types whose decision row a modal sets up. */
+export type DecisionProviderName =
+  | LLMProviderName.OPENAI
+  | LLMProviderName.OPENROUTER
+  | LLMProviderName.VERCEL_AI_GATEWAY
+  | LLMProviderName.ZOOM_AI
+  | LLMProviderName.TYPESAFE;
 
-interface DecisionProviderModalProps {
-  providerName: string;
-  existingLlmProvider?: LLMProviderView;
-  onOpenChange?: (open: boolean) => void;
-  onSuccess?: () => void | Promise<void>;
-}
-
-interface DecisionProviderConnection {
-  id?: number;
-  provider: string;
-  api_key?: string;
-  api_key_changed: boolean;
-  api_base?: string;
-}
-
-type DecisionProviderRequest = DecisionProviderConnection &
-  ({ name: string | null; selected_model_names: string[] } | { model: string });
-
-async function requestDecisionProvider(
-  path: string,
-  method: string,
-  body: DecisionProviderRequest
-) {
-  const response = await fetch(`/api/admin/llm/decision-provider${path}`, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const error: ErrorResponseBody = await response.json().catch(() => ({}));
-    throw new Error(error.detail || error.message || response.statusText);
+/** The default API base of a type whose decision API takes one. */
+function defaultApiBase(
+  providerName: DecisionProviderName
+): string | undefined {
+  switch (providerName) {
+    case LLMProviderName.OPENROUTER:
+      return "https://openrouter.ai/api/v1";
+    case LLMProviderName.VERCEL_AI_GATEWAY:
+      return "https://ai-gateway.vercel.sh/v1";
+    default:
+      return undefined;
   }
 }
 
-function DecisionProviderFields({
+interface DecisionModelsFieldProps {
+  providerName: DecisionProviderName;
+  existingLlmProvider: LLMProviderView | undefined;
+}
+
+/** The decision models, which a type with model discovery can refetch once
+ *  its credentials are in. */
+function DecisionModelsField({
   providerName,
   existingLlmProvider,
-  models,
-  setFetchedModels,
-  onClose,
-}: DecisionProviderModalProps & {
-  models: ModelConfiguration[];
-  setFetchedModels: (models: ModelConfiguration[]) => void;
-  onClose: () => void;
-}) {
-  const t = useTranslations("admin.languageModels.modals");
-  const tDecision = useTranslations("admin.decisionModels");
-  const { values, setFieldValue, isSubmitting, dirty, isValid } =
-    useFormikContext<DecisionProviderValues>();
-  const { companyName, productName, icon } = getProvider(providerName);
-  const selectedNames = new Set(values.selected_model_names);
-  const allSelected =
-    models.length > 0 && models.every((model) => selectedNames.has(model.name));
+}: DecisionModelsFieldProps) {
+  const { values } = useFormikContext<BaseLLMFormValues>();
+  const providerId = existingLlmProvider?.id;
 
-  async function refreshModels(signal: AbortSignal) {
-    const params = {
-      api_key:
-        existingLlmProvider && values.api_key === existingLlmProvider.api_key
-          ? undefined
-          : values.api_key,
-      provider_id: existingLlmProvider?.id,
-      signal,
-    };
-    if (providerName === "typesafe") {
-      setFetchedModels(await fetchTypeSafeModels(params));
-    } else {
-      const fetchModels =
-        providerName === "vercel_ai_gateway"
-          ? fetchVercelAIGatewayModels
-          : fetchOpenRouterModels;
-      const result = await fetchModels({
-        ...params,
+  // The edit form holds the masked stored key; with the provider id the
+  // backend swaps in the stored one.
+  async function fetchDecisionModels(
+    signal: AbortSignal
+  ): Promise<ModelConfiguration[]> {
+    if (providerName === LLMProviderName.TYPESAFE) {
+      return fetchTypeSafeModels({
         api_key: values.api_key,
-        api_base: values.api_base,
+        provider_id: providerId,
+        signal,
       });
-      if (result.error) throw new Error(result.error);
-      setFetchedModels(result.models);
     }
+    const fetchModels =
+      providerName === LLMProviderName.VERCEL_AI_GATEWAY
+        ? fetchVercelAIGatewayModels
+        : fetchOpenRouterModels;
+    const { models, error } = await fetchModels({
+      api_key: values.api_key,
+      api_base: values.api_base,
+      provider_id: providerId,
+      signal,
+    });
+    if (error) throw new Error(error);
+    return models;
   }
 
+  const hasDiscovery =
+    providerName === LLMProviderName.TYPESAFE ||
+    providerName === LLMProviderName.OPENROUTER ||
+    providerName === LLMProviderName.VERCEL_AI_GATEWAY;
+  const canFetch =
+    hasDiscovery &&
+    !!values.api_key &&
+    (defaultApiBase(providerName) === undefined || !!values.api_base);
+
   return (
-    <Modal open onOpenChange={onClose}>
-      <Modal.Content width="lg" height="lg">
-        <Form className="h-full min-h-0 flex flex-col">
-          <Modal.Header
-            icon={icon}
-            title={
-              existingLlmProvider
-                ? markdown(
-                    t("setup.title.configure", {
-                      provider: existingLlmProvider.name ?? productName,
-                    })
-                  )
-                : t("setup.title.create", { product: productName })
-            }
-            description={tDecision("providers.description")}
-            onClose={onClose}
-          />
-          <Modal.Body padding={2} gap={0}>
-            {(providerName === "openrouter" ||
-              providerName === "vercel_ai_gateway") && <APIBaseField />}
-            <APIKeyField providerName={companyName} />
-            <InputDivider />
-            <DisplayNameField />
-            <InputDivider />
-            <Card color="background-tint-00" border="none" padding={2}>
-              <Section gap={2} alignItems="stretch">
-                <InputHorizontal
-                  title={t("models.field.title")}
-                  description={t("models.field.description")}
-                >
-                  <Section flexDirection="row" gap={0} width="fit">
-                    <Button
-                      prominence="tertiary"
-                      disabled={!models.length || isSubmitting}
-                      onClick={() =>
-                        setFieldValue(
-                          "selected_model_names",
-                          allSelected ? [] : models.map((model) => model.name)
-                        )
-                      }
-                    >
-                      {t(
-                        allSelected
-                          ? "models.deselectAllButton.label"
-                          : "models.selectAllButton.label"
-                      )}
-                    </Button>
-                    {(providerName === "typesafe" ||
-                      providerName === "openrouter" ||
-                      providerName === "vercel_ai_gateway") &&
-                      (values.api_key || existingLlmProvider) && (
-                        <RefetchButton onRefetch={refreshModels} />
-                      )}
-                  </Section>
-                </InputHorizontal>
-                {models.some((model) => model.supports_chat !== false) && (
-                  <Button
-                    href={ADMIN_ROUTES.LLM_MODELS.path}
-                    prominence="tertiary"
-                  >
-                    {tDecision("sharedModelSettings")}
-                  </Button>
-                )}
-                {models.length === 0 && (
-                  <Text font="secondary-body" color="text-03">
-                    {t("models.empty.title")}
-                  </Text>
-                )}
-                {models.map((model) => (
-                  <InputHorizontal
-                    key={model.name}
-                    title={model.effectiveDisplayName || model.name}
-                    withLabel
-                  >
-                    <InputCheckbox
-                      aria-label={model.effectiveDisplayName || model.name}
-                      checked={selectedNames.has(model.name)}
-                      disabled={isSubmitting}
-                      onCheckedChange={(checked) =>
-                        setFieldValue(
-                          "selected_model_names",
-                          checked
-                            ? [...values.selected_model_names, model.name]
-                            : values.selected_model_names.filter(
-                                (name) => name !== model.name
-                              )
-                        )
-                      }
-                    />
-                  </InputHorizontal>
-                ))}
-              </Section>
-            </Card>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button prominence="secondary" onClick={onClose}>
-              {t("setup.cancelButton.label")}
-            </Button>
-            <Button type="submit" disabled={isSubmitting || !dirty || !isValid}>
-              {t(
-                existingLlmProvider
-                  ? "setup.updateButton.label"
-                  : "setup.connectButton.label"
-              )}
-            </Button>
-          </Modal.Footer>
-        </Form>
-      </Modal.Content>
-    </Modal>
+    <ModelSelectionField
+      shouldShowAutoUpdateToggle={false}
+      onRefetch={canFetch ? fetchDecisionModels : undefined}
+    />
   );
 }
 
-export default function DecisionProviderModal(
-  props: DecisionProviderModalProps
-) {
-  const { providerName, existingLlmProvider, onOpenChange, onSuccess } = props;
+export interface DecisionProviderModalProps extends LLMProviderFormProps {
+  providerName: DecisionProviderName;
+}
+
+/**
+ * A decision provider: a row that holds only decision models. It is the
+ * standard provider modal, saved through the decision provider API. API
+ * fields first, then the display name and the models.
+ */
+export default function DecisionProviderModal({
+  providerName,
+  existingLlmProvider,
+  onOpenChange,
+  onSuccess,
+  analyticsSource,
+}: DecisionProviderModalProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
-  const [fetchedModels, setFetchedModels] = useState<ModelConfiguration[]>([]);
-  const models = useMemo(() => {
-    const byName = new Map<string, ModelConfiguration>();
-    for (const model of [
-      ...(existingLlmProvider?.model_configurations ?? []),
-      ...(wellKnownLLMProvider?.known_models ?? []),
-      ...fetchedModels,
-    ]) {
-      if (model.supports_decisions) byName.set(model.name, model);
-    }
-    return [...byName.values()];
-  }, [existingLlmProvider, wellKnownLLMProvider, fetchedModels]);
-  const initialValues: DecisionProviderValues = {
-    name: existingLlmProvider?.name ?? "",
-    api_key: existingLlmProvider?.api_key ?? "",
-    api_base:
-      existingLlmProvider?.api_base ??
-      (providerName === "vercel_ai_gateway"
-        ? "https://ai-gateway.vercel.sh/v1"
-        : providerName === "openrouter"
-          ? "https://openrouter.ai/api/v1"
-          : ""),
-    selected_model_names:
-      existingLlmProvider?.model_configurations
-        .filter((model) => model.supports_decisions)
-        .map((model) => model.name) ?? [],
-  };
+  const { mutate } = useSWRConfig();
+  const entry = getProvider(providerName);
+  const isZoom = providerName === LLMProviderName.ZOOM_AI;
+  const apiBaseDefault = defaultApiBase(providerName);
   const onClose = () => onOpenChange?.(false);
 
-  return (
-    <Formik
-      initialValues={initialValues}
-      validationSchema={Yup.object({
-        api_key: Yup.string().required(t("validation.apiKeyRequired")),
-        ...(!existingLlmProvider && {
-          selected_model_names: Yup.array().min(
-            1,
-            t("validation.modelNameRequired")
-          ),
-        }),
-        ...((providerName === "openrouter" ||
-          providerName === "vercel_ai_gateway") && {
-          api_base: Yup.string().required(t("validation.apiBaseRequired")),
-        }),
-      })}
-      validateOnMount
-      onSubmit={async (values) => {
-        const connection = {
-          id: existingLlmProvider?.id,
-          provider: providerName,
-          api_key:
-            values.api_key !== initialValues.api_key || !existingLlmProvider
-              ? values.api_key
-              : undefined,
-          api_key_changed:
-            !existingLlmProvider || values.api_key !== initialValues.api_key,
-          api_base: values.api_base || undefined,
-        };
-        try {
-          if (
-            !existingLlmProvider ||
-            connection.api_key_changed ||
-            values.api_base !== initialValues.api_base
-          ) {
-            const testModel = values.selected_model_names[0] ?? models[0]?.name;
-            if (testModel)
-              await requestDecisionProvider("/test", "POST", {
-                ...connection,
-                model: testModel,
-              });
+  const initialValues = {
+    ...useInitialValues(false, providerName, existingLlmProvider, "decision"),
+    // Decision rows never follow a catalog.
+    is_auto_mode: false,
+    api_base: existingLlmProvider?.api_base ?? apiBaseDefault,
+    ...(isZoom && { api_secret: existingLlmProvider?.api_secret ?? "" }),
+  };
+
+  const validationSchema = buildValidationSchema(t, false, {
+    apiKey: true,
+    apiBase: apiBaseDefault !== undefined,
+    extra:
+      isZoom && !existingLlmProvider
+        ? {
+            api_secret: Yup.string().required(
+              t("validation.apiSecretRequired")
+            ),
           }
-          await requestDecisionProvider("", "PUT", {
-            ...connection,
-            name: values.name || null,
-            selected_model_names: values.selected_model_names,
-          });
-          await onSuccess?.();
-          onClose();
-        } catch (error) {
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : t("toasts.testProviderFailed")
-          );
-        }
+        : undefined,
+  });
+
+  return (
+    <ModalWrapper
+      providerName={providerName}
+      llmProvider={existingLlmProvider}
+      onClose={onClose}
+      initialValues={initialValues}
+      validationSchema={validationSchema}
+      purpose="decision"
+      onSubmit={async (values, { setSubmitting, setStatus }) => {
+        await submitProvider({
+          t,
+          analyticsSource:
+            analyticsSource ?? LLMProviderConfiguredSource.ADMIN_PAGE,
+          providerName,
+          values,
+          initialValues,
+          existingLlmProvider,
+          setStatus,
+          setSubmitting,
+          onClose,
+          requests: decisionProviderRequests,
+          onSuccess: async () => {
+            if (onSuccess) {
+              await onSuccess();
+            } else {
+              await refreshLlmProviderCaches(mutate);
+            }
+          },
+        });
       }}
     >
-      <DecisionProviderFields
-        {...props}
-        models={models}
-        setFetchedModels={setFetchedModels}
-        onClose={onClose}
+      {providerName === LLMProviderName.OPENROUTER && (
+        <APIBaseField
+          subDescription={t("openRouter.apiBaseField.description")}
+          placeholder={t("openRouter.apiBaseField.placeholder")}
+        />
+      )}
+      {providerName === LLMProviderName.VERCEL_AI_GATEWAY && (
+        <APIBaseField
+          subDescription={t("vercelAiGateway.apiBaseField.description")}
+          placeholder={t("vercelAiGateway.apiBaseField.placeholder")}
+        />
+      )}
+      <APIKeyField providerName={entry.companyName} />
+      {isZoom && entry.voice && (
+        <APISecretField entry={entry.voice} companyName={entry.companyName} />
+      )}
+
+      <InputDivider />
+      <DisplayNameField />
+
+      <InputDivider />
+      <DecisionModelsField
+        providerName={providerName}
+        existingLlmProvider={existingLlmProvider}
       />
-    </Formik>
+    </ModalWrapper>
   );
 }

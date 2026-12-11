@@ -1,26 +1,49 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from onyx.agents.models import MessageDelivery, RunStatus
+from onyx.browser_extension.models import (
+    CommandResult,
+    GrantReport,
+    GrantTab,
+    Installation,
+)
+from onyx.chat.mention_models import Mentions, RecordedMention
 from onyx.configs.constants import DocumentSource, MessageType, SessionType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
-from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.enums import (
+    ApprovalDecidedVia,
+    ApprovalDecision,
+    ChatSessionSharedStatus,
+)
 from onyx.db.models import ChatSession
 from onyx.file_store.models import FileDescriptor
 from onyx.llm.models import GenerationRequestParams
 from onyx.llm.override_models import LLMOverride
+from onyx.server.features.action_policies.models import DecisionBody
 from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
-from onyx.tools.models import ChatToolSelection
+from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
+from onyx.tools.tool_implementations.sandbox.models import (
+    BrowserTarget,
+    PublishedFileView,
+)
+from onyx.utils.datetime import is_known_timezone
+from onyx.utils.logger import setup_logger
+from onyx.utils.postgres_sanitization import sanitize_string
+
+logger = setup_logger()
 
 AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
 
 class MessageOrigin(str, Enum):
-    """Origin of a chat message for telemetry tracking."""
+    """Origin of a chat message, for telemetry. The Slack and Discord bot
+    origins also keep the sandbox tools out of the turn."""
 
     WEBAPP = "webapp"
     CHROME_EXTENSION = "chrome_extension"
@@ -29,6 +52,7 @@ class MessageOrigin(str, Enum):
     WIDGET = "widget"
     DISCORDBOT = "discordbot"
     MOBILE = "mobile"
+    DESKTOP = "desktop"
     UNKNOWN = "unknown"
     UNSET = "unset"
 
@@ -36,6 +60,7 @@ class MessageOrigin(str, Enum):
 class MessageResponseIDInfo(BaseModel):
     user_message_id: int | None
     reserved_assistant_message_id: int
+    mentions: list[RecordedMention]
 
 
 class ModelResponseSlot(BaseModel):
@@ -51,19 +76,25 @@ class MultiModelMessageResponseIDInfo(BaseModel):
 
     user_message_id: int | None
     responses: list[ModelResponseSlot]
+    mentions: list[RecordedMention]
 
 
 def response_id_info(
-    user_message_id: int | None, responses: list[ModelResponseSlot]
+    user_message_id: int | None,
+    responses: list[ModelResponseSlot],
+    mentions: list[RecordedMention],
 ) -> "MessageResponseIDInfo | MultiModelMessageResponseIDInfo":
     """The packet that names a turn's saved question and reserved responses."""
     if len(responses) > 1:
         return MultiModelMessageResponseIDInfo(
-            user_message_id=user_message_id, responses=responses
+            user_message_id=user_message_id,
+            responses=responses,
+            mentions=mentions,
         )
     return MessageResponseIDInfo(
         user_message_id=user_message_id,
         reserved_assistant_message_id=responses[0].message_id,
+        mentions=mentions,
     )
 
 
@@ -76,7 +107,6 @@ class TagResponse(BaseModel):
 
 
 class UpdateChatSessionThreadRequest(BaseModel):
-    # If not specified, use Onyx default persona
     chat_session_id: UUID
     new_alternate_model: str
 
@@ -92,7 +122,6 @@ class UpdateChatSessionReasoningRequest(BaseModel):
 
 
 class ChatSessionCreationRequest(BaseModel):
-    # If not specified, use Onyx default persona
     persona_id: int = 0
     description: str | None = None
     project_id: int | None = None
@@ -119,39 +148,51 @@ class ChatFeedbackRequest(BaseModel):
 
 # NOTE: This model is used for the core flow of the Onyx application, any changes to it should be reviewed and approved by an
 # experienced team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
+class ChromeContext(BaseModel):
+    """Where the Onyx extension's side panel sends a message from: its
+    installation, window and active tab."""
+
+    installation_id: UUID
+    window_id: int
+    tab_id: int
+
+
 class SendMessageRequest(BaseModel):
     message: str
 
     llm_override: LLMOverride | None = None
-    # For multi-model mode: up to 3 LLM overrides to run in parallel.
-    # When provided with >1 entry, triggers multi-model streaming.
     llm_overrides: list[LLMOverride] | None = None
 
-    allowed_tool_ids: list[int] | None = None
-    preferred_tool_id: int | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def reject_forced_action(cls, data: Any) -> Any:
-        if isinstance(data, dict) and data.get("forced_tool_id") is not None:
-            raise ValueError(
-                "forced_tool_id is no longer supported. Use preferred_tool_id for "
-                "an optional Action preference; invocation is not guaranteed."
-            )
-        return data
+    # The tools, plugins and search filters for this turn; None uses each
+    # tool and plugin of the agent.
+    tool_options: ToolOptions | None = None
 
     file_descriptors: list[FileDescriptor] = []
 
-    internal_search_filters: BaseFilters | None = None
+    mentions: Mentions = Field(
+        default_factory=list,
+        description=(
+            "What the user tagged in this message with `/`. A `skill` mention "
+            "names a chat skill; its SKILL.md, as it is when the question is "
+            "accepted, goes to the model after the question in this turn and "
+            "later ones. Skills the user cannot use are ignored, and the "
+            "message text never tags anything."
+        ),
+    )
 
     deep_research: bool = False
 
-    # Headers to forward to MCP tool calls (e.g., user JWT token, user ID)
-    # Example: {"Authorization": "Bearer <user_jwt>", "X-User-ID": "user123"}
     mcp_headers: dict[str, str] | None = None
 
-    # Origin of the message for telemetry tracking
     origin: MessageOrigin = MessageOrigin.UNSET
+
+    # Set only by the extension's side panel (origin `chrome_extension`); the
+    # turn binds the chat to that window of the user's Chrome.
+    chrome_context: ChromeContext | None = None
+    # The chat's "Your Chrome" switch: `chrome` uses the user's Chrome,
+    # `sandbox` ends the chat's Chrome access. None keeps the chat's access,
+    # and the user's default browser decides for a new chat.
+    browser: BrowserTarget | None = None
 
     accepts_follow_ups: bool = Field(
         default=False,
@@ -159,6 +200,15 @@ class SendMessageRequest(BaseModel):
             "Set to true if the client can receive automatic follow-up answers "
             "after the stream ends. This enables background agents for the "
             "turn. Clients that only read the streamed answer leave it false."
+        ),
+    )
+
+    accepts_chat_session_name: bool = Field(
+        default=False,
+        description=(
+            "Set to true to receive a `chat_session_name` line when the server "
+            "names a new chat. The server names a new chat from its first "
+            "question while it answers, whether or not this is set."
         ),
     )
 
@@ -173,13 +223,12 @@ class SendMessageRequest(BaseModel):
     chat_session_id: UUID | None = None
     chat_session_info: ChatSessionCreationRequest | None = None
 
-    # When True (default), returns StreamingResponse with SSE
-    # When False, returns ChatFullResponse with complete data
     stream: bool = True
 
-    # When False, disables citation generation:
-    # - Citation markers like [1], [2] are removed from response text
-    # - No CitationInfo packets are emitted during streaming
+    # The streamed wire format. 1 (default): chat's packets. 2: ACP updates
+    # (see acp_stream.py). Single-model streams only; others stay on 1.
+    protocol_version: Literal[1, 2] = 1
+
     include_citations: bool = True
 
     # Additional context injected into the LLM call but NOT stored in the DB
@@ -187,16 +236,80 @@ class SendMessageRequest(BaseModel):
     # the current tab URL when "Read this tab" is enabled.
     additional_context: str | None = None
 
+    timezone: str = Field(
+        default="UTC",
+        description=(
+            "The user's IANA time zone, such as America/Los_Angeles. The date "
+            "in the model's instructions and the schedules of the tasks that "
+            "the chat creates use it. No time zone, or a name that the server "
+            "does not know, uses UTC."
+        ),
+    )
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def known_timezone(cls, value: object) -> str:
+        if isinstance(value, str) and is_known_timezone(value):
+            return value
+        if value is not None:
+            logger.warning("Unknown chat time zone %r; the chat uses UTC", value)
+        return "UTC"
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_removed_tool_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        if data.get("forced_tool_id") is not None:
+            raise ValueError(
+                "forced_tool_id is no longer supported. Use tool_options.preferred "
+                "for an optional Action preference; invocation is not guaranteed."
+            )
+        for field in ("allowed_tool_ids", "preferred_tool_id"):
+            if data.get(field) is not None:
+                raise ValueError(
+                    f"{field} is no longer supported. Use tool_options: "
+                    "tool_options.allowed narrows the Actions and "
+                    "tool_options.preferred sets an optional preference."
+                )
+        # The filters were a field of their own before tool_options.
+        if "internal_search_filters" not in data:
+            return data
+        data = dict(data)
+        filters = data.pop("internal_search_filters")
+        if filters is None:
+            return data
+        options = data.get("tool_options") or {}
+        if isinstance(options, ToolOptions):
+            options = options.model_dump()
+        if not isinstance(options, dict):
+            raise ValueError("tool_options must be an object")
+        if options.get("internal_search_filters") is not None:
+            raise ValueError(
+                "Send internal_search_filters in tool_options or at the top "
+                "level, not in both"
+            )
+        data["tool_options"] = {**options, "internal_search_filters": filters}
+        return data
+
+    @property
+    def internal_search_filters(self) -> BaseFilters | None:
+        return self.tool_options.internal_search_filters if self.tool_options else None
+
     @model_validator(mode="after")
     def check_preference_supported(self) -> "SendMessageRequest":
-        if self.deep_research and self.preferred_tool_id is not None:
-            raise ValueError("preferred_tool_id is not supported with deep_research")
+        if (
+            self.deep_research
+            and self.tool_options is not None
+            and self.tool_options.preferred is not None
+        ):
+            raise ValueError(
+                "tool_options.preferred is not supported with deep_research"
+            )
         return self
 
     @model_validator(mode="after")
     def check_chat_session_id_or_info(self) -> "SendMessageRequest":
-        # If neither is provided, default to creating a new chat session using the
-        # default ChatSessionCreationRequest values.
         if self.chat_session_id is None and self.chat_session_info is None:
             return self.model_copy(
                 update={"chat_session_info": ChatSessionCreationRequest()}
@@ -244,6 +357,16 @@ class PendingChatMessageRequest(BaseModel):
             "ignores it."
         ),
     )
+    mentions: Mentions = Field(
+        default_factory=list,
+        description=(
+            "What the user tagged in this message with `/`. A `skill` mention "
+            "names a chat skill; its SKILL.md, as it is when the message is "
+            "accepted, goes to the model after the message, both when a turn "
+            "starts with it and when a running response accepts a send. Skills "
+            "the user cannot use are ignored."
+        ),
+    )
 
     @field_validator("message")
     @classmethod
@@ -256,6 +379,8 @@ class PendingChatMessageRequest(BaseModel):
 class ChatRenameRequest(BaseModel):
     chat_session_id: UUID
     name: str | None = None
+    # With no name: replace a saved name too, instead of returning it.
+    regenerate: bool = False
 
 
 class ChatSessionUpdateRequest(BaseModel):
@@ -274,8 +399,66 @@ class StopChatResponse(BaseModel):
     message: str
 
 
+class ChatApprovalDecisionRequest(DecisionBody):
+    # Headers for the MCP servers that the response's continuation calls;
+    # they are not saved.
+    mcp_headers: dict[str, str] | None = None
+
+
+class CurrentStreamInfo(BaseModel):
+    """Unfinished response available for stream reconnection."""
+
+    stream_id: int
+    # The responses that the stream writes. A stream that continues a response
+    # after its approvals has an ID that no message has.
+    response_ids: list[int] = Field(default_factory=list)
+
+
+class ApprovalDecisionResponse(BaseModel):
+    approval_id: UUID
+    decision: Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED]
+    decided_via: ApprovalDecidedVia
+    # The stream that continues the request's response, when the decision
+    # started it or found it running; None while the response still waits, or
+    # for a background agent's request, which continues without a stream.
+    continuation: CurrentStreamInfo | None = None
+
+
+class ChatQuestionAnswersRequest(BaseModel):
+    """The user's answers to a question request's questions, from its card, or
+    a message that the user typed in the chat instead, which answers every
+    question of the response that waits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answers: list[ToolQuestionAnswer] | None = None
+    message: str | None = None
+    # Headers for the MCP servers that the response's continuation calls;
+    # they are not saved.
+    mcp_headers: dict[str, str] | None = None
+
+    @model_validator(mode="after")
+    def require_one_answer(self) -> "ChatQuestionAnswersRequest":
+        if (self.answers is None) == (self.message is None):
+            raise ValueError("Give either answers or a message")
+        if self.message is not None and not sanitize_string(self.message).strip():
+            raise ValueError("A message must contain text")
+        return self
+
+
+class QuestionAnswersResponse(BaseModel):
+    question_request_id: UUID
+    # The stream that continues the question's response, when the answer
+    # started it or found it running; None while the response still waits.
+    continuation: CurrentStreamInfo | None = None
+
+
+class StopSubagentsRequest(BaseModel):
+    # Stops this agent and the agents below it; None stops every agent.
+    agent_id: UUID | None = None
+
+
 class StopSubagentsResponse(BaseModel):
-    # The running agent runs that were interrupted.
     stopped_count: int
 
 
@@ -319,10 +502,10 @@ class ChatMessageDetail(BaseModel):
     reasoning_tokens: str | None = None
     message_type: MessageType
     context_docs: list[SavedSearchDoc] | None = None
-    # Dict mapping citation number to document_id
     citations: dict[int, str] | None = None
     time_sent: datetime
     files: list[FileDescriptor]
+    mentions: list[RecordedMention]
     error: str | None = None
     error_info: StreamingError | None = None
     response_status: RunStatus | None = None
@@ -330,6 +513,7 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    is_multi_model_response: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
 
@@ -350,21 +534,44 @@ class SetPreferredResponseRequest(BaseModel):
     preferred_response_id: int
 
 
-class CurrentStreamInfo(BaseModel):
-    """Unfinished response available for stream reconnection."""
-
-    stream_id: int
-
-
 class ChatSessionProcessingStatus(BaseModel):
     is_processing: bool
-    # Background agents are active on the selected branch, or their queued work waits.
     has_active_subagents: bool = False
     # Queued input or unread root results can start a turn now; a paused queue cannot.
     has_startable_input: bool = False
-    # The newest response on the selected branch.
     latest_response_id: int | None = None
     current_stream: CurrentStreamInfo | None = None
+    # Changes when an approval request of the chat opens, is decided or is
+    # removed; reload the session to show the requests. Opaque, and empty
+    # while the chat has no request: a client that loaded nothing compares
+    # against the empty version.
+    approvals_version: str = ""
+
+
+class ChatSubagent(BaseModel):
+    """A background agent that the chat's selected branch started."""
+
+    id: UUID
+    path: str
+    # None before its first run starts
+    status: RunStatus | None
+    stopped_by_user: bool
+    started_at: datetime | None = None
+    # Its current or latest run; another run on another branch has another id
+    latest_run_id: int | None = None
+    stream_id: int | None = None
+    activity_tool: str | None = None
+    model: str | None = None
+    duration_seconds: float | None = None
+
+
+class ChatSubagentHistory(BaseModel):
+    """A background agent's saved conversation, as a chat session's."""
+
+    messages: list[ChatMessageDetail]
+    packets: list[list[Packet]]
+    # The live stream of its running response; its saved packets lag it
+    stream: CurrentStreamInfo | None = None
 
 
 class ChatSessionDetailResponse(BaseModel):
@@ -384,15 +591,20 @@ class ChatSessionDetailResponse(BaseModel):
     packets: list[list[Packet]]
     # The buffer also retains interrupted work until its cache TTL expires.
     current_stream: CurrentStreamInfo | None = None
-    # Readiness is independent of whether a stream can be replayed.
     is_processing: bool = False
     # True for sessions pinned to an incognito record mode, so a reload can
     # restore the incognito UI state.
     incognito: bool = False
     # Set on a paged load when the current branch has messages before the page.
     has_older_messages: bool = False
-    # The owner's saved tools and search filters; NULL means the agent's tools.
-    tool_selection: ChatToolSelection | None = None
+    # The files published in the chat, also by its subagents: the latest
+    # version of each artifact, by first publish
+    # (db/chat.py:get_chat_published_files).
+    # Set on a latest-page load and on a shared chat's load.
+    published_files: list[PublishedFileView] | None = None
+    # The owner's saved tool options; NULL means the agent's tools.
+    tool_options: ToolOptions | None = None
+    approvals_version: str = ""
 
 
 class AdminSearchRequest(BaseModel):
@@ -424,3 +636,84 @@ class ChatSearchResponse(BaseModel):
     groups: list[ChatSessionGroup]
     has_more: bool
     next_page: int | None = None
+
+
+class BrowserUploadResponse(BaseModel):
+    """Paths of uploaded files, relative to the chat session directory."""
+
+    paths: list[str]
+
+
+# How a user may open an artifact link (GET /chat/artifacts/{artifact_id}):
+# owner, the owning chat; chat_reader, the chat's shared view; file_only, the
+# version alone, which a chat that the user can read holds.
+ChatArtifactAccess = Literal["owner", "chat_reader", "file_only"]
+
+
+class ChatArtifactFile(PublishedFileView):
+    """A version of a published file, with the chat that owns it and how
+    the user may open it (GET /chat/artifacts/{artifact_id})."""
+
+    chat_id: UUID
+    access: ChatArtifactAccess
+
+
+# The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
+
+
+class ExtensionTokenResponse(BaseModel):
+    token: str
+
+
+class ExtensionHello(BaseModel):
+    type: Literal["hello"]
+    installation_id: UUID
+    label: str = Field(default="Chrome", max_length=200)
+    version: str = Field(default="", max_length=50)
+
+
+class PingMessage(BaseModel):
+    type: Literal["ping"]
+
+
+class CommandResultMessage(CommandResult):
+    type: Literal["result"]
+    command_id: str = Field(max_length=64)
+
+
+class GrantReportMessage(BaseModel):
+    type: Literal["grant"]
+    grant: GrantReport
+
+
+class GrantEnded(BaseModel):
+    type: Literal["grant_ended"]
+    chat_session_id: UUID
+
+
+ExtensionMessage = Annotated[
+    PingMessage | CommandResultMessage | GrantReportMessage | GrantEnded,
+    Field(discriminator="type"),
+]
+
+
+class ChromeGrantView(BaseModel):
+    """The chat's Chrome access as the web app sees it."""
+
+    tabs: list[GrantTab]
+    current: str | None
+    # The chat's approved sites; "Approve once" sites last only for their turn.
+    origins: list[str]
+    expires_at: float
+    side_panel: bool
+
+
+class ChromeBrowserState(BaseModel):
+    installations: list[Installation]
+    grant: ChromeGrantView | None
+    # The chat's "Your Chrome" switch; None until the chat's first turn
+    use_chrome: bool | None = None
+
+
+class ChromeSwitchRequest(BaseModel):
+    use_chrome: bool

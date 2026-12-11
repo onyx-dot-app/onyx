@@ -22,18 +22,16 @@ Two deliberate choices:
 import threading
 import time
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     ONYX_DB_SHARD_MAP_TTL_SECONDS,
     ONYX_DB_SHARD_MAP_VERSION_POLL_SECONDS,
 )
 from onyx.configs.constants import ONYX_CLOUD_TENANT_ID
-from onyx.redis.redis_pool import get_redis_client
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Global (not per-tenant) key, namespaced under the cloud tenant by convention —
-# the same one `GATED_TENANTS_KEY` uses.
 SHARD_MAP_VERSION_KEY = "db_shard_map_version"
 
 # Safety margin added to the poll interval so a migrator's wait covers a process
@@ -58,8 +56,9 @@ class _VersionPoller:
         Raises on a Redis failure rather than returning a sentinel, so callers can't
         confuse "unreachable" with "never bumped".
         """
-        client = get_redis_client(tenant_id=ONYX_CLOUD_TENANT_ID)
-        raw = client.get(SHARD_MAP_VERSION_KEY)
+        raw = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID).get(
+            SHARD_MAP_VERSION_KEY
+        )
         if raw is None:
             # Never bumped. A stable sentinel keeps this from looking like a change
             # on every poll.
@@ -81,8 +80,6 @@ class _VersionPoller:
         if last is not None and now - last < ONYX_DB_SHARD_MAP_VERSION_POLL_SECONDS:
             return False
 
-        # Non-blocking: if another thread is already polling, use its result next
-        # time rather than piling up on Redis.
         if not cls._lock.acquire(blocking=False):
             return False
         try:
@@ -155,8 +152,9 @@ def bump_shard_map_version() -> int:
     *before* unfreezing the tenant. Raises if Redis is unreachable — a flip whose
     invalidation cannot be published is not safe to proceed from.
     """
-    client = get_redis_client(tenant_id=ONYX_CLOUD_TENANT_ID)
-    version = int(client.incr(SHARD_MAP_VERSION_KEY))
+    version = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID).incr(
+        SHARD_MAP_VERSION_KEY
+    )
     logger.info("Bumped shard map version to %s", version)
     return version
 

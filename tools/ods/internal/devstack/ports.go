@@ -19,8 +19,7 @@ import (
 const (
 	registryFileName = "ports.json"
 	registryLockName = "ports.lock"
-	// registryWait bounds the short critical section other worktrees hold.
-	registryWait = 30 * time.Second
+	registryWait     = 30 * time.Second
 	// maxScan is how far above the preferred port a lease may land.
 	maxScan = 1000
 )
@@ -147,8 +146,6 @@ func (r *Registry) LeaseFor(root, stateDir string, requests []PortRequest) (map[
 	return result, r.write(updated)
 }
 
-// reclaimer decides whether another owner's lease is abandoned. It reads
-// each owner's state and each Compose project at most once per Lease call.
 type reclaimer struct {
 	states   map[string]*reclaimState
 	projects map[string]bool
@@ -159,10 +156,6 @@ type reclaimState struct {
 	project string
 }
 
-// abandoned reports whether l belongs to a stack that no longer uses it:
-// the owner's state is stopped or missing, none of its recorded process
-// groups is alive, and, for an infrastructure port, its Compose project has
-// no running container.
 func (c *reclaimer) abandoned(l Lease) bool {
 	dir := l.StateDir
 	if dir == "" {
@@ -214,13 +207,10 @@ func anyGroupAlive(recs []ServiceRecord) bool {
 	return false
 }
 
-// isInfraLease reports whether a lease name is a Compose host port.
 func isInfraLease(name string) bool {
 	return strings.HasSuffix(name, "_HOST_PORT")
 }
 
-// projectContainersRunning reports whether a Compose project has a running
-// container. Tests replace it.
 var projectContainersRunning = func(project string) (bool, error) {
 	out, err := exec.Command("docker", "ps", "-q", "--filter", "label="+docker.ComposeProjectLabel+"="+project, "--filter", "status=running").Output()
 	if err != nil {

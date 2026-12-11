@@ -21,6 +21,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ee.onyx.server.gateway.stream_bridge import (
+    _BLOCKED_DESTINATION_ERROR,
     _put_stream_item,
     _sse_response,
     _stream_worker_guard,
@@ -44,10 +45,12 @@ from onyx.server.gateway.models import (
 )
 from onyx.server.gateway.tracing import llm_gateway_trace
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import llm_generation_span, record_llm_span_output
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, SSRFGuardClient
 
 logger = setup_logger()
 
@@ -104,8 +107,6 @@ def _build_upstream_request(
     user_id: str,
     stream: bool | None,
 ) -> dict[str, Any]:
-    # exclude_unset + extra="allow" means tolerated-unknown client fields
-    # forward verbatim.
     body = request.model_dump(exclude_unset=True)
     if "mcp_servers" in body:
         # mcp_servers instructs Anthropic's own servers to connect to
@@ -143,7 +144,6 @@ def _build_upstream_request(
         body["metadata"] = {"user_id": hashlib.sha256(user_id.encode()).hexdigest()}
         body["stream"] = stream
     else:
-        # count_tokens rejects metadata/stream/max_tokens outright.
         body.pop("metadata", None)
         body.pop("stream", None)
         body.pop("max_tokens", None)
@@ -285,8 +285,16 @@ def handle_anthropic_passthrough(
         ) as span,
     ):
         try:
-            with httpx.Client(timeout=_timeout()) as client:
+            with SSRFGuardClient(
+                configured_server_ssrf_params(allow_loopback=True), timeout=_timeout()
+            ) as client:
                 response = client.post(url, json=body, headers=headers)
+        except SSRFException as e:
+            if span is not None:
+                span.set_error({"message": type(e).__name__, "data": None})
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR, _BLOCKED_DESTINATION_ERROR
+            ) from e
         except httpx.TimeoutException as e:
             if span is not None:
                 span.set_error({"message": f"{type(e).__name__}: {e}", "data": None})
@@ -326,8 +334,6 @@ def handle_anthropic_passthrough(
         )
         converted_usage = _usage_from_anthropic_wire(usage) if usage else None
         if converted_usage is not None:
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             llm._track_llm_cost(converted_usage)
         if span is not None:
             record_llm_span_output(
@@ -347,7 +353,6 @@ def handle_anthropic_passthrough(
                     "server_tool_use": server_tool_use,
                 }
 
-    # Forward Anthropic's own response verbatim, including its own id.
     return JSONResponse(content=response_body)
 
 
@@ -395,7 +400,12 @@ def _passthrough_stream_worker(
             # close both the response and the client via one .close() call.
             stack = ExitStack()
             state.upstream = stack
-            client = stack.enter_context(httpx.Client(timeout=_timeout()))
+            client = stack.enter_context(
+                SSRFGuardClient(
+                    configured_server_ssrf_params(allow_loopback=True),
+                    timeout=_timeout(),
+                )
+            )
             response = stack.enter_context(
                 client.stream("POST", url, json=body, headers=headers)
             )
@@ -481,8 +491,6 @@ def _passthrough_stream_worker(
                     state.usage = _usage_from_anthropic_wire(usage_parts)
             if frame_lines and not cancelled.is_set():
                 _put_stream_item(out, "\n".join(frame_lines) + "\n\n", cancelled)
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             if state.usage is not None:
                 llm._track_llm_cost(state.usage)
 
@@ -498,9 +506,11 @@ def handle_anthropic_count_tokens_passthrough(
     headers = _build_upstream_headers(provider, http_request)
     url = _append_api_path(provider, "/v1/messages/count_tokens")
     try:
-        with httpx.Client(timeout=_timeout()) as client:
+        with SSRFGuardClient(
+            configured_server_ssrf_params(allow_loopback=True), timeout=_timeout()
+        ) as client:
             response = client.post(url, json=body, headers=headers)
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, SSRFException) as e:
         # Transport failure, not an upstream error response: let the caller
         # degrade to its local token estimate instead of failing the request.
         logger.warning(

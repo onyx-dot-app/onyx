@@ -29,7 +29,6 @@ func writeOverride(t *testing.T, root, name string) string {
 	return path
 }
 
-// composeArgv returns the argv of the last compose call ending in suffix.
 func composeArgv(t *testing.T, runner *fakeRunner, suffix string) string {
 	t.Helper()
 	var found string
@@ -44,8 +43,6 @@ func composeArgv(t *testing.T, runner *fakeRunner, suffix string) string {
 	return found
 }
 
-// assertOverrideUntouched checks the CLI left the user's file exactly as it
-// found it: same bytes, no backup, and nothing recorded in the manifest.
 func assertOverrideUntouched(t *testing.T, root, path string) {
 	t.Helper()
 	got, err := os.ReadFile(path)
@@ -162,12 +159,11 @@ func TestComposeFileNamesOverride(t *testing.T) {
 			want: []string{"docker-compose.yml", "docker-compose.override.yml"},
 		},
 		{
-			name: "lite with craft",
-			mode: func(in *installer) { in.lite, in.craft = true, true },
+			name: "lite",
+			mode: func(in *installer) { in.lite = true },
 			want: []string{
 				"docker-compose.yml",
 				"docker-compose.onyx-lite.yml",
-				"docker-compose.craft.yml",
 				"docker-compose.override.yml",
 			},
 		},

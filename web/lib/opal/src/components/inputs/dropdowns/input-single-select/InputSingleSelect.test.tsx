@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputSingleSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -45,6 +43,24 @@ describe("InputSingleSelect", () => {
     const [apple, banana] = screen.getAllByRole("option");
     expect(apple).toHaveTextContent("Limit set");
     expect(banana).not.toHaveTextContent("Limit set");
+  });
+
+  it("aria-label names the trigger and the list instead of the placeholder", async () => {
+    const user = setupUser();
+    render(
+      <InputSingleSelect
+        placeholder="Select an option"
+        aria-label="Default App Mode"
+        value=""
+        options={mockOptions}
+      />
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Default App Mode" })
+    );
+    expect(
+      screen.getByRole("listbox", { name: "Default App Mode" })
+    ).toBeVisible();
   });
 
   describe("Search and foldable dividers", () => {
@@ -191,7 +207,6 @@ describe("InputSingleSelect", () => {
           .queryAllByRole("option")
           .filter((o) => o.getAttribute("data-interaction") === "hover")
       ).toHaveLength(0);
-      // Shift+Tab from nothing highlighted enters at the last visible row.
       await user.keyboard("{Shift>}{Tab}{/Shift}");
       expect(screen.getByRole("option", { name: /Banana/ })).toHaveAttribute(
         "data-interaction",
@@ -603,8 +618,6 @@ describe("InputSingleSelect", () => {
   });
 
   describe("Inside a wrapping label", () => {
-    // A <label> forwards a click on anything but the input to the input,
-    // as InputHorizontal's `withLabel` wraps a row.
     function renderLabelled() {
       render(
         <label htmlFor="fruit">

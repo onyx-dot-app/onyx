@@ -113,8 +113,6 @@ def _present(
     return present
 
 
-# ---- The rules ----
-
 _ALLOWED = [
     pytest.param(
         _present(NOMIC), _request(NOMIC), False, id="same-legacy-model-empty-prefixes"
@@ -348,9 +346,6 @@ def test_rejection_names_the_selectable_models() -> None:
 
     for spec in selectable_embedding_model_specs():
         assert spec.model_name in exc.value.detail
-
-
-# ---- Wiring in set_new_search_settings ----
 
 
 class _GuardPassed(Exception):

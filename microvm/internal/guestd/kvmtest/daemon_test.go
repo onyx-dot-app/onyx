@@ -20,7 +20,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// countSleeps counts the test's "sleep 4242" processes in the guest.
 const countSleeps = `n=0; for f in /proc/[0-9]*/cmdline; do [ "$(tr '\0' ' ' <$f 2>/dev/null)" = "sleep 4242 " ] && n=$((n+1)); done; echo $n`
 
 // TestDaemonKVM boots KVM_VMS VMs, runs Init → Run(echo) in each, and checks
@@ -55,7 +54,6 @@ func TestDaemonKVM(t *testing.T) {
 	t.Logf("BENCH boot_to_health_ms n=%d p50=%.0f p95=%.0f max=%.0f (all %d started at once)",
 		e.VMs, pct(readyMS, 0.5), pct(readyMS, 0.95), pct(readyMS, 1), e.VMs)
 
-	// Init → Run(echo) in each VM, one VM at a time.
 	var initMS, runMS, totalMS, offBefore, offAfter []float64
 	keys := make([]string, e.VMs)
 	for i, v := range vms {
@@ -339,7 +337,7 @@ func TestRestoreKVM(t *testing.T) {
 		if !ir.GetAttached() || !ir.GetRelayReset() {
 			t.Errorf("clone %d init: attached=%v relay_reset=%v, want both true", i, ir.GetAttached(), ir.GetRelayReset())
 		}
-		if r, err := run(keyed(ctx, key), c, sh("grep -c ' overlay ' /proc/mounts; grep ' /mnt/skills ' /proc/mounts | cut -d' ' -f4 | cut -c1-2")); err == nil {
+		if r, err := run(keyed(ctx, key), c, sh("grep -c ' overlay ' /proc/mounts; grep ' /mnt/user-uploads ' /proc/mounts | cut -d' ' -f4 | cut -c1-2")); err == nil {
 			t.Logf("clone %d after Init: overlay mounts / managed mount: %q", i, r.stdout)
 		}
 		s = time.Now()
@@ -368,9 +366,6 @@ func TestRestoreKVM(t *testing.T) {
 	}
 }
 
-// testEgressRelay copies the egress-relay binary into the VM through
-// Interact, runs it on 127.0.0.1:13128 and checks a guest client against a
-// host echo server on the VM's vsock port 3128, then SIGHUP.
 func testEgressRelay(kctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient, bin string) {
 	t.Helper()
 	ln, err := net.Listen("unix", v.vsock()+"_3128")

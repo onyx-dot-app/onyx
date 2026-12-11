@@ -14,3 +14,8 @@ auth:
       s3_aws_secret_access_key: "placeholder"
       rootUser: "placeholder"
       rootPassword: "placeholder"
+
+# The install step sets the docconversion replicas to zero, as for most
+# workers.
+celery_worker_docconversion:
+  replicaCount: 1

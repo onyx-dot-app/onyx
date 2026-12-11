@@ -15,7 +15,7 @@ Args after the script name are forwarded verbatim to celery's CLI.
 Example launch.json entry:
     program: ${workspaceFolder}/backend/scripts/dev_celery_reload.py
     args: ["-A", "onyx.background.celery.versioned_apps.primary", "worker",
-           "--pool=threads", "-Q", "celery", ...]
+           "--pool=threads", ...]
     subProcess: true
 """
 

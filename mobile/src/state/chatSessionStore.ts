@@ -2,7 +2,7 @@
 // is what stops one stream writing into another.
 import { create } from "zustand";
 
-import { ChatState, Message } from "@/chat/interfaces";
+import { ChatState, ChatStream, Message } from "@/chat/interfaces";
 import { MessageTreeState, upsertMessages } from "@/chat/messageTree";
 
 export interface SessionData {
@@ -12,6 +12,10 @@ export interface SessionData {
   submittedMessage: string;
   streamId: number | null;
   stopRequested: boolean;
+  approvalsVersion?: string;
+  // A decision's continuation, or a status read (`stream: null`), that came while a reader owned
+  // the chat; the reader follows it before it releases the chat.
+  queuedFollow: { stream: ChatStream | null } | null;
 }
 
 interface ChatSessionStore {
@@ -21,7 +25,13 @@ interface ChatSessionStore {
   setCurrentSession: (sessionId: string | null) => void;
   // Creates an empty session if absent; never clobbers an existing one.
   ensureSession: (sessionId: string) => void;
-  hydrateSession: (sessionId: string, messageTree: MessageTreeState) => void;
+  hydrateSession: (
+    sessionId: string,
+    messageTree: MessageTreeState,
+    approvalsVersion?: string,
+  ) => void;
+  queueFollow: (sessionId: string, stream: ChatStream | null) => void;
+  takeQueuedFollow: (sessionId: string) => { stream: ChatStream | null } | null;
   updateSessionTree: (sessionId: string, messageTree: MessageTreeState) => void;
   updateChatState: (sessionId: string, chatState: ChatState) => void;
   setSubmittedMessage: (sessionId: string, message: string) => void;
@@ -47,6 +57,7 @@ function emptySession(): SessionData {
     submittedMessage: "",
     streamId: null,
     stopRequested: false,
+    queuedFollow: null,
   };
 }
 
@@ -73,13 +84,35 @@ export const useChatSessionStore = create<ChatSessionStore>((set, get) => ({
     set((state) => ({ sessions: writeSession(state.sessions, sessionId, {}) }));
   },
 
-  hydrateSession: (sessionId, messageTree) =>
+  hydrateSession: (sessionId, messageTree, approvalsVersion) =>
     set((state) => ({
       sessions: writeSession(state.sessions, sessionId, {
         messageTree,
         chatState: "input",
+        ...(approvalsVersion !== undefined && { approvalsVersion }),
       }),
     })),
+
+  queueFollow: (sessionId, stream) =>
+    set((state) => {
+      const queued = state.sessions.get(sessionId)?.queuedFollow;
+      return {
+        sessions: writeSession(state.sessions, sessionId, {
+          queuedFollow: { stream: stream ?? queued?.stream ?? null },
+        }),
+      };
+    }),
+
+  takeQueuedFollow: (sessionId) => {
+    const queued = get().sessions.get(sessionId)?.queuedFollow ?? null;
+    if (queued !== null)
+      set((state) => ({
+        sessions: writeSession(state.sessions, sessionId, {
+          queuedFollow: null,
+        }),
+      }));
+    return queued;
+  },
 
   updateSessionTree: (sessionId, messageTree) =>
     set((state) => ({

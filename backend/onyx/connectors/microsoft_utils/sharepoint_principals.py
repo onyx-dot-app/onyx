@@ -10,6 +10,7 @@ from onyx.connectors.microsoft_utils.models import (
     SharepointRoleAssignment,
 )
 from onyx.connectors.microsoft_utils.sharepoint_rest import EntraGroupReader
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -19,7 +20,6 @@ class SharepointPrincipalType(IntEnum):
     USER = 1
     ANONYMOUS_USER = 3
     ENTRA_GROUP = 4
-    # A site group, local to the site.
     SHAREPOINT_GROUP = 8
 
 
@@ -80,9 +80,29 @@ def extract_guid(text: str) -> str | None:
         return None
 
 
+def is_guid(text: str) -> bool:
+    return re.fullmatch(GUID_RE, text, re.IGNORECASE) is not None
+
+
+# A Microsoft 365 group's site grants its owners as `<group id>_o`, a set apart
+# from the group's members. The suffix also names that set's external group.
+ENTRA_GROUP_OWNERS_SUFFIX = "_o"
+
+
+def entra_group_owners_id(identifier: str) -> str | None:
+    """The Entra group id when the identifier names a group's owners, as a
+    claims token or a stored `<group id>_o` id. None for anything else."""
+    if not identifier.endswith(ENTRA_GROUP_OWNERS_SUFFIX):
+        return None
+    group_id = identifier.removesuffix(ENTRA_GROUP_OWNERS_SUFFIX).rsplit("|", 1)[-1]
+    return group_id if is_guid(group_id) else None
+
+
 def find_group_id_by_name(reader: EntraGroupReader, display_name: str) -> str | None:
     try:
         return reader.find_entra_group_id(display_name=display_name)
+    except ConnectorStopSignal:
+        raise
     except Exception as e:
         logger.error("Failed to get Entra group id for name %s: %s", display_name, e)
         return None
@@ -91,7 +111,7 @@ def find_group_id_by_name(reader: EntraGroupReader, display_name: str) -> str | 
 def resolve_group_id(reader: EntraGroupReader, identifier: str) -> str | None:
     """Resolve a GUID, a SharePoint claims token, or a display name to a group id."""
     try:
-        if re.match(f"^{GUID_RE}$", identifier, re.IGNORECASE):
+        if is_guid(identifier):
             return identifier
 
         if identifier.startswith("c:0") and "|" in identifier:
@@ -102,6 +122,8 @@ def resolve_group_id(reader: EntraGroupReader, identifier: str) -> str | None:
 
         return find_group_id_by_name(reader, identifier)
 
+    except ConnectorStopSignal:
+        raise
     except Exception as e:
         logger.error("Failed to resolve group id from %s: %s", identifier, e)
         return None

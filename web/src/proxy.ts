@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
-import { loginPath, ORIGINAL_PATH_HEADER } from "@/lib/auth/paths";
+import {
+  isAuthPath,
+  loginPath,
+  ORIGINAL_PATH_HEADER,
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+} from "@/lib/auth/paths";
 import {
   DESKTOP_HANDOFF_PATH,
   isDesktopOAuthCallback,
@@ -14,7 +20,6 @@ import {
 // web/src/app/app/layout.tsx instead.
 const PROTECTED_ROUTES = ["/admin", "/agents", "/connector"];
 
-// Public route prefixes (no authentication required)
 const PUBLIC_ROUTES = ["/auth", "/anonymous", "/_next", "/api"];
 
 // The CSP is emitted here, not in next.config.js `headers()` (which is baked
@@ -75,23 +80,13 @@ const CSP_HEADER = [
   strictCspEnabled
     ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;"
     : "",
-  // connect-src blob: for the DOCX preview modal, which fetches the document
-  // back out of a blob: URL to render it. The Sentry origin (when configured) is
-  // derived from the DSN above.
   strictCspEnabled
-    ? `connect-src 'self' blob:${
-        sentryConnectSrc ? ` ${sentryConnectSrc}` : ""
-      };`
+    ? `connect-src 'self'${sentryConnectSrc ? ` ${sentryConnectSrc}` : ""};`
     : "",
-  // img-src stays broad: chat markdown and connector content render remote
-  // images.
   strictCspEnabled ? "img-src 'self' data: blob: https:;" : "",
-  // cdn.onyx.app serves the Craft page's animated background video.
-  strictCspEnabled ? "media-src 'self' blob: data: https://cdn.onyx.app;" : "",
-  // worker-src blob: covers pdf.js-style workers and the PostHog session
-  // recorder; frame-src blob: covers in-app PDF preview.
+  strictCspEnabled ? "media-src 'self' blob: data:;" : "",
   strictCspEnabled ? "worker-src 'self' blob:;" : "",
-  strictCspEnabled ? "frame-src 'self' blob:;" : "",
+  strictCspEnabled ? "frame-src 'self';" : "",
 ]
   .filter(Boolean)
   .join(" ");
@@ -115,10 +110,14 @@ const EE_ROUTES = [
   "/admin/performance/custom-analytics",
   "/admin/standard-answer",
   "/admin/export-logs",
+  "/admin/service-status",
   "/admin/scim",
   "/admin/service-accounts",
   "/agents/stats",
 ];
+
+// Long enough to open a sign-up link today and finish the sign-up later.
+const SIGNUP_CODE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 function withSecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("Content-Security-Policy", CSP_HEADER);
@@ -144,8 +143,6 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Auth Check: Fast-fail at edge if no cookie (defense in depth)
-  // Note: Layouts still do full verification (token validity, roles, etc.)
   const isProtectedRoute = PROTECTED_ROUTES.some((route) =>
     pathname.startsWith(route)
   );
@@ -164,8 +161,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix. The /ee
-  // layout turns away a deployment whose license does not cover them.
   if (EE_ROUTES.some((route) => pathname.startsWith(route))) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(
@@ -173,7 +168,21 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  return withSecurityHeaders(
-    NextResponse.next({ request: { headers: requestHeaders } })
-  );
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // A Cloud sign-up link. Set here, not by the page, so the cookie is there
+  // before the person can start a sign-up. Lax: it must come back with the
+  // IdP's redirect.
+  const signupCode = request.nextUrl.searchParams.get(SIGNUP_CODE_PARAM);
+  if (signupCode && isAuthPath(pathname)) {
+    response.cookies.set(SIGNUP_CODE_COOKIE_NAME, signupCode, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: SIGNUP_CODE_MAX_AGE_SECONDS,
+    });
+  }
+
+  return withSecurityHeaders(response);
 }

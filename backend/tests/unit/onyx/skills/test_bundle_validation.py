@@ -4,22 +4,28 @@ from __future__ import annotations
 
 import io
 import stat
+import struct
 import tracemalloc
 import zipfile
+from unittest.mock import MagicMock
 
 import pytest
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.file_store import FileStore
 from onyx.skills.bundle import (
     _ZIP_UNIX_CREATE_SYSTEM,
     compute_bundle_sha256,
     normalize_custom_bundle,
+    normalize_stored_bundle,
     read_custom_bundle_instructions,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
+    update_custom_bundle_files,
 )
 from onyx.skills.metadata import parse_skill_document
+from onyx.skills.validation import load_stored_custom_skill_bundle
 
 
 def _build_zip(
@@ -200,6 +206,35 @@ def test_validator_rejects_template_file() -> None:
     )
     with pytest.raises(OnyxError, match="cannot ship templates"):
         normalize_custom_bundle(zip_bytes)
+
+
+@pytest.mark.parametrize("wrapper", ["", "skill/"])
+def test_validator_rejects_a_root_version_file(wrapper: str) -> None:
+    zip_bytes = _build_zip(
+        [(f"{wrapper}SKILL.md", VALID_SKILL_MD), (f"{wrapper}.version", b"1.0")]
+    )
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        normalize_custom_bundle(zip_bytes)
+    # A bundle saved before the rule still loads.
+    stored = normalize_stored_bundle(zip_bytes)
+    with zipfile.ZipFile(io.BytesIO(stored.content)) as bundle:
+        assert ".version" in bundle.namelist()
+
+
+def test_an_edit_keeps_a_saved_version_file_but_cannot_add_one() -> None:
+    saved = _build_zip([("SKILL.md", VALID_SKILL_MD), (".version", b"1.0")])
+    edited = update_custom_bundle_files(saved, b"hi", filename="notes.txt")
+    with zipfile.ZipFile(io.BytesIO(edited)) as bundle:
+        assert sorted(bundle.namelist()) == [".version", "SKILL.md", "notes.txt"]
+    fresh = _build_zip([("SKILL.md", VALID_SKILL_MD)])
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        update_custom_bundle_files(fresh, b"1.0", filename=".version")
+
+
+def test_validator_accepts_a_nested_version_file() -> None:
+    normalize_custom_bundle(
+        _build_zip([("SKILL.md", VALID_SKILL_MD), ("docs/.version", b"1.0")])
+    )
 
 
 def test_validator_rejects_oversized_single_file() -> None:
@@ -418,8 +453,6 @@ def _zip_with_patched_compression_method(payload: bytes, method: int) -> bytes:
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_STORED) as zf:
         zf.writestr("SKILL.md", payload)
     raw = bytearray(buf.getvalue())
-    # Patch every occurrence of the compression-method field. In each header
-    # the method is a little-endian uint16 at a fixed offset from the magic.
     for magic, offset in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):
         pos = raw.find(magic)
         if pos != -1:
@@ -485,3 +518,77 @@ def test_normalizer_checks_deep_paths_without_building_parent_paths() -> None:
         tracemalloc.stop()
 
     assert peak < 32 * 1024 * 1024
+
+
+def test_normalizer_stores_every_skill_md_with_lf_line_endings() -> None:
+    # The CRLF straddles the 64 KiB read chunk boundary.
+    body = b"x" * (64 * 1024 - 1) + b"\r\nend\r\n"
+    zip_bytes = _build_zip(
+        [
+            ("SKILL.md", b"# Hello\r\n\r\nBody.\r\n"),
+            ("skills/nested/SKILL.md", body),
+            ("scripts/run.bat", b"echo hi\r\n"),
+        ]
+    )
+
+    normalized = normalize_custom_bundle(zip_bytes)
+
+    with zipfile.ZipFile(io.BytesIO(normalized.content)) as zf:
+        assert zf.read("SKILL.md") == b"# Hello\n\nBody.\n"
+        assert zf.read("skills/nested/SKILL.md") == body.replace(b"\r\n", b"\n")
+        assert zf.read("scripts/run.bat") == b"echo hi\r\n"
+
+
+def test_normalizer_turns_every_carriage_return_in_skill_md_into_lf() -> None:
+    # CRs at the chunk boundary, before a CRLF and at the end of the file.
+    skill_md = b"# Hello\r\r\n" + b"x" * (64 * 1024 - 11) + b"\rY\n\r"
+    zip_bytes = _build_zip([("SKILL.md", skill_md)])
+
+    normalized = normalize_custom_bundle(zip_bytes)
+
+    with zipfile.ZipFile(io.BytesIO(normalized.content)) as zf:
+        assert zf.read("SKILL.md") == (
+            b"# Hello\n\n" + b"x" * (64 * 1024 - 11) + b"\nY\n\n"
+        )
+
+
+def test_a_stored_bundle_reads_with_its_saved_bytes() -> None:
+    zip_bytes = _build_zip(
+        [
+            ("SKILL.md", b"# Hello\r\n\r\nBody.\r\n"),
+            ("scripts/run.bat", b"echo hi\r\n"),
+        ]
+    )
+    file_store = MagicMock(spec=FileStore)
+    file_store.read_file.return_value = io.BytesIO(zip_bytes)
+
+    normalized = load_stored_custom_skill_bundle("stored-bundle", file_store)
+
+    assert normalized.content == zip_bytes
+
+
+def test_normalizer_bounds_skill_md_cr_scan_against_spoofed_file_size() -> None:
+    """A spoofed small file_size header must not bypass per-file limits during
+    the SKILL.md CR pre-scan."""
+    real_size = 20 * 1024 * 1024
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("SKILL.md", b"A" * real_size)
+    zip_bytes = buf.getvalue()
+    real_bytes = struct.pack("<I", real_size)
+    spoofed_bytes = struct.pack("<I", 10)
+    assert zip_bytes.count(real_bytes) == 2
+    spoofed_zip = zip_bytes.replace(real_bytes, spoofed_bytes)
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(OnyxError) as exc_info:
+            normalize_custom_bundle(
+                spoofed_zip, per_file_max_bytes=1024, total_max_bytes=2048
+            )
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert exc_info.value.status_code in (400, 413)
+    assert peak < 4 * 1024 * 1024

@@ -21,7 +21,6 @@ from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.well_known_providers.constants import VERCEL_AI_GATEWAY_DEFAULT_API_BASE
 from tests.utils.secret_names import TestSecret
 
-# Cheap, stable, and present in both the live catalog and LiteLLM's cost map.
 _TEST_MODEL = "meta/llama-3.1-8b"
 
 

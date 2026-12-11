@@ -68,7 +68,7 @@ export interface AgentButtonProps {
 export function AgentButton({ agent }: AgentButtonProps) {
   const t = useTranslations("agents.modals");
   const activeAgent = useActiveAgent();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
+  const { pinnedAgents, togglePinnedAgent, canWritePins } = usePinnedAgents();
   const isActuallyPinned = pinnedAgents.some((a) => a.id === agent.id);
   const isCurrentAgent = activeAgent?.id === agent.id;
   const appPosition = useAppPosition();
@@ -102,6 +102,8 @@ export function AgentButton({ agent }: AgentButtonProps) {
                   icon={SvgX}
                   prominence="internal"
                   size="sm"
+                  // Until the saved pins load, a write could drop them.
+                  disabled={!canWritePins}
                   onClick={noProp(() => togglePinnedAgent(agent, false))}
                   tooltip={t("agentButton.unpin.tooltip")}
                 />

@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -13,8 +14,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/onyx-dot-app/onyx/cli/internal/api"
+	"github.com/onyx-dot-app/onyx/cli/internal/approval"
 	"github.com/onyx-dot-app/onyx/cli/internal/config"
 	"github.com/onyx-dot-app/onyx/cli/internal/models"
+	"github.com/onyx-dot-app/onyx/cli/internal/question"
 )
 
 // Model is the root Bubble Tea model.
@@ -31,7 +34,6 @@ type Model struct {
 
 	startMode startMode
 
-	// Chat state
 	chatSessionID    *string
 	agentID          int
 	agentName        string
@@ -46,8 +48,46 @@ type Model struct {
 	settling         bool
 	citations        map[int]string
 	attachedFiles    []models.FileDescriptorPayload
+	// approvals holds the tool approval requests whose outcome the server has
+	// not reported yet, oldest first.
+	approvals []approvalCard
+	// questions holds the agent's question requests whose outcome the server
+	// has not reported yet, oldest first.
+	questions []questionCard
+	// resolvedRequests holds the approval and question requests of the chat
+	// whose outcome showed; an older session load cannot reopen them.
+	resolvedRequests     map[string]bool
+	approvalsVersion     string
+	approvalsLoadVersion string
+	// approvalsPoll numbers the status polls that follow a background
+	// agent's decision; a newer poll replaces an older one.
+	approvalsPoll int
+	followCancel  context.CancelFunc
+	// follow numbers the status reads that wait for a decided response; a
+	// newer read or a followed continuation replaces an older read.
+	follow              int
+	reloadedResponseID  int
+	reloadingResponseID int
+	// streams numbers the streams that the TUI starts; a decision's result
+	// no longer applies after a newer stream started.
+	streams int
+	// following marks a stream that follows a running response of the
+	// session instead of a new message.
+	following    bool
+	stopReceived bool
+	// awaitingUser marks a stream that stopped while its response waits
+	// for decisions or answers. Nothing runs, so Stop does not apply. A
+	// decision or an answer names the stream that continues the response.
+	awaitingUser  bool
+	stopRequested bool
+	// resumeCursor continues the followed response streamID after its last
+	// complete batch.
+	resumeCursor       *int
+	unbufferedStreamID *int
+	// reloading keeps input blocked while the session loads again to show
+	// its response from the saved messages and the stream's start.
+	reloading bool
 
-	// Configure state
 	configState *configState
 
 	isStreaming          bool
@@ -55,7 +95,6 @@ type Model struct {
 	needsRename          bool
 	agentStarted         bool
 
-	// Quit state
 	quitPending    bool
 	splashShown    bool
 	initInputReady bool // true once terminal init responses have passed
@@ -117,6 +156,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.viewport.setWidth(msg.Width)
+		m.renderCards()
 		m.status.setWidth(msg.Width)
 		m.input.textInput.SetWidth(msg.Width - 4)
 		if !m.splashShown {
@@ -159,6 +199,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case StreamDoneMsg:
 		return m.handleStreamDone(msg)
+
+	case approvalDecidedMsg:
+		return m.handleApprovalDecided(msg)
+	case questionsAnsweredMsg:
+		return m.handleQuestionsAnswered(msg)
+	case continuationMsg:
+		return m.handleContinuation(msg)
+	case approvalsLoadedMsg:
+		return m.handleApprovalsLoaded(msg)
+	case approvalsPollMsg:
+		return m.handleApprovalsPoll(msg)
 	case sessionReadyMsg:
 		if msg.channel != m.streamCh || !m.isStreaming {
 			return m, nil
@@ -168,14 +219,54 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.viewport.addError("Cannot confirm conversation readiness: " + msg.err.Error())
 			return m, nil
 		}
-		if msg.err != nil || msg.processing {
+		var load tea.Cmd
+		if msg.err == nil {
+			m, load = m.noteApprovalsVersion(msg.status)
+		}
+		if msg.err != nil || msg.status.IsProcessing {
+			var running *int
+			if msg.status.CurrentStream != nil {
+				running = &msg.status.CurrentStream.StreamID
+			}
+			owned := m.following || m.streamID != nil
+			// After its stop, only a response that another client started is followed.
+			another := running != nil && (m.streamID == nil || *m.streamID != *running)
+			if msg.err == nil && running != nil && owned && (!m.stopReceived || another) && !m.stopRequested &&
+				(m.unbufferedStreamID == nil || *m.unbufferedStreamID != *running) {
+				if m.streamID != nil && *m.streamID == *running && m.resumeCursor != nil {
+					// Continue after the last complete batch, so no event repeats.
+					m.settling = false
+					if m.streamCancel != nil {
+						m.streamCancel()
+					}
+					ctx, cancel := context.WithCancel(context.Background())
+					m.streamCancel = cancel
+					m.streamCh = m.client.ResumeChatStream(ctx, msg.sessionID, running, *m.resumeCursor)
+					return m, tea.Batch(load, WaitForStreamEvent(m.streamCh))
+				}
+				m.reloading = true
+				return cmdResume(m, msg.sessionID, m.streamCh)
+			}
 			if msg.err != nil && !m.readinessUnconfirmed {
 				m.readinessUnconfirmed = true
 				m.viewport.addWarning("Waiting to confirm conversation readiness.")
 			}
-			return m, checkSessionReady(m.client, msg.sessionID, msg.channel)
+			return m, tea.Batch(load, checkSessionReady(m.client, msg.sessionID, msg.channel))
 		}
-		return m.finishStream(nil)
+		if m.following && !m.stopReceived {
+			m.reloading = true
+			return cmdResume(m, msg.sessionID, m.streamCh)
+		}
+		var finish, poll, reload tea.Cmd
+		m, finish = m.finishStream(nil)
+		if msg.err == nil {
+			m, reload = m.reloadUnseenResponse(msg.sessionID, msg.status)
+		}
+		if msg.err == nil && m.watchesStatus(msg.status) {
+			m.approvalsPoll++
+			poll = pollApprovals(m.client, msg.sessionID, m.approvalsPoll, api.StatusPollInterval)
+		}
+		return m, tea.Batch(load, finish, poll, reload)
 
 	case AgentsLoadedMsg:
 		return m.handleAgentsLoaded(msg)
@@ -217,14 +308,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.splashShown {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.update(msg)
+		if m.takesOwnAnswer() {
+			m.input.menuVisible = false
+		}
 		return m, cmd
 	}
 	return m, nil
 }
 
-// View renders the UI.
-// viewportHeight returns the number of visible chat rows, accounting for the
-// dynamic bottom area (separator, menu, file badges, input, status bar).
 func (m Model) viewportHeight() int {
 	menuHeight := 0
 	if m.input.menuVisible {
@@ -273,9 +364,27 @@ func appView(content string) tea.View {
 	return view
 }
 
-// handleKey processes keyboard input.
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.configState == nil && !m.viewport.pickerActive && !m.input.menuVisible {
+		// A root question takes its keys before a background agent's
+		// approval card; the agent's shortcuts still reach that card, except
+		// while the user types an answer after Other.
+		if updated, cmd, handled := m.handleQuestionKey(msg); handled {
+			return updated, cmd
+		}
+		if m.activeApproval() >= 0 && !m.takesOwnAnswer() {
+			if updated, cmd, handled := m.handleApprovalKey(msg); handled {
+				return updated, cmd
+			}
+		}
+	}
+
 	switch msg.String() {
+	case "ctrl+c":
+		if m.isStreaming && !m.awaitingUser {
+			return m.cancelStream()
+		}
+
 	case "esc":
 		if m.input.menuVisible {
 			m.input.menuVisible = false
@@ -285,6 +394,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.cancelConfigure()
 		}
 		if m.isStreaming {
+			if m.awaitingUser {
+				// Only the decisions end a wait; Stop is for running work.
+				return m, nil
+			}
 			return m.cancelStream()
 		}
 		if m.viewport.pickerActive {
@@ -300,7 +413,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.quitPending {
 			return m, tea.Quit
 		}
-		if m.isStreaming {
+		if m.isStreaming && !m.awaitingUser {
 			m, _ = m.cancelStream()
 		}
 		m.quitPending = true
@@ -328,7 +441,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.viewport.pickerActive = false
 				switch m.viewport.pickerType {
 				case pickerSession:
-					return cmdResume(m, item.id)
+					return cmdResume(m, item.id, nil)
 				case pickerAgent:
 					return cmdSelectAgentByID(m, item.id)
 				case pickerModel:
@@ -338,6 +451,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.isStreaming && !strings.HasPrefix(strings.TrimSpace(m.input.textInput.Value()), "/") {
+			if active := m.activeApproval(); active >= 0 && m.approvals[active].request.AgentName == "" && m.input.textInput.Value() != "" {
+				m.viewport.addWarning("Approve or reject the tool call first. Your draft is kept.")
+			}
 			return m, nil
 		}
 
@@ -374,9 +490,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Pass to input
 	var cmd tea.Cmd
 	m.input, cmd = m.input.update(msg)
+	if m.takesOwnAnswer() {
+		m.input.menuVisible = false
+	}
 	return m, cmd
 }
 
@@ -392,6 +510,8 @@ func (m Model) handleFileDrop(path string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) cancelStream() (Model, tea.Cmd) {
+	// While a stream is open, its API owner sends Stop once the stream names
+	// its response; after the stream ends, this client sends it.
 	if m.settling && m.streamID != nil && m.chatSessionID != nil {
 		sessionID, streamID := *m.chatSessionID, *m.streamID
 		go func() {
@@ -400,6 +520,7 @@ func (m Model) cancelStream() (Model, tea.Cmd) {
 			m.client.StopChatSession(ctx, sessionID, streamID)
 		}()
 	}
+	m.stopRequested = true
 	if m.streamCancel != nil {
 		m.streamCancel()
 	}
@@ -417,14 +538,32 @@ func (m Model) sendMessage(message string) (Model, tea.Cmd) {
 	m.viewport.addUserMessage(message)
 	m.viewport.startAgent()
 
-	// Prepare file descriptors
 	fileDescs := make([]models.FileDescriptorPayload, len(m.attachedFiles))
 	copy(fileDescs, m.attachedFiles)
 	m.attachedFiles = nil
 	m.input.clearFiles()
 
+	return m.startStream(func(ctx context.Context) <-chan models.StreamEvent {
+		return m.client.SendMessageStream(ctx, message, m.chatSessionID, m.agentID, m.parentMessageID, fileDescs, m.modelOverride)
+	})
+}
+
+func (m Model) startStream(open func(context.Context) <-chan models.StreamEvent) (Model, tea.Cmd) {
+	if m.followCancel != nil {
+		m.followCancel()
+	}
+	m.follow++
+	m.streams++
+	if m.streamCancel != nil {
+		m.streamCancel()
+	}
 	m.streamID = nil
 	m.settling = false
+	m.following = false
+	m.stopReceived = false
+	m.awaitingUser = false
+	m.stopRequested = false
+	m.resumeCursor = nil
 	m.isStreaming = true
 	m.readinessUnconfirmed = false
 	m.agentStarted = false
@@ -433,19 +572,18 @@ func (m Model) sendMessage(message string) (Model, tea.Cmd) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	m.streamCancel = cancel
+	m.streamCh = open(ctx)
+	return m, WaitForStreamEvent(m.streamCh)
+}
 
-	ch := m.client.SendMessageStream(
-		ctx,
-		message,
-		m.chatSessionID,
-		m.agentID,
-		m.parentMessageID,
-		fileDescs,
-		m.modelOverride,
-	)
-	m.streamCh = ch
-
-	return m, WaitForStreamEvent(ch)
+func (m Model) followRunningResponse(streamID *int) (Model, tea.Cmd) {
+	sessionID := *m.chatSessionID
+	m, cmd := m.startStream(func(ctx context.Context) <-chan models.StreamEvent {
+		return m.client.ResumeChatStream(ctx, sessionID, streamID, 0)
+	})
+	m.following = true
+	m.streamID = streamID
+	return m, cmd
 }
 
 func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
@@ -456,12 +594,17 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 	switch e := msg.Event.(type) {
 	case models.SessionCreatedEvent:
 		m.chatSessionID = &e.ChatSessionID
-		m.needsRename = true
+		if !m.following {
+			m.needsRename = true
+		}
 		m.status.setSession(e.ChatSessionID)
 
 	case models.MessageIDEvent:
-		m.streamID = &e.ReservedAgentMessageID
+		if !m.following {
+			m.streamID = &e.ReservedAgentMessageID
+		}
 		m.parentMessageID = &e.ReservedAgentMessageID
+		m.viewport.showResponse(e.ReservedAgentMessageID)
 
 	case models.MessageStartEvent:
 		m.agentStarted = true
@@ -505,7 +648,6 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		// We don't display reasoning text, just the indicator
 
 	case models.ReasoningDoneEvent:
-		// No-op
 
 	case models.CitationEvent:
 		m.citations[e.CitationNumber] = e.DocumentID
@@ -522,13 +664,59 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 	case models.IntermediateReportDeltaEvent:
 		m.viewport.appendToken(e.Content)
 
+	case models.ToolApprovalRequestEvent:
+		if m.approvalIndex(e.ApprovalID) < 0 {
+			m.approvals = append(m.approvals, approvalCard{request: e, responseID: *m.parentMessageID})
+		}
+		m.renderCards()
+
+	case models.ToolApprovalResolvedEvent:
+		if index := m.approvalIndex(e.ApprovalID); index >= 0 {
+			m = m.resolveApproval(index, approval.OutcomeLabel(e.Outcome))
+		}
+
+	case models.ToolQuestionRequestEvent:
+		if m.questionIndex(e.QuestionRequestID) < 0 {
+			m.questions = append(m.questions, questionCard{request: e, responseID: *m.parentMessageID})
+		}
+		m.renderCards()
+
+	case models.ToolQuestionResolvedEvent:
+		if index := m.questionIndex(e.QuestionRequestID); index >= 0 {
+			m = m.resolveQuestion(index, question.Outcome(m.questions[index].request, e), e.Message)
+		}
+
 	case models.StopEvent:
-		// Delivery completion does not confirm the save. Drain the stream.
+		m.stopReceived = true
+		m.awaitingUser = e.AwaitingUser()
+		m.renderCards()
+
+	case models.StreamUnavailableEvent:
+		if m.streamID != nil {
+			m.unbufferedStreamID = m.streamID
+		}
+
+	case models.StreamCursorEvent:
+		if m.streamID == nil {
+			m.streamID = &e.StreamID
+		}
+		if *m.streamID == e.StreamID {
+			m.resumeCursor = &e.NextCursor
+		}
 
 	case models.ErrorEvent:
-		m.viewport.addError(e.Error)
 		if m.input.textInput.Value() == "" {
 			m.input.textInput.SetValue(m.submittedMessage)
+		}
+		if e.ErrorCode != api.ErrorCodeApprovalPending {
+			m.viewport.addError(e.Error)
+			break
+		}
+		// The server did not accept the message; the draft keeps it.
+		m.viewport.withdrawUserMessage()
+		m.viewport.addWarning("The response in this session waits for an approval or an answer. Answer it, then send again.")
+		if m.chatSessionID != nil {
+			return m, tea.Batch(loadApprovals(m.client, *m.chatSessionID), WaitForStreamEvent(m.streamCh))
 		}
 	}
 
@@ -536,19 +724,19 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 }
 
 type sessionReadyMsg struct {
-	sessionID  string
-	channel    <-chan models.StreamEvent
-	processing bool
-	err        error
+	sessionID string
+	channel   <-chan models.StreamEvent
+	status    models.ChatSessionStatus
+	err       error
 }
 
 func checkSessionReady(client api.ClientAPI, sessionID string, channel <-chan models.StreamEvent) tea.Cmd {
 	return func() tea.Msg {
-		time.Sleep(time.Second)
+		time.Sleep(api.StatusPollInterval)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		processing, err := client.IsChatSessionProcessing(ctx, sessionID)
-		return sessionReadyMsg{sessionID, channel, processing, err}
+		status, err := client.ChatSessionStatus(ctx, sessionID)
+		return sessionReadyMsg{sessionID, channel, status, err}
 	}
 }
 
@@ -568,6 +756,7 @@ func (m Model) finishStream(err error) (Model, tea.Cmd) {
 	if m.agentStarted && len(m.citations) > 0 {
 		m.viewport.addCitations(m.citations)
 	}
+	m.viewport.endResponse()
 	m.isStreaming = false
 	m.agentStarted = false
 	m.status.setStreaming(false)
@@ -578,8 +767,9 @@ func (m Model) finishStream(err error) (Model, tea.Cmd) {
 	m.streamCh = nil
 	m.streamID = nil
 	m.settling = false
+	m.reloading = false
+	m.renderCards()
 
-	// Auto-rename new sessions
 	if m.needsRename && m.chatSessionID != nil {
 		m.needsRename = false
 		sessionID := *m.chatSessionID
@@ -701,7 +891,6 @@ func (m Model) isCurrentModel(opt modelOption) bool {
 	return m.modelOverride.ModelVersion != nil && *m.modelOverride.ModelVersion == opt.name
 }
 
-// currentModelLabel returns the display label of the model in effect.
 func (m Model) currentModelLabel() string {
 	for _, opt := range m.llmModels {
 		if m.isCurrentModel(opt) {
@@ -753,14 +942,51 @@ func (m Model) handleSessionsLoaded(msg SessionsLoadedMsg) (tea.Model, tea.Cmd) 
 }
 
 func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) {
+	if msg.Origin != nil && (!m.reloading || msg.Origin != m.streamCh) {
+		return m, nil
+	}
+	if reload := msg.Reload; reload != nil {
+		if m.reloadingResponseID == reload.responseID {
+			m.reloadingResponseID = 0
+		}
+		if m.chatSessionID == nil || *m.chatSessionID != reload.sessionID || m.isStreaming || reload.streams != m.streams {
+			return m, nil
+		}
+		if msg.Err != nil {
+			if api.IsRetryableReadinessError(msg.Err) {
+				m.approvalsPoll++
+				return m, pollApprovals(m.client, reload.sessionID, m.approvalsPoll, api.StatusPollInterval)
+			}
+			m.reloadedResponseID = reload.responseID
+			m.viewport.addError("Could not load session: " + msg.Err.Error())
+			return m, nil
+		}
+		if reload.responseID != 0 {
+			m.reloadedResponseID = reload.responseID
+		}
+	}
 	if msg.Err != nil {
+		if msg.Origin != nil && api.IsRetryableReadinessError(msg.Err) {
+			// The response can still wait for approval: check again and retry.
+			m.reloading = false
+			if !m.readinessUnconfirmed {
+				m.readinessUnconfirmed = true
+				m.viewport.addWarning("Waiting to confirm conversation readiness.")
+			}
+			return m, checkSessionReady(m.client, *m.chatSessionID, m.streamCh)
+		}
 		m.viewport.addError("Could not load session: " + msg.Err.Error())
+		if msg.Origin != nil {
+			return m.finishStream(nil)
+		}
 		return m, nil
 	}
 
 	if m.isStreaming && m.chatSessionID != nil && *m.chatSessionID == msg.Detail.ChatSessionID {
-		// The current stream owns newer messages than this saved snapshot.
-		return m, nil
+		if !m.reloading {
+			return m, nil
+		}
+		m, _ = m.finishStream(nil)
 	}
 
 	// Cancel any in-progress stream before replacing the session
@@ -769,8 +995,18 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		m, _ = m.finishStream(nil)
 	}
 
+	if m.chatSessionID == nil || *m.chatSessionID != msg.Detail.ChatSessionID {
+		if m.followCancel != nil {
+			m.followCancel()
+		}
+		m.resolvedRequests = nil
+	}
 	detail := msg.Detail
 	m.chatSessionID = &detail.ChatSessionID
+	m.approvals = nil
+	m.questions = nil
+	m.approvalsVersion = detail.ApprovalsVersion
+	m.approvalsLoadVersion = ""
 	m.viewport.clearDisplay()
 	m.status.setSession(detail.ChatSessionID)
 
@@ -782,19 +1018,45 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		m.agentID = *detail.AgentID
 	}
 
-	// Replay messages
+	// Replay messages. The approval requests and questions that a response
+	// asked and that ended show as records before its text.
+	saved := readSavedRequests(detail)
+	recorded := maps.Clone(m.resolvedRequests)
+	if recorded == nil {
+		recorded = map[string]bool{}
+	}
 	for _, chatMsg := range detail.Messages {
 		switch chatMsg.MessageType {
 		case "user":
 			m.viewport.addUserMessage(chatMsg.Message)
 		case "assistant":
+			for _, card := range saved.questions {
+				resolved, ok := saved.answered[card.request.QuestionRequestID]
+				if card.responseID != chatMsg.MessageID || !ok {
+					continue
+				}
+				m.viewport.setCard(card.request.QuestionRequestID, questionRecord(question.Outcome(card.request, resolved), resolved.Message))
+				recorded[card.request.QuestionRequestID] = true
+			}
 			m.viewport.startAgent()
+			m.viewport.showResponse(chatMsg.MessageID)
+			// The records belong to the response, so a replay of it replaces them.
+			for _, card := range saved.approvals {
+				outcome, ok := saved.outcomes[card.request.ApprovalID]
+				if card.responseID != chatMsg.MessageID || !ok {
+					continue
+				}
+				m.viewport.setCard(card.request.ApprovalID, approvalRecord(card.request, approval.OutcomeLabel(outcome)))
+				recorded[card.request.ApprovalID] = true
+			}
 			m.viewport.appendToken(chatMsg.Message)
 			m.viewport.finishAgent()
+			m.viewport.endResponse()
 		}
 	}
 
-	// Set parent to last message
+	m.resolvedRequests = recorded
+
 	if len(detail.Messages) > 0 {
 		lastID := detail.Messages[len(detail.Messages)-1].MessageID
 		m.parentMessageID = &lastID
@@ -805,6 +1067,19 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		desc = *detail.Description
 	}
 	m.viewport.addInfo("Resumed session: " + desc)
+	m = m.showSavedRequests(detail.ApprovalsVersion, saved)
+	if msg.Status.IsProcessing {
+		m.viewport.startAgent()
+		var streamID *int
+		if msg.Status.CurrentStream != nil {
+			streamID = &msg.Status.CurrentStream.StreamID
+		}
+		return m.followRunningResponse(streamID)
+	}
+	if m.watchesStatus(msg.Status) {
+		m.approvalsPoll++
+		return m, pollApprovals(m.client, detail.ChatSessionID, m.approvalsPoll, api.StatusPollInterval)
+	}
 	return m, nil
 }
 

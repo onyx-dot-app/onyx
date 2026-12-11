@@ -13,7 +13,6 @@ var (
 )
 
 func main() {
-	// Set the version in the cmd package
 	cmd.Version = version
 	cmd.Commit = commit
 

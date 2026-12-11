@@ -31,6 +31,19 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
     };
   }, [registerManualTTSMuteHandler]);
 
+  // The player owns its audio element. Without this, the audio of a button
+  // that unmounts plays to its end with no control. Rely on stop() to report
+  // onPlayingChange(false) when this player was playing, so unmounting an idle
+  // button does not clear another button's playback state.
+  useEffect(
+    () => () => {
+      suppressPlayerErrorsRef.current = true;
+      playerRef.current?.stop();
+      playerRef.current = null;
+    },
+    []
+  );
+
   const stop = useCallback(() => {
     suppressPlayerErrorsRef.current = true;
     if (playerRef.current) {
@@ -44,13 +57,11 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
   }, [setManualTTSPlaying]);
 
   const pause = useCallback(() => {
-    // Streaming player currently supports stop/resume via restart, not true pause.
     stop();
   }, [stop]);
 
   const play = useCallback(
     async (text: string, voice?: string, speed?: number) => {
-      // Stop any existing playback
       stop();
       suppressPlayerErrorsRef.current = false;
       setError(null);
@@ -86,7 +97,6 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         setIsLoading(false);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
-          // Request was cancelled, not an error
           return;
         }
         const message =

@@ -12,11 +12,11 @@ describe("LLMPopover helpers", () => {
         model_configurations: [
           {
             name: "shared-model",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "shared-model",
+            display_name: "shared-model",
           },
         ],
       }),
@@ -26,11 +26,11 @@ describe("LLMPopover helpers", () => {
         model_configurations: [
           {
             name: "shared-model",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "shared-model",
+            display_name: "shared-model",
           },
         ],
       }),
@@ -40,11 +40,11 @@ describe("LLMPopover helpers", () => {
         model_configurations: [
           {
             name: "shared-model",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "shared-model",
+            display_name: "shared-model",
           },
         ],
       }),
@@ -70,11 +70,11 @@ describe("LLMPopover helpers", () => {
         model_configurations: [
           {
             name: "hidden-selected-model",
-            is_visible: false,
+            is_enabled: false,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            effectiveDisplayName: "shared-model",
+            display_name: "shared-model",
           },
         ],
       }),

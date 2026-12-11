@@ -1,7 +1,7 @@
 """Per-provider granted-scope extraction (ENG-4261).
 
 On the OAuth callback each provider derives the scopes the user actually
-granted, persisted onto ``ExternalAppUserCredential.granted_scopes`` for
+granted, persisted onto ``integration_connection.granted_scopes`` for
 downstream action gating. Most providers echo the RFC 6749 ``scope`` field and
 inherit the base default; only Slack (nested) and HubSpot (out-of-band lookup)
 override. A signal we can't read is recorded as ``None`` — never an empty
@@ -31,9 +31,6 @@ def _oauth_provider(app_type: ExternalAppType) -> OAuthExternalAppProvider:
     return provider
 
 
-# --- parse_granted_scopes: the shared, delimiter-tolerant normaliser ---------
-
-
 @pytest.mark.parametrize(
     "raw, expected",
     [
@@ -52,9 +49,6 @@ def test_parse_granted_scopes_parses(raw: Any, expected: list[str]) -> None:
 def test_parse_granted_scopes_absent_is_none(raw: Any) -> None:
     """An absent/empty signal is None (grant unknown), never an empty list."""
     assert parse_granted_scopes(raw) is None
-
-
-# --- Default: providers that echo the top-level `scope` field ----------------
 
 
 def test_github_default_reads_comma_delimited_scope() -> None:
@@ -76,9 +70,6 @@ def test_default_missing_scope_is_none() -> None:
     assert provider.extract_granted_scopes({"access_token": "at"}) is None
 
 
-# --- Slack: scope is nested under `authed_user` ------------------------------
-
-
 def test_slack_reads_nested_authed_user_scope() -> None:
     granted = _oauth_provider(ExternalAppType.SLACK).extract_granted_scopes(
         {
@@ -92,9 +83,6 @@ def test_slack_reads_nested_authed_user_scope() -> None:
 def test_slack_missing_authed_user_is_none() -> None:
     provider = _oauth_provider(ExternalAppType.SLACK)
     assert provider.extract_granted_scopes({"access_token": "bot-token"}) is None
-
-
-# --- HubSpot: out-of-band token-info lookup, strictly best-effort ------------
 
 
 def _token_info_response(status_code: int, body: Any) -> requests.Response:

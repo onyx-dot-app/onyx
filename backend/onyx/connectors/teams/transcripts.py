@@ -64,7 +64,6 @@ ATTRIBUTED_FORMAT = "text/vtt"
 # does not accept this type.
 UNATTRIBUTED_FORMAT = "application/vnd.microsoft.graph.transcript+text"
 
-# Graph's inner error codes. Branch on these, the messages change.
 TRANSCRIPT_ACCESS_DISABLED_CODE = "GraphAccessToTranscriptsDisabled"
 SPEAKER_ATTRIBUTION_DISABLED_CODE = "SpeakerAttributionNotAllowed"
 # A missing application access policy has no code of its own, only its text:
@@ -596,7 +595,7 @@ class TranscriptSource(OrganizerSource):
         """One organizer's transcripts. A refused organizer lists nothing and
         the walk goes on: the app lost those transcripts, so pruning removes
         them, and one organizer never costs the rest of the connector its sync."""
-        listing = PagedListing(walk)
+        listing = PagedListing(walk=walk)
         try:
             for transcript in fetch_transcripts(
                 self._session.graph(),
@@ -620,8 +619,6 @@ class TranscriptSource(OrganizerSource):
         except requests.HTTPError as e:
             if transcripts_disabled(e):
                 raise ConnectorValidationError(_TRANSCRIPTS_DISABLED) from e
-            # A refusal with no cause is Microsoft's and passes lost_access, so
-            # the walk fails rather than prune transcripts the app can still read.
             if unexplained_refusal(e) or not listing.lost_access(e):
                 raise
             logger.warning(

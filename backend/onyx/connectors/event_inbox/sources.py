@@ -16,9 +16,7 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 # Paths, not modules, so reading the list does not import a source's SDK.
-EVENT_SOURCE_MODULES: tuple[str, ...] = (
-    # "onyx.connectors.zoom.events",
-)
+EVENT_SOURCE_MODULES: tuple[str, ...] = ()
 
 _loaded = False
 

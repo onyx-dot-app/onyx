@@ -100,7 +100,6 @@ export default function AuthenticationAccountSection({
         prominence="tertiary"
         rightIcon={SvgUserEdit}
         onClick={(event) => {
-          // The card's own click opens its details.
           event.stopPropagation();
           onEdit();
         }}
@@ -140,7 +139,6 @@ export default function AuthenticationAccountSection({
           sourceName={sourceName}
           selected={false}
           selectable
-          // The whole card opens and closes the details.
           onSelect={toggleDetails}
           onDeselect={toggleDetails}
           action={editAction}

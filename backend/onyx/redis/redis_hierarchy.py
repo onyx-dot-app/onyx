@@ -25,7 +25,11 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import HierarchyNodeType
 from onyx.db.hierarchy import ensure_source_node_exists as db_ensure_source_node_exists
-from onyx.db.hierarchy import get_all_hierarchy_nodes_for_source
+from onyx.db.hierarchy import (
+    get_all_hierarchy_nodes_for_source,
+    link_cached_stub_nodes_for_cc_pair,
+    persist_stub_hierarchy_nodes_for_cc_pair,
+)
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
 
@@ -138,14 +142,11 @@ def cache_hierarchy_node(
     cache_key = _cache_key(source)
     raw_id_key = _raw_id_cache_key(source)
 
-    # Store parent chain: node_id -> "parent_id:node_type"
     value = _construct_parent_value(entry.parent_id, entry.node_type)
     redis_client.hset(cache_key, str(entry.node_id), value)
 
-    # Store raw_id -> node_id mapping
     redis_client.hset(raw_id_key, entry.raw_node_id, str(entry.node_id))
 
-    # If this is the SOURCE node, store its ID in the dedicated key
     if entry.node_type == HierarchyNodeType.SOURCE:
         source_node_key = _source_node_key(source)
         redis_client.set(source_node_key, str(entry.node_id))
@@ -176,7 +177,6 @@ def cache_hierarchy_nodes_batch(
     raw_id_key = _raw_id_cache_key(source)
     source_node_key = _source_node_key(source)
 
-    # Build mappings for batch insert
     parent_mapping: dict[str, str] = {}
     raw_id_mapping: dict[str, str] = {}
     source_node_id: int | None = None
@@ -187,11 +187,9 @@ def cache_hierarchy_nodes_batch(
         )
         raw_id_mapping[entry.raw_node_id] = str(entry.node_id)
 
-        # Track the SOURCE node if we encounter it
         if entry.node_type == HierarchyNodeType.SOURCE:
             source_node_id = entry.node_id
 
-    # Use hset with mapping for batch insert
     redis_client.hset(cache_key, mapping=parent_mapping)
     redis_client.hset(raw_id_key, mapping=raw_id_mapping)
 
@@ -263,7 +261,6 @@ def get_node_id_from_raw_id(
     if value is None:
         return None, False
 
-    # Decode bytes if needed
     value_str: str
     if isinstance(value, bytes):
         value_str = value.decode("utf-8")
@@ -292,7 +289,6 @@ def get_parent_id_from_cache(
     if value is None:
         return None, False
 
-    # Decode bytes if needed
     value_str: str
     if isinstance(value, bytes):
         value_str = value.decode("utf-8")
@@ -306,7 +302,6 @@ def get_parent_id_from_cache(
 def is_cache_populated(redis_client: TenantRedisClient, source: DocumentSource) -> bool:
     """Check if the cache has any entries for this source."""
     cache_key = _cache_key(source)
-    # redis.exists returns int (number of keys that exist)
     return redis_client.exists(cache_key) > 0
 
 
@@ -351,7 +346,6 @@ def refresh_hierarchy_cache_from_db(
         # does the refresh at a time.
         logger.info("Refreshing hierarchy cache for source %s from DB", source.value)
 
-        # Load all nodes for this source from DB
         nodes = get_all_hierarchy_nodes_for_source(db_session, source)
 
         if not nodes:
@@ -461,12 +455,10 @@ def get_ancestors_from_raw_id(
         List of ancestor hierarchy node IDs from parent to root (inclusive).
         Returns list with just SOURCE node ID if parent is None or not found.
     """
-    # If no parent specified, return just the SOURCE node
     if parent_hierarchy_raw_node_id is None:
         source_node_id = get_source_node_id_from_cache(redis_client, db_session, source)
         return [source_node_id] if source_node_id else []
 
-    # Resolve raw_id to node_id via Redis
     node_id, found = get_node_id_from_raw_id(
         redis_client, source, parent_hierarchy_raw_node_id
     )
@@ -492,7 +484,6 @@ def get_ancestors_from_raw_id(
         source_node_id = get_source_node_id_from_cache(redis_client, db_session, source)
         return [source_node_id] if source_node_id else []
 
-    # Walk up the ancestor chain
     return get_ancestors_from_node_id(redis_client, source, node_id, db_session)
 
 
@@ -511,7 +502,6 @@ def get_source_node_id_from_cache(
     """
     source_node_key = _source_node_key(source)
 
-    # Try to get from dedicated SOURCE node key
     value = redis_client.get(source_node_key)
     if value is not None:
         if isinstance(value, bytes):
@@ -534,6 +524,59 @@ def get_source_node_id_from_cache(
 
     logger.error("SOURCE node not found for source %s", source.value)
     return None
+
+
+def resolve_parent_node_ids(
+    redis_client: TenantRedisClient,
+    db_session: Session,
+    source: DocumentSource,
+    source_node_id: int,
+    raw_parent_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+) -> dict[str, int]:
+    """Maps each raw parent id to its node id. A parent that is in neither
+    the cache nor the database gets a STUB node, so the document does not
+    fall back to the source root. The STUB is filled in when the parent
+    node arrives. A STUB found in the cache gets this cc_pair's link too, so
+    another pair's cleanup keeps it."""
+    resolved: dict[str, int] = {}
+    missing: list[str] = []
+    for raw_id in set(raw_parent_ids):
+        node_id, found = get_node_id_from_raw_id(redis_client, source, raw_id)
+        if found and node_id is not None:
+            resolved[raw_id] = node_id
+        else:
+            missing.append(raw_id)
+    gone = link_cached_stub_nodes_for_cc_pair(
+        db_session=db_session,
+        node_ids=list(set(resolved.values())),
+        connector_id=connector_id,
+        credential_id=credential_id,
+    )
+    if gone:
+        # A cleanup removed these nodes after they were cached.
+        for raw_id, node_id in list(resolved.items()):
+            if node_id in gone:
+                del resolved[raw_id]
+                missing.append(raw_id)
+    if not missing:
+        return resolved
+    nodes = persist_stub_hierarchy_nodes_for_cc_pair(
+        db_session=db_session,
+        raw_node_ids=missing,
+        source=source,
+        source_node_id=source_node_id,
+        connector_id=connector_id,
+        credential_id=credential_id,
+    )
+    cache_hierarchy_nodes_batch(
+        redis_client=redis_client,
+        source=source,
+        entries=[HierarchyNodeCacheEntry.from_db_model(node) for node in nodes],
+    )
+    resolved.update({node.raw_node_id: node.id for node in nodes})
+    return resolved
 
 
 def clear_hierarchy_cache(

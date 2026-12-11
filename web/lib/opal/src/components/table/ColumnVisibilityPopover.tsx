@@ -13,10 +13,6 @@ import { SvgColumn, SvgCheck } from "@opal/icons";
 import { Popover } from "@opal/components/popover/components";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Popover UI
-// ---------------------------------------------------------------------------
-
 interface ColumnVisibilityPopoverProps<TData extends RowData = RowData> {
   table: Table<TData>;
   columnVisibility: VisibilityState;
@@ -89,10 +85,6 @@ function ColumnVisibilityPopover<TData extends RowData>({
     </Popover>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Column definition factory
-// ---------------------------------------------------------------------------
 
 function createColumnVisibilityColumn<TData>(): ColumnDef<TData, unknown> {
   return {

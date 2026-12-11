@@ -19,6 +19,7 @@ import {
   QueryControllerValue,
   QueryState,
   AppMode,
+  SubmitQueryOptions,
 } from "@/providers/QueryControllerProvider";
 
 interface QueryControllerProviderProps {
@@ -34,7 +35,6 @@ export function QueryControllerProvider({
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
-  // ── Merged query state (discriminated union) ──────────────────────────
   const [state, setState] = useState<QueryState>({
     phase: "idle",
     appMode: "chat",
@@ -43,11 +43,13 @@ export function QueryControllerProvider({
   // Persistent app-mode preference — survives phase transitions and is
   // used to restore the correct mode when resetting back to idle.
   const appModeRef = useRef<AppMode>("chat");
+  // Read by reset, so its identity, and the navigation reset, stay stable.
+  const searchAvailableRef = useRef(false);
 
-  // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
+    searchAvailableRef.current = businessTier && searchUiEnabled;
     let mode: AppMode = "chat";
     if (businessTier && searchUiEnabled && persistedMode) {
       const lower = persistedMode.toLowerCase();
@@ -74,7 +76,6 @@ export function QueryControllerProvider({
     [businessTier, searchUiEnabled, state.phase]
   );
 
-  // ── Ancillary state ───────────────────────────────────────────────────
   const [query, setQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchDocWithContent[]>(
     []
@@ -84,9 +85,15 @@ export function QueryControllerProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Abort controllers for in-flight requests
   const classifyAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+
+  const abortPendingRequests = useCallback(() => {
+    classifyAbortRef.current?.abort();
+    classifyAbortRef.current = null;
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+  }, []);
 
   /**
    * Perform document search (pure data-fetching, no phase side effects)
@@ -173,32 +180,40 @@ export function QueryControllerProvider({
     async (
       submitQuery: string,
       onChat: (query: string) => void,
-      filters?: BaseFilters
+      { filters, chatOnly = false }: SubmitQueryOptions = {}
     ): Promise<void> => {
+      // A search or classification from an earlier submit must not write
+      // its results or phase after this query.
+      abortPendingRequests();
       setQuery(submitQuery);
       setError(null);
 
       const currentAppMode = appModeRef.current;
+
+      const routeToChat = () => {
+        setState({ phase: "chat" });
+        setSearchResults([]);
+        setLlmSelectedDocIds(null);
+        onChat(submitQuery);
+      };
 
       // Always route through chat if:
       // 1. Not Enterprise Enabled
       // 2. Admin has disabled the Search UI
       // 3. Not in the "New Session" tab
       // 4. In "New Session" tab but app-mode is "Chat"
+      // 5. The caller needs chat
       if (
+        chatOnly ||
         !businessTier ||
         !searchUiEnabled ||
         !appPosition.isNewSession() ||
         currentAppMode === "chat"
       ) {
-        setState({ phase: "chat" });
-        setSearchResults([]);
-        setLlmSelectedDocIds(null);
-        onChat(submitQuery);
+        routeToChat();
         return;
       }
 
-      // Search mode: immediately show SearchUI with loading state
       if (currentAppMode === "search") {
         setState({ phase: "searching" });
         try {
@@ -222,23 +237,18 @@ export function QueryControllerProvider({
           setState({ phase: "search-results" });
           appModeRef.current = "search";
         } else {
-          setState({ phase: "chat" });
-          setSearchResults([]);
-          setLlmSelectedDocIds(null);
-          onChat(submitQuery);
+          routeToChat();
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
           return;
         }
 
-        setState({ phase: "chat" });
-        setSearchResults([]);
-        setLlmSelectedDocIds(null);
-        onChat(submitQuery);
+        routeToChat();
       }
     },
     [
+      abortPendingRequests,
       appPosition,
       performClassification,
       performSearch,
@@ -268,22 +278,20 @@ export function QueryControllerProvider({
   /**
    * Reset all state to initial values
    */
-  const reset = useCallback(() => {
-    if (classifyAbortRef.current) {
-      classifyAbortRef.current.abort();
-      classifyAbortRef.current = null;
-    }
-    if (searchAbortRef.current) {
-      searchAbortRef.current.abort();
-      searchAbortRef.current = null;
-    }
-
-    setQuery(null);
-    setState({ phase: "idle", appMode: appModeRef.current });
-    setSearchResults([]);
-    setLlmSelectedDocIds(null);
-    setError(null);
-  }, []);
+  const reset = useCallback(
+    (appMode?: AppMode) => {
+      abortPendingRequests();
+      if (appMode && searchAvailableRef.current) {
+        appModeRef.current = appMode;
+      }
+      setQuery(null);
+      setState({ phase: "idle", appMode: appModeRef.current });
+      setSearchResults([]);
+      setLlmSelectedDocIds(null);
+      setError(null);
+    },
+    [abortPendingRequests]
+  );
 
   const value: QueryControllerValue = useMemo(
     () => ({
@@ -308,7 +316,6 @@ export function QueryControllerProvider({
     ]
   );
 
-  // Sync state with navigation context
   useEffect(reset, [appPosition, reset]);
 
   return (

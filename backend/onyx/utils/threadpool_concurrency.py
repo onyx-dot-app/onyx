@@ -9,7 +9,14 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable, Coroutine, Iterator, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Coroutine,
+    Iterable,
+    Iterator,
+    MutableMapping,
+    Sequence,
+)
 from concurrent.futures import (
     FIRST_COMPLETED,
     Future,
@@ -18,15 +25,32 @@ from concurrent.futures import (
     wait,
 )
 from contextlib import AbstractContextManager
-from typing import Any, Generic, Protocol, TypeVar, cast, overload
+from typing import Any, Generic, Literal, Protocol, TypeVar, cast, overload
 
 from pydantic import GetCoreSchemaHandler
 from pydantic.types import T
 from pydantic_core import core_schema
 
+from onyx.connectors.models import ConnectorStopSignal
+from onyx.server.metrics.adaptive_pool_metrics import (
+    record_pool_cut,
+    record_pool_grow,
+    record_pool_state,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+
+def _log_function_failure(label: str, key: object, error: Exception) -> None:
+    """Logs the failure of one function of a parallel run. A stop signal is
+    no failure: a connector raises it to end its run on a stop or a cancel,
+    so it gets one INFO line and no traceback."""
+    if isinstance(error, ConnectorStopSignal):
+        logger.info("%s %s stopped: %s", label, key, error)
+        return
+    logger.error("%s %s failed due to %s", label, key, error, exc_info=error)
+
 
 R = TypeVar("R")
 KT = TypeVar("KT")  # Key type
@@ -280,6 +304,25 @@ class CallableProtocol(Protocol):
     def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
+def _completed_with_poll(
+    futures: Iterable[Future[Any]], poll: Callable[[], None], poll_seconds: float
+) -> Iterator[Future[Any]]:
+    """Each future as it completes, like as_completed, calling ``poll`` on the
+    calling thread about every ``poll_seconds`` while futures still run."""
+    pending = set(futures)
+    next_poll = time.monotonic() + poll_seconds
+    while pending:
+        done, pending = wait(
+            pending,
+            timeout=max(next_poll - time.monotonic(), 0.0),
+            return_when=FIRST_COMPLETED,
+        )
+        if time.monotonic() >= next_poll:
+            poll()
+            next_poll = time.monotonic() + poll_seconds
+        yield from done
+
+
 def run_functions_tuples_in_parallel(
     functions_with_args: Sequence[tuple[CallableProtocol, tuple[Any, ...]]],
     allow_failures: bool = False,
@@ -288,6 +331,8 @@ def run_functions_tuples_in_parallel(
     timeout_callback: (
         Callable[[int, CallableProtocol, tuple[Any, ...]], Any] | None
     ) = None,
+    poll: Callable[[], None] | None = None,
+    poll_seconds: float = 30.0,
 ) -> list[Any]:
     """
     Executes multiple functions in parallel and returns a list of the results for each function.
@@ -308,10 +353,19 @@ def run_functions_tuples_in_parallel(
             for each timed-out function. If provided, its return value is used as the result.
             If not provided and allow_failures is False, TimeoutError is raised.
             If not provided and allow_failures is True, None is returned for timed-out functions.
+        poll: Optional call made on the calling thread about every ``poll_seconds``
+            while the functions run, e.g. to renew a lease. Its error is raised
+            after the functions already running finish. After a failure, the
+            functions not started yet are cancelled and the poll goes on until
+            the running ones finish. Not used with ``timeout``.
 
     Returns:
         list: A list of results from each function, in the same order as the input functions.
     """
+    if poll is not None and timeout is not None:
+        raise ValueError("poll cannot be combined with timeout")
+    if poll is not None and poll_seconds <= 0:
+        raise ValueError("poll_seconds must be positive")
     workers = (
         min(max_workers, len(functions_with_args))
         if max_workers is not None
@@ -325,9 +379,6 @@ def run_functions_tuples_in_parallel(
     executor = ThreadPoolExecutor(max_workers=workers)
 
     try:
-        # The primary reason for propagating contextvars is to allow acquiring a db session
-        # that respects tenant id. Context.run is expected to be low-overhead, but if we later
-        # find that it is increasing latency we can make using it optional.
         future_to_index = {
             executor.submit(contextvars.copy_context().run, func, *args): i
             for i, (func, args) in enumerate(functions_with_args)
@@ -337,18 +388,16 @@ def run_functions_tuples_in_parallel(
             # Wait for completion or timeout
             done, not_done = wait(future_to_index.keys(), timeout=timeout)
 
-            # Process completed futures
             for future in done:
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
                 except Exception as e:
-                    logger.exception("Function at index %s failed due to %s", index, e)
+                    _log_function_failure("Function at index", index, e)
                     results.append((index, None))
                     if not allow_failures:
                         raise
 
-            # Process timed-out futures
             for future in not_done:
                 index = future_to_index[future]
                 func, args = functions_with_args[index]
@@ -369,16 +418,33 @@ def run_functions_tuples_in_parallel(
                 # Attempt to cancel (only effective if not yet started)
                 future.cancel()
         else:
-            for future in as_completed(future_to_index):
+            completed = (
+                as_completed(future_to_index)
+                if poll is None
+                else _completed_with_poll(future_to_index, poll, poll_seconds)
+            )
+            failure: Exception | None = None
+            for future in completed:
+                if future.cancelled():
+                    continue
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
                 except Exception as e:
-                    logger.exception("Function at index %s failed due to %s", index, e)
+                    _log_function_failure("Function at index", index, e)
                     results.append((index, None))
 
-                    if not allow_failures:
+                    if allow_failures:
+                        continue
+                    if poll is None:
                         raise
+                    # The calls not started yet never run; the poll goes on
+                    # while the running ones finish.
+                    failure = failure or e
+                    for other in future_to_index:
+                        other.cancel()
+            if failure is not None:
+                raise failure
     finally:
         # When timeout is used, don't wait for timed-out threads to complete
         # (they will continue running in the background)
@@ -387,6 +453,27 @@ def run_functions_tuples_in_parallel(
 
     results.sort(key=lambda x: x[0])
     return [result for index, result in results]
+
+
+def run_calls_in_parallel(
+    calls: Sequence[Callable[[], R]],
+    max_workers: int | None = None,
+    poll: Callable[[], None] | None = None,
+    poll_seconds: float = 30.0,
+) -> list[R]:
+    """Runs the calls on a thread pool and returns their results in the order
+    of ``calls``. The caller's contextvars ride along. The first failure is
+    raised. Give each call its arguments with ``functools.partial``, so that
+    the type checker reads them. ``poll`` runs on the calling thread about
+    every ``poll_seconds`` while the calls run. When ``poll`` raises, its error
+    surfaces only after the calls already running finish."""
+    results = run_functions_tuples_in_parallel(
+        [(call, ()) for call in calls],
+        max_workers=max_workers,
+        poll=poll,
+        poll_seconds=poll_seconds,
+    )
+    return cast(list[R], results)
 
 
 class BoundedParallelRunner(Generic[R]):
@@ -490,7 +577,7 @@ def run_functions_in_parallel(
             try:
                 results[result_id] = future.result()
             except Exception as e:
-                logger.exception("Function with ID %s failed due to %s", result_id, e)
+                _log_function_failure("Function with ID", result_id, e)
                 results[result_id] = None
 
                 if not allow_failures:
@@ -639,7 +726,6 @@ class _Timers:
             timer_id = next(self._ids)
             self._callbacks[timer_id] = lambda: context.run(callback)
             heapq.heappush(self._due, (time.monotonic() + delay, timer_id))
-            # A forked child has the parent's thread object, but not the thread.
             if self._thread is None or not self._thread.is_alive():
                 self._thread = start_thread_with_context(
                     self._run, name="call-later", daemon=True
@@ -762,8 +848,6 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_index: dict[Future[tuple[int, R | None]], int] = (  # ty: ignore[invalid-assignment]
             {
-                # The caller's context rides along, as in the rest of this
-                # module: the tenant id and the log prefix live in contextvars.
                 executor.submit(
                     contextvars.copy_context().run, _next_or_none, ind, gen
                 ): ind
@@ -833,3 +917,258 @@ def parallel_yield_from_funcs(
     yield from parallel_yield(
         [func_wrapper(func) for func in funcs], max_workers=max_workers
     )
+
+
+class PushbackObserver:
+    """Counts the pushback a service's retry wrappers saw, rate limits and
+    server errors alike, for an ``AdaptiveConcurrency`` that paces the work.
+    Set it in ``PUSHBACK_OBSERVER`` for the span of the work. Threads this
+    module starts inherit it."""
+
+    def __init__(self) -> None:
+        self._hits = 0
+        self._lock = threading.Lock()
+
+    def record(self) -> None:
+        with self._lock:
+            self._hits += 1
+
+    def take_hits(self) -> int:
+        with self._lock:
+            hits, self._hits = self._hits, 0
+            return hits
+
+
+PUSHBACK_OBSERVER: contextvars.ContextVar[PushbackObserver | None] = (
+    contextvars.ContextVar("pushback_observer", default=None)
+)
+
+
+def record_pushback() -> None:
+    """For a retry wrapper to call when the service it talks to pushed back."""
+    observer = PUSHBACK_OBSERVER.get()
+    if observer is not None:
+        observer.record()
+
+
+# Workers a fresh adaptive run starts with: enough to make progress, few
+# enough that a rate-limited tenant is not flooded before the first signal.
+ADAPTIVE_INITIAL_WORKERS = 16
+# Each worker is a thread with its own API client, so the cap bounds memory
+# as much as request rate. Pushback, not this cap, should stop growth.
+ADAPTIVE_MAX_WORKERS = 128
+# After a cut, hold the lower limit this long before growth starts again, so
+# one burst of pushback is not answered with a burst of new workers. Pushback
+# in this time does not cut again: it comes from requests that were in flight
+# before the cut.
+ADAPTIVE_COOLDOWN_SECONDS = 5.0
+ADAPTIVE_GROW_INTERVAL_SECONDS = 0.25
+# How long the pool waits for a task to end before it reads the limit again.
+ADAPTIVE_POLL_SECONDS = 0.25
+
+
+class AdaptiveConcurrency:
+    """A worker limit that grows by one per interval while the work uses
+    every worker and the service keeps up, and halves on pushback. A job then
+    settles near the rate the service allows, with no fixed guess. Pass a
+    stored ``limit`` as ``initial`` to continue at the pace an earlier run
+    learned.
+
+    The limit grows only when all workers are busy, so it does not climb past
+    a load the service never saw. One cut covers a cooldown: pushback from
+    requests that were already in flight at the cut does not cut again."""
+
+    def __init__(
+        self,
+        observer: PushbackObserver,
+        initial: int = ADAPTIVE_INITIAL_WORKERS,
+        maximum: int = ADAPTIVE_MAX_WORKERS,
+        clock: Callable[[], float] = time.monotonic,
+        metrics_name: str | None = None,
+    ) -> None:
+        """``metrics_name`` is the ``pool`` label of the limit, in-flight,
+        cut and growth metrics. With None, the pool records no metrics."""
+        self._observer = observer
+        self._metrics_name = metrics_name
+        self._maximum = max(1, maximum)
+        self._limit = max(1, min(initial, self._maximum))
+        self._clock = clock
+        self._cooldown_until = 0.0
+        # The initial limit holds for one interval before the first growth.
+        self._next_growth = clock() + ADAPTIVE_GROW_INTERVAL_SECONDS
+        self._lock = threading.Lock()
+
+    @property
+    def limit(self) -> int:
+        with self._lock:
+            return self._limit
+
+    @property
+    def maximum(self) -> int:
+        return self._maximum
+
+    def observe(self, in_flight: int) -> None:
+        """Cut on pushback, at most once per cooldown. If there is none, grow
+        by one per interval after the cooldown, but only while ``in_flight``
+        (the tasks running now) uses the whole limit."""
+        hits = self._observer.take_hits()
+        now = self._clock()
+        with self._lock:
+            change = self._change(hits, now, in_flight)
+            limit = self._limit
+        if self._metrics_name is not None:
+            if change == "cut":
+                record_pool_cut(self._metrics_name)
+            elif change == "grow":
+                record_pool_grow(self._metrics_name)
+            record_pool_state(self._metrics_name, limit, in_flight)
+
+    def _change(
+        self, hits: int, now: float, in_flight: int
+    ) -> Literal["cut", "grow"] | None:
+        """Applies one observation under the lock, and returns the change."""
+        if hits and now < self._cooldown_until:
+            return None
+        if hits:
+            self._limit = max(1, self._limit // 2)
+            self._cooldown_until = now + ADAPTIVE_COOLDOWN_SECONDS
+            self._next_growth = self._cooldown_until
+            logger.info(
+                "Adaptive concurrency: %s pushback hits, workers down to %s",
+                hits,
+                self._limit,
+            )
+            return "cut"
+        if (
+            now < self._next_growth
+            or self._limit >= self._maximum
+            or in_flight < self._limit
+        ):
+            return None
+        self._limit += 1
+        self._next_growth = now + ADAPTIVE_GROW_INTERVAL_SECONDS
+        return "grow"
+
+
+# A unit of work for ``AdaptiveTaskPool``. It may return follow-up tasks,
+# which the pool queues.
+type AdaptiveTask = Callable[[], collections.abc.Iterable[AdaptiveTask] | None]
+
+
+def _run_adaptive_task(
+    context: contextvars.Context, task: AdaptiveTask
+) -> list[AdaptiveTask]:
+    """Runs a task with the context of the thread that started it. A task can
+    return a generator: its body also runs here, in the worker and in that
+    context, and not in the pool's loop."""
+
+    def run() -> list[AdaptiveTask]:
+        return list(task() or ())
+
+    return context.run(run)
+
+
+class AdaptiveTaskPool:
+    """Runs tasks with as many workers as an ``AdaptiveConcurrency`` allows
+    at each moment.
+
+    Keep each task short, for example one page of a listing. The pool reads
+    the pushback and the limit before each task start, so a cut applies
+    within one task's duration. A task that has more to do returns its
+    continuation as a follow-up task. Worker threads are reused across
+    tasks, so a task can keep per-thread state such as an API client.
+
+    ``drain`` stops new starts. ``run`` then returns when the running tasks
+    end, and the tasks not started stay in ``pending_count``. The first
+    failure also stops new starts, and ``run`` raises it after the running
+    tasks end."""
+
+    def __init__(self, concurrency: AdaptiveConcurrency) -> None:
+        self._concurrency = concurrency
+        self._pending: deque[AdaptiveTask] = deque()
+        self._lock = threading.Lock()
+        self._draining = threading.Event()
+
+    @property
+    def limit(self) -> int:
+        """The current worker limit. Store it to start a later pool from it."""
+        return self._concurrency.limit
+
+    @property
+    def pending_count(self) -> int:
+        with self._lock:
+            return len(self._pending)
+
+    def add(self, task: AdaptiveTask) -> None:
+        with self._lock:
+            self._pending.append(task)
+
+    def drain(self) -> None:
+        """Stop new starts. Safe to call from a task."""
+        # Under the lock that each start holds, so no start follows a drain.
+        with self._lock:
+            self._draining.set()
+
+    def _collect(
+        self, done: collections.abc.Iterable[Future[list[AdaptiveTask]]]
+    ) -> BaseException | None:
+        """Queues the follow-ups of finished tasks. Returns the first failure."""
+        failure: BaseException | None = None
+        for future in done:
+            error = future.exception()
+            if error is None:
+                for follow_up in future.result():
+                    self.add(follow_up)
+            else:
+                failure = failure or error
+        return failure
+
+    def run(self) -> None:
+        running: set[Future[list[AdaptiveTask]]] = set()
+        failure: BaseException | None = None
+        with ThreadPoolExecutor(
+            max_workers=self._concurrency.maximum, thread_name_prefix="adaptive"
+        ) as executor:
+            while True:
+                while failure is None and not self._draining.is_set():
+                    finished = {future for future in running if future.done()}
+                    if finished:
+                        running -= finished
+                        failure = self._collect(finished)
+                        if failure is not None:
+                            break
+                    # Before each start, so pushback that a running task saw
+                    # cuts the limit that this start reads.
+                    self._concurrency.observe(in_flight=len(running))
+                    if len(running) >= self._concurrency.limit:
+                        break
+                    with self._lock:
+                        if self._draining.is_set() or not self._pending:
+                            break
+                        running.add(
+                            executor.submit(
+                                _run_adaptive_task,
+                                contextvars.copy_context(),
+                                self._pending.popleft(),
+                            )
+                        )
+                if not running:
+                    if (
+                        failure is not None
+                        or self._draining.is_set()
+                        or self.pending_count == 0
+                    ):
+                        break
+                    continue
+                done, _ = wait(
+                    running, timeout=ADAPTIVE_POLL_SECONDS, return_when=FIRST_COMPLETED
+                )
+                running -= done
+                error = self._collect(done)
+                failure = failure or error
+        # A task can record pushback and then drain. No start reads that
+        # pushback, so read it here: a caller that stores ``limit`` for the
+        # next pool gets the cut.
+        self._concurrency.observe(in_flight=0)
+        if failure is not None:
+            raise failure

@@ -16,7 +16,6 @@ class BoxConnectorConfig(ConnectorConfig):
         list[str] | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),
     ] = None
-    # Web links are separate documents.
     include_web_links: Annotated[
         bool, FieldPolicy(FieldClass.SCOPE, scope=ScopeToggle(widens_when=True))
     ] = False

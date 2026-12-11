@@ -8,7 +8,6 @@ components/background-jobs.md: apps/background.py
 components/editions-and-gating.md: backend/onyx/external_permissions/
 components/whitelabelling-and-theme.md: web/src/app/admin/theme/
 components/background-jobs.md: background.py
-components/craft-streaming.md: xterm.js
 
 # Routes relative to a base directory named in the same table.
 components/chat-frontend.md: agents/create/
@@ -16,8 +15,6 @@ components/chat-frontend.md: agents/create/
 # Files the sandbox writes at runtime.
 components/craft-sandboxes.md: opencode.json
 components/craft-sandboxes.md: start-webapp.sh
-components/craft-sessions.md: opencode.json
-components/craft-webapp-proxy.md: start-webapp.sh
 components/skills.md: opencode.json
 
 # Local files that git ignores.
@@ -35,3 +32,15 @@ INDEX.md: discord.py
 # Build outputs.
 components/desktop-widget-extensions.md: src-tauri/target/release/bundle/
 components/desktop-widget-extensions.md: dist/onyx-widget.js
+
+# Files inside an uploaded plugin zip.
+components/skills.md: .claude-plugin/plugin.json
+components/skills.md: .codex-plugin/plugin.json
+components/skills.md: plugin.json
+
+# Files inside a GitHub marketplace repository.
+components/skills.md: .claude-plugin/marketplace.json
+components/skills.md: .agents/plugins/marketplace.json
+
+# Memory file names that live in the memory table, not the repo.
+components/chat-preferences.md: MEMORY.md

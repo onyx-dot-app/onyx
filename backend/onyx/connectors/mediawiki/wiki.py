@@ -3,15 +3,18 @@ from __future__ import annotations
 import datetime
 import itertools
 import tempfile
+import time
 from collections.abc import Iterator
 from typing import Any, ClassVar, cast
 
 import pywikibot.config
 import pywikibot.time
 from pywikibot import pagegenerators, textlib
+from pywikibot.comms import http as pywikibot_http
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     LoadConnector,
@@ -20,7 +23,12 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.mediawiki.family import family_class_dispatch
 from onyx.connectors.models import Document, HierarchyNode, ImageSection, TextSection
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    validate_connector_url,
+)
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -99,6 +107,7 @@ class MediaWikiConnector(LoadConnector, PollConnector):
 
     Raises:
         ValueError: If `recurse_depth` is not an integer greater than or equal to -1.
+        ConnectorValidationError: If the SSRF Protection level refuses the wiki URL.
     """
 
     document_source_type: ClassVar[DocumentSource] = DocumentSource.MEDIAWIKI
@@ -122,6 +131,17 @@ class MediaWikiConnector(LoadConnector, PollConnector):
         self.recurse_depth: bool | int = True if recurse_depth == -1 else recurse_depth
 
         self.batch_size = batch_size
+
+        # pywikibot retries a refused request for minutes and drops the
+        # refusal, so a refused wiki fails here, before pywikibot sends.
+        wiki_url = hostname if "://" in hostname else f"https://{hostname}"
+        try:
+            validate_connector_url(wiki_url)
+        except (SSRFException, ValueError) as e:
+            raise ConnectorValidationError(
+                f"Invalid MediaWiki URL '{hostname}': {e}"
+            ) from e
+        connector_http_session(pywikibot_http.session)
 
         # short names can only have ascii letters and digits
         self.family = family_class_dispatch(hostname, "WikipediaConnector")()
@@ -181,9 +201,17 @@ class MediaWikiConnector(LoadConnector, PollConnector):
                         category, recurse=self.recurse_depth
                     ),
                     last_edit_start=(
-                        datetime.datetime.fromtimestamp(start) if start else None
+                        datetime.datetime.fromtimestamp(start, tz=datetime.UTC).replace(
+                            tzinfo=None
+                        )
+                        if start
+                        else None
                     ),
-                    last_edit_end=datetime.datetime.fromtimestamp(end) if end else None,
+                    last_edit_end=datetime.datetime.fromtimestamp(
+                        end, tz=datetime.UTC
+                    ).replace(tzinfo=None)
+                    if end
+                    else None,
                 ),
                 groupsize=self.batch_size,
             )
@@ -241,7 +269,7 @@ if __name__ == "__main__":
 
     all_docs = list(test_connector.load_from_state())
     print("All docs", all_docs)
-    current = datetime.datetime.now().timestamp()
+    current = time.time()
     one_day_ago = current - 30 * 24 * 60 * 60  # 30 days
 
     latest_docs = list(test_connector.poll_source(one_day_ago, current))

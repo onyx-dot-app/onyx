@@ -1,5 +1,3 @@
-// Pure packet categorizers + grouping helpers. Port of web's packetUtils.
-
 import {
   MessageDelta,
   MessageStart,
@@ -39,11 +37,6 @@ export function isToolPacket(
     PacketType.INTERMEDIATE_REPORT_START,
     PacketType.INTERMEDIATE_REPORT_DELTA,
     PacketType.INTERMEDIATE_REPORT_CITED_DOCS,
-    PacketType.CODING_AGENT_START,
-    PacketType.CODING_AGENT_THINKING_DELTA,
-    PacketType.CODING_AGENT_FINAL,
-    PacketType.BASH_TOOL_START,
-    PacketType.BASH_TOOL_DELTA,
     PacketType.CODE_MODE_START,
     PacketType.CODE_MODE_DELTA,
     PacketType.IMAGE_GENERATION_TOOL_START,
@@ -56,7 +49,6 @@ export function isToolPacket(
   return toolPacketTypes.includes(packet.obj.type as PacketType);
 }
 
-// A real tool call (not reasoning) — resets finalAnswerComing when a tool follows the message.
 export function isActualToolCallPacket(packet: Packet): boolean {
   return (
     isToolPacket(packet, false) &&

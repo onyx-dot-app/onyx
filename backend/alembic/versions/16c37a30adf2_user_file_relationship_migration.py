@@ -13,6 +13,11 @@ import sqlalchemy as sa
 from sqlalchemy import text
 import logging
 
+from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import foreign_keys
+from onyx.db.engine.migration_catalog import index_names
+from onyx.db.engine.migration_catalog import table_exists
+
 logger = logging.getLogger("alembic.runtime.migration")
 
 # revision identifiers, used by Alembic.
@@ -26,13 +31,10 @@ def upgrade() -> None:
     """Migrate folder-based relationships to project-based relationships."""
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     # === Step 1: Migrate persona__user_folder to persona__user_file ===
-    table_names = inspector.get_table_names()
-
-    if "persona__user_folder" in table_names and "user_file" in table_names:
-        user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    if table_exists(bind, "persona__user_folder") and table_exists(bind, "user_file"):
+        user_file_columns = column_names(bind, "user_file")
         has_new_id = "new_id" in user_file_columns
 
         if has_new_id and "folder_id" in user_file_columns:
@@ -98,10 +100,8 @@ def upgrade() -> None:
                 )
 
     # === Step 2: Add foreign key for chat_session.project_id ===
-    chat_session_fks = inspector.get_foreign_keys("chat_session")
-    fk_exists = any(
-        fk["name"] == "fk_chat_session_project_id" for fk in chat_session_fks
-    )
+    chat_session_fks = foreign_keys(bind, "chat_session")
+    fk_exists = any(fk.name == "fk_chat_session_project_id" for fk in chat_session_fks)
 
     if not fk_exists:
         logger.info("Adding foreign key constraint for chat_session.project_id...")
@@ -115,7 +115,7 @@ def upgrade() -> None:
         logger.info("Added foreign key constraint")
 
     # === Step 3: Populate project__user_file from user_file.folder_id ===
-    user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    user_file_columns = column_names(bind, "user_file")
     has_new_id = "new_id" in user_file_columns
 
     if has_new_id and "folder_id" in user_file_columns:
@@ -175,7 +175,7 @@ def upgrade() -> None:
 
     # === Step 4: Create index on chat_session.project_id ===
     try:
-        indexes = [ix.get("name") for ix in inspector.get_indexes("chat_session")]
+        indexes = index_names(bind, "chat_session")
     except Exception:
         indexes = []
 

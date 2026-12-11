@@ -145,7 +145,6 @@ function useFilePickerItems({
         id: `file-${projectFile.id}`,
         keywords: [projectFile.name],
         onActivate: () => onPickRecent(projectFile),
-        // ArrowRight reaches the row's view control.
         onSecondary: () => onFileClick(projectFile),
         render: ({ highlighted, props }) => (
           <FileLineItem

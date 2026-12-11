@@ -2,10 +2,9 @@ import { authErrorRedirect } from "@/app/auth/libSS";
 import { getDomain } from "@/lib/redirectSS";
 import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
+import { appSignInRedirect, isAppSignInHandoff } from "@/lib/auth/appHandoff";
 
 export const GET = async (request: NextRequest) => {
-  // Wrapper around the FastAPI endpoint /auth/oidc/callback,
-  // which adds back a redirect to the main app.
   const url = new URL(buildUrl("/auth/oidc/callback"));
   url.search = request.nextUrl.search;
   const cookieHeader = request.headers.get("cookie") || "";
@@ -31,12 +30,28 @@ export const GET = async (request: NextRequest) => {
     return errorRedirect;
   }
 
+  const location = response.headers.get("location");
+  if (isAppSignInHandoff(location)) {
+    // Keep the backend's cookie cleanup (e.g. the PKCE verifier deletion).
+    const handoff = NextResponse.redirect(
+      appSignInRedirect(
+        location,
+        request.headers.get("user-agent"),
+        getDomain(request)
+      ),
+      302
+    );
+    for (const cookie of response.headers.getSetCookie()) {
+      handoff.headers.append("set-cookie", cookie);
+    }
+    return handoff;
+  }
+
   const setCookieHeaders = response.headers.getSetCookie();
   if (setCookieHeaders.length === 0) {
     return authErrorRedirect(request, response);
   }
 
-  // Get the redirect URL from the backend's 'Location' header, or default to '/'
   const redirectUrl = response.headers.get("location") || "/";
 
   const redirectResponse = NextResponse.redirect(

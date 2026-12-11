@@ -76,7 +76,6 @@ def test_fails_with_the_last_error_when_the_wait_runs_out(
     ):
         wait_for_local_embedding_model(_search_settings())
 
-    # The operator sees the last error and the setting that controls the wait.
     assert _NOT_CACHED_ERROR in str(exc_info.value)
     assert "LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT" in str(exc_info.value)
     assert str(exc_info.value.__cause__) == _NOT_CACHED_ERROR

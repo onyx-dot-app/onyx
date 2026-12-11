@@ -1,9 +1,10 @@
 import abc
 from collections.abc import Iterable
 from datetime import datetime
+from enum import Enum
 from typing import Self
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from onyx.access.models import DocumentAccess
 from onyx.configs.constants import PUBLIC_DOC_PAT, DocumentSource
@@ -13,22 +14,12 @@ from onyx.document_index.opensearch.constants import DEFAULT_MAX_CHUNK_SIZE
 from onyx.indexing.models import DocMetadataAwareIndexChunk
 from shared_configs.model_server_models import Embedding
 
-# NOTE: "Document" in the naming convention is used to refer to the entire
-# document as represented in Onyx. What is actually stored in the index is the
-# document chunks. By the terminology of most search engines / vector databases,
-# the individual objects stored are called documents, but in this case it refers
-# to a chunk.
-
-
 __all__ = [
-    # Main interfaces - these are what you should inherit from
     "DocumentIndex",
-    # Data models - used in method signatures
     "DocumentInsertionRecord",
     "DocumentSectionRequest",
     "IndexingMetadata",
     "MetadataUpdateRequest",
-    # Capability mixins - for custom compositions or type checking
     "SchemaVerifiable",
     "Indexable",
     "Deletable",
@@ -36,6 +27,7 @@ __all__ = [
     "IdRetrievalCapable",
     "HybridCapable",
     "RandomCapable",
+    "ContentMatchCapable",
 ]
 
 
@@ -63,6 +55,63 @@ class TenantState(BaseModel):
         return self
 
 
+class KeywordTermCounts(BaseModel):
+    """Terms the index analyzer produces for a query's keyword text."""
+
+    total: int
+    distinct: int
+
+
+class ContentMatchDateField(str, Enum):
+    """The document date that orders a content listing."""
+
+    UPDATED = "updated"
+    CREATED = "created"
+
+
+class ContentMatchRequest(BaseModel):
+    """Documents with a chunk whose content contains any of the phrases.
+
+    Content is the indexed chunk text, which also holds the title, the
+    document summary and the metadata values, so a phrase found only in the
+    title matches.
+    """
+
+    phrases: list[str]
+    filters: IndexFilters
+    # When set, only these documents can match. Unlike
+    # `filters.attached_document_ids`, which widens the knowledge scope, this
+    # narrows the result.
+    document_ids: list[str] | None = None
+    # A strict window on the updated date: undated documents never match.
+    # `filters.updated_at_range` instead follows search's looser rules
+    # (FILTER_SEMANTICS.md). Index dates are whole seconds, so both bounds
+    # also admit documents in their boundary second; check exact bounds in
+    # Postgres.
+    updated_after: datetime | None = None
+    updated_before: datetime | None = None
+    # Documents of these sources match only through one of the cc-pairs in
+    # `restricted_source_cc_pair_ids`, such as a source that censors records
+    # at read time except under a public connector.
+    restricted_sources: list[DocumentSource] = Field(default_factory=list)
+    restricted_source_cc_pair_ids: list[int] = Field(default_factory=list)
+
+
+class ContentMatchKey(BaseModel):
+    """A matching document and its place in a content listing."""
+
+    model_config = {"frozen": True}
+
+    document_id: str
+    date: datetime | None
+
+
+class ContentMatchCount(BaseModel):
+    count: int
+    # False when counting stopped at its limit: `count` is then a lower bound.
+    is_complete: bool
+
+
 class DocumentInsertionRecord(BaseModel):
     """
     Result of indexing a document.
@@ -87,7 +136,6 @@ class DocumentSectionRequest(BaseModel):
     document_id: str
     min_chunk_ind: int | None = None
     max_chunk_ind: int | None = None
-    # A given document can have multiple chunking strategies.
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE
 
     @model_validator(mode="after")
@@ -140,7 +188,6 @@ class MetadataUpdateRequest(BaseModel):
     # documents still using the legacy chunk ID system it may not be. Any chunk
     # count value < 0 should represent an unknown chunk count.
     doc_id_to_chunk_cnt: dict[str, int]
-    # For the ones that are None, there is no update required to that field.
     access: DocumentAccess | None = None
     # An empty set clears the field.
     cc_pair_ids: set[int] | None = None
@@ -361,6 +408,32 @@ class IdRetrievalCapable(abc.ABC):
         """
         raise NotImplementedError
 
+    @abc.abstractmethod
+    def leading_chunks_retrieval(
+        self,
+        filters: IndexFilters,
+        max_chunk_index: int,
+    ) -> list[InferenceChunk]:
+        """Fetches chunks 0 to max_chunk_index, inclusive, of every document
+        in filters.attached_document_ids, in one call.
+
+        Args:
+            filters: Filters for the retrieval. attached_document_ids must be
+                set, and it alone chooses the documents: the other knowledge
+                filters (hierarchy nodes, document sets, persona, project)
+                must be empty.
+            max_chunk_index: The last chunk index to retrieve per document.
+
+        Raises:
+            ValueError: attached_document_ids is empty, another knowledge
+                filter is set, or the request could return more chunks than
+                one query allows.
+
+        Returns:
+            The chunks found, in no particular order.
+        """
+        raise NotImplementedError
+
 
 class HybridCapable(abc.ABC):
     """
@@ -425,6 +498,18 @@ class HybridCapable(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def count_keyword_terms(self, query: str) -> KeywordTermCounts:
+        """Analyzes the keyword text hybrid retrieval would send for this query.
+
+        Args:
+            query: User query.
+
+        Returns:
+            The total and distinct terms the index analyzer produces.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def semantic_retrieval(
         self,
         query_embedding: Embedding,
@@ -477,6 +562,64 @@ class RandomCapable(abc.ABC):
         raise NotImplementedError
 
 
+class ContentMatchCapable(abc.ABC):
+    """
+    Class must implement exhaustive, paged matching of documents by content.
+    """
+
+    @abc.abstractmethod
+    def match_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        date_field: ContentMatchDateField,
+        descending: bool,
+        after: ContentMatchKey | None,
+        limit: int,
+    ) -> list[ContentMatchKey]:
+        """Returns one page of the documents that match, each once.
+
+        Documents come in `date_field` order, then document ID in the same
+        direction. Documents without the date come last. Each page reads the
+        live index, like a keyset listing in Postgres: a document whose date
+        changes between pages can be skipped or listed twice.
+
+        Args:
+            request: The phrases, filters and optional document IDs.
+            date_field: The date that orders the documents.
+            descending: Whether the newest documents come first.
+            after: The last document of the previous page, or None for the
+                first page.
+            limit: The most documents to return.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        max_count: int,
+        deadline: float | None = None,
+    ) -> ContentMatchCount:
+        """Counts the distinct documents that match, up to about `max_count`.
+
+        Args:
+            request: The phrases, filters and optional document IDs.
+            max_count: Counting stops once it reaches this many documents.
+            deadline: A `time.monotonic()` value. Counting stops after the
+                first page that ends past it.
+
+        A search timeout after the first page ends the count early with the
+        pages already counted.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_phrase_terms(self, phrase: str) -> int:
+        """The number of terms a content match searches for this phrase: 0
+        when the index analyzer drops every word, such as common words."""
+        raise NotImplementedError
+
+
 class DocumentIndex(
     SchemaVerifiable,
     Indexable,
@@ -485,6 +628,7 @@ class DocumentIndex(
     HybridCapable,
     IdRetrievalCapable,
     RandomCapable,
+    ContentMatchCapable,
     abc.ABC,
 ):
     """
@@ -499,4 +643,5 @@ class DocumentIndex(
     - Run hybrid search
     - Retrieve document or sections of documents based on document id
     - Retrieve sets of random documents
+    - Match documents by content, exhaustively
     """

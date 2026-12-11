@@ -1,16 +1,13 @@
 """Starting granular capability-check runs: mark the scope RUNNING, then enqueue."""
 
-from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel, ConfigDict, SkipValidation
 from pydantic_core import to_jsonable_python
 from sqlalchemy.orm import Session
 
-from onyx.background.celery.tasks.capability_checks.enqueue import (
-    send_capability_check_run_task,
-)
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.constants import (
     DocumentSource,
@@ -43,6 +40,7 @@ from onyx.connectors.capability_checks.draft_runs import (
     stop_blocked_draft_checks,
     wait_for_dependencies,
 )
+from onyx.connectors.capability_checks.enqueue import send_capability_check_run_task
 from onyx.connectors.capability_checks.form_state import (
     FormState,
     validate_form_state,
@@ -86,7 +84,6 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 _ENQUEUE_MARGIN_SECONDS = 60
-# How long a draft start waits for a concurrent start of the same draft key.
 _DRAFT_START_LOCK_WAIT_SECONDS = 10
 # A manual run replaces a live run older than this. Double clicks and other
 # tabs re-trigger within seconds; a Re-run minutes later asks for a fresh run,
@@ -191,7 +188,8 @@ def start_capability_check_run(
     if row is None:
         return None
     run_id = row.run_id
-    assert run_id is not None, "The RUNNING mark always stamps a run_id."
+    if run_id is None:
+        raise RuntimeError("The RUNNING mark did not stamp a run_id.")
     db_session.commit()
     try:
         send_capability_check_run_task(
@@ -255,10 +253,10 @@ def start_capability_checks_for_new_credential(
         db_session.rollback()
 
 
-@dataclass(frozen=True)
-class _PlannedDraft:
-    form_state: FormState[Any]
-    # None for a config-less create form: config-reading checks wait.
+class _PlannedDraft(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
+
+    form_state: SkipValidation[FormState[Any]]
     connector_specific_config: dict[str, Any] | None
     checks: list[tuple[CapabilityCheck[Any], DraftCheckState]]
 
@@ -428,7 +426,6 @@ def start_draft_capability_check_run(
         user=user,
         credential=credential,
         source=source,
-        # The values the task runs on.
         connector_specific_config=(
             form_state.values if connector_specific_config is not None else None
         ),
@@ -450,7 +447,6 @@ def start_draft_capability_check_run(
     result_cache_keys: dict[str, str] = {}
     # Saved once this run is the latest, see ``cache_run_result``.
     user_skips: list[tuple[str, DraftCheckState]] = []
-    # Checks this run does not skip: their earlier skip no longer holds.
     unskipped_keys: list[str] = []
     for check, check_state in plan.checks:
         checks.append(check_state)
@@ -511,8 +507,6 @@ def start_draft_capability_check_run(
         pair_scope=pair_scope,
     )
     if has_pending:
-        # The task can wait in the queue this long, plus a margin for the
-        # enqueue itself.
         run.renew_lease(DRAFT_RUN_QUEUE_EXPIRY_SECONDS + _ENQUEUE_MARGIN_SECONDS)
     start_lock = draft_run_start_lock(user_id, draft_key)
     if not start_lock.acquire(blocking_timeout=_DRAFT_START_LOCK_WAIT_SECONDS):

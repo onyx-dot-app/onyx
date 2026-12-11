@@ -24,7 +24,6 @@ from onyx.oauth.protocol import build_authorization_code_token_body
 # OAuth endpoints and the skill's base URL both come from this field.
 SUBDOMAIN_FIELD = "subdomain"
 _ZENDESK_HOST_SUFFIX = ".zendesk.com"
-# A DNS label, matched with `fullmatch`.
 _SUBDOMAIN_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
 
@@ -311,7 +310,6 @@ _ENDPOINTS: list[EndpointSpec] = [
     ),
 ]
 
-# Search and ticket audits require broad read access. Writes use resource scopes.
 _SCOPES = [
     "read",
     "tickets:write",
@@ -339,7 +337,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
             supports_pkce=True,
         ),
         descriptor=AdminDescriptorSpec(
-            # The write path resolves this template from restored credentials.
             upstream_url_patterns=[r"https://{subdomain}\.zendesk\.com/api/v2/.*"],
             auth_template={"Authorization": "Bearer {access_token}"},
             required_org_credential_fields=[
@@ -369,30 +366,19 @@ class ZendeskProvider(OAuthExternalAppProvider):
                     secret=True,
                 ),
             ],
-            setup_instructions=(
-                "In Zendesk, open Admin Center → APIs → OAuth clients and add a client. "
-                "Set Client kind to Confidential. Onyx uses PKCE together with the client secret. "
-                "Add these allowed scopes to the client: "
-                f"{', '.join(_SCOPES)}. "
-                "The read scope allows reading all Zendesk data and is required for search and ticket audits. "
-                "The tickets:write scope allows creating, updating, and deleting tickets. "
-                "The hc:write scope allows Help Center changes, side_conversations:write allows ticket side conversations, "
-                "and macros:write allows saved reply changes. "
-                "Onyx asks for approval before writes by default. "
-                "Help Center and side conversations also require the relevant Zendesk features and user permissions. "
-                "All listed scopes must be allowed, even if you do not use every feature. "
-                "After changing allowed scopes, reconnect Zendesk in Onyx to grant them. "
-                "Set the Redirect URL to this Onyx instance's full callback URL "
-                "(https://<your-onyx-domain>/craft/v1/apps/oauth/callback). "
-                "Copy the Secret when Zendesk shows it; it is shown only once. "
-                "Then enter your subdomain, the client's Unique identifier, and the Secret below. "
-                "The subdomain selects the Zendesk account this app can access."
-            ),
+            setup_steps=[
+                "In Admin Center, open APIs → OAuth clients, then add a client.",
+                "Set Client kind to Confidential.",
+                "Allow all the scopes, also those for features you do not use.",
+                "Set the Redirect URL to the callback URL.",
+                "Save, then copy the Secret. Zendesk shows it only one time.",
+                "Enter your subdomain, the Unique identifier and the Secret into the fields.",
+                "After you change the allowed scopes, reconnect Zendesk in Onyx.",
+            ],
         ),
         endpoint_catalog=_ENDPOINTS,
     )
 
-    # /oauth/tokens takes a JSON body for the exchange and the refresh alike.
     refresh_json_encoded = True
 
     def resolve_upstream_url_patterns(

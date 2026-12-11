@@ -16,14 +16,13 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from onyx.configs.constants import FileOrigin
+from onyx.configs.constants import CHAT_SESSION_ID_FILE_METADATA_KEY, FileOrigin
 from onyx.connectors.models import InputType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, ChatSessionSharedStatus
 from onyx.db.models import ChatSession, Document, ToolCall
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import FileDescriptor
-from onyx.file_store.utils import chat_image_gen_metadata
 from onyx.server.documents.models import DocumentSource
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -61,16 +60,12 @@ def user_file_setup(reset: None) -> UserFileTestSetup:  # noqa: ARG001
     # Create an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # Create LLM provider for chat functionality
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # Create user1 who will own the file
     user1: DATestUser = UserManager.create(name="user1_file_owner")
 
-    # Create user2 who will use the assistant but doesn't own the file
     user2: DATestUser = UserManager.create(name="user2_non_owner")
 
-    # Create a test file and upload as user1
     test_file_content = b"This is test content for user file permission checking."
     test_file = ("test_file.txt", io.BytesIO(test_file_content))
 
@@ -82,13 +77,11 @@ def user_file_setup(reset: None) -> UserFileTestSetup:  # noqa: ARG001
     assert not error, f"Failed to upload file: {error}"
     assert len(file_descriptors) == 1, "Expected 1 file to be uploaded"
 
-    # Get the file descriptor and user_file_id
     user1_file_descriptor = file_descriptors[0]
     user_file_id = user1_file_descriptor.get("user_file_id")
 
     assert user_file_id is not None, "user_file_id should not be None"
 
-    # Create a public assistant with the user file attached
     public_assistant = PersonaManager.create(
         name="Public Assistant with Files",
         description="A public assistant with user files for testing permissions",
@@ -114,15 +107,12 @@ def test_public_assistant_with_user_files(
     Test that a public assistant with user files attached can be used by users
     who don't own those files without permission errors.
     """
-    # Create a chat session with the public assistant as user2
     chat_session = ChatSessionManager.create(
         persona_id=user_file_setup.public_assistant.id,
         description="Test chat session for user file permissions",
         user_performing_action=user_file_setup.user2_non_owner,
     )
 
-    # Send a message as user2 - this should not throw a permission error
-    # even though user2 doesn't own the file attached to the assistant
     response = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
         message="Hello, can you help me?",
@@ -135,7 +125,6 @@ def test_public_assistant_with_user_files(
     )
     assert len(response.full_message) > 0, "Expected a response from the assistant"
 
-    # Verify chat history is accessible
     chat_history = ChatSessionManager.get_chat_history(
         chat_session=chat_session,
         user_performing_action=user_file_setup.user2_non_owner,
@@ -311,7 +300,9 @@ def _seed_image_gen_tool_call(chat_session_id: UUID, stamp_session: bool = True)
         file_origin=FileOrigin.CHAT_IMAGE_GEN,
         file_type="image/png",
         file_metadata=(
-            chat_image_gen_metadata(chat_session_id) if stamp_session else None
+            {CHAT_SESSION_ID_FILE_METADATA_KEY: str(chat_session_id)}
+            if stamp_session
+            else None
         ),
     )
 

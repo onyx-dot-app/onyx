@@ -39,10 +39,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     stage_file,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers (file-local)
-# ---------------------------------------------------------------------------
-
 
 def _index_doc(
     db_session: Session,
@@ -58,11 +54,6 @@ def _index_doc(
         ignore_time_skip=True,
     )
     db_session.commit()
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -100,11 +91,6 @@ def attempt_metadata(cc_pair: ConnectorCredentialPair) -> IndexAttemptMetadata:
         attempt_id=None,
         request_id="test-request",
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestDeleteAllDocumentsForCcPair:
@@ -184,12 +170,9 @@ class TestDeleteIngestionDoc:
         _index_doc(db_session, doc, attempt_metadata)
         assert get_filerecord(db_session, file_id) is not None
 
-        # Patch out the document index — we're testing the file cleanup, not
-        # the document index integration.
         with patch("onyx.server.onyx_api.ingestion.get_default_document_index"):
             delete_ingestion_doc(
                 document_id=doc.id,
-                # a real admin: the body now feeds this to the GATE 2 cc_pair check
                 user=create_test_user(db_session, "ingestion_delete", is_admin=True),
                 db_session=db_session,
             )
@@ -216,8 +199,6 @@ class TestDocumentBatchCleanupTask:
 
         assert get_filerecord(db_session, file_id) is not None
 
-        # Patch out the document index — no chunks were ever written, and we're
-        # not testing the document index here.
         with patch(
             "onyx.background.celery.tasks.shared.tasks.get_default_document_index"
         ):
@@ -274,7 +255,6 @@ class TestDocumentBatchCleanupTask:
             ]
 
         assert all(result.successful() for result in results)
-        # Document row still exists (other cc_pair owns it).
         assert get_doc_row(db_session, doc.id) is not None
         # File MUST still exist.
         record = get_filerecord(db_session, file_id)

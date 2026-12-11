@@ -34,7 +34,6 @@ from shared_configs.contextvars import (
 # This is targeted for internal usage and may not have all the necessary parameters
 # for general usage across custom deployments
 
-# Configure the logger
 logging.basicConfig(
     level=logging.INFO,  # Set the log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",  # Log format
@@ -86,7 +85,6 @@ def onyx_redis(
     user_email: str | None = None,
     cc_pair_id: int | None = None,
 ) -> int:
-    # this is global and not tenant aware
     pool = RedisPool.create_pool(
         host=host,
         port=port,
@@ -139,7 +137,6 @@ def onyx_redis(
             "*reply.celery.pidbox", "list", batch, dry_run, r
         )
     elif command == OnyxRedisCommand.get_list_element:
-        # just hardcoded for now
         result = r.lrange(
             "0097a564-d343-3c1f-9fd1-af8cce038115.reply.celery.pidbox", 0, 0
         )
@@ -225,12 +222,6 @@ def purge_by_match_and_type(
         match_type,
     )
 
-    # cursor = "0"
-    # while cursor != 0:
-    #     cursor, data = self.scan(
-    #         cursor=cursor, match=match, count=count, _type=_type, **kwargs
-    #     )
-
     start = time.monotonic()
 
     count = 0
@@ -252,12 +243,10 @@ def purge_by_match_and_type(
 
         batch_keys.append(key)
 
-        # flush if batch size has been reached
         if len(batch_keys) >= batch_size:
             flush_batch_delete(batch_keys, r)
             batch_keys.clear()
 
-    # final flush
     flush_batch_delete(batch_keys, r)
     batch_keys.clear()
 
@@ -275,7 +264,6 @@ def get_user_token_from_redis(r: Redis, user_email: str) -> str | None:
     """
     user_id, tenant_id = get_user_id(user_email)
 
-    # Scan for keys matching the auth key prefix
     auth_keys = r.scan_iter(f"{REDIS_AUTH_KEY_PREFIX}*", count=SCAN_ITER_COUNT)
 
     matching_key = None
@@ -322,7 +310,6 @@ def delete_user_token_from_redis(
     """
     user_id, tenant_id = get_user_id(user_email)
 
-    # Scan for keys matching the auth key prefix
     auth_keys = r.scan_iter(f"{REDIS_AUTH_KEY_PREFIX}*", count=SCAN_ITER_COUNT)
     matching_key = None
 

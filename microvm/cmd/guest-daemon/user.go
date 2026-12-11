@@ -8,7 +8,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 )
 
-// Env defaults when the image has no passwd entry for the command user.
 const (
 	fallbackHome = "/home/onyx"
 	fallbackName = "sandbox"
@@ -32,7 +31,6 @@ func lookupAccount(uid int) account {
 	return account{name: u.Username, home: u.HomeDir, groups: groups}
 }
 
-// commandIdentity is the user that commands run as, and its env.
 type commandIdentity struct {
 	cred *syscall.Credential
 	env  map[string]string // HOME, USER, LOGNAME

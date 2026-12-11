@@ -6,18 +6,24 @@ A dual-element checkbox with custom styling. Uses a hidden native `<input>` for 
 
 ## Props
 
-| Prop              | Type                         | Default | Description                                          |
-| ----------------- | ---------------------------- | ------- | ---------------------------------------------------- |
-| `checked`         | `boolean`                    | —       | Controlled checked state                             |
-| `defaultChecked`  | `boolean`                    | `false` | Initial state for uncontrolled mode                  |
-| `onCheckedChange` | `(checked: boolean) => void` | —       | Called when the checked state changes                |
-| `indeterminate`   | `boolean`                    | `false` | Shows a dash instead of a check                      |
-| `disabled`        | `boolean`                    | `false` | Prevents interaction                                 |
-| `className`       | `string`                     | —       | Additional classes for the visual surface            |
-| `id`              | `string`                     | —       | Passed to the hidden `<input>` for label association |
-| `name`            | `string`                     | —       | Form field name                                      |
+| Prop              | Type                         | Default | Description                                                                                                                                                                           |
+| ----------------- | ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checked`         | `boolean`                    | —       | Controlled checked state                                                                                                                                                              |
+| `defaultChecked`  | `boolean`                    | `false` | Initial state for uncontrolled mode                                                                                                                                                   |
+| `onCheckedChange` | `(checked: boolean) => void` | —       | Called when the checked state changes                                                                                                                                                 |
+| `indeterminate`   | `boolean`                    | `false` | Shows a dash instead of a check                                                                                                                                                       |
+| `disabled`        | `boolean`                    | `false` | Prevents interaction                                                                                                                                                                  |
+| `focusableWhenDisabled` | `boolean` | `false` | Keeps a disabled checkbox in the tab order, so focus shows its reason |
+| `tooltip`         | `string \| RichStr`          | —       | Shown on hover, in any state                                                                                                                                                          |
+| `loading`         | `boolean`                    | `false` | Work behind the control is running, such as saving its value: a spinner shows on its start side, and the control stays usable. Use it, not `disabled`, for a control's own short save |
+| `className`       | `string`                     | —       | Additional classes for the visual surface                                                                                                                                             |
+| `id`              | `string`                     | —       | Passed to the hidden `<input>` for label association                                                                                                                                  |
+| `name`            | `string`                     | —       | Form field name                                                                                                                                                                       |
 
 All remaining props are forwarded to the hidden `<input>` element.
+
+Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
+the checkbox, and its `disabledTooltip` replaces `tooltip` while disabled.
 
 ## Styles
 

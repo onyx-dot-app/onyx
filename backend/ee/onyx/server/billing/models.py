@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class StripePortalFlowType(str, Enum):
@@ -94,3 +94,14 @@ class EndTrialResponse(BaseModel):
     success: bool
     stripe_subscription_id: str
     status: str
+
+
+class TenantBillingPlan(BaseModel):
+    """A cloud tenant's plan from its cached control-plane billing: the one
+    source of the usage-limit plan and the sandbox fair-use tier."""
+
+    model_config = ConfigDict(frozen=True)
+
+    is_trial: bool
+    # The subscription's seats; None without a subscription or billing.
+    seats: int | None = None

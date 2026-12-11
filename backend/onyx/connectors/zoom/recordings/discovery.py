@@ -55,12 +55,8 @@ _OCCURRENCE_POLL_OVERLAP_SECONDS = ZOOM_TRANSCRIPT_LAG_BUFFER_HOURS * 60 * 60
 # real meeting to a single listing.
 _MAX_WORK_PER_STEP = 200
 
-# Zoom's reference puts "The maximum range can be a month" on the `from` parameter
-# here, and a wider range comes back clamped rather than refused.
 _MAX_LISTING_WINDOW_DAYS = 30
 
-# Past about two years, a poll window this wide is far more likely a connector with
-# no indexing start date than a deliberate backfill.
 _WIDE_BACKFILL_WINDOWS = 24
 
 # Zoom 1.0 shipped in January 2013, so no cloud recording can predate it. Without
@@ -702,8 +698,6 @@ class _UserRecordingsSource(DiscoverySource):
             return DiscoveryStepResult(failures=failures, done=True)
 
         host = hosts[index]
-        # The window and offset belong to the host the cursor named. If that host is
-        # gone, `_resume_at` lands on a different one, which starts from the top.
         on_named_host = host.user_id == position.host_id
         windows = listing_windows(*_poll_window_dates(start, end))
         window_index = (

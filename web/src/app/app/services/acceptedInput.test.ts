@@ -13,6 +13,7 @@ function pending(id: string): PendingChatMessage {
     target_response_id: 2,
     deep_research: false,
     llm_override: null,
+    mentions: [],
   };
 }
 
@@ -35,7 +36,6 @@ test("a stream removes the pending input its turn accepts", async () => {
   );
 
   for await (const _packet of resumeStream("chat", 3, 0)) {
-    // Drain the stream.
   }
 
   const mockedMutate = jest.mocked(mutate);

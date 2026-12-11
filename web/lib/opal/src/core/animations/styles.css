@@ -1,4 +1,3 @@
-/* Hoverable — item transitions */
 .hoverable-item {
   transition: opacity var(--interactive-duration) var(--interactive-easing);
 }
@@ -9,10 +8,6 @@
    variant renders in its revealed state instead: `appear-on-hover` items are
    always visible and `replace-on-hover` always shows its hover content.
    Focus and `interaction` overrides are input-agnostic and apply everywhere. */
-
-/* ---------------------------------------------------------------------------
-   appear-on-hover — hidden at rest, visible on hover
-   --------------------------------------------------------------------------- */
 
 @media (hover: hover) {
   .hoverable-item[data-hoverable-variant="appear-on-hover"] {
@@ -28,8 +23,6 @@
     pointer-events: none;
   }
 
-  /* Group mode — Root :hover controls descendant item visibility via CSS.
-     Exclude local-mode items so they aren't revealed by an ancestor root. */
   [data-hover-group]:hover
     .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
       [data-hoverable-local]
@@ -38,13 +31,11 @@
     pointer-events: auto;
   }
 
-  /* Local mode — item handles its own :hover */
   .hoverable-item[data-hoverable-variant="appear-on-hover"][data-hoverable-local="true"]:hover {
     opacity: 1;
   }
 }
 
-/* Interaction override — force items visible via JS */
 [data-hover-group][data-interaction="hover"]
   .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
     [data-hoverable-local]
@@ -53,8 +44,6 @@
   pointer-events: auto;
 }
 
-/* Group focus — any focusable descendant of the Root receives keyboard focus,
-   revealing all group items (same behavior as hover). */
 [data-hover-group]:has(:focus-visible)
   .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
     [data-hoverable-local]
@@ -63,22 +52,16 @@
   pointer-events: auto;
 }
 
-/* Local focus — item (or a focusable descendant) receives keyboard focus */
 .hoverable-item[data-hoverable-variant="appear-on-hover"]:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
 }
-
-/* ---------------------------------------------------------------------------
-   appear-on-rest — visible at rest, hidden on hover (inverse of above)
-   --------------------------------------------------------------------------- */
 
 .hoverable-item[data-hoverable-variant="appear-on-rest"] {
   opacity: 1;
 }
 
 @media (hover: hover) {
-  /* Group mode */
   [data-hover-group]:hover
     .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
       [data-hoverable-local]
@@ -87,13 +70,11 @@
     pointer-events: none;
   }
 
-  /* Local mode */
   .hoverable-item[data-hoverable-variant="appear-on-rest"][data-hoverable-local="true"]:hover {
     opacity: 0;
   }
 }
 
-/* Interaction override */
 [data-hover-group][data-interaction="hover"]
   .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
     [data-hoverable-local]
@@ -102,7 +83,6 @@
   pointer-events: none;
 }
 
-/* Group focus */
 [data-hover-group]:has(:focus-visible)
   .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
     [data-hoverable-local]
@@ -111,16 +91,10 @@
   pointer-events: none;
 }
 
-/* Local focus */
 .hoverable-item[data-hoverable-variant="appear-on-rest"]:has(:focus-visible) {
   opacity: 0;
 }
 
-/* ---------------------------------------------------------------------------
-   replace-on-hover — swaps resting content for hover content via display toggle
-   --------------------------------------------------------------------------- */
-
-/* Rest: show resting, hide hover */
 .hoverable-replace-rest {
   display: contents;
 }
@@ -129,7 +103,6 @@
 }
 
 @media (hover: hover) {
-  /* Group mode */
   [data-hover-group]:hover .hoverable-replace-rest:not([data-hoverable-local]) {
     display: none;
   }
@@ -138,7 +111,6 @@
     display: contents;
   }
 
-  /* Local mode */
   .hoverable-replace:hover
     > .hoverable-replace-rest[data-hoverable-local="true"] {
     display: none;
@@ -149,8 +121,6 @@
   }
 }
 
-/* No hover available — permanently show the hover content so its actions
-   stay reachable on touch devices. */
 @media (hover: none) {
   .hoverable-replace-rest {
     display: none;
@@ -160,7 +130,6 @@
   }
 }
 
-/* Interaction override */
 [data-hover-group][data-interaction="hover"]
   .hoverable-replace-rest:not([data-hoverable-local]) {
   display: none;
@@ -170,7 +139,6 @@
   display: contents;
 }
 
-/* Group focus */
 [data-hover-group]:has(:focus-visible)
   .hoverable-replace-rest:not([data-hoverable-local]) {
   display: none;
@@ -180,7 +148,6 @@
   display: contents;
 }
 
-/* Local focus */
 .hoverable-replace:has(:focus-visible)
   > .hoverable-replace-rest[data-hoverable-local="true"] {
   display: none;
@@ -190,17 +157,12 @@
   display: contents;
 }
 
-/* Focus ring on keyboard focus */
 .hoverable-item:focus-visible {
   outline: 2px solid var(--border-04);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
 
-/* Revealed — `revealed` shows the item whatever the hover state. The hiding
-   rules above reach up to five selectors (group hover and focus, interaction),
-   so `!important` makes this one win over all of them rather than out-counting
-   each. */
 .hoverable-item[data-hoverable-revealed] {
   opacity: 1 !important;
   pointer-events: auto !important;

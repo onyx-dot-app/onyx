@@ -2,6 +2,8 @@ import {
   isSessionEndedResponse,
   sessionEndReasonFromErrorCode,
   shouldAutoStartSso,
+  showsPlaygroundCard,
+  showsSignupCodeNotice,
 } from "@/lib/auth/utils";
 import {
   type AuthTypeMetadata,
@@ -35,6 +37,9 @@ function ssoOnlyMetadata(
     hasUsers: true,
     oauthEnabled: false,
     passwordAuthEnabled: false,
+    magicLinkEnabled: false,
+    isPlayground: false,
+    signupCodeRequired: false,
     ssoProviders: [provider("okta")],
     ...overrides,
   };
@@ -115,5 +120,64 @@ describe("session rejection", () => {
     expect(sessionEndReasonFromErrorCode(undefined)).toBeNull();
     expect(sessionEndReasonFromErrorCode("")).toBeNull();
     expect(sessionEndReasonFromErrorCode("UNAUTHORIZED")).toBeNull();
+  });
+});
+
+describe("showsPlaygroundCard", () => {
+  const playground = { multiTenant: true, isPlayground: true };
+
+  test("shows on the multi-tenant playground with the email link on", () => {
+    expect(
+      showsPlaygroundCard(
+        ssoOnlyMetadata({ ...playground, magicLinkEnabled: true })
+      )
+    ).toBe(true);
+  });
+
+  test("keeps the usual page without the link, off the playground, or without metadata", () => {
+    expect(showsPlaygroundCard(ssoOnlyMetadata(playground))).toBe(false);
+    expect(
+      showsPlaygroundCard(
+        ssoOnlyMetadata({ multiTenant: true, magicLinkEnabled: true })
+      )
+    ).toBe(false);
+    expect(showsPlaygroundCard(null)).toBe(false);
+  });
+});
+
+describe("showsSignupCodeNotice", () => {
+  const gated = ssoOnlyMetadata({
+    multiTenant: true,
+    signupCodeRequired: true,
+  });
+  const noLink = { hasSignupCode: false, invitedEmail: null };
+
+  test("shows on Cloud when a code is required and the page has none", () => {
+    expect(showsSignupCodeNotice(gated, noLink)).toBe(true);
+  });
+
+  test("stays off for a sign-up link and for an invitation link", () => {
+    expect(
+      showsSignupCodeNotice(gated, { ...noLink, hasSignupCode: true })
+    ).toBe(false);
+    expect(
+      showsSignupCodeNotice(gated, {
+        ...noLink,
+        invitedEmail: "invited@example.com",
+      })
+    ).toBe(false);
+  });
+
+  test("stays off when sign-up is open, when self-hosted, or without metadata", () => {
+    expect(
+      showsSignupCodeNotice(ssoOnlyMetadata({ multiTenant: true }), noLink)
+    ).toBe(false);
+    expect(
+      showsSignupCodeNotice(
+        ssoOnlyMetadata({ multiTenant: false, signupCodeRequired: true }),
+        noLink
+      )
+    ).toBe(false);
+    expect(showsSignupCodeNotice(null, noLink)).toBe(false);
   });
 });

@@ -11,13 +11,16 @@ from sqlalchemy.sql.expression import and_, or_
 from onyx.auth.permissions import has_permission
 from onyx.configs.constants import DocumentSource, NotificationType
 from onyx.connectors.credential_families import (
+    MICROSOFT_GRAPH_SOURCES,
     credential_family_for_source,
     family_sources,
     is_credential_usable_for_source,
     stored_credential_family,
+    stored_microsoft_app_identity,
     to_source_credential_json,
     to_stored_credential_json,
 )
+from onyx.connectors.credential_family_base import CredentialFamily
 from onyx.db.connector_alerts import clear_connector_alerts__no_commit
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
@@ -25,6 +28,7 @@ from onyx.db.enums import (
     PermissionAuthority,
 )
 from onyx.db.models import (
+    Connector,
     ConnectorCredentialPair,
     Credential,
     Credential__UserGroup,
@@ -40,8 +44,6 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 logger = setup_logger()
 
-# The credentials for these sources are not real so
-# permissions are not enforced for them
 CREDENTIAL_PERMISSIONS_TO_IGNORE = {
     DocumentSource.FILE,
     DocumentSource.WEB,
@@ -231,6 +233,17 @@ def fetch_credential_by_id(
     return credential
 
 
+def fetch_credential_or_raise(
+    db_session: Session, credential_id: int, for_update: bool = False
+) -> Credential:
+    """Raises ``NoResultFound`` when the credential does not exist.
+    ``for_update`` row-locks it until the transaction ends."""
+    stmt = select(Credential).where(Credential.id == credential_id)
+    if for_update:
+        stmt = stmt.with_for_update()
+    return db_session.execute(stmt).scalar_one()
+
+
 def fetch_credentials_by_source_for_user(
     db_session: Session,
     user: User,
@@ -269,6 +282,43 @@ def fetch_credentials_by_source(
     base_query = select(Credential).where(Credential.source == document_source)
     credentials = db_session.execute(base_query).scalars().all()
     return list(credentials)
+
+
+def fetch_microsoft_app_cc_pairs(
+    db_session: Session, credential: Credential
+) -> list[ConnectorCredentialPair]:
+    """The pairs of every Microsoft Graph connector that uses the same app
+    registration as ``credential``: the same directory (tenant) id and client
+    id, on any credential row. Microsoft limits the calls of the app, so
+    these connectors share its rate limit. Empty when the credential names no
+    app. No user filter: the caller filters the pairs that it names."""
+    identity = stored_microsoft_app_identity(
+        credential.source, _stored_json(credential)
+    )
+    if identity is None:
+        return []
+    candidates = db_session.scalars(
+        select(Credential).where(
+            Credential.source.in_(family_sources(CredentialFamily.MICROSOFT))
+        )
+    ).all()
+    same_app_ids = [
+        candidate.id
+        for candidate in candidates
+        if stored_microsoft_app_identity(candidate.source, _stored_json(candidate))
+        == identity
+    ]
+    if not same_app_ids:
+        return []
+    return list(
+        db_session.scalars(
+            select(ConnectorCredentialPair)
+            .join(Connector, ConnectorCredentialPair.connector_id == Connector.id)
+            .where(ConnectorCredentialPair.credential_id.in_(same_app_ids))
+            .where(Connector.source.in_(MICROSOFT_GRAPH_SOURCES))
+            .order_by(Connector.id)
+        ).all()
+    )
 
 
 def credential_usable_for_source(
@@ -321,7 +371,6 @@ def swap_cc_pair_credential__no_commit(
 def swap_credentials_connector(
     new_credential_id: int, connector_id: int, user: User, db_session: Session
 ) -> ConnectorCredentialPair:
-    # Check if the user has permission to use the new credential
     new_credential = fetch_credential_by_id_for_user(
         new_credential_id, user, db_session
     )
@@ -330,7 +379,6 @@ def swap_credentials_connector(
             f"No Credential found with id {new_credential_id} or user doesn't have permission to use it"
         )
 
-    # Existing pair
     existing_pair = db_session.execute(
         select(ConnectorCredentialPair).where(
             ConnectorCredentialPair.connector_id == connector_id
@@ -350,7 +398,6 @@ def swap_credentials_connector(
 
     swap_cc_pair_credential__no_commit(db_session, existing_pair, new_credential)
 
-    # Update ccpair status if it's in INVALID state
     if existing_pair.status == ConnectorCredentialPairStatus.INVALID:
         existing_pair.status = ConnectorCredentialPairStatus.ACTIVE
         clear_connector_alerts__no_commit(
@@ -359,7 +406,6 @@ def swap_credentials_connector(
             notif_type=NotificationType.CONNECTOR_INVALID,
         )
 
-    # Commit the changes
     db_session.commit()
 
     # Refresh the object to ensure all relationships are up-to-date
@@ -559,7 +605,6 @@ def _set_draft_state__no_commit(
             admin_public=admin_public,
             curator_public=curator_public,
             name=name,
-            # Setting the column skips its ``onupdate``.
             time_updated=Credential.time_updated,
         )
         .execution_options(synchronize_session=False)
@@ -620,7 +665,6 @@ def alter_credential(
 
     credential.name = name
 
-    # Get existing credential_json and merge with new values
     existing_json = (
         credential.credential_json.get_value(apply_mask=False)
         if credential.credential_json

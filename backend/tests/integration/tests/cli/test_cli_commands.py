@@ -141,9 +141,6 @@ def run_cli(
     )
 
 
-# --- validate-config ---
-
-
 def test_validate_config_success(cli_binary: Path, pat_token: str) -> None:
     """CLI authenticates and reports success with a valid PAT."""
     result = run_cli(cli_binary, ["validate-config"], pat=pat_token)
@@ -172,9 +169,6 @@ def test_validate_config_not_configured(
 
     assert result.returncode == 3
     assert "not configured" in result.stderr.lower()
-
-
-# --- ask ---
 
 
 def test_ask_plain_text(
@@ -217,7 +211,6 @@ def test_ask_json(
     assert "message_delta" in event_types
     assert "stop" in event_types
 
-    # Verify message_delta events have content
     deltas = [e for e in events if e["type"] == "message_delta"]
     content = "".join(e["event"]["content"] for e in deltas)
     assert len(content) > 0, "expected non-empty message content"
@@ -300,9 +293,6 @@ def test_ask_not_configured(
     assert result.returncode == 3
 
 
-# --- agents ---
-
-
 def test_agents_list(
     cli_binary: Path,
     pat_token: str,
@@ -339,9 +329,6 @@ def test_agents_json(
     assert agent["description"] == seeded_persona.description
 
 
-# --- general ---
-
-
 def test_help_non_tty(cli_binary: Path) -> None:
     """Running with no subcommand in non-TTY prints help and exits 0."""
     result = run_cli(cli_binary, [])
@@ -366,9 +353,6 @@ def test_experiments(cli_binary: Path) -> None:
 
     assert result.returncode == 0
     assert "Stream Markdown" in result.stdout
-
-
-# --- search ---
 
 
 def test_search_returns_results(
@@ -501,7 +485,6 @@ def test_search_source_filter(
     assert result.returncode == 0, f"stderr: {result.stderr}"
     data = json.loads(result.stdout)
     assert len(data["results"]) > 0
-    # All results should match the requested source
     for r in data["results"]:
         assert r["source_type"] == DocumentSource.FILE.value
 

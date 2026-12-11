@@ -19,7 +19,6 @@ from onyx.db.notification import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.build.utils import ensure_build_mode_intro_notification
 from onyx.server.features.notifications.models import (
     NotificationResponse,
     NotificationSummary,
@@ -65,13 +64,6 @@ def _check_for_notifications_to_create(
     user: User,
     db_session: Session,
 ) -> None:
-    try:
-        ensure_build_mode_intro_notification(user, db_session)
-    except Exception:
-        logger.exception(
-            "Failed to check for build mode intro in notifications endpoint"
-        )
-
     try:
         ensure_permissions_migration_notification(user, db_session)
     except Exception:

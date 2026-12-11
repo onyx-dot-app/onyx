@@ -6,7 +6,6 @@ from onyx.agents.models import AgentInfo, RunStatus
 from onyx.agents.tools import ToolInvocation
 from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
 
-# Agents of earlier user turns are listed while unfinished.
 _AGENTS = [
     AgentInfo(
         id="root",
@@ -69,7 +68,7 @@ def test_list_agents_hides_agents_that_finished_before_this_turn(
 
     lines = ListAgentsTool()._run(invocation, MagicMock()).text.splitlines()
 
-    assert [line.split(" ", 1)[0] for line in lines if line.startswith("/")] == listed
+    assert [line.split(":", 1)[0] for line in lines if line.startswith("/")] == listed
     assert any(line.startswith("Not shown") for line in lines) is bool(hidden)
     if hidden:
         assert lines[-1].startswith(f"Not shown: {hidden} finished agents")

@@ -31,7 +31,6 @@ IMAGES_NOT_INDEXED = "images_not_indexed"
 # so a document stops well past what a working conversation holds.
 MAX_IMAGES_PER_DOCUMENT = 100
 
-# The images of one message within a budget, and the downloads charged to it.
 MessageImages = Callable[[Message, int], "ImageHarvest"]
 
 
@@ -73,6 +72,7 @@ def harvest_message_images(
                 url,
                 TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD,
                 description=f"image of message {message.id}",
+                pacer=session.request_pacer,
             )
         except SizeCapExceeded:
             logger.warning("Skipping an oversized image of message %s", message.id)

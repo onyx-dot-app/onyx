@@ -259,7 +259,7 @@ func TestTargetEnvironmentUsesRecordedPortsAndOrdinaryShellValues(t *testing.T) 
 	t.Setenv("POSTGRES_HOST", "stale-shell-db")
 	target := Target{Root: root, Project: "chosen-data", Ports: map[string]int{
 		"POSTGRES_HOST_PORT": 5544, "REDIS_HOST_PORT": 6388, "OPENSEARCH_HOST_PORT": 9222,
-		"MODEL_SERVER_HOST_PORT": 9009, "OBJECT_STORE_HOST_PORT": 9011, "CODE_INTERPRETER_HOST_PORT": 8011,
+		"MODEL_SERVER_HOST_PORT": 9009, "OBJECT_STORE_HOST_PORT": 9011,
 		"api": 8181, "web": 3111, "mcp": 8191,
 	}}
 	t.Setenv("PATH", t.TempDir())
@@ -271,7 +271,7 @@ func TestTargetEnvironmentUsesRecordedPortsAndOrdinaryShellValues(t *testing.T) 
 		"POSTGRES_HOST": "localhost", "POSTGRES_PORT": "5544", "POSTGRES_PASSWORD": "shell-password", "ORDINARY_SETTING": "shell-value",
 		"REDIS_HOST": "localhost", "REDIS_PORT": "6388", "OPENSEARCH_REST_API_PORT": "9222",
 		"S3_ENDPOINT_URL": "http://localhost:9011", "INTERNAL_URL": "http://localhost:8181", "WEB_DOMAIN": "http://localhost:3111",
-		"CODE_INTERPRETER_BASE_URL": "http://localhost:8011", "MCP_INTERNAL_URL": "http://localhost:8191",
+		"MCP_INTERNAL_URL": "http://localhost:8191",
 	} {
 		if got := EnvValue(env, key); got != want {
 			t.Errorf("%s: got %q, want %q", key, got, want)
@@ -335,7 +335,7 @@ func TestHostServiceEnvDoesNotDiscoverPortsAndLocalModelWins(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("MODEL_SERVER_HOST", "stale-host")
 	t.Setenv("INDEXING_MODEL_SERVER_HOST", "stale-index-host")
-	env := HostServiceEnv(map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
+	env := HostServiceEnv("", map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
 	for _, key := range []string{"MODEL_SERVER_PORT", "INDEXING_MODEL_SERVER_PORT"} {
 		if got := EnvValue(env.With([]string{key + "=9999"}), key); got != "9019" {
 			t.Errorf("%s: got %q, want local model port", key, got)
@@ -361,7 +361,7 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	launch := &Launch{Configurations: []LaunchConfig{{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"}}}
 	ports := map[string]int{"web": 3111, "api": 8181}
-	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv(ports))
+	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv("", ports))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,5 +370,53 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	if EnvValue(spec.Env, "ODS_WEB_SETTING") != "web-value" {
 		t.Fatal("web service did not load its own configuration")
+	}
+}
+
+func TestHostServiceEnvNamesTheAuthCookieAfterTheProject(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".vscode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".vscode", ".env"), []byte("AUTH_COOKIE_NAME=from-api-file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	launch := &Launch{Configurations: []LaunchConfig{
+		{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"},
+		{Name: "API Server", Type: "debugpy", Request: "launch", Module: "uvicorn", EnvFile: "${workspaceFolder}/.vscode/.env", Env: map[string]string{"AUTH_COOKIE_NAME": "from-launch"}},
+	}}
+	ports := map[string]int{"web": 3111, "api": 8181}
+	cookies := func() []string {
+		var names []string
+		for _, c := range launch.Configurations {
+			spec, err := Translate(root, c, ports, HostServiceEnv("feature-x", ports))
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, EnvValue(spec.Env, "AUTH_COOKIE_NAME"))
+		}
+		return names
+	}
+	for _, shell := range []string{"unset", ""} {
+		if shell == "unset" {
+			t.Setenv("AUTH_COOKIE_NAME", "")
+			if err := os.Unsetenv("AUTH_COOKIE_NAME"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			t.Setenv("AUTH_COOKIE_NAME", shell)
+		}
+		for _, got := range cookies() {
+			if got != "fastapiusersauth_feature-x" {
+				t.Errorf("shell %q: got cookie %q, want the project cookie in every service", shell, got)
+			}
+		}
+	}
+	t.Setenv("AUTH_COOKIE_NAME", "from-shell")
+	for _, got := range cookies() {
+		if got != "from-shell" {
+			t.Errorf("got cookie %q, want the shell cookie in every service", got)
+		}
 	}
 }

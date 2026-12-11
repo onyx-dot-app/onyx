@@ -1,0 +1,774 @@
+import { PointerEventsCheckLevel } from "@testing-library/user-event";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import CustomizePluginsPage from "@/sections/customize/CustomizePluginsPage";
+import {
+  ORGANIZATION_LIBRARY,
+  customFixture,
+  githubMarketplace,
+  userUploads,
+} from "@/lib/skills/__fixtures__/picker";
+import messages from "@/i18n/messages/en.json";
+import type { PluginUnusedPart } from "@/lib/plugins/types";
+import type { CustomSkill } from "@/lib/skills/types";
+import {
+  MARKETPLACE_ID,
+  detailFixture,
+  summaryFixture,
+} from "@/sections/marketplaces/__fixtures__/marketplace";
+
+const catalogCopy = messages.customize.catalog;
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => mockParams,
+}));
+let mockParams: { pluginId?: string } = {};
+jest.mock("@/sections/plugins/MemberPluginDetailPage", () => ({
+  __esModule: true,
+  default: ({ pluginId }: { pluginId: string }) => (
+    <p>Plugin page {pluginId}</p>
+  ),
+}));
+// An organization-wide manager and admin, unless a test makes the user a
+// member.
+let mockManager = true;
+jest.mock("@/lib/permissions/hooks", () => ({
+  usePermissionAuthority: () => ({
+    isGlobalHolder: mockManager,
+    isScopedManager: false,
+  }),
+}));
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({
+    user: { id: "user-me", email: "me@example.com" },
+    isAdmin: mockManager,
+  }),
+}));
+
+afterEach(() => {
+  mockManager = true;
+  mockParams = {};
+});
+
+function plugin(id: string, name: string, over: Partial<CustomSkill> = {}) {
+  return customFixture({
+    id,
+    name,
+    kind: "plugin",
+    owner: { id: "user-me", email: "me@example.com" },
+    ...over,
+  });
+}
+
+test("the catalog leaves out the private plugins of other members", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("mine", "my-kit"),
+        plugin("theirs", "their-kit", {
+          owner: { id: "other", email: "other@example.com" },
+          member_visible: false,
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(await screen.findByText("my-kit")).toBeInTheDocument();
+  expect(screen.queryByText("their-kit")).not.toBeInTheDocument();
+});
+
+test("a plugin that is only a root SKILL.md is left out", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("kit", "my-kit"),
+        plugin("lone", "lone-skill", { kind: "skill" }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(await screen.findByText("my-kit")).toBeInTheDocument();
+  expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
+});
+
+test("a plugin card with a part that does not run in Onyx says Partly supported", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  const unusedParts: PluginUnusedPart[] = ["agents"];
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("partly", "partly-kit", {
+          enabled: false,
+          plugin: {
+            manifest: {
+              name: "partly-kit",
+              version: null,
+              description: null,
+              author: null,
+              homepage: null,
+              repository: null,
+              license: null,
+              keywords: [],
+              unused_parts: unusedParts,
+            },
+            skills: [],
+            needs: [],
+            hooks: [],
+          },
+        }),
+        plugin("full", "full-kit", { enabled: false }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const partly = (await screen.findByRole("link", { name: "partly-kit" }))
+    .parentElement!;
+  expect(
+    within(partly).getByText(messages.customize.skills.partlySupported)
+  ).toBeVisible();
+  const full = screen.getByRole("link", { name: "full-kit" }).parentElement!;
+  expect(
+    within(full).queryByText(messages.customize.skills.partlySupported)
+  ).not.toBeInTheDocument();
+});
+
+test("a plugin card opens the plugin's page", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [plugin("kit", "my-kit", { enabled: false })],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  await setupUser().click(await screen.findByText("my-kit"));
+
+  expect(window.location.pathname).toBe("/app/customize/plugins/kit");
+});
+
+test("with no plugins and no marketplaces, one empty state offers upload and add marketplace", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": { marketplaces: [] },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    await screen.findByRole("button", { name: "Upload plugin" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Add marketplace" })
+  ).toBeInTheDocument();
+  expect(screen.getAllByText("No plugins yet")).toHaveLength(1);
+  expect(
+    screen.queryByRole("table", { name: "Marketplaces" })
+  ).not.toBeInTheDocument();
+  expect(document.getElementById("marketplaces")).toBeNull();
+});
+
+test("with no plugins, a marketplace in its first sync shows in the table as Syncing", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins?marketplaces=");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          syncing: true,
+          plugin_count: 0,
+          last_synced_at: null,
+          last_synced_revision: null,
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getByText("Syncing")).toBeInTheDocument();
+});
+
+test("the empty state offers add marketplace only once the marketplaces load", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": () => new Promise<never>(() => undefined),
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    await screen.findByRole("button", { name: "Upload plugin" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Add marketplace" })
+  ).not.toBeInTheDocument();
+});
+
+test("Manage marketplaces opens the marketplaces page under a Plugins trail", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ scope: "company" })],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    screen.queryByRole("table", { name: "Marketplaces" })
+  ).not.toBeInTheDocument();
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: "Manage marketplaces" })
+  );
+  expect(window.location.search).toBe("?marketplaces=");
+  expect(
+    await screen.findByRole("link", { name: "Plugins" })
+  ).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
+
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+  expect(window.location.search).toBe("?marketplaces=new");
+  expect(
+    await screen.findByRole("textbox", { name: "Repository" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the Add menu opens the add marketplace page and has no Create a skill", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ scope: "company" })],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const user = setupUser();
+  await user.click(await screen.findByRole("button", { name: "Add" }));
+  expect(
+    screen.queryByRole("menuitem", { name: /Create a skill/ })
+  ).not.toBeInTheDocument();
+  await user.click(
+    await screen.findByRole("menuitem", { name: /Add marketplace/ })
+  );
+  expect(window.location.search).toBe("?marketplaces=new");
+  expect(
+    await screen.findByRole("textbox", { name: "Repository" })
+  ).toBeInTheDocument();
+});
+
+test("a marketplace opens on its own page under a Marketplaces trail", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins?marketplaces=${MARKETPLACE_ID}`
+  );
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [`/api/marketplaces/${MARKETPLACE_ID}`]: detailFixture(),
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    await screen.findByRole("heading", {
+      level: 1,
+      name: new RegExp(`^${detailFixture().name}`),
+    })
+  ).toBeInTheDocument();
+  await setupUser().click(screen.getByRole("button", { name: "Marketplaces" }));
+  expect(window.location.search).toBe("?marketplaces=");
+});
+
+test("the marketplaces stay reachable when the plugins fail to load", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": () => new Response(null, { status: 500 }),
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    await screen.findByText("Could not load your plugins.")
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "Manage marketplaces" })
+  ).toBeInTheDocument();
+});
+
+test("a sync that changes a marketplace refreshes the plugins once", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins?marketplaces=");
+  let synced = false;
+  const fetchMock = mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": () => ({
+      marketplaces: [summaryFixture({ plugin_count: synced ? 3 : 2 })],
+    }),
+    [`POST /api/marketplaces/${MARKETPLACE_ID}/sync`]: () => {
+      synced = true;
+      return detailFixture();
+    },
+  });
+  const skillFetches = () =>
+    fetchMock.mock.calls.filter(([url]) => url === "/api/plugins").length;
+  render(<CustomizePluginsPage />);
+
+  await screen.findByRole("table", { name: "Marketplaces" });
+  const before = skillFetches();
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    screen.getByRole("button", { name: /^Actions for acme\/plugins/ })
+  );
+  await user.click(await screen.findByRole("menuitem", { name: /Sync now/ }));
+  await screen.findByText(/3 plugins/);
+  // Every subscriber refreshes in the same effect pass, so the first refetch
+  // means all of them ran.
+  await waitFor(() => expect(skillFetches()).toBeGreaterThan(before));
+  expect(skillFetches()).toBe(before + 1);
+});
+
+test("an Organization library plugin is From your organization, and each company marketplace has its own section after it, by name", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  const other = { id: "other", email: "other@example.com" };
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("lib", "library-kit", {
+          owner: other,
+          marketplace: ORGANIZATION_LIBRARY,
+        }),
+        plugin("zeta", "zeta-kit", {
+          owner: null,
+          marketplace: githubMarketplace({
+            id: "m-zeta",
+            name: "zeta-tools",
+            repository: "zeta/tools",
+          }),
+        }),
+        plugin("acme", "acme-kit", {
+          owner: null,
+          marketplace: githubMarketplace({
+            id: "m-acme",
+            name: "acme-tools",
+            repository: "acme/tools",
+          }),
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const organization = await screen.findByRole("region", {
+    name: catalogCopy.sections.organization,
+  });
+  expect(within(organization).getByText("library-kit")).toBeInTheDocument();
+  const acme = screen.getByRole("region", { name: "acme-tools" });
+  const zeta = screen.getByRole("region", { name: "zeta-tools" });
+  expect(within(acme).getByText("acme-kit")).toBeInTheDocument();
+  expect(within(acme).getByText("Marketplace · acme/tools")).toBeVisible();
+  expect(within(zeta).getByText("zeta-kit")).toBeInTheDocument();
+  expect(
+    screen
+      .getAllByRole("region")
+      .map((region) => region.getAttribute("aria-label"))
+  ).toEqual([catalogCopy.sections.organization, "acme-tools", "zeta-tools"]);
+});
+
+test("a member with no plugin to act on sees the empty state, not no matches", async () => {
+  mockManager = false;
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({
+          id: "blocked",
+          kind: "plugin",
+          user_permission: "VIEWER",
+          enabled: false,
+          can_toggle: false,
+        }),
+      ],
+    },
+    "/api/marketplaces": { marketplaces: [] },
+  });
+  render(<CustomizePluginsPage />);
+
+  const copy = messages.customize.plugins;
+  expect(await screen.findByText(copy.empty.title)).toBeVisible();
+  expect(screen.queryByText(copy.noMatches.title)).not.toBeInTheDocument();
+});
+
+describe("admin page", () => {
+  test("lists every plugin, leaves skills out and opens plugins in the admin drawer", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("11111111-1111-4111-8111-111111111111", "my-kit"),
+          plugin("theirs", "their-kit", {
+            owner: { id: "other", email: "other@example.com" },
+            member_visible: false,
+          }),
+          plugin("lone", "lone-skill", { kind: "skill" }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    });
+    render(<CustomizePluginsPage />);
+
+    expect(await screen.findByText("my-kit")).toBeInTheDocument();
+    expect(screen.getByText("their-kit")).toBeInTheDocument();
+    expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Manage marketplaces" })
+    ).toBeInTheDocument();
+
+    await setupUser().click(screen.getByRole("row", { name: "Open my-kit" }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(
+        "/admin/plugins/11111111-1111-4111-8111-111111111111"
+      )
+    );
+  });
+
+  test("the page wires in the admin table's source filter", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("mine", "my-kit", { marketplace: userUploads("user-me") }),
+          plugin("pub", "pub-kit", { marketplace: ORGANIZATION_LIBRARY }),
+          plugin("synced", "synced-kit", {
+            owner: null,
+            marketplace: githubMarketplace(),
+          }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser();
+    const shown = () =>
+      ["my-kit", "pub-kit", "synced-kit"].filter(
+        (name) => screen.queryByRole("row", { name: `Open ${name}` }) !== null
+      );
+
+    await screen.findByRole("row", { name: "Open my-kit" });
+    const pick = async (option: string) => {
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: option }));
+    };
+    await pick("acme/plugins");
+    expect(shown()).toEqual(["synced-kit"]);
+  });
+
+  test("keeps the source and group filters after a plugin's page shows", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    const sales = {
+      group_id: 4,
+      group_name: "Sales",
+      permission: null,
+      installation_policy: "AVAILABLE" as const,
+    };
+    const opened = "11111111-1111-4111-8111-111111111111";
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin(opened, "sales-kit", {
+            marketplace: ORGANIZATION_LIBRARY,
+            group_summaries: [sales],
+          }),
+          plugin("pub", "pub-kit", { marketplace: ORGANIZATION_LIBRARY }),
+          plugin("mine", "my-kit", {
+            marketplace: userUploads("user-me"),
+            group_summaries: [sales],
+          }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    const { rerender } = render(<CustomizePluginsPage />);
+    const user = setupUser();
+    const shown = () =>
+      ["sales-kit", "pub-kit", "my-kit"].filter(
+        (name) => screen.queryByRole("row", { name: `Open ${name}` }) !== null
+      );
+    await screen.findByRole("row", { name: "Open my-kit" });
+    await user.click(
+      screen.getByRole("combobox", { name: "Filter by source" })
+    );
+    await user.click(
+      screen.getByRole("option", { name: "Organization library" })
+    );
+    await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
+    await user.click(screen.getByRole("option", { name: "Sales" }));
+    expect(shown()).toEqual(["sales-kit"]);
+
+    mockParams = { pluginId: opened };
+    rerender(<CustomizePluginsPage />);
+    expect(screen.getByText(`Plugin page ${opened}`)).toBeInTheDocument();
+    mockParams = {};
+    rerender(<CustomizePluginsPage />);
+
+    expect(shown()).toEqual(["sales-kit"]);
+    expect(
+      screen.getByRole("combobox", { name: "Filter by source" })
+    ).toHaveValue("Organization library");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by group" })
+    ).toHaveValue("Sales");
+  });
+
+  test("uninstalls the selected plugins in one bulk request after the confirm", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    const fetchMock = mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("a", "alpha-kit", { user_permission: "OWNER" }),
+          plugin("b", "beta-kit", { user_permission: "EDITOR" }),
+          plugin("c", "gamma-kit", { user_permission: "OWNER" }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+      "POST /api/plugins/bulk": { succeeded: ["a", "b"], failed: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select alpha-kit" })
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Select beta-kit" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Uninstall" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Uninstall 2 plugins?")).toBeVisible();
+    const list = within(dialog).getByRole("list");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "POST", "/api/plugins/bulk")).toEqual({
+        action: "delete",
+        skill_ids: ["a", "b"],
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("2 selected")).not.toBeInTheDocument()
+    );
+  });
+
+  test("a failed list refresh hides the bulk actions of the selection", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    let listCalls = 0;
+    mockFetch({
+      "/api/plugins": () =>
+        ++listCalls === 1
+          ? {
+              builtins: [],
+              customs: [plugin("a", "alpha-kit", { user_permission: "OWNER" })],
+            }
+          : new Response(null, { status: 500 }),
+      "/api/marketplaces": { marketplaces: [] },
+      "POST /api/plugins/bulk": {
+        succeeded: [],
+        failed: [{ skill_id: "a", detail: "in use" }],
+      },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select alpha-kit" })
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Uninstall" })
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Uninstall",
+      })
+    );
+
+    expect(
+      await screen.findByText("Could not load your plugins.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "More actions" })
+    ).not.toBeInTheDocument();
+  });
+
+  test("a plugin the admin cannot manage cannot be selected", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("mine", "my-kit", { user_permission: "OWNER" }),
+          plugin("viewed", "viewed-kit", { user_permission: "VIEWER" }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+
+    const viewed = await screen.findByRole("checkbox", {
+      name: "Select viewed-kit",
+    });
+    expect(viewed).toHaveAttribute("aria-disabled", "true");
+    expect(viewed).toHaveAccessibleDescription(
+      "You can only change plugins you own or can edit."
+    );
+    await setupUser().click(
+      screen.getByRole("checkbox", { name: "Select all" })
+    );
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Select my-kit" })
+    ).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Select viewed-kit" })
+    ).not.toBeChecked();
+  });
+
+  test("bulk Share skips a personal marketplace's plugin and publishing a synced one", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    const marketplace = {
+      name: "anthropic-agent-skills",
+      kind: "github" as const,
+      repository: "anthropics/skills",
+    };
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("personal", "personal-kit", {
+            user_permission: "OWNER",
+            content_locked: true,
+            marketplace: { ...marketplace, id: "m-personal", personal: true },
+          }),
+          plugin("company", "company-kit", {
+            user_permission: "OWNER",
+            content_locked: true,
+            marketplace: { ...marketplace, id: "m-company", personal: false },
+          }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select personal-kit" })
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Edit sharing" })
+    ).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select personal-kit" })
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select company-kit" })
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
+    expect(
+      await screen.findByRole("button", { name: "Who can access" })
+    ).toBeDisabled();
+  });
+});
+
+test("a search finds a plugin by its skills' descriptions", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins?q=budget");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("kit", "finance-kit", {
+          plugin: {
+            manifest: null,
+            needs: [],
+            hooks: [],
+            skills: [
+              {
+                path: "skills/plan",
+                name: "plan",
+                description: "Plan the budget",
+              },
+            ],
+          },
+        }),
+        plugin("other", "notes-kit"),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(await screen.findByText("finance-kit")).toBeInTheDocument();
+  expect(screen.queryByText("notes-kit")).not.toBeInTheDocument();
+});
+
+test("the marketplaces page's Plugins crumb returns to the search", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin("kit", "finance-kit")] },
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ scope: "company" })],
+    },
+  });
+  render(<CustomizePluginsPage />);
+  const user = setupUser();
+  await user.type(await screen.findByRole("searchbox"), "finance");
+
+  await user.click(screen.getByRole("button", { name: "Manage marketplaces" }));
+
+  expect(await screen.findByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins?q=finance"
+  );
+});

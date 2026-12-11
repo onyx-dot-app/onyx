@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Event
-from typing import cast
+from typing import Any, cast
 from unittest.mock import ANY, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -16,14 +16,23 @@ from onyx.chat.chat_processing_checker import (
     PREPARATION_LEASE_SECONDS,
     ChatTurnAdmission,
 )
+from onyx.chat.chat_utils import capture_chat_history
+from onyx.chat.mention_models import (
+    AcceptedPicks,
+    PickedSkillMessage,
+    RecordedSkillMention,
+    SkillMention,
+)
 from onyx.chat.models import (
     ChatHistoryMessage,
     ChatHistoryResult,
     ChatTurnSetup,
+    ContextUserFiles,
     IncognitoAgentResponse,
     IncognitoState,
     PendingChatMessage,
     QueuedChatTurn,
+    mention_messages,
 )
 from onyx.chat.process_message import (
     prepare_chat_turn,
@@ -33,21 +42,26 @@ from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.chat_inputs import START_FAILED_MESSAGE
+from onyx.db.enums import IncognitoRecordMode, UsageType
 from onyx.db.models import (
     ChatMessage,
     ChatSession,
     Persona,
-    Tool,
     User,
+    UserFile,
+    UserPreferences,
     UserProject,
 )
+from onyx.deep_research.tool_definitions import RESEARCH_AGENT_IN_CODE_ID
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
     ChatFileInput,
+    ChatFileType,
     ChatLoadedFile,
     ExtractedContextFiles,
+    FileDescriptor,
     UserFileMetadata,
 )
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
@@ -60,8 +74,11 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.tools.constants import CODING_AGENT_TOOL_ID
-from onyx.tools.models import ChatToolSelection, PersonaToolConfiguration
+from onyx.tools.models import (
+    CapabilityEntry,
+    PersonaToolConfiguration,
+    ToolOptions,
+)
 from tests.unit.fakes import FakeCache
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
@@ -125,7 +142,10 @@ def test_document_set_denial_precedes_session_and_model_creation() -> None:
     from onyx.server.query_and_chat.models import SendMessageRequest
 
     request = SendMessageRequest(
-        message="hello", internal_search_filters=BaseFilters(document_set=["private"])
+        message="hello",
+        tool_options=ToolOptions(
+            internal_search_filters=BaseFilters(document_set=["private"])
+        ),
     )
     user = MagicMock(is_anonymous=False)
     with (
@@ -198,6 +218,68 @@ def test_preparation_combines_project_and_agent_instructions(
     setup.admission.release()
 
 
+@pytest.mark.parametrize("max_listed_files", [200, 2])
+def test_preparation_lists_the_chats_files_with_the_session_id(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    max_listed_files: int,
+) -> None:
+    attachment_user_file_id = uuid4()
+    project_file = UserFile(id=uuid4(), name="plan.pdf")
+    agent_file = UserFile(id=uuid4(), name="style\nguide.md")
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message",
+        lambda **_kwargs: ChatMessage(
+            id=2,
+            message_type=MessageType.USER,
+            files=[
+                FileDescriptor(
+                    id="stored-attachment",
+                    type=ChatFileType.DOC,
+                    name="notes.txt",
+                    user_file_id=str(attachment_user_file_id),
+                ),
+                FileDescriptor(id="stored-image", type=ChatFileType.IMAGE),
+            ],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.resolve_context_user_files",
+        lambda *_args: ContextUserFiles(
+            # A file of the project and of the agent is listed once.
+            project=[project_file, agent_file],
+            agent=[agent_file],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.capture_user_file_metadata", lambda _files: []
+    )
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", max_listed_files)
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
+    prompt = setup.session_files_prompt
+    assert prompt is not None
+    assert f"Chat session ID: {chat_session.id}" in prompt
+    lines = [
+        f"- {attachment_user_file_id}: notes.txt (chat)",
+        "- stored-image: stored-image (chat)",
+        f"- {project_file.id}: plan.pdf (project)",
+        f"- {agent_file.id}: style guide.md (project)",
+    ]
+    if max_listed_files >= len(lines):
+        assert prompt.endswith("\n".join(lines))
+    else:
+        assert "This chat has 4 files, too many to list here." in prompt
+        assert "Use the list_files tool" in prompt
+        assert not any(line in prompt for line in lines)
+
+
 @pytest.fixture
 def chat_session() -> ChatSession:
     return ChatSession(
@@ -219,7 +301,7 @@ def _mock_chat_preparation(
     monkeypatch: pytest.MonkeyPatch, chat_session: ChatSession
 ) -> None:
     parent = ChatMessage(
-        id=1, message_type=MessageType.ASSISTANT, is_clarification=False
+        id=1, message_type=MessageType.ASSISTANT, is_clarification=False, mentions=[]
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.incognito_session_ended", lambda _id: False
@@ -240,7 +322,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.load_message_branch",
-        lambda *_args: ([parent], parent),
+        lambda *_args, **_kwargs: ([parent], parent),
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.execute_hook",
@@ -257,15 +339,44 @@ def _mock_chat_preparation(
     )
 
     monkeypatch.setattr(
-        "onyx.chat.process_message.resolve_context_user_files", lambda *_args: []
+        "onyx.chat.process_message.resolve_context_user_files",
+        lambda *_args: ContextUserFiles(project=[], agent=[]),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.fetch_user_preferences",
+        lambda user, _db_session: UserPreferences(
+            user_id=user.id,
+            use_memories=True,
+            enable_memory_tool=True,
+            search_past_chats=True,
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_run_of_chat_session",
+        lambda *_args: None,
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
     )
+    # The chat's memory snapshot lives in the cache; a unit test has none.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.keep_chat_memory_prompt",
+        lambda _chat_session_id, memory: memory,
+    )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",
         lambda *_args: "System",
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit",
+        lambda *_args, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.queued_argument_headers", lambda *_args: None
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.calculate_reserved_tokens", lambda **_kwargs: 100
@@ -280,7 +391,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_persona_tool_configuration",
-        lambda _persona: PersonaToolConfiguration(
+        lambda _persona, _db_session: PersonaToolConfiguration(
             persona_id=1,
             persona_name="Assistant",
             tools=[],
@@ -296,6 +407,7 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.capture_chat_history",
         lambda _messages, _tools, _tokens, checkpoint: [
             ChatHistoryMessage(
+                skill_messages=[],
                 id=2,
                 message_type=MessageType.USER,
                 message="Accepted",
@@ -535,6 +647,7 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
             return_value=[(model, "Test")],
         ),
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.accept_picks") as accept_picks,
         pytest.raises(OnyxError) as raised,
     ):
         prepare_chat_turn(
@@ -542,6 +655,7 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
                 message="Question",
                 chat_session_id=chat_session.id,
                 deep_research=True,
+                mentions=[SkillMention(name="review")],
             ),
             User(id=uuid4(), email="reader@example.com"),
             llm_overrides=None,
@@ -549,34 +663,268 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
     assert raised.value.detail == detail
     create_message.assert_not_called()
+    accept_picks.assert_not_called()
 
 
-def test_incognito_rejects_a_preferred_coding_agent_before_the_question_is_saved(
+def test_a_question_over_the_message_allowance_is_refused_before_it_is_saved(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
 ) -> None:
-    chat_session.incognito_record_mode = IncognitoRecordMode.FULL_HISTORY
-    chat_session.persona.tools = [
-        Tool(id=7, name="coding_agent", in_code_tool_id=CODING_AGENT_TOOL_ID)
-    ]
+    """The playground's per-user message limit, checked with the question
+    pending, so the refused question leaves no row."""
+    user = User(id=uuid4(), email="reader@example.com")
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
     with (
+        patch(
+            "onyx.chat.process_message.check_usage_and_raise", side_effect=refusal
+        ) as check,
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.execute_hook") as query_hook,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert check.call_args.kwargs["pending_amount"] == 1
+    assert check.call_args.kwargs["user_id"] == user.id
+    create_message.assert_not_called()
+    query_hook.assert_not_called()
+
+
+def test_a_queued_question_is_checked_after_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A queued question is saved before its checks, so the check counts it
+    with nothing pending, and a refusal answers it."""
+    user = User(id=uuid4(), email="reader@example.com")
+    # One parent mock records the save and the check in the order they run.
+    order = MagicMock()
+    order.save.return_value = ChatMessage(id=5, message_type=MessageType.USER)
+    check = order.check
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch("onyx.chat.process_message.create_new_chat_message", new=order.save),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise", new=check),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Queued", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    assert [name for name, _, _ in order.mock_calls] == ["save", "check"]
+    assert "pending_amount" not in check.call_args.kwargs
+    assert check.call_args.kwargs["user_id"] == user.id
+    setup.admission.release()
+
+
+def _research_model() -> ScriptedLLM:
+    return ScriptedLLM([], max_input_tokens=200_000)
+
+
+def _research_tool() -> MagicMock:
+    """The research agent tool, which a deep research turn needs."""
+    tool = MagicMock()
+    tool.id = 9
+    tool.in_code_tool_id = RESEARCH_AGENT_IN_CODE_ID
+    return tool
+
+
+def test_a_deep_research_question_over_its_allowance_is_refused_before_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    user = User(id=uuid4(), email="reader@example.com")
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch(
+            "onyx.chat.process_message.check_usage_and_raise", side_effect=refusal
+        ) as check,
+        patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.reserve_chat_response_ids") as reserve,
         pytest.raises(OnyxError) as raised,
     ):
         prepare_chat_turn(
             SendMessageRequest(
-                message="Question",
-                chat_session_id=chat_session.id,
-                preferred_tool_id=7,
+                message="Question", chat_session_id=chat_session.id, deep_research=True
+            ),
+            user,
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert check.call_args.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
+    assert check.call_args.kwargs["pending_amount"] == 1
+    assert check.call_args.kwargs["user_id"] == user.id
+    create_message.assert_not_called()
+    reserve.assert_not_called()
+
+
+def test_a_deep_research_question_reserves_a_marked_answer(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The reserved answer carries the deep research mark, which is what the
+    allowance counts. A plain question's answer does not."""
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch("onyx.chat.process_message.create_new_chat_message"),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Question", chat_session_id=chat_session.id, deep_research=True
             ),
             User(id=uuid4(), email="reader@example.com"),
             llm_overrides=None,
         )
-    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == (
-        "The Coding Agent is not available in incognito. Start a normal chat to use it."
+    assert reserve.call_args.kwargs["deep_research"] is True
+    assert [call.kwargs["usage_type"] for call in check.call_args_list] == [
+        UsageType.DEEP_RESEARCH_RUNS,
+        UsageType.MESSAGES,
+    ]
+    setup.admission.release()
+
+
+def test_a_plain_question_checks_no_deep_research_allowance(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    with (
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch("onyx.chat.process_message.create_new_chat_message"),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert reserve.call_args.kwargs["deep_research"] is False
+    assert [call.kwargs["usage_type"] for call in check.call_args_list] == [
+        UsageType.MESSAGES
+    ]
+    setup.admission.release()
+
+
+def test_regenerating_a_deep_research_answer_is_a_run_of_its_own(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A regeneration reserves a new marked answer, so it is checked with the
+    run pending, like a direct question."""
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([parent], parent),
+        ),
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Question", chat_session_id=chat_session.id, deep_research=True
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert reserve.call_args.kwargs["deep_research"] is True
+    research_check = next(
+        call
+        for call in check.call_args_list
+        if call.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
     )
-    create_message.assert_not_called()
+    assert research_check.kwargs["pending_amount"] == 1
+    setup.admission.release()
+
+
+def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """Its answer is reserved before the check, so it counts already."""
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.create_new_chat_message",
+            return_value=ChatMessage(id=5, message_type=MessageType.USER),
+        ),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Queued", chat_session_id=chat_session.id, deep_research=True
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                    deep_research=True,
+                ),
+            ),
+        )
+    assert reserve.call_args.kwargs["deep_research"] is True
+    research_check = next(
+        call
+        for call in check.call_args_list
+        if call.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
+    )
+    assert research_check.kwargs["pending_amount"] == 0
+    setup.admission.release()
 
 
 def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
@@ -584,9 +932,12 @@ def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     _mock_chat_preparation: None,
 ) -> None:
     filters = BaseFilters(document_set=["Handbook"])
-    chat_session.tool_selection = ChatToolSelection(
-        allowed_tool_ids=[3], preferred_tool_id=3, internal_search_filters=filters
+    saved = ToolOptions(
+        allowed=[CapabilityEntry(tool_id=3)],
+        preferred=CapabilityEntry(tool_id=3),
+        internal_search_filters=filters,
     )
+    chat_session.tool_options = saved
     question = ChatMessage(id=5, message_type=MessageType.USER)
     with (
         patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
@@ -606,6 +957,7 @@ def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
             queued_turn=QueuedChatTurn(
                 parent_response_id=1,
                 message=PendingChatMessage(
+                    mentions=[],
                     id="queued",
                     message="Queued",
                     delivery=MessageDelivery.QUEUE,
@@ -613,20 +965,18 @@ def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
                 ),
             ),
         )
-    assert setup.new_msg_req.allowed_tool_ids == [3]
-    assert setup.new_msg_req.preferred_tool_id == 3
-    assert setup.new_msg_req.internal_search_filters == filters
+    assert setup.new_msg_req.tool_options == saved
+    assert setup.preferred_tool == CapabilityEntry(tool_id=3)
     check_access.assert_called_once_with(ANY, ["Handbook"], ANY)
     setup.admission.release()
 
 
-def test_an_agent_host_uses_the_saved_tool_selection(
+def test_an_agent_host_uses_the_saved_tool_options(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
 ) -> None:
-    chat_session.tool_selection = ChatToolSelection(
-        allowed_tool_ids=[3], preferred_tool_id=None
-    )
+    saved = ToolOptions(allowed=[CapabilityEntry(tool_id=3)])
+    chat_session.tool_options = saved
     with patch("onyx.chat.process_message.check_token_rate_limits"):
         setup = prepare_chat_turn(
             SendMessageRequest(message="", chat_session_id=chat_session.id),
@@ -634,7 +984,7 @@ def test_an_agent_host_uses_the_saved_tool_selection(
             llm_overrides=None,
             agent_host=True,
         )
-    assert setup.new_msg_req.allowed_tool_ids == [3]
+    assert setup.new_msg_req.tool_options == saved
     setup.admission.release()
 
 
@@ -658,11 +1008,170 @@ def test_an_agent_host_checks_the_owner_budget_for_every_model(
     assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
 
 
+def _capture_reservations(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    reserved: list[int] = []
+
+    def extract(*, reserved_token_count: int, **_kwargs: object) -> object:
+        reserved.append(reserved_token_count)
+        return ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=0,
+        )
+
+    monkeypatch.setattr("onyx.chat.process_message.extract_context_files", extract)
+    return reserved
+
+
+def _review_pick(token_count: int) -> AcceptedPicks:
+    version_id = uuid4()
+    return AcceptedPicks(
+        mentions=[RecordedSkillMention(name="review", version_id=version_id)],
+        skill_messages=[
+            PickedSkillMessage(
+                version_id=version_id,
+                content="<skill>\n<name>review</name>\nCheck it.\n</skill>",
+                token_count=token_count,
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize("record_mode", [None, IncognitoRecordMode.USAGE_ONLY])
+def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    record_mode: IncognitoRecordMode | None,
+) -> None:
+    chat_session.incognito_record_mode = record_mode
+    picks = _review_pick(token_count=40)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.accept_picks",
+        lambda *_args, **_kwargs: [picks],
+    )
+    created: list[ChatMessage] = []
+
+    def create(**kwargs: Any) -> ChatMessage:
+        created.append(
+            ChatMessage(
+                id=2,
+                chat_session=chat_session,
+                message_type=MessageType.USER,
+                message=kwargs["message"],
+                token_count=kwargs["token_count"],
+                files=kwargs["files"],
+                is_clarification=False,
+                mentions=kwargs["mentions"],
+                skill_messages=kwargs["skill_messages"] or [],
+            )
+        )
+        return created[-1]
+
+    monkeypatch.setattr("onyx.chat.process_message.create_new_chat_message", create)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.capture_chat_history", capture_chat_history
+    )
+    parent = ChatMessage(
+        id=1,
+        chat_session=chat_session,
+        message_type=MessageType.ASSISTANT,
+        message="Earlier answer",
+        token_count=2,
+        is_clarification=False,
+        mentions=[],
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_message_branch",
+        lambda *_args, **_kwargs: ([parent], parent),
+    )
+    store = MagicMock()
+    store.prepare_messages.side_effect = lambda history, _text: (history, None, None)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.RedisChatHistoryStore", lambda **_kwargs: store
+    )
+    reserved = _capture_reservations(monkeypatch)
+
+    setup = prepare_chat_turn(
+        SendMessageRequest(
+            message="Review it.",
+            chat_session_id=chat_session.id,
+            mentions=[SkillMention(name="review")],
+        ),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
+    # The question records its pick; a content-free row keeps no skill text.
+    (question,) = created
+    assert question.mentions == picks.mentions
+    assert question.skill_messages == (
+        [] if record_mode is not None else picks.skill_messages
+    )
+    assert setup.mentions == picks.mentions
+    assert [(message.id, message.text) for message in setup.input_messages][1:] == [
+        (
+            f"chat:2:skill:{picks.skill_messages[0].version_id}:",
+            picks.skill_messages[0].content,
+        )
+    ]
+    assert reserved == [140]
+
+
+def test_incognito_regeneration_reserves_room_for_the_questions_skills(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    picks = _review_pick(token_count=40)
+    # The content-free question keeps the record of its pick; temporary
+    # history holds its skill message.
+    question = ChatMessage(
+        id=2, message_type=MessageType.USER, message="", mentions=picks.mentions
+    )
+    store = MagicMock()
+    store.prepare_messages.return_value = (
+        ChatHistoryResult(
+            messages=[
+                UserMessage(id="chat:2", content="Review it."),
+                *mention_messages("chat:2", picks.mentions, picks.skill_messages),
+            ],
+            input_start=0,
+            all_injected_file_metadata={},
+        ),
+        None,
+        None,
+    )
+    reserved = _capture_reservations(monkeypatch)
+
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([question], question),
+        ),
+        patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    setup.admission.release()
+
+    assert setup.mentions == picks.mentions
+    assert reserved == [140]
+
+
 def test_regeneration_reuses_user_message_without_writing(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
 ) -> None:
-    parent = ChatMessage(id=2, message_type=MessageType.USER)
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
     with (
         patch(
             "onyx.chat.process_message.load_message_branch",
@@ -671,6 +1180,7 @@ def test_regeneration_reuses_user_message_without_writing(
         patch("onyx.chat.process_message.execute_hook") as query_hook,
         patch("onyx.chat.process_message.get_tokenizer") as tokenizer,
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.check_usage_and_raise") as message_check,
     ):
         setup = prepare_chat_turn(
             SendMessageRequest(message="Question", chat_session_id=chat_session.id),
@@ -684,7 +1194,118 @@ def test_regeneration_reuses_user_message_without_writing(
     query_hook.assert_not_called()
     tokenizer.assert_not_called()
     create_message.assert_not_called()
+    # No new message, so nothing is pending; the user must still be within
+    # the allowance to get another answer.
+    message_check.assert_called_once()
+    assert "pending_amount" not in message_check.call_args.kwargs
     setup.admission.release()
+
+
+@pytest.mark.parametrize("regeneration", [True, False])
+def test_a_regeneration_saves_its_changed_header_values(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    regeneration: bool,
+) -> None:
+    """A regeneration reserves its answer in a later session, so that session
+    saves the header values; a question saves them with its own reservation."""
+    chat_session.tool_argument_headers = {"x-visitor": "a"}
+
+    def turn_headers(
+        _db_session: Session, session: ChatSession, *_args: Any, **_kwargs: Any
+    ) -> dict[str, str]:
+        session.tool_argument_headers = {"x-visitor": "b"}
+        return {"x-visitor": "b"}
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit", turn_headers
+    )
+    save = MagicMock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.save_chat_session_argument_headers__no_commit", save
+    )
+    if regeneration:
+        parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+        monkeypatch.setattr(
+            "onyx.chat.process_message.load_message_branch",
+            lambda *_args, **_kwargs: ([parent], parent),
+        )
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    if regeneration:
+        save.assert_called_once_with(ANY, chat_session.id, {"x-visitor": "b"})
+    else:
+        save.assert_not_called()
+    setup.admission.release()
+
+
+def test_a_refused_queued_question_keeps_the_refusal_as_its_answer(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The queued question's reserved answer is saved as failed with the
+    refusal sentence, not the generic start failure."""
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.create_new_chat_message",
+            return_value=ChatMessage(id=5, message_type=MessageType.USER),
+        ),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise", side_effect=refusal),
+        patch("onyx.chat.process_message.fail_response_start__no_commit") as failed,
+        pytest.raises(OnyxError),
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Queued", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    failed.assert_called_once_with(ANY, 6, "You've reached the limit.")
+
+
+def test_regeneration_over_the_message_allowance_is_refused(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A refused queued question stays saved, so regenerating from it would
+    answer it; over the allowance, no answer is made."""
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([parent], parent),
+        ),
+        patch("onyx.chat.process_message.check_usage_and_raise", side_effect=refusal),
+        patch("onyx.chat.process_message.reserve_chat_response_ids") as reserve,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    reserve.assert_not_called()
 
 
 @pytest.mark.parametrize("expiry_stage", ["files", "conversion", "history_load"])
@@ -778,6 +1399,7 @@ def test_incognito_history_retains_summary_checkpoint(
     parent = ChatMessage(
         id=2 if accepted_text is None else 1,
         is_clarification=False,
+        mentions=[],
         message_type=MessageType.USER
         if accepted_text is None
         else MessageType.ASSISTANT,
@@ -932,7 +1554,7 @@ def test_preparation_uses_selected_recorded_response_as_predecessor(
         is_clarification=False,
     )
     legacy = ChatMessage(
-        id=8, message_type=MessageType.ASSISTANT, is_clarification=False
+        id=8, message_type=MessageType.ASSISTANT, is_clarification=False, mentions=[]
     )
     with patch(
         "onyx.chat.process_message.load_message_branch",
@@ -969,7 +1591,40 @@ def test_incognito_preparation_fails_its_response_when_the_context_ended(
                 User(id=uuid4(), email="reader@example.com"),
                 llm_overrides=None,
             )
-    fail_response.assert_called_once_with(ANY, 3)
+    # A RuntimeError is no refusal, so the answer keeps the generic failure.
+    fail_response.assert_called_once_with(ANY, 3, START_FAILED_MESSAGE)
+
+
+def test_incognito_preparation_saves_temporary_history_after_its_context_files(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    store = MagicMock()
+    store.prepare_messages.return_value = (
+        ChatHistoryResult(
+            messages=[UserMessage(id="chat:2", content="Question")],
+            input_start=0,
+            all_injected_file_metadata={},
+        ),
+        None,
+        None,
+    )
+
+    def extract(**_kwargs: object) -> ExtractedContextFiles:
+        raise RuntimeError("Context files failed")
+
+    monkeypatch.setattr("onyx.chat.process_message.extract_context_files", extract)
+    with patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store):
+        with pytest.raises(RuntimeError, match="Context files failed"):
+            prepare_chat_turn(
+                SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+                User(id=uuid4(), email="reader@example.com"),
+                llm_overrides=None,
+            )
+    store.prepare_messages.assert_called_once()
+    store.save_user_messages.assert_not_called()
 
 
 @pytest.mark.parametrize("replace_base", [False, True])
@@ -1009,6 +1664,7 @@ def test_project_instructions_supplement_agent_prompt(
         reminder_message=None,
         context_files=setup.extracted_context_files,
         token_counter=len,
+        search_passage_cache={},
     )
     text = "\n".join(message.text for message in history)
     assert text.count("Answer tersely.") == 1
@@ -1024,3 +1680,18 @@ def test_project_instructions_supplement_agent_prompt(
         assert isinstance(history[1], UserMessage)
     else:
         assert isinstance(history[0], SystemMessage)
+
+
+@pytest.mark.parametrize("mode", ["agent_host", "handed_admission"])
+def test_request_rebuild_starts_nothing_else(mode: str) -> None:
+    with pytest.raises(ValueError, match="request rebuild"):
+        prepare_chat_turn(
+            new_msg_req=SendMessageRequest(message="", chat_session_id=uuid4()),
+            user=MagicMock(spec=User),
+            llm_overrides=None,
+            request_rebuild=True,
+            agent_host=mode == "agent_host",
+            handed_admission=MagicMock(spec=ChatTurnAdmission)
+            if mode == "handed_admission"
+            else None,
+        )

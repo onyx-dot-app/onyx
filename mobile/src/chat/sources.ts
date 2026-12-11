@@ -55,7 +55,6 @@ import SvgXenforo from "@/logos/xenforo";
 import SvgZendesk from "@/logos/zendesk";
 import SvgZulip from "@/logos/zulip";
 
-// The snake_case wire value, e.g. "web", "google_drive", "confluence".
 export type DocumentSource = string;
 
 // Subset of the backend's BaseFilters; the fields we omit default to null there.
@@ -124,6 +123,7 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   web: { icon: SvgGlobe, displayName: "Web" },
   file: { icon: SvgFileText, displayName: "File" },
   user_file: { icon: SvgUploadCloud, displayName: "Uploaded Files" },
+  chat_artifact: { icon: SvgFileText, displayName: "Published Files" },
   craft_file: { icon: SvgFileText, displayName: "Your Files" },
   braintrust: { icon: SvgBraintrust, displayName: "Braintrust" },
   ingestion_api: { icon: SvgGlobe, displayName: "Ingestion" },
@@ -226,7 +226,6 @@ export function applySourcePreferences(
   return { sourcePreferences };
 }
 
-// null when nothing is selected → the backend applies no source filter.
 export function buildInternalSearchFilters(
   selectedSources: DocumentSource[],
 ): InternalSearchFilters | null {

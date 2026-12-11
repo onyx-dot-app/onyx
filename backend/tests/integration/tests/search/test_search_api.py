@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import AccessType, Permission
@@ -37,7 +37,7 @@ def _search(
     query: str,
     user: DATestUser,
     **kwargs: object,
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.post(
         SEARCH_URL,
         json={"query": query, **kwargs},
@@ -65,7 +65,6 @@ def test_basic_search_returns_results(
     )
     assert resp.status_code == 200
 
-    # The link is the document id.
     data = resp.json()
     matches = [r for r in data["results"] if r["link"] == doc.id]
     assert len(matches) == 1
@@ -119,7 +118,6 @@ def test_acl_enforcement(
     llm_provider: DATestLLMProvider,  # noqa: ARG001
     api_key: DATestAPIKey,
 ) -> None:
-    # Random names: a retried test step registers its users again on the same database.
     privileged_user = UserManager.create()
     blocked_user = UserManager.create()
 

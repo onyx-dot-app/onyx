@@ -27,13 +27,10 @@ type harnessMount struct {
 }
 
 var harnessMounts = []harnessMount{
-	{"skills", "managed", "managed_b"},
 	{"user-uploads", "user_uploads_a", "user_uploads_b"},
 	{"spaces", "spaces_a", "spaces_b"},
 }
 
-// mkfsDir makes an ext4 image at path with one file, marker, holding text,
-// and an executable script run.sh. It returns the image size.
 func mkfsDir(t *testing.T, path, uuid, text string) uint64 {
 	t.Helper()
 	src := t.TempDir()
@@ -54,9 +51,6 @@ func mkfsDir(t *testing.T, path, uuid, text string) uint64 {
 	return uint64(st.Size())
 }
 
-// bootHarnessVM cold boots a VM with the ten drives of template layout 5:
-// rootfs, scratch, skills A, upload A/B, skills B, then the A and B slots of
-// user-uploads and spaces. Slot A of each mount has marker "a-<mount>".
 func bootHarnessVM(t *testing.T, e env, name string) *vm {
 	t.Helper()
 	dir := prepareDir(t, e, name)
@@ -68,7 +62,7 @@ func bootHarnessVM(t *testing.T, e env, name string) *vm {
 	ro := func(id string) map[string]any {
 		return map[string]any{"drive_id": id, "path_on_host": file(id), "is_root_device": false, "is_read_only": true}
 	}
-	for _, id := range []string{"upload_a", "upload_b", "managed_b", "user_uploads_b", "spaces_b"} {
+	for _, id := range []string{"managed", "upload_a", "upload_b", "managed_b", "user_uploads_b", "spaces_b"} {
 		if err := os.WriteFile(filepath.Join(dir, file(id)), make([]byte, 1<<20), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +86,7 @@ func bootHarnessVM(t *testing.T, e env, name string) *vm {
 // TestHarnessContractKVM checks the guest side of the harness contract on
 // the production root drive: the session directory and unscoped commands,
 // the command env, Cancel with SIGINT to the process group, the execution
-// cap, and a swap of each of the three managed mounts.
+// cap, and a swap of each managed mount.
 func TestHarnessContractKVM(t *testing.T) {
 	e := loadEnv(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -119,7 +113,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 		if err != nil || r.res.GetExitCode() != 0 || r.stdout != want {
 			t.Fatalf("got %q (%v %v), want %q", r.stdout, err, r.res, want)
 		}
-		// File calls with no session reach any VM path, but not the daemon state.
 		rs, err := c.ReadFile(kctx, &pb.ReadFileRequest{Path: "/tmp/harness"})
 		if err != nil {
 			t.Fatal(err)
@@ -145,7 +138,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 	})
 
 	t.Run("cancel_sigint_process_group", func(t *testing.T) {
-		// Ctrl-C: bash handles it, its foreground child (sleep) dies of it.
 		st, err := c.Start(kctx, &pb.StartRequest{Command: &pb.Command{SessionId: "s1",
 			Argv: []string{"bash", "-c", `trap 'echo shell-int' INT; echo ready; sleep 300; echo "sleep-rc $?"`}}})
 		if err != nil {
@@ -165,7 +157,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 			!strings.Contains(r.stdout, "sleep-rc 130") {
 			t.Fatalf("handled SIGINT: %q %v", r.stdout, r.res)
 		}
-		// Python gets KeyboardInterrupt.
 		st, _ = c.Start(kctx, &pb.StartRequest{Command: &pb.Command{Argv: []string{"python3", "-u", "-c",
 			"import time\nprint('ready')\ntry:\n    time.sleep(300)\nexcept KeyboardInterrupt:\n    print('kbi')\n"}}})
 		id = st.GetStarted().GetExecutionId()
@@ -213,7 +204,7 @@ cd /etc && pwd`}, SessionId: "s1"})
 		}
 	})
 
-	t.Run("three_managed_mounts_swap", func(t *testing.T) {
+	t.Run("managed_mounts_swap", func(t *testing.T) {
 		check := func(want map[string]string) {
 			t.Helper()
 			var script strings.Builder
@@ -257,7 +248,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 	})
 }
 
-// reasonOf is the ErrorInfo reason of a daemon error.
 func reasonOf(err error) string {
 	st, _ := status.FromError(err)
 	for _, d := range st.Details() {
@@ -298,7 +288,6 @@ func waitStdout(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, id,
 	}
 }
 
-// streamAll streams execution id from the start to its result.
 func streamAll(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, id string) result {
 	t.Helper()
 	sctx, cancel := context.WithTimeout(keyed(ctx, key), 30*time.Second)

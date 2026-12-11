@@ -2,7 +2,7 @@
 
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.test_models import (
-    DATestImageGenerationConfig,
+    DATestImageModel,
     DATestLLMProvider,
     DATestUser,
     ToolName,
@@ -14,7 +14,7 @@ ART_PERSONA_ID = -3
 def test_image_generation_streaming(
     basic_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
-    image_generation_config: DATestImageGenerationConfig,  # noqa: ARG001
+    image_generation_config: DATestImageModel,  # noqa: ARG001
 ) -> None:
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 

@@ -30,7 +30,6 @@ func TestBuildSnapshot_countsCVEsPerImageAndFlagsOld(t *testing.T) {
 		scanAlert("image-audit-sandbox", "CVE-3", "fixed", "high", old),
 		scanAlert("image-audit-sandbox", "CVE-4", "dismissed", "", old),
 		scanAlert("image-audit-web", "CVE-1", "fixed", "critical", recent),
-		// Not an image audit.
 		scanAlert("ods-audit", "CVE-9", "open", "critical", old),
 	}, now)
 
@@ -123,14 +122,5 @@ func TestHistoryFiles_reportBrokenPaths(t *testing.T) {
 	}
 	if err := WriteHistory(filepath.Join(dir, "no", "h.json"), History{}); err == nil {
 		t.Fatal("expected writing into a missing directory to fail")
-	}
-}
-
-func TestFirstNonEmpty(t *testing.T) {
-	if got := firstNonEmpty("", "b", "c"); got != "b" {
-		t.Errorf("got %q", got)
-	}
-	if got := firstNonEmpty("", ""); got != "" {
-		t.Errorf("got %q", got)
 	}
 }

@@ -1,3 +1,5 @@
+import type { ComponentType } from "react";
+import { modelTitle } from "@/lib/languageModels/names";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgCpu } from "@opal/icons";
 import { MinimalAgent } from "@/lib/agents/types";
@@ -11,6 +13,8 @@ import {
 import CustomModal from "@/sections/modals/languageModels/CustomModal";
 import type {
   DefaultModel,
+  LLMProviderFormProps,
+  LLMProviderPurpose,
   LLMProviderDescriptor,
   LLMProviderView,
   ModelConfiguration,
@@ -43,7 +47,7 @@ export function hasVisibleLLMModel(
 ): boolean {
   return (
     llmProviders?.some((provider) =>
-      provider.model_configurations.some((model) => model.is_visible)
+      provider.model_configurations.some((model) => model.is_enabled)
     ) ?? false
   );
 }
@@ -57,18 +61,17 @@ export function getFinalLLM(
   const defaultProvider = defaultText
     ? llmProviders.find((p) => p.id === defaultText.provider_id)
     : llmProviders.find((p) =>
-        p.model_configurations.some((m) => m.is_visible)
+        p.model_configurations.some((m) => m.is_enabled)
       );
 
   let provider = defaultProvider?.provider || "";
   let model =
     defaultText?.model_name ||
-    defaultProvider?.model_configurations.find((m) => m.is_visible)?.name ||
+    defaultProvider?.model_configurations.find((m) => m.is_enabled)?.name ||
     "";
 
   if (agent) {
     if (agent.default_model_configuration_id != null) {
-      // Canonical path: resolve provider and model from the model config ID.
       for (const p of llmProviders) {
         const mc = p.model_configurations.find(
           (m) => m.id === agent.default_model_configuration_id
@@ -94,7 +97,6 @@ export function getProviderOverrideForAgent(
   activeAgent: MinimalAgent,
   llmProviders: LLMProviderDescriptor[]
 ): LlmDescriptor | null {
-  // Canonical path: resolve from model configuration ID.
   if (activeAgent.default_model_configuration_id != null) {
     for (const provider of llmProviders) {
       const mc = provider.model_configurations.find(
@@ -204,7 +206,7 @@ export function getDisplayName(
     const mc = p.model_configurations.find(
       (m) => m.id === agent.default_model_configuration_id
     );
-    if (mc) return mc.effectiveDisplayName;
+    if (mc) return modelTitle(mc);
   }
   return undefined;
 }
@@ -261,7 +263,6 @@ export function getModelIcon(
     }
   }
 
-  // For non-aggregator providers, check if model name contains any of the keys
   if (modelName) {
     const lowerModelName = modelName.toLowerCase();
     for (const [key, icon] of Object.entries(MODEL_ICON_MAP)) {
@@ -273,4 +274,57 @@ export function getModelIcon(
 
   // Fallback to CPU icon if no matches
   return SvgCpu;
+}
+
+/** A provider row's section; an older backend sends none, so it reads as
+ *  chat. */
+export function providerPurpose(provider: {
+  purpose?: LLMProviderPurpose;
+}): LLMProviderPurpose {
+  return provider.purpose ?? "chat";
+}
+
+/**
+ * The product name a provider shows in a section: its voice or decision
+ * product, else `productName` (the main one).
+ */
+export function sectionProductName(
+  entry: ProviderEntry,
+  productName: string,
+  purpose: LLMProviderPurpose
+): string {
+  const sectionName =
+    purpose === "voice"
+      ? entry.voiceProductName
+      : purpose === "decision"
+        ? entry.decisionProductName
+        : undefined;
+  return sectionName || productName;
+}
+
+/**
+ * Whether a row of `purpose` holds every model its type offers: the type's
+ * one merged provider (OpenAI's chat row, Zoom's voice row).
+ */
+export function holdsAllModels(
+  providerName: string,
+  purpose: LLMProviderPurpose
+): boolean {
+  return getProvider(providerName).mergedPurpose === purpose;
+}
+
+/**
+ * The modal that edits a provider row, or adds one, for its section: the
+ * type's decision or voice modal for those sections, else its own modal
+ * (which a custom-config row overrides with CustomModal).
+ */
+export function getProviderModal(
+  providerName: string,
+  purpose: LLMProviderPurpose,
+  existingProvider?: LLMProviderView
+): ComponentType<LLMProviderFormProps> {
+  const entry = getProvider(providerName, existingProvider);
+  if (purpose === "decision") return entry.DecisionModal ?? entry.Modal;
+  if (purpose === "voice") return entry.VoiceModal ?? entry.Modal;
+  return entry.Modal;
 }

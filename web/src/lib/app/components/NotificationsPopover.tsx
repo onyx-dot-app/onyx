@@ -12,8 +12,8 @@ import {
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
-import type { Notification as NotificationData } from "@/lib/notifications/interfaces";
-import { NotificationType } from "@/lib/notifications/interfaces";
+import type { Notification as NotificationData } from "@/lib/notifications/types";
+import { NotificationType } from "@/lib/notifications/types";
 import {
   getNotificationIcon,
   isExternalLink,
@@ -43,10 +43,6 @@ import { IllustrationContent, Section } from "@opal/layouts";
 import { SvgEmpty } from "@opal/illustrations";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
-
-// ---------------------------------------------------------------------------
-// NotificationItem
-// ---------------------------------------------------------------------------
 
 type NotificationState = "new" | "older";
 
@@ -114,20 +110,14 @@ function NotificationItem({
   );
 }
 
-// ---------------------------------------------------------------------------
-// NotificationsPopover
-// ---------------------------------------------------------------------------
-
 interface NotificationsPopoverProps {
   onClose: () => void;
   onNavigate: () => void;
-  onShowBuildIntro?: () => void;
 }
 
 export default function NotificationsPopover({
   onClose,
   onNavigate,
-  onShowBuildIntro,
 }: NotificationsPopoverProps) {
   const t = useTranslations("sidebar");
   const navigation = useNavigation();
@@ -172,16 +162,6 @@ export default function NotificationsPopover({
 
   const handleNotificationClick = useCallback(
     (notification: NotificationData) => {
-      if (
-        notification.notif_type === NotificationType.FEATURE_ANNOUNCEMENT &&
-        notification.additional_data?.feature === "build_mode" &&
-        onShowBuildIntro
-      ) {
-        onNavigate();
-        onShowBuildIntro();
-        return;
-      }
-
       const link = notification.additional_data?.link;
       if (!link) return;
 
@@ -199,7 +179,7 @@ export default function NotificationsPopover({
       }
       openNotificationLink(link, navigation);
     },
-    [handleDismiss, onNavigate, onShowBuildIntro, navigation]
+    [handleDismiss, onNavigate, navigation]
   );
 
   const getState = useCallback(

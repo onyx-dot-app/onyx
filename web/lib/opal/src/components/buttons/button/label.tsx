@@ -1,15 +1,23 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Text, type TextFont } from "@opal/components/text/components";
+import {
+  Text,
+  type TextColor,
+  type TextFont,
+} from "@opal/components/text/components";
 import type { RichStr } from "@opal/types";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 
 interface ButtonLabelProps {
   children: string | RichStr;
   font: TextFont;
+  /** Defaults to the button's own color. */
+  color?: TextColor;
+  /** The button's own disabled state, kept once a label change ends. */
+  disabled: boolean;
   /** Hide the label below the `md` breakpoint. */
-  responsiveHide: boolean;
+  responsiveHide?: boolean;
 }
 
 /** idle → out → resize → in → idle */
@@ -23,25 +31,23 @@ function textOf(label: string | RichStr): string {
   return typeof label === "string" ? label : label.raw;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 /**
- * The button's label. When its text changes, the old text fades out, the
- * width adjusts to the new text, then the new text fades in. Clicks are ignored
- * until the new text starts to fade in. Labels that never change cost
- * nothing: no observer, no measuring.
+ * The label of `Button` and `SelectButton`. When its text changes, the old text fades out, the
+ * width adjusts to the new text, then the new text fades in. The button is
+ * `aria-disabled` and ignores clicks until the new text starts to fade in.
+ * Labels that never change cost nothing: no observer, no measuring.
  */
-function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
+function ButtonLabel({
+  children,
+  font,
+  color = "inherit",
+  disabled,
+  responsiveHide = false,
+}: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
   // The label on screen: the old text until it has faded out.
   const [shown, setShown] = useState(children);
   const [phase, setPhase] = useState<LabelPhase>("idle");
-  // The old text's width, where the resize starts.
   const [fromWidth, setFromWidth] = useState(0);
   // The newest label, for steps that finish after a later render.
   const latestRef = useRef(children);
@@ -49,30 +55,29 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
     latestRef.current = children;
   });
 
-  const changed = textOf(children) !== textOf(shown);
-  // The same text switching between plain and markdown changes at once.
-  const sameTextNewKind = !changed && typeof children !== typeof shown;
-  if (changed && (phase === "idle" || phase === "in")) {
-    // The DOM still shows the old text. No layout (hidden, or tests) or
-    // reduced motion changes the text at once.
-    const width = ref.current?.getBoundingClientRect().width ?? 0;
-    if (width > 0 && !prefersReducedMotion()) {
-      setFromWidth(width);
-      setPhase("out");
-    } else {
+  useLayoutEffect(() => {
+    const changed = textOf(children) !== textOf(shown);
+    const sameTextNewKind = !changed && typeof children !== typeof shown;
+    if (changed && (phase === "idle" || phase === "in")) {
+      const width = ref.current?.getBoundingClientRect().width ?? 0;
+      if (width > 0 && !prefersReducedMotion()) {
+        setFromWidth(width);
+        setPhase("out");
+      } else {
+        setShown(children);
+      }
+    } else if (changed && phase === "resize") {
+      setFromWidth(ref.current?.getBoundingClientRect().width ?? fromWidth);
+      setShown(children);
+    } else if (sameTextNewKind && phase !== "out") {
       setShown(children);
     }
-  } else if (changed && phase === "resize") {
-    // A newer label mid-resize: resize to it from the width on screen.
-    setFromWidth(ref.current?.getBoundingClientRect().width ?? fromWidth);
-    setShown(children);
-  } else if (sameTextNewKind && phase !== "out") {
-    setShown(children);
-  }
+  });
 
   // While the label is stale (fading out, or hidden during the resize), the
   // button must not run an action its label does not show yet. A capture
-  // listener on the button stops the click before React's handler sees it.
+  // listener on the button stops the click before React's handler sees it,
+  // and `aria-disabled` marks the button as unavailable.
   useLayoutEffect(() => {
     if (phase !== "out" && phase !== "resize") return;
     const control = ref.current?.closest("button, a");
@@ -82,10 +87,15 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
       event.stopPropagation();
     };
     control.addEventListener("click", block, true);
-    return () => control.removeEventListener("click", block, true);
-  }, [phase]);
+    control.setAttribute("aria-disabled", "true");
+    // React applies the button's own `aria-disabled` after this cleanup, so a
+    // `disabled` that changes in the same render still ends correct.
+    return () => {
+      control.removeEventListener("click", block, true);
+      if (!disabled) control.removeAttribute("aria-disabled");
+    };
+  }, [phase, disabled]);
 
-  // Resize: hold the old width, then transition to the new text's width.
   useLayoutEffect(() => {
     const label = ref.current;
     if (phase !== "resize" || !label) return;
@@ -117,12 +127,10 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
     }
   }
 
-  // No step stalls when `transitionend` does not arrive.
   const advanceRef = useRef(advance);
   useLayoutEffect(() => {
     advanceRef.current = advance;
   });
-  // A new target mid-resize restarts the timer.
   useEffect(() => {
     if (phase === "idle") return;
     const fallback = window.setTimeout(
@@ -135,6 +143,7 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
   return (
     <span
       ref={ref}
+      data-button-label=""
       className={cn(
         "overflow-x-clip whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
         responsiveHide ? "hidden md:inline-flex" : "inline-flex",
@@ -149,7 +158,7 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
         if (step) advance(phase);
       }}
     >
-      <Text font={font} color="inherit" wordWrap="whitespace-nowrap">
+      <Text font={font} color={color} wordWrap="whitespace-nowrap">
         {shown}
       </Text>
     </span>

@@ -69,7 +69,6 @@ export async function planConnectorEdit(
 }
 
 const EDIT_PLAN_STALE = "EDIT_PLAN_STALE";
-// Apply gives NOT_FOUND for a plan that expired or was already applied.
 const PLAN_NOT_FOUND = "NOT_FOUND";
 
 /**
@@ -98,9 +97,7 @@ export async function applyConnectorEdit(
     let body: ErrorResponseBody = {};
     try {
       body = await response.json();
-    } catch {
-      // A body that is not JSON keeps the status as the detail.
-    }
+    } catch {}
     const detail = body.detail ?? body.message ?? `${response.status}`;
     const stale =
       body.error_code === EDIT_PLAN_STALE ||

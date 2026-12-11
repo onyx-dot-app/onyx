@@ -37,8 +37,7 @@ def resolve_image(
 
 
 INSTALLER = (
-    SCRIPT.parents[2]
-    / "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
+    SCRIPT.parents[2] / "backend/onyx/server/features/sandbox/image/install-browser.sh"
 )
 ARCHIVES = {"linux64": b"amd64 archive", "linux-arm64": b"arm64 archive"}
 

@@ -28,12 +28,22 @@ Radix Dialog compound, the Figma Modal. `Modal` is the Radix root (`open`, `onOp
 
 | Prop                     | Type                                     | Default     | Description                                                                                                           |
 | ------------------------ | ---------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| `width`                  | `"full" \| "xl" \| "lg" \| "md" \| "sm"` | `"xl"`      | Card width (`80dvw`, 60rem, 50rem, 40rem, 30rem)                                                                      |
+| `width`                  | `"viewport" \| "full" \| "xl" \| "lg" \| "md" \| "sm"` | `"xl"`      | Card width (viewport minus 2rem, `80dvw`, 60rem, 50rem, 40rem, 30rem)                                                                      |
 | `height`                 | `"fit" \| "sm" \| "lg" \| "full"`        | `"fit"`     | Card height and scroll behavior                                                                                       |
 | `preventAccidentalClose` | `boolean`                                | `true`      | After the user types in any text input, the first Escape/outside-click focuses the close button and the second closes |
 | `skipOverlay`            | `boolean`                                | `false`     | Omit the scrim                                                                                                        |
 | `background`             | `"default" \| "gray"`                    | `"default"` | Card background (`tint-00` or `tint-01`)                                                                              |
 | `bottomSlot`             | `ReactNode`                              | —           | Rendered below the card, inside the dialog's focus scope                                                              |
+
+When the modal closes, focus returns to what had it when the modal opened, such as the card that opened it, unless `onCloseAutoFocus` prevents the default. This covers modals opened from code, which have no `Modal.Trigger` for Radix to return to, so a keyboard user keeps their place.
+
+## Nested modals
+
+A modal mounted inside another modal's React tree (for example a confirmation that a form modal opens)
+stacks on it, as dropdown views do: the new card slides in from the end side while the one below slides
+out to the start side and fades. When the inner modal closes, the outer one slides back. Both share the
+outer modal's backdrop. Mount the inner modal inside the outer `Modal.Content`, not beside it. Radix then
+treats clicks in the inner modal as inside the outer one, so they do not close it.
 
 ## Modal.Backdrop
 
@@ -47,7 +57,8 @@ flow opens. Single-screen modals can keep the default `Modal.Content` overlay.
 | Prop                             | Type                           | Description                                                                                                                          |
 | -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `icon`, `moreIcon1`, `moreIcon2` | `IconFunctionComponent`        | Heading icons. Omitting `icon` gives the minimal (icon-less) variant                                                                 |
-| `color`                          | `StatusColor \| "interactive"` | Colour mode of the icon and title, as on `Content` (a status colours the title and icon)                                             |
+| `color`                          | `StatusColor \| "interactive"`    | Colour mode of the icon and title, as on `Content` (a status colours the title and icon)                                             |
+| `titleColor`                     | `Exclude<TextColor, "inherit">`   | Overrides the title colour only; the icon keeps `color`'s                                                                            |
 | `title`                          | `string \| RichStr`            | Required                                                                                                                             |
 | `description`                    | `string \| RichStr`            | Optional, also wired to `aria-describedby`                                                                                           |
 | `onClose`                        | `() => void`                   | Renders the close button, with a "Close" tooltip on its start side on pointer hover (not on focus, so Escape still closes the modal) |
@@ -70,6 +81,8 @@ the action buttons on narrow screens. The default layout stays unchanged.
 ## Positioning
 
 Every modal is top-aligned, with no prop to change it. The card's top edge sits at `max(2rem, 12dvh)`, so a height change grows or shrinks the card downward instead of moving it. The height limit keeps the same gap at the bottom, so the bottom gap is never less than the top one. In the desktop app the top offset also includes the title bar height (`--onyx-titlebar-height`); the gap below the title bar and the bottom gap stay equal.
+
+The `viewport` width centers the card on the window. Other widths use the following positioning.
 
 When a `[data-main-container]` element is present (the content area beside the sidebar), the modal centers horizontally on it instead of the viewport, and falls back to viewport centering on medium screens or when the container is absent.
 

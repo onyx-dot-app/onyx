@@ -29,20 +29,23 @@ from onyx.hooks.models import (
     HookValidateStatus,
 )
 from onyx.hooks.registry import get_all_specs, get_hook_point_spec
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import (
+    OutboundSSRFParams,
+    SSRFException,
+    SSRFGuardClient,
+    validate_outbound_http_url,
+)
 
 logger = setup_logger()
 
-# ---------------------------------------------------------------------------
-# SSRF protection
-# ---------------------------------------------------------------------------
 
-
-def _check_ssrf_safety(endpoint_url: str) -> None:
-    """Raise OnyxError if endpoint_url could be used for SSRF.
+def _check_ssrf_safety(endpoint_url: str) -> OutboundSSRFParams:
+    """Raise OnyxError if endpoint_url could be used for SSRF; return the policy
+    it was checked against.
 
     Strictness follows the admin ``SSRF Protection`` setting, matching how MCP
     and OAuth endpoints treat it: at the VALIDATE_* levels private/internal
@@ -51,10 +54,8 @@ def _check_ssrf_safety(endpoint_url: str) -> None:
     loopback and cloud-metadata stay blocked; ``disabled`` also opens loopback.
     ``https_only`` is unconditional at every level.
 
-    Validation runs at configuration time only; delivery trusts the stored URL
-    (see ``post_json_to_endpoint``). HTTPS certificate verification does not
-    prevent a validated hostname from later resolving to a private address;
-    preventing DNS rebinding requires validating again at delivery time.
+    Delivery checks the address it connects to against the same policy (see
+    ``post_json_to_endpoint``), so a later DNS answer cannot move it.
 
     Uses BAD_GATEWAY so the frontend maps the error to the Endpoint URL field.
     """
@@ -69,11 +70,7 @@ def _check_ssrf_safety(endpoint_url: str) -> None:
         )
     except (SSRFException, ValueError) as e:
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, str(e))
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+    return params
 
 
 def _hook_to_response(hook: Hook, creator_email: str | None = None) -> HookResponse:
@@ -146,12 +143,14 @@ def _validate_endpoint(
       timeout (operator should consider increasing timeout_seconds).
     - All other exceptions → cannot_connect.
     """
-    _check_ssrf_safety(endpoint_url)
+    ssrf_policy = _check_ssrf_safety(endpoint_url)
     headers: dict[str, str] = {}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
+        with SSRFGuardClient(
+            ssrf_policy, timeout=timeout_seconds, follow_redirects=False
+        ) as client:
             response = client.post(endpoint_url, headers=headers)
         if response.status_code in (401, 403):
             return HookValidateResponse(
@@ -183,16 +182,10 @@ def _validate_endpoint(
         )
 
 
-# ---------------------------------------------------------------------------
-# Routers
-# ---------------------------------------------------------------------------
-
-router = APIRouter(prefix="/admin/hooks")
-
-
-# ---------------------------------------------------------------------------
-# Hook endpoints
-# ---------------------------------------------------------------------------
+router = APIRouter(
+    prefix="/admin/hooks",
+    dependencies=[Depends(restrict_in_playground(PlaygroundRestrictedFeature.HOOKS))],
+)
 
 
 @router.get("/specs")
@@ -289,7 +282,6 @@ def update_hook(
     Note: if an active hook's endpoint is currently down, even a timeout_seconds-only
     increase will be rejected. The recovery flow is: deactivate → update → reactivate.
     """
-    # api_key: UNSET = no change, None = clear, value = update
     api_key: str | None | UnsetType
     if "api_key" not in req.model_fields_set:
         api_key = UNSET
@@ -444,11 +436,6 @@ def deactivate_hook(
     )
     db_session.commit()
     return _hook_to_response(hook)
-
-
-# ---------------------------------------------------------------------------
-# Execution log endpoints
-# ---------------------------------------------------------------------------
 
 
 @router.get("/{hook_id}/execution-logs")

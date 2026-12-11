@@ -40,6 +40,9 @@ import { parseToolKey } from "@/chat/timeline/toolDisplay";
 export interface ProcessedMessageState {
   nodeId: number;
   nextPacketIndex: number; // cursor — process only packets past this index
+  // The packet at nextPacketIndex - 1. Streams append the same objects; a replay or a reload
+  // brings new ones, which restarts processing.
+  lastPacket: Packet | null;
 
   citationMap: CitationMap;
   citations: StreamingCitation[];
@@ -48,18 +51,14 @@ export interface ProcessedMessageState {
   documentMap: Map<string, SearchDoc>;
 
   groupedPacketsMap: Map<string, Packet[]>;
-  // Nested calls of each group by sub_turn_index, placed at parent level once per packet
   nestedCallsMap: Map<string, Map<number, Packet[]>>;
   seenGroupKeys: Set<string>;
   groupKeysWithSectionEnd: Set<string>;
-  // Groups whose tool has started: a tool packet other than a streamed argument arrived.
   startedToolGroupKeys: Set<string>;
-  // The program of each code mode group, updated once per packet
   codeModePrograms: Map<string, CodeModeProgram>;
   toolGroupKeys: Set<string>;
   displayGroupKeys: Set<string>;
 
-  // Images from every image generation call, nested calls included, unique by file_id
   generatedImages: GeneratedImage[];
 
   finalAnswerComing: boolean;
@@ -78,7 +77,6 @@ export interface GroupedPacket {
   // The group's own packets, without the packets of nested calls. Step kind, renderer, header,
   // and end read only these.
   packets: Packet[];
-  // The tool calls nested under this group, ordered by sub_turn_index.
   nestedCalls: NestedCall[];
   // The program of a code mode group; null for other groups.
   codeMode: CodeModeProgram | null;
@@ -88,6 +86,7 @@ export function createInitialState(nodeId: number): ProcessedMessageState {
   return {
     nodeId,
     nextPacketIndex: 0,
+    lastPacket: null,
     citationMap: {},
     citations: [],
     seenCitationDocIds: new Set(),
@@ -154,7 +153,6 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.REASONING_START,
   PacketType.DEEP_RESEARCH_PLAN_START,
   PacketType.RESEARCH_AGENT_START,
-  PacketType.CODING_AGENT_START,
 ]);
 
 function hasContentPackets(packets: Packet[]): boolean {
@@ -176,7 +174,6 @@ const FINAL_ANSWER_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.MESSAGE_DELTA,
 ]);
 
-// A new turn_index closes every prior open group (a new tab_index within a seen turn does not).
 function handleTurnTransition(
   state: ProcessedMessageState,
   packet: Packet,
@@ -276,8 +273,13 @@ function handleStreamingStatusPacket(
   }
 }
 
+// A stop that waits for approval pauses the response; it does not end it.
 function handleStopPacket(state: ProcessedMessageState, packet: Packet): void {
-  if (packet.obj.type !== PacketType.STOP || state.stopPacketSeen) {
+  if (
+    packet.obj.type !== PacketType.STOP ||
+    packet.obj.stop_reason === StopReason.AWAITING_USER ||
+    state.stopPacketSeen
+  ) {
     return;
   }
 
@@ -413,8 +415,13 @@ export function processPackets(
   state: ProcessedMessageState,
   rawPackets: Packet[],
 ): ProcessedMessageState {
-  // Array shrank (regenerate / history reload) -> rebuild so we never double-count a re-streamed turn.
-  if (state.nextPacketIndex > rawPackets.length) {
+  // A shorter or replaced list (regenerate, replay, history reload) rebuilds, so a re-streamed
+  // turn is never double-counted and a dropped packet never lingers.
+  if (
+    state.nextPacketIndex > rawPackets.length ||
+    (state.nextPacketIndex > 0 &&
+      rawPackets[state.nextPacketIndex - 1] !== state.lastPacket)
+  ) {
     state = createInitialState(state.nodeId);
   }
 
@@ -428,6 +435,7 @@ export function processPackets(
   }
 
   state.nextPacketIndex = rawPackets.length;
+  state.lastPacket = rawPackets.at(-1) ?? null;
 
   // Rebuild only when new packets arrived, to preserve array identity for memoized consumers.
   if (prevProcessedIndex !== rawPackets.length) {

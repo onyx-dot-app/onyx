@@ -23,13 +23,10 @@ import type {
   ContainerSizeVariants,
   ExtremaSizeVariants,
   IconFunctionComponent,
+  RichNodes,
   RichStr,
 } from "@opal/types";
-import { cn } from "@opal/utils";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { cn, isRichNodes } from "@opal/utils";
 
 /**
  * Where the icon sits: before the title (`"inline"`) or above it
@@ -76,7 +73,7 @@ interface ContentBaseProps {
   title: string | RichStr;
 
   /** Optional description below the title (`secondary-body`, `text-03`). */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
   /**
    * Clamp the title to N lines; a cut title shows in full in a tooltip.
@@ -99,11 +96,21 @@ interface ContentBaseProps {
   /** Clamp the description to N lines; a cut one shows in a tooltip. */
   descriptionMaxLines?: number;
 
+  /**
+   * With `descriptionMaxLines`: show a cut description in full in a
+   * tooltip. Turn it off where the full text is one click away, such as a
+   * row that opens its item. Default: `true`.
+   */
+  descriptionOverflowTooltip?: boolean;
+
   /** Strike the title through, for an option that is switched off. */
   strikethrough?: boolean;
 
   /** ARIA role on the title element. */
   role?: string;
+
+  /** Makes the title a heading of this level, as a page title is. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 
   /** Enable inline editing of the title. */
   editable?: boolean;
@@ -210,14 +217,11 @@ type ContentFontProps =
       orientation?: ContentOrientation;
       description?: never;
       descriptionMaxLines?: never;
+      descriptionOverflowTooltip?: never;
     } & NoExtras &
       NoMoreIcons);
 
 type ContentProps = ContentBaseProps & ContentFontProps;
-
-// ---------------------------------------------------------------------------
-// Font metrics
-// ---------------------------------------------------------------------------
 
 /** Each font's line height in px, from the typography presets. */
 const FONT_LINE_HEIGHT: Record<TextFont, number> = {
@@ -298,10 +302,6 @@ const AUX_ICON_CONFIG: Record<
   error: { icon: SvgXOctagon, colorClass: "text-status-error-05" },
 };
 
-// ---------------------------------------------------------------------------
-// Pieces
-// ---------------------------------------------------------------------------
-
 /**
  * An icon in a square one title line tall (`1lh` of the title font), with
  * 2px padding (1px for `figure-*`).
@@ -330,34 +330,45 @@ function ContentIcon({
 }
 
 interface ContentDescriptionProps {
-  description: string | RichStr;
+  description: string | RichStr | RichNodes;
   maxLines?: number;
+  /** Show a cut description in full in a tooltip. @default true */
+  overflowTooltip?: boolean;
 }
 
 /** The description: `secondary-body` in the secondary foreground. */
 function ContentDescription({
   description,
   maxLines,
+  overflowTooltip = true,
 }: ContentDescriptionProps) {
   return (
     <div className="opal-content-description">
-      {/* Clamped, the full description shows in a tooltip when it is cut. */}
-      <Text
-        font="secondary-body"
-        color="inherit"
-        as="p"
-        maxLines={maxLines}
-        overflowTooltip={maxLines !== undefined}
-      >
-        {description}
-      </Text>
+      {isRichNodes(description) ? (
+        // Rich nodes have no plain text for the overflow tooltip. A div,
+        // since they may hold block elements such as badges.
+        <Text
+          font="secondary-body"
+          color="inherit"
+          as="div"
+          maxLines={maxLines}
+        >
+          {description}
+        </Text>
+      ) : (
+        <Text
+          font="secondary-body"
+          color="inherit"
+          as="p"
+          maxLines={maxLines}
+          overflowTooltip={overflowTooltip && maxLines !== undefined}
+        >
+          {description}
+        </Text>
+      )}
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Content
-// ---------------------------------------------------------------------------
 
 /**
  * An icon beside (or above) a title and an optional description. The title
@@ -374,11 +385,13 @@ function Content({
   titleTooltip,
   titleOverflowTooltip = true,
   descriptionMaxLines,
+  descriptionOverflowTooltip = true,
   strikethrough,
   suffix,
   auxIcon,
   badge,
   role,
+  headingLevel,
   editable,
   editHandle,
   onTitleChange,
@@ -397,7 +410,6 @@ function Content({
   const inputRef = useRef<HTMLInputElement>(null);
   const lineHeight = FONT_LINE_HEIGHT[font];
 
-  // Move focus to the edit input as soon as editing starts.
   useEffect(() => {
     if (editing) inputRef.current?.focus();
   }, [editing]);
@@ -420,7 +432,8 @@ function Content({
     setEditing(false);
   }
 
-  const hasDescription = !!description && !!toPlainString(description);
+  const hasDescription =
+    !!description && (isRichNodes(description) || !!toPlainString(description));
   const badges = badge === undefined ? [] : [badge].flat();
   const hasIconRow = !!(icon || MoreIcon1 || moreIcon2);
 
@@ -443,9 +456,6 @@ function Content({
               <ContentIcon icon={icon} font={font} enlarged={enlargedIcon} />
             )}
             {MoreIcon1 && (
-              // The connector between two marks: 12px smaller than the icon
-              // box (the title font gives its `1lh`), in the secondary
-              // foreground rather than the icon colour.
               <div className={cn("opal-content-more-icon", `font-${font}`)}>
                 <MoreIcon1 className="opal-content-icon-glyph" />
               </div>
@@ -493,12 +503,10 @@ function Content({
               </div>
             ) : (
               <Text
-                // Lets a host (a toast) measure whether a clamped title overflows.
                 data-opal-content-title=""
                 font={font}
                 color="inherit"
                 maxLines={titleMaxLines}
-                // Clamped, a cut title shows in full in a tooltip.
                 overflowTooltip={
                   titleMaxLines !== undefined && titleOverflowTooltip
                 }
@@ -510,7 +518,8 @@ function Content({
                     ? toPlainString(title)
                     : undefined
                 }
-                role={role}
+                role={headingLevel ? "heading" : role}
+                aria-level={headingLevel}
                 onClick={editable ? handleTitleClick : undefined}
               >
                 {title}
@@ -564,6 +573,7 @@ function Content({
             <ContentDescription
               description={description}
               maxLines={descriptionMaxLines}
+              overflowTooltip={descriptionOverflowTooltip}
             />
           )}
         </div>
@@ -571,10 +581,6 @@ function Content({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// ContentIndent
-// ---------------------------------------------------------------------------
 
 interface ContentIndentProps {
   /** The title font of the `Content` above, which sets its icon box. */
@@ -599,10 +605,6 @@ function ContentIndent({ font, children }: ContentIndentProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   Content,

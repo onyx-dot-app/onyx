@@ -163,36 +163,30 @@ def test_blob_s3_cross_region_and_citation_link(
 
     assert blob_connector.bucket_region == "ap-south-1"
 
-    # Load documents and validate the single object + its link
     all_docs: list[Document] = []
     for doc_batch in blob_connector.load_from_state():
         all_docs.extend(
             [doc for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # The test bucket contains exactly one object named "Chapter 6.pdf"
     assert len(all_docs) == 1
     doc = all_docs[0]
     assert doc.semantic_identifier == "Chapter 6.pdf"
     assert doc.source_mime_type == "application/pdf"
     assert doc.source_size_bytes is not None and doc.source_size_bytes > 0
 
-    # Validate link
     assert len(doc.sections) >= 1
     link = doc.sections[0].link
     assert link is not None and isinstance(link, str) and len(link) > 0
 
     parsed = urlparse(link)
-    # Expect the link to be the AWS S3 console object URL
     assert parsed.netloc == "s3.console.aws.amazon.com"
     assert parsed.path == "/s3/object/s3-role-connector-test"
 
-    # Query should include region and prefix
     query = parse_qs(parsed.query)
     assert query.get("region") == ["ap-south-1"]
     assert "prefix" in query and len(query["prefix"]) == 1
     prefix_val = query["prefix"][0]
-    # The prefix (object key) should decode to the filename
     decoded_prefix = unquote(prefix_val)
     assert decoded_prefix == "Chapter 6.pdf" or decoded_prefix.endswith(
         "/Chapter 6.pdf"
@@ -266,7 +260,6 @@ def test_blob_gcs_connector(
             [doc for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # At least one object from the test bucket
     assert len(all_docs) >= 1
     doc = all_docs[0]
     assert len(doc.sections) >= 1

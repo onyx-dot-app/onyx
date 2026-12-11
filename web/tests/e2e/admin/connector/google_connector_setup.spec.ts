@@ -6,7 +6,6 @@ import {
 } from "@tests/e2e/pages/GoogleConnectorSetupPage";
 import { MOCK_DRAFT_CREDENTIAL_ID } from "@tests/e2e/utils/connectorChecks";
 
-// Gmail and Google Drive share one account form.
 const SOURCES: { source: GoogleSource; name: string }[] = [
   { source: "google_drive", name: "Google Drive" },
   { source: "gmail", name: "Gmail" },
@@ -39,7 +38,6 @@ for (const { source, name } of SOURCES) {
           credential_kind: "service_account",
         });
       }
-      // Create names the draft the check run saved.
       expect(setup.createCredentials).toHaveLength(1);
       expect(setup.createCredentials[0]?.credential_id).toBe(
         MOCK_DRAFT_CREDENTIAL_ID

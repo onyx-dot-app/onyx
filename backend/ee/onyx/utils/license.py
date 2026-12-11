@@ -25,11 +25,14 @@ from ee.onyx.utils.license_expiry import (
 )
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackendType
 from onyx.configs.app_configs import CACHE_BACKEND
-from onyx.configs.constants import NotificationType, OnyxCeleryPriority, OnyxCeleryTask
+from onyx.configs.constants import (
+    CacheBackendType,
+    NotificationType,
+    OnyxCeleryPriority,
+    OnyxCeleryTask,
+)
 from onyx.db.notification import dismiss_notifications_with_other_value
-from onyx.redis.redis_pool import get_redis_client
 from onyx.server.settings.models import ApplicationStatus
 from onyx.utils.logger import setup_logger
 
@@ -67,17 +70,16 @@ _LICENSE_CLAIM_COOLDOWN_SEC = 10
 def claim_cooldown_is_active() -> bool:
     """Claim the cooldown slot. True when another claim already holds it.
 
-    Checking is claiming: the SET NX starts the cooldown, so callers must not
+    Checking is claiming: the set-if-absent starts the cooldown, so callers must not
     call this speculatively. Never raises.
 
-    Fails open: a Redis outage should not stop an admin from recovering a
+    Fails open: a cache outage should not stop an admin from recovering a
     lapsed instance, and the cost of an extra proxy call is one request.
     """
     try:
-        return not get_redis_client().set(
+        return not get_cache_backend().set_if_absent(
             _LICENSE_CLAIM_COOLDOWN_KEY,
             "1",
-            nx=True,
             ex=_LICENSE_CLAIM_COOLDOWN_SEC,
         )
     except Exception as e:
@@ -93,7 +95,7 @@ def clear_claim_cooldown() -> None:
     is part of that write rather than a user retrying. Never raises.
     """
     try:
-        get_redis_client().delete(_LICENSE_CLAIM_COOLDOWN_KEY)
+        get_cache_backend().delete(_LICENSE_CLAIM_COOLDOWN_KEY)
     except Exception as e:
         logger.debug("License claim cooldown unavailable: %s", e)
 
@@ -104,10 +106,8 @@ def clear_claim_cooldown() -> None:
 _LICENSE_RECLAIM_BLOCKED_KEY = "license_reclaim_blocked"
 _LICENSE_RECLAIM_BLOCKED_TTL_SEC = 24 * 60 * 60
 
-# Statuses meaning the stored license itself was refused, not a transient fault.
 _AUTH_REJECTED_STATUSES = frozenset({401, 403})
 
-# Path to the license public key file
 _LICENSE_PUBLIC_KEY_PATH = (
     Path(__file__).parent.parent.parent.parent / "keys" / "license_public_key.pem"
 )
@@ -213,7 +213,6 @@ def verify_license_signature(license_data: str) -> LicensePayload:
         payload_json = json.dumps(original_payload, sort_keys=True)
         signature_bytes = base64.b64decode(license_obj.signature)
 
-        # Verify signature using PSS padding (modern standard)
         _verify_against_trust_set(signature_bytes, payload_json.encode())
 
         return license_obj.payload
@@ -269,7 +268,6 @@ def publish_license_cache(db_session: Session) -> None:
     Namespaces off the ambient tenant, which is what readers resolve. On
     failure the entry is dropped rather than left to serve its TTL.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import invalidate_license_cache, publish_license_metadata
 
     try:
@@ -313,7 +311,6 @@ def verify_and_store_license(
 
     Returns the incoming payload even when it was discarded as older.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import (
         acquire_license_store_lock,
         get_license,
@@ -382,7 +379,6 @@ def load_verified_license(db_session: Session) -> StoredLicense | None:
     Raises ValueError on a stored blob that does not verify. Callers must
     decide whether that is terminal, since retrying cannot fix it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     license_row = get_license(db_session)
@@ -427,7 +423,6 @@ def reclaim_license_from_control_plane(db_session: Session) -> LicensePayload:
     Reads and sets the reclaim block itself, so callers must not
     re-implement it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     stored = load_verified_license(db_session)
@@ -499,7 +494,7 @@ def resume_license_reclaim() -> None:
     except Exception as e:
         logger.warning("Failed to clear license reclaim block: %s", e)
     try:
-        get_redis_client().delete(_LICENSE_RECLAIM_DEBOUNCE_KEY)
+        get_cache_backend().delete(_LICENSE_RECLAIM_DEBOUNCE_KEY)
     except Exception as e:
         logger.warning("Failed to clear license reclaim debounce: %s", e)
 
@@ -533,20 +528,18 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
     if CACHE_BACKEND != CacheBackendType.REDIS:
         return
 
-    # A served request is the earliest chance to fetch a replacement.
     debounce_ttl = (
         int(LICENSE_RECLAIM_URGENT_INTERVAL.total_seconds())
         if is_license_reclaim_urgent(expires_at)
         else _LICENSE_RECLAIM_DEBOUNCE_TTL_SEC
     )
     try:
-        redis_client = get_redis_client()
-        # SET NX doubles as the debounce and a cross-process lock: only the
-        # first request in the window enqueues.
-        if not redis_client.set(
+        cache = get_cache_backend()
+        # Set-if-absent doubles as the debounce and a cross-process lock: only
+        # the first request in the window enqueues.
+        if not cache.set_if_absent(
             _LICENSE_RECLAIM_DEBOUNCE_KEY,
             "1",
-            nx=True,
             ex=debounce_ttl,
         ):
             return
@@ -561,7 +554,7 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
         except Exception:
             # The claim above is what stops other requests from enqueueing.
             # Holding it after a failed send would idle out the whole window.
-            redis_client.delete(_LICENSE_RECLAIM_DEBOUNCE_KEY)
+            cache.delete(_LICENSE_RECLAIM_DEBOUNCE_KEY)
             raise
         logger.info("Scheduled license reclaim (license expires %s)", expires_at.date())
     except Exception as e:
@@ -587,17 +580,14 @@ def get_license_status(
     """
     now = now or datetime.now(timezone.utc)
 
-    # Check if grace period has expired
     if grace_period_end and now > grace_period_end:
         return ApplicationStatus.GATED_ACCESS
 
-    # Check if license has expired
     if now > payload.expires_at:
         if grace_period_end and now <= grace_period_end:
             return ApplicationStatus.GRACE_PERIOD
         return ApplicationStatus.GATED_ACCESS
 
-    # License is valid
     return ApplicationStatus.ACTIVE
 
 

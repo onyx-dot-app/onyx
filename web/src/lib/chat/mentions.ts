@@ -1,0 +1,167 @@
+import {
+  MAX_MENTIONS_PER_MESSAGE,
+  type ComposedMention,
+  type Mention,
+  type PlacedMention,
+} from "@/lib/chat/types";
+import type { PickerSections } from "@/lib/skills/picker";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+
+/** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
+export const MENTION_TRIGGER = "/";
+
+/** Messages sent before `/` hold their mentions as `@name`, so placement
+ * accepts both. The composer writes only `MENTION_TRIGGER`. */
+const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
+
+const WORD_OPENERS = `([{"'“‘`;
+
+/** The `/` menu's match, ignoring case: the skills whose full name or last
+ * `:` segment starts with the query, and the integrations with a word of the
+ * name that does. A plugin command's segment also matches without its
+ * `command-` prefix. `/rev` and `/review-kit:` both find `review-kit:review`,
+ * `/rev` finds `kit:command-review`, and `/cal` finds Google Calendar. */
+export function filterMentionEntries(
+  entries: PickerSections,
+  query: string
+): PickerSections {
+  const prefix = query.toLowerCase();
+  return {
+    skills: entries.skills.filter((skill) => {
+      const name = skill.name.toLowerCase();
+      const segment = name.slice(name.lastIndexOf(":") + 1);
+      return (
+        name.startsWith(prefix) ||
+        segment.startsWith(prefix) ||
+        segment.replace(/^command-/, "").startsWith(prefix)
+      );
+    }),
+    integrations: entries.integrations.filter(({ integration }) =>
+      integration.name
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => word.startsWith(prefix))
+    ),
+  };
+}
+
+/** What a mention names: a skill by its name, an integration by its id. */
+export function mentionKey(mention: Mention): string {
+  return mention.type === "skill"
+    ? `skill:${mention.name}`
+    : `integration:${mention.integration_id}`;
+}
+
+/** A mention without the fields a record or a tile adds. */
+export function bareMention(mention: Mention): Mention {
+  return mention.type === "skill"
+    ? { type: "skill", name: mention.name }
+    : {
+        type: "integration",
+        integration_id: mention.integration_id,
+        name: mention.name,
+      };
+}
+
+function hasToken(text: string, name: string, index: number): boolean {
+  return (
+    PLACEABLE_TRIGGERS.includes(text.charAt(index)) &&
+    text.startsWith(name, index + 1)
+  );
+}
+
+/** Where each mention's tile goes in `text`, in text order. A mention with
+ * an `index` stays there when `text` has its `/name` there. Any other mention
+ * takes the first `/name` that no other tile holds and that starts a word
+ * (only opening brackets or quotes before it in its word), so a URL path or an email
+ * address keeps its text. With none, it takes the first free one inside a
+ * word, so a recorded mention keeps its tile beside a word typed against it.
+ * Longer names go first, so `/code` never takes the start of `/code-review`.
+ * Each mention gets at most one tile, and one whose `/name` is gone gets
+ * none. Text never mentions anything; this only places picked mentions. */
+export function placeMentions(
+  text: string,
+  mentions: readonly ComposedMention[],
+  // A recovered mention belongs in prose. Explicit positions still refer to the whole message.
+  prose: readonly { start: number; text: string }[] = [{ start: 0, text }]
+): PlacedMention[] {
+  const placed: PlacedMention[] = [];
+  const isFree = (index: number, length: number) =>
+    placed.every(
+      (tile) =>
+        index + length <= tile.index ||
+        tile.index + MENTION_TRIGGER.length + tile.name.length <= index
+    );
+  const unplaced: ComposedMention[] = [];
+  for (const mention of mentions) {
+    // A mention with no text to hold, such as a pending one saved without
+    // its name, gets no tile.
+    if (!mention.name) continue;
+    const length = MENTION_TRIGGER.length + mention.name.length;
+    if (
+      mention.index !== undefined &&
+      hasToken(text, mention.name, mention.index) &&
+      isFree(mention.index, length)
+    )
+      placed.push({ ...bareMention(mention), index: mention.index });
+    else unplaced.push(mention);
+  }
+  unplaced.sort((a, b) => b.name.length - a.name.length);
+  // A word start has only opening brackets or quotes between it and the
+  // whitespace before it, so a URL path or an email address is not one.
+  const startsWord = (at: number) => {
+    let start = at;
+    while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
+    return start === 0 || /\s/.test(text.charAt(start - 1));
+  };
+  const recover = (name: string) => {
+    let firstWord: number | undefined;
+    let firstToken: number | undefined;
+    for (const trigger of PLACEABLE_TRIGGERS) {
+      const token = trigger + name;
+      for (const run of prose) {
+        for (
+          let offset = run.text.indexOf(token);
+          offset !== -1;
+          offset = run.text.indexOf(token, offset + 1)
+        ) {
+          const at = run.start + offset;
+          if (!isFree(at, token.length)) continue;
+          if (startsWord(at)) {
+            if (trigger === MENTION_TRIGGER) return at;
+            firstWord ??= at;
+          }
+          firstToken ??= at;
+        }
+      }
+    }
+    return firstWord ?? firstToken;
+  };
+  for (const mention of unplaced) {
+    const index = recover(mention.name);
+    if (index !== undefined) placed.push({ ...bareMention(mention), index });
+  }
+  return placed.sort((a, b) => a.index - b.index);
+}
+
+/** The mentions a request sends: each one once, in order, without its
+ * place in the text, and only the first `MAX_MENTIONS_PER_MESSAGE`. The send
+ * and pending-message requests call it, so every entry path is bounded. */
+export function requestMentions(
+  mentions: readonly ComposedMention[]
+): Mention[] {
+  const unique = new Map<string, Mention>();
+  for (const mention of mentions) {
+    if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
+    const key = mentionKey(mention);
+    if (!unique.has(key)) unique.set(key, bareMention(mention));
+  }
+  return [...unique.values()];
+}
+
+/** A new chat whose composer starts with the skill picked as a mention.
+ * `name` is the skill's mention name (`skill`, `plugin:skill`, `onyx:pptx`);
+ * the composer drops a name its `/` menu does not offer. */
+export function skillChatHref(name: string): `/app?${string}` {
+  return `/app?${new URLSearchParams({ [SEARCH_PARAM_NAMES.SKILL]: name }).toString()}`;
+}

@@ -24,6 +24,7 @@ from ee.onyx.server.tenants.tier_management import (
     update_tenant_tier,
 )
 from ee.onyx.utils import tier as tier_module
+from onyx.cache.factory import get_cache_backend
 from onyx.redis.redis_pool import get_redis_client
 from onyx.server.settings.models import Tier
 
@@ -34,13 +35,17 @@ TEST_TENANT_ID = "tenant-tier-test"
 def _clean_tier_cache(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Wipe the tier cache before and after each test so runs are isolated."""
     monkeypatch.setattr(
-        "ee.onyx.server.tenants.tier_management.get_redis_replica_client",
-        get_redis_client,
+        "ee.onyx.server.tenants.tier_management.get_cache_backend",
+        lambda *, tenant_id, replica=False: get_cache_backend(  # noqa: ARG005
+            tenant_id=tenant_id
+        ),
     )
-    redis_client = get_redis_client(tenant_id=TEST_TENANT_ID)
-    redis_client.delete(TENANT_TIER_KEY, TENANT_TIER_MISS_KEY)
+    cache = get_cache_backend(tenant_id=TEST_TENANT_ID)
+    for key in (TENANT_TIER_KEY, TENANT_TIER_MISS_KEY):
+        cache.delete(key)
     yield
-    redis_client.delete(TENANT_TIER_KEY, TENANT_TIER_MISS_KEY)
+    for key in (TENANT_TIER_KEY, TENANT_TIER_MISS_KEY):
+        cache.delete(key)
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +127,6 @@ def test_cache_miss_lazy_refresh_caches_contractual_tier() -> None:
     cached = get_cached_tier(TEST_TENANT_ID)
     assert cached is not None
     assert cached.customer_tier == CustomerTier.BUSINESS
-    # Allow microsecond drift from ISO round-trip.
     assert cached.trial_end is not None
     assert abs((cached.trial_end - future).total_seconds()) < 1
 
@@ -134,7 +138,6 @@ def test_cached_naive_trial_end_is_treated_as_none() -> None:
     payload = json.dumps(
         {
             "customer_tier": CustomerTier.BUSINESS.value,
-            # Note: no offset → naive.
             "trial_end": "2099-01-01T12:00:00",
         }
     )
@@ -145,7 +148,6 @@ def test_cached_naive_trial_end_is_treated_as_none() -> None:
     assert cached.customer_tier == CustomerTier.BUSINESS
     assert cached.trial_end is None
 
-    # End-to-end: resolves the contractual BUSINESS.
     assert tier_module.get_tier(TEST_TENANT_ID) == Tier.BUSINESS
 
 

@@ -3,7 +3,15 @@
 import type { Route } from "next";
 import { useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
-import { Divider, Button, Presence, Spacer } from "@opal/components";
+import {
+  Divider,
+  Button,
+  Presence,
+  Spacer,
+  Text,
+  TextButton,
+} from "@opal/components";
+import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {
   IconFunctionComponent,
@@ -14,6 +22,7 @@ import type {
 } from "@opal/types";
 import { spacingToRem } from "@opal/shared";
 import {
+  Fragment,
   HtmlHTMLAttributes,
   createContext,
   useContext,
@@ -24,14 +33,9 @@ import {
 } from "react";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
-// Imported from their own files: these indexes pull in @opal/layouts.
 import { PageLoader } from "@opal/loaders/page-loader/components";
 import { ErrorState } from "@opal/layouts/states/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-
-// ---------------------------------------------------------------------------
-// Root
-// ---------------------------------------------------------------------------
 
 const widthClasses: Record<
   Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">,
@@ -130,23 +134,53 @@ function SettingsRoot({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
+/** A page above the open one in a header's trail: a link with `href`, else a
+ * button. */
+export interface SettingsTrailItem {
+  label: string | RichStr;
+  /** Opens the page through the app's navigation, at the same scroll. */
+  href?: string;
+  /** Runs first; `event.preventDefault()` keeps a link from opening. */
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+}
 
-export interface SettingsHeaderProps {
+/** A title row with an icon, which can be edited in place. */
+interface SettingsHeaderTitle {
+  trail?: undefined;
   icon?: IconFunctionComponent;
   /** Extra icons after `icon` in the title's icon row; see `Content`. */
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
-  title: string | RichStr;
-  description?: string | RichStr;
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
   /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
   editButton?: "hover" | "rest";
   /** Called when the user commits a title edit. */
   onTitleChange?: (newTitle: string) => void;
+}
+
+/** A title row that continues a trail; it has no icon and no edit. */
+interface SettingsHeaderTrail {
+  /**
+   * The pages above this one, outermost first. The title row reads
+   * `Plugins › GitHub › title` in the title's headline font, each page a
+   * muted link back to it.
+   */
+  trail: SettingsTrailItem[];
+  icon?: never;
+  moreIcon1?: never;
+  moreIcon2?: never;
+  editable?: never;
+  editButton?: never;
+  onTitleChange?: never;
+}
+
+export type SettingsHeaderProps = (
+  | SettingsHeaderTitle
+  | SettingsHeaderTrail
+) & {
+  title: string | RichStr;
+  description?: string | RichStr;
   children?: React.ReactNode;
   /**
    * Controls on the right of the title block, left to right. The header lays
@@ -155,6 +189,8 @@ export interface SettingsHeaderProps {
    */
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
+  /** A link back to the parent page, above the title. */
+  back?: React.ReactNode;
   /**
    * Renders a secondary Cancel as the first action. `true` goes back within
    * the app (`clampedBack`), or to `/` when the page was not reached within
@@ -163,7 +199,7 @@ export interface SettingsHeaderProps {
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
-}
+};
 
 /**
  * Sticky header for settings pages. Shows a scroll shadow when the page
@@ -182,6 +218,8 @@ function SettingsHeader({
   children,
   actions,
   stackActionsOnMobile = false,
+  back,
+  trail,
   cancel = false,
   divider,
 }: SettingsHeaderProps) {
@@ -274,25 +312,68 @@ function SettingsHeader({
       <Spacer rem={3.25} />
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
+        {back && <div className="-mb-4 self-start">{back}</div>}
         <div
           className={cn(
             "flex w-full items-start justify-between gap-4",
             stackActionsOnMobile && "flex-col sm:flex-row"
           )}
         >
-          <div aria-label="admin-page-title">
-            <Content
-              font="heading-headline"
-              orientation="stacked"
-              icon={Icon}
-              moreIcon1={moreIcon1}
-              moreIcon2={moreIcon2}
-              title={title}
-              description={description}
-              editable={editable}
-              editButton={editButton}
-              onTitleChange={onTitleChange}
-            />
+          <div aria-label="admin-page-title" className="min-w-0">
+            {trail ? (
+              <>
+                {/* The h1 is the open page; the pages above lead into it.
+                    Every part is the title as `Content` draws it: the same
+                    font, breaking a long name to fit. */}
+                <div className="flex flex-wrap items-center gap-x-1">
+                  {trail.map((item, index) => (
+                    <Fragment key={index}>
+                      <TextButton
+                        font="heading-headline"
+                        wordWrap="wrap-anywhere"
+                        href={item.href}
+                        scroll={false}
+                        onClick={item.onClick}
+                      >
+                        {item.label}
+                      </TextButton>
+                      {/* The headline's icon size: one line less 4px. */}
+                      <SvgChevronRight
+                        size={32}
+                        className="shrink-0 stroke-text-03 rtl:rotate-180"
+                      />
+                    </Fragment>
+                  ))}
+                  <Text
+                    as="h1"
+                    font="heading-headline"
+                    color="text-04"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {title}
+                  </Text>
+                </div>
+                {description && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {description}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Content
+                font="heading-headline"
+                orientation="stacked"
+                headingLevel={1}
+                icon={Icon}
+                moreIcon1={moreIcon1}
+                moreIcon2={moreIcon2}
+                title={title}
+                description={description}
+                editable={editable}
+                editButton={editButton}
+                onTitleChange={onTitleChange}
+              />
+            )}
           </div>
           {hasActions && (
             <div
@@ -340,17 +421,20 @@ function SettingsHeader({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body
-// ---------------------------------------------------------------------------
-
 type SettingsBodyProps = WithoutStyles<HtmlHTMLAttributes<HTMLDivElement>> & {
   /** Space between sections, as a spacing step (`N / 4` rem). @default 8 */
   gap?: Spacing;
+  /** Space above the first section, as a spacing step. @default 6 */
+  paddingTop?: Spacing;
 };
 
 /** The page body. It renders the loading state and animation set on `Root`. */
-function SettingsBody({ gap = 8, children, ...props }: SettingsBodyProps) {
+function SettingsBody({
+  gap = 8,
+  paddingTop = 6,
+  children,
+  ...props
+}: SettingsBodyProps) {
   const { animateEnter, loading, error, pageTitle } =
     useContext(SettingsPageContext);
   const strings = useOpalStrings();
@@ -366,8 +450,8 @@ function SettingsBody({ gap = 8, children, ...props }: SettingsBodyProps) {
   );
   const body = (
     <div
-      className="pt-6 pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
-      style={{ gap: spacingToRem(gap) }}
+      className="pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
+      style={{ gap: spacingToRem(gap), paddingTop: spacingToRem(paddingTop) }}
       {...props}
     >
       {content}
@@ -380,10 +464,6 @@ function SettingsBody({ gap = 8, children, ...props }: SettingsBodyProps) {
     body
   );
 }
-
-// ---------------------------------------------------------------------------
-// Loading
-// ---------------------------------------------------------------------------
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
@@ -408,10 +488,6 @@ function SettingsLoading({
     </SettingsRoot>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   SettingsRoot as Root,

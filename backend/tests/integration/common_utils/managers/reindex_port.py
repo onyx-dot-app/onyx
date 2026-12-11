@@ -1,7 +1,7 @@
 import time
 from typing import Any
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID
 from onyx.db.enums import ConnectorCredentialPairStatus, SwitchoverType
@@ -75,7 +75,7 @@ class ReindexPortManager:
         passage_prefix: str | None = None,
         index_name: str | None = None,
         settings_overrides: dict[str, Any] | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Reindex to the current embedding model (a new ALT index). With no vector
         setting changed, the port copies the stored vectors; a changed
         `passage_prefix` makes it re-embed. Unset `vector_quantization` /
@@ -188,12 +188,13 @@ class ReindexPortManager:
             print(
                 f"Waiting for the occupied index name to be reclaimed: {elapsed:.1f}s"
             )
+            # Each refused POST restarts the reclaim, so retry slowly.
             time.sleep(5)
 
     @staticmethod
     def cancel_reindex_response(
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Revert the in-progress reindex, returning the raw response so a caller can
         assert on a rejection; use `cancel_reindex` when it must succeed."""
         return client.post(
@@ -260,7 +261,7 @@ class ReindexPortManager:
                     f"Reindex port did not complete within {timeout}s: {progress}"
                 )
             print(f"Waiting for reindex port: {progress} elapsed={elapsed:.1f}s")
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_swap(
@@ -286,4 +287,4 @@ class ReindexPortManager:
                     f"Index swap did not happen within {timeout}s "
                     f"(still {original_index_name})"
                 )
-            time.sleep(5)
+            time.sleep(1)

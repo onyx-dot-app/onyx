@@ -33,7 +33,6 @@ func TestSignalPIDFile(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no SIGHUP")
 	}
-	// A process that has exited.
 	c := exec.Command("true")
 	if err := c.Run(); err != nil {
 		t.Fatal(err)

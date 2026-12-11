@@ -8,6 +8,11 @@ are returned as-is with no wrapping. Uses Radix Tooltip primitives internally.
 Hover is Radix's to track. There is no controlled `open` — use `suppressed` to turn a tooltip
 off while keeping the trigger mounted.
 
+A press on a disabled control (`aria-disabled="true"`) inside the trigger does not close the
+tooltip. It closes on blur or when the pointer leaves. A row's `disabledTooltip` follows the row's
+hover instead: it opens over the row and closes when the pointer leaves the row. For a labeled input, give the reason as its row's `disabledTooltip` (see the input
+layouts README); other inputs take a `tooltip` prop.
+
 ## Props
 
 | Prop            | Type                                     | Default    | Description                                                                                                    |
@@ -58,6 +63,6 @@ import { Tooltip } from "@opal/components";
   `suppressed` when the children hold state that is tied to the node: a ref that a measurement or
   an observer reads, a running animation, or focus. A remount costs nothing otherwise, so a plain
   conditional stays right for the usual "no tooltip in this state" case.
-- A suppressed tooltip prevents the default of pointer moves over its trigger, so it never opens in
-  Radix's state and never closes an enclosing tooltip. An enclosing tooltip therefore opens only
-  from pointer moves outside the suppressed trigger.
+- A suppressed tooltip prevents the default of pointer moves over its trigger and of focus inside
+  it, so it never opens in Radix's state and never closes another open tooltip. An enclosing
+  tooltip therefore opens only from pointer moves or focus outside the suppressed trigger.

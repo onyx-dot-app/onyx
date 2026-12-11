@@ -48,7 +48,6 @@ def mt_cloud_telemetry(
     if not MULTI_TENANT:
         return
 
-    # Automatically include tenant_id in properties
     all_properties = {**properties} if properties else {}
     if properties and "tenant_id" in properties:
         logger.warning(

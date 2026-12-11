@@ -5,7 +5,7 @@ import { ensureImageGenerationEnabled } from "@tests/e2e/utils/agentUtils";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 test.describe("LLM Ordering", () => {
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -13,25 +13,25 @@ test.describe("LLM Ordering", () => {
 
     const apiClient = new OnyxApiClient(page.request);
 
-    // Create image generation config so the checkbox appears
+    // Create image generation model so the checkbox appears
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `test-image-gen-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image generation config: ${error}`);
+      console.warn(`Failed to create image generation model: ${error}`);
     }
   });
 
   test.afterEach(async ({ page }) => {
     const apiClient = new OnyxApiClient(page.request);
 
-    if (imageGenConfigId !== null) {
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
-        imageGenConfigId = null;
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
+        imageGenProviderId = null;
       } catch (error) {
-        console.warn(`Failed to delete image gen config: ${error}`);
+        console.warn(`Failed to delete image gen model: ${error}`);
       }
     }
   });

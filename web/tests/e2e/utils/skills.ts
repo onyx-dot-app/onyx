@@ -14,16 +14,20 @@ export function uniqueSkillName(prefix: string): string {
     .slice(2, 6)}`;
 }
 
+function skillDescription(name: string): string {
+  return `E2E skill ${name}`;
+}
+
 export async function createSkill(
   request: APIRequestContext,
   name: string,
   instructions: string,
   options: { publish?: boolean } = {}
 ): Promise<CreatedSkill> {
-  const res = await request.post("/api/skills/custom/editor", {
+  const res = await request.post("/api/plugins/editor", {
     multipart: {
       name,
-      description: `E2E skill ${name}`,
+      description: skillDescription(name),
       instructions_markdown: instructions,
       auto_enable: "true",
       ...(options.publish
@@ -35,12 +39,29 @@ export async function createSkill(
   return res.json();
 }
 
+/** The `<skill>` message that a pick of a `createSkill` skill gives the model:
+ * its whole SKILL.md, frontmatter included. */
+export function skillMessage(name: string, instructions: string): string {
+  const skillMd = `---\nname: ${name}\ndescription: ${skillDescription(
+    name
+  )}\n---\n\n${instructions}\n`;
+  return `<skill>\n<name>${name}</name>\n${skillMd}\n</skill>`;
+}
+
+export async function deleteSkill(
+  request: APIRequestContext,
+  skillId: string
+): Promise<void> {
+  const res = await request.delete(`/api/plugins/${skillId}`);
+  expect(res.ok(), await res.text()).toBeTruthy();
+}
+
 export async function editSkillInstructions(
   request: APIRequestContext,
   skillId: string,
   instructions: string
 ): Promise<CreatedSkill> {
-  const res = await request.patch(`/api/skills/custom/${skillId}`, {
+  const res = await request.patch(`/api/plugins/${skillId}`, {
     data: { instructions_markdown: instructions },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
@@ -52,7 +73,7 @@ export async function shareSkillWithEditor(
   skillId: string,
   userId: string
 ): Promise<void> {
-  const res = await request.patch(`/api/skills/custom/${skillId}/share`, {
+  const res = await request.patch(`/api/plugins/${skillId}/share`, {
     data: { user_shares: [{ user_id: userId, permission: "EDITOR" }] },
   });
   expect(res.ok(), await res.text()).toBeTruthy();

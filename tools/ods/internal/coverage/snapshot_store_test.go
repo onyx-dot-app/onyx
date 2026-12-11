@@ -12,7 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/s3"
 )
 
-// fakeObjects is an in-memory stand-in for the bucket, keyed by s3 URL.
 type fakeObjects struct {
 	contents map[string][]byte
 	// fetchErr, when set, is what every fetch returns instead.

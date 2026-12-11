@@ -16,16 +16,12 @@ class GoogleDrivePermissionDetails(BaseModel):
     # different from the `type` field within `GoogleDrivePermission`
     # Sometimes can be not, although not sure why...
     permission_type: str | None
-    # this is "reader", "writer", "owner", etc.
     role: str
-    # this is the id of the parent permission
     inherited_from: str | None
 
 
 class GoogleDrivePermission(BaseModel):
     id: str
-    # groups are also represented as email addresses within Drive
-    # will be None for domain/global permissions
     email_address: str | None
     type: PermissionType
     domain: str | None  # only applies to domain permissions

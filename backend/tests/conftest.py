@@ -1,6 +1,11 @@
 """Root conftest — shared fixtures available to all test directories."""
 
+import gc
 import os
+
+# Automatic GC passes over the thousands of modules imported during
+# collection cost seconds; pytest_runtestloop freezes them out and re-enables.
+gc.disable()
 
 # LiteLLM downloads its model cost map at import time unless this is set, so
 # capability and pricing assertions would otherwise depend on upstream data
@@ -16,6 +21,12 @@ from onyx.utils.variable_functionality import (  # noqa: E402
     fetch_versioned_implementation,
     global_version,
 )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtestloop(session: pytest.Session) -> None:  # noqa: ARG001
+    gc.freeze()
+    gc.enable()
 
 
 @contextmanager
@@ -38,6 +49,29 @@ def enable_ee() -> Generator[None, None, None]:
     """Temporarily enable EE mode for a single test."""
     with _ee_enabled():
         yield
+
+
+@pytest.fixture()
+def enterprise_audit(
+    enable_ee: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    """Enable EE and resolve every tenant to the Enterprise tier, so the audit
+    stream writes events. Clears the audit tier cache before and after, and
+    keeps status-page counts out of the cache."""
+    from ee.onyx.utils import audit as ee_audit
+    from ee.onyx.utils import credential_audit as ee_credential_audit
+    from ee.onyx.utils import tier
+    from onyx.server.settings.models import Tier
+
+    monkeypatch.setattr(tier, "get_tier", lambda tenant_id=None: Tier.ENTERPRISE)  # noqa: ARG005
+    monkeypatch.setattr(ee_audit, "record_event", lambda *_args: None)
+    monkeypatch.setattr(ee_credential_audit, "record_event", lambda *_args: None)
+    ee_audit._tier_cache.clear()
+    try:
+        yield
+    finally:
+        ee_audit._tier_cache.clear()
 
 
 @pytest.fixture(scope="module")

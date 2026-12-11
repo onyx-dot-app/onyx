@@ -96,7 +96,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_vm_size       = coalesce(var.main_node_vm_size, local.sizing.main_node_vm_size)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)
@@ -189,7 +188,7 @@ module "storage" {
   allowed_subnet_ids       = var.restrict_storage_to_cluster ? [local.aks_subnet_id] : []
 }
 
-# Craft sandbox session archives, in their own account so the expiry policy
+# chat sandbox session archives, in their own account so the expiry policy
 # and the customer-managed key touch nothing else. No identity gets a data
 # role on it: the api_server will hand out SAS URLs.
 # The archive's expiry rules must never land on the file store account.

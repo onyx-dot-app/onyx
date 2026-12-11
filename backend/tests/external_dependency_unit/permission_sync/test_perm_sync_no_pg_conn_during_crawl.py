@@ -115,8 +115,6 @@ def test_no_db_connection_held_during_crawl(
         fetch_all_existing_docs_ids_fn: FetchAllDocumentsIdsFunction,
         callback: IndexingHeartbeatInterface | None,  # noqa: ARG001
     ) -> Generator[ElementExternalAccess, None, None]:
-        # stands in for the source crawl: the long stretch between the task's
-        # own DB queries
         checked_out_during_crawl.append(pool.checkedout() - baseline)
         # connectors query the DB mid-crawl, so this must work on a fresh session
         fetched_existing_ids.append(fetch_all_existing_docs_ids_fn())
@@ -124,9 +122,7 @@ def test_no_db_connection_held_during_crawl(
 
     _run_perm_sync(synced_cc_pair.id, _fake_doc_sync)
 
-    # the crawl ran...
     assert len(checked_out_during_crawl) == 1
-    # ...with no connection checked out by the task at that moment
     assert checked_out_during_crawl[0] == 0
     assert fetched_existing_ids == [[]]
 

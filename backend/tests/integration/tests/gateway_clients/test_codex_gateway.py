@@ -11,7 +11,7 @@ Test Suite:
 import tempfile
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -36,6 +36,11 @@ def _write_codex_config(codex_home: str, provider: DATestLLMProvider) -> None:
         f"""
 model_provider = "{_PROVIDER_KEY}"
 model = "{model}"
+
+# Codex syncs the curated plugin marketplace into CODEX_HOME/.tmp with git
+# subprocesses that outlive `codex exec`, which races the temp dir cleanup.
+[features]
+plugins = false
 
 [model_providers.{_PROVIDER_KEY}]
 name = "Onyx Gateway"
@@ -96,7 +101,7 @@ def test_encrypted_reasoning_statelessness(
     model = f"{openai_provider.id}/{OPENAI_MODEL_NAME}"
     headers = {"Authorization": f"Bearer {gateway_pat.token}"}
 
-    first = httpx.post(
+    first = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers=headers,
         json={
@@ -119,7 +124,7 @@ def test_encrypted_reasoning_statelessness(
     assert reasoning_items, "expected an encrypted reasoning item in the output"
     assert any(item.get("encrypted_content") for item in reasoning_items)
 
-    second = httpx.post(
+    second = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers=headers,
         json={
@@ -143,7 +148,7 @@ def test_encrypted_reasoning_statelessness(
 def test_previous_response_id_refused(
     gateway_pat: DATestPAT, openai_provider: DATestLLMProvider
 ) -> None:
-    response = httpx.post(
+    response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={
@@ -160,7 +165,7 @@ def test_previous_response_id_refused(
 def test_mcp_tool_refused(
     gateway_pat: DATestPAT, openai_provider: DATestLLMProvider
 ) -> None:
-    response = httpx.post(
+    response = httpx2.post(
         f"{API_SERVER_URL}/gateway/v1/responses",
         headers={"Authorization": f"Bearer {gateway_pat.token}"},
         json={

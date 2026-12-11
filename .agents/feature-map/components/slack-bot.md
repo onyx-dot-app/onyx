@@ -97,10 +97,21 @@ process_slack_event                                  per event
 
 **Process and tenancy.** `onyx/onyxbot/slack/listener.py` runs as its own
 process (the supervisord `slack_bot` program, the Helm `slackbot` deployment). A
-Redis lock per tenant (`OnyxRedisLocks.SLACK_BOT_LOCK`) lets one pod own a
+Cache lock per tenant (`OnyxRedisLocks.SLACK_BOT_LOCK`) lets one pod own a
 tenant's sockets. Token changes and deleted bots reach the sockets only at the
 next acquisition cycle. Until then `prefilter_requests` drops events for a
 missing or disabled bot.
+
+**Database sessions.** The bot holds no database session across a Slack API
+call, the chat turn, the embedding model warm-up, or a socket client start.
+Each step reads what it needs in a short session and then closes it. A write
+opens its own short session; user provisioning reads and writes in one. ORM
+rows that pass between steps are detached, so read a relationship inside the
+session that loads the row. Passing a session
+into `handle_regular_answer` or `handle_standard_answers` would hold a
+connection for the whole LLM turn.
+`backend/tests/external_dependency_unit/slack_bot/test_slack_bot_releases_db_connection.py`
+checks the message, standard-answer and startup paths.
 
 **Identity.** `handle_message` provisions every sender who passes the channel
 filters and has a resolvable email

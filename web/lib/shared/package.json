@@ -24,7 +24,8 @@
     },
     "./utils": {
       "types": "./dist/utils/index.d.ts",
-      "import": "./dist/utils/index.js"
+      "import": "./dist/utils/index.js",
+      "default": "./dist/utils/index.js"
     },
     "./tokens.css": "./dist/tokens.css",
     "./typography.css": "./dist/typography.css",

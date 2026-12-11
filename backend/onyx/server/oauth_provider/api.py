@@ -14,10 +14,9 @@ from onyx.auth.constants import (
     OAUTH_PROVIDER_SECRET_PATTERN,
 )
 from onyx.auth.permissions import has_global_permission, require_permission
-from onyx.auth.schemas import AuthBackend
 from onyx.auth.users import current_limited_user, get_jwt_strategy
 from onyx.configs import app_configs
-from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME, AuthBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import User
@@ -51,6 +50,12 @@ from onyx.server.oauth_provider.models import (
 )
 from onyx.server.oauth_provider.provider import OnyxOAuthProvider
 from onyx.server.settings.store import load_settings
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import UsageCredentialIdentity, get_current_tenant_id
 from shared_configs.enums import UsageCredentialType
@@ -276,5 +281,13 @@ def disconnect_client(
         session.commit()
     if not revoked:
         raise OnyxError(OnyxErrorCode.NOT_FOUND)
+    emit_audit_event(
+        AuditAction.OAUTH_GRANT_REVOKE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="oauth_grant",
+        resource_id=str(grant_id),
+        extra={"source": "user_disconnect"},
+    )
     response.headers.update(NO_STORE_HEADERS)
     return {"revoked": True}

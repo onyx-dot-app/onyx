@@ -4,18 +4,53 @@ inputs:
   devcontainer-image:
     description: "Fully qualified devcontainer image reference (registry:tag)"
     required: true
+  compose-services:
+    description: "Space-separated services to start from deployment/docker_compose while uv installs dependencies."
+    required: false
+    default: ""
   save-cache:
-    description: "Save the uv cache when the key missed. Set it on one job per run, so parallel shards do not all upload."
+    description: "Save the venv and the uv cache when their keys missed. Set it on one job per run, so parallel shards do not all upload."
     required: false
     default: "false"
 runs:
   using: "composite"
   steps:
+    # Image pulls take longer than the uv cache restore, so they start first
+    # and run in the background across both.
+    - name: Start image pulls and Docker services
+      shell: bash
+      env:
+        DEVCONTAINER_IMAGE: ${{ inputs.devcontainer-image }}
+        COMPOSE_SERVICES: ${{ inputs.compose-services }}
+        WORKSPACE: ${{ github.workspace }}
+        STATE_DIR: ${{ runner.temp }}/service-start
+      run: |
+        mkdir -p "$STATE_DIR"
+        nohup docker pull --quiet "$DEVCONTAINER_IMAGE" > "$STATE_DIR/pull.log" 2>&1 &
+        if [[ -n "$COMPOSE_SERVICES" ]]; then
+          read -ra services <<< "$COMPOSE_SERVICES"
+          cd "$WORKSPACE/deployment/docker_compose"
+          nohup bash -c 'docker compose up -d --quiet-pull --wait --wait-timeout 300 "$@"; echo $? > "$STATE_DIR/compose.status"' \
+            _ "${services[@]}" > "$STATE_DIR/compose.log" 2>&1 &
+        fi
+
+    # The synced venv with compiled bytecode. A hit makes `uv sync` a no-op and
+    # skips the compile that every Python process otherwise pays on first import.
+    # The venv links to the Python inside the image, so the Dockerfile is in the key.
+    # The image digest is not: it changes on each rebuild of the same Dockerfile.
     # The RunsOn S3 cache has no size cap. On GitHub-hosted runners runs-on/cache
     # falls back to the 10 GB GitHub cache, so skip it there.
+    - name: Restore venv
+      id: venv-cache
+      if: runner.environment == 'self-hosted'
+      uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      with:
+        path: ${{ github.workspace }}/.venv
+        key: ${{ runner.os }}-${{ runner.arch }}-venv-${{ hashFiles('uv.lock', '.devcontainer/Dockerfile') }}
+
     - name: Restore uv cache
       id: uv-cache
-      if: runner.environment == 'self-hosted'
+      if: runner.environment == 'self-hosted' && steps.venv-cache.outputs.cache-hit != 'true'
       uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ${{ runner.temp }}/uv-cache
@@ -25,27 +60,51 @@ runs:
 
     # The cache is a separate bind mount from /workspace, so uv cannot hardlink
     # across them. UV_LINK_MODE=copy skips the failed hardlink attempt.
+    # `docker run` waits for the image pull above, which holds the same layers.
     - name: Sync deps in devcontainer
       shell: bash
       env:
         DEVCONTAINER_IMAGE: ${{ inputs.devcontainer-image }}
+        COMPOSE_SERVICES: ${{ inputs.compose-services }}
         WORKSPACE: ${{ github.workspace }}
         UV_CACHE_HOST_DIR: ${{ runner.temp }}/uv-cache
+        STATE_DIR: ${{ runner.temp }}/service-start
+        # Compile only in the job that saves the venv to the cache.
+        UV_COMPILE_BYTECODE: ${{ runner.environment == 'self-hosted' && inputs.save-cache == 'true' && steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
       run: |
+        set -e
         mkdir -p "${UV_CACHE_HOST_DIR}"
         docker run --rm \
           -v "${WORKSPACE}:/workspace" \
           -v "${UV_CACHE_HOST_DIR}:/uv-cache" \
           -e UV_CACHE_DIR=/uv-cache \
           -e UV_LINK_MODE=copy \
+          -e UV_COMPILE_BYTECODE \
           -w /workspace \
           "${DEVCONTAINER_IMAGE}" \
           uv sync --frozen --no-group model_server
+
+        if [[ -n "$COMPOSE_SERVICES" ]]; then
+          until [[ -s "$STATE_DIR/compose.status" ]]; do sleep 1; done
+          cat "$STATE_DIR/compose.log"
+          exit "$(cat "$STATE_DIR/compose.status")"
+        fi
+
+    - name: Save venv
+      if: >-
+        runner.environment == 'self-hosted' &&
+        inputs.save-cache == 'true' &&
+        steps.venv-cache.outputs.cache-hit != 'true'
+      uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      with:
+        path: ${{ github.workspace }}/.venv
+        key: ${{ steps.venv-cache.outputs.cache-primary-key }}
 
     - name: Save uv cache
       if: >-
         runner.environment == 'self-hosted' &&
         inputs.save-cache == 'true' &&
+        steps.venv-cache.outputs.cache-hit != 'true' &&
         steps.uv-cache.outputs.cache-hit != 'true'
       uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:

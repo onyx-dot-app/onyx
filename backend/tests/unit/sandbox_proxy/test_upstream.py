@@ -14,6 +14,7 @@ from onyx.sandbox_proxy.destination_policy import (
     pin_destination,
     resolve_destination,
 )
+from tests.unit.sandbox_proxy.conftest import bind_same_port
 
 if TYPE_CHECKING:
     from socket import _RetAddress
@@ -153,14 +154,10 @@ def test_connection_falls_back_without_resolving_hostname_again(
         await writer.wait_closed()
 
     async def exercise() -> None:
-        upstream: asyncio.Server = await asyncio.start_server(serve, live_host, 0)
+        live_socket, refused = bind_same_port(live_host, refused_host)
+        upstream: asyncio.Server = await asyncio.start_server(serve, sock=live_socket)
         port: int = upstream.sockets[0].getsockname()[1]
-        # Check the other family's port is free, then close it to get refusal.
-        with socket.socket(
-            socket.AF_INET6 if ":" in refused_host else socket.AF_INET
-        ) as refused:
-            refused.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            refused.bind((refused_host, port))
+        # Bound without listening so the other family deterministically refuses TCP.
         try:
             addresses = resolve_destination(
                 parse_destination_policy(f"http://origin.example:{port}"),
@@ -181,6 +178,7 @@ def test_connection_falls_back_without_resolving_hostname_again(
                 writer.close()
                 await writer.wait_closed()
         finally:
+            refused.close()
             upstream.close()
             await upstream.wait_closed()
 

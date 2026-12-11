@@ -40,7 +40,7 @@ def test_delete_user_nulls_out_document_set_ownership(
 ) -> None:
     user = _mock_user()
     db_session = MagicMock()
-    db_session.scalar.return_value = None
+    db_session.scalars.return_value.all.return_value = []
 
     query_chains: dict[type, MagicMock] = {}
 
@@ -78,7 +78,7 @@ def test_delete_user_cleans_up_join_tables(
 ) -> None:
     user = _mock_user()
     db_session = MagicMock()
-    db_session.scalar.return_value = None
+    db_session.scalars.return_value.all.return_value = []
 
     query_chains: dict[type, MagicMock] = {}
 
@@ -91,7 +91,6 @@ def test_delete_user_cleans_up_join_tables(
 
     delete_user_from_db(user, db_session)
 
-    # Join tables should be deleted (not updated)
     for model in [DocumentSet__User, Persona__User, User__UserGroup, SamlAccount]:
         chain = query_chains[model]
         chain.filter.return_value.delete.assert_called_once()
@@ -107,7 +106,7 @@ def test_delete_user_commits_and_removes_invited(
 ) -> None:
     user = _mock_user(email="deleted@example.com")
     db_session = MagicMock()
-    db_session.scalar.return_value = None
+    db_session.scalars.return_value.all.return_value = []
     db_session.query.return_value = _make_query_chain()
 
     delete_user_from_db(user, db_session)
@@ -130,7 +129,7 @@ def test_delete_user_deletes_oauth_accounts(
     oauth2 = MagicMock()
     user.oauth_accounts = [oauth1, oauth2]
     db_session = MagicMock()
-    db_session.scalar.return_value = None
+    db_session.scalars.return_value.all.return_value = []
     db_session.query.return_value = _make_query_chain()
 
     delete_user_from_db(user, db_session)

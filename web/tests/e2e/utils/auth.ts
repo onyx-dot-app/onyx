@@ -52,7 +52,6 @@ export async function loginAsWorkerUser(
   await apiLogin(page, email, password);
 }
 
-// Generate a random email and password for throwaway test users.
 const generateRandomCredentials = () => {
   const randomString = Math.random().toString(36).substring(2, 10);
   const specialChars = "!@#$%^&*()_+{}[]|:;<>,.?~";

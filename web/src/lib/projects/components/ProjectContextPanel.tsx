@@ -4,6 +4,10 @@ import { IconLoader } from "@opal/loaders";
 import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useDropzone } from "react-dropzone";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { DEFAULT_CONTEXT_TOKENS } from "@/lib/constants";
 import { useProjectsContext } from "@/lib/projects/providers";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { UserFileStatus, type ProjectFile } from "@/lib/projects/types";
@@ -25,19 +29,33 @@ import {
 
 export interface ProjectContextPanelProps {
   projectTokenCount?: number;
-  availableContextTokens?: number;
+  /** The agent a new chat in this project uses; its budget bounds the files. */
+  agentId?: number;
+  /** Without an LLM provider the backend cannot size the budget. */
+  hasAnyProvider: boolean;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
 }
 
 export default function ProjectContextPanel({
   projectTokenCount = 0,
-  availableContextTokens = 128_000,
+  agentId,
+  hasAnyProvider,
   setPresentingDocument,
 }: ProjectContextPanelProps) {
   const t = useTranslations("chat");
+  // Mirrors `MaxSelectedDocumentTokens` in chat_backend.py. A failed first
+  // fetch leaves no data, so the default applies.
+  const { data: agentBudget } = useSWR<{ max_tokens: number }>(
+    hasAnyProvider && agentId !== undefined
+      ? SWR_KEYS.maxSelectedDocumentTokens(agentId)
+      : null,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+  const availableContextTokens =
+    agentBudget?.max_tokens ?? DEFAULT_CONTEXT_TOKENS;
   const addInstructionModal = useCreateModal();
   const projectFilesModal = useCreateModal();
-  // Convert ProjectFile to MinimalOnyxDocument format for viewing
   const handleOnView = useCallback(
     (file: ProjectFile) => {
       if (!setPresentingDocument) return;
@@ -45,6 +63,7 @@ export default function ProjectContextPanel({
       const documentForViewer: MinimalOnyxDocument = {
         document_id: `project_file__${file.file_id}`,
         semantic_identifier: file.name,
+        file_id: file.file_id,
       };
 
       setPresentingDocument(documentForViewer);
@@ -105,8 +124,6 @@ export default function ProjectContextPanel({
 
   if (!currentProjectId) return null; // no selection yet
 
-  // Detect if there are any non-image files in the displayed files
-  // to determine if images should be compact
   const displayedFiles = allCurrentProjectFiles.slice(0, 4);
   const shouldCompactImages = hasNonImageFiles(displayedFiles);
 
@@ -218,7 +235,6 @@ export default function ProjectContextPanel({
             <IconLoader />
           ) : allCurrentProjectFiles.length > 0 ? (
             <>
-              {/* Mobile / small screens: just show a button to view files */}
               <div className="sm:hidden">
                 <LineItemButton
                   font="main-ui-action"
@@ -230,7 +246,6 @@ export default function ProjectContextPanel({
                 />
               </div>
 
-              {/* Desktop / larger screens: show previews with optional View All */}
               <div className="hidden sm:flex gap-1 relative items-center">
                 {allCurrentProjectFiles.slice(0, 4).map((f) => (
                   <FileCard

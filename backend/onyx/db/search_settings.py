@@ -11,6 +11,7 @@ from onyx.context.search.models import SavedSearchSettings
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     IndexingStatus,
+    VectorQuantization,
 )
 from onyx.db.llm import fetch_embedding_provider
 from onyx.db.models import (
@@ -281,7 +282,6 @@ def active_secondary_port_target(db_session: Session) -> SearchSettings | None:
 def get_active_search_settings(db_session: Session) -> ActiveSearchSettings:
     """Returns active search settings. Secondary search settings may be None."""
 
-    # Get the primary and secondary search settings
     primary_search_settings = get_current_search_settings(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
     return ActiveSearchSettings(
@@ -370,6 +370,17 @@ def update_search_settings_status(
     search_settings: SearchSettings, new_status: IndexModelStatus, db_session: Session
 ) -> None:
     update_search_settings_status__no_commit(search_settings, new_status, db_session)
+    db_session.commit()
+
+
+def update_search_settings_vector_quantization(
+    search_settings: SearchSettings,
+    vector_quantization: VectorQuantization,
+    db_session: Session,
+) -> None:
+    """Quantization is part of the index mapping: change it only before the
+    index of these settings exists."""
+    search_settings.vector_quantization = vector_quantization
     db_session.commit()
 
 

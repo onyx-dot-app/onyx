@@ -107,9 +107,9 @@ Example with tool and model configuration:
   },
   {
     "input": {
-      "message": "Calculate 2 + 2"
+      "message": "Draw a picture of a cat"
     },
-    "expected_tools": ["PythonTool"],
+    "expected_tools": ["ImageGenerationTool"],
     "temperature": 0.5
   }
 ]
@@ -161,7 +161,6 @@ The following built-in tool types can be used:
 - `SearchTool`: Internal document search
 - `WebSearchTool`: Internet/web search
 - `ImageGenerationTool`: Image generation
-- `PythonTool`: Python code execution
 - `OpenURLTool`: Open and read URLs
 
 ### Braintrust Dashboard

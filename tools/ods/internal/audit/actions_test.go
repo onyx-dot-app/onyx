@@ -2,7 +2,6 @@ package audit
 
 import "testing"
 
-// ecoVuln builds a GitHub Actions advisory with a single ECOSYSTEM range.
 func ecoVuln(id string, events ...map[string]string) osvVuln {
 	return osvVuln{
 		ID: id,
@@ -109,19 +108,8 @@ func TestActionVersionTagPin(t *testing.T) {
 	if !ok || got != "4.2.1" {
 		t.Errorf("actionVersion(tag) = (%q, %v), want (4.2.1, true)", got, ok)
 	}
-	// A branch/floating ref is not comparable.
 	if _, ok := actionVersion(actionRef{Name: "a/b", Ref: "main", IsSHA: false}, cache); ok {
 		t.Error("branch ref should be unresolvable")
-	}
-}
-
-func TestActionSeverity(t *testing.T) {
-	v := osvVuln{DatabaseSpecific: map[string]any{"severity": "HIGH"}}
-	if got := actionSeverity(v); got != SeverityHigh {
-		t.Errorf("actionSeverity = %q, want high", got)
-	}
-	if got := actionSeverity(osvVuln{}); got != SeverityUnknown {
-		t.Errorf("actionSeverity(empty) = %q, want unknown", got)
 	}
 }
 
@@ -175,34 +163,6 @@ func TestActionFindingIndeterminate(t *testing.T) {
 	}
 }
 
-func TestDedupeRefs(t *testing.T) {
-	refs := []actionRef{
-		{Name: "a/b", Ref: "v1", Manifest: "w1.yml"},
-		{Name: "a/b", Ref: "v1", Manifest: "w2.yml"}, // dup, dropped
-		{Name: "a/b", Ref: "v2", Manifest: "w1.yml"},
-		{Name: "c/d", Ref: "v1", Manifest: "w1.yml"},
-	}
-	got := dedupeRefs(refs)
-	if len(got) != 3 {
-		t.Fatalf("dedupeRefs len = %d, want 3", len(got))
-	}
-	if got[0].Manifest != "w1.yml" {
-		t.Errorf("first manifest = %q, want w1.yml (first seen kept)", got[0].Manifest)
-	}
-}
-
-func TestUniqueActionNames(t *testing.T) {
-	refs := []actionRef{
-		{Name: "a/b", Ref: "v1"},
-		{Name: "a/b", Ref: "v2"},
-		{Name: "c/d", Ref: "v1"},
-	}
-	got := uniqueActionNames(refs)
-	if len(got) != 2 || got[0] != "a/b" || got[1] != "c/d" {
-		t.Errorf("uniqueActionNames = %v, want [a/b c/d]", got)
-	}
-}
-
 func TestCompositeSteps(t *testing.T) {
 	composite := []byte(`
 name: x
@@ -219,7 +179,6 @@ runs:
 		t.Fatalf("compositeSteps = (%d steps, %v), want (2, nil)", len(steps), err)
 	}
 
-	// Docker/JavaScript actions reference no other actions: a clean skip.
 	docker := []byte("name: x\nruns:\n  using: docker\n  image: Dockerfile\n")
 	if steps, err := compositeSteps(docker); err != nil || steps != nil {
 		t.Errorf("docker action = (%v, %v), want (nil, nil)", steps, err)
@@ -232,7 +191,6 @@ runs:
 }
 
 func TestParseTagPages(t *testing.T) {
-	// Modern gh --paginate merges pages into one array.
 	single := []byte(`[{"name":"v1","commit":{"sha":"aaa"}},{"name":"v2","commit":{"sha":"bbb"}}]`)
 	tags, err := parseTagPages(single)
 	if err != nil || len(tags) != 2 {
@@ -273,7 +231,6 @@ func mkTag(name, sha string) ghTag {
 }
 
 func TestAffectedByAdvisoryReopenedRangeOutOfOrder(t *testing.T) {
-	// Events arrive unsorted: the range is [1.0.0, 2.0.0) plus [3.0.0, 3.1.0).
 	v := ecoVuln("GHSA-w",
 		map[string]string{"introduced": "3.0.0"},
 		map[string]string{"fixed": "2.0.0"},

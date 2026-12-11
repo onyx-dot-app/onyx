@@ -17,14 +17,14 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
  */
 const PAGE_HEADINGS: Record<string, string> = {
   [ADMIN_ROUTES.AGENTS.path]: "Agents",
-  [ADMIN_ROUTES.PLUGINS.path]: "Plugins",
+  [ADMIN_ROUTES.INTEGRATIONS.path]: "Integrations",
   [ADMIN_ROUTES.INDEXING_STATUS.path]: "Indexing Status",
   [ADMIN_ROUTES.CONNECTORS.path]: "Connectors",
   [ADMIN_ROUTES.DOCUMENT_SETS.path]: "Document Sets",
 };
 
 /** Unlocked by the scoped bundle alone, with no feature flag or tier behind them. */
-const ALWAYS_PAGES = [ADMIN_ROUTES.PLUGINS.path, ADMIN_ROUTES.AGENTS.path];
+const ALWAYS_PAGES = [ADMIN_ROUTES.INTEGRATIONS.path, ADMIN_ROUTES.AGENTS.path];
 
 /** Also require `vectorDbEnabled`. */
 const VECTOR_DB_PAGES = [
@@ -45,6 +45,7 @@ const ALLOWED_PAGES: string[] = [
 
 /** Admin-only pages that must not be linked, and must refuse a direct visit. */
 const FORBIDDEN_PAGES = [
+  ADMIN_ROUTES.AI_PROVIDERS.path,
   ADMIN_ROUTES.LLM_MODELS.path,
   ADMIN_ROUTES.USERS.path,
   ADMIN_ROUTES.WEB_SEARCH.path,
@@ -100,13 +101,11 @@ test.describe("scoped manager admin surface", () => {
 
     for (const path of reachable) {
       await page.goto(path);
-      // still on the page (not bounced to /chat or an access-denied route) and past
-      // the loading state — a denied sub-fetch shows up as a permanent spinner
       await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
-      await expect(
-        page.getByText(PAGE_HEADINGS[path]!, { exact: true }).first()
-      ).toBeVisible({ timeout: 30000 });
-      // a denied sub-fetch leaves the page on its loader rather than erroring
+      await expect(page.getByLabel("admin-page-title")).toContainText(
+        PAGE_HEADINGS[path]!,
+        { timeout: 30000 }
+      );
       await expect(page.getByText("Loading …")).toHaveCount(0);
       await expect(
         page.getByText(/access denied|not authorized|403/i)

@@ -1,0 +1,360 @@
+---
+title: "Skills"
+description: "Give agents reusable instructions, examples, and files for repeatable work"
+icon: "wand-magic-sparkles"
+---
+
+Skills teach an agent **how to do a kind of work**. A skill can provide a workflow, quality standards, examples,
+templates, scripts, and other supporting files that the agent can reuse across chats.
+Supporting files need a chat with sandbox tools. In other chats, the agent gets only the Skill's instructions,
+so a Skill with instructions only works everywhere.
+
+For example, a report skill can tell the agent which sections to write, which sources to check first,
+and how to format the result. You provide the goal and source material; the skill provides the method.
+
+<Note>
+  Skills do not connect external accounts or hold credentials. To let an agent read from or act in tools like Slack,
+  Gmail, or GitHub, connect an [integration](/overview/core_features/plugins#install-an-integration).
+</Note>
+
+<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page of Customize on Discover, with the Discover and Created by you filters and the From your organization section"/>
+
+## Use a skill in chat
+
+When your request matches a skill's description, Onyx follows its instructions. To use a specific skill,
+type **/** in the input and pick the skill, then describe the result that you want.
+Selecting a skill does not replace a clear prompt. See [Skills in chat](/overview/core_features/chat#skills).
+
+## Browse and inspect skills
+
+Open **Customize** from the rail at the far left, then click **Skills** in the sidebar.
+The filter row under the title has **Discover** and **Created by you**.
+
+**Discover** lists the skills that your organization and Onyx give you, in these sections:
+
+| Section | Skills |
+| --- | --- |
+| **From your organization** | The skills that are published to the organization, and the skills that other people shared with you or your group |
+| One section for each company marketplace, with the marketplace name | The skills of a GitHub marketplace that your organization added |
+| **From your plugins** | The skills of the plugins that you installed. Each card names its plugin. Click **View plugins** next to the title to open the **Plugins** page. |
+| **From Onyx** | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses only the ones that run in the sandbox. |
+
+Each section shows 8 skills. Click **Show all (N)** under a section to see all its skills,
+and **Show less** to show 8 again. Search by name, description, plugin, marketplace, owner, or group. During a search,
+each section shows all the skills that match. If skills of plugins that you did not install match,
+a note gives the number of those plugins. Click **View plugins** in the note to see them on the **Plugins** page.
+
+**Created by you** lists the skills that you own, also after you publish them to the organization.
+
+Click a card to open the skill. The right end of a card shows your state:
+
+| Card | State |
+| --- | --- |
+| **+** | Not installed. Click **+** to install the skill. |
+| **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
+| **Required** | Your admin requires the skill. You cannot uninstall it. |
+| **Always on** | A skill from Onyx. |
+
+Click a skill from Onyx to open its read-only page, with its source and its instructions.
+
+Chat offers skills from Onyx only in a chat that has sandbox tools. These chats have none: a chat with several models,
+deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
+
+A skill of a plugin installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**.
+Click its card to read the skill under the **Plugins > eng-onboarding > skill** path.
+
+The sidebar lists the skills that you installed under **Installed**, then one row for each installed plugin,
+with its number of skills. To find one, point to **Installed**, then click the search icon.
+Click a plugin row to see its skills.
+
+Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog.
+The page shows the owner, the current version, the version that the organization uses, and the date of the last change.
+It also has **Share**, a menu with **Edit**, and **Install** or **Uninstall**. For a skill that you own,
+**Uninstall** deletes it. A skill that your admin requires shows **Required** and cannot be uninstalled.
+If a link opens a skill that you cannot use or that was removed, the page says that it is not available.
+The page has these tabs:
+
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | The description, **Problem** when you cannot use the skill, the source, who has access, and the groups. |
+| **Contents** | `SKILL.md` and the supporting files. Owners and editors also see **Edit**, the version history in a version picker, and a button that downloads the version as a ZIP file. They can click a supporting file to see its text. |
+
+A published skill that you did not install shows **Install**. Click it to install the skill for you.
+
+The built-in skill covers presentations (`pptx`). It runs in the chat sandbox.
+
+<Tip>
+  A skill's description tells the agent when to use it. If the agent repeatedly misses a custom skill,
+  make the description concrete about the tasks it covers, or select the skill explicitly in your prompt.
+</Tip>
+
+## Create a personal skill
+
+Create a personal Skill when you have instructions, examples, or reference files you want to reuse across chats.
+Open **Customize → Skills**, click **Add**, then choose how you want to begin:
+
+| Starting point | Choose | What happens |
+| --- | --- | --- |
+| You want to write the Skill in Onyx | **Create a skill** | The Skill editor opens on its own page so you can write the details and instructions, then add supporting files. |
+| You already have a Skill | **Upload skill** | The upload form opens on its own page. Upload `SKILL.md`, a ZIP, or a Skill folder. Onyx reads the instructions and creates the Skill for you. |
+| You want the agent to write the Skill | Ask in a chat | The agent writes `SKILL.md` and any supporting files, and Onyx saves the Skill. See [Create or edit a Skill in chat](#create-or-edit-a-skill-in-chat). |
+
+Every new Skill is personal and private. When you create a Skill in the editor or upload it, Onyx opens its page,
+where you can share it. A Skill that the agent creates stays in the chat until you select **Open** on its card.
+
+### Start from scratch
+
+The creation page has the same editor as the **Contents** tab of a Skill: the file list beside `SKILL.md`.
+
+<Steps>
+  <Step title="Write SKILL.md">
+    `SKILL.md` starts with a block between `---` lines.
+    Enter the `name` and a `description` that says when the agent should use the Skill. Use lowercase letters, numbers,
+    and single hyphens in the name. Under the block, describe the workflow the agent should follow,
+    including important constraints, expected outputs, and checks.
+  </Step>
+
+  <Step title="Add supporting files">
+    Click **Add File** under the file list to add references, examples, templates, scripts, or assets.
+    You can select files or a ZIP, or drag files or a folder onto **Add File**.
+    Onyx unpacks ZIP files and keeps the directory structure. Click a text file to see its contents beside the list.
+    The preview shows text files of 1 MB or less, and only the first 2,000 lines of a longer file.
+    These limits apply to the preview only, not to the files that you can add. To remove a file,
+    click it and click the trash icon.
+  </Step>
+
+  <Step title="Create the Skill">
+    Click **Create**. Onyx creates the Skill with `SKILL.md` and every file in the list, and opens its page.
+  </Step>
+</Steps>
+
+<Info>
+  If you already have a Skill, add its `SKILL.md`, ZIP, or folder with **Add File**.
+  Onyx fills in `SKILL.md` and the file list from it. If you have already entered content,
+  Onyx asks before it replaces it.
+</Info>
+
+### Create or edit a Skill in chat
+
+Describe the Skill you want in a chat,
+for example "Create a skill that writes our weekly customer update from my notes." The agent writes `SKILL.md` and any
+supporting files, and Onyx saves them as a new Skill. Like a Skill you create in **Customize → Skills**,
+it is private to you and turned on in your chats. A card in the chat names the Skill; select **Open** to see its page,
+where you can share it.
+
+The agent can also change the Skills you can edit: your own Skills,
+and Skills that were shared with you with edit access. Ask for the change, for example "In the weekly-update skill,
+add a section on risks." The agent can read the Skill's files before it changes them. Each change saves a new version,
+which you can compare and restore in the [version history](#version-history).
+The card in the chat shows the changed lines.
+
+The agent cannot rename or delete a Skill, change its sharing, or change a plugin, a built-in Skill,
+or a Skill synced from GitHub. It cannot create or change Skills in these chats: a chat with several models,
+deep research, an incognito chat, a chat from Slack or Discord, a chat of another user,
+and the chat of a scheduled task.
+
+### Upload an existing Skill
+
+Upload `SKILL.md` directly when the Skill contains instructions only. When it includes supporting files,
+upload a ZIP or drag in a folder with `SKILL.md` at the top level.
+
+```text
+weekly-customer-update/
+├── SKILL.md
+├── examples/
+│   └── finished-update.md
+└── templates/
+    └── update-template.md
+```
+
+At minimum, `SKILL.md` needs a name and description in YAML frontmatter,
+followed by the instructions the agent should use:
+
+```md
+---
+name: Weekly customer update
+description: Create a concise weekly customer update from meeting notes and account activity.
+---
+
+# Weekly customer update
+
+1. Summarize material changes since the previous update.
+2. Separate customer decisions, open risks, and next steps.
+3. Name an owner and due date for every next step.
+4. Follow the format in `templates/update-template.md`.
+```
+
+<Steps>
+  <Step title="Prepare the bundle">
+    Put the instructions in `SKILL.md` and keep supporting files in the same folder. For a folder or ZIP,
+    use a lowercase, hyphenated name such as `weekly-customer-update`; that name becomes the Skill's identifier.
+    For a standalone `SKILL.md`, Onyx creates the identifier from its frontmatter `name`.
+  </Step>
+
+  <Step title="Upload the Skill">
+    Open **Customize → Skills**, click **Add** > **Upload skill**, and select `SKILL.md` or a ZIP. For one Skill,
+    review the editor and configure **Edit sharing** before creating it. To import several Skills together,
+    select multiple ZIP files. Each ZIP must contain one Skill. Configure access once for the batch before importing it.
+  </Step>
+</Steps>
+
+### Upload a plugin with several skills
+
+A Claude Code or Codex plugin can hold several skills in `skills/<name>/SKILL.md` and in the folders that `skills` in
+`plugin.json` names, and it can name the MCP servers that it needs.
+Upload it on the **Plugins** page with **Add → Upload plugin**.
+Onyx keeps the skills together as one plugin with versions. If you own or can edit a plugin with the same name,
+the upload becomes its next version, unless you click **Save as a New Plugin**. If you can only view that plugin,
+the upload becomes a new plugin. If you upload a zip with a `SKILL.md` and no `plugin.json` there,
+Onyx continues with the skill flow on this page. See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
+
+### Get Skills from GitHub
+
+To get Skills from a GitHub repository,
+add the repository as a marketplace on the **Plugins** page with **Add → Add marketplace**.
+The repository needs a `.claude-plugin/marketplace.json` file. Each entry becomes a plugin,
+and **Sync now** gets the changes from GitHub.
+See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
+
+### Update a Skill
+
+Open a Skill and click **Edit** in its menu or on the **Contents** tab. The **Contents** tab changes in place:
+
+- `SKILL.md` opens as text, with its `name` and `description` at the top. Change the description or the
+  instructions. The name cannot change.
+- Click **Add File** under the file list to add files, ZIP files, or folders. A file with the path of an existing
+  file replaces it. To replace `SKILL.md`, edit its text.
+- Click a file, then click the trash icon to remove it. `SKILL.md` cannot be removed.
+
+Nothing is saved until you click **Save Version**. Click **Cancel** to discard your changes.
+A save of text changes and of file changes can make more than one version. If a save stops partway,
+the steps that finished stay saved, and **Save Version** saves the rest.
+
+Changes are synchronized to the people you shared the Skill with. For a Skill that is published to the organization,
+the rest of the organization keeps the published version until the author publishes the update.
+See [Publish an update](#publish-an-update). You can also disable the Skill without deleting it, change its sharing,
+transfer ownership, or delete it.
+Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the
+organization.
+
+If another person saves the Skill while you edit it, Onyx does not save your change.
+Onyx shows **This skill changed since you opened it** and keeps your text. Copy the text you need,
+click **Reload** to load the newest version, then make your change again. Reload discards your unsaved changes.
+
+### Version history
+
+Each save of a custom Skill makes a new version. To see earlier versions, open the Skill, click the **Contents** tab,
+and open the version picker at the top of the tab. The author, editors,
+and admins with the organization-wide `manage:plugins` permission can see the picker. Each version shows its number,
+who made it, and when. A version can also show these badges:
+
+| Badge | What it means |
+| --- | --- |
+| **Current** | The newest version. |
+| **Published** | The version that the organization uses. |
+| **Pending review** | The author asked to publish this version, and an admin must approve it. |
+| **Not approved** | An admin did not approve the request to publish this version. |
+
+- Click a version to open it. An older version is read-only, and the tab shows **Viewing version** and the
+  version number above it. To change the Skill, click **Back to current**.
+- To download a version as a ZIP file, open it and click the download button.
+- To copy an older version into a new version, open it and click **Restore**. The old versions stay in the list,
+  and the tab shows the new current version. If the restored files are the same as the current files,
+  Onyx makes no new version.
+- If another person saves the Skill while you restore a version, Onyx shows **This skill changed since you opened it**.
+  Click **Reload**, then try again.
+
+### Publish an update
+
+When you save a published Skill, the new version does not go to the organization at once.
+The Skill row shows **Unpublished changes**. To send the newest version to the organization, open the Skill,
+click the **Contents** tab, and click **Publish update** next to the version picker.
+
+Only the owner of the Skill and users with the organization-wide `manage:plugins` permission can publish an update.
+Other editors see a note in place of **Publish update** that tells them who can publish.
+Your admin can require a review before a publish, or turn publishing off. While a request waits for review,
+a blue dot shows next to the Skill in the **Customize** sidebar and on the **Contents** tab,
+and the **Share** dialog shows **Waiting for admin review**.
+A note next to the version picker says which version an admin is reviewing,
+and that the organization keeps the published version until an admin approves the request.
+If you save a newer version while a version waits for review,
+click **Publish update** to send the newer version for review in its place. If an admin does not approve a request,
+you get a notification, and a note next to the version picker gives the admin's reason.
+
+### Share a Skill
+
+Owners and editors click **Share** on the Skill page, or in the menu of a Skill row, to manage access.
+Specific people or groups can have access, or everyone in the organization can have access.
+Only admins can change how a Skill is installed, because this needs the organization-wide `manage:plugins` permission.
+Choose who can use it and give each person or group **Can use** or **Can edit** access.
+The organization can only get **Can use** access.
+
+Publishing a Skill to the organization cannot be undone. The dialog tells you this before you save.
+After you publish a Skill, it shows **Organization**, and you cannot make it private again.
+
+Under **Installation**, choose how the Skill is installed for people with access:
+
+| Option | Effect |
+| --- | --- |
+| **Default access** | The Skill uses the organization's **Default Access** setting. |
+| **Required** | Installed and always on. Members cannot turn it off. |
+| **Installed** | Installed for every member. Members can turn it off. |
+| **Available** | Members find it and turn it on if they want it. |
+| **Not available** | Hidden. Members cannot find it or turn it on. |
+
+Admins can also set a policy for each group, on the group's row under **People with access**.
+A group policy replaces the organization policy for the members of that group.
+
+### Manage several Skills
+
+Admins can select several Skills in **Admin Panel → Skills** to share, enable, disable, or delete them together.
+See [Manage several Skills](/admins/managing_features/skills#manage-several-skills).
+
+<Warning>
+  Never put passwords, API keys, tokens, or production credentials in a skill bundle.
+  Use [integrations](/overview/core_features/plugins#install-an-integration)
+  for authenticated access to external services.
+  Review every script and file before uploading a bundle you did not create.
+</Warning>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="A skill is missing from the picker">
+    Confirm the skill is enabled and shared with you. Unavailable built-in skills do not appear in the **/** menu.
+    If the skill depends on a model or deployment feature, ask an admin to configure that dependency.
+  </Accordion>
+
+  <Accordion title="My change was not saved because the Skill changed">
+    Another person saved the Skill after you opened it. Copy the text you need, click **Reload**,
+    then make your change again.
+  </Accordion>
+
+  <Accordion title="My Skill will not upload">
+    Keep one Skill in each ZIP. You can upload several ZIP files together.
+    Put `SKILL.md` at the top level of the folder. In a ZIP,
+    place it at the archive root or directly inside one enclosing folder.
+    Confirm that its frontmatter contains non-empty `name` and `description` fields. For a folder or ZIP,
+    check that its name is lowercase and hyphenated. If you started from scratch, try a different Skill name.
+    A custom Skill cannot use the same identifier as an existing or built-in Skill.
+  </Accordion>
+
+  <Accordion title="A change says it puts me past the skill limit">
+    The Skills that you have on can use at most 500 MB and 5,000 files. Turn off Skills you do not use, then try again.
+  </Accordion>
+
+  <Accordion title="My SKILL.md is too large">
+    A `SKILL.md` can be at most 256 KiB. This limit applies to uploads, marketplace syncs, and edits.
+    Split the instructions into several files in the Skill, and link them from `SKILL.md`.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={2}>
+  <Card title="For admins" icon="user-shield" href="/admins/managing_features/skills">
+    Publish organization skills, configure availability, and review custom bundles.
+  </Card>
+
+  <Card title="Connect integrations" icon="plug" href="/overview/core_features/plugins#install-an-integration">
+    Give agents controlled access to external tools and approve actions safely.
+  </Card>
+</CardGroup>

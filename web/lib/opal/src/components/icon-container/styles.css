@@ -1,13 +1,5 @@
 @reference "#reference.css";
 
-/* ---------------------------------------------------------------------------
-   IconContainer (Figma Icon Container)
-
-   Fixed square keyed to the line-height scale, centering a fixed-size glyph
-   or avatar circle. Glyph color rides on the container's text color so
-   stroke-current icons inherit it.
-   --------------------------------------------------------------------------- */
-
 .opal-icon-container {
   @apply flex shrink-0 items-center justify-center;
 }
@@ -56,21 +48,18 @@
   height: 12px;
 }
 
-/* Bare glyph only (direct child): the avatar glyph stays at the base size. */
 .opal-icon-container[data-size="section"] > .opal-icon-container-glyph,
 .opal-icon-container[data-size="sub-headline"] > .opal-icon-container-glyph {
   width: 24px;
   height: 24px;
 }
 
-/* Entity bumps the bare main-ui glyph to 18px per the Figma spec. */
 .opal-icon-container[data-type="entity"][data-size="main-ui"]
   > .opal-icon-container-glyph {
   width: 18px;
   height: 18px;
 }
 
-/* Avatar circle: fills the box up to 24px. */
 .opal-icon-container-avatar {
   @apply flex shrink-0 items-center justify-center overflow-clip rounded-full;
   width: 24px;
@@ -89,6 +78,26 @@
 
 .opal-icon-container-avatar-user {
   @apply bg-background-neutral-inverted-00;
+  container-type: size;
+}
+
+.opal-icon-container-avatar-user[data-empty="true"] {
+  @apply bg-background-tint-01;
+}
+
+.opal-icon-container-avatar-initials {
+  @apply font-secondary-action text-text-inverted-05 whitespace-nowrap select-none;
+  font-size: 40cqw;
+}
+
+.opal-icon-container-avatar-empty-glyph {
+  @apply stroke-text-03;
+  width: 55%;
+  height: 55%;
+}
+
+.opal-icon-container-avatar-image {
+  @apply h-full w-full object-cover;
 }
 
 .opal-icon-container-avatar-icon {

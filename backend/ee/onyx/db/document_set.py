@@ -94,7 +94,6 @@ def set_document_set_group_membership__no_commit(
             "Please wait for it to finish, and then try again."
         )
 
-    # One check for the batch — the requested group is the same for every set.
     private_ids = [
         document_set.id for document_set in attaching if not document_set.is_public
     ]
@@ -150,16 +149,15 @@ def fetch_document_sets(
     db_session: Session,
     include_outdated: bool = True,  # Parameter only for versioned implementation, unused  # noqa: ARG001
 ) -> list[tuple[DocumentSet, list[ConnectorCredentialPair]]]:
-    assert user_id is not None
+    if user_id is None:
+        raise ValueError("user_id is required.")
 
-    # Public document sets
     public_document_sets = (
         db_session.query(DocumentSet)
         .filter(DocumentSet.is_public == True)  # noqa
         .all()
     )
 
-    # Document sets via shared user relationships
     shared_document_sets = (
         db_session.query(DocumentSet)
         .join(DocumentSet__User, DocumentSet.id == DocumentSet__User.document_set_id)
@@ -188,7 +186,6 @@ def fetch_document_sets(
             .all()
         )
 
-    # Combine and deduplicate document sets from all sources
     all_document_sets = list(
         set(public_document_sets + shared_document_sets + group_document_sets)
     )
@@ -198,7 +195,6 @@ def fetch_document_sets(
     ] = []
 
     for document_set in all_document_sets:
-        # Fetch the associated ConnectorCredentialPairs
         cc_pairs = (
             db_session.query(ConnectorCredentialPair)
             .join(

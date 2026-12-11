@@ -1,14 +1,16 @@
 "use client";
 
 import "@opal/components/presence/styles.css";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cn } from "@opal/utils";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * Where the content comes from or goes to. `below`: 8px down. `end` /
@@ -82,16 +84,19 @@ type PresenceSwapProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
 // fires.
 const TRANSITION_FALLBACK_MS = 400;
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+/**
+ * The content's size on `axis`. Its own CSS may cap its width at the box's,
+ * which is the previous size, so the width is read uncapped: the box can
+ * then grow to a longer title. It is rounded up, so no fraction is cut.
+ */
+function contentSize(content: HTMLElement, axis: PresenceSwapAxis): number {
+  if (axis !== "inline") return content.offsetHeight;
+  const { maxWidth } = content.style;
+  content.style.maxWidth = "none";
+  const width = content.getBoundingClientRect().width;
+  content.style.maxWidth = maxWidth;
+  return Math.ceil(width);
 }
-
-// ---------------------------------------------------------------------------
-// Presence
-// ---------------------------------------------------------------------------
 
 /**
  * Animates content in when it appears and out when it goes. Drive it with
@@ -173,8 +178,6 @@ function PresenceRoot({
     return () => window.clearTimeout(fallback);
   }, [phase]);
 
-  if (phase === "hidden") return null;
-
   function advance(event: React.AnimationEvent<HTMLDivElement>) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
@@ -185,14 +188,42 @@ function PresenceRoot({
     }
   }
 
+  function skipAnimation(animationName: string) {
+    if (phase === "entering" && animationName === "opal-presence-in") {
+      setPhase("shown");
+    } else if (phase === "leaving" && animationName === "opal-presence-out") {
+      finishExit();
+    }
+  }
+
+  // React has no prop for `animationcancel`, so it is a native listener.
+  const skipAnimationRef = useRef(skipAnimation);
+  useLayoutEffect(() => {
+    skipAnimationRef.current = skipAnimation;
+  });
+  const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
+    null
+  );
+  useEffect(() => {
+    if (!motionElement) return;
+    const onCancel = (event: AnimationEvent) => {
+      if (event.target === event.currentTarget) {
+        skipAnimationRef.current(event.animationName);
+      }
+    };
+    motionElement.addEventListener("animationcancel", onCancel);
+    return () => motionElement.removeEventListener("animationcancel", onCancel);
+  }, [motionElement]);
+  const rootRef = useMemo(() => mergeRefs(ref, setMotionElement), [ref]);
+
+  if (phase === "hidden") return null;
+
   const motionProps = {
     "data-presence-phase": phase,
     "data-presence-from": from,
     "data-presence-to": to ?? from,
     inert: phase === "leaving" || phase === "collapsing" || undefined,
     onAnimationEnd: advance,
-    // Reduced motion turned on mid-animation removes it without an end event.
-    onAnimationCancel: advance,
   };
   const rootClassName = cn(
     "opal-presence",
@@ -205,7 +236,7 @@ function PresenceRoot({
       <div
         {...props}
         {...motionProps}
-        ref={ref}
+        ref={rootRef}
         className={cn(rootClassName, "opal-presence-motion")}
       >
         {children}
@@ -232,16 +263,16 @@ function PresenceRoot({
         }
       }}
     >
-      <div {...motionProps} className="opal-presence-motion">
+      <div
+        {...motionProps}
+        ref={setMotionElement}
+        className="opal-presence-motion"
+      >
         {children}
       </div>
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Presence.Swap
-// ---------------------------------------------------------------------------
 
 /**
  * Replaces one piece of content with another, like a carousel step: the old
@@ -273,8 +304,7 @@ function PresenceSwap({
   const [size, setSize] = useState<number | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  // The last children shown for `shownKey`: what leaves when the key changes.
-  const shownChildrenRef = useRef<React.ReactNode>(children);
+  const [shownChildren, setShownChildren] = useState<React.ReactNode>(children);
 
   if (swapKey !== shownKey) {
     setShownKey(swapKey);
@@ -282,29 +312,48 @@ function PresenceSwap({
     if (prefersReducedMotion()) {
       setPhase("idle");
     } else if (phase === "idle") {
-      setOutgoing(shownChildrenRef.current);
+      setOutgoing(shownChildren);
       setPhase("exiting");
     }
-    // Mid-exit or mid-resize, the swap goes on and lands on the newest key.
   }
 
   // Keep the leaving snapshot current whenever `children` is on screen (every
   // phase but the exit, which shows `outgoing`).
+  if (phase !== "exiting" && !Object.is(children, shownChildren)) {
+    setShownChildren(children);
+  }
+
+  // The observers below only act while idle; the phase is read through a ref.
+  const phaseRef = useRef(phase);
   useLayoutEffect(() => {
-    if (phase !== "exiting") shownChildrenRef.current = children;
+    phaseRef.current = phase;
   });
 
   // Track the content's size on `axis`, so the box animates to every new size.
+  // Also measure on each new key: capped at the old box, the content's own
+  // box may not change, so the resize observer would not report a longer
+  // title. New text under the same key is capped the same way, so a mutation
+  // observer measures it when the DOM changes.
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    const measure = () =>
-      setSize(axis === "inline" ? content.offsetWidth : content.offsetHeight);
+    const measure = () => setSize(contentSize(content, axis));
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [axis]);
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(content);
+    const mutationObserver = new MutationObserver(() => {
+      if (phaseRef.current === "idle") measure();
+    });
+    mutationObserver.observe(content, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [axis, shownKey]);
 
   // Resizing: go straight on when the new content is the same size as the old,
   // and never stall if `transitionend` does not arrive. Runs once per phase
@@ -316,12 +365,14 @@ function PresenceSwap({
   useLayoutEffect(() => {
     if (phase !== "resizing") return;
     const content = contentRef.current;
-    const contentSize =
-      axis === "inline" ? content?.offsetWidth : content?.offsetHeight;
-    if (!content || contentSize === sizeRef.current) {
+    const next = content ? contentSize(content, axis) : null;
+    if (next === null || next === sizeRef.current) {
       setPhase("idle");
       return;
     }
+    // The content's own box can stay capped at the old width, so the
+    // observer may never report the new size; set it here.
+    setSize(next);
     const fallback = window.setTimeout(
       () => setPhase("idle"),
       TRANSITION_FALLBACK_MS
@@ -377,10 +428,6 @@ function PresenceSwap({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 const Presence = Object.assign(PresenceRoot, { Swap: PresenceSwap });
 

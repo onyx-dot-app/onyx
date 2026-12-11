@@ -4,7 +4,7 @@ Covers the bypass where a user could override a persona's configured document
 sets by supplying `internal_search_filters.document_set` on a chat message.
 
 The SearchTool is only invoked when the LLM decides to call it, so these tests
-prefer the call with `preferred_tool_id` and script the mock LLM to make it. They
+prefer the call with `tool_options.preferred` and script the mock LLM to make it. They
 also need a seeded connector because DocumentSetManager rejects creation with
 no connectors.
 """
@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.configs.constants import DocumentSource
@@ -94,7 +94,7 @@ def _send_message_with_document_set_filter(
     chat_session_id: UUID,
     document_set_names: list[str],
     preferred_tool_id: int,
-) -> Iterator[httpx.Response]:
+) -> Iterator[httpx2.Response]:
     with client.stream(
         "POST",
         f"{API_SERVER_URL}/chat/send-chat-message",
@@ -102,8 +102,10 @@ def _send_message_with_document_set_filter(
             "message": "hello",
             "chat_session_id": str(chat_session_id),
             "stream": True,
-            "internal_search_filters": {"document_set": document_set_names},
-            "preferred_tool_id": preferred_tool_id,
+            "tool_options": {
+                "internal_search_filters": {"document_set": document_set_names},
+                "preferred": {"type": "capability", "tool_id": preferred_tool_id},
+            },
         },
         headers=user.headers,
         cookies=user.cookies,
@@ -111,7 +113,7 @@ def _send_message_with_document_set_filter(
         yield response
 
 
-def _stream_contains_error(response: httpx.Response, needle: str) -> bool:
+def _stream_contains_error(response: httpx2.Response, needle: str) -> bool:
     needle_lower = needle.lower()
     for raw_line in response.iter_lines():
         if not raw_line:

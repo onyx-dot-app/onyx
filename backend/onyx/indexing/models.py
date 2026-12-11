@@ -1,12 +1,15 @@
 import contextlib
-from collections.abc import Generator
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager
+from datetime import datetime
 from typing import TYPE_CHECKING, Optional, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from onyx.access.models import DocumentAccess
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.models import Document
+from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.enums import SwitchoverType, VectorQuantization
 from onyx.utils.logger import setup_logger
 from onyx.utils.pydantic_util import shallow_model_dump
@@ -34,7 +37,6 @@ class BaseChunk(BaseModel):
     # The first sentence(s) of the first Section of the chunk
     blurb: str
     content: str
-    # Holds the link and the offsets into the raw Chunk text
     source_links: dict[int, str] | None
     image_file_id: str | None
     # True if this Chunk's start is not at the start of a Section
@@ -58,13 +60,8 @@ class DocAwareChunk(BaseChunk):
     metadata_suffix_semantic: str
     metadata_suffix_keyword: str
 
-    # This is the number of tokens reserved for contextual RAG
-    # in the chunk. doc_summary and chunk_context conbined should
-    # contain at most this many tokens.
     contextual_rag_reserved_tokens: int
-    # This is the summary for the document generated for contextual RAG
     doc_summary: str
-    # This is the context for this chunk generated for contextual RAG
     chunk_context: str
 
     mini_chunk_texts: list[str] | None
@@ -161,7 +158,6 @@ class EmbeddingModelDetail(BaseModel):
     provider_type: EmbeddingProvider | None = None
     api_key: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @classmethod
@@ -188,7 +184,6 @@ class EmbeddingModelDetail(BaseModel):
         )
 
 
-# Additional info needed for indexing time
 class IndexingSetting(EmbeddingModelDetail):
     model_dim: int
     index_name: str | None
@@ -205,7 +200,6 @@ class IndexingSetting(EmbeddingModelDetail):
     contextual_rag_llm_name: str | None = None
     contextual_rag_llm_provider: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @property
@@ -256,9 +250,15 @@ class ChunkEnrichmentContext(Protocol):
     ) -> DocMetadataAwareIndexChunk: ...
 
 
+BatchTransactionOpener = Callable[[], AbstractContextManager[Session]]
+
+
 class IndexingBatchAdapter(Protocol):
     connector_id: int | None
     credential_id: int | None
+
+    @property
+    def index_attempt_metadata(self) -> IndexAttemptMetadata | None: ...
 
     def prepare(
         self,
@@ -270,8 +270,15 @@ class IndexingBatchAdapter(Protocol):
     ) -> Optional["DocumentBatchPrepareContext"]: ...
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        """Acquire row locks and yield the session for the critical section."""
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Keep other writers of these documents out while the batch writes
+        them, and yield the opener of each step's database transaction. The
+        pipeline opens one for the reads before the document-index write and
+        one for the writes after it, and calls after_index_write between
+        them. An adapter may instead return the same session from each, in
+        one transaction that spans the write."""
 
     def prepare_enrichment(
         self,
@@ -288,6 +295,17 @@ class IndexingBatchAdapter(Protocol):
         """
         ...
 
+    def after_index_write(
+        self,
+        context: "DocumentBatchPrepareContext",  # noqa: ARG002
+        enrichment: ChunkEnrichmentContext,  # noqa: ARG002
+        index_to_secondary: bool,  # noqa: ARG002
+        failed_document_ids: set[str],  # noqa: ARG002
+    ) -> None:
+        """Work outside Postgres (for example file-store writes) after the
+        index write and before post_index."""
+        return None
+
     def post_index(
         self,
         context: "DocumentBatchPrepareContext",
@@ -298,3 +316,25 @@ class IndexingBatchAdapter(Protocol):
         index_to_secondary: bool,
         failed_document_ids: set[str],
     ) -> None: ...
+
+
+class ChatArtifactIndexInput(BaseModel):
+    """What the indexing task of a published file reads when it picks the
+    artifact up (db/chat.py:start_chat_artifact_indexing): its newest
+    available version and its owner."""
+
+    artifact_id: UUID
+    # The artifact's latest change (publish or rename) and its pickups, when
+    # it was picked up. Its row becomes INDEXED only if both are unchanged
+    # when the write lands. The latest change is also the document's update
+    # time.
+    updated_at: datetime
+    index_attempts: int
+    created_at: datetime
+    # The owner's current email, the document's only ACL entry.
+    owner_email: str
+    link: str
+    file_id: str
+    file_name: str
+    file_size: int
+    title: str | None

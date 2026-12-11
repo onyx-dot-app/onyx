@@ -11,6 +11,7 @@ const messages: PendingChatMessage[] = [
     target_response_id: 2,
     deep_research: false,
     llm_override: null,
+    mentions: [],
   },
 ];
 
@@ -56,7 +57,6 @@ test("text that reaches the composer without a key ends queue navigation", () =>
   expect(onSendNow).not.toHaveBeenCalled();
   expect(onRemove).not.toHaveBeenCalled();
 
-  // Clearing the text does not highlight the message again.
   rerender({ inputIsEmpty: true });
   expect(result.current.highlightedId).toBeNull();
   act(() => {

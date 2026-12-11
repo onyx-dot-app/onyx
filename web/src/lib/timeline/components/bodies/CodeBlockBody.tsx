@@ -1,0 +1,79 @@
+"use client";
+
+import "@/lib/answerText/styles.css";
+import { Fragment, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Button, CodePanel } from "@opal/components";
+import { SvgTextWrap } from "@opal/icons";
+import { useHighlightedLines } from "@/lib/codeHighlight/hooks";
+
+const UNTAGGED_LANGUAGE = "text";
+
+interface CodeBlockBodyProps {
+  code: string;
+  /** The fence's language. Untagged code shows plain. */
+  language?: string;
+  /** A file name from the fence, shown in place of the language. */
+  fileName?: string;
+  /** The code still streams in: its last line shows plain. */
+  streaming?: boolean;
+}
+
+/**
+ * A fenced code block in answer text, as an Opal `CodePanel`, so it looks
+ * like code in a tool card. Every block gets a title row with its file name
+ * or language, a wrap toggle and a copy button.
+ */
+export function CodeBlockBody({
+  code,
+  language,
+  fileName,
+  streaming = false,
+}: CodeBlockBodyProps) {
+  const t = useTranslations("chat.messages.codeBlock.wrapButton");
+  const [wrap, setWrap] = useState(true);
+  const highlight = useHighlightedLines(code, language, streaming);
+  const html = highlight?.lines;
+  const highlighted = useMemo(
+    () =>
+      html?.map((line, index) => (
+        <Fragment key={index}>
+          {index > 0 && "\n"}
+          <span dangerouslySetInnerHTML={{ __html: line }} />
+        </Fragment>
+      )),
+    [html]
+  );
+  const wrapLabel = wrap ? t("unwrapLabel") : t("wrapLabel");
+
+  return (
+    <CodePanel>
+      <CodePanel.Header
+        title={fileName ?? language ?? UNTAGGED_LANGUAGE}
+        copyText={code}
+        rightChildren={
+          <Button
+            icon={SvgTextWrap}
+            size="2xs"
+            prominence="tertiary"
+            tooltip={wrapLabel}
+            aria-label={wrapLabel}
+            onClick={() => setWrap(!wrap)}
+          />
+        }
+      />
+      <pre
+        dir="ltr"
+        className="answer-code-source"
+        data-nowrap={!wrap || undefined}
+      >
+        <code>
+          {highlighted ?? code}
+          {highlight && code.slice(highlight.source.length)}
+        </code>
+      </pre>
+    </CodePanel>
+  );
+}
+
+export default CodeBlockBody;

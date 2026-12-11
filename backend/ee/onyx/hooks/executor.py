@@ -64,6 +64,8 @@ from onyx.db.models import Hook
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
+from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.store import get_security_settings
 from onyx.utils.external_endpoint import (
     ExternalEndpointConfig,
     ExternalEndpointOutcome,
@@ -76,11 +78,6 @@ logger = setup_logger()
 
 
 T = TypeVar("T", bound=BaseModel)
-
-
-# ---------------------------------------------------------------------------
-# Private helpers
-# ---------------------------------------------------------------------------
 
 
 def _lookup_hook(
@@ -148,11 +145,6 @@ def _persist_result(
             logger.warning("Failed to update is_reachable for hook_id=%s", hook_id)
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def _execute_hook_inner(
     hook: Hook,
     payload: dict[str, Any],
@@ -178,6 +170,7 @@ def _execute_hook_inner(
         endpoint_url=endpoint_url,
         api_key=hook.api_key.get_value(apply_mask=False) if hook.api_key else None,
         timeout_seconds=hook.timeout_seconds,
+        ssrf_policy=outbound_ssrf_params(get_security_settings().ssrf_protection_level),
     )
 
     outcome, validated_model = post_json_to_endpoint(

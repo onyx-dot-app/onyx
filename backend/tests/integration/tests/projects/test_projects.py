@@ -1,6 +1,6 @@
 from typing import List
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -23,7 +23,6 @@ def test_projects_flow(
     llm_provider: DATestLLMProvider,  # noqa: ARG001
 ) -> None:
     """End-to-end project flow covering creation, listing, files, instructions, deletion, and edge cases."""
-    # Case 1: Project creation and listing
     ProjectManager.create(
         name="Test Project 1",
         user_performing_action=basic_user,
@@ -40,7 +39,6 @@ def test_projects_flow(
     assert "Test Project 2" in project_names
     assert all(str(p.user_id) == basic_user.id for p in projects)
 
-    # Case 2: File upload and management
     file_project = ProjectManager.create(
         name="File Test Project",
         user_performing_action=basic_user,
@@ -65,7 +63,6 @@ def test_projects_flow(
     assert "test1.txt" in file_names
     assert "test2.txt" in file_names
 
-    # Case 3: Instructions set and update
     instructions_project = ProjectManager.create(
         name="Instructions Test Project",
         user_performing_action=basic_user,
@@ -124,7 +121,6 @@ def test_projects_flow(
         )
         assert len(remaining_files) == 2
 
-    # Case 5: Deletion with chat sessions unlinked
     chat_project = ProjectManager.create(
         name="Chat Session Test Project",
         user_performing_action=basic_user,
@@ -139,7 +135,6 @@ def test_projects_flow(
         user_performing_action=basic_user,
     )
 
-    # Case 6: Multiple project operations
     projects_group: List[UserProjectSnapshot] = []
     for i in range(3):
         proj = ProjectManager.create(
@@ -194,8 +189,7 @@ def test_projects_flow(
             )
             assert len(remaining_files) == 2
 
-    # Case 7: Edge cases
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.create(
             name="",
             user_performing_action=basic_user,
@@ -208,14 +202,14 @@ def test_projects_flow(
     )
     assert not deletion_success
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.set_instructions(
             project_id=non_existent_id,
             instructions="Test instructions",
             user_performing_action=basic_user,
         )
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.upload_files(
             project_id=non_existent_id,
             files=[("test.txt", b"content")],
@@ -223,7 +217,7 @@ def test_projects_flow(
         )
 
     long_name = "a" * 1000
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.create(
             name=long_name,
             user_performing_action=basic_user,

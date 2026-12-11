@@ -207,9 +207,6 @@ function TagListField({ name, placeholder, transform }: TagListFieldProps) {
         onChange={setInput}
         placeholder={placeholder}
       />
-      {/* A required list (cloud domains) disables submit when empty, so show the
-          reason directly. Array-level errors are strings; per-element errors are
-          not surfaced here. */}
       {typeof meta.error === "string" && (
         <InputErrorText>{meta.error}</InputErrorText>
       )}
@@ -356,6 +353,7 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                       "modals.provider.providerTypeField.description"
                     )}
                     withLabel="provider_type"
+                    disabled={isEditing}
                   >
                     <InputSingleSelect
                       value={values.provider_type}

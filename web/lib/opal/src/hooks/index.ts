@@ -14,6 +14,15 @@ export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
 export { default as useDebouncedValue } from "@opal/hooks/useDebouncedValue";
 export { default as useFocusOnMount } from "@opal/hooks/useFocusOnMount";
+export { default as useHoverPopover } from "@opal/hooks/useHoverPopover";
+export {
+  default as usePendingAction,
+  type PendingAction,
+} from "@opal/hooks/usePendingAction";
+export {
+  default as useLatestAction,
+  type LatestAction,
+} from "@opal/hooks/useLatestAction";
 export {
   default as useGridNavigation,
   type GridDirection,
@@ -30,6 +39,7 @@ export {
   type UseSearchableGridOptions,
   type UseSearchableGridReturn,
 } from "@opal/hooks/useSearchableGrid";
+export { default as useNowMinute } from "@opal/hooks/useNowMinute";
 export { default as useOnMount } from "@opal/hooks/useOnMount";
 export { default as useOverflow } from "@opal/hooks/useOverflow";
 export {
@@ -43,4 +53,5 @@ export {
   type UseImageDropzoneReturn,
 } from "@opal/hooks/useImageDropzone";
 export { default as usePresence } from "@opal/hooks/usePresence";
+export { default as usePublishedHeight } from "@opal/hooks/usePublishedHeight";
 export { default as useWindowFileDrag } from "@opal/hooks/useWindowFileDrag";

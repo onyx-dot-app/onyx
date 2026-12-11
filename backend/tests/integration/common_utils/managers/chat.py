@@ -2,17 +2,22 @@ import json
 from typing import Any, Literal, TypedDict, cast
 from uuid import UUID
 
-import httpx
+import httpx2
+from pydantic import TypeAdapter
 
+from onyx.chat.mention_models import Mention, RecordedMention
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
 from onyx.file_store.models import FileDescriptor
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     ChatSessionCreationRequest,
+    MessageOrigin,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
+from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import (
@@ -69,6 +74,7 @@ class StreamPacketData(TypedDict, total=False):
     """Structure for streaming response packets."""
 
     reserved_assistant_message_id: int
+    mentions: list[dict[str, str]]
     error: str
     stack_trace: str
     error_code: str | None
@@ -108,12 +114,14 @@ class ChatSessionManager:
         user_performing_action: DATestUser,
         parent_message_id: int | None = None,
         file_descriptors: list[FileDescriptor] | None = None,
-        allowed_tool_ids: list[int] | None = None,
-        preferred_tool_id: int | None = None,
+        tool_options: ToolOptions | None = None,
         chat_session: DATestChatSession | None = None,
         deep_research: bool = False,
         accepts_follow_ups: bool = False,
         llm_override: LLMOverride | None = None,
+        mentions: list[Mention] | None = None,
+        browser: BrowserTarget | None = None,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> StreamedResponse:
         chat_message_req = SendMessageRequest(
             message=message,
@@ -124,11 +132,13 @@ class ChatSessionManager:
                 else AUTO_PLACE_AFTER_LATEST_MESSAGE
             ),
             file_descriptors=file_descriptors or [],
-            allowed_tool_ids=allowed_tool_ids,
-            preferred_tool_id=preferred_tool_id,
+            tool_options=tool_options,
             deep_research=deep_research,
             accepts_follow_ups=accepts_follow_ups,
             llm_override=llm_override,
+            mentions=mentions or [],
+            browser=browser,
+            origin=origin,
         )
 
         with client.stream(
@@ -168,8 +178,7 @@ class ChatSessionManager:
         disconnect_after_packets: int = 0,
         parent_message_id: int | None = None,
         file_descriptors: list[FileDescriptor] | None = None,
-        allowed_tool_ids: list[int] | None = None,
-        preferred_tool_id: int | None = None,
+        tool_options: ToolOptions | None = None,
         deep_research: bool = False,
         llm_override: LLMOverride | None = None,
     ) -> None:
@@ -197,8 +206,7 @@ class ChatSessionManager:
                 else AUTO_PLACE_AFTER_LATEST_MESSAGE
             ),
             file_descriptors=file_descriptors or [],
-            allowed_tool_ids=allowed_tool_ids,
-            preferred_tool_id=preferred_tool_id,
+            tool_options=tool_options,
             deep_research=deep_research,
             llm_override=llm_override,
         )
@@ -223,7 +231,7 @@ class ChatSessionManager:
         return None
 
     @staticmethod
-    def analyze_response(response: httpx.Response) -> StreamedResponse:
+    def analyze_response(response: httpx2.Response) -> StreamedResponse:
         response_data = cast(
             list[StreamPacketData],
             [json.loads(line) for line in response.iter_lines() if line],
@@ -234,11 +242,15 @@ class ChatSessionManager:
         heartbeat_packets: list[StreamPacketData] = []
         full_message = ""
         assistant_message_id: int | None = None
+        mentions: list[RecordedMention] = []
         error = None
         ind: int
         for data in response_data:
             if reserved_id := data.get("reserved_assistant_message_id"):
                 assistant_message_id = reserved_id
+                mentions = TypeAdapter(list[RecordedMention]).validate_python(
+                    data["mentions"]
+                )
             elif data.get("error"):
                 error = ErrorResponse(
                     error=str(data["error"]),
@@ -246,10 +258,9 @@ class ChatSessionManager:
                     error_code=data.get("error_code"),
                     details=data.get("details") or {},
                 )
-            elif (error_obj := data.get("obj")) and (
-                error_obj.get("error")
-                or error_obj.get("type") == StreamingType.ERROR.value
-            ):
+            elif (error_obj := data.get("obj")) and error_obj.get(
+                "type"
+            ) == StreamingType.ERROR.value:
                 error = ErrorResponse(
                     error=str(error_obj.get("error") or "Streaming error"),
                     stack_trace=str(
@@ -295,7 +306,6 @@ class ChatSessionManager:
                         tool_name=ToolName.IMAGE_GENERATION,
                     )
                 elif packet_type_str == StreamingType.CHAT_HEARTBEAT.value:
-                    # Track heartbeat packets for debugging/testing
                     heartbeat_packets.append(data)
                 elif packet_type_str == StreamingType.IMAGE_GENERATION_FINAL.value:
                     from tests.integration.common_utils.test_models import (
@@ -312,10 +322,8 @@ class ChatSessionManager:
                     docs = []
                     for doc in data_obj.get("documents", []):
                         if "db_doc_id" in doc:
-                            # Already a SavedSearchDoc format
                             docs.append(SavedSearchDoc(**doc))
                         else:
-                            # SearchDoc format - Convert to SavedSearchDoc
                             search_doc = SearchDoc(**doc)
                             docs.append(
                                 SavedSearchDoc.from_search_doc(search_doc, db_doc_id=0)
@@ -331,12 +339,12 @@ class ChatSessionManager:
                             ),
                         )
                     )
-        # If there's an error, assistant_message_id might not be present
         if not assistant_message_id and not error:
             raise ValueError("Assistant message id not found")
         return StreamedResponse(
             full_message=full_message,
             assistant_message_id=assistant_message_id or -1,  # Use -1 for error cases
+            mentions=mentions,
             top_documents=top_documents,
             used_tools=list(ind_to_tool_use.values()),
             tool_call_debug=tool_call_debug,
@@ -368,6 +376,7 @@ class ChatSessionManager:
                 message=msg["message"],
                 message_type=msg.get("message_type"),
                 files=msg.get("files"),
+                mentions=msg.get("mentions", []),
                 reasoning_tokens=msg.get("reasoning_tokens"),
             )
             for msg in response.json()["messages"]
@@ -458,7 +467,6 @@ class ChatSessionManager:
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
             headers=user_performing_action.headers,
         )
-        # Chat session should return 404 if it doesn't exist or is deleted
         return response.status_code == 404
 
     @staticmethod
@@ -471,14 +479,12 @@ class ChatSessionManager:
 
         Returns True if the chat session is soft deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,
         )
 
         if response.status_code == 200:
-            # Chat exists, check if it's marked as deleted
             chat_data = response.json()
             return chat_data.get("deleted", False) is True
         return False
@@ -493,7 +499,6 @@ class ChatSessionManager:
 
         Returns True if the chat session is hard deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,

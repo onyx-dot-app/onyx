@@ -30,8 +30,7 @@ export class InputBar {
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
-  readonly subagentActivity: Locator;
-  readonly stopSubagentsButton: Locator;
+  readonly skillPicker: Locator;
 
   readonly tile: Locator;
   readonly tileRemoveButton: Locator;
@@ -48,18 +47,15 @@ export class InputBar {
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
     this.processingFileChips = this.container.getByText("Processing...");
-    this.subagentActivity = page.getByTestId("subagent-activity");
-    this.stopSubagentsButton = this.subagentActivity.getByRole("button", {
-      name: "Stop subagents",
-      exact: true,
-    });
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(
       "pending-message-hint"
     );
 
-    this.tile = page.locator("[data-rich-tile]");
-    this.tileRemoveButton = page.locator("[data-rich-tile-remove]");
+    this.skillPicker = page.getByTestId("skill-picker-popover");
+
+    this.tile = this.container.locator("[data-rich-tile]");
+    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
@@ -71,10 +67,6 @@ export class InputBar {
     this.tilePreview = page.locator(".rich-input-tile-preview");
     this.tileMeta = page.locator(".rich-input-tile-meta");
   }
-
-  // ---------------------------------------------------------------------------
-  // Text input
-  // ---------------------------------------------------------------------------
 
   async fill(text: string): Promise<void> {
     await this.textbox.fill(text);
@@ -89,15 +81,41 @@ export class InputBar {
     await this.textbox.focus();
   }
 
+  /** Presses a key in the input, where the caret is. */
+  async press(key: string): Promise<void> {
+    await this.textbox.press(key);
+  }
+
+  /** Clicks the text so the caret lands before character `offset`. */
+  async clickAtTextOffset(offset: number): Promise<void> {
+    const point = await this.textbox.evaluate((el, at) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let remaining = at;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const length = node.textContent?.length ?? 0;
+        if (remaining < length) {
+          const range = document.createRange();
+          range.setStart(node, remaining);
+          range.setEnd(node, remaining + 1);
+          const rect = range.getBoundingClientRect();
+          // The left part of a character puts the caret before it.
+          return {
+            x: rect.left + rect.width / 4,
+            y: rect.top + rect.height / 2,
+          };
+        }
+        remaining -= length;
+      }
+      throw new Error(`No character at offset ${at}`);
+    }, offset);
+    await this.page.mouse.click(point.x, point.y);
+  }
+
   async clear(): Promise<void> {
     await this.textbox.focus();
     await this.page.keyboard.press("ControlOrMeta+a");
     await this.page.keyboard.press("Backspace");
   }
-
-  // ---------------------------------------------------------------------------
-  // Paste
-  // ---------------------------------------------------------------------------
 
   async paste(text: string): Promise<void> {
     await this.page.evaluate((t) => {
@@ -178,16 +196,17 @@ export class InputBar {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Submission
-  // ---------------------------------------------------------------------------
-
-  async stopSubagents(): Promise<void> {
-    await this.stopSubagentsButton.click();
-  }
-
   async send(): Promise<void> {
     await this.page.keyboard.press("Enter");
+  }
+
+  /** Sends, and waits for the server's reply to the send. */
+  async sendAndWaitForReply(): Promise<void> {
+    const reply = this.page.waitForResponse((response) =>
+      response.url().includes("/api/chat/send-chat-message")
+    );
+    await this.send();
+    await reply;
   }
 
   async queue(): Promise<void> {
@@ -234,9 +253,29 @@ export class InputBar {
     await this.sendButton.click();
   }
 
-  // ---------------------------------------------------------------------------
-  // Tile interactions
-  // ---------------------------------------------------------------------------
+  /** Types `/query`, then opens Customize from the menu's Manage skills row. */
+  async openManageSkills(query: string): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`/${query}`);
+    await expect(this.skillPicker).toBeVisible();
+    await this.skillPicker.getByText("Manage skills", { exact: true }).click();
+  }
+
+  skillPickerRow(name: string): Locator {
+    return this.skillPicker.getByTestId(`skill-picker-row-${name}`);
+  }
+
+  /** Picks `name` by clicking its row, or with Enter on the highlighted row,
+   * which must be `name`. */
+  async pickSkill(name: string, via: "click" | "Enter"): Promise<void> {
+    if (via === "click") {
+      await this.skillPickerRow(name).click();
+    } else {
+      await expect(this.skillPickerRow(name)).toBeVisible();
+      await this.page.keyboard.press("Enter");
+    }
+    await expect(this.skillPicker).toBeHidden();
+  }
 
   async clickTile(index = 0): Promise<void> {
     await this.tile.nth(index).click();
@@ -264,10 +303,6 @@ export class InputBar {
     await expect(this.tilePopover).toHaveCount(0);
   }
 
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
-
   async expectFocused(): Promise<void> {
     await expect(this.textbox).toBeFocused();
   }
@@ -283,10 +318,15 @@ export class InputBar {
   }
 
   /** The composer accepts a normal send, and the empty composer cannot send. */
-  async expectIdle(timeout = POLL_TIMEOUT): Promise<void> {
+  /** No turn streams, so the composer sends a normal message. */
+  async expectAcceptsSend(timeout = POLL_TIMEOUT): Promise<void> {
     await expect(this.container).toHaveAttribute("data-accepts-send", "true", {
       timeout,
     });
+  }
+
+  async expectIdle(timeout = POLL_TIMEOUT): Promise<void> {
+    await this.expectAcceptsSend(timeout);
     await expect(this.textbox).toHaveAttribute("data-empty", "");
     await expect(this.sendButton).toBeDisabled();
   }

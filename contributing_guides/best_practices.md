@@ -111,8 +111,7 @@ Add clear comments:
 
 ### Pydantic and modeling
 
-- Prefer **Pydantic** over dataclasses.
-- If absolutely required, use `allow_arbitrary_types`.
+- Use `ConfigDict(arbitrary_types_allowed=True)` if a model must store an arbitrary type.
 
 ### Data conventions
 

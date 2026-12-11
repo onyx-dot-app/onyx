@@ -48,7 +48,6 @@ Examples:
 	return cmd
 }
 
-// runCheckGetattr reports whether no violation is left for the user to fix.
 func runCheckGetattr(providedPaths []string, annotate bool, stderr io.Writer) (bool, error) {
 	rule := pycheck.NewBannedName("getattr")
 

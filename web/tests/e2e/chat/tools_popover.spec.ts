@@ -1,3 +1,4 @@
+import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
 import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import {
@@ -5,9 +6,7 @@ import {
   TOOL_NAMES,
   toolOption,
   openActionManagement,
-  openSourceManagement,
   toggleToolDisabled,
-  getSourceToggle,
 } from "@tests/e2e/utils/tools";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
@@ -17,7 +16,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
   let ccPairId: number | null = null;
   let webSearchProviderId: number | null = null;
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: "admin_auth.json" });
@@ -32,7 +31,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       `actions-popover-test-${Date.now()}`
     );
 
-    // Create providers for web search and image generation (best-effort)
     try {
       webSearchProviderId = await apiClient.createWebSearchProvider(
         "exa",
@@ -43,11 +41,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
     }
 
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `actions-popover-image-gen-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image gen config: ${error}`);
+      console.warn(`Failed to create image gen model: ${error}`);
     }
 
     // Ensure all tools are enabled on the default agent
@@ -91,11 +89,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
         console.warn(`Cleanup: failed to delete web search provider: ${error}`);
       }
     }
-    if (imageGenConfigId !== null) {
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
       } catch (error) {
-        console.warn(`Cleanup: failed to delete image gen config: ${error}`);
+        console.warn(`Cleanup: failed to delete image gen model: ${error}`);
       }
     }
 
@@ -122,7 +120,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       timeout: 10000,
     });
 
-    // Soft-check other tools (depend on provider setup success)
     const webVisible = await toolOption(page, TOOL_NAMES.webSearch)
       .isVisible()
       .catch(() => false);
@@ -133,6 +130,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
   });
 
   test("a chat keeps a source selection across a reload", async ({ page }) => {
+    const toolsPopover = new ToolsPopover(page);
     // Sources belong to a chat. A composer with no chat yet keeps nothing.
     await sendMessage(page, "hello");
     await page.waitForURL(/chatId=/, { timeout: 30000 });
@@ -141,10 +139,10 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
-    await openSourceManagement(page);
+    await toolsPopover.hoverSearchSources();
 
     // Find the first source switch
-    const switches = page.locator('[role="switch"]');
+    const switches = toolsPopover.sourceSwitches;
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
 
     const firstSwitch = switches.first();
@@ -164,57 +162,40 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await page.waitForLoadState("networkidle");
 
     await openActionManagement(page);
-    await openSourceManagement(page);
+    await toolsPopover.openSearchSources();
 
-    const sourceToggle = getSourceToggle(page, sourceName);
+    const sourceToggle = toolsPopover.sourceToggle(sourceName);
     await expect(sourceToggle).toHaveAttribute("aria-checked", "false", {
       timeout: 10000,
     });
   });
 
-  /** Number of source switches in the open source management view. */
-  async function countEnabledSources(page: Page): Promise<number> {
-    const switches = page.locator('[role="switch"]');
-    await expect(switches.first()).toBeVisible({ timeout: 5000 });
-    const total = await switches.count();
-    let enabled = 0;
-    for (let i = 0; i < total; i++) {
-      if ((await switches.nth(i).getAttribute("aria-checked")) === "true") {
-        enabled++;
-      }
-    }
-    return enabled;
-  }
-
   test("disabling the search tool leaves the source selection alone", async ({
     page,
   }) => {
+    const toolsPopover = new ToolsPopover(page);
     await openActionManagement(page);
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
 
-    await openSourceManagement(page);
-    const enabledBefore = await countEnabledSources(page);
+    await toolsPopover.openSearchSources();
+    const enabledBefore = await toolsPopover.countEnabledSources();
     expect(enabledBefore).toBeGreaterThan(0);
 
-    await page.locator('button[aria-label="Back"]').click();
+    await toolsPopover.closeSearchSources();
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible();
 
-    // The tool state and the source selection are separate axes: switching
-    // the tool off neither clears the sources nor parks them for later.
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
-    await openSourceManagement(page);
-    expect(await countEnabledSources(page)).toBe(enabledBefore);
+    await toolsPopover.openSearchSources();
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
 
-    await page.locator('button[aria-label="Back"]').click();
+    await toolsPopover.closeSearchSources();
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
-    await openSourceManagement(page);
-    expect(await countEnabledSources(page)).toBe(enabledBefore);
+    await toolsPopover.openSearchSources();
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
   });
 
-  // Internal search: the connector from `beforeAll` guarantees it is offered.
-  // The other tools depend on best-effort provider setup.
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;
 
   /** The slash button reads "Disable" while the tool is on, "Enable" once off. */

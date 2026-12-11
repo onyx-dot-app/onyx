@@ -145,7 +145,6 @@ def organizer_expert(organizer: Organizer) -> list[BasicExpertInfo]:
 class OrganizerSource(abc.ABC):
     """One content type Graph lists per meeting organizer."""
 
-    # The form option that turns the source on, for setup messages.
     option: str
     # What every document id of the source starts with, so the connector can
     # tell its documents from a thread's bare id.
@@ -228,7 +227,6 @@ class OrganizerStage:
                 graph_client, self._principal_names, page_url
             )
         except requests.HTTPError as e:
-            # Graph answers a skip token it no longer honors with 400 or 410.
             if (
                 page_url is None
                 or self._restarted_listing

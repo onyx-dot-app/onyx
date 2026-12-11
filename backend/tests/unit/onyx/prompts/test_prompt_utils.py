@@ -27,8 +27,6 @@ def test_replace_reminder_tag_no_pattern() -> None:
     assert result == prompt
 
 
-# --- {{user.<key>}} placeholder substitution ---
-
 _VALUES = {
     "department": "Engineering",
     "city": "Berlin",
@@ -50,7 +48,6 @@ def test_substitute_tolerates_inner_whitespace() -> None:
 
 
 def test_substitute_known_key_without_value_becomes_empty() -> None:
-    # `state` is a recognized key but the user has no captured value for it.
     assert substitute_user_placeholders("State=[{{user.state}}]", _VALUES) == "State=[]"
 
 

@@ -2,56 +2,66 @@
 
 import { useMemo } from "react";
 
-import { Text } from "@opal/components";
-import { ContentAction } from "@opal/layouts";
+import { Card, IconContainer, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
-interface ShareAvatarProps {
-  initial?: string;
-  icon?: IconFunctionComponent;
-}
-
-// No opal avatar primitive exists yet — the mock's dark initial/glyph circle
-// is the one hand-built piece in this file
-function ShareAvatar({ initial, icon: Icon }: ShareAvatarProps) {
-  return (
-    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-background-neutral-inverted-00">
-      {Icon ? (
-        <Icon size={12} className="stroke-text-inverted-05" aria-hidden />
-      ) : (
-        <Text font="secondary-action" color="text-inverted-05">
-          {initial}
-        </Text>
-      )}
-    </div>
-  );
-}
-
 interface PermissionColumnsProps {
+  install?: React.ReactNode;
   rightChildren?: React.ReactNode;
   trailing?: React.ReactNode;
 }
 
-// Fixed 160px left-aligned permission column (mock: Column/Medium) so every
-// row's permission label starts at the same x, plus the far-right slot
+// A fixed 10rem permission column, so every row's permission label starts at
+// the same x, plus the far-right slot.
 function PermissionColumns({
+  install,
   rightChildren,
   trailing,
 }: PermissionColumnsProps) {
   return (
-    <div className="flex shrink-0 items-center">
-      <div className="flex w-40 items-center justify-start">
+    <Section
+      flexDirection="row"
+      alignItems="center"
+      width="auto"
+      height="auto"
+      gap={0}
+      shrink={false}
+    >
+      {install !== undefined && (
+        // Right-aligned, so a short setting sits beside the permission.
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          width={11}
+          height="auto"
+        >
+          {install}
+        </Section>
+      )}
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="center"
+        width={10}
+        height="auto"
+      >
         {rightChildren}
-      </div>
-      {trailing}
-    </div>
+      </Section>
+      <Section width={2} height="auto" alignItems="end">
+        {trailing}
+      </Section>
+    </Section>
   );
 }
-
 export interface ShareAccessRowProps {
   icon: IconFunctionComponent;
-  /** Initial rendered in a dark avatar circle; omitted → the bare icon */
-  avatarInitial?: string;
+  /**
+   * Initials in a user avatar circle, from `getUserInitials`. Null shows the
+   * avatar's person glyph; omitted → the bare icon.
+   */
+  avatarInitials?: string | null;
   /** Icon rendered inside a dark avatar circle (groups, service accounts) */
   avatarIcon?: IconFunctionComponent;
   title?: string | RichStr;
@@ -61,62 +71,84 @@ export interface ShareAccessRowProps {
   rightChildren?: React.ReactNode;
   /** Far-right slot past the permission column (e.g. the owner swap icon) */
   trailing?: React.ReactNode;
+  /** A group's install setting, in a column before the permission. Null
+   * keeps the empty column so rows line up; left out, there is none. */
+  install?: React.ReactNode;
 }
 
 export function ShareAccessRow({
   icon,
-  avatarInitial,
+  avatarInitials,
   avatarIcon,
   title,
   titleSlot,
   description,
   rightChildren,
   trailing,
+  install,
 }: ShareAccessRowProps) {
-  // Stable identity: a fresh function each render makes ContentAction remount
+  // Stable identity: a fresh function each render makes IconContainer remount
   // the icon subtree instead of updating it.
   const LeadingIcon: IconFunctionComponent = useMemo(
     () =>
-      avatarInitial || avatarIcon
-        ? function ShareRowAvatarIcon() {
-            return <ShareAvatar initial={avatarInitial} icon={avatarIcon} />;
+      avatarInitials !== undefined
+        ? function ShareRowAvatar() {
+            return <IconContainer avatar="user" initials={avatarInitials} />;
           }
-        : icon,
-    [avatarInitial, avatarIcon, icon]
+        : avatarIcon
+          ? function ShareRowAvatarIcon() {
+              return <IconContainer avatar="icon" icon={avatarIcon} />;
+            }
+          : icon,
+    [avatarInitials, avatarIcon, icon]
   );
 
-  // ContentAction can't host a component title — the scope row (dropdown in
-  // the title position) keeps a layout-only flex of opal children
-  if (titleSlot) {
-    return (
-      <div className="flex min-h-11 w-full items-center justify-between gap-2 rounded-12 bg-background-tint-01 px-1 py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-            <LeadingIcon size={16} className="stroke-text-03" aria-hidden />
-          </div>
-          {titleSlot}
-        </div>
-        <PermissionColumns rightChildren={rightChildren} trailing={trailing} />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-11 w-full rounded-12 bg-background-tint-01 px-1">
-      <ContentAction
-        font="main-ui-action"
-        responsive
-        description={description}
-        icon={LeadingIcon}
-        padding={1}
-        rightChildren={
-          <PermissionColumns
-            rightChildren={rightChildren}
-            trailing={trailing}
-          />
-        }
-        title={title ?? ""}
-      />
-    </div>
+    <Card color="transparent" rounding={3} padding={0.5}>
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="auto"
+        gap={2}
+        padding={0.5}
+      >
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          height="auto"
+          gap={2}
+          grow={1}
+          className="min-w-0"
+        >
+          <IconContainer icon={LeadingIcon} />
+          <Section alignItems="start" height="auto" gap={0} className="min-w-0">
+            {titleSlot ?? (
+              <Text
+                font="main-ui-action"
+                color="text-04"
+                maxLines={1}
+                overflowTooltip
+              >
+                {title}
+              </Text>
+            )}
+            {description && (
+              <div className={titleSlot ? "ps-2" : undefined}>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {description}
+                </Text>
+              </div>
+            )}
+          </Section>
+        </Section>
+        <PermissionColumns
+          install={install}
+          rightChildren={rightChildren}
+          trailing={trailing}
+        />
+      </Section>
+    </Card>
   );
 }

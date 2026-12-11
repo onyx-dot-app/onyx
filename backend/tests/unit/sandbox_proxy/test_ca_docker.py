@@ -51,7 +51,6 @@ def test_load_with_cert_but_missing_key_fails_loud(tmp_path: Path) -> None:
     root = tmp_path / "ca"
     root.mkdir(parents=True)
     (root / "ca.crt").write_bytes(_CERT)
-    # No ca.key -- simulates a crash between cert and key write.
 
     with pytest.raises(RuntimeError, match="key is missing"):
         FileCAStore(root=root).load()

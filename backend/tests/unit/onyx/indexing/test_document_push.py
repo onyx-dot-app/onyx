@@ -58,7 +58,7 @@ def _clear_config_cache() -> Iterator[None]:
 def test_noop_when_unconfigured() -> None:
     with (
         patch(f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", None),
-        patch("httpx.Client") as mock_client_cls,
+        patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
         push_document_via_config(_make_payload())
     mock_client_cls.assert_not_called()
@@ -68,7 +68,7 @@ def test_push_posts_payload_with_bearer_auth() -> None:
     with (
         patch(f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", "https://push.example.com/docs"),
         patch(f"{_MODULE}.DOCUMENT_PUSH_API_KEY", "secret-key"),
-        patch("httpx.Client") as mock_client_cls,
+        patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
         mock_client = _setup_client(mock_client_cls)
         push_document_via_config(_make_payload())
@@ -84,7 +84,7 @@ def test_push_posts_payload_with_bearer_auth() -> None:
 def test_push_failure_does_not_raise() -> None:
     with (
         patch(f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", "https://push.example.com/docs"),
-        patch("httpx.Client") as mock_client_cls,
+        patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
         _setup_client(mock_client_cls, status_code=500)
         # SOFT fail strategy — a failing endpoint must not fail indexing.
@@ -94,7 +94,7 @@ def test_push_failure_does_not_raise() -> None:
 def test_invalid_url_disables_push() -> None:
     with (
         patch(f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", "ftp://push.example.com/docs"),
-        patch("httpx.Client") as mock_client_cls,
+        patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
         assert get_document_push_config() is None
         push_document_via_config(_make_payload())
@@ -105,7 +105,7 @@ def test_non_positive_timeout_disables_push() -> None:
     with (
         patch(f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", "https://push.example.com/docs"),
         patch(f"{_MODULE}.DOCUMENT_PUSH_TIMEOUT_SECONDS", 0.0),
-        patch("httpx.Client") as mock_client_cls,
+        patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls,
     ):
         assert get_document_push_config() is None
         push_document_via_config(_make_payload())

@@ -1,6 +1,5 @@
 import io
-import os
-from collections.abc import Callable
+from collections.abc import Sequence
 from typing import cast
 from uuid import UUID
 
@@ -8,16 +7,23 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.models import (
     AvailableFiles,
+    ContextUserFiles,
     FileContextResult,
+    PlacedChatFiles,
     PromptMetadata,
     SearchParams,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin
-from onyx.context.search.models import SearchDoc
-from onyx.context.search.utils import sandbox_filename_for_document
+from onyx.configs.chat_configs import (
+    SESSION_FILE_LIST_MAX_CHARS,
+    SESSION_FILE_LIST_MAX_FILES,
+)
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.chat import get_chat_session_file_descriptors
+from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
-from onyx.db.models import ChatMessage, Persona, UserFile
+from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
+from onyx.db.persona import user_can_access_persona
 from onyx.db.projects import get_user_files_from_project
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import (
@@ -29,22 +35,36 @@ from onyx.file_store.models import (
     FileDescriptor,
     FileToolMetadata,
     InMemoryChatFile,
+    SessionFile,
+    SessionFileSource,
     UserFileMetadata,
 )
 from onyx.file_store.utils import (
     get_default_file_store,
+    get_or_extract_plaintext,
     load_in_memory_chat_files,
     plaintext_file_name_for_id,
-    store_plaintext,
 )
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.models import UserMessage
-from onyx.prompts.chat_prompts import CONTENT_PENDING_NOTICE, CONTENT_UNAVAILABLE_NOTICE
+from onyx.prompts.chat_prompts import (
+    CONTENT_PENDING_NOTICE,
+    CONTENT_UNAVAILABLE_NOTICE,
+    SESSION_FILES_OVER_LIMIT_PROMPT,
+    SESSION_FILES_PROMPT,
+)
+from onyx.server.features.sandbox.harness_base import (
+    AGENT_FILES_DIR,
+    CHAT_FILES_DIR,
+    PROJECT_FILES_DIR,
+    TOOL_FILES_DIR,
+    chat_file_name,
+)
 from onyx.server.query_and_chat.chat_utils import (
-    is_code_interpreter_staged_mime_type,
     mime_type_to_chat_file_type,
 )
 from onyx.tools.models import ChatFile, SearchToolUsage
+from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
@@ -62,22 +82,168 @@ def collect_available_file_ids(
     loader without a try/except fallback."""
     chat_file_ids: set[UUID] = set()
     user_file_ids: set[UUID] = set()
+    chat_has_tool_files = False
 
     for msg in chat_history:
         if not msg.files:
             continue
         for fd in msg.files:
+            chat_has_tool_files = chat_has_tool_files or bool(fd.get("tool_output"))
             try:
                 chat_file_ids.add(UUID(fd["id"]))
             except (ValueError, KeyError):
                 pass
+            # The session file list gives an attachment's user file ID.
+            user_file_id = fd.get("user_file_id")
+            if user_file_id:
+                try:
+                    user_file_ids.add(UUID(user_file_id))
+                except ValueError:
+                    pass
 
     user_file_ids.update(file.id for file in context_user_files)
 
     return AvailableFiles(
         user_file_ids=list(user_file_ids),
         chat_file_ids=list(chat_file_ids),
+        chat_has_tool_files=chat_has_tool_files,
     )
+
+
+def _canonical_id(file_id: str) -> str:
+    """A UUID in its canonical form, so that one file has one key."""
+    try:
+        return str(UUID(file_id))
+    except ValueError:
+        return file_id
+
+
+def list_session_files(
+    chat_history: Sequence[ChatMessage],
+    context_files: ContextUserFiles,
+    live_descriptors: Sequence[FileDescriptor] = (),
+) -> list[SessionFile]:
+    """The files that a chat's agent can use, each once: the attachments of
+    the chat's messages, then the project's files, then the agent's.
+    `live_descriptors`: the current request's attachments, whose names a
+    content-free turn does not store."""
+    context_user_files = [*context_files.project, *context_files.agent]
+    # An attachment can name a project or agent file by its stored file ID.
+    user_file_ids_by_stored_id = {
+        user_file.file_id: str(user_file.id) for user_file in context_user_files
+    }
+    context_names = {
+        str(user_file.id): user_file.name for user_file in context_user_files
+    }
+    live_names = {
+        descriptor["id"]: descriptor["name"]
+        for descriptor in live_descriptors
+        if descriptor.get("name")
+    }
+    files: dict[str, SessionFile] = {}
+    for message in chat_history:
+        for descriptor in message.files or []:
+            file_id = _canonical_id(
+                descriptor.get("user_file_id")
+                or user_file_ids_by_stored_id.get(descriptor["id"])
+                or descriptor["id"]
+            )
+            files.setdefault(
+                file_id,
+                SessionFile(
+                    file_id=file_id,
+                    # A content-free turn keeps no file names.
+                    filename=descriptor.get("name")
+                    or live_names.get(descriptor["id"])
+                    or context_names.get(file_id)
+                    or file_id,
+                    source=SessionFileSource.TOOL
+                    if descriptor.get("tool_output")
+                    else SessionFileSource.CHAT,
+                ),
+            )
+    for source, user_files in (
+        (SessionFileSource.PROJECT, context_files.project),
+        (SessionFileSource.AGENT, context_files.agent),
+    ):
+        for user_file in user_files:
+            file_id = str(user_file.id)
+            files.setdefault(
+                file_id,
+                SessionFile(file_id=file_id, filename=user_file.name, source=source),
+            )
+    return list(files.values())
+
+
+def chat_session_stored_file_ids(
+    chat_session: ChatSession, db_session: Session, *, attachments_only: bool
+) -> set[str]:
+    """The stored file IDs of the files of a chat that its agent can use, on
+    every branch: the same sources as `list_session_files`. The agent's files
+    count only while the chat's owner can use the agent, as for a new turn,
+    whoever asks. `attachments_only` leaves out the project's and the
+    agent's files."""
+    attachment_ids = {
+        descriptor["id"]
+        for descriptor in get_chat_session_file_descriptors(chat_session.id, db_session)
+    }
+    owner = chat_session.user
+    if attachments_only or owner is None:
+        return attachment_ids
+    # Read the project's files on their own: `resolve_context_user_files`
+    # leaves out a project file that is also an agent file.
+    project_ids = (
+        {
+            user_file.file_id
+            for user_file in get_user_files_from_project(
+                project_id=chat_session.project_id,
+                user_id=owner.id,
+                db_session=db_session,
+            )
+        }
+        if chat_session.project_id
+        else set()
+    )
+    persona = chat_session.persona
+    agent_ids = (
+        {user_file.file_id for user_file in persona.user_files}
+        if persona is not None
+        and persona.id != DEFAULT_PERSONA_ID
+        and user_can_access_persona(db_session, persona.id, owner)
+        else set()
+    )
+    return attachment_ids | project_ids | agent_ids
+
+
+def build_session_files_prompt(
+    chat_session_id: UUID, files: Sequence[SessionFile]
+) -> str | None:
+    """The prompt section that gives the chat session ID and lists the chat's
+    files, or gives only their count when there are too many to list."""
+    if not files:
+        return None
+    file_lines = _session_file_lines(files)
+    if file_lines is None:
+        return SESSION_FILES_OVER_LIMIT_PROMPT.format(
+            chat_session_id=chat_session_id, file_count=len(files)
+        )
+    return SESSION_FILES_PROMPT.format(
+        chat_session_id=chat_session_id, file_lines=file_lines
+    )
+
+
+def _session_file_lines(files: Sequence[SessionFile]) -> str | None:
+    """The list of `files` for the prompt, or None when it is over the file
+    count or character budget."""
+    if len(files) > SESSION_FILE_LIST_MAX_FILES:
+        return None
+    file_lines = "\n".join(file.prompt_line() for file in files)
+    return file_lines if len(file_lines) <= SESSION_FILE_LIST_MAX_CHARS else None
+
+
+def session_files_fit_in_prompt(files: Sequence[SessionFile]) -> bool:
+    """Whether the prompt can list `files`, not only their count."""
+    return _session_file_lines(files) is not None
 
 
 def convert_loaded_files_to_chat_files(
@@ -97,97 +263,66 @@ def convert_loaded_files_to_chat_files(
     return chat_files
 
 
-def _deduped_filename(filename: str, seen_filenames: set[str], file_id: str) -> str:
-    if filename not in seen_filenames:
-        seen_filenames.add(filename)
-        return filename
-
-    stem, suffix = os.path.splitext(filename)
-    deduped_filename = f"{stem}_{file_id}{suffix}"
-    seen_filenames.add(deduped_filename)
-    return deduped_filename
-
-
-def load_context_user_files_for_tools(
-    user_files: list[UserFileMetadata],
-    existing_filenames: set[str],
-) -> list[ChatFile]:
-    """Stage tabular and Office project/persona files for code-interpreter as
-    lazy ChatFile instances.
-
-    Raw bytes are not read here; each ChatFile carries a loader closure that
-    pulls from the file store only when PythonTool actually accesses
-    ``.content`` during staging. This avoids loading every project/persona
-    file into RAM for chats that never invoke the Python tool.
-    """
-    if not user_files:
-        return []
-
-    chat_files: list[ChatFile] = []
-    seen_file_ids: set[str] = set()
-
-    for user_file in user_files:
-        if user_file.file_id in seen_file_ids:
-            continue
-        seen_file_ids.add(user_file.file_id)
-
-        if not is_code_interpreter_staged_mime_type(user_file.file_type):
-            continue
-
-        filename = _deduped_filename(
-            user_file.name or f"file_{user_file.id}",
-            existing_filenames,
-            str(user_file.id),
-        )
-
-        def _load(
-            file_id: str = user_file.file_id, user_file_id: UUID = user_file.id
-        ) -> bytes:
-            # Missing files remain available as empty tool inputs.
-            try:
-                return get_default_file_store().read_file(file_id, mode="b").read()
-            except Exception as e:
-                logger.warning(
-                    "Failed to load context file %s for Python execution: %s",
-                    user_file_id,
-                    e,
-                )
-                return b""
-
-        chat_files.append(
-            ChatFile.lazy_from_filename(
-                filename=filename, loader=_load, file_id=user_file.file_id
-            )
-        )
-
-    return chat_files
-
-
 def resolve_context_user_files(
     persona: Persona,
     project_id: int | None,
     user_id: UUID | None,
     db_session: Session,
-) -> list[UserFile]:
-    """Combine project files with a custom persona's files, without duplicates."""
-    user_files: list[UserFile] = []
-    if project_id:
-        user_files.extend(
-            get_user_files_from_project(
-                project_id=project_id,
-                user_id=user_id,
-                db_session=db_session,
-            )
+) -> ContextUserFiles:
+    agent = list(persona.user_files) if persona.id != DEFAULT_PERSONA_ID else []
+    seen = {user_file.id for user_file in agent}
+    project: list[UserFile] = []
+    for user_file in (
+        get_user_files_from_project(
+            project_id=project_id, user_id=user_id, db_session=db_session
         )
-    if persona.id != DEFAULT_PERSONA_ID and persona.user_files:
-        user_files.extend(persona.user_files)
-    seen_ids: set[UUID] = set()
-    selected_files: list[UserFile] = []
-    for user_file in user_files:
-        if user_file.id not in seen_ids:
-            seen_ids.add(user_file.id)
-            selected_files.append(user_file)
-    return selected_files
+        if project_id
+        else []
+    ):
+        if user_file.id not in seen:
+            seen.add(user_file.id)
+            project.append(user_file)
+    return ContextUserFiles(project=project, agent=agent)
+
+
+def place_chat_files(
+    uploads: Sequence[UserFile],
+    context_files: ContextUserFiles,
+    descriptors: Sequence[FileDescriptor],
+) -> PlacedChatFiles:
+    """The chat files in the chat's sandbox, with their paths relative to the
+    chat's working directory: the chat's uploads (on every branch) in
+    attachments/, the project's and the agent's files in
+    attachments/project/ and attachments/agent/, and the files that tools
+    returned in earlier turns (the tool output among `descriptors`, the
+    chat's file descriptors) in attachments/tools/.
+
+    Each file's name in its directory is `chat_file_name`'s."""
+    vm_chat_files: list[VmChatFile] = []
+    upload_paths: dict[str, str] = {}
+    for directory, user_files in (
+        (CHAT_FILES_DIR, uploads),
+        (PROJECT_FILES_DIR, context_files.project),
+        (AGENT_FILES_DIR, context_files.agent),
+    ):
+        for user_file in user_files:
+            file_id = user_file.file_id
+            path = f"{directory}/{chat_file_name(file_id, user_file.name)}"
+            vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
+            if directory == CHAT_FILES_DIR:
+                upload_paths[file_id] = path
+    tool_files = {
+        descriptor["id"]: descriptor.get("name")
+        for descriptor in descriptors
+        if descriptor.get("tool_output")
+    }
+    vm_chat_files.extend(
+        VmChatFile(
+            file_id=file_id, path=f"{TOOL_FILES_DIR}/{chat_file_name(file_id, name)}"
+        )
+        for file_id, name in tool_files.items()
+    )
+    return PlacedChatFiles(files=vm_chat_files, upload_paths=upload_paths)
 
 
 def _extract_text_from_in_memory_file(f: InMemoryChatFile) -> str | None:
@@ -251,10 +386,12 @@ def extract_context_files(
         if DISABLE_VECTOR_DB:
             overflow_tool_metadata = [_build_tool_metadata(uf) for uf in user_files]
         else:
+            # Search cannot find files that skipped indexing, so list them.
             overflow_tool_metadata = [
                 _build_tool_metadata(uf)
                 for uf in user_files
                 if mime_type_to_chat_file_type(uf.file_type).use_metadata_only()
+                or uf.status == UserFileStatus.SKIPPED
             ]
         return ExtractedContextFiles(
             file_texts=[],
@@ -266,7 +403,6 @@ def extract_context_files(
             file_metadata_for_tool=overflow_tool_metadata,
         )
 
-    # Files fit — load them into context
     user_file_map = {uf.file_id: uf for uf in user_files}
     in_memory_files = load_in_memory_chat_files(
         user_files=user_files,
@@ -344,9 +480,7 @@ def _build_tool_metadata(user_file: UserFileMetadata) -> FileToolMetadata:
         approx_char_count=(user_file.token_count or 0) * APPROX_CHARS_PER_TOKEN,
     ).tool_metadata.model_copy(
         update={
-            "staged_for_tools": is_code_interpreter_staged_mime_type(
-                user_file.file_type
-            )
+            "indexed": user_file.status != UserFileStatus.SKIPPED,
         }
     )
 
@@ -395,14 +529,18 @@ def build_file_context(
     token_count: int = 0,
     approx_char_count: int | None = None,
     content_pending: bool = False,
+    indexed: bool = True,
+    vm_path: str | None = None,
 ) -> FileContextResult:
-    """Build file content and tool metadata with the same file ID."""
+    """Build file content and tool metadata with the same file ID. `vm_path`:
+    the file's path in the chat's sandbox, if it has one."""
+    in_vm = "" if vm_path is None else f"\nIn the VM: {vm_path}"
     if file_type.use_metadata_only():
         message_text: str = (
-            f"File: {filename} (id={tool_file_id})\n"
-            "Use the read_file or python tools to access this file's contents."
+            f"File: {filename} (id={tool_file_id}){in_vm}\n"
+            "Use the read_file tool to access this file's contents."
             if DISABLE_VECTOR_DB
-            else f"File: {filename}\n"
+            else f"File: {filename}{in_vm}\n"
             "This file's contents are not included here. Use your available "
             "tools to read it. Do not guess the contents and do not search "
             "the web for this file."
@@ -420,7 +558,7 @@ def build_file_context(
         notice = (
             CONTENT_PENDING_NOTICE if content_pending else CONTENT_UNAVAILABLE_NOTICE
         )
-        message_text = f"File: {filename}\n{notice}\nEnd of File"
+        message_text = f"File: {filename}{in_vm}\n{notice}\nEnd of File"
         message = UserMessage(
             content=message_text,
             metadata=PromptMetadata(
@@ -428,13 +566,15 @@ def build_file_context(
             ),
         )
     else:
-        message_text = f"File: {filename}\n{content_text or ''}\nEnd of File"
+        message_text = f"File: {filename}{in_vm}\n{content_text or ''}\nEnd of File"
         message = UserMessage(
             content=message_text,
             metadata=PromptMetadata(
-                token_count=token_count,
+                token_count=token_count + len(in_vm) // APPROX_CHARS_PER_TOKEN,
                 file_id=tool_file_id,
-                compaction_text=f"Attached file: {filename} (id={tool_file_id}). Contents omitted from summary input.",
+                compaction_text=f"Attached file: {filename} (id={tool_file_id})."
+                + ("" if vm_path is None else f" In the VM: {vm_path}.")
+                + " Contents omitted from summary input.",
             ),
         )
 
@@ -446,40 +586,10 @@ def build_file_context(
             if approx_char_count is not None
             else len(content_text or "")
         ),
+        indexed=indexed,
     )
 
     return FileContextResult(message=message, tool_metadata=metadata)
-
-
-def _get_or_extract_plaintext(
-    file_id: str,
-    extract_fn: Callable[[], str],
-    store_on_miss: bool = True,
-) -> str:
-    """Read cached text, or extract it without replacing a pending worker result."""
-    file_store = get_default_file_store()
-    plaintext_key = plaintext_file_name_for_id(file_id)
-
-    # Try cached plaintext first.
-    try:
-        plaintext_io = file_store.read_file(plaintext_key, mode="b")
-        return plaintext_io.read().decode("utf-8")
-    except Exception:
-        logger.info("Cache miss for file with id=%s", file_id)
-
-    # Cache miss — extract and store.  We cache the result unconditionally
-    # (including the empty string) so that files we cannot extract text from
-    # (e.g. .zip, or any extension without a handler in extract_file_text)
-    # don't get re-fetched from object storage and re-attempted on every
-    # subsequent chat turn.  Transient extraction errors surface as raised
-    # exceptions, not empty returns, so they propagate without poisoning the
-    # cache.  Callers pass store_on_miss=False when another writer owns the
-    # canonical plaintext for this key (e.g. the user-file worker, whose
-    # result may include image captions this inline extraction can't produce).
-    content_text = extract_fn()
-    if store_on_miss:
-        store_plaintext(file_id, content_text)
-    return content_text
 
 
 def _load_chat_file(
@@ -487,6 +597,7 @@ def _load_chat_file(
     token_count: int,
     content_pending: bool,
     include_text: bool = True,
+    indexed: bool = True,
 ) -> ChatLoadedFile:
     """Build a ChatLoadedFile whose raw ``content`` bytes are loaded lazily.
 
@@ -524,15 +635,17 @@ def _load_chat_file(
 
         # Use the user_file_id as cache key when available (matches what
         # the celery indexing worker stores), otherwise fall back to the
-        # file store id (covers code-interpreter-generated files, etc.).
+        # file store id (covers tool-generated files, etc.).
         cache_key = user_file_id_str or file_id
 
         try:
             # While the worker is still processing, don't store the inline
             # extraction under its key: the worker's canonical plaintext (which
             # may include image captions) should be what later turns read.
-            content_text = _get_or_extract_plaintext(
-                cache_key, _extract, store_on_miss=not content_pending
+            content_text = get_or_extract_plaintext(
+                plaintext_file_name_for_id(cache_key),
+                _extract,
+                store_on_miss=not content_pending,
             )
         except Exception as e:
             logger.warning(
@@ -576,6 +689,7 @@ def _load_chat_file(
         token_count=token_count,
         loader=_load_content,
         content_pending=content_pending,
+        indexed=indexed,
     )
 
 
@@ -589,7 +703,11 @@ def load_chat_files(
     if text_file_ids is not None and not text_file_ids:
         return [
             _load_chat_file(
-                item.descriptor, item.token_count, item.content_pending, False
+                item.descriptor,
+                item.token_count,
+                item.content_pending,
+                False,
+                item.indexed,
             )
             for item in inputs
         ]
@@ -607,6 +725,7 @@ def load_chat_files(
                         item.token_count,
                         item.content_pending,
                         text_file_ids is None or item.descriptor["id"] in text_file_ids,
+                        item.indexed,
                     ),
                 )
                 for item in inputs
@@ -614,54 +733,3 @@ def load_chat_files(
             max_workers=_MAX_PARALLEL_CHAT_FILE_LOADS,
         ),
     )
-
-
-def build_python_chat_files_from_search_docs(
-    search_docs: list[SearchDoc],
-) -> list[ChatFile]:
-    """Load connector-backed search files for the code interpreter."""
-    if not search_docs:
-        return []
-
-    file_store = get_default_file_store()
-
-    chat_files: list[ChatFile] = []
-    seen_file_ids: set[str] = set()
-    for doc in search_docs:
-        if not doc.file_id or doc.file_id in seen_file_ids:
-            continue
-        seen_file_ids.add(doc.file_id)
-
-        try:
-            record = file_store.read_file_record(doc.file_id)
-        except Exception as e:
-            logger.warning(
-                "file_id=%r not found in file store (%s); skipping.", doc.file_id, e
-            )
-            continue
-
-        if record.file_origin not in (
-            FileOrigin.CONNECTOR,
-            FileOrigin.CONNECTOR_FILE_UPLOAD,
-        ):
-            logger.warning(
-                "file_id=%r has origin=%r, not eligible for code-interpreter staging; skipping.",
-                doc.file_id,
-                record.file_origin,
-            )
-            continue
-
-        try:
-            content = file_store.read_file(doc.file_id, mode="b").read()
-        except Exception as e:
-            logger.warning(
-                "Failed to read bytes for file_id=%r: %s; skipping.", doc.file_id, e
-            )
-            continue
-
-        filename = sandbox_filename_for_document(doc.semantic_identifier, doc.file_id)
-        chat_files.append(
-            ChatFile(filename=filename, content=content, file_id=doc.file_id)
-        )
-
-    return chat_files

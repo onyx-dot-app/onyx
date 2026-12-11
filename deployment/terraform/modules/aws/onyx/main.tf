@@ -220,7 +220,7 @@ module "s3_upload" {
   additional_policy_documents = var.s3_upload_additional_policy_documents
 }
 
-# Craft sandbox session archives. Not added to s3_bucket_names and given no
+# chat sandbox session archives. Not added to s3_bucket_names and given no
 # VPC endpoint grant: no node or pod role can reach it. The api_server will
 # hand out presigned URLs instead.
 # The archive's expiry rules must never land on the file store or upload bucket.
@@ -313,6 +313,7 @@ module "eks" {
 
   # NetworkPolicy enforcement (opt-in per cluster; default off)
   enable_network_policy = var.enable_network_policy
+  manage_core_addons    = var.manage_core_addons
   vpc_cni_addon_version = var.vpc_cni_addon_version
 }
 

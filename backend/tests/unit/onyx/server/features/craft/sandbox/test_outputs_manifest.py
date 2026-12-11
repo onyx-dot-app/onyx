@@ -14,14 +14,14 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
+from onyx.server.features.sandbox.image.sandbox_daemon.models import (
     OutputsManifestResponse,
 )
 from tests.common.paths import find_ancestor_containing
 
 _DAEMON_DIR = (
     find_ancestor_containing("backend/onyx")
-    / "backend/onyx/server/features/build/sandbox/image/sandbox_daemon"
+    / "backend/onyx/server/features/sandbox/image/sandbox_daemon"
 )
 
 

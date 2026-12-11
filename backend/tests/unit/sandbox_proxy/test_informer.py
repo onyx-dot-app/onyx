@@ -17,8 +17,11 @@ def _make_pod(
     sandbox_id: str | None = "11111111-1111-1111-1111-111111111111",
     tenant_id: str | None = "public",
     managed_by: str | None = "onyx",
+    kind: str | None = "harness",
 ) -> client.V1Pod:
     labels: dict[str, str] = {"app.kubernetes.io/component": "sandbox"}
+    if kind is not None:
+        labels["onyx.app/sandbox-kind"] = kind
     if managed_by is not None:
         labels["app.kubernetes.io/managed-by"] = managed_by
     if sandbox_id is not None:
@@ -37,6 +40,11 @@ def _make_lookup() -> K8sInformerLookup:
 
 def test_identity_from_pod_returns_none_when_missing_ip() -> None:
     assert _identity_from_pod(_make_pod(pod_ip=None)) is None
+
+
+def test_identity_from_pod_ignores_leftover_craft_pods() -> None:
+    assert _identity_from_pod(_make_pod()) is not None
+    assert _identity_from_pod(_make_pod(kind=None)) is None
 
 
 def test_identity_from_pod_returns_none_when_missing_sandbox_id() -> None:

@@ -104,13 +104,22 @@ Verified domains also let Onyx create accounts for new users on first sign-in wi
 
 ## Turning Off Password Login
 
-To require SSO for everyone:
+This section applies to self-hosted Onyx only. On Onyx Cloud, password login stays on.
+
+Onyx turns off password login when you set up your first SSO provider.
+The change happens at the first admin sign-in through SSO, which shows that SSO works.
+Onyx does not change the setting in these cases:
+
+- An admin set **Disable Password Login & Signup** before that sign-in.
+- The deployment had an SSO provider before this behavior was added.
+
+To set it yourself:
 
 1. Make sure at least one provider is enabled and that you can sign in with it.
 2. Go to **Admin Panel → Organization → Security & Hardening**.
-3. Turn on **Disable Password Login & Signup**.
+3. Turn **Disable Password Login & Signup** on or off.
 
-The login page then shows only SSO buttons. Password sign-in returns "Password login is turned off.
+With password login off, the login page shows only SSO buttons. Password sign-in returns "Password login is turned off.
 Sign in with your identity provider."
 
 Related settings in the same section:

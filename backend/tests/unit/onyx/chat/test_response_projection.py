@@ -15,6 +15,7 @@ from onyx.agents.models import (
     AgentInfo,
     ExecutionStatus,
     PreparedStep,
+    RunHooks,
     RunState,
     RunStatus,
     StepRecord,
@@ -100,9 +101,11 @@ def test_snapshot_retains_partial_output_after_producer_continues() -> None:
     agent = Agent(
         StreamingClient(lambda *_: AssistantMessage()),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _input: PreparedStep(
-            output_metadata=ResearchMessageMetadata(
-                phase=ResearchPhase.CLARIFICATION, is_reasoning_model=False
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(
+                output_metadata=ResearchMessageMetadata(
+                    phase=ResearchPhase.CLARIFICATION
+                )
             )
         ),
     )
@@ -202,12 +205,14 @@ def test_full_response_content_survives_delivery_gaps(
             )
         ),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _input: PreparedStep(
-            output_metadata=ChatMessageMetadata(
-                sources={1: documents[0], 2: documents[1]}
-                if sources_known_at_generation
-                else {},
-                documents=documents,
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(
+                output_metadata=ChatMessageMetadata(
+                    sources={1: documents[0], 2: documents[1]}
+                    if sources_known_at_generation
+                    else {},
+                    documents=documents,
+                )
             )
         ),
     )
@@ -230,7 +235,9 @@ def test_full_response_content_survives_delivery_gaps(
         )
     )
     packets: list[AnswerStreamPart] = [
-        MessageResponseIDInfo(user_message_id=41, reserved_assistant_message_id=42)
+        MessageResponseIDInfo(
+            mentions=[], user_message_id=41, reserved_assistant_message_id=42
+        )
     ]
     if delivery == "gap":
         output.report_gap()
@@ -355,7 +362,9 @@ def test_full_response_reads_canonical_tool_output() -> None:
         iter(
             [
                 MessageResponseIDInfo(
-                    user_message_id=41, reserved_assistant_message_id=42
+                    mentions=[],
+                    user_message_id=41,
+                    reserved_assistant_message_id=42,
                 )
             ]
         ),

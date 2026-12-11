@@ -34,7 +34,9 @@ _USER_ID = "3f1c9a7e-0f38-4c3d-9a55-2d9e8a1b4c6d"
 
 
 def _packet() -> MessageResponseIDInfo:
-    return MessageResponseIDInfo(user_message_id=1, reserved_assistant_message_id=2)
+    return MessageResponseIDInfo(
+        mentions=[], user_message_id=1, reserved_assistant_message_id=2
+    )
 
 
 def _mock_user() -> Mock:
@@ -70,7 +72,6 @@ def telemetry_sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 def _install_turn(monkeypatch: pytest.MonkeyPatch, turn: Any) -> None:
-    # Both streaming entry points delegate to ``_stream_chat_turn``.
     monkeypatch.setattr(process_message, "_stream_chat_turn", turn)
 
 
@@ -186,7 +187,6 @@ def test_non_streaming_emits_query_record(
 def test_stream_failure_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # ``_stream_chat_turn`` sends each error as a final ``StreamingError``.
     def failing_turn(**_: Any) -> AnswerStream:
         yield _packet()
         yield StreamingError(

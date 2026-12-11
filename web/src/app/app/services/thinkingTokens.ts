@@ -26,13 +26,11 @@ export function hasPartialThinkingTokens(
 ): boolean {
   if (typeof content !== "string") return false;
 
-  // Count opening and closing tags
   const thinkOpenCount = (content.match(/<think>/g) || []).length;
   const thinkCloseCount = (content.match(/<\/think>/g) || []).length;
   const thinkingOpenCount = (content.match(/<thinking>/g) || []).length;
   const thinkingCloseCount = (content.match(/<\/thinking>/g) || []).length;
 
-  // Return true if we have any unmatched tags
   return (
     thinkOpenCount > thinkCloseCount || thinkingOpenCount > thinkingCloseCount
   );
@@ -44,7 +42,6 @@ export function hasPartialThinkingTokens(
 export function extractThinkingContent(content: string | JSX.Element): string {
   if (typeof content !== "string") return "";
 
-  // For complete thinking tags, extract all sections
   const completeThinkRegex = /<think>[\s\S]*?<\/think>/g;
   const completeThinkingRegex = /<thinking>[\s\S]*?<\/thinking>/g;
 
@@ -59,17 +56,13 @@ export function extractThinkingContent(content: string | JSX.Element): string {
     return allMatches.map((match) => match[0]).join("\n");
   }
 
-  // For partial thinking tokens (streaming)
   if (hasPartialThinkingTokens(content)) {
-    // Find the last opening tag position
     const lastThinkPos = content.lastIndexOf("<think>");
     const lastThinkingPos = content.lastIndexOf("<thinking>");
 
-    // Use the position of whichever tag appears last
     const startPos = Math.max(lastThinkPos, lastThinkingPos);
 
     if (startPos >= 0) {
-      // Extract everything from the last opening tag to the end
       return content.substring(startPos);
     }
   }
@@ -83,7 +76,6 @@ export function extractThinkingContent(content: string | JSX.Element): string {
 export function isThinkingComplete(content: string | JSX.Element): boolean {
   if (typeof content !== "string") return false;
 
-  // Count opening and closing tags
   const thinkOpenCount = (content.match(/<think>/g) || []).length;
   const thinkCloseCount = (content.match(/<\/think>/g) || []).length;
   const thinkingOpenCount = (content.match(/<thinking>/g) || []).length;
@@ -99,22 +91,15 @@ export function isThinkingComplete(content: string | JSX.Element): boolean {
 /**
  * Remove thinking tokens from content
  */
-export function removeThinkingTokens(
-  content: string | JSX.Element
-): string | JSX.Element {
-  if (typeof content !== "string") return content;
-
+export function removeThinkingTokens(content: string): string {
   // First, remove complete thinking blocks
   let result = content.replace(/<think>[\s\S]*?<\/think>/g, "");
   result = result.replace(/<thinking>[\s\S]*?<\/thinking>/g, "");
 
-  // Handle case where there's an incomplete thinking token at the end
   if (hasPartialThinkingTokens(result)) {
-    // Find the last opening tag position
     const lastThinkPos = result.lastIndexOf("<think>");
     const lastThinkingPos = result.lastIndexOf("<thinking>");
 
-    // Use the position of whichever tag appears last
     const startPos = Math.max(lastThinkPos, lastThinkingPos);
 
     if (startPos >= 0) {
@@ -123,12 +108,9 @@ export function removeThinkingTokens(
     }
   }
 
-  return result.trim();
+  return result;
 }
 
-// /**
-//  * Clean the extracted thinking content (remove tags)
-//  */
 export function cleanThinkingContent(thinkingContent: string): string {
   if (!thinkingContent) return "";
 

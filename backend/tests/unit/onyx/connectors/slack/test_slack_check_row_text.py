@@ -96,9 +96,6 @@ def _grid_gateway() -> MagicMock:
     return gateway
 
 
-# --- Rows and the form unlock ---
-
-
 def test_the_checks_use_the_design_row_names() -> None:
     names = {check.check_id: check.display_name for check in _ALL_CHECKS}
 
@@ -127,9 +124,6 @@ def test_sign_in_and_grid_listing_unlock_the_form() -> None:
         "slack_token_auth",
         "slack_grid_workspace_listing",
     }
-
-
-# --- Sign in to Slack ---
 
 
 def test_sign_in_names_the_bot_and_the_workspace() -> None:
@@ -282,9 +276,6 @@ def test_a_slack_error_carries_the_request_and_body() -> None:
     assert "missing_scope" in result.error_detail.response_excerpt
 
 
-# --- Grid ---
-
-
 def test_grid_listing_counts_the_workspaces() -> None:
     result = _run("slack_grid_workspace_listing", _grid_gateway())
 
@@ -331,9 +322,6 @@ def test_a_grid_org_without_workspaces_is_incomplete() -> None:
 
     assert result.status == CapabilityCheckStatus.INCOMPLETE
     assert result.summary == "Grid org returned no workspaces"
-
-
-# --- Channels ---
 
 
 def test_public_listing_names_the_channel_it_read() -> None:
@@ -431,9 +419,6 @@ def test_names_without_regex_mode_have_no_patterns_to_compile() -> None:
     assert result.applicable is False
 
 
-# --- Find selected channels ---
-
-
 def test_all_selected_channels_found() -> None:
     gateway = autospec_gateway()
     gateway.list_channels.side_effect = page_side_effect(
@@ -476,9 +461,6 @@ def test_no_selected_channel_found_fails() -> None:
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert result.summary == "No selected channel found"
-
-
-# --- Private channels and members ---
 
 
 def test_private_listing_without_a_channel_passes_with_a_caveat() -> None:
@@ -539,9 +521,6 @@ def _members_page(members: list[str], next_cursor: str) -> SlackChannelMembersPa
         members=members,
         response_metadata=SlackResponseMetadata(next_cursor=next_cursor),
     )
-
-
-# --- Users ---
 
 
 def test_emails_count_the_users_with_one() -> None:

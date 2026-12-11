@@ -12,6 +12,21 @@ import {
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+
+let newSessionNavigation = 0;
+const newSessionListeners = new Set<() => void>();
+
+export function subscribeNewSessionNavigation(listener: () => void) {
+  newSessionListeners.add(listener);
+  return () => {
+    newSessionListeners.delete(listener);
+  };
+}
+
+export function getNewSessionNavigation(): number {
+  return newSessionNavigation;
+}
 
 // "AppPosition" is where in the main application the user currently is. It is
 // derived from the URL and nothing else, so any flow that needs to put the user
@@ -20,15 +35,17 @@ import { routeWithQuery } from "@/lib/routes";
 
 type AppPositionType =
   // Chat ids are opaque; agent and project ids are rows.
-  | { location: "chat"; id: string }
+  | { location: "chat"; id: string; scheduledTaskId?: string }
   | { location: "agent" | "project"; id: number }
+  // A prompt fills the new session's input without sending it.
+  | { location: "new-session"; userPrompt?: string }
   | {
       location:
         | "more-agents"
-        | "new-session"
         | "user-settings"
         | "shared-chat"
-        | "plugins";
+        | "customize"
+        | "scheduled-tasks";
     };
 
 /** A row id, or null for a parameter that is absent or is not one. */
@@ -50,6 +67,7 @@ function hrefFor(value: AppPositionType): Route {
     case "chat":
       return routeWithQuery("/app", {
         [SEARCH_PARAM_NAMES.CHAT_ID]: value.id,
+        [SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID]: value.scheduledTaskId,
       });
     case "agent":
       return routeWithQuery("/app", {
@@ -61,12 +79,19 @@ function hrefFor(value: AppPositionType): Route {
       });
     case "more-agents":
       return "/app/agents";
-    case "plugins":
-      return "/app/plugins";
+    case "customize":
+      return "/app/customize";
+    case "scheduled-tasks":
+      return "/app/scheduled-tasks";
     case "user-settings":
       return "/app/settings";
-    case "shared-chat":
     case "new-session":
+      return value.userPrompt === undefined
+        ? "/app"
+        : routeWithQuery("/app", {
+            [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
+          });
+    case "shared-chat":
       return "/app";
   }
 }
@@ -100,6 +125,15 @@ class AppPosition {
     this.go({ location: "chat", id: chatSessionId }, options);
   }
 
+  /** A scheduled run's chat, shown in the Scheduled window. */
+  openScheduledRun(
+    scheduledTaskId: string,
+    chatSessionId: string,
+    options?: AppNavigationOptions
+  ) {
+    this.go({ location: "chat", id: chatSessionId, scheduledTaskId }, options);
+  }
+
   openAgent(agentId: number, options?: AppNavigationOptions) {
     this.go({ location: "agent", id: agentId }, options);
   }
@@ -109,6 +143,7 @@ class AppPosition {
   }
 
   openNewSession(options?: AppNavigationOptions) {
+    this.leaveSentChat();
     this.go({ location: "new-session" }, options);
   }
 
@@ -131,8 +166,28 @@ class AppPosition {
     return this.linkTo({ location: "project", id: projectId });
   }
 
-  linkToNewSession(): AppLinkProps {
-    return this.linkTo({ location: "new-session" });
+  linkToNewSession(userPrompt?: string): AppLinkProps {
+    const link = this.linkTo({ location: "new-session", userPrompt });
+    return {
+      href: link.href,
+      onClick: (event) => {
+        const handledBefore = event.defaultPrevented;
+        link.onClick(event);
+        if (!handledBefore && event.defaultPrevented) this.leaveSentChat();
+      },
+    };
+  }
+
+  /**
+   * A send from a new session makes its chat current before the page renders
+   * the chat's URL. A switch back to a new session in that gap renders no
+   * change, so the page never clears the chat; this clears it.
+   */
+  private leaveSentChat() {
+    newSessionNavigation++;
+    for (const listener of newSessionListeners) listener();
+    if (this.isNewSession() || this.isProject())
+      useChatSessionStore.getState().setCurrentSession(null);
   }
 
   private linkTo(value: AppPositionType): AppLinkProps {
@@ -165,6 +220,13 @@ class AppPosition {
     return this.value.location === "chat" ? this.value.id : null;
   }
 
+  /** The scheduled task whose run the open chat is, or null. */
+  scheduledRunTask(): string | null {
+    return this.value.location === "chat"
+      ? (this.value.scheduledTaskId ?? null)
+      : null;
+  }
+
   isAgent(): boolean {
     return this.agent() !== null;
   }
@@ -189,8 +251,8 @@ class AppPosition {
     return this.value.location === "more-agents";
   }
 
-  isPlugins(): boolean {
-    return this.value.location === "plugins";
+  isCustomize(): boolean {
+    return this.value.location === "customize";
   }
 
   isUserSettings(): boolean {
@@ -242,42 +304,46 @@ class AppPosition {
 /** Props for a link to an app position; see `AppPosition.linkToChat`. */
 export type AppLinkProps = LinkProps;
 
+/** The position that a URL names. */
+export function appPositionOf(
+  pathname: string,
+  searchParams: URLSearchParams
+): AppPositionType {
+  if (pathname.startsWith("/app/shared/")) return { location: "shared-chat" };
+  if (pathname.startsWith("/app/settings")) {
+    return { location: "user-settings" };
+  }
+  if (pathname === "/app/customize" || pathname.startsWith("/app/customize/")) {
+    return { location: "customize" };
+  }
+  if (
+    pathname === "/app/scheduled-tasks" ||
+    pathname.startsWith("/app/scheduled-tasks/")
+  ) {
+    return { location: "scheduled-tasks" };
+  }
+  if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
+  const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
+  const scheduledTaskId =
+    searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
+  // Text that is not a row id names nothing, and reads the same as the
+  // parameter being absent.
+  const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
+  const projectId = rowId(searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID));
+  if (chatId) return { location: "chat", id: chatId, scheduledTaskId };
+  if (agentId) return { location: "agent", id: agentId };
+  if (projectId) return { location: "project", id: projectId };
+  return { location: "new-session" };
+}
+
 export function useAppPosition(): AppPosition {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const navigation = useNavigation();
-
-  const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
-  // Parsed here so every reader gets the id as what it is. Text that is not a
-  // row id names nothing, and reads the same as the parameter being absent.
-  const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
-  const projectId = rowId(searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID));
-
-  // Memoize on the values that determine which AppPosition is constructed.
-  // AppPosition is immutable, so same inputs → same instance.
-  return useMemo(() => {
-    if (pathname.startsWith("/app/shared/")) {
-      return new AppPosition({ location: "shared-chat" }, navigation);
-    }
-    if (pathname.startsWith("/app/settings")) {
-      return new AppPosition({ location: "user-settings" }, navigation);
-    }
-    if (pathname === "/app/plugins" || pathname.startsWith("/app/plugins/")) {
-      return new AppPosition({ location: "plugins" }, navigation);
-    }
-    if (pathname.startsWith("/app/agents")) {
-      return new AppPosition({ location: "more-agents" }, navigation);
-    }
-    if (chatId)
-      return new AppPosition({ location: "chat", id: chatId }, navigation);
-    if (agentId)
-      return new AppPosition({ location: "agent", id: agentId }, navigation);
-    if (projectId) {
-      return new AppPosition(
-        { location: "project", id: projectId },
-        navigation
-      );
-    }
-    return new AppPosition({ location: "new-session" }, navigation);
-  }, [pathname, chatId, agentId, projectId, navigation]);
+  // AppPosition is immutable, so the same URL gives the same instance.
+  const key = JSON.stringify(appPositionOf(pathname, searchParams));
+  return useMemo(
+    () => new AppPosition(JSON.parse(key), navigation),
+    [key, navigation]
+  );
 }

@@ -21,7 +21,6 @@ _LITELLM_PROVIDER_OVERRIDES: dict[str, str] = {
     LlmProviderNames.BEDROCK_CONVERSE: LlmProviderNames.BEDROCK,
 }
 
-# Providers whose LiteLLM integration implements image_edit.
 _IMAGE_EDIT_PROVIDERS: frozenset[str] = frozenset(
     {
         "openai",
@@ -61,7 +60,6 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
             resolve_api_surface(provider, credentials.custom_config)
             in OPENAI_COMPATIBLE_SURFACES
         )
-        # Same /v1 base and placeholder key the chat path applies.
         self._api_key = credentials.api_key or (
             "not-needed" if openai_compatible else None
         )
@@ -83,7 +81,6 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
         cls,
         credentials: ImageGenerationProviderCredentials,  # noqa: ARG003
     ) -> bool:
-        # Credentials were already validated when the LLM provider was saved.
         return True
 
     @classmethod

@@ -13,7 +13,6 @@ const (
 	pollMaxInterval     = 15 * time.Second
 )
 
-// pollSettings is the knob set the tests drive directly.
 type pollSettings struct {
 	timeout         time.Duration
 	initialInterval time.Duration

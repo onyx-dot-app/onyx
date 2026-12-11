@@ -62,7 +62,6 @@ def test_413_status_code_classified_as_request_too_large() -> None:
     assert is_retryable is False
     assert "413" in msg
     assert "client_max_body_size" in msg
-    # Raw nginx HTML should not be surfaced to the user.
     assert "<html>" not in msg
 
 

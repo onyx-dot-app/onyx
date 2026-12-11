@@ -215,7 +215,6 @@ def test_sdk_errors_become_jira_api_errors() -> None:
 
 def test_sdk_error_messages_leave_out_the_request_headers() -> None:
     client = _mock_jira_client()
-    # The SDK reads the request's headers like a response's.
     request = requests.Response()
     request.headers["Authorization"] = "Basic dXNlcjpzZWNyZXQtdG9rZW4="
     response = requests.Response()
@@ -291,7 +290,7 @@ def test_credential_selects_the_api_family(
 def test_scoped_api_url_keeps_a_non_json_answer_apart(
     monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type[Exception]
 ) -> None:
-    def fail(_url: str, _product: str) -> str:
+    def fail(_url: str, _product: str, _session: requests.Session) -> str:
         raise error
 
     monkeypatch.setattr(source_operations, "scoped_url", fail)

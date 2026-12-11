@@ -7,7 +7,6 @@ from pydantic_core import PydanticCustomError
 from onyx.connectors.field_policy import FieldClass, FieldPolicy
 from onyx.db.enums import HierarchyNodeType
 
-# The pydantic error type of a config field rule.
 _FIELD_FORMAT_ERROR_TYPE = "connector_config_format"
 
 
@@ -93,19 +92,12 @@ class HierarchyBreakdownSection(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     node_type: HierarchyNodeType
-    # Keys (see ``ConnectorConfig.hierarchy_node_key``) of the nodes that the
-    # config names. Each one shows, also when no document is under it.
     expected_node_keys: tuple[str, ...] = ()
-    # The config field the expected keys come from. The status page lists the
-    # section in place of that field's row.
     config_field: str | None = None
     # False shows only the expected nodes of this type.
     include_unexpected_nodes: bool = True
     # True matches the expected keys to the node keys without regard to case.
     case_insensitive_keys: bool = False
-    # True when a node of this type can also be a document whose id is the
-    # node's raw id (e.g. a Confluence page). An expected node that has no
-    # hierarchy node then shows the document, with a count of 1.
     nodes_can_be_documents: bool = False
 
 

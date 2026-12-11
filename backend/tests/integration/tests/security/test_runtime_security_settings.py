@@ -69,7 +69,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
 ) -> None:
     """Toggling ``user_directory_admin_only`` must immediately flip a basic
     user's /users access."""
-    # Baseline: with the flag off, a basic user can list users.
     _put_security({"user_directory_admin_only": False}, admin_user)
 
     resp_before = client.get(
@@ -83,7 +82,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
         f"got {resp_before.status_code}: {resp_before.text}"
     )
 
-    # Flip the flag on. Basic user should now be rejected.
     _put_security({"user_directory_admin_only": True}, admin_user)
 
     resp_blocked = client.get(
@@ -97,7 +95,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
         f"got {resp_blocked.status_code}: {resp_blocked.text}"
     )
 
-    # Admin should still see the directory.
     resp_admin = client.get(
         USERS_URL,
         headers=admin_user.headers,
@@ -106,7 +103,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
     )
     assert resp_admin.status_code == 200
 
-    # Flip back off. Basic user regains access immediately.
     _put_security({"user_directory_admin_only": False}, admin_user)
 
     resp_after = client.get(

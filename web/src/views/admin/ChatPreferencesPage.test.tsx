@@ -1,9 +1,9 @@
 import {
-  makeProvider,
   render,
   screen,
   setupUser,
   waitFor,
+  within,
 } from "@tests/setup/test-utils";
 import ChatPreferencesPage from "@/views/admin/ChatPreferencesPage";
 import {
@@ -37,18 +37,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => settings,
 }));
 
-const mockUseAdminLanguageModels = jest.fn();
-
-jest.mock("@/lib/languageModels/hooks", () => ({
-  useAdminLanguageModels: () => mockUseAdminLanguageModels(),
-  useDecisionModel: () => ({
-    model: null,
-    providers: [],
-    error: undefined,
-    refetch: jest.fn(),
-  }),
-}));
-
 const settings: AppSettings = {
   default_language: "en",
   anonymous_user_enabled: false,
@@ -75,17 +63,14 @@ describe("ChatPreferencesPage", () => {
     jest
       .mocked(usePermissionAuthority)
       .mockReturnValue({ isGlobalHolder: true, isScopedManager: false });
-    mockUseAdminLanguageModels.mockReset();
-    mockUseAdminLanguageModels.mockReturnValue({
-      llmProviders: [makeProvider({})],
-      defaultChatNaming: null,
-      defaultSearchSelection: null,
-      modelPaging: undefined,
-      refetch: jest.fn(),
-      error: undefined,
-    });
     jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
       if (input === "/api/admin/settings" && init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      if (
+        input === "/api/admin/default-assistant" &&
+        init?.method === "PATCH"
+      ) {
         return new Response(null, { status: 204 });
       }
       let data: unknown;
@@ -93,16 +78,12 @@ describe("ChatPreferencesPage", () => {
         case SWR_KEYS.defaultAssistantConfig:
           data = {
             tool_ids: [],
-            system_prompt: null,
-            default_system_prompt: "",
+            system_prompt: "Custom prompt",
+            default_system_prompt: "Built-in prompt",
           };
-          break;
-        case SWR_KEYS.mcpServers:
-          data = { mcp_servers: [] };
           break;
         case SWR_KEYS.connectorStatus:
         case SWR_KEYS.tools:
-        case SWR_KEYS.openApiTools:
           data = [];
           break;
         default:
@@ -118,18 +99,39 @@ describe("ChatPreferencesPage", () => {
     jest.restoreAllMocks();
   });
 
-  test("groups chat settings before search settings and team context", async () => {
+  test("restoring the default clears the saved prompt override", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+    await user.click(screen.getByText("Modify Prompt"));
+    await screen.findByDisplayValue("Custom prompt");
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByLabelText("Restore default"));
+    expect(screen.getByDisplayValue("Built-in prompt")).toBeInTheDocument();
+    await user.click(dialog.getByText("Save"));
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/admin/default-assistant",
+        expect.objectContaining({
+          body: JSON.stringify({ system_prompt: null }),
+        })
+      )
+    );
+  });
+
+  test("places Browser and Memory after the Actions & Tools heading", async () => {
     render(<ChatPreferencesPage />);
 
     expect(screen.getByDisplayValue("Example team")).toBeInTheDocument();
     const ordered = [
       "Default Language",
-      "Chat Naming Model",
       "Multi-Model Generation",
       "Search Mode",
       "Auto-Detect Search Filters",
-      "Search Decision Model",
       "Team Name",
+      "Actions & Tools",
+      "Browser",
+      "Use the User's Chrome",
+      "Memory",
     ].map((text) => screen.getByText(text));
     ordered.slice(1).forEach((node, i) => {
       expect(
@@ -139,8 +141,6 @@ describe("ChatPreferencesPage", () => {
     });
     expect(screen.queryByText("Reasoning Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Temperature Control")).not.toBeInTheDocument();
-    expect(mockUseAdminLanguageModels).toHaveBeenCalled();
-    expect(screen.getAllByDisplayValue("Chat Default")).toHaveLength(2);
     expect(screen.queryByText("Fast Model")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(SWR_KEYS.defaultAssistantConfig)
@@ -191,8 +191,41 @@ describe("ChatPreferencesPage", () => {
       expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: expect.stringContaining('"company_name":"New team"'),
+        body: JSON.stringify({ company_name: "New team" }),
       })
     );
   });
+
+  test("a switch saves only its own field", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+
+    await user.click(screen.getByRole("switch", { name: /^Browser / }));
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ browser_enabled: false }),
+      })
+    );
+  });
+
+  test.each([[/^Memory /, "memory_enabled"]])(
+    "the %s switch turns its feature off for everyone",
+    async (name, field) => {
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      await user.click(screen.getByRole("switch", { name }));
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [field]: false }),
+        })
+      );
+    }
+  );
 });

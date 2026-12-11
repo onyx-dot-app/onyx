@@ -114,7 +114,6 @@ def _get_active_content_provider(
         )
 
     if provider_model.api_key is None:
-        # TODO - this is not a great error, in fact, this key should not be nullable.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Web content provider requires an API key.",
@@ -227,7 +226,7 @@ def _open_urls(
     return provider_type, results
 
 
-@router.post("/search", response_model=WebSearchWithContentResponse)
+@router.post("/search")
 def execute_web_search(
     request: WebSearchToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
@@ -270,7 +269,7 @@ def execute_web_search(
     )
 
 
-@router.post("/search-lite", response_model=WebSearchToolResponse)
+@router.post("/search-lite")
 def execute_web_search_lite(
     request: WebSearchToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
@@ -286,7 +285,7 @@ def execute_web_search_lite(
     return WebSearchToolResponse(results=search_results, provider_type=provider_type)
 
 
-@router.post("/open-urls", response_model=OpenUrlsToolResponse)
+@router.post("/open-urls")
 def execute_open_urls(
     request: OpenUrlsToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),

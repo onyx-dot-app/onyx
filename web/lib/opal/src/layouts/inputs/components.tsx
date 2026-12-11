@@ -13,10 +13,11 @@ import { Text, Divider, type BadgeProps } from "@opal/components";
 import { isRichStr } from "@opal/components/text/InlineMarkdown";
 import { SvgXOctagon, SvgAlertCircle } from "@opal/icons";
 import { Content, ContentAction, Section } from "@opal/layouts";
-
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
+import {
+  InputRowProvider,
+  useRowHover,
+} from "@opal/components/inputs/disabled";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 interface LabelProps extends WithoutStyles<
   Omit<React.LabelHTMLAttributes<HTMLLabelElement>, "htmlFor">
@@ -29,20 +30,56 @@ interface LabelProps extends WithoutStyles<
 }
 
 function Label({ label, disabled, ref, ...props }: LabelProps) {
+  const ancestorDims = useAncestorDims();
   return (
     <label
       ref={ref}
       className="opal-input-label"
       htmlFor={label}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       {...props}
     />
   );
 }
 
-// ---------------------------------------------------------------------------
-// Shared types
-// ---------------------------------------------------------------------------
+interface InputRowProps {
+  withLabel: boolean;
+  fieldName?: string;
+  disabled: boolean;
+  disabledTooltip?: string | RichStr;
+  hovered: boolean;
+  /** The layout's content `Section`. */
+  children: React.ReactElement;
+}
+
+/**
+ * A layout's outer frame: the row context for the input inside, and the
+ * `<label>` when `withLabel`.
+ */
+function InputRow({
+  withLabel,
+  fieldName,
+  disabled,
+  disabledTooltip,
+  hovered,
+  children,
+}: InputRowProps) {
+  return (
+    <InputRowProvider
+      disabled={disabled}
+      disabledTooltip={disabledTooltip}
+      hovered={hovered}
+    >
+      {withLabel ? (
+        <Label label={fieldName} disabled={disabled}>
+          {children}
+        </Label>
+      ) : (
+        children
+      )}
+    </InputRowProvider>
+  );
+}
 
 interface InputLayoutProps {
   /**
@@ -56,7 +93,16 @@ interface InputLayoutProps {
    */
   withLabel?: boolean | string;
 
+  /**
+   * Disables the row: the input inside it is disabled too, and the row's text
+   * dims.
+   */
   disabled?: boolean;
+  /**
+   * Why the row is disabled. While `disabled`, the input inside shows it as
+   * its tooltip, in place of its own `tooltip`.
+   */
+  disabledTooltip?: string | RichStr;
   /** Ref forwarded to the inner content `Section`. */
   ref?: React.Ref<HTMLDivElement>;
   children?: React.ReactNode;
@@ -87,10 +133,6 @@ function InputMessage({ error, warning, fieldName }: InputMessageProps) {
   return fieldName ? <FormikInputError name={fieldName} /> : null;
 }
 
-// ---------------------------------------------------------------------------
-// Vertical
-// ---------------------------------------------------------------------------
-
 interface VerticalProps extends InputLayoutProps {
   subDescription?: string | RichStr;
   /**
@@ -102,7 +144,8 @@ interface VerticalProps extends InputLayoutProps {
 
 function Vertical({
   withLabel: withLabelProp = false,
-  disabled,
+  disabled = false,
+  disabledTooltip,
   ref,
   children,
   subDescription,
@@ -114,6 +157,8 @@ function Vertical({
   error,
   warning,
 }: VerticalProps) {
+  const ancestorDims = useAncestorDims();
+  const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
 
@@ -148,29 +193,40 @@ function Vertical({
   );
 
   const content = (
-    <Section ref={ref} gap={1} alignItems="start">
+    <Section
+      ref={ref}
+      gap={1}
+      alignItems="start"
+      className="opal-input-layout"
+      data-disabled={(disabled && !ancestorDims) || undefined}
+      onPointerEnter={rowHover.onPointerEnter}
+      onPointerLeave={rowHover.onPointerLeave}
+    >
       {titleRow}
       {children}
       <InputMessage error={error} warning={warning} fieldName={fieldName} />
       {subDescription && (
-        <Text font="secondary-body" color="text-03">
-          {subDescription}
-        </Text>
+        <div className="opal-input-sub-description">
+          <Text font="secondary-body" color="text-03">
+            {subDescription}
+          </Text>
+        </div>
       )}
     </Section>
   );
 
-  if (!withLabelProp) return content;
   return (
-    <Label label={fieldName} disabled={disabled}>
+    <InputRow
+      withLabel={Boolean(withLabelProp)}
+      fieldName={fieldName}
+      disabled={disabled}
+      disabledTooltip={disabledTooltip}
+      hovered={rowHover.hovered}
+    >
       {content}
-    </Label>
+    </InputRow>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Horizontal
-// ---------------------------------------------------------------------------
 
 interface HorizontalProps extends InputLayoutProps {
   /** Align input to the center (middle) of the label/description. */
@@ -194,7 +250,8 @@ interface HorizontalProps extends InputLayoutProps {
 
 function Horizontal({
   withLabel: withLabelProp = false,
-  disabled,
+  disabled = false,
+  disabledTooltip,
   ref,
   children,
   center,
@@ -208,11 +265,21 @@ function Horizontal({
   error,
   warning,
 }: HorizontalProps) {
+  const ancestorDims = useAncestorDims();
+  const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
 
   const content = (
-    <Section ref={ref} gap={1} alignItems="start">
+    <Section
+      ref={ref}
+      gap={1}
+      alignItems="start"
+      className="opal-input-layout"
+      data-disabled={(disabled && !ancestorDims) || undefined}
+      onPointerEnter={rowHover.onPointerEnter}
+      onPointerLeave={rowHover.onPointerLeave}
+    >
       <ContentAction
         font="main-ui-action"
         icon={icon}
@@ -231,17 +298,18 @@ function Horizontal({
     </Section>
   );
 
-  if (!withLabelProp) return content;
   return (
-    <Label label={fieldName} disabled={disabled}>
+    <InputRow
+      withLabel={Boolean(withLabelProp)}
+      fieldName={fieldName}
+      disabled={disabled}
+      disabledTooltip={disabledTooltip}
+      hovered={rowHover.hovered}
+    >
       {content}
-    </Label>
+    </InputRow>
   );
 }
-
-// ---------------------------------------------------------------------------
-// FormikInputError
-// ---------------------------------------------------------------------------
 
 interface FormikInputErrorProps {
   name: string;
@@ -275,10 +343,6 @@ function FormikInputErrorInner({ name }: FormikInputErrorProps) {
   else return null;
 }
 
-// ---------------------------------------------------------------------------
-// InputErrorText
-// ---------------------------------------------------------------------------
-
 type InputErrorType = "error" | "warning";
 
 interface InputErrorTextProps {
@@ -309,17 +373,9 @@ function InputErrorText({
   );
 }
 
-// ---------------------------------------------------------------------------
-// InputDivider
-// ---------------------------------------------------------------------------
-
 function InputDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
-
-// ---------------------------------------------------------------------------
-// InputPadder
-// ---------------------------------------------------------------------------
 
 type InputPadderProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   ref?: React.Ref<HTMLDivElement>;
@@ -328,10 +384,6 @@ type InputPadderProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
 function InputPadder({ ref, ...props }: InputPadderProps) {
   return <div ref={ref} {...props} className="p-2 w-full" />;
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   Label,

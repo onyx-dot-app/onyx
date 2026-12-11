@@ -46,8 +46,6 @@ def _last_json_line(result: subprocess.CompletedProcess[str]) -> Any:
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-# Loads alembic dbaa756c2ccf from its file and prints the default tokenizer and
-# the rows that the migration seeds.
 _SEED_PROBE = """
 import importlib.util
 import json
@@ -97,7 +95,6 @@ _GRANITE_FUTURE = [
         # Fresh default: the gte-small placeholder plus a granite FUTURE row, from
         # granite's registry spec. The tokenizer stays nomic.
         ({}, NOMIC, [_GTE_PLACEHOLDER, _GRANITE_FUTURE]),
-        # nomic via env (the previous default) seeds exactly what main seeded.
         (
             {"DOCUMENT_ENCODER_MODEL": NOMIC},
             NOMIC,
@@ -114,8 +111,6 @@ _GRANITE_FUTURE = [
                 ],
             ],
         ),
-        # Any other model via env is an override: PRESENT on danswer_chunk, with
-        # the model env vars over the old literal defaults.
         (
             {"DOCUMENT_ENCODER_MODEL": CUSTOM, "DOC_EMBEDDING_DIM": "1024"},
             CUSTOM,

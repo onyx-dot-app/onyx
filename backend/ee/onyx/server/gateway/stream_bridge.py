@@ -26,6 +26,7 @@ from onyx.tracing.framework.spans import Span
 from onyx.tracing.llm_utils import record_llm_span_output
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_with_context
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 logger = setup_logger()
 
@@ -86,7 +87,6 @@ _USAGE_DRAIN_MAX_SECONDS = 10.0
 def _drain_for_usage(state: _StreamAccumulator, label: str, model: str) -> None:
     """Read trailing usage after disconnect, within chunk and elapsed-time limits."""
     upstream = state.upstream
-    # Native passthrough owns an ExitStack, not a chunk iterator.
     if state.usage is not None or not isinstance(upstream, Iterator):
         return
     chunks = cast(Iterator[ModelResponseStream], upstream)
@@ -113,6 +113,9 @@ _RATE_LIMIT_ERROR = (
 )
 _TIMEOUT_ERROR = ("The selected model did not respond in time.", "timeout_error")
 _UPSTREAM_ERROR = ("The upstream LLM request failed.", "upstream_error")
+_BLOCKED_DESTINATION_ERROR = (
+    "The model provider's URL names an address Onyx does not connect to."
+)
 
 
 @contextmanager
@@ -135,6 +138,10 @@ def _stream_worker_guard(
             message, error_type = _RATE_LIMIT_ERROR
         elif isinstance(exc, LLMTimeoutError):
             message, error_type = _TIMEOUT_ERROR
+        elif isinstance(exc, SSRFException) and not isinstance(
+            exc, HostnameResolutionError
+        ):
+            message, error_type = _BLOCKED_DESTINATION_ERROR, "invalid_request_error"
         else:
             message, error_type = _UPSTREAM_ERROR
         if span is not None:

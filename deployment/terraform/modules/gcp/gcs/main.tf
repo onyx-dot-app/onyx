@@ -16,8 +16,7 @@ locals {
 }
 
 locals {
-  kms_key_name = var.create_kms_key ? google_kms_crypto_key.this[0].id : var.kms_key_name
-  # Key ring and key IDs allow no dots and at most 63 characters.
+  kms_key_name      = var.create_kms_key ? google_kms_crypto_key.this[0].id : var.kms_key_name
   kms_resource_name = substr(replace(var.name, ".", "-"), 0, 63)
 }
 

@@ -10,9 +10,10 @@ don't re-validate against an allow-list in the tool itself.
 
 import contextvars
 import threading
+from collections.abc import Generator
 from typing import cast
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -20,16 +21,23 @@ from pydantic import JsonValue
 
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation
-from onyx.image_gen.interfaces import ImageShape
+from onyx.db.enums import UsageType
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.image_gen.interfaces import ImageGenerationProviderCredentials, ImageShape
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import AssistantMessage, ToolCall
+from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.images import image_generation_tool as module
 from onyx.tools.tool_implementations.images.image_generation_tool import (
-    REFERENCE_IMAGE_FILE_IDS_FIELD,
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.images.models import ImageGenerationResponse
+from onyx.tools.tool_implementations.images.models import (
+    ImageGenerationArguments,
+    ImageGenerationResponse,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -63,68 +71,61 @@ def _make_tool(
 
 
 class TestResolveReferenceImageFileIds:
-    def test_unset_returns_empty_plain_generation(self) -> None:
-        tool = _make_tool()
-        assert tool._resolve_reference_image_file_ids(llm_kwargs={}) == []
-
-    def test_empty_list_is_treated_like_unset(self) -> None:
-        tool = _make_tool()
-        result = tool._resolve_reference_image_file_ids(
-            llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: []},
+    @pytest.mark.parametrize(
+        "arguments",
+        [{}, {"reference_image_file_ids": None}, {"reference_image_file_ids": []}],
+    )
+    def test_unset_returns_empty_plain_generation(
+        self, arguments: dict[str, JsonValue]
+    ) -> None:
+        parsed = parse_tool_arguments(
+            ImageGenerationArguments, {"prompt": "test", **arguments}
         )
-        assert result == []
+        assert parsed.reference_image_file_ids == []
+        tool = _make_tool(supports_reference_images=False)
+        assert tool._resolve_reference_image_file_ids([]) == []
 
     def test_passes_llm_supplied_ids_through(self) -> None:
         tool = _make_tool()
-        result = tool._resolve_reference_image_file_ids(
-            llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["upload-1", "gen-1"]},
-        )
+        result = tool._resolve_reference_image_file_ids(["upload-1", "gen-1"])
         # Order preserved — first entry is the primary edit source.
         assert result == ["upload-1", "gen-1"]
 
-    def test_invalid_shape_raises(self) -> None:
-        tool = _make_tool()
-        with pytest.raises(ToolCallException):
-            tool._resolve_reference_image_file_ids(
-                llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: "not-a-list"},
+    @pytest.mark.parametrize("reference_ids", ["not-a-list", ["ok", 123]])
+    def test_invalid_reference_ids_are_rejected(self, reference_ids: JsonValue) -> None:
+        with pytest.raises(ToolCallException, match="reference_image_file_ids"):
+            parse_tool_arguments(
+                ImageGenerationArguments,
+                {"prompt": "test", "reference_image_file_ids": reference_ids},
             )
 
-    def test_non_string_element_raises(self) -> None:
-        tool = _make_tool()
-        with pytest.raises(ToolCallException):
-            tool._resolve_reference_image_file_ids(
-                llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["ok", 123]},
-            )
-
-    def test_deduplicates_preserving_first_occurrence(self) -> None:
-        tool = _make_tool()
-        result = tool._resolve_reference_image_file_ids(
-            llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["gen-1", "gen-2", "gen-1"]},
+    @pytest.mark.parametrize(
+        ("reference_ids", "cleaned"),
+        [
+            (["gen-1", "gen-2", "gen-1"], ["gen-1", "gen-2"]),
+            (["  gen-1  ", "", "   "], ["gen-1"]),
+        ],
+    )
+    def test_strips_and_deduplicates_preserving_first_occurrence(
+        self, reference_ids: JsonValue, cleaned: list[str]
+    ) -> None:
+        parsed = parse_tool_arguments(
+            ImageGenerationArguments,
+            {"prompt": "test", "reference_image_file_ids": reference_ids},
         )
-        assert result == ["gen-1", "gen-2"]
-
-    def test_strips_whitespace_and_skips_empty_strings(self) -> None:
-        tool = _make_tool()
-        result = tool._resolve_reference_image_file_ids(
-            llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["  gen-1  ", "", "   "]},
-        )
-        assert result == ["gen-1"]
+        assert parsed.reference_image_file_ids == cleaned
 
     def test_provider_without_reference_support_raises(self) -> None:
         tool = _make_tool(supports_reference_images=False)
         with pytest.raises(ToolCallException):
-            tool._resolve_reference_image_file_ids(
-                llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["gen-1"]},
-            )
+            tool._resolve_reference_image_file_ids(["gen-1"])
 
     def test_truncates_to_provider_max_preserving_head(self) -> None:
         """When the LLM lists more images than the provider allows, keep the
         HEAD of the list (the primary edit source + earliest extras) rather
         than the tail, since the LLM put the most important one first."""
         tool = _make_tool(max_reference_images=2)
-        result = tool._resolve_reference_image_file_ids(
-            llm_kwargs={REFERENCE_IMAGE_FILE_IDS_FIELD: ["a", "b", "c", "d"]},
-        )
+        result = tool._resolve_reference_image_file_ids(["a", "b", "c", "d"])
         assert result == ["a", "b"]
 
 
@@ -285,9 +286,71 @@ def test_image_schema_accepts_null_defaults_and_rejects_invalid_shape() -> None:
     assert definition.parameters["required"] == [
         "prompt",
         "shape",
-        REFERENCE_IMAGE_FILE_IDS_FIELD,
+        "reference_image_file_ids",
     ]
     validator = Draft202012Validator(definition.parameters)
-    arguments = {"prompt": "test", "shape": None, REFERENCE_IMAGE_FILE_IDS_FIELD: None}
+    arguments = {"prompt": "test", "shape": None, "reference_image_file_ids": None}
     validator.validate(arguments)
     assert not validator.is_valid({**arguments, "shape": "unsupported"})
+
+
+# The playground's per-user image limit, checked before the tool generates.
+
+_USER = UUID("00000000-0000-0000-0000-000000000001")
+
+
+def _limited_tool(user_id: UUID | None, num_imgs: int = 2) -> ImageGenerationTool:
+    with patch.object(module, "get_image_generation_provider"):
+        return ImageGenerationTool(
+            image_generation_credentials=ImageGenerationProviderCredentials(),
+            tool_id=1,
+            chat_session_id=uuid4(),
+            num_imgs=num_imgs,
+            user_id=user_id,
+        )
+
+
+@pytest.fixture
+def limit_session() -> Generator[MagicMock, None, None]:
+    with patch.object(module, "get_session_with_current_tenant") as session:
+        session.return_value.__enter__.return_value = MagicMock()
+        yield session
+
+
+@pytest.mark.usefixtures("limit_session")
+def test_checks_the_images_about_to_be_made_for_the_user() -> None:
+    with (
+        patch.object(module, "is_usage_type_limited", return_value=True),
+        patch.object(module, "get_current_tenant_id", return_value="t"),
+        patch.object(module, "check_usage_and_raise") as check,
+    ):
+        _limited_tool(_USER, num_imgs=2)._check_image_limit()
+    assert check.call_args.kwargs["usage_type"] == UsageType.IMAGE_GENERATIONS
+    assert check.call_args.kwargs["pending_amount"] == 2
+    assert check.call_args.kwargs["user_id"] == _USER
+
+
+@pytest.mark.usefixtures("limit_session")
+def test_a_refusal_becomes_the_tools_answer() -> None:
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You have used your 5 images.")
+    with (
+        patch.object(module, "is_usage_type_limited", return_value=True),
+        patch.object(module, "get_current_tenant_id", return_value="t"),
+        patch.object(module, "check_usage_and_raise", side_effect=refusal),
+        pytest.raises(ToolCallException) as exc_info,
+    ):
+        _limited_tool(_USER)._check_image_limit()
+    assert exc_info.value.llm_facing_message == "You have used your 5 images."
+
+
+@pytest.mark.parametrize(("user_id", "limited"), [(None, True), (_USER, False)])
+def test_skips_without_a_user_or_a_limit(
+    limit_session: MagicMock, user_id: UUID | None, limited: bool
+) -> None:
+    with (
+        patch.object(module, "is_usage_type_limited", return_value=limited),
+        patch.object(module, "check_usage_and_raise") as check,
+    ):
+        _limited_tool(user_id)._check_image_limit()
+    check.assert_not_called()
+    limit_session.assert_not_called()

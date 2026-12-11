@@ -207,7 +207,6 @@ run "accepts_each_family_with_its_own_letter" {
 run "rejects_a_redis_style_eviction_policy" {
   command = plan
 
-  # Redis Enterprise spells these differently: VolatileLRU, not volatile-lru.
   variables {
     eviction_policy = "volatile-lru"
   }

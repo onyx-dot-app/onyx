@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import suppress
 from typing import Literal, TypedDict
 
-import httpx
+import httpx2
 from mcp import ClientSession
 from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 
@@ -19,6 +19,7 @@ from onyx.server.features.mcp.models import (
 )
 from onyx.server.features.mcp.oauth_discovery import discover_oauth_capabilities
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 
 
@@ -105,6 +106,12 @@ async def probe_mcp_server(
                     break
     except Exception:
         result = MCPUnreachableProbeResult()
+    if isinstance(result, MCPUnreachableProbeResult):
+        count_failure(
+            MCPFailure.PROBE_BLOCKED
+            if result.reason == "blocked"
+            else MCPFailure.PROBE_UNREACHABLE
+        )
     if progress:
         await progress(
             {
@@ -121,10 +128,10 @@ async def _probe_transport(
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE],
     contacted: Callable[[], Awaitable[None]],
 ) -> MCPSetupProbeResult | None:
-    challenges: list[httpx.Response] = []
+    challenges: list[httpx2.Response] = []
     sse_established = False
 
-    async def record_challenge(response: httpx.Response) -> None:
+    async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
         nonlocal sse_established
         if (
@@ -140,9 +147,9 @@ async def _probe_transport(
 
     def probe_client_factory(
         headers: dict[str, str] | None = None,
-        timeout: httpx.Timeout | None = None,
-        auth: httpx.Auth | None = None,
-    ) -> httpx.AsyncClient:
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+    ) -> httpx2.AsyncClient:
         client = mcp_ssrf_httpx_client_factory(
             headers=headers, timeout=timeout, auth=auth
         )
@@ -152,10 +159,11 @@ async def _probe_transport(
     try:
 
         async def inspect(session: ClientSession) -> tuple[str, int]:
-            initialized = await session.initialize()
             await contacted()
             tools = await session.list_tools()
-            return initialized.serverInfo.name, len(tools.tools)
+            # A 2026-07-28 server may leave out its name.
+            server_info = session.server_info
+            return server_info.name if server_info else "", len(tools.tools)
 
         async with asyncio.timeout(5):
             name, tool_count = await call_mcp_client_function_async(
@@ -179,7 +187,7 @@ async def _probe_transport(
                 (
                     item.response
                     for item in errors
-                    if isinstance(item, httpx.HTTPStatusError)
+                    if isinstance(item, httpx2.HTTPStatusError)
                     and item.response.status_code in (401, 403)
                 ),
                 None,

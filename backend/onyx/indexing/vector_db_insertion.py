@@ -70,7 +70,6 @@ def write_chunks_to_vector_db_with_backoff(
             e,
         )
 
-        # wait a couple seconds just to give the vector db a chance to recover
         time.sleep(2)
 
     insertion_records: list[DocumentInsertionRecord] = []

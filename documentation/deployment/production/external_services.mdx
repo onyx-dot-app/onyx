@@ -4,8 +4,8 @@ description: "Run Onyx on Kubernetes with managed PostgreSQL, Redis, OpenSearch,
 icon: "database"
 ---
 
-By default, the Onyx Helm chart installs PostgreSQL, Redis, OpenSearch, the object store, Code Interpreter, and NGINX.
-For production, you can turn off each bundled service and connect Onyx to a managed service.
+By default, the Onyx Helm chart installs PostgreSQL, Redis, OpenSearch, the object store, and NGINX. For production,
+you can turn off each bundled service and connect Onyx to a managed service.
 
 <Note>
   MinIO is deprecated. The chart keeps `minio.enabled:
@@ -26,7 +26,6 @@ For production, you can turn off each bundled service and connect Onyx to a mana
 | `opensearch.enabled` | `true` | The chart does not create OpenSearch. |
 | `objectStore.enabled` | Follows `minio.enabled` | The chart does not create the object store. |
 | `minio.enabled` | `true` | The chart does not create the deprecated MinIO store. Set this to `false` on new installs and after the [move to SeaweedFS](/admins/advanced_configs/object_store_migration). A future release changes the default to `false`. |
-| `codeInterpreter.enabled` | `true` | The chart does not create Code Interpreter. |
 | `nginx.enabled` | `true` | The chart does not create the ingress-nginx controller. |
 
 `postgresqlOperator` and `redisOperator` are not in the default `values.yaml`.
@@ -126,12 +125,6 @@ not in `configMap`. See [Security Hardening](/deployment/production/security#cre
     See the [GCP guide](/deployment/cloud/gcp#gke-with-terraform).
     - For all file store variables, see
     [File Storage Configuration](/deployment/configuration/configuration#onyx-environment-variables).
-  </Accordion>
-
-  <Accordion title="Code Interpreter">
-    - To run Code Interpreter as a separate release, set `codeInterpreter.enabled: false` and set
-    `configMap.CODE_INTERPRETER_BASE_URL` to its Service URL.
-    See [Code Interpreter](/deployment/production/code_interpreter#install-the-code-interpreter-chart-directly).
   </Accordion>
 
   <Accordion title="NGINX">

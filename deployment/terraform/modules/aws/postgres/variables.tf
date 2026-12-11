@@ -116,7 +116,6 @@ variable "backup_window" {
   }
 }
 
-# CloudWatch CPU alarm configuration
 variable "cpu_alarm_threshold" {
   type        = number
   description = "CPU utilization percentage threshold for the CloudWatch alarm"
@@ -284,8 +283,6 @@ variable "maintenance_window" {
   default     = null
 }
 
-# When true, RDS generates and rotates the master password in Secrets Manager and
-# any value passed to var.password is ignored.
 variable "manage_master_user_password" {
   type        = bool
   description = "Let RDS generate and rotate the master password in Secrets Manager. Mutually exclusive with `password`."

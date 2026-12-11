@@ -1,4 +1,3 @@
-// Port of Opal `formatDurationSeconds` (web/lib/opal/src/time.ts): "8s", "1m", "1m 15s".
 export function formatDurationSeconds(seconds: number): string {
   const totalSeconds = Math.ceil(seconds);
   if (totalSeconds < 60) {
@@ -26,6 +25,5 @@ export function timeAgo(iso: string): string | null {
   if (weeks < 5) return `${weeks}w ago`;
   const months = Math.floor(days / 30);
   if (months < 12) return `${months}mo ago`;
-  // years from months (not days/365) — else ~360-day dates fall into a gap
   return `${Math.floor(months / 12)}y ago`;
 }

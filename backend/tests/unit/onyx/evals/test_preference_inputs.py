@@ -199,7 +199,7 @@ def test_task_entry_rejects_forcing_before_database_access(
     )
     target["force_tools"] = ["SearchTool"]
     task = _get_multi_turn_answer_with_tools if multi_turn else _get_answer_with_tools
-    with patch("onyx.evals.eval.get_sqlalchemy_engine") as database:
+    with patch("onyx.evals.eval.get_engine_for_tenant") as database:
         with pytest.raises(ValueError, match="force_tools is no longer supported"):
             task(
                 value,
@@ -242,7 +242,7 @@ def test_later_unknown_preference_rejects_dataset_before_tasks(
 def test_later_unknown_preference_rejects_task_before_database_access() -> None:
     from onyx.evals.eval import _get_multi_turn_answer_with_tools
 
-    with patch("onyx.evals.eval.get_sqlalchemy_engine") as database:
+    with patch("onyx.evals.eval.get_engine_for_tenant") as database:
         with pytest.raises(ValueError, match="Unknown preferred tool: typo"):
             _get_multi_turn_answer_with_tools(
                 {

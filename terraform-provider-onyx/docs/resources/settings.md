@@ -32,8 +32,8 @@ resource "onyx_settings" "workspace" {
 - `auto_scroll` (Boolean) Auto-scroll chat responses.
 - `company_description` (String) Company description.
 - `company_name` (String) Company name shown in the UI.
-- `craft_default_enabled` (Boolean) Workspace default for Onyx Craft access (per-user overrides win).
-- `craft_instructions` (String) Workspace-wide instructions injected into every Craft agent (max 4000 chars).
+- `craft_default_enabled` (Boolean, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release.
+- `craft_instructions` (String, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release.
 - `deep_research_enabled` (Boolean) Enable the Deep Research feature.
 - `default_language` (String) UI language for users who did not select a language: `en`, `es`, `pt`, `fr`, `de`, `ja`, `zh`, `ko`, or `ar`. Needs Onyx v5.0.0 or later.
 - `disable_default_assistant` (Boolean) Disable the built-in default assistant.

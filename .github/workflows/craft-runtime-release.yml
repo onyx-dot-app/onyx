@@ -1,8 +1,12 @@
-# Publishes onyxdotapp/craft-runtime on each Onyx tag. On stable and beta
-# version tags it also publishes the Craft Firecracker images under the same
-# tag, which the Helm chart defaults to:
+# Publishes onyxdotapp/craft-runtime on each Onyx tag, and the container
+# image (the runtime with the guest daemon) as <tag>-container. On stable, beta,
+# nightly-latest and cloud (vX.Y.Z-cloud.N) tags it also publishes the Craft
+# Firecracker images under the same tag only (no latest or semver aliases),
+# which the Helm chart defaults to:
 #   onyxdotapp/craft-fc-host-agent:<tag>
 #   onyxdotapp/craft-fc-artifacts:rootfs-<tag> (from craft-runtime:<tag>)
+# On cloud tags it then sends new-cloud-image again, so the Cloud version bump
+# that deployment.yml starts also picks up the Firecracker pins.
 name: Release Craft Runtime
 
 on:
@@ -19,11 +23,13 @@ jobs:
     timeout-minutes: 15
     outputs:
       build-sandbox: ${{ steps.classify.outputs.build-sandbox }}
+      publish-craft-fc: ${{ steps.classify.outputs.publish-craft-fc }}
       is-stable: ${{ steps.classify.outputs.is-stable }}
       is-beta: ${{ steps.classify.outputs.is-beta }}
       is-latest: ${{ steps.classify.outputs.is-latest }}
       is-beta-standalone: ${{ steps.classify.outputs.is-beta-standalone }}
       is-test-run: ${{ steps.classify.outputs.is-test-run }}
+      is-cloud-tag: ${{ steps.classify.outputs.is-cloud-tag }}
       sanitized-tag: ${{ steps.classify.outputs.sanitized-tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -95,7 +101,7 @@ jobs:
           username: ${{ env.DOCKER_USERNAME }}
           password: ${{ env.DOCKER_TOKEN }}
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-      - name: Build runtime
+      - name: Build runtime and container images
         uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
         env:
           IMAGE_VERSION: ${{ github.ref_name }}
@@ -103,7 +109,7 @@ jobs:
         with:
           source: .
           files: deployment/craft-runtime/docker-bake.hcl
-          targets: runtime
+          targets: runtime,container
           load: true
           no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
           set: |
@@ -111,6 +117,10 @@ jobs:
             runtime.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge
             runtime.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest
             runtime.cache-to=type=inline
+            container.platform=linux/amd64
+            container.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge-container
+            container.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest-container
+            container.cache-to=type=inline
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: tools/ods/go.mod
@@ -130,6 +140,8 @@ jobs:
       - name: Check interrupted command diagnostics
         working-directory: microvm
         run: go test -tags kvm -run '^TestCollectKeepsPartialOutput$' ./internal/guestd/kvmtest
+      - name: Check the container image
+        run: bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:release-check-container
       - name: Install rootfs build tools
         run: |
           sudo apt-get update
@@ -154,12 +166,14 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
         with:
-          version: "0.11.25"
+          version: "0.13.8"
           enable-cache: false
       - name: Install ods from uv.lock
         run: uv sync --frozen --no-install-project --only-group ods
       - name: Audit the checked runtime image
         run: uv run --no-sync ods audit image onyxdotapp/craft-runtime:release-check --fail-on=critical --strict
+      - name: Audit the checked container image
+        run: uv run --no-sync ods audit image onyxdotapp/craft-runtime:release-check-container --fail-on=critical --strict
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
@@ -204,11 +218,13 @@ jobs:
           for tag in "${tags[@]}"; do
             docker tag onyxdotapp/craft-runtime:release-check "$tag"
             docker push "$tag"
+            docker tag onyxdotapp/craft-runtime:release-check-container "${tag}-container"
+            docker push "${tag}-container"
           done
 
   publish-craft-fc-host-agent:
     needs: determine-builds
-    if: needs.determine-builds.outputs.is-test-run != 'true' && (needs.determine-builds.outputs.is-stable == 'true' || needs.determine-builds.outputs.is-beta == 'true')
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
     permissions:
       contents: read
       id-token: write
@@ -218,10 +234,9 @@ jobs:
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
-  # Converts the craft-runtime image that the publish job pushed.
   publish-craft-fc-rootfs:
     needs: [determine-builds, publish]
-    if: needs.determine-builds.outputs.is-test-run != 'true' && (needs.determine-builds.outputs.is-stable == 'true' || needs.determine-builds.outputs.is-beta == 'true')
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
     permissions:
       contents: read
       id-token: write
@@ -230,3 +245,54 @@ jobs:
       release-tag: ${{ github.ref_name }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
+  # deployment.yml sends this event before the Craft images exist. The bump
+  # workflow is idempotent, so a second event refreshes the same bump PR.
+  dispatch-cloud-deployment:
+    needs:
+      - determine-builds
+      - publish
+      - publish-craft-fc-host-agent
+      - publish-craft-fc-rootfs
+    if: >-
+      always()
+      && needs.publish.result == 'success'
+      && needs.publish-craft-fc-host-agent.result == 'success'
+      && needs.publish-craft-fc-rootfs.result == 'success'
+      && needs.determine-builds.outputs.is-cloud-tag == 'true'
+      && needs.determine-builds.outputs.is-test-run != 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Resolve dispatch target
+        id: target
+        env:
+          CLOUD_DEPLOYMENT_REPO: ${{ vars.CLOUD_DEPLOYMENT_REPO }}
+        run: |
+          if [ -z "$CLOUD_DEPLOYMENT_REPO" ]; then
+            echo "::error::CLOUD_DEPLOYMENT_REPO is not set"
+            exit 1
+          fi
+          echo "owner=${CLOUD_DEPLOYMENT_REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "repo=${CLOUD_DEPLOYMENT_REPO#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.CLOUD_DEPLOYMENT_APP_ID }}
+          private-key: ${{ secrets.CLOUD_DEPLOYMENT_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repo }}
+          permission-contents: write
+
+      - name: Trigger new-cloud-image dispatch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CLOUD_DEPLOYMENT_REPO: ${{ vars.CLOUD_DEPLOYMENT_REPO }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          gh api "repos/${CLOUD_DEPLOYMENT_REPO}/dispatches" \
+            -f event_type=new-cloud-image \
+            -F "client_payload[version]=${VERSION}"

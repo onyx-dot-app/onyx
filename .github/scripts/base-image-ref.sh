@@ -30,7 +30,7 @@ case "${component}" in
     ref="onyx-backend-os:audit"
     ;;
   sandbox)
-    docker build --quiet --target os --tag onyx-sandbox-os:audit backend/onyx/server/features/build/sandbox/image >&2
+    docker build --quiet --target os --tag onyx-sandbox-os:audit backend/onyx/server/features/sandbox/image >&2
     ref="onyx-sandbox-os:audit"
     ;;
   craft-fc-host-agent)

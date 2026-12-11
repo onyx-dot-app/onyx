@@ -31,6 +31,10 @@ def fetch_federated_connector_by_id(
     return result.scalar_one_or_none()
 
 
+def has_federated_connectors(db_session: Session) -> bool:
+    return bool(db_session.scalar(select(select(FederatedConnector.id).exists())))
+
+
 def fetch_all_federated_connectors(db_session: Session) -> list[FederatedConnector]:
     """Fetch all federated connectors with their OAuth tokens and document sets."""
     stmt = select(FederatedConnector).options(
@@ -52,7 +56,6 @@ def validate_federated_connector_credentials(
 ) -> bool:
     """Validate credentials for a federated connector using the connector's validation logic."""
     try:
-        # the initialization will fail if the credentials are invalid
         get_federated_connector(source, credentials)
         return True
     except Exception as e:
@@ -75,10 +78,8 @@ def create_federated_connector(
             f"Invalid credentials for federated connector source: {source}"
         )
 
-    # Validate config using connector-specific validation
     if config:
         try:
-            # Get connector instance to access validate_config method
             connector = get_federated_connector(source, credentials)
             if not connector.validate_config(config):
                 raise ValueError(
@@ -113,13 +114,11 @@ def update_federated_connector_oauth_token(
     existing_token = db_session.execute(stmt).scalar_one_or_none()
 
     if existing_token:
-        # Update existing token
         existing_token.token = token  # ty: ignore[invalid-assignment]
         existing_token.expires_at = expires_at
         db_session.commit()
         return existing_token
     else:
-        # Create new token
         oauth_token = FederatedConnectorOAuthToken(
             federated_connector_id=federated_connector_id,
             user_id=user_id,
@@ -296,9 +295,7 @@ def update_federated_connector(
         federated_connector.credentials = credentials  # ty: ignore[invalid-assignment]
 
     if config is not None:
-        # Validate config using connector-specific validation
         try:
-            # Get connector instance to access validate_config method
             connector = get_federated_connector(
                 federated_connector.source, creds_to_use
             )
@@ -332,3 +329,9 @@ def delete_federated_connector(
     db_session.delete(federated_connector)
     db_session.commit()
     return True
+
+
+def delete_federated_connector_oauth_token__no_commit(
+    db_session: Session, oauth_token: FederatedConnectorOAuthToken
+) -> None:
+    db_session.delete(oauth_token)

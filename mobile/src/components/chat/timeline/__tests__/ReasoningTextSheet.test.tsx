@@ -64,7 +64,6 @@ describe("ReasoningTextSheet", () => {
     renderSheet();
     expect(screen.getByText("Full text")).toBeTruthy();
     expect(screen.getByText("20 Bytes")).toBeTruthy();
-    // "# Planning" / "" / "the body"
     expect(screen.getByText("3 lines")).toBeTruthy();
   });
 

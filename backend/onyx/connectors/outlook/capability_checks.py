@@ -97,7 +97,6 @@ _TIMEOUT_TEXT = CheckRowText(
     description="The check did not finish within its time limit.\nRe-run the checks.",
 )
 
-# A well-known folder every mailbox has, used to prove name resolution works.
 _PROBE_WELL_KNOWN_FOLDER = "junkemail"
 
 # One item proves the permission. More only spends the tenant's budget.
@@ -679,7 +678,6 @@ class _MailReadCheck(_ConfigReadingCheck):
             )
         passed: str = fit_summary("Read mail in ", sample.name)
         if message is None:
-            # A mailbox the walk sampled stays unnamed.
             subject: str = (
                 f"`{mailbox.address}`"
                 if sample.name != _SAMPLED_MAILBOX

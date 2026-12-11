@@ -1,21 +1,49 @@
 from __future__ import annotations
 
+import abc
 from enum import Enum
 from typing import Annotated, Any, Callable, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
 from onyx.file_store.models import (
+    SessionFile,
     install_lazy_content_loader,
     maybe_materialize_lazy_content,
 )
+from onyx.integrations.models import (
+    BUILTIN_ACTION_PREFIX,
+    ActionSettings,
+    ApprovalMode,
+)
 from onyx.tools.constants import FILE_READER_MAX_CHARS
+from onyx.tools.tool_implementations.sandbox.models import (
+    PublishedFile,
+    SearchFileOffer,
+    SpilledOutput,
+)
 from onyx.tools.tool_implementations.search.models import SearchContext
-from onyx.utils.headers import HeaderItemDict
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
+
+
+class ToolArguments[R](BaseModel):
+    """The arguments of one tool call as the model sends them. `request`
+    converts them into the request that the tool serves. It does not fail:
+    the fields hold all validation. Arguments beyond the fields are ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    @abc.abstractmethod
+    def request(self) -> R: ...
+
+
+# The response type of a generic card's call that failed without details.
+CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error"
 
 
 class CustomToolErrorInfo(BaseModel):
@@ -33,20 +61,18 @@ class GeneratedImage(BaseModel):
 
 
 class FileReaderArguments(BaseModel):
-    file_id: str
-    start_char: int = 0
-    num_chars: int = FILE_READER_MAX_CHARS
-
-    @model_validator(mode="before")
-    @classmethod
-    def null_uses_defaults(cls, value: object) -> object:
-        if not isinstance(value, dict):
-            return value
-        return {
-            key: item
-            for key, item in value.items()
-            if item is not None or key not in {"start_char", "num_chars"}
-        }
+    file_id: str = Field(description="The UUID of the file to read.")
+    start_char: int = Field(
+        default=0,
+        description="Character offset to start reading from. Use null for the default of 0.",
+    )
+    num_chars: int = Field(
+        default=FILE_READER_MAX_CHARS,
+        description=(
+            f"Number of characters to return (max {FILE_READER_MAX_CHARS}). "
+            f"Use null for the default of {FILE_READER_MAX_CHARS}."
+        ),
+    )
 
 
 class FileReadResult(BaseModel):
@@ -60,24 +86,134 @@ class FileReadResult(BaseModel):
     preview_end: str = ""
 
 
-class MemoryOperation(str, Enum):
-    ADD = "add"
-    UPDATE = "update"
+# The commands of every memory tool shape (memory/shapes.py).
+MemoryCommand = Literal[
+    "view", "create", "str_replace", "append", "insert", "delete", "rename"
+]
+# A memory step in the timeline: a memory command, or a past-chat search.
+MemoryStepCommand = MemoryCommand | Literal["search_chats"]
 
 
-class MemoryArguments(BaseModel):
-    memory: str
+class MemoryRequest(BaseModel):
+    """One memory command, whatever shape the model sent it in. The memory
+    tool and the daily dream run these."""
+
+    command: MemoryCommand
+    path: str | None = None
+    # The text of create, append and insert.
+    content: str | None = None
+    old_str: str | None = None
+    new_str: str | None = None
+    # insert: the line the text goes after; 0 puts it at the top.
+    insert_line: int | None = None
+    # view: the first and last line to show, from 1; a last line of -1 shows
+    # to the end.
+    view_range: tuple[int, int] | None = None
+    # rename: the file's new path; `path` is its old one.
+    new_path: str | None = None
+    # view: number the lines, for a shape that inserts by line number.
+    line_numbers: bool = False
 
 
-class MemoryUpdated(BaseModel):
+class MemoryArguments(ToolArguments[MemoryRequest]):
+    """The OpenAI shape, which the daily dream's plan also uses."""
+
+    command: Literal["view", "create", "str_replace", "append", "delete"] = Field(
+        description=(
+            "view: read a file, or list all files when path is null. "
+            "create: make a new file with `content`. "
+            "str_replace: replace `old_str`, which must appear exactly once, with "
+            "`new_str`; an empty `new_str` deletes the text. "
+            "append: add `content` as new lines at the end of a file, creating it "
+            "if needed. delete: remove a file."
+        )
+    )
+    path: str | None = Field(
+        default=None,
+        description=(
+            "File path relative to the memory folder, such as MEMORY.md or "
+            "projects/onyx.md. Null only for view, to list files."
+        ),
+    )
+    content: str | None = Field(default=None, description="Text for create and append.")
+    old_str: str | None = Field(
+        default=None, description="Exact text to replace, for str_replace."
+    )
+    new_str: str | None = Field(
+        default=None, description="Replacement text, for str_replace."
+    )
+
+    def request(self) -> MemoryRequest:
+        return MemoryRequest(
+            command=self.command,
+            path=self.path,
+            content=self.content,
+            old_str=self.old_str,
+            new_str=self.new_str,
+        )
+
+
+class SearchChatsQueryArguments(BaseModel):
+    """OpenAI models: one self-contained query, as ChatGPT's own past-chat
+    search takes."""
+
+    query: str = Field(
+        description=(
+            "What to find, in a short self-contained phrase with the words the "
+            'user would have used, e.g. "restaurant booked for sister\'s birthday".'
+        ),
+    )
+
+
+# Past-chat matches a search returns unless the model asks for another count.
+SEARCH_CHATS_DEFAULT_RESULTS = 12
+
+
+class SearchChatsArguments(BaseModel):
+    """Claude models: keywords and a result count, as claude.ai's
+    conversation_search takes."""
+
+    query: str = Field(
+        description=(
+            "Keywords: the words the user would have used. Any word can match; "
+            "put a phrase in quotes."
+        ),
+    )
+    max_results: int = Field(
+        default=SEARCH_CHATS_DEFAULT_RESULTS,
+        ge=1,
+        le=20,
+        description="How many matches to return.",
+    )
+
+
+class KnowledgeGraphArguments(BaseModel):
+    query: str = Field(description="What to search for")
+
+
+class MemoryResult(BaseModel):
+    # Saved results of the earlier single-entry tool used "memory_result"; they
+    # load as unavailable results.
+    type: Literal["memory_file_result"] = "memory_file_result"
+    command: MemoryStepCommand
+    path: str | None
+    query: str | None = None
+    # The file's hash as the call left or showed it, so a later turn knows
+    # what its model read (MemoryTool fills its read record from these).
+    hash: str | None = None
+
+
+class LegacyMemoryResult(BaseModel):
+    """A saved result of the earlier single-entry memory tool, alone or inside
+    a code mode program, so saved chats still load and replay the step."""
+
     type: Literal["memory_result"] = "memory_result"
-    memory_text: str
-    operation: MemoryOperation
-    memory_id: int | None = None
-    index: int | None = None
 
 
 class ToolConfiguration(BaseModel):
+    """A built-in tool of the agent. Integration actions come from
+    ``integration_links``."""
+
     model_config = ConfigDict(frozen=True, from_attributes=True)
 
     id: int
@@ -86,13 +222,67 @@ class ToolConfiguration(BaseModel):
     display_name: str | None
     in_code_tool_id: str | None
     enabled: bool
-    openapi_schema: dict[str, JsonValue] | None
-    mcp_input_schema: dict[str, JsonValue] | None
-    mcp_output_schema: dict[str, JsonValue] | None
-    custom_headers: list[HeaderItemDict] | None
-    passthrough_auth: bool
-    mcp_server_id: int | None
-    oauth_config_id: int | None
+
+
+class ResolvedArgumentOverrides(BaseModel):
+    """The arguments that an agent sets for one tool in one turn
+    (onyx/tools/argument_overrides.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Argument name to its rendered value.
+    values: dict[str, str] = {}
+    # Argument name to a header that the turn has no value for. A call of the
+    # tool fails, so the model never chooses the argument.
+    missing_headers: dict[str, str] = {}
+    # Argument name to the sources that both set it (the agent, plugin preset
+    # hooks). A call of the tool fails rather than pick one.
+    conflicts: dict[str, list[str]] = {}
+    # Argument name to the plugins whose preset hook names the tool by a
+    # server name that more than one server has. A call of the tool fails.
+    ambiguous_presets: dict[str, list[str]] = {}
+
+    @property
+    def argument_names(self) -> set[str]:
+        return (
+            set(self.values)
+            | set(self.missing_headers)
+            | set(self.conflicts)
+            | set(self.ambiguous_presets)
+        )
+
+
+class IntegrationLinkConfiguration(BaseModel):
+    """An integration that an agent or a task attaches, with its action
+    settings."""
+
+    model_config = ConfigDict(frozen=True)
+
+    integration_id: int
+    action_settings: ActionSettings
+
+
+class IntegrationChatRequest(BaseModel):
+    """The turn values that the tools of an integration need."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: int
+    integration_links: list[IntegrationLinkConfiguration]
+    approval_mode: ApprovalMode
+    chat_session_id: UUID | None = None
+    message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
+    additional_headers: dict[str, str] = {}
+    mcp_headers: dict[str, str] | None = None
+    # Request header values for argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
+    # From the tool options: the integrations to use, each with the action
+    # keys to keep (None keeps each). None uses each integration.
+    allowed_integrations: dict[int, frozenset[str] | None] | None = None
+    # From the tool options: the chat's approval mode is Auto.
+    chat_auto: bool = False
 
 
 class PersonaToolConfiguration(BaseModel):
@@ -102,27 +292,146 @@ class PersonaToolConfiguration(BaseModel):
     persona_name: str
     tools: list[ToolConfiguration]
     search: PersonaSearchInfo
+    # The persona__integration rows of the agent. For the default agent they
+    # only give settings, such as the bot freeze, to the integrations that
+    # are on for the user.
+    integration_links: list[IntegrationLinkConfiguration] = []
 
 
-class ChatToolSelection(BaseModel):
-    """The tools and search filters the user selected for a chat; every later
-    turn uses them."""
+class CapabilityEntry(BaseModel):
+    """A built-in tool of the agent, by its tool row."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: Literal["capability"] = "capability"
+    tool_id: int
+
+    def __str__(self) -> str:
+        return f"tool {self.tool_id}"
+
+
+class IntegrationEntry(BaseModel):
+    """An integration of the agent. ``actions`` names the action keys to
+    keep; None keeps each action."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: Literal["integration"] = "integration"
+    integration_id: int
+    actions: list[str] | None = None
+
+
+class ActionPreference(BaseModel):
+    """One action of an integration, by its action key."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: Literal["action"] = "action"
+    integration_id: int
+    action: str
+
+    def __str__(self) -> str:
+        return f"action {self.action} of integration {self.integration_id}"
+
+
+class ChatApprovalMode(str, Enum):
+    """How one chat decides the actions that need approval."""
+
+    # Each action follows its policy.
+    DEFAULT = "default"
+    # The Auto Approve Model decides each action that would ask.
+    AUTO = "auto"
+
+
+ToolOptionsEntry = Annotated[
+    CapabilityEntry | IntegrationEntry, Field(discriminator="type")
+]
+ToolPreference = Annotated[
+    CapabilityEntry | ActionPreference, Field(discriminator="type")
+]
+
+
+class ToolOptions(BaseModel):
+    """What a user or a caller picked for a turn. ``allowed`` None means
+    each tool and each integration of the agent. The options only narrow: a
+    Blocked action and the settings of the agent still win. ``preferred`` is
+    a preference that the model can ignore."""
 
     model_config = ConfigDict(extra="forbid")
 
-    allowed_tool_ids: list[int] | None = None
-    preferred_tool_id: int | None = None
+    allowed: list[ToolOptionsEntry] | None = None
+    preferred: ToolPreference | None = None
     internal_search_filters: BaseFilters | None = None
+    # None is DEFAULT.
+    approval_mode: ChatApprovalMode | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_plugin_entries(cls, data: Any) -> Any:
+        """The released mobile app names an integration by a ``plugin``
+        entry, with the integration id as text (``plugin_ids`` of the tool
+        list). Read it as the integration entry. An entry with another id
+        names no integration, so it goes."""
+        if not isinstance(data, dict) or not isinstance(data.get("allowed"), list):
+            return data
+        allowed: list[Any] = []
+        for entry in data["allowed"]:
+            if not isinstance(entry, dict) or entry.get("type") != "plugin":
+                allowed.append(entry)
+                continue
+            plugin_id = str(entry.get("plugin_id"))
+            if plugin_id.isdecimal():
+                allowed.append(
+                    {
+                        **{k: v for k, v in entry.items() if k != "plugin_id"},
+                        "type": "integration",
+                        "integration_id": int(plugin_id),
+                    }
+                )
+        return {**data, "allowed": allowed}
+
+    def allows_tool(self, tool_id: int) -> bool:
+        return self.allowed is None or any(
+            isinstance(entry, CapabilityEntry) and entry.tool_id == tool_id
+            for entry in self.allowed
+        )
+
+    def chat_auto(self) -> bool:
+        """The chat's approval mode is Auto."""
+        return self.approval_mode is ChatApprovalMode.AUTO
+
+    def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
+        """The allowed integrations, each with the action keys to keep (None
+        keeps each); None allows each integration."""
+        if self.allowed is None:
+            return None
+        integrations: dict[int, frozenset[str] | None] = {}
+        for entry in self.allowed:
+            if not isinstance(entry, IntegrationEntry):
+                continue
+            kept = integrations.get(entry.integration_id, frozenset())
+            integrations[entry.integration_id] = (
+                None
+                if entry.actions is None or kept is None
+                else kept | frozenset(entry.actions)
+            )
+        return integrations
+
+
+class IntegrationActionRef(BaseModel):
+    """The integration action that a chat tool calls."""
+
+    model_config = ConfigDict(frozen=True)
+
+    integration_id: int
+    action: str
 
 
 class ToolCallException(Exception):
     """Exception raised for errors during tool calls."""
 
     def __init__(self, message: str, llm_facing_message: str):
-        # This is the full error message which is used for tracing
         super().__init__(message)
-        # LLM made tool calls are acceptable and not flow terminating, this is the message
-        # which will populate the tool response.
         self.llm_facing_message = llm_facing_message
 
 
@@ -151,6 +460,15 @@ class CustomToolUserFileSnapshot(BaseModel):
     file_ids: list[str]  # References to saved images or CSVs
 
 
+class ToolResultFile(BaseModel):
+    """A file that a tool result saved in the chat file store, such as the
+    image of an MCP result."""
+
+    file_id: str
+    name: str
+    mime_type: str
+
+
 class CustomToolCallSummary(BaseModel):
     type: Literal["custom_tool_result"] = "custom_tool_result"
     tool_name: str
@@ -160,9 +478,21 @@ class CustomToolCallSummary(BaseModel):
         union_mode="left_to_right"
     )
     error: CustomToolErrorInfo | None = None
-    # The server's structured content, which code mode programs receive in
-    # place of `tool_result`. Live only: not saved or streamed.
-    structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    # The integration of an app tool, which has no tool row. The chat reads
+    # it to open the sign-in of the integration after an auth error.
+    integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # The MCP server's CallToolResult as the server sent it (`content`,
+    # `structuredContent`, `isError`), which code mode programs receive in
+    # place of `tool_result`. Live only: `tool_result` and `files` keep what
+    # the chat shows after a reload.
+    call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    files: Annotated[list[ToolResultFile] | None, OMITTED_WHEN_NONE] = None
+    spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
+
+    @property
+    def copies_output(self) -> bool:
+        """Whether `tool_result` holds the tool's output, not file references."""
+        return not isinstance(self.tool_result, CustomToolUserFileSnapshot)
 
     @model_validator(mode="after")
     def restore_file_references(self) -> Self:
@@ -185,6 +515,72 @@ class DynamicSchemaInfo(BaseModel):
     user_email: str | None = None
 
 
+def is_builtin_action(integration_id: int | None, action_id: str) -> bool:
+    """Whether an approval scope or request is a built-in Onyx action's. A
+    request of a deleted integration also has no integration, but an
+    integration's action key."""
+    return integration_id is None and action_id.startswith(BUILTIN_ACTION_PREFIX)
+
+
+class ToolApprovalScope(BaseModel):
+    """The gated action of a tool whose calls wait for the user's approval."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # None for a built-in Onyx action, which no action policy covers; its
+    # action key starts with BUILTIN_ACTION_PREFIX.
+    integration_id: int | None
+    action_id: str
+    # The policy is Auto: the Auto Approve Model decides each call first
+    # (chat/auto_approval.py).
+    auto: bool = False
+    # The integration's read-only hint of the action, which the model gets as
+    # untrusted data. None when unknown.
+    read_only: bool | None = None
+
+    @model_validator(mode="after")
+    def builtin_action_has_builtin_key(self) -> Self:
+        if self.integration_id is None and not self.action_id.startswith(
+            BUILTIN_ACTION_PREFIX
+        ):
+            raise ValueError(
+                f"An action with no integration needs a {BUILTIN_ACTION_PREFIX} key"
+            )
+        return self
+
+
+class ToolApprovalDetails(BaseModel):
+    """What the approval card of one call shows."""
+
+    display_name: str
+    payload: dict[str, JsonValue] | None = None
+    # Per-call action key that replaces the scope's, e.g. one site.
+    action_id: str | None = None
+    # A PreToolUse plugin hook asked to confirm the call: the user decides
+    # it, also when a session grant covers the action.
+    ask_reason: str | None = None
+
+
+class PromptHookOutcome(BaseModel):
+    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    block_reason: str | None = None
+    # Text the model gets for this turn.
+    context: list[str] = []
+
+
+class PreToolUseOutcome(BaseModel):
+    """What the PreToolUse plugin hooks of one call decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deny_reason: str | None = None
+    ask_reason: str | None = None
+    updated_input: dict[str, JsonValue] | None = None
+
+
 class ChatFile(BaseModel):
     """File from a chat session that can be passed to tools."""
 
@@ -205,8 +601,8 @@ class ChatFile(BaseModel):
         """Construct a ChatFile whose ``content`` is loaded on first access.
 
         Existing eager construction (``ChatFile(filename=..., content=...)``)
-        is unchanged. PythonTool's ``.content`` access transparently triggers
-        the loader and memoizes the result.
+        is unchanged. The first ``.content`` access triggers the loader and
+        memoizes the result.
         """
         inst = cls(filename=filename, content=b"", file_id=file_id)
         install_lazy_content_loader(inst, loader)
@@ -216,6 +612,22 @@ class ChatFile(BaseModel):
         if name == "content":
             maybe_materialize_lazy_content(self)
         return object.__getattribute__(self, name)
+
+
+class MemorySeen(BaseModel):
+    """The hashes of each memory file's texts that a model has seen, by path;
+    None means it saw that the file does not exist. A model, not a dict, so
+    a ToolContext holds the agent's instance and not a copy."""
+
+    by_path: dict[str, set[str | None]] = Field(default_factory=dict)
+    # Hashes a refusal showed the model. They count as seen from its next
+    # step: calls it issued in the same step were written before it saw them.
+    pending: dict[str, set[str | None]] = Field(default_factory=dict)
+    # The model step `pending` belongs to: the length of the model's view.
+    pending_step: int = 0
+    # Whether the hashes of earlier memory results in the model's view were
+    # read in, once per agent: a new turn's agent starts with only MEMORY.md.
+    history_read: bool = False
 
 
 class ToolContext(BaseModel):
@@ -236,20 +648,32 @@ class ToolContext(BaseModel):
     # When False, don't pass memory context to search tools for query expansion
     # (but still pass it to the memory tool for persistence)
     inject_memories_in_prompt: bool = True
+    # What this agent's model has seen of memory. The agent owns it; the
+    # memory tool updates it in place.
+    memory_seen: "MemorySeen" = Field(
+        default_factory=lambda: MemorySeen(), exclude=True
+    )
+    # A code mode program made the call: its full value stays in the program's
+    # memory, so a tool with a large full value keeps less.
+    program_call: bool = False
+    sandbox_search_files: SearchFileOffer | None = None
+    called_name: Callable[[str], str] = Field(default=str, exclude=True)
+    # A client shows the call's progress as it streams, so an app request of
+    # a VM command can wait for an approval card (sandbox/command_approvals.py).
+    shows_command_approvals: bool = False
+    ask_to_connect: Callable[[str, int, str, bool], PendingToolInput] | None = Field(
+        default=None, exclude=True
+    )
 
 
 class ToolCallInfo(BaseModel):
     message_id: str
     parent_message_id: str | None = None
-    # The parent_tool_call_id is the actual generated tool call id
-    # It is NOT the DB ID which often does not exist yet when the ToolCallInfo is created
-    # None if attached to the Chat Message directly
     parent_tool_call_id: str | None
     turn_index: int
     tab_index: int
     tool_name: str
     tool_call_id: str
-    # None for a tool that has no tool row, such as code mode.
     tool_id: int | None
     reasoning_tokens: str | None
     tool_call_arguments: dict[str, Any]
@@ -257,8 +681,9 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    # File-store ids of blobs custom tools saved during the call.
-    generated_file_ids: list[str] | None = None
+    # The files that the call's MCP results saved in the chat.
+    tool_files: list[ToolResultFile] | None = None
+    published_files: list[PublishedFile] | None = None
 
     @property
     def execution_key(self) -> tuple[str, str]:
@@ -313,7 +738,7 @@ class LlmOpenUrlResult(BaseCiteableToolResult):
 
 
 class PythonArguments(BaseModel):
-    code: str
+    code: str = Field(description="Python source code to execute")
 
 
 class PythonExecutionFile(BaseModel):
@@ -323,15 +748,8 @@ class PythonExecutionFile(BaseModel):
     file_link: str
 
 
-class PythonExecutionDelta(BaseModel):
-    """New process output from Python execution."""
-
-    stdout: str = ""
-    stderr: str = ""
-
-
 class LlmPythonExecutionResult(BaseModel):
-    """Result from Python code execution"""
+    """A saved result of the removed Python tool."""
 
     type: Literal["python_execution"] = "python_execution"
 
@@ -341,29 +759,7 @@ class LlmPythonExecutionResult(BaseModel):
     timed_out: bool
     generated_files: list[PythonExecutionFile]
     error: str | None = None
-    # Set when some session files are absent
     staging_notice: str | None = None
-
-
-class BashArguments(BaseModel):
-    cmd: str
-
-
-class LlmBashExecutionResult(BaseModel):
-    type: Literal["bash_execution"] = "bash_execution"
-    stdout: str
-    stderr: str
-    exit_code: int | None
-    timed_out: bool
-    error: str | None = None
-
-
-def _is_none(value: object) -> bool:
-    return value is None
-
-
-# A key that the JSON leaves out when it has no value.
-_OMITTED_WHEN_NONE = Field(exclude_if=_is_none)
 
 
 class SearchResult(BaseModel):
@@ -372,14 +768,14 @@ class SearchResult(BaseModel):
 
     document: int = Field(description="Citation number. Cite it in the answer as [n].")
     title: str
-    updated_at: Annotated[str | None, _OMITTED_WHEN_NONE] = None
-    authors: Annotated[list[str] | None, _OMITTED_WHEN_NONE] = None
-    source_type: Annotated[str | None, _OMITTED_WHEN_NONE] = None
-    url: Annotated[str | None, _OMITTED_WHEN_NONE] = None
-    document_identifier: Annotated[str | None, _OMITTED_WHEN_NONE] = None
-    file_name: Annotated[str | None, _OMITTED_WHEN_NONE] = None
+    updated_at: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    authors: Annotated[list[str] | None, OMITTED_WHEN_NONE] = None
+    source_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    url: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    document_identifier: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     content: str
-    metadata: Annotated[str | None, _OMITTED_WHEN_NONE] = Field(
+    metadata: Annotated[str | None, OMITTED_WHEN_NONE] = Field(
         default=None, description="JSON-encoded metadata of the document."
     )
 
@@ -388,20 +784,19 @@ class SearchResults(BaseModel):
     """The content of internal search, web search, and open URL results."""
 
     results: list[SearchResult]
-    note: Annotated[str | None, _OMITTED_WHEN_NONE] = None
-    message: Annotated[str | None, _OMITTED_WHEN_NONE] = None
+    note: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    message: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 class CodeModeExposure(str, Enum):
     """How code mode offers a tool to the model."""
 
-    # Its own tool beside `execute_code`, never a function inside programs. Tools
+    # Its own tool beside the code mode run tool, never a function inside programs. Tools
     # that wait for child runs must use this: a program cannot wait for them.
     DIRECT = "direct"
-    # A function whose stub the `execute_code` description lists.
     IMMEDIATE = "immediate"
     # A function that programs can call but the description does not list; the
-    # model finds it with `tool_search`.
+    # model finds it with the program search function.
     DEFERRED = "deferred"
 
 
@@ -412,8 +807,11 @@ class CodeModeFunctionName(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    # A group of tools, such as the MCP server of an MCP tool.
     namespace: str | None = None
+    # What the namespace's tools are for, from the group's owner, such as an
+    # MCP integration's description. The run tool description lists
+    # the first line beside each deferred namespace.
+    namespace_description: str | None = None
 
     @property
     def qualified(self) -> str:
@@ -425,12 +823,15 @@ class CodeModeResultKind(str, Enum):
 
     # The content is a JSON object; anything else is raised as an error.
     JSON_OBJECT = "json_object"
-    # The content is passed to the program as a string.
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # An MCP result envelope `{"tool_result": value}`; the program gets the value.
+    # An MCP tool: the program gets the server's CallToolResult
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
+    # The program gets the result details as JSON, as `model` (a class of the
+    # details) declares them; the content is for the model only.
+    DETAILS = "details"
 
 
 class CodeModeResultSpec(BaseModel):
@@ -441,18 +842,21 @@ class CodeModeResultSpec(BaseModel):
     kind: CodeModeResultKind
     # The stub's return annotation; the model's name when unset, else Any.
     annotation: str | None = None
-    # The model whose JSON the content is. The stub module declares it, and the
-    # models of its fields, as TypedDicts of the same names.
+    # The model of the value that the program gets. For DETAILS it is a class
+    # of the result details; otherwise the content is its JSON. The stub module
+    # declares it, and the models of its fields, as TypedDicts of the same names.
     model: type[BaseModel] | None = None
-    # JSON Schema of the value, from the tool's server. The stub types the value
-    # from it, and declares a top-level object as a TypedDict.
     output_schema: dict[str, JsonValue] | None = None
-    # Docstring note on the returned value.
     returns: str | None = None
-    # Docstring note on how a program should call the tool, such as batching.
     usage: str | None = None
     # The tool numbers its results for citation and needs a citation block.
     cites: bool = False
+
+    @model_validator(mode="after")
+    def details_need_model(self) -> Self:
+        if self.kind is CodeModeResultKind.DETAILS and self.model is None:
+            raise ValueError("A DETAILS result needs the model of its details")
+        return self
 
     @property
     def type_annotation(self) -> str:

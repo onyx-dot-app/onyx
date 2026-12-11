@@ -91,47 +91,27 @@ def test_normalizer_zip_limit_boundary() -> None:
     _assert_limit_error(exc_info.value, "zip_bytes", len(zip_bytes) - 1)
 
 
-def test_normalizer_refuses_501_files() -> None:
+def test_upload_with_many_small_files_is_accepted() -> None:
     zip_bytes = _build_zip(
-        [("SKILL.md", _SKILL_MD)] + [(f"refs/{index}.md", b"x") for index in range(500)]
-    )
-
-    with pytest.raises(OnyxError, match="more than 500 files") as exc_info:
-        normalize_custom_bundle(zip_bytes)
-
-    _assert_limit_error(exc_info.value, "file_count", 500)
-
-
-def test_normalizer_accepts_500_files_without_counting_folders() -> None:
-    zip_bytes = _build_zip(
-        [("limits/", b""), ("limits/SKILL.md", _SKILL_MD), ("limits/refs/", b"")]
-        + [(f"limits/refs/{index}.md", b"x") for index in range(499)]
+        [("limits/", b""), ("limits/SKILL.md", _SKILL_MD)]
+        + [(f"limits/refs/{index}.md", b"x") for index in range(2_000)]
     )
 
     normalized = normalize_custom_bundle(zip_bytes)
 
     with zipfile.ZipFile(io.BytesIO(normalized.content)) as bundle:
-        assert sum(not info.is_dir() for info in bundle.infolist()) == 500
+        assert len(bundle.namelist()) == 2_001
 
 
-@pytest.mark.parametrize("path", ["__MACOSX/._file", ".DS_Store", "Thumbs.db"])
-def test_ignored_files_count_toward_archive_limit(path: str) -> None:
-    zip_bytes = _build_zip([("SKILL.md", _SKILL_MD), (path, b"x")])
-    with pytest.raises(OnyxError) as exc_info:
-        normalize_custom_bundle(zip_bytes, max_file_count=1)
-    _assert_limit_error(exc_info.value, "file_count", 1)
+def test_merge_of_many_small_files_is_accepted() -> None:
+    upload = _build_zip([(f"refs/{index}.md", b"x") for index in range(2_000)])
 
-
-def test_supporting_file_archive_counts_ignored_entries() -> None:
-    upload = _build_zip(
-        [("reference.txt", b"x")]
-        + [(f"__MACOSX/._{index}", b"x") for index in range(500)]
+    updated = update_custom_bundle_files(
+        _build_zip([("SKILL.md", _SKILL_MD)]), upload, filename="files.zip"
     )
-    with pytest.raises(OnyxError) as exc_info:
-        update_custom_bundle_files(
-            _build_zip([("SKILL.md", _SKILL_MD)]), upload, filename="files.zip"
-        )
-    _assert_limit_error(exc_info.value, "file_count", 500)
+
+    with zipfile.ZipFile(io.BytesIO(updated)) as bundle:
+        assert len(bundle.namelist()) == 2_001
 
 
 def test_normalized_zip_must_also_fit_zip_limit() -> None:
@@ -144,7 +124,10 @@ def test_normalized_zip_must_also_fit_zip_limit() -> None:
     with pytest.raises(OnyxError) as exc_info:
         normalize_custom_bundle(upload, zip_max_bytes=100 * 1024)
     _assert_limit_error(exc_info.value, "zip_bytes", 100 * 1024)
-    assert len(normalize_custom_bundle(upload, zip_max_bytes=None).content) > 100 * 1024
+    assert (
+        len(normalize_custom_bundle(upload, zip_max_bytes=1024 * 1024).content)
+        > 100 * 1024
+    )
 
 
 @pytest.mark.parametrize("filename", ["SKILL.md", "reference.txt"])
@@ -187,21 +170,10 @@ def test_normalizer_refuses_26_mib_file() -> None:
 def test_normalizer_accepts_bundle_at_every_limit() -> None:
     big_files = [(f"data/{index}.bin", b"\x00" * (25 * _MIB)) for index in range(3)]
     big_files.append(("data/3.bin", b"\x00" * (25 * _MIB - len(_SKILL_MD))))
-    small_files = [(f"refs/{index}.md", b"") for index in range(495)]
-    zip_bytes = _build_zip([("SKILL.md", _SKILL_MD), *big_files, *small_files])
+    zip_bytes = _build_zip([("SKILL.md", _SKILL_MD), *big_files])
     assert len(zip_bytes) <= 25 * _MIB
 
     assert normalize_custom_bundle(zip_bytes).content is zip_bytes
-
-
-def test_skipped_limits_allow_bundles_saved_before_them() -> None:
-    zip_bytes = _build_zip(
-        [("SKILL.md", _SKILL_MD)] + [(f"refs/{index}.md", b"x") for index in range(600)]
-    )
-
-    with pytest.raises(OnyxError):
-        normalize_custom_bundle(zip_bytes)
-    normalize_custom_bundle(zip_bytes, zip_max_bytes=None, max_file_count=None)
 
 
 def test_current_content_read_refuses_bundle_over_total_limit(
@@ -292,54 +264,45 @@ def test_saved_bundle_file_list_has_its_own_limit() -> None:
     )
 
 
-def _saved_bundle_over_file_count() -> bytes:
-    return _build_zip(
-        [("SKILL.md", _SKILL_MD)] + [(f"refs/{index}.md", b"x") for index in range(600)]
-    )
+def _saved_bundle_over_upload_file_list() -> bytes:
+    return _many_entries(15_000, 60)
 
 
-def test_metadata_edit_keeps_saved_bundle_over_file_count() -> None:
+def test_metadata_edit_keeps_saved_bundle_over_upload_file_list() -> None:
     edited = rewrite_custom_bundle_skill_md(
-        _saved_bundle_over_file_count(),
+        _saved_bundle_over_upload_file_list(),
         canonical_name="limits",
         description="New description",
         instructions_markdown="# New instructions",
     )
 
     with zipfile.ZipFile(io.BytesIO(edited)) as archive:
-        assert len(archive.namelist()) == 601
+        assert len(archive.namelist()) == 15_001
         assert b"New description" in archive.read("SKILL.md")
 
 
-def test_removal_can_shrink_saved_bundle_over_file_count() -> None:
+def test_removal_can_shrink_saved_bundle_over_upload_file_list() -> None:
+    removed = "refs/000000".ljust(60, "n")
     updated = update_custom_bundle_files(
-        _saved_bundle_over_file_count(), remove_path="refs/0.md"
+        _saved_bundle_over_upload_file_list(), remove_path=removed
     )
 
     with zipfile.ZipFile(io.BytesIO(updated)) as archive:
-        assert len(archive.namelist()) == 600
-        assert "refs/0.md" not in archive.namelist()
+        assert len(archive.namelist()) == 15_000
+        assert removed not in archive.namelist()
 
 
-def test_adding_a_file_to_saved_bundle_over_file_count_is_refused() -> None:
+def test_adding_a_file_to_saved_bundle_over_upload_file_list_is_refused() -> None:
     with pytest.raises(OnyxError) as caught:
         update_custom_bundle_files(
-            _saved_bundle_over_file_count(), b"new", filename="new.md"
+            _saved_bundle_over_upload_file_list(), b"new", filename="new.md"
         )
 
-    _assert_limit_error(caught.value, "file_count", 500)
+    _assert_limit_error(caught.value, "zip_metadata_bytes", ZIP_DIRECTORY_MAX_BYTES)
 
 
 def test_editor_ingest_skips_upload_limits_only_when_asked() -> None:
-    saved = _build_zip(
-        [
-            (
-                "SKILL.md",
-                b"---\nname: limits\ndescription: Limit checks\n---\n\nBody\n",
-            )
-        ]
-        + [(f"refs/{index}.md", b"x") for index in range(600)]
-    )
+    saved = _saved_bundle_over_upload_file_list()
     file_store = MagicMock(spec=FileStore)
     file_store.save_file.return_value = "bundle-id"
 

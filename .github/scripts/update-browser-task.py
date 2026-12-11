@@ -8,8 +8,19 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--write", action="store_true", required=True)
 parser.add_argument("--rationale-file", type=Path, required=True)
 args = parser.parse_args()
-installer = Path("backend/onyx/server/features/build/sandbox/image/install-browser.sh")
-if installer.exists():
+# Release branches cut before the sandbox rename keep the old path.
+installer = next(
+    (
+        path
+        for path in (
+            Path("backend/onyx/server/features/sandbox/image/install-browser.sh"),
+            Path("backend/onyx/server/features/build/sandbox/image/install-browser.sh"),
+        )
+        if path.exists()
+    ),
+    None,
+)
+if installer is not None:
     version = subprocess.check_output(
         [
             "bash",

@@ -140,7 +140,6 @@ func SetupReleaseBranchRepo(t *testing.T) ReleaseBranchRepo {
 	Git(t, work, "tag", "v4.4.2", preCutSHA)
 	Git(t, work, "tag", "v4.4.0-cloud.9", postCutSHA)
 
-	// The functions under test run git in the process working directory.
 	t.Chdir(work)
 
 	return ReleaseBranchRepo{
@@ -184,7 +183,6 @@ func SetupShallowClone(t *testing.T) string {
 	Git(t, seed, "push", "--quiet", "origin", "main", "release/v4.5")
 
 	shallow := filepath.Join(t.TempDir(), "shallow")
-	// Depth flags are ignored for plain local-path clones, hence file://.
 	Git(t, t.TempDir(), "clone", "--quiet", "--depth", "1", "--no-single-branch", "file://"+origin, shallow)
 	t.Chdir(shallow)
 

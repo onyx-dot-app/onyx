@@ -190,7 +190,6 @@ def test_vector_quantization_mapping_and_retrieval(
                     "oversample_factor": lucene_scalar_quantization.rescore_oversample_factor
                 }
             )
-            # Hybrid retrieval also sends a fetch request with no knn clause.
             knn_field_queries_per_search = [
                 knn_field_queries
                 for search_call in search_spy.call_args_list

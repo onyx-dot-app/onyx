@@ -334,7 +334,7 @@ def test_malformed_address_is_rejected(client: TestClient) -> None:
 
 @patch("onyx.server.sso_discovery.MULTI_TENANT", True)
 @patch(
-    "onyx.server.sso_discovery.get_async_redis_connection",
+    "onyx.server.sso_discovery.get_shared_cache_backend",
     side_effect=ConnectionError("redis is down"),
 )
 def test_lookup_refuses_when_the_limiter_is_unavailable(
@@ -398,6 +398,7 @@ def test_resolved_workspace_authorize_urls_carry_a_workspace_pin(
     [provider] = response.json()["providers"]
     assert provider["authorize_url"].startswith("/api/auth/oidc/okta/authorize?")
     assert "workspace_token=" in provider["authorize_url"]
+    assert provider["native_app_sso"] is True
 
 
 @patch("ee.onyx.db.tenant_sso_domain.MULTI_TENANT", True)
@@ -417,8 +418,6 @@ def test_is_email_domain_verified_only_after_verification(
         mark_domain_verified(tenant_id, domain)
         assert is_email_domain_verified(tenant_id, f"user@{domain}") is True
 
-        # Verification belongs to the workspace that proved control, not to any
-        # workspace that merely lists the domain.
         assert is_email_domain_verified(other_tenant, f"user@{domain}") is False
         # An unknown domain and a malformed address are both unverified.
         assert is_email_domain_verified(tenant_id, "user@unclaimed.example") is False

@@ -20,11 +20,9 @@ type fakeDisk struct {
 	// config change (WaitSize applies it).
 	size, hostSize uint64
 	uuid           string
-	// refs counts mounts (also detached ones with open files).
-	refs int
+	refs           int
 }
 
-// fakeKernel models the mount stack on one mount point.
 type fakeKernel struct {
 	mu    sync.Mutex
 	disks map[string]*fakeDisk
@@ -37,6 +35,10 @@ type fakeKernel struct {
 	failDetach error
 	noResize   bool
 }
+
+var testMounts = append([]ManagedMount{
+	{Name: "skills", MountPoint: "/mnt/skills", Devices: slotDevs("/dev/vdc", "/dev/vdf")},
+}, DefaultManagedMounts...)
 
 func (k *fakeKernel) op(format string, args ...any) {
 	k.ops = append(k.ops, fmt.Sprintf(format, args...))
@@ -131,8 +133,6 @@ const (
 	uuidB = "bbbbbbbb-0000-4000-8000-000000000002"
 )
 
-// newManagedKernel has slot A mounted (attach) and slot B idle with a new
-// image behind it, whose size the guest has not seen yet.
 func newManagedKernel() *fakeKernel {
 	return &fakeKernel{
 		disks: map[string]*fakeDisk{
@@ -146,7 +146,7 @@ func newManagedKernel() *fakeKernel {
 func managedHarness(t *testing.T, k *fakeKernel) pb.SandboxdClient {
 	t.Helper()
 	h := newHarness(t, execs.Config{}, Config{Managed: &ManagedConfig{
-		Ops: k, SizeWait: 200 * time.Millisecond, Mounts: DefaultManagedMounts[:1],
+		Ops: k, SizeWait: 200 * time.Millisecond, Mounts: testMounts[:1],
 	}})
 	return h.initialized()
 }
@@ -180,13 +180,11 @@ func TestMountManagedStepOrder(t *testing.T) {
 		t.Fatalf("kernel %+v %v", k.disks["/dev/vdc"], k.stack)
 	}
 
-	// A repeat is a no-op.
 	k.ops = nil
 	r, err = c.MountManaged(ctx, slotB)
 	if err != nil || r.GetChanged() || r.GetActive() != pb.ManagedSlot_MANAGED_SLOT_B || len(k.ops) != 0 {
 		t.Fatalf("repeat: %v %v ops %v", r, err, k.ops)
 	}
-	// The active slot with another UUID is a host error.
 	bad := &pb.MountManagedRequest{Slot: pb.ManagedSlot_MANAGED_SLOT_B, SizeBytes: 16 << 20, FsUuid: uuidA}
 	if _, err := c.MountManaged(ctx, bad); reason(err) != "MANAGED_DEVICE_MISMATCH" {
 		t.Fatalf("active slot, other UUID: %v", err)
@@ -212,7 +210,6 @@ func TestMountManagedOldReaderKeepsSlotBusy(t *testing.T) {
 	if len(k.ops) != 0 {
 		t.Fatalf("a busy slot must not be touched: %v", k.ops)
 	}
-	// The reader closed its file.
 	k.disks["/dev/vdc"].refs = 0
 	r, err = c.MountManaged(ctx, back)
 	if err != nil || r.GetActive() != pb.ManagedSlot_MANAGED_SLOT_A {
@@ -233,7 +230,6 @@ func TestMountManagedFinishesAnInterruptedSwap(t *testing.T) {
 	if len(k.stack) != 2 || k.stack[0] != "/dev/vdf" {
 		t.Fatalf("stack %v, want vdf beneath vdc", k.stack)
 	}
-	// Another UUID for the slot beneath is refused, nothing is detached.
 	k.failDetach = nil
 	k.ops = nil
 	bad := &pb.MountManagedRequest{Slot: pb.ManagedSlot_MANAGED_SLOT_B, SizeBytes: 16 << 20, FsUuid: "cccccccc-0000-4000-8000-000000000003"}
@@ -362,7 +358,7 @@ func (r routedKernel) MountedOn(mp string, rdev uint64) (bool, error) {
 // Each named mount swaps its own slots; the others do not change.
 func TestMountManagedNamedMounts(t *testing.T) {
 	kernels := map[string]*fakeKernel{}
-	for i, m := range DefaultManagedMounts {
+	for i, m := range testMounts {
 		a, b := m.Devices[pb.ManagedSlot_MANAGED_SLOT_A], m.Devices[pb.ManagedSlot_MANAGED_SLOT_B]
 		kernels[m.MountPoint] = &fakeKernel{
 			disks: map[string]*fakeDisk{
@@ -373,7 +369,7 @@ func TestMountManagedNamedMounts(t *testing.T) {
 		}
 	}
 	h := newHarness(t, execs.Config{}, Config{Managed: &ManagedConfig{
-		Ops: routedKernel{byMount: kernels}, SizeWait: 200 * time.Millisecond, Mounts: DefaultManagedMounts,
+		Ops: routedKernel{byMount: kernels}, SizeWait: 200 * time.Millisecond, Mounts: testMounts,
 	}})
 	c := h.initialized()
 	ctx := keyed(context.Background())
@@ -403,7 +399,7 @@ func TestMountManagedNamedMounts(t *testing.T) {
 }
 
 func TestParseManagedMounts(t *testing.T) {
-	got, err := ParseManagedMounts(FormatManagedMounts(DefaultManagedMounts))
+	got, err := ParseManagedMounts(FormatManagedMounts(testMounts))
 	if err != nil || len(got) != 3 || got[2].Name != "spaces" || got[2].MountPoint != "/mnt/spaces" ||
 		got[2].Devices[pb.ManagedSlot_MANAGED_SLOT_B] != "/dev/vdj" {
 		t.Fatalf("round trip: %+v %v", got, err)

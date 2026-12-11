@@ -24,7 +24,6 @@ func FetchTags(pattern string) error {
 
 	refspecs := []string{}
 	for _, line := range strings.Split(string(out), "\n") {
-		// Each line is "<sha>\trefs/tags/<name>".
 		_, ref, found := strings.Cut(line, "\t")
 		if !found {
 			continue
@@ -45,8 +44,6 @@ func FetchTags(pattern string) error {
 	return git.RunCommand(args...)
 }
 
-// tagExists reports whether the tag exists locally (fetched from origin
-// beforehand).
 func tagExists(tag string) bool {
 	return exec.Command("git", "rev-parse", "-q", "--verify", "refs/tags/"+tag).Run() == nil
 }
@@ -113,8 +110,6 @@ func LatestStableTag() (string, error) {
 	return latestTag, nil
 }
 
-// parseStableTag splits a stable tag into its numeric major, minor, and patch
-// components. It reports false for any tag that is not a bare vX.Y.Z.
 func parseStableTag(tag string) ([3]int, bool) {
 	version := [3]int{}
 	matches := stableTagRe.FindStringSubmatch(tag)

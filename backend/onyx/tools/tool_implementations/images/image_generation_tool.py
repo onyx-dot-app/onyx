@@ -1,7 +1,7 @@
 import contextvars
 import json
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from typing import Any, cast
+from typing import cast
 from uuid import UUID
 
 import requests
@@ -10,6 +10,9 @@ from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import IMAGE_MODEL_NAME, IMAGE_MODEL_PROVIDER
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import UsageType
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType
 from onyx.file_store.utils import (
     build_frontend_file_url,
@@ -20,7 +23,6 @@ from onyx.image_gen.factory import get_image_generation_provider
 from onyx.image_gen.generation import (
     generate_images_with_provider,
     is_image_generation_configured,
-    resolve_image_size,
 )
 from onyx.image_gen.interfaces import (
     ImageGenerationProviderCredentials,
@@ -29,7 +31,13 @@ from onyx.image_gen.interfaces import (
 )
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.tools.interface import Tool, parse_tool_arguments
+from onyx.prompts.tool_prompts import GENERATE_IMAGE_DESCRIPTION
+from onyx.server.usage_limits import check_usage_and_raise, is_usage_type_limited
+from onyx.tools.interface import (
+    Tool,
+    parse_tool_arguments,
+    tool_definition_from_arguments,
+)
 from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
@@ -39,6 +47,7 @@ from onyx.tools.models import (
     ToolContext,
     ToolExecutionException,
 )
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.images.models import (
     FinalImageGenerationResponse,
     ImageGenerationArguments,
@@ -47,19 +56,17 @@ from onyx.tools.tool_implementations.images.models import (
 )
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Check cancellation while provider requests are in progress.
 CANCELLATION_POLL_INTERVAL = 5.0
-
-PROMPT_FIELD = "prompt"
-REFERENCE_IMAGE_FILE_IDS_FIELD = "reference_image_file_ids"
 
 
 class ImageGenerationTool(Tool):
+    rank = ToolRank.IMAGE_GENERATION
     NAME = "generate_image"
-    DESCRIPTION = "Generate an image based on a prompt. Do not use unless the user specifically requests an image."
+    DESCRIPTION = GENERATE_IMAGE_DESCRIPTION
     DISPLAY_NAME = "Image Generation"
 
     def __init__(
@@ -70,12 +77,16 @@ class ImageGenerationTool(Tool):
         model: str = IMAGE_MODEL_NAME,
         provider: str = IMAGE_MODEL_PROVIDER,
         num_imgs: int = 1,
+        user_id: UUID | None = None,
     ) -> None:
         self.model = model
         self._chat_session_id = chat_session_id
+        # The user whose images count toward the playground's per-user limit.
+        self._user_id = user_id
         self.provider = provider
         self.num_imgs = num_imgs
 
+        self._credentials = image_generation_credentials
         self.img_provider = get_image_generation_provider(
             provider, image_generation_credentials
         )
@@ -118,47 +129,8 @@ class ImageGenerationTool(Tool):
         return is_image_generation_configured(db_session)
 
     def tool_definition(self) -> ToolDefinition:
-        return ToolDefinition(
-            name=self.name,
-            description=self.description,
-            strict=True,
-            parameters={
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    PROMPT_FIELD: {
-                        "type": "string",
-                        "description": "Prompt used to generate the image",
-                    },
-                    "shape": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "enum": [shape.value for shape in ImageShape],
-                            },
-                            {"type": "null"},
-                        ],
-                        "description": (
-                            "Use null for the default square shape."
-                            " Image shape: 'square', 'portrait', or 'landscape'."
-                        ),
-                    },
-                    REFERENCE_IMAGE_FILE_IDS_FIELD: {
-                        "anyOf": [
-                            {"type": "array", "items": {"type": "string"}},
-                            {"type": "null"},
-                        ],
-                        "description": (
-                            "Optional file_ids of existing images to edit or use as reference;"
-                            " the first is the primary edit source."
-                            " Get file_ids from `[attached image — file_id: <id>]` tags on"
-                            " user-attached images or from prior generate_image tool responses."
-                            " Use null for a fresh, unrelated generation."
-                        ),
-                    },
-                },
-                "required": [PROMPT_FIELD, "shape", REFERENCE_IMAGE_FILE_IDS_FIELD],
-            },
+        return tool_definition_from_arguments(
+            self.name, self.description, ImageGenerationArguments, strict=True
         )
 
     def _generate_image(
@@ -167,14 +139,13 @@ class ImageGenerationTool(Tool):
         shape: ImageShape,
         reference_images: list[ReferenceImage] | None = None,
     ) -> ImageGenerationResponse:
-        size = resolve_image_size(self.model, shape)
-        logger.debug("Generating image with model: %s, size: %s", self.model, size)
         try:
             generated = generate_images_with_provider(
                 provider=self.img_provider,
                 model=self.model,
+                credentials=self._credentials,
                 prompt=prompt,
-                size=size,
+                shape=shape,
                 n=1,
                 reference_images=reference_images,
             )
@@ -223,37 +194,9 @@ class ImageGenerationTool(Tool):
 
     def _resolve_reference_image_file_ids(
         self,
-        llm_kwargs: dict[str, Any],
+        reference_image_file_ids: list[str],
     ) -> list[str]:
-        raw_reference_ids = llm_kwargs.get(REFERENCE_IMAGE_FILE_IDS_FIELD)
-        if raw_reference_ids is None:
-            # No references requested — plain generation.
-            return []
-
-        if not isinstance(raw_reference_ids, list) or not all(
-            isinstance(file_id, str) for file_id in raw_reference_ids
-        ):
-            raise ToolCallException(
-                message=(
-                    f"Invalid {REFERENCE_IMAGE_FILE_IDS_FIELD}: expected array of strings, got {type(raw_reference_ids)}"
-                ),
-                llm_facing_message=(
-                    f"The '{REFERENCE_IMAGE_FILE_IDS_FIELD}' field must be an array of file_id strings."
-                ),
-            )
-
-        # Deduplicate while preserving order (first occurrence wins, so the
-        # LLM's intended "primary edit source" stays at index 0).
-        deduped_reference_image_ids: list[str] = []
-        seen_ids: set[str] = set()
-        for file_id in raw_reference_ids:
-            file_id = file_id.strip()
-            if not file_id or file_id in seen_ids:
-                continue
-            seen_ids.add(file_id)
-            deduped_reference_image_ids.append(file_id)
-
-        if not deduped_reference_image_ids:
+        if not reference_image_file_ids:
             return []
 
         if not self.img_provider.supports_reference_images:
@@ -269,8 +212,8 @@ class ImageGenerationTool(Tool):
 
         max_reference_images = self.img_provider.max_reference_images
         if max_reference_images > 0:
-            return deduped_reference_image_ids[:max_reference_images]
-        return deduped_reference_image_ids
+            return reference_image_file_ids[:max_reference_images]
+        return reference_image_file_ids
 
     def _load_reference_images(
         self,
@@ -315,20 +258,44 @@ class ImageGenerationTool(Tool):
 
         return reference_images
 
+    def _check_image_limit(self) -> None:
+        """On the playground, refuse once the user has used their trial images.
+        The refusal goes back to the model as the tool's answer, so it tells
+        the user instead of the turn failing.
+
+        The limit is soft on purpose. Nothing is reserved: image calls in one
+        model step run in parallel, and a user can run two turns at once, so
+        calls that start together all pass at four images and a user can end
+        a few images over the limit. That is accepted: a trial user should see
+        the tool make several images at once, and a few extra images cost
+        cents. Do not make the calls sequential or add a reservation to make
+        the count exact."""
+        if self._user_id is None or not is_usage_type_limited(
+            UsageType.IMAGE_GENERATIONS
+        ):
+            return
+        with get_session_with_current_tenant() as db_session:
+            try:
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.IMAGE_GENERATIONS,
+                    tenant_id=get_current_tenant_id(),
+                    pending_amount=self.num_imgs,
+                    user_id=self._user_id,
+                )
+            except OnyxError as error:
+                raise ToolCallException(
+                    message=f"Image limit reached: {error.detail}",
+                    llm_facing_message=error.detail,
+                ) from error
+
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-        if PROMPT_FIELD not in invocation.arguments:
-            raise ToolCallException(
-                message=f"Missing required '{PROMPT_FIELD}' parameter in generate_image tool call",
-                llm_facing_message=(
-                    f"The generate_image tool requires a '{PROMPT_FIELD}' parameter describing "
-                    f'the image to generate. Please provide like: {{"prompt": "a sunset over mountains"}}'
-                ),
-            )
+        self._check_image_limit()
         arguments = parse_tool_arguments(ImageGenerationArguments, invocation.arguments)
         prompt = arguments.prompt
         shape = arguments.shape
         reference_image_file_ids = self._resolve_reference_image_file_ids(
-            llm_kwargs=invocation.arguments,
+            arguments.reference_image_file_ids
         )
         reference_images = self._load_reference_images(reference_image_file_ids)
 
@@ -368,9 +335,7 @@ class ImageGenerationTool(Tool):
                         )
 
         invocation.cancellation.check()
-        # Save files and create GeneratedImage objects
         file_ids = save_files(
-            urls=[],
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,
         )
