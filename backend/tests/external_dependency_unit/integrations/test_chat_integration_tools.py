@@ -24,7 +24,6 @@ from onyx.db.enums import (
 )
 from onyx.db.integration_access import (
     load_user_integration_states,
-    set_integration_preferences__no_commit,
 )
 from onyx.db.integration_connection import (
     get_connection_by_id,
@@ -45,6 +44,7 @@ from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ActionSettings, ApprovalMode, IntegrationConfig
 from onyx.integrations.policy import unchosen_chat_integrations
 from onyx.integrations.registry import get_kind_handler
+from onyx.integrations.service import save_connection_fields__no_commit
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
 from onyx.llm.models import ToolResult
@@ -475,33 +475,31 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     assert own & set(
         unchosen_chat_integrations(db_session, user.id, DEFAULT_PERSONA_ID, None)
     ) == {unchosen.id, signed_in.id}
-    # A write that keeps a saved choice does not turn the integration on.
-    set_integration_preferences__no_commit(
-        user.id, [turned_off.id], True, db_session, keep_saved=True
-    )
-    db_session.flush()
 
     def turned_on(integration: Integration) -> bool:
         [state] = load_user_integration_states([user.id], db_session, [integration.id])
         return state.turned_on
 
+    # A sign-in turns the integration on, also over a saved "off". The MCP
+    # server of the test does not answer, so its key check is skipped.
+    with patch("onyx.integrations.service.check_mcp_credential_fields"):
+        save_connection_fields__no_commit(
+            turned_off, user, {"api_key": "mine"}, db_session
+        )
+    db_session.flush()
+    assert turned_on(turned_off)
+
+    # A sign-in made before saved no choice: the chat of another agent asks
+    # for none, and Connect on the card of the chat that asked turns it on.
     add_connection(
         db_session, unchosen, user.id, ConnectionSecret(fields={"api_key": "mine"})
     )
     chat_session_id = uuid4()
-    # A sign-in from another agent, or for an integration that the user
-    # turned off, changes no choice.
     turn_on_after_connect__no_commit(
         user, unchosen.id, AGENT_ID, chat_session_id, db_session
     )
-    turn_on_after_connect__no_commit(
-        user, turned_off.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
-    )
     db_session.flush()
     assert not turned_on(unchosen)
-    assert not turned_on(turned_off)
-
-    # The sign-in from the chat that asked turns the integration on.
     turn_on_after_connect__no_commit(
         user, unchosen.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
     )
@@ -509,7 +507,10 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     assert turned_on(unchosen)
     connected_tools = integration_tools(default_agent)
     assert connected_tools
-    assert all(name.startswith(f"mcp__{unchosen.id}__") for name in connected_tools)
+    assert all(
+        name.startswith((f"mcp__{unchosen.id}__", f"mcp__{turned_off.id}__"))
+        for name in connected_tools
+    )
 
 
 def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(

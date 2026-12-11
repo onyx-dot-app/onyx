@@ -207,12 +207,9 @@ def set_integration_preferences__no_commit(
     integration_ids: Iterable[int],
     enabled: bool,
     db_session: Session,
-    *,
-    keep_saved: bool = False,
 ) -> None:
     """Write the user's on/off choice. enabled_at is set each time the user
-    turns an integration on. ``keep_saved``: a choice that is already saved
-    stays, also one that another request saves at the same time."""
+    turns an integration on."""
     ids = sorted(set(integration_ids))
     if not ids:
         return
@@ -232,9 +229,7 @@ def set_integration_preferences__no_commit(
         UserIntegrationPreference.integration_id,
     ]
     db_session.execute(
-        stmt.on_conflict_do_nothing(index_elements=key)
-        if keep_saved
-        else stmt.on_conflict_do_update(
+        stmt.on_conflict_do_update(
             index_elements=key,
             set_={
                 "enabled": stmt.excluded.enabled,

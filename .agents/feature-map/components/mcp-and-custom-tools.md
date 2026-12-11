@@ -493,12 +493,12 @@ user can connect from the card and has no usable sign-in
 (`integrations/policy.py:unchosen_chat_integrations`). An integration with a
 shared account, or with a sign-in that the card cannot make, is not one of
 these, so the turn resolves no credential for it.
-The accepted "Connect" answer saves "on" for the user
-(`integrations/access.py:turn_on_after_connect__no_commit`), so the resumed
-run uses the integration. The answer never replaces a saved choice: if the
-user saves "off" while the card waits, the integration stays off and the
-resumed run does not use it. A sign-in from another agent does not turn its
-integration on in default Chat. This rule gives no tool for a saved "off", to
+The sign-in from the card turns the integration on for the user, as each
+sign-in does (`integrations/access.py:set_member_on__no_commit`), so the
+resumed run uses it. The accepted "Connect" answer also saves "on" for an
+integration that still has no saved choice, as when the user signed in
+before (`integrations/access.py:turn_on_after_connect__no_commit`). A
+sign-in from any agent turns the integration on. This rule gives no tool for a saved "off", to
 another agent or in a scheduled run's chat; another agent still gets the tool
 for an integration of its links. The agent's link settings and the chat's tool
 options narrow these integrations as they narrow the others, so a link that
@@ -1483,9 +1483,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   let a bot run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
-- The web client still reads the earlier member states (`on`, `turn_on`,
-  `sign_in`, `no_access`, `turned_off`), `needs_setup` and `setup_reason`,
-  until the setup page layer changes it.
+- The web still calls the removed `PUT /admin/integrations/{id}/installation-policy`
+  and `PUT /admin/integrations/{id}/group-settings`, which the server no longer
+  has, until the web moves to `PUT /admin/integrations/{id}/availability`.
 - A tool that needs a scope that no server publishes fails with a "not
   allowed" error: discovery owns the scopes, and Onyx stores none for each
   server.

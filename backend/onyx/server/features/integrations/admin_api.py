@@ -7,10 +7,8 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, PluginInstallationPolicy
-from onyx.db.integration_access import load_integration_user_grants
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
-from onyx.integrations.access import set_availability__no_commit
 from onyx.integrations.connections import (
     IntegrationStatus,
 )
@@ -19,8 +17,6 @@ from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
-    check_company_setting_change,
-    check_group_setting_changes,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -37,11 +33,11 @@ from onyx.integrations.service import (
     refuse_wider_access_while_needs_setup,
     save_connection_fields__no_commit,
     set_admin_actions__no_commit,
+    set_availability__no_commit,
     unlink_server_url__no_commit,
     update_integration__no_commit,
 )
 from onyx.server.features.integrations.models import (
-    POLICY_OF_AVAILABILITY,
     AdminIntegration,
     AdminIntegrationDetail,
     ConnectionFieldsRequest,
@@ -172,27 +168,6 @@ def set_integration_availability(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    policy = POLICY_OF_AVAILABILITY[request.state]
-    check_company_setting_change(integration, policy, db_session)
-    check_group_setting_changes(
-        integration,
-        {
-            setting.group_id: (
-                POLICY_OF_AVAILABILITY[setting.state]
-                if setting.state is not None
-                else None
-            )
-            for setting in request.group_settings
-        },
-        db_session,
-        policy,
-    )
-    # A new user grant gives the integration to more people.
-    if set(request.user_ids or ()) - {
-        grant.user_id
-        for grant in load_integration_user_grants(integration.id, db_session)
-    }:
-        refuse_wider_access_while_needs_setup(integration, db_session)
     set_availability__no_commit(user, integration, request, db_session)
     db_session.commit()
     return admin_detail(user, integration, db_session)

@@ -407,6 +407,50 @@ def test_mcp_known_provider_sign_in_uses_sdk_exchange(
     assert connection.granted_scopes == ["read", "write"]
 
 
+def test_an_mcp_sign_in_of_a_user_with_no_access_saves_no_token(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="mcp-client",
+            scopes=["read", "write"],
+        ),
+    )
+    user = make_test_user("oauth_mcp_no_access")
+    exchanged: list[httpx2.Request] = []
+
+    def token_handler(request: httpx2.Request) -> httpx2.Response:
+        exchanged.append(request)
+        return httpx2.Response(
+            200,
+            content=json.dumps({"access_token": "mcp-access", "token_type": "Bearer"}),
+            headers={"content-type": "application/json"},
+        )
+
+    def client_factory(**kwargs: Any) -> httpx2.AsyncClient:  # noqa: ARG001
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(token_handler))
+
+    url = start_integration_oauth(integration, user, db_session)
+    with (
+        patch(
+            "onyx.server.features.mcp.oauth.mcp_ssrf_httpx_client_factory",
+            client_factory,
+        ),
+        pytest.raises(OnyxError),
+    ):
+        complete_integration_oauth("mcp-code", _query(url)["state"], user, db_session)
+    db_session.rollback()
+
+    assert exchanged
+    assert get_connection(db_session, integration.id, user.id) is None
+    assert _saved_choice(db_session, integration, user) is None
+
+
 def test_mcp_server_change_during_the_token_exchange_is_refused(
     db_session: Session,
     make_test_user: MakeTestUser,

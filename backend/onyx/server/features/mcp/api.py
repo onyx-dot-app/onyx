@@ -41,7 +41,6 @@ from onyx.db.models import Integration, User
 from onyx.db.models import MCPServer as DbMCPServer
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.access import set_availability__no_commit
 from onyx.integrations.connection_models import read_connection_secret
 from onyx.integrations.connections import (
     header_field_keys,
@@ -54,6 +53,7 @@ from onyx.integrations.service import (
     is_off,
     masked_header_template,
     save_connection_fields__no_commit,
+    set_availability__no_commit,
     update_integration__no_commit,
 )
 from onyx.server.features.integrations.models import (
@@ -299,6 +299,8 @@ def _apply_access(
             user_ids=user_ids if not public else None if was_public else [],
         ),
         db_session,
+        # The route saves the credentials after the access, in one request.
+        check_setup=False,
     )
 
 
@@ -418,7 +420,8 @@ def upsert_mcp_server_alias(
             user, integration.id, update, db_session
         )
         is_new = False
-    _save_credentials(integration, request, user, is_new=is_new, db_session=db_session)
+    # The access comes first: saving the admin's own sign-in of a per-user
+    # server needs the admin to have the server.
     _apply_access(
         user,
         integration,
@@ -427,6 +430,7 @@ def upsert_mcp_server_alias(
         user_ids=request.users,
         db_session=db_session,
     )
+    _save_credentials(integration, request, user, is_new=is_new, db_session=db_session)
     db_session.commit()
     server = _server_row(integration, db_session)
     auth_type, auth_performer = _legacy_auth(integration)

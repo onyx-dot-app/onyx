@@ -1031,9 +1031,27 @@ def test_only_more_access_waits_for_the_setup(
         lambda: put(available, [member.id, other.id]),
         lambda: put(available, None, (managed_group, available)),
         lambda: put(available, None, (group, IntegrationAvailability.REQUIRED)),
+        # With no setting of its own, the group gets the higher company one.
+        lambda: put(available, None, (managed_group, None)),
     ):
         assert _status(more) == 400
         db_session.rollback()
+
+    # From a stored Required that lost its setup, one write takes the company
+    # setting Off and gives a group Available, which is lower than Required.
+    admin_api.save_organization_connection(
+        integration_id,
+        ConnectionFieldsRequest(fields={"api_key": "k"}),
+        admin,
+        db_session,
+    )
+    put(IntegrationAvailability.REQUIRED)
+    _lose_organization_connection(integration_id, db_session)
+    detail = put(IntegrationAvailability.OFF, None, (group, available))
+    assert detail.state is IntegrationAvailability.OFF
+    assert (group.id, available) in {
+        (s.group_id, s.state) for s in detail.group_settings
+    }
 
 
 @pytest.mark.parametrize("route", ["delete_connection", "enabled", "tool_preferences"])

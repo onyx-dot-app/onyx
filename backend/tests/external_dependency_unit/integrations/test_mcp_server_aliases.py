@@ -387,6 +387,33 @@ def test_a_per_user_template_keeps_literals_and_survives_a_switch_to_shared(
     assert read_connection_secret(shared).fields == {"api_key": "a-shared-token"}
 
 
+def test_a_private_per_user_server_saves_the_admins_own_key(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """The admin's own sign-in needs access, which the user list gives in the
+    same request."""
+    server_id = _upsert(
+        db_session,
+        admin,
+        created,
+        is_public=False,
+        users=[admin.id],
+        auth_type=MCPAuthenticationType.API_TOKEN,
+        auth_performer=MCPAuthenticationPerformer.PER_USER,
+        auth_template=MCPAuthTemplate(headers={"X-Api-Key": "{api_key}"}),
+        admin_credentials={"api_key": "the-admins-own-key"},
+        admin_credentials_changed={"api_key": True},
+    )
+
+    integration = _integration(db_session, server_id)
+    assert _installation_policy(db_session, integration.id) is (
+        PluginInstallationPolicy.NOT_AVAILABLE
+    )
+    own = get_connection(db_session, integration.id, admin.id)
+    assert own is not None
+    assert read_connection_secret(own).fields == {"api_key": "the-admins-own-key"}
+
+
 def test_a_private_user_list_round_trips_and_clears(
     db_session: Session,
     admin: User,

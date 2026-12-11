@@ -68,6 +68,7 @@ from onyx.db.integration_access import (
     load_integration_group_settings,
     load_integration_user_grants,
     load_user_integration_states,
+    set_integration_group_settings__no_commit,
     set_integration_preferences__no_commit,
     set_integration_user_grants__no_commit,
     user_can_use_integration,
@@ -91,6 +92,7 @@ from onyx.db.models import (
 )
 from onyx.db.plugin_access import policy_rank
 from onyx.db.scheduled_task import record_removed_task_integration__no_commit
+from onyx.db.scoped_permissions import users_outside_managed_groups
 from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -105,7 +107,6 @@ from onyx.integrations.actions import (
 )
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
-    ONYX_LOGIN_UNAVAILABLE_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
@@ -197,6 +198,7 @@ from onyx.server.features.integrations.models import (
     IntegrationActionsUpdate,
     IntegrationActionView,
     IntegrationAvailability,
+    IntegrationAvailabilityUpdate,
     IntegrationConfigInput,
     IntegrationConfigView,
     IntegrationCreate,
@@ -1978,7 +1980,10 @@ def member_state(
     if problem is not None:
         return MemberIntegrationState.NOT_AVAILABLE, problem, None
     # Connect cannot fix it, so it shows before the user's choice.
-    if status.reason == ONYX_LOGIN_UNAVAILABLE_REASON:
+    if (
+        integration.auth_method is IntegrationAuthMethod.ONYX_LOGIN
+        and status.state is not ConnectionState.CONNECTED
+    ):
         return (
             MemberIntegrationState.NOT_CONNECTED,
             IntegrationStateReason.ONYX_LOGIN_UNAVAILABLE,
@@ -2210,22 +2215,89 @@ def check_group_setting_changes(
     integration: Integration,
     changes: Mapping[int, PluginInstallationPolicy | None],
     db_session: Session,
-    company_after: PluginInstallationPolicy | None = None,
+    company_after: PluginInstallationPolicy,
 ) -> None:
     """As ``check_company_setting_change``, for each group. A group with no
-    own setting uses the company setting. ``company_after``: the company
-    setting that the same request saves."""
+    own setting uses the company setting: the stored one now, and
+    ``company_after``, the one that the same write saves, after."""
     company = integration.installation_policy
     current = {
         setting.group_id: setting.installation_policy
         for setting in load_integration_group_settings(integration.id, db_session)
     }
     if any(
-        policy_rank(policy or company_after or company)
+        policy_rank(policy or company_after)
         > policy_rank(current.get(group_id) or company)
         for group_id, policy in changes.items()
     ):
         refuse_wider_access_while_needs_setup(integration, db_session)
+
+
+def set_availability__no_commit(
+    user: User,
+    integration: Integration,
+    update: IntegrationAvailabilityUpdate,
+    db_session: Session,
+    *,
+    check_setup: bool = True,
+) -> None:
+    """Set who gets a locked integration that the user manages: the company
+    setting, the group settings and the user grants, within the user's
+    ``availability_scope``. While the integration needs setup, only a change
+    that gives no more access than now is accepted (``check_setup``; the old
+    MCP server route saves its credentials after, for the Terraform
+    provider)."""
+    policy = POLICY_OF_AVAILABILITY[update.state]
+    group_changes = {
+        setting.group_id: (
+            POLICY_OF_AVAILABILITY[setting.state] if setting.state is not None else None
+        )
+        for setting in update.group_settings
+    }
+    granted = (
+        {
+            grant.user_id
+            for grant in load_integration_user_grants(integration.id, db_session)
+        }
+        if update.user_ids is not None
+        else set()
+    )
+    scope = availability_scope(user, db_session)
+    if scope.group_ids is not None:
+        if policy != integration.installation_policy:
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "Only an organization-wide action manager can change the company "
+                "setting.",
+            )
+        managed = set(scope.group_ids)
+        if any(group_id not in managed for group_id in group_changes):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "You can change only the groups that you manage.",
+            )
+        if update.user_ids is not None and users_outside_managed_groups(
+            user, granted ^ set(update.user_ids), db_session
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "You can give the integration only to members of the groups "
+                "that you manage.",
+            )
+    if check_setup:
+        check_company_setting_change(integration, policy, db_session)
+        check_group_setting_changes(integration, group_changes, db_session, policy)
+        # A new user grant gives the integration to more people.
+        if set(update.user_ids or ()) - granted:
+            refuse_wider_access_while_needs_setup(integration, db_session)
+    integration.installation_policy = policy
+    db_session.flush()
+    if update.user_ids is not None:
+        set_integration_user_grants__no_commit(integration, update.user_ids, db_session)
+    if group_changes:
+        set_integration_group_settings__no_commit(
+            integration, group_changes, db_session
+        )
 
 
 def _owner_emails(

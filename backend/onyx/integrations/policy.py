@@ -451,7 +451,8 @@ def unchosen_chat_integrations(
     """The integrations that a chat of the default agent can ask the user to
     connect, though ``chat_integrations`` leaves them out: the user has access
     and saved no on/off choice, and the user makes
-    the sign-in from the connect card. A choice of "off" is kept. The chat of
+    the sign-in from the connect card. A saved "off" gives no card; a sign-in
+    elsewhere still turns the integration on. The chat of
     a scheduled run and another agent have none. ``links`` are the settings
     of the agent links by integration id, as for an integration that is on."""
     if persona_id != DEFAULT_PERSONA_ID or (
