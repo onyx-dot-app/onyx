@@ -783,7 +783,7 @@ test("keeps the Base URL when a spec imported from a URL has no single server", 
   const u = user();
   open("configuration");
   const view = await inPanel();
-  const pathInput = await view.findByRole("textbox", {
+  await view.findByRole("textbox", {
     name: "Path for endpoint 1",
   });
   await u.type(
@@ -802,7 +802,6 @@ test("keeps the Base URL when a spec imported from a URL has no single server", 
   expect(
     view.getByRole("textbox", { name: "Name for endpoint 1" })
   ).toHaveValue("List pets");
-  void pathInput;
   expect(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title })
   ).toHaveValue(OPENAPI_VIEW.base_url);
