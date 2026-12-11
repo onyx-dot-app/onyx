@@ -17596,6 +17596,7 @@
       "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
       "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",
+      "needsIntegration": "Échec : connectez {names} dans le chat de l'exécution pour terminer cette exécution.",
       "columns": {
         "started": "Début",
         "status": "Statut",

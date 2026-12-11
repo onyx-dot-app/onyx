@@ -17596,6 +17596,7 @@
       "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run waits for an integration.} prior_in_flight {Skipped: the previous run was still running.} other {Skipped.}}",
       "retiredDetail": "No longer available",
       "errorDetail": "Failed: {detail}",
+      "needsIntegration": "Failed: connect {names} in the run chat to finish this run.",
       "columns": {
         "started": "Started",
         "status": "Status",

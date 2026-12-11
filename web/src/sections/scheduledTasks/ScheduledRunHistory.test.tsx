@@ -254,7 +254,7 @@ it("names why a run failed on, skipped for or waited for an integration", async 
     run("needs", {
       status: "FAILED",
       error_class: "needs_integration",
-      error_detail: "Connect Slack in the run chat to finish this run.",
+      error_detail: "Slack",
     }),
     run("waited", {
       status: "CANCELLED",
@@ -275,7 +275,7 @@ it("names why a run failed on, skipped for or waited for an integration", async 
 
   expect(
     await screen.findByText(
-      "Failed: Connect Slack in the run chat to finish this run."
+      "Failed: connect Slack in the run chat to finish this run."
     )
   ).toBeInTheDocument();
   expect(

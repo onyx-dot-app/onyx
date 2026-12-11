@@ -17596,6 +17596,7 @@
       "skipReason": "{reason, select, needs_sign_in {تم التخطي: تشغيل سابق ينتظر أحد التكاملات.} prior_in_flight {تم التخطي: كان التشغيل السابق لا يزال قيد التنفيذ.} other {تم التخطي.}}",
       "retiredDetail": "لم تعد متاحة",
       "errorDetail": "فشل: {detail}",
+      "needsIntegration": "فشل: اربط {names} في محادثة التشغيل لإكمال هذا التشغيل.",
       "columns": {
         "started": "البدء",
         "status": "الحالة",

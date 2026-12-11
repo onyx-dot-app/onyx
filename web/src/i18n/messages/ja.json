@@ -17596,6 +17596,7 @@
       "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携を待っています。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。} other {スキップしました。}}",
       "retiredDetail": "利用できなくなりました",
       "errorDetail": "失敗: {detail}",
+      "needsIntegration": "失敗: この実行を完了するには、実行のチャットで {names} を接続してください。",
       "columns": {
         "started": "開始",
         "status": "ステータス",

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -29,10 +29,12 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
+from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -291,19 +293,23 @@ def soft_delete_scheduled_task(
     db_session.flush()
 
 
-def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
+def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
     """Pause an active task that cannot run, so it stops firing. A completed
-    task stays completed."""
-    db_session.execute(
-        update(ScheduledTask)
-        .where(
-            ScheduledTask.id == task_id,
-            ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
-            ScheduledTask.deleted.is_(False),
-        )
-        .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
-        .execution_options(synchronize_session="fetch")
+    task stays completed. Returns whether the task was paused."""
+    result = cast(
+        CursorResult[Any],
+        db_session.execute(
+            update(ScheduledTask)
+            .where(
+                ScheduledTask.id == task_id,
+                ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+                ScheduledTask.deleted.is_(False),
+            )
+            .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
+            .execution_options(synchronize_session="fetch")
+        ),
     )
+    return result.rowcount > 0
 
 
 def claim_due_scheduled_tasks(
@@ -520,10 +526,11 @@ def _pause_after_failures__no_commit(
         .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
         .limit(FAILED_RUNS_BEFORE_PAUSE)
     ).all()
-    if len(statuses) == FAILED_RUNS_BEFORE_PAUSE and all(
-        status == ScheduledTaskRunStatus.FAILED for status in statuses
+    if (
+        len(statuses) == FAILED_RUNS_BEFORE_PAUSE
+        and all(status == ScheduledTaskRunStatus.FAILED for status in statuses)
+        and pause_scheduled_task__no_commit(db_session, task.id)
     ):
-        pause_scheduled_task__no_commit(db_session, task.id)
         notify_run_owner__no_commit(
             db_session, run, NotificationType.SCHEDULED_TASK_PAUSED
         )
@@ -935,6 +942,14 @@ def sync_chat_run__no_commit(
         needed := connect_wait_names(db_session, run.chat_session_id)
     ):
         status = ScheduledTaskRunStatus.FAILED
+    elif (
+        status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+        and response.id
+        not in waiting_approval_reply_ids(db_session, run.chat_session_id)
+    ):
+        # Nothing waits for the owner: an answer resumed the response, and its
+        # continuation has not started yet.
+        return None
     if status == run.status:
         return None
     mark_run_status(
@@ -958,7 +973,7 @@ def sync_chat_run__no_commit(
             else None
         ),
         error_detail=(
-            f"Connect {', '.join(needed)} in the run chat to finish this run."
+            ", ".join(needed)
             if needed
             else failure.message[:ERROR_DETAIL_MAX_CHARS]
             if failure is not None and status == ScheduledTaskRunStatus.FAILED
@@ -994,6 +1009,8 @@ def resume_needs_integration_run__no_commit(
         run is None
         or run.status != ScheduledTaskRunStatus.FAILED
         or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
+        # Another connect card of the response still holds it.
+        or connect_wait_names(db_session, chat_session_id)
     ):
         return
     db_session.execute(
