@@ -78,11 +78,12 @@ type PresenceSwapProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   /** @default "block" */
   axis?: PresenceSwapAxis;
   /**
-   * Which end of the box the content keeps to on the block axis while the
-   * box follows a new height. `"end"` keeps it at the bottom, so content that
-   * grows opens upward, as a bottom-anchored panel does. @default "start"
+   * Between swaps, the box animates to each new size of its content. Turn it
+   * off for content that animates its own size (a card that unfolds): the
+   * box then takes the content's size as it changes. Swaps still animate the
+   * size. @default true
    */
-  align?: "start" | "end";
+  smoothResize?: boolean;
   children: React.ReactNode;
 };
 
@@ -297,7 +298,7 @@ function PresenceSwap({
   swapKey,
   direction = "forward",
   axis = "block",
-  align = "start",
+  smoothResize = true,
   children,
   ...props
 }: PresenceSwapProps) {
@@ -395,9 +396,10 @@ function PresenceSwap({
       {...props}
       className="opal-presence-swap"
       data-swap-axis={axis}
-      data-swap-align={align === "end" ? "end" : undefined}
       style={
-        size === null
+        // Unset while idle without `smoothResize`: the box is the content's
+        // size. The size is still measured, for the next swap to start from.
+        size === null || (phase === "idle" && !smoothResize)
           ? undefined
           : axis === "inline"
             ? { width: size }

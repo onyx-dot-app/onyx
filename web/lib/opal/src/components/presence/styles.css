@@ -102,13 +102,6 @@
   overflow-y: clip;
   transition: height 0.2s ease-out;
 }
-/* The content keeps to the bottom of the box: while the box follows a new
-   height, the content's top is what the box clips, so it opens upward. */
-.opal-presence-swap[data-swap-align="end"] {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
 .opal-presence-swap[data-swap-axis="inline"] {
   width: auto;
   overflow: visible;

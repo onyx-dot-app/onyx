@@ -82,7 +82,7 @@ when content appears or leaves.
 | `swapKey`   | `React.Key`           | —           | Identity of the content. A change swaps |
 | `direction` | `"forward" \| "back"` | `"forward"` | Which way the content moves on a swap   |
 | `axis`      | `"block" \| "inline"` | `"block"`   | Which size follows the content          |
-| `align`     | `"start" \| "end"`    | `"start"`   | Which end of the box the content keeps to on the block axis; `"end"` opens a bottom-anchored panel upward |
+| `smoothResize` | `boolean`          | `true`      | Between swaps, animate the box to each new size of its content. Turn it off for content that animates its own size (a card that unfolds) |
 | `children`  | `ReactNode`           | —           | The content for the current `swapKey`   |
 
 A change of `swapKey` plays three phases, one after the other:
@@ -98,7 +98,8 @@ A change of `swapKey` plays three phases, one after the other:
 
 - The content present on mount shows at once, with no entry.
 - A content change that keeps the same `swapKey` (for example, a list that
-  finishes loading) resizes smoothly, with no fade.
+  finishes loading) resizes smoothly, with no fade. With `smoothResize={false}`, the box
+  takes the new size at once, for content that animates its own size.
 - A new `swapKey` that arrives mid-swap does not restart the swap. The swap
   goes on and shows the newest content.
 - On the block axis, the box clips only the height, so the sideways motion is
