@@ -60,7 +60,10 @@ function NeedControl({
       returnPath={returnPath}
       onConnected={onChanged}
     />
-  ) : need.can_set_up && (need.integration_id !== null || need.url) ? (
+  ) : need.can_set_up &&
+    (need.integration_id !== null
+      ? stateCopy.needsSetup(access)
+      : Boolean(need.url)) ? (
     <Button
       size="md"
       prominence="secondary"
@@ -68,7 +71,7 @@ function NeedControl({
       aria-label={setUpCopy("setUpLabel", { name: need.name })}
       onClick={() => {
         // The member list can be pending or leave out an integration that
-        // the user manages: Set up opens that integration.
+        // needs setup: Set up opens that integration.
         if (need.integration_id !== null) {
           navigation.go(
             integrationDetailHref(need.integration_id, "configuration")

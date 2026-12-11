@@ -257,8 +257,8 @@ test("Set up of a need on an integration that the member list leaves out opens t
       needs={[
         need("linear", {
           integration_id: 4,
-          state: "not_connected",
-          reason: "never_connected",
+          state: "not_available",
+          reason: "missing_client",
           can_set_up: true,
         }),
       ]}
@@ -270,6 +270,38 @@ test("Set up of a need on an integration that the member list leaves out opens t
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations/4")
   );
+});
+
+test("a need on an integration that the member list leaves out offers Set up only when it needs setup", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("linear", {
+          integration_id: 4,
+          state: "connected",
+          reason: null,
+          can_set_up: true,
+        }),
+        need("jira", {
+          integration_id: 5,
+          state: "not_available",
+          reason: "no_access",
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  const linear = await screen.findByRole("row", { name: /^linear / });
+  expect(within(linear).getByText("Connected")).toBeInTheDocument();
+  expect(within(linear).queryByRole("button")).not.toBeInTheDocument();
+  const jira = screen.getByRole("row", { name: /^jira / });
+  expect(
+    within(jira).getByText("Ask your admin for access.")
+  ).toBeInTheDocument();
+  expect(within(jira).queryByRole("button")).not.toBeInTheDocument();
 });
 
 test("a user who can set it up sets up a catalog entry that no integration serves", async () => {

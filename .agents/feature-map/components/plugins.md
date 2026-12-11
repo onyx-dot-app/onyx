@@ -274,7 +274,9 @@ Group or user restriction needs EE.
   Shared or Personal access, with a tooltip; a migrated custom app in
   individual mode whose member saved no values calls with the organization
   values (`status.uses_organization_connection`), so the fact names Shared
-  access. A card's line is the reason line,
+  access. For a user who can set it up, a card that needs setup
+  (`needsSetup`) shows Set up and the description, not the reason; for
+  other cards the line is the reason line,
   else the integration's own description, else its ready-made app's, else its
   kind and host (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
   cards in a section are all one height (`CardGrid` `equalRows`). The
