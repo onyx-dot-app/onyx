@@ -18,10 +18,7 @@ from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
-from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
-    MockLLMScript,
-)
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.reset import celery_worker_name, reset_all
 from tests.integration.common_utils.test_models import (
@@ -122,7 +119,7 @@ def test_a_reset_ends_after_the_running_tasks_end(
     previous_default = LLMProviderManager.get_default_model(admin_user)
     provider: DATestLLMProvider | None = None
     try:
-        provider = MockLLMManager.create(script.api_base, admin_user)
+        provider = LLMProviderManager.create(admin_user, api_base=script.api_base)
         script.conversation(
             nonce,
             Reply(text="Held.", pause_after_first_chunk=gate),
@@ -165,7 +162,13 @@ def test_a_reset_ends_after_the_running_tasks_end(
             resetter.join(timeout=300)
         # The reset removes the provider. Without a reset, the test removes it.
         if provider is not None and resetter.ident is None:
-            MockLLMManager.delete(provider, previous_default, admin_user)
+            if previous_default is not None:
+                LLMProviderManager.set_default(previous_default, admin_user)
+            LLMProviderManager.delete(
+                provider,
+                user_performing_action=admin_user,
+                force=previous_default is None,
+            )
         script.close()
 
     assert not resetter.is_alive()
