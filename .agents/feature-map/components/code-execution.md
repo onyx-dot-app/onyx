@@ -364,8 +364,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         `onyx:chrome.site:<origin>` or
                                         `onyx:browser.site:<origin>` (separate sign-ins,
                                         separate grants; once: the grant's once_origins,
-                                        or for the sandbox a cache set per chat and
-                                        response; chat: a session grant). Origin rules and
+                                        or for the sandbox one expiring cache key per
+                                        chat and response that keeps a deadline for each
+                                        site; chat: a session grant). Origin rules (a bare
+                                        loopback host is http, as the service's
+                                        normalizeUrl) and
                                         the grant lookup are shared
                                         (sandbox/browser_sites.py). The sandbox reads a
                                         tab's site with one status call and sends the
@@ -374,9 +377,13 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         that is on another site when the call acts, or a
                                         back/forward entry on one, a redirect to one (the
                                         tab goes to about:blank) and a dialog of a frame on
-                                        one. An act pins the checked document
-                                        (pinDocument), so a target never resolves on a page
-                                        that replaced it. The approval check records the
+                                        one. A page whose URL names no site (about:blank,
+                                        srcdoc) is checked by its document origin, read in
+                                        an isolated world, so a blank popup holds the site
+                                        that opened it. An act and a snapshot pin the
+                                        checked document (pinDocument), so a target never
+                                        resolves on, and an image never shows, a page that
+                                        replaced it. The approval check records the
                                         site that it saw, so a tab that moves before the
                                         call runs is refused in both browsers. Chrome offers
                                         no browser_evaluate and refuses upload and
