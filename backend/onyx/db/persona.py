@@ -1059,13 +1059,13 @@ def get_minimal_persona_snapshots_for_user(
         selectinload(Persona.tools),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSet.users),
             selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSet.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         ),
         selectinload(Persona.hierarchy_nodes),
@@ -1115,13 +1115,13 @@ def get_persona_snapshots_for_user(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSet.users),
             selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSet.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         ),
         selectinload(Persona.user),
@@ -1227,13 +1227,13 @@ def get_minimal_persona_snapshots_paginated(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSet.users),
             selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSet.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         ),
         selectinload(Persona.user),
@@ -1311,13 +1311,13 @@ def get_persona_snapshots_paginated(
         ),
         selectinload(Persona.labels),
         selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSet.users),
             selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSet.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         ),
         selectinload(Persona.user),

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import Select, delete, func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ee.onyx.db.cc_pair_data_access import (
     add_cc_pair_data_access__no_commit,
@@ -247,21 +247,21 @@ def _add_user_group_snapshot_eager_loads(
     return stmt.options(
         selectinload(UserGroup.user_group_relationships),
         selectinload(UserGroup.cc_pair_relationships)
-        .selectinload(UserGroup__ConnectorCredentialPair.cc_pair)
+        .joinedload(UserGroup__ConnectorCredentialPair.cc_pair, innerjoin=True)
         .options(
-            selectinload(ConnectorCredentialPair.connector),
-            selectinload(ConnectorCredentialPair.credential).selectinload(
+            joinedload(ConnectorCredentialPair.connector, innerjoin=True),
+            joinedload(ConnectorCredentialPair.credential, innerjoin=True).joinedload(
                 Credential.user
             ),
         ),
         selectinload(UserGroup.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSet.users),
             selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSet.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         ),
         selectinload(UserGroup.personas).options(
@@ -272,13 +272,13 @@ def _add_user_group_snapshot_eager_loads(
             ),
             selectinload(Persona.labels),
             selectinload(Persona.document_sets).options(
-                selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                    ConnectorCredentialPair.connector
+                selectinload(DocumentSet.connector_credential_pairs).joinedload(
+                    ConnectorCredentialPair.connector, innerjoin=True
                 ),
                 selectinload(DocumentSet.users),
                 selectinload(DocumentSet.groups),
-                selectinload(DocumentSet.federated_connectors).selectinload(
-                    FederatedConnector__DocumentSet.federated_connector
+                selectinload(DocumentSet.federated_connectors).joinedload(
+                    FederatedConnector__DocumentSet.federated_connector, innerjoin=True
                 ),
             ),
             selectinload(Persona.user),

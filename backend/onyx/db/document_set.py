@@ -685,13 +685,13 @@ def fetch_all_document_sets_for_user(
         select(DocumentSetDBModel)
         .distinct()
         .options(
-            selectinload(DocumentSetDBModel.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
+            selectinload(DocumentSetDBModel.connector_credential_pairs).joinedload(
+                ConnectorCredentialPair.connector, innerjoin=True
             ),
             selectinload(DocumentSetDBModel.users),
             selectinload(DocumentSetDBModel.groups),
-            selectinload(DocumentSetDBModel.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
+            selectinload(DocumentSetDBModel.federated_connectors).joinedload(
+                FederatedConnector__DocumentSet.federated_connector, innerjoin=True
             ),
         )
     )

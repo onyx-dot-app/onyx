@@ -109,7 +109,6 @@ import {
   typedDraft,
   type NewAccountSchema,
 } from "@/views/admin/connectors/AddConnectorPage/newAccount";
-import { deleteConnector } from "@/lib/connector";
 import { type FormikErrorTree, firstFormikError } from "@/lib/formikErrors";
 import {
   SYNC_RESTRICTED_ACCESS_TYPE,
@@ -398,12 +397,10 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
 
   // Connector creation timeout management
   const timeoutErrorHappenedRef = useRef<boolean>(false);
-  const connectorIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       timeoutErrorHappenedRef.current = false;
-      connectorIdRef.current = null;
     };
   }, []);
 
@@ -646,13 +643,8 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
       const connectorCreationPromise = (async () => {
         const credential = noCredentials ? null : accountFor(values);
         if (!credential) {
-          const { errorDetail, isSuccess, response, ccPairId } =
+          const { errorDetail, isSuccess, ccPairId } =
             await submitConnector<any>(connectorData, undefined, true);
-
-          // Store the connector id immediately for potential timeout
-          if (response?.id) {
-            connectorIdRef.current = response.id;
-          }
           if (isSuccess) {
             onSuccess(ccPairId ?? null);
           } else {
@@ -717,11 +709,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
             seconds: CONNECTOR_CREATION_TIMEOUT_MS / 1000,
           })
         );
-
-        if (connectorIdRef.current) {
-          await deleteConnector(connectorIdRef.current);
-          connectorIdRef.current = null;
-        }
       }
       return;
     } finally {
