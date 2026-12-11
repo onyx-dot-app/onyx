@@ -48,7 +48,11 @@ from sqlalchemy.sql.selectable import LateralFromClause, Select
 from onyx.configs.constants import FileOrigin
 from onyx.db.access import user_can_read_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ChatArtifactIndexStatus, LibraryItemKind
+from onyx.db.enums import (
+    ChatArtifactIndexStatus,
+    LibraryGrantPrincipal,
+    LibraryItemKind,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -56,7 +60,9 @@ from onyx.db.models import (
     FileRecord,
     LibraryCheckout,
     LibraryFolder,
+    LibraryGrant,
     User,
+    User__UserGroup,
 )
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.file_store import (
@@ -94,6 +100,17 @@ class LibraryForbidden(LibraryError):
     def __init__(self, file_id: UUID, name: str) -> None:
         super().__init__(f"Not saved: you can no longer edit {name}.")
         self.file_id = file_id
+
+
+class LibraryWidened(LibraryError):
+    """An agent write would let principals read an item that the user did
+    not approve (`widened_access`)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            f"Not done: {name} would become visible to people that the user did "
+            "not approve. Do it again to ask the user."
+        )
 
 
 class LibraryNameTaken(LibraryError):
@@ -195,6 +212,133 @@ def has_library_role(
     if item.root_id is not None:
         return item.root_id == library_root_id(user_id)
     return isinstance(item, ChatArtifact) and item.user_id == user_id
+
+
+# --- Readers -----------------------------------------------------------------
+
+# A principal is "ORG", "USER:<user id>" or "GROUP:<group id>". Approval cards
+# store them, so the form must stay stable.
+ORG_PRINCIPAL = "ORG"
+
+
+def library_readers(
+    db_session: Session, item: ChatArtifact | LibraryFolder
+) -> frozenset[str]:
+    """The principals that can READ the item: its drive's owner, and each
+    principal of a grant on the item or on a folder above it. Every grant
+    role reads. A drive with no grants costs one query."""
+    if item.root_id is None:
+        owner_id = item.user_id if isinstance(item, ChatArtifact) else None
+        return frozenset() if owner_id is None else frozenset({f"USER:{owner_id}"})
+    drive_folders = select(LibraryFolder.id).where(
+        LibraryFolder.root_id == item.root_id
+    )
+    drive_files = select(ChatArtifact.id).where(ChatArtifact.root_id == item.root_id)
+    owner_id, has_grants = db_session.execute(
+        select(
+            LibraryFolder.owner_user_id,
+            select(LibraryGrant.id)
+            .where(
+                or_(
+                    LibraryGrant.folder_id.in_(drive_folders),
+                    LibraryGrant.file_id.in_(drive_files),
+                )
+            )
+            .exists(),
+        ).where(LibraryFolder.id == item.root_id)
+    ).one()
+    owner = frozenset({f"USER:{owner_id}"})
+    if not has_grants:
+        return owner
+    if isinstance(item, ChatArtifact):
+        folder = (
+            None
+            if item.folder_id is None
+            else db_session.get(LibraryFolder, item.folder_id)
+        )
+        folder_ids = [] if folder is None else [*folder.ancestor_ids, folder.id]
+        on_item = or_(
+            LibraryGrant.file_id == item.id, LibraryGrant.folder_id.in_(folder_ids)
+        )
+    else:
+        on_item = LibraryGrant.folder_id.in_([*item.ancestor_ids, item.id])
+    rows = db_session.execute(
+        select(
+            LibraryGrant.principal_kind,
+            LibraryGrant.user_id,
+            LibraryGrant.user_group_id,
+        ).where(on_item)
+    ).all()
+    return owner | {
+        ORG_PRINCIPAL
+        if kind is LibraryGrantPrincipal.ORG
+        else f"USER:{user_id}"
+        if kind is LibraryGrantPrincipal.USER
+        else f"GROUP:{group_id}"
+        for kind, user_id, group_id in rows
+    }
+
+
+def widened_access(
+    db_session: Session,
+    source: ChatArtifact | LibraryFolder | UUID,
+    target: LibraryFolder,
+) -> frozenset[str]:
+    """The principals that can READ `target` and cannot READ `source`: what
+    a move of `source` into `target`, or a new file in `target`, adds. A
+    user id as `source` is VM content, which only that user reads. Grants
+    on `source` itself move with it. A group is not expanded to its members,
+    so a user who reads `source` through a group still counts once a grant
+    names them."""
+    before = (
+        frozenset({f"USER:{source}"})
+        if isinstance(source, UUID)
+        else library_readers(db_session, source)
+    )
+    if ORG_PRINCIPAL in before:
+        return frozenset()
+    return library_readers(db_session, target) - before
+
+
+def _check_widened(
+    db_session: Session,
+    approved_readers: frozenset[str] | None,
+    source: ChatArtifact | LibraryFolder | UUID,
+    target: LibraryFolder,
+    name: str,
+) -> None:
+    """Raise LibraryWidened when an agent's write, which gives the readers
+    that the user approved adding, adds others. Call it under the lock."""
+    if approved_readers is not None and not (
+        widened_access(db_session, source, target) <= approved_readers
+    ):
+        raise LibraryWidened(name)
+
+
+def library_audience(
+    db_session: Session, principals: set[str], user_id: UUID
+) -> tuple[int, int]:
+    """How many distinct people other than `user_id` the USER and GROUP
+    principals name, and how many of the groups have no members."""
+    user_ids = {
+        UUID(principal.removeprefix("USER:"))
+        for principal in principals
+        if principal.startswith("USER:")
+    }
+    group_ids = {
+        int(principal.removeprefix("GROUP:"))
+        for principal in principals
+        if principal.startswith("GROUP:")
+    }
+    members = db_session.execute(
+        select(User__UserGroup.user_group_id, User__UserGroup.user_id).where(
+            User__UserGroup.user_group_id.in_(group_ids),
+            User__UserGroup.user_id.is_not(None),
+        )
+    ).all()
+    user_ids |= {member for _group, member in members}
+    user_ids.discard(user_id)
+    return len(user_ids), len(group_ids - {group for group, _member in members})
 
 
 def why_library_file_missed(
@@ -449,15 +593,21 @@ class LibraryPlacement(BaseModel):
 
 
 def lock_folder_for_new_file(
-    db_session: Session, user_id: UUID, folder_id: UUID | None, name: str
+    db_session: Session,
+    user_id: UUID,
+    folder_id: UUID | None,
+    name: str,
+    *,
+    approved_readers: frozenset[str] | None = None,
 ) -> LibraryPlacement:
     """Lock the folder that `user_id` adds a new file to (`folder_id`, by
     default their root) and pick a free name for it there. Raises
     LibraryNotFound for a folder that the user cannot edit or a deleted
-    folder."""
+    folder. An agent's write gives `approved_readers` (_check_widened)."""
     if folder_id is None:
         folder_id = get_or_create_library_root(db_session, user_id).id
     folder = _lock_folder(db_session, user_id, folder_id, LibraryItemRole.EDIT)
+    _check_widened(db_session, approved_readers, user_id, folder, name)
     return LibraryPlacement(
         folder_id=folder.id,
         root_id=folder.root_id,
@@ -1252,10 +1402,16 @@ def _rebase_descendants(
 
 
 def move_library_file__no_commit(
-    db_session: Session, user_id: UUID, file_id: UUID, folder_id: UUID
+    db_session: Session,
+    user_id: UUID,
+    file_id: UUID,
+    folder_id: UUID,
+    *,
+    approved_readers: frozenset[str] | None = None,
 ) -> LibraryIndexChanges:
     """Move a file into another folder of the same drive. Raises
-    LibraryNameTaken when a file there has its name."""
+    LibraryNameTaken when a file there has its name. An agent's move gives
+    `approved_readers` (_check_widened)."""
     root_id = _drive_root_id(
         db_session,
         require_library_file(db_session, user_id, file_id, LibraryItemRole.EDIT),
@@ -1278,6 +1434,7 @@ def move_library_file__no_commit(
         raise LibraryNotFound("File not found")
     if file.folder_id == target.id:
         return LibraryIndexChanges()
+    _check_widened(db_session, approved_readers, file, target, file.name or "The file")
     _require_free_name(
         db_session, target.id, file.name or "", LibraryItemKind.FILE, exclude_id=file.id
     )
@@ -1292,12 +1449,19 @@ def move_library_file__no_commit(
 
 
 def move_library_folder__no_commit(
-    db_session: Session, user_id: UUID, folder_id: UUID, parent_id: UUID
+    db_session: Session,
+    user_id: UUID,
+    folder_id: UUID,
+    parent_id: UUID,
+    *,
+    approved_readers: frozenset[str] | None = None,
 ) -> LibraryIndexChanges:
     """Move a folder, with everything below it, into another folder of the
     same drive. Raises LibraryInvalidOperation for a move into its own
     subtree, a move of the root, or a result deeper than
-    LIBRARY_FOLDER_MAX_DEPTH, and LibraryNameTaken for a name clash."""
+    LIBRARY_FOLDER_MAX_DEPTH, and LibraryNameTaken for a name clash. An
+    agent's move gives `approved_readers` (_check_widened). The folder's
+    readers bound those of everything below it, which keeps its grants."""
     folder = _lock_folder(
         db_session, user_id, folder_id, LibraryItemRole.EDIT, lock_root=True
     )
@@ -1310,6 +1474,7 @@ def move_library_folder__no_commit(
         return LibraryIndexChanges()
     if target.id == folder.id or folder.id in target.ancestor_ids:
         raise LibraryInvalidOperation("A folder cannot move into itself")
+    _check_widened(db_session, approved_readers, folder, target, folder.name)
     old_depth = len(folder.ancestor_ids)
     deepest = db_session.scalar(
         select(func.max(func.cardinality(LibraryFolder.ancestor_ids))).where(

@@ -25,6 +25,23 @@
   undone, then `POST /library/delete` deletes the file, or the folder with
   every folder and file below it, at once. The agent's delete asks for
   approval, and its card says that it cannot be undone.
+- **Agent writes that others can read ask first**
+  (`artifact_operations.library_approval_details`, from the
+  `library_grant` rows; none exist until sharing ships, so nothing asks
+  yet). An agent move, or a new file published into a folder, that lets
+  principals read it who could not before (`db/library.py:widened_access`;
+  VM content is the user's only) asks with `onyx:library.widen`. Its card
+  names the new readers ("Visible to 12 more people and Anyone at Acme")
+  and keeps them under `_approved_readers`, a key the card does not show;
+  the write rechecks them under its lock (`lock_folder_for_new_file`,
+  `move_library_file__no_commit`, `move_library_folder__no_commit`) and
+  refuses more. It always asks and is refused where nobody can answer (a
+  scheduled run, a run without asking). A new version, `update` or
+  `restore_version` of a file that others can read asks with
+  `onyx:library.publish`, which a chat grant can cover and a scheduled run
+  parks on. One card lists every write of a call and names the strictest
+  action (widen, then publish, then delete), so a chat grant for deletes
+  covers no shared write. `create_folder` never asks.
 - **Shared chats.** A reader of a shared chat opens only the versions that
   chat wrote, only in files of the chat owner's drive, and nothing once the
   chat or the file is deleted. Library sharing is separate from chat

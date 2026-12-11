@@ -1155,6 +1155,7 @@ def save_chat_artifact(
     writer_chat_session_id: UUID | None = None,
     writer_user_id: UUID | None = None,
     content_sha256: str | None = None,
+    approved_readers: frozenset[str] | None = None,
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     Library file `target`: the root chat's file at a VM path, or an existing
@@ -1165,7 +1166,8 @@ def save_chat_artifact(
 
     A new file at a path goes into its chat owner's My Library, or into
     `folder_id` (a folder that the chat's owner can edit), under a free name
-    (db/library.py:lock_folder_for_new_file); a row that old code left
+    (db/library.py:lock_folder_for_new_file, which also checks
+    `approved_readers`); a row that old code left
     unplaced at that path is placed the same way. With `expected_version`,
     the save raises ArtifactVersionConflict, and keeps nothing, unless that
     is the file's newest available version (`newest_available_version`) when
@@ -1285,7 +1287,13 @@ def save_chat_artifact(
                 )
             # The folder lock comes before the file's row lock, as in every
             # Library change, and keeps the picked name free until the commit.
-            placement = lock_folder_for_new_file(db_session, owner_id, folder_id, name)
+            placement = lock_folder_for_new_file(
+                db_session,
+                owner_id,
+                folder_id,
+                name,
+                approved_readers=approved_readers,
+            )
             # A row without a version is what a delete that stopped after its
             # files leaves (delete_chat_artifact). The publish takes a new
             # file ID, so no link of the deleted file opens the new one.

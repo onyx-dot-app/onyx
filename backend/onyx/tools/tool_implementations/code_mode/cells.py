@@ -1814,6 +1814,13 @@ class CodeCell:
                         }
                     )
                 return AWAITS_INPUT
+            if (
+                isinstance(answered, NestedInputAnswer)
+                and answered.request.request.approval
+            ):
+                started = started.model_copy(
+                    update={"approval_id": answered.request.request.request_id}
+                )
             return self._run_call(
                 function,
                 started,
@@ -1952,6 +1959,7 @@ class CodeCell:
             arguments_prepared=arguments_prepared,
             in_program=True,
             input_requests=source.input_requests,
+            approval_id=started.approval_id,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(

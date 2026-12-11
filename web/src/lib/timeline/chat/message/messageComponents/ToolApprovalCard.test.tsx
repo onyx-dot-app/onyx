@@ -394,6 +394,30 @@ test("a plugin hook's reason shows without bidi controls", async () => {
   expect(screen.getByText("Confirm the labels.")).toBeInTheDocument();
 });
 
+test("a built-in card hides its data keys, and an app's card shows every key", () => {
+  const args = { Share: "Move a.md into Team", _approved_readers: ["ORG"] };
+  const { unmount } = render(
+    <ToolApprovalCard
+      approval={{
+        ...approval,
+        request: { ...request, app_name: null, arguments: args },
+      }}
+    />
+  );
+  expect(screen.getByText("Move a.md into Team")).toBeInTheDocument();
+  expect(screen.queryByText("_approved_readers")).not.toBeInTheDocument();
+  unmount();
+  render(
+    <ToolApprovalCard
+      approval={{
+        ...approval,
+        request: { ...request, app_name: "Linear", arguments: args },
+      }}
+    />
+  );
+  expect(screen.getByText("_approved_readers")).toBeInTheDocument();
+});
+
 describe("Decision outcomes", () => {
   it("posts the decision and shows the server's answer before the resolution arrives", async () => {
     const fetchMock = respond(200, decided("APPROVED", "SESSION_GRANT"));

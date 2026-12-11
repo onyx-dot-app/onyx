@@ -55,7 +55,15 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ApprovalDecision, LibraryItemKind
+from onyx.db.enums import (
+    ApprovalDecision,
+    LibraryGrantPrincipal,
+    LibraryItemKind,
+    LibraryRole,
+    ScheduledTaskRunStatus,
+    ScheduledTaskTriggerSource,
+)
+from onyx.db.integration_policy import list_session_granted_actions
 from onyx.db.library import (
     INDEX_PENDING,
     LibraryItemRef,
@@ -70,9 +78,12 @@ from onyx.db.models import (
     FileRecord,
     LibraryCheckout,
     LibraryFolder,
+    LibraryGrant,
+    ScheduledTask,
     User,
 )
 from onyx.db.sandbox import get_or_create_sandbox
+from onyx.db.scheduled_task import create_scheduled_task, insert_run, mark_run_status
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -85,7 +96,12 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.models import ApprovalMode
+from onyx.integrations.models import (
+    LIBRARY_PUBLISH_ACTION,
+    LIBRARY_WIDEN_ACTION,
+    ApprovalMode,
+)
+from onyx.integrations.policy import integration_action_always_asks
 from onyx.library import commit
 from onyx.library.models import (
     ArtifactAtPath,
@@ -130,8 +146,13 @@ from onyx.server.query_and_chat.models import (
     ChatApprovalDecisionRequest,
     SendMessageRequest,
 )
+from onyx.server.settings.store import load_settings
 from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
-from onyx.tools.models import ToolCallException, ToolContext, ToolOptions
+from onyx.tools.models import (
+    ToolCallException,
+    ToolContext,
+    ToolOptions,
+)
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     OPENAI_CODE_MODE,
@@ -5865,3 +5886,473 @@ def test_a_file_deleted_during_a_publish_is_deleted_per_file(
     assert result.content == _REFUSED["deleted"].format("plan.md")
     assert _deleted(db_session, plan)
     _assert_new_file(publish_tool, "mine.md", plan)
+
+
+# --- Approvals of writes that others can read (v3 decision 4) ---------------
+
+
+class _Shared(BaseModel):
+    """A user's private file a.md in My Library and a folder "Team" that an
+    ORG grant and a USER grant for `reader` share."""
+
+    model_config = {"arbitrary_types_allowed": True}
+
+    owner: User
+    reader: User
+    team: UUID
+    private_file: UUID
+
+
+def _grant(
+    db_session: Session,
+    *,
+    folder_id: UUID | None = None,
+    file_id: UUID | None = None,
+    user_id: UUID | None = None,
+) -> None:
+    db_session.add(
+        LibraryGrant(
+            folder_id=folder_id,
+            file_id=file_id,
+            principal_kind=LibraryGrantPrincipal.ORG
+            if user_id is None
+            else LibraryGrantPrincipal.USER,
+            user_id=user_id,
+            role=LibraryRole.READ,
+        )
+    )
+    db_session.commit()
+
+
+@pytest.fixture
+def shared(db_session: Session, user: User, make_test_user: MakeTestUser) -> _Shared:
+    reader = make_test_user("artifact_tools_reader")
+    team = library_db.create_library_folder__no_commit(
+        db_session, user.id, None, "Team"
+    )
+    db_session.commit()
+    _grant(db_session, folder_id=team.id)
+    _grant(db_session, folder_id=team.id, user_id=reader.id)
+    private_file = _artifact_id(
+        _publish(_chat(db_session, user, "Notes"), "a.md", b"a")
+    )
+    return _Shared(owner=user, reader=reader, team=team.id, private_file=private_file)
+
+
+def _in_team(db_session: Session, shared: _Shared, name: str) -> tuple[UUID, str]:
+    """A file of a new chat, moved into Team: its id and its first version's
+    file id."""
+    first = _publish(_chat(db_session, shared.owner), name, b"v1")
+    library_db.move_library_file__no_commit(
+        db_session, shared.owner.id, _artifact_id(first), shared.team
+    )
+    db_session.commit()
+    return _artifact_id(first), first
+
+
+def _folder_of(db_session: Session, file_id: UUID) -> UUID | None:
+    db_session.expire_all()
+    return db_session.get_one(ChatArtifact, file_id).folder_id
+
+
+def _audience() -> str:
+    company = load_settings().company_name or "your organization"
+    return f"Visible to 1 more person and Anyone at {company}"
+
+
+def _move(file_id: UUID, folder_id: UUID) -> dict[str, JsonValue]:
+    return {
+        "operation": "move",
+        "target": {"library_file_id": str(file_id)},
+        "folder_id": str(folder_id),
+    }
+
+
+def _manage(*operations: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {"operations": list(operations)}
+
+
+def _manage_step(call_id: str, *operations: dict[str, JsonValue]) -> Delta:
+    return tool_step(
+        LibraryManageLibraryTool.NAME, call_id, {"operations": list(operations)}
+    )
+
+
+def _send(
+    monkeypatch: pytest.MonkeyPatch, chat: SandboxChat, *steps: Delta
+) -> tuple[ChatLLM, list[str | None]]:
+    """Send a message whose response makes the calls `steps`: the model and
+    the response's stops."""
+    llm = _Library().llm([*steps, Delta(content="Done.")])
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+    )
+    return llm, _stops(chat.send(llm))
+
+
+@pytest.mark.parametrize(
+    ("family", "tool", "arguments", "line"),
+    [
+        (
+            ToolFamily.OPENAI,
+            LibraryManageLibraryTool,
+            lambda shared: _manage(_move(shared.private_file, shared.team)),
+            "Move a.md into Team",
+        ),
+        (
+            ToolFamily.CLAUDE,
+            ArtifactTool,
+            lambda shared: {
+                "action": "move",
+                "url": f"/app/artifacts/{shared.private_file}",
+                "folder_id": str(shared.team),
+            },
+            "Move a.md into Team",
+        ),
+        (
+            ToolFamily.OPENAI,
+            LibraryCreateLibraryFileTool,
+            lambda shared: {"file": "new.md", "folder_id": str(shared.team)},
+            "Publish new.md into Team",
+        ),
+        (
+            ToolFamily.CLAUDE,
+            ArtifactTool,
+            lambda shared: {"file_path": "new.md", "folder_id": str(shared.team)},
+            "Publish new.md into Team",
+        ),
+    ],
+)
+def test_a_move_or_a_new_file_into_a_shared_folder_asks_to_widen(
+    db_session: Session,
+    shared: _Shared,
+    family: ToolFamily,
+    tool: Callable[[SandboxTurn], SandboxTool],
+    arguments: Callable[[_Shared], dict[str, JsonValue]],
+    line: str,
+) -> None:
+    """The card names the new readers and keeps them for the write. The
+    action always asks: no "Always allow"."""
+    turn = _turn(shared.owner, _chat(db_session, shared.owner, "Today"), family)
+    card = tool(turn).approval_details(arguments(shared))
+    assert card is not None and card.payload is not None
+    assert (card.action_id, card.display_name) == (
+        LIBRARY_WIDEN_ACTION,
+        f"{line}. {_audience()}.",
+    )
+    assert card.payload["_approved_readers"] == sorted(
+        [library_db.ORG_PRINCIPAL, f"USER:{shared.reader.id}"]
+    )
+    assert integration_action_always_asks(db_session, None, LIBRARY_WIDEN_ACTION)
+
+
+def test_a_publish_to_a_path_whose_row_has_no_versions_asks_to_widen(
+    db_session: Session, shared: _Shared
+) -> None:
+    """The publish makes a new file for such a row."""
+    chat = _chat(db_session, shared.owner, "Today")
+    db_session.add(
+        ChatArtifact(
+            chat_session_id=chat,
+            user_id=shared.owner.id,
+            path=f"{session_workspace(chat)}/new.md",
+        )
+    )
+    db_session.commit()
+    card = LibraryCreateLibraryFileTool(_turn(shared.owner, chat)).approval_details(
+        {"file": "new.md", "folder_id": str(shared.team)}
+    )
+    assert card is not None and card.action_id == LIBRARY_WIDEN_ACTION
+
+
+def test_a_narrowing_move_a_new_folder_and_a_private_publish_do_not_ask(
+    db_session: Session, shared: _Shared
+) -> None:
+    chat = _chat(db_session, shared.owner, "Today")
+    turn = _turn(shared.owner, chat)
+    in_team, _first = _in_team(db_session, shared, "t.md")
+    root = library_db.library_root_id(shared.owner.id)
+    manage = LibraryManageLibraryTool(turn)
+    new_folder: dict[str, JsonValue] = {
+        "operation": "create_folder",
+        "name": "Inner",
+        "parent_folder_id": str(shared.team),
+    }
+    assert manage.approval_details(_manage(_move(in_team, root))) is None
+    assert manage.approval_details(_manage(new_folder)) is None
+    assert (
+        ArtifactTool(_turn(shared.owner, chat, ToolFamily.CLAUDE)).approval_details(
+            {"action": "create_folder", "name": "Inner", "folder_id": str(shared.team)}
+        )
+        is None
+    )
+    assert LibraryCreateLibraryFileTool(turn).approval_details({"file": "x.md"}) is None
+
+
+def test_a_new_version_of_a_shared_file_asks_with_the_publish_action(
+    db_session: Session, shared: _Shared
+) -> None:
+    """By url (replace, and the Claude family), by the chat's own path, and
+    by restore_version. A file that only the user reads, also through a
+    grant, does not ask."""
+    chat = _chat(db_session, shared.owner, "Team notes")
+    file_id = _artifact_id(_publish(chat, "plan.md", b"v1"))
+    turn = _turn(shared.owner, chat)
+    replace: dict[str, JsonValue] = {
+        "library_file_id": str(file_id),
+        "file": "plan.md",
+        "expected_current_version": 1,
+    }
+    _grant(db_session, file_id=file_id, user_id=shared.owner.id)
+    assert LibraryReplaceLibraryFileTool(turn).approval_details(replace) is None
+    library_db.move_library_file__no_commit(
+        db_session, shared.owner.id, file_id, shared.team
+    )
+    db_session.commit()
+    restore: dict[str, JsonValue] = {
+        "operation": "restore_version",
+        "library_file_id": str(file_id),
+        "version_number": 1,
+    }
+    for card in [
+        LibraryReplaceLibraryFileTool(turn).approval_details(replace),
+        LibraryCreateLibraryFileTool(turn).approval_details({"file": "plan.md"}),
+        LibraryManageLibraryTool(turn).approval_details(_manage(restore)),
+        ArtifactTool(_turn(shared.owner, chat, ToolFamily.CLAUDE)).approval_details(
+            {"file_path": "plan.md", "url": f"/app/artifacts/{file_id}"}
+        ),
+    ]:
+        assert card is not None
+        assert (card.action_id, card.display_name) == (
+            LIBRARY_PUBLISH_ACTION,
+            "Save a new version of plan.md. Others can read it.",
+        )
+
+
+@pytest.mark.usefixtures("node")
+def test_a_grant_added_after_the_approval_refuses_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    shared: _Shared,
+    make_test_user: MakeTestUser,
+) -> None:
+    """The write rechecks the readers under its lock: a move fails and a
+    publish into the folder is a refused file. Asked again, the card names
+    the new reader and the publish runs."""
+    chat = _sandbox_chat(db_session, shared.owner, monkeypatch, "Today")
+    sandbox.write_file(chat.ref(db_session), "new.md", b"# N\n")
+
+    def publish(call_id: str) -> Delta:
+        return tool_step(
+            LibraryCreateLibraryFileTool.NAME,
+            call_id,
+            {"file": "new.md", "folder_id": str(shared.team)},
+        )
+
+    texts: dict[str, str] = {}
+    for call_id, step in [
+        ("move", _manage_step("move", _move(shared.private_file, shared.team))),
+        ("publish", publish("publish")),
+    ]:
+        llm, stops = _send(monkeypatch, chat, step)
+        assert stops == [packets.AWAITING_USER]
+        late = make_test_user(f"artifact_tools_late_{call_id}")
+        _grant(db_session, folder_id=shared.team, user_id=late.id)
+        _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
+        texts[call_id] = last_tool_text(llm, call_id)
+    assert (
+        "would become visible to people that the user did not approve"
+        in (texts["move"])
+    )
+    assert _folder_of(db_session, shared.private_file) != shared.team
+    assert (
+        "Not saved: the folder of new.md is visible to people that the user "
+        "did not approve. Publish again to ask the user." in texts["publish"]
+    )
+
+    llm, _stops_again = _send(monkeypatch, chat, publish("again"))
+    _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
+    [saved] = _published(ToolResult(content=last_tool_text(llm, "again")))
+    assert saved["status"] == "saved"
+    assert _folder_of(db_session, UUID(str(saved["library_file_id"]))) == shared.team
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_a_program_runs_an_approved_widening_move(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
+) -> None:
+    """A code mode program's call waits under the program's call; after the
+    approval, the call finds its card by its request and the move runs."""
+    chat = _sandbox_chat(db_session, shared.owner, monkeypatch, "Today")
+    llm = ChatLLM(
+        [
+            code_step(
+                CLAUDE_CODE_MODE,
+                "code",
+                "r = await tools.artifact__artifact(action='move', "
+                f"url='/app/artifacts/{shared.private_file}', "
+                f"folder_id='{shared.team}')\n"
+                "print(r['results'][0]['ok'])\n",
+            ),
+            Delta(content="Done."),
+        ],
+        family=ToolFamily.CLAUDE,
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+    )
+    assert _stops(chat.send(llm, code_mode=True)) == [packets.AWAITING_USER]
+    [request] = _requests(db_session, chat.chat_session_id)
+    assert request.action_id == LIBRARY_WIDEN_ACTION
+    _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
+    assert "True" in last_tool_text(llm, "code"), last_tool_text(llm, "code")
+    assert _folder_of(db_session, shared.private_file) == shared.team
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_a_chat_grant_for_deletes_covers_no_shared_write_in_the_same_call(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
+) -> None:
+    """After "Approve for this chat" of a delete, a delete with a widening
+    move asks with the widening action, and a delete with an update of a
+    shared file asks with the publish action; each card lists every write.
+    "Approve for this chat" of a widening card is a single approval."""
+    notes = _chat(db_session, shared.owner)
+    doomed, spare, last = (
+        _artifact_id(_publish(notes, name, b"x")) for name in ("o.md", "b.md", "c.md")
+    )
+    plan, plan_v1 = _in_team(db_session, shared, "plan.md")
+    chat = _sandbox_chat(db_session, shared.owner, monkeypatch, "Today")
+
+    def delete(file_id: UUID) -> dict[str, JsonValue]:
+        return {"operation": "delete", "target": {"library_file_id": str(file_id)}}
+
+    _send(monkeypatch, chat, _Library().delete("one", doomed))
+    _decide(db_session, chat, ApprovalChoice.APPROVE_SESSION)
+
+    llm, stops = _send(
+        monkeypatch,
+        chat,
+        _manage_step("mixed", delete(spare), _move(shared.private_file, shared.team)),
+    )
+    assert stops == [packets.AWAITING_USER]
+    request = _requests(db_session, chat.chat_session_id)[-1]
+    assert (request.action_id, request.display_name) == (
+        LIBRARY_WIDEN_ACTION,
+        f"Move a.md into Team. {_audience()}. Delete b.md. This cannot be undone.",
+    )
+    _decide(db_session, chat, ApprovalChoice.APPROVE_SESSION)
+    assert '"ok":true' in last_tool_text(llm, "mixed")
+    assert _deleted(db_session, spare)
+    assert _folder_of(db_session, shared.private_file) == shared.team
+    granted = list_session_granted_actions(db_session, chat.chat_session_id, [None])
+    assert LIBRARY_WIDEN_ACTION not in granted.get(None, set())
+
+    update_plan: dict[str, JsonValue] = {
+        "operation": "update",
+        "library_file_id": str(plan),
+        "file_uri": {"file_id": plan_v1},
+        "expected_current_version": 1,
+    }
+    _llm, stops = _send(
+        monkeypatch, chat, _manage_step("update", delete(last), update_plan)
+    )
+    assert stops == [packets.AWAITING_USER]
+    request = _requests(db_session, chat.chat_session_id)[-1]
+    assert (request.decision, request.action_id, request.display_name) == (
+        None,
+        LIBRARY_PUBLISH_ACTION,
+        "Save a new version of plan.md. Others can read it. Delete c.md. This "
+        "cannot be undone.",
+    )
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_an_unattended_run_refuses_a_widening_move_and_parks_on_a_shared_publish(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
+) -> None:
+    chat = _sandbox_chat(db_session, shared.owner, monkeypatch, "Daily digest")
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=shared.owner.id,
+        name="Daily digest",
+        prompt="Share my notes",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
+        editor_mode="advanced",
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.RUNNING,
+        chat_session_id=chat.chat_session_id,
+    )
+    db_session.commit()
+    try:
+        llm, stops = _send(
+            monkeypatch,
+            chat,
+            _manage_step("move", _move(shared.private_file, shared.team)),
+        )
+        assert stops != [packets.AWAITING_USER]
+        assert "this run cannot ask for it, so it did not run" in last_tool_text(
+            llm, "move"
+        )
+        assert _requests(db_session, chat.chat_session_id) == []
+        assert _folder_of(db_session, shared.private_file) != shared.team
+
+        in_team, _first = _in_team(db_session, shared, "s.md")
+        _llm, stops = _send(
+            monkeypatch, chat, _Library().restore("restore", in_team, 1, None)
+        )
+        assert stops == [packets.AWAITING_USER]
+        [request] = _requests(db_session, chat.chat_session_id)
+        assert request.action_id == LIBRARY_PUBLISH_ACTION
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(ScheduledTask).where(ScheduledTask.user_id == shared.owner.id)
+        )
+        db_session.commit()
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_a_turn_that_runs_without_asking_refuses_only_a_widening_move(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session, shared: _Shared
+) -> None:
+    """A widening move is refused; a version of a shared file runs."""
+    chat_session_id = _chat(db_session, shared.owner, "Eval")
+    in_team, _first = _in_team(db_session, shared, "s.md")
+    llm = _Library().llm(
+        [
+            _manage_step("move", _move(shared.private_file, shared.team)),
+            _Library().restore("restore", in_team, 1, None),
+            Delta(content="Ok"),
+        ]
+    )
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+    )
+    parts = list(
+        handle_stream_message_objects(
+            new_msg_req=SendMessageRequest(
+                message="Share it.", chat_session_id=chat_session_id, stream=True
+            ),
+            user=shared.owner,
+            approval_mode=ApprovalMode.RUN_WITHOUT_ASKING,
+        )
+    )
+    assert _stops(parts) != [packets.AWAITING_USER]
+    assert "this run cannot ask for it, so it did not run" in last_tool_text(
+        llm, "move"
+    )
+    assert '"ok":true' in last_tool_text(llm, "restore")
+    assert _requests(db_session, chat_session_id) == []
+    assert _folder_of(db_session, shared.private_file) != shared.team

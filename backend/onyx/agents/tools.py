@@ -308,8 +308,12 @@ class ToolInvocation:
         arguments_prepared: bool = False,
         in_program: bool = False,
         input_requests: InputRequests | None = None,
+        approval_id: str | None = None,
     ) -> None:
         self.call_id = call_id
+        # The approved request of a program's call. Its request belongs to
+        # the program's call, so `call_id` does not find it.
+        self.approval_id = approval_id
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.

@@ -328,9 +328,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the same set and shell. LibraryManageLibraryTool and ArtifactTool
                                         carry ARTIFACTS_DELETE_APPROVAL (no integration,
                                         `onyx:artifacts.delete`, one key for both families, so
-                                        a chat grant survives a model switch); a turn whose
+                                        a chat grant survives a model switch), and
+                                        LibraryCreateLibraryFileTool and
+                                        LibraryReplaceLibraryFileTool carry
+                                        LIBRARY_PUBLISH_APPROVAL; each card names its action
+                                        (artifact_operations.library_approval_details:
+                                        `onyx:library.widen`, the delete, or
+                                        `onyx:library.publish`); a turn whose
                                         ApprovalMode is RUN_WITHOUT_ASKING (evals) builds
-                                        them with no scope, the browser tools included;
+                                        the sandbox tools with no scope, the browser tools
+                                        included, except that the Library tools keep theirs:
+                                        the run store runs a built-in action that does not
+                                        always ask and refuses `onyx:library.widen`. A
+                                        program's call that waited gets its approval
+                                        request's ID (ToolInvocation.approval_id), as the
+                                        request belongs to the program's call
+                                        (approved_card_in_chat);
                                         the browser tools (rank BROWSER, after the family's
                                         sandbox tools) come from build_browser_tools with a
                                         BrowserBackend for ChatTurnSetup.browser_target:

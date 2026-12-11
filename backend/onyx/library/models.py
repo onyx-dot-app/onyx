@@ -173,14 +173,16 @@ class Stale(BaseModel):
 
 
 class Refused(BaseModel):
-    """Not saved: the user can no longer edit the file or its folder
-    (forbidden), or it was deleted during the publish (deleted). `file_id`
+    """Not saved: the user can no longer edit the file or its folder, or
+    the folder has readers that the user did not approve (forbidden), or it
+    was deleted during the publish (deleted). `file_id`
     is None for a new file."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: Literal["forbidden", "deleted"]
     file_id: UUID | None
+    widened: bool = False
     write_back: None = None
 
 
