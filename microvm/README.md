@@ -146,7 +146,8 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   tag each. The last chunk holds 0 to 64 KiB (0 only for an empty archive) and is always there. The nonce of chunk `i` is the
   prefix, `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the
   additional data. A wrong key or a changed, missing, moved or added chunk fails with
-  `ARCHIVE_MISMATCH` before the daemon replaces a file. The ciphertext is 12 bytes, plus 16 bytes for
+  `ARCHIVE_MISMATCH` before the daemon replaces a file; a storage response that is wrong itself (for
+  example a short body) can fail first with `TRANSFER_FAILED`. The ciphertext is 12 bytes, plus 16 bytes for
   each chunk, larger than the archive. `--capture-max-bytes` limits the archive, not the ciphertext.
 - `UploadCapture` fails with `ARCHIVE_MISMATCH` if the signed `Content-Length` is not the spool size, and
   with `TRANSFER_FAILED` on a network error or a non-2xx status. The spool stays for a retry with a new
