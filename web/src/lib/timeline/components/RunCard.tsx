@@ -344,7 +344,7 @@ export function RunCard<S extends RunCardStep>({
           expandable
           expanded={isOpen}
           expandedContent={
-            // The steps, 0.5rem apart. A step card
+            // The steps, 0.25rem apart. A step card
             // inside has no padding of its own, so its title lines up with
             // the card's own title.
             <div
@@ -353,7 +353,7 @@ export function RunCard<S extends RunCardStep>({
               className={cn(RUN_STEP_LIST_MAX_HEIGHT_CLASS, "overflow-y-auto")}
             >
               <RunStepOpenContext.Provider value={stepOpenState}>
-                <Section alignItems="stretch" gap={2} height="auto">
+                <Section alignItems="stretch" gap={1} height="auto">
                   {steps.map((step, index) => (
                     // A step that streams in rises in, after the card opens
                     // room for it. Steps already there when the card mounts
