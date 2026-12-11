@@ -133,10 +133,7 @@ func saveErr(err error) error {
 }
 
 func transferErr(err error) error {
-	var ae *apierr.Error
 	switch {
-	case errors.As(err, &ae):
-		return err
 	case errors.Is(err, transfer.ErrMismatch), errors.Is(err, archivecrypt.ErrInvalid):
 		return apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "%v", err)
 	case errors.Is(err, context.Canceled):
@@ -218,23 +215,6 @@ func (w *hashWriter) Write(p []byte) (int, error) {
 	n, err := w.w.Write(p)
 	w.h.Write(p[:n])
 	w.n += int64(n)
-	return n, err
-}
-
-type hashReader struct {
-	r   io.Reader
-	h   hash.Hash
-	n   int64
-	max int64
-}
-
-func (r *hashReader) Read(p []byte) (int, error) {
-	n, err := r.r.Read(p)
-	r.h.Write(p[:n])
-	r.n += int64(n)
-	if r.n > r.max {
-		return n, apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "the object has more than %d bytes", r.max)
-	}
 	return n, err
 }
 
@@ -484,17 +464,10 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 	if err := checkDataKey(key); err != nil {
 		return nil, err
 	}
-	plainSize, plainSHA := size, want
-	maxSize := s.MaxBytes
+	// The daemon checks the plaintext size and SHA-256.
+	plainSize, plainSHA, maxSize := size, want, s.MaxBytes
 	if len(key) > 0 {
-		plainSize, plainSHA = r.GetPlainSizeBytes(), strings.ToLower(r.GetPlainSha256())
-		if !sha256RE.MatchString(plainSHA) {
-			return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "plain_sha256 must be 64 hex characters")
-		}
-		if plainSize <= 0 || plainSize > s.MaxBytes {
-			return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "plain_size_bytes must be 1 to %d", s.MaxBytes)
-		}
-		maxSize = archivecrypt.SealedSize(s.MaxBytes)
+		plainSize, plainSHA, maxSize = r.GetPlainSizeBytes(), r.GetPlainSha256(), archivecrypt.SealedSize(s.MaxBytes)
 	}
 	if size <= 0 || size > maxSize {
 		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "size_bytes must be 1 to %d", maxSize)
@@ -525,10 +498,10 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 	}}}); err != nil {
 		return nil, s.restoreSendErr(ctx, u, r.GetSandboxId(), stream, err)
 	}
-	obj := &hashReader{r: body, h: sha256.New(), max: size}
-	src := io.Reader(obj)
+	obj := &hashWriter{w: io.Discard, h: sha256.New(), max: size + 1}
+	src := io.TeeReader(io.LimitReader(body, size+1), obj)
 	if len(key) > 0 {
-		if src, err = archivecrypt.NewReader(obj, key); err != nil {
+		if src, err = archivecrypt.NewReader(src, key); err != nil {
 			return nil, apierr.New(pb.ErrorReason_INTERNAL, "decrypt: %v", err)
 		}
 	}

@@ -131,24 +131,21 @@ a URL (`internal/server/saves.go`, `internal/transfer`).
   and sends the guest daemon key again: the agent does not keep it. Daemon errors pass through with the
   daemon's domain (for example `LIMIT_EXCEEDED`, `FILE_NOT_FOUND`).
 - `CaptureSession` spools the daemon's tar + zstd stream to `<data-dir>/captures/<capture_id>`. It
-  reserves `--capture-max-bytes` (default 1 GiB) of disk first, or its encrypted size with a
-  `data_key` (12 bytes plus 16 per 64 KiB chunk, about 256 KiB more for 1 GiB), and keeps
-  `--min-free-disk-gib` free (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
+  reserves `--capture-max-bytes` (default 1 GiB, plus the encryption overhead) of disk first and keeps `--min-free-disk-gib` free
+  (`CAPACITY_DISK`). A larger archive fails with `CAPTURE_TOO_LARGE`. The response has the size and the
   SHA-256 that `presign_upload` needs. A spool that is not uploaded is deleted after `--capture-ttl`
   (default 15 min); the agent also deletes all spools at start.
 - Encryption: a caller can send a new random 32-byte `data_key` with each `CaptureSession`, and the
-  same key with `RestoreSession`. The agent encrypts the daemon's stream before it writes the spool, so
-  the spool and the object are ciphertext. `size_bytes` and `sha256` are of the ciphertext (the
-  presigned PUT pins them); `plain_size_bytes` and `plain_sha256` are of the archive, which the daemon
-  checks on restore. The agent does not keep or log the key. An empty key turns encryption off (for
-  archives saved before encryption, and for a caller that sends no key). Format (`internal/archivecrypt`): a 12-byte header (`OXSA`,
-  version 1, a random 7-byte nonce prefix), then AES-256-GCM chunks of 64 KiB plaintext with a 16-byte
-  tag each. The last chunk holds 0 to 64 KiB (0 only for an empty archive) and is always there. The nonce of chunk `i` is the
-  prefix, `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the
-  additional data. A wrong key or a changed, missing, moved or added chunk fails with
-  `ARCHIVE_MISMATCH` before the daemon replaces a file; a storage response that is wrong itself (for
-  example a short body) can fail first with `TRANSFER_FAILED`. The ciphertext is 12 bytes, plus 16 bytes for
-  each chunk, larger than the archive. `--capture-max-bytes` limits the archive, not the ciphertext.
+  same key with `RestoreSession`. The spool and the object are then ciphertext: `size_bytes` and
+  `sha256` are of the ciphertext, `plain_size_bytes` and `plain_sha256` of the archive. The agent does
+  not keep or log the key. An empty key (older archives, or a caller that sends none) means plaintext.
+  Format (`internal/archivecrypt`): a 12-byte header (`OXSA`, version 1, a random 7-byte nonce
+  prefix), then AES-256-GCM chunks of 64 KiB plaintext with a 16-byte tag each. The last chunk holds 0
+  to 64 KiB (0 only for an empty archive) and is always there. The nonce of chunk `i` is the prefix,
+  `i` as a big-endian uint32 and 1 for the last chunk (0 for the others); the header is the additional
+  data. A wrong key or a changed, missing, moved or added chunk fails with `ARCHIVE_MISMATCH` before
+  the daemon replaces a file; a wrong storage response (for example a short body) can fail first with
+  `TRANSFER_FAILED`.
 - `UploadCapture` fails with `ARCHIVE_MISMATCH` if the signed `Content-Length` is not the spool size, and
   with `TRANSFER_FAILED` on a network error or a non-2xx status. The spool stays for a retry with a new
   URL. On success the agent deletes it. `CAPTURE_NOT_FOUND`: capture again.
