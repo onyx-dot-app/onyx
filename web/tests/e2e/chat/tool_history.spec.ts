@@ -23,8 +23,10 @@ test("custom tool output and answer survive a history reload @code-mode", async 
   const nonce = mockLlmNonce();
   const operation = "check_service_health";
   const summary = "Read service health";
+  // A short name keeps the model tool name under 64 characters.
+  const appName = `Health ${nonce.slice(0, 11)}`;
   const created = await adminApi.createIntegration({
-    name: `Health ${nonce}`,
+    name: appName,
     description: "Read service health",
     auth_mode: "none",
     auth_method: null,
@@ -36,7 +38,7 @@ test("custom tool output and answer survive a history reload @code-mode", async 
       openapi_document: JSON.stringify({
         openapi: "3.0.0",
         info: {
-          title: `Health ${nonce}`,
+          title: appName,
           description: "Read service health",
           version: "1.0.0",
         },
