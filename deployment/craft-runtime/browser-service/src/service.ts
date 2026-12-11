@@ -825,19 +825,27 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          await this.checkTab(tab, origins);
-          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          const png = wantScreenshot
-            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
-            : undefined;
-          await this.checkTab(tab, origins);
-          return {
-            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-              0,
-              BrowserPage.MAX_SNAPSHOT_CHARS,
-            ),
-            screenshot: png,
-          };
+          // Pinned before the check: the capture waits on locks, and a page that left the checked
+          // document and came back is not the document that the check saw.
+          const pin = origins === undefined ? undefined : await BrowserPage.pinDocument(tab.page);
+          try {
+            await this.checkTab(tab, origins);
+            const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
+            const png = wantScreenshot
+              ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+              : undefined;
+            await BrowserPage.requirePinned(tab.page, pin);
+            await this.checkTab(tab, origins);
+            return {
+              text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+                0,
+                BrowserPage.MAX_SNAPSHOT_CHARS,
+              ),
+              screenshot: png,
+            };
+          } finally {
+            if (pin !== undefined) await BrowserPage.unpinDocument(tab.page, pin);
+          }
         });
         return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
