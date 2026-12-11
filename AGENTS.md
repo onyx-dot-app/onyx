@@ -31,8 +31,7 @@ test suites separately.
 - Delete the old name in code. Do not keep an alias or a re-export. A name that is stored or set
   outside the code (a database value, an environment variable, a public API route, a Celery task
   name) needs a migration or a customer-facing change. See **Docs** under Judgment.
-- Run the full type checks and fix each error that they list. The `ty` hook checks only the
-  changed files, so it does not see a caller in a file that you did not change.
+- Run the full type checks and fix each error that they list.
   - Backend, tests included: `uv run --frozen ty check` from the repo root.
   - Web: `cd web && bun run types:check`. Mobile: `cd mobile && bun run typecheck`.
     `web/lib/shared`: `bun run typecheck` in that directory.
