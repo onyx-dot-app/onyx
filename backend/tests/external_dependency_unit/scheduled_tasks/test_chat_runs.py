@@ -72,6 +72,7 @@ from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.db.scheduled_task import (
     connect_wait_names,
     create_scheduled_task,
+    get_run,
     get_scheduled_task,
     has_in_flight_run_for_task,
     insert_run,
@@ -1580,6 +1581,66 @@ def test_a_fire_fails_a_parked_run_that_moved_on_to_a_connect_card(
         assert task.status == ScheduledTaskStatus.ACTIVE
         assert [UUID(m["kwargs"]["run_id"]) for m in sent] == [r.id for r in queued]
         assert len(queued) == 1
+
+
+def test_a_fire_that_deadlocks_with_a_pausing_sync_records_no_failed_fire(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    task = _task(db_session, owner, due=True)
+    for _ in range(4):
+        insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            status=ScheduledTaskRunStatus.FAILED,
+        ).started_at = datetime.now(timezone.utc) - timedelta(days=1)
+    run, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    monkeypatch.setattr(
+        "onyx.background.celery.tasks.scheduled_tasks.tasks._sync_chat_runs",
+        lambda *_args, **_kwargs: None,
+    )
+    # A sync holds the parked run. The fire takes the task, then waits for
+    # the run.
+    get_run(db_session=db_session, run_id=run.id, for_update=True)
+    thread = threading.Thread(target=_dispatch_with_fake_broker)
+    thread.start()
+    blocked = False
+    deadline = time.monotonic() + 10
+    try:
+        while thread.is_alive() and not blocked and time.monotonic() < deadline:
+            blocked = bool(
+                db_session.execute(
+                    text(
+                        "SELECT count(*) FROM pg_locks WHERE NOT granted "
+                        "AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+                    )
+                ).scalar_one()
+            )
+            thread.join(timeout=0.1)
+        # The fifth failure pauses the task, which waits for the fire.
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.FAILED,
+            error_class=ScheduledTaskErrorClass.AGENT_EXCEPTION,
+        )
+    finally:
+        db_session.commit()
+        thread.join(timeout=10)
+
+    assert blocked
+    assert not thread.is_alive()
+    db_session.expire_all()
+    assert task.status == ScheduledTaskStatus.PAUSED
+    assert [r.status for r in _task_runs(db_session, task)].count(
+        ScheduledTaskRunStatus.FAILED
+    ) == 5
 
 
 def test_a_task_deleted_during_the_streak_check_sends_no_pause_notice(

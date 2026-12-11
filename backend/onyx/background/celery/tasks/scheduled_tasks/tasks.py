@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from celery import Task, shared_task
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
@@ -172,6 +173,10 @@ def _cancel_parked_runs(
             sync_chat_run__no_commit(db_session, run)
 
 
+# The SQLSTATE of a deadlock.
+_DEADLOCK = "40P01"
+
+
 def _record_failed_fire(
     db_session: Session, task: ScheduledTask, now: datetime
 ) -> None:
@@ -298,7 +303,21 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                     # Always advance next_run_at; otherwise the next tick
                     # would re-claim the same row.
                     advance_next_run_at(db_session=db_session, task=task, now=now)
-            except Exception:
+            except Exception as exc:
+                # A run sync can hold a parked run and wait to pause this task,
+                # which this fire holds. Postgres ends one of the two. The fire
+                # stays due, and the next tick takes it if the task is still
+                # active.
+                if (
+                    isinstance(exc, DBAPIError)
+                    and getattr(exc.orig, "pgcode", None)  # ods: ignore[getattr]
+                    == _DEADLOCK
+                ):
+                    task_logger.warning(
+                        "Scheduled task %s fire deadlocked; retrying next tick",
+                        task.id,
+                    )
+                    continue
                 task_logger.exception("Error dispatching scheduled task %s", task.id)
                 _record_failed_fire(db_session, task, now)
                 continue
