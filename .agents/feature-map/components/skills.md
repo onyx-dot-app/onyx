@@ -1526,12 +1526,8 @@ the app from the same rule
   organization-only user runs the published version, a share recipient the
   current one, also in a chat load), and that the editor, the preview and the
   list make no file store read for content stored in the database.
-- `backend/tests/external_dependency_unit/db/test_plugin_tables_migration.py`
-  covers the plugin backfill,
-  `backend/tests/external_dependency_unit/db/test_plugin_resync_migration.py`
-  the re-sync, and
-  `backend/tests/external_dependency_unit/db/test_plugin_constraints.py` the
-  database rules of the plugin tables.
+- `backend/tests/external_dependency_unit/db/test_plugin_constraints.py`
+  covers the database rules of the plugin tables.
 - `backend/tests/unit/onyx/skills/test_plugin_bundle.py` covers the plugin
   zip reader and `backend/tests/unit/onyx/utils/test_mcp_server_url.py` the
   URL rule. `backend/tests/external_dependency_unit/craft/test_plugin_upload.py`
