@@ -177,10 +177,11 @@ from onyx.db.incognito import (
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.library import (
+    LibraryItemRole,
     can_read_version,
     get_library_file,
     get_library_version,
-    owns_library_item,
+    has_library_role,
 )
 from onyx.db.models import (
     ApprovalRequest,
@@ -641,7 +642,10 @@ def get_chat_session(
     # replay, so the list holds every file that a replayed call published.
     published_files = (
         get_chat_published_files(
-            session_id, db_session, for_reader=chat_session.user_id != user_id
+            session_id,
+            db_session,
+            reader_id=None if chat_session.user_id == user_id else user_id,
+            chat_owner_id=chat_session.user_id,
         )
         if before_message_id is None and (limit is not None or is_shared)
         else None
@@ -1383,31 +1387,33 @@ def get_chat_artifact(
     db_session: Session = Depends(get_session),
 ) -> ChatArtifactFile:
     """A Library file's version, by default its newest, and how the user may
-    open it: the owner of its drive gets any version; a reader of the chat
-    that made it (a public share) gets, by default, the newest version that
-    chat wrote; anyone who can read the chat that wrote an explicit version
-    gets that version (`file_only` when that chat is another one). 404
-    otherwise; the web opens an artifact link with it."""
+    open it: a user with a role on the file gets any version; a reader of
+    the chat that made it (a public share) gets, by default, the newest
+    version that chat wrote; anyone who can read the chat that wrote an
+    explicit version gets that version (`file_only` when that chat is
+    another one), all by `can_read_version`. 404 otherwise; the web opens
+    an artifact link with it."""
     file = get_library_file(db_session, artifact_id)
     if file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     access: ChatArtifactAccess
     found: tuple[PublishedFileView, UUID | None] | None = None
-    if owns_library_item(user.id, file):
+    if has_library_role(user.id, file, LibraryItemRole.READ):
         access = "owner"
         found = get_chat_artifact_file(db_session, artifact_id, version)
-    elif version is None:
-        access = "chat_reader"
-        if file.chat_session_id is not None and user_can_read_chat_session(
-            db_session, file.chat_session_id, user.id
-        ):
-            found = get_chat_artifact_file(
-                db_session, artifact_id, None, written_by_chat=file.chat_session_id
-            )
     else:
-        found = get_chat_artifact_file(db_session, artifact_id, version)
-        written_by = None if found is None else found[1]
-        access = "chat_reader" if written_by == file.chat_session_id else "file_only"
+        if version is None:
+            access = "chat_reader"
+            if file.chat_session_id is not None:
+                found = get_chat_artifact_file(
+                    db_session, artifact_id, None, written_by_chat=file.chat_session_id
+                )
+        else:
+            found = get_chat_artifact_file(db_session, artifact_id, version)
+            written_by = None if found is None else found[1]
+            access = (
+                "chat_reader" if written_by == file.chat_session_id else "file_only"
+            )
         read_version = (
             None
             if found is None or found[0].version is None

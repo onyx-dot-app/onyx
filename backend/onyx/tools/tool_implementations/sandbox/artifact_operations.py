@@ -40,6 +40,7 @@ from onyx.db.enums import LibraryItemKind
 from onyx.db.library import (
     LibraryIndexChanges,
     LibraryItemRef,
+    LibraryItemRole,
     LibraryNotFound,
     create_library_folder__no_commit,
     delete_owned_library_items,
@@ -47,13 +48,13 @@ from onyx.db.library import (
     get_library_checkouts,
     get_library_folder_name,
     get_library_folder_path,
-    get_owned_library_folder,
     library_root_id,
     list_library_folder_paths,
     move_library_file__no_commit,
     move_library_folder__no_commit,
     newest_version_written_by_chat,
     rename_library_file__no_commit,
+    require_library_folder,
     upsert_library_checkout,
 )
 from onyx.db.models import LibraryCheckout
@@ -219,10 +220,13 @@ def _copy_directory(session_id: UUID, directory: str) -> str:
 
 
 def _published_file(
-    db_session: Session, user_id: UUID, reference: ArtifactFileReference
+    db_session: Session,
+    user_id: UUID,
+    reference: ArtifactFileReference,
+    role: LibraryItemRole = LibraryItemRole.READ,
 ) -> ListedArtifact:
-    """The published file version that `reference` names, a file of the
-    user's Library (`get_user_published_file`). A tool error when there
+    """The published file version that `reference` names, a file on which
+    the user has `role` (`get_user_published_file`). A tool error when there
     is none; it names the artifact's newest version when only the version
     is missing."""
     file = get_user_published_file(
@@ -231,6 +235,7 @@ def _published_file(
         file_id=reference.file_id,
         artifact_id=reference.library_file_id,
         version=reference.version_number,
+        role=role,
     )
     if file is not None:
         return file
@@ -238,7 +243,7 @@ def _published_file(
         None
         if reference.version_number is None
         else get_user_published_file(
-            db_session, user_id, artifact_id=reference.library_file_id
+            db_session, user_id, artifact_id=reference.library_file_id, role=role
         )
     )
     if newest is not None:
@@ -258,7 +263,7 @@ def _deleted_file(
     """The file that a delete of `target` removes (`_published_file`). A
     tool error when the target's version_number names a version older than
     the newest: a delete removes every version."""
-    file = _published_file(db_session, user_id, target)
+    file = _published_file(db_session, user_id, target, LibraryItemRole.OWNER)
     if (
         target.version_number is not None
         and file.version_number != file.latest_version_number
@@ -959,7 +964,9 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
         with get_session_with_current_tenant() as db_session:
             if arguments.folder_id is not None:
                 try:
-                    get_owned_library_folder(db_session, user_id, arguments.folder_id)
+                    require_library_folder(
+                        db_session, user_id, arguments.folder_id, LibraryItemRole.READ
+                    )
                 except LibraryNotFound:
                     raise tool_error(
                         f"No folder {arguments.folder_id} in your Library"
@@ -1536,6 +1543,7 @@ def _manage_one(
                 db_session,
                 user_id,
                 ArtifactFileReference(library_file_id=operation.library_file_id),
+                LibraryItemRole.EDIT,
             )
             source = _published_file(
                 db_session,
@@ -1591,7 +1599,7 @@ def _manage_one(
         file = (
             _deleted_file(db_session, user_id, target)
             if isinstance(operation, DeleteOperation)
-            else _published_file(db_session, user_id, target)
+            else _published_file(db_session, user_id, target, LibraryItemRole.EDIT)
         )
     if isinstance(operation, DeleteOperation):
         if delete_owned_library_items(

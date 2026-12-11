@@ -4,7 +4,8 @@ files (ChatArtifact), and who may open what.
 Ownership: a drive's root has `owner_user_id`, and its id is
 `library_root_id(owner)`, so every folder and placed file names its owner in
 `root_id`. A file that old code inserted has no folder yet; its `user_id`
-owns it until `adopt_unplaced_files` places it.
+owns it until `adopt_unplaced_files` places it. `has_library_role` decides
+what a user may do with an item.
 
 Locks, in this order: the drive root, folders, files, versions. Structural
 changes (move, delete collection) lock the root FOR UPDATE. A new file or
@@ -18,6 +19,7 @@ import hashlib
 import posixpath
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from enum import IntEnum
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -157,23 +159,53 @@ def get_library_root(db_session: Session, user_id: UUID) -> LibraryFolder:
     )
 
 
-def _lock_root(db_session: Session, user_id: UUID) -> LibraryFolder:
-    """Make the user's root when needed, then lock it FOR UPDATE: the first
-    lock of every structural change."""
-    root = get_or_create_library_root(db_session, user_id)
+def _lock_root(db_session: Session, root_id: UUID) -> None:
+    """Lock the drive root FOR UPDATE: the first lock of every structural
+    change in that drive."""
     db_session.execute(
-        select(LibraryFolder.id).where(LibraryFolder.id == root.id).with_for_update()
+        select(LibraryFolder.id).where(LibraryFolder.id == root_id).with_for_update()
     )
-    db_session.refresh(root)
-    return root
 
 
-def owns_library_item(user_id: UUID, item: ChatArtifact | LibraryFolder) -> bool:
-    """Whether the user owns the file or folder: it is in their drive, or it
-    is an unplaced file they created."""
+class LibraryItemRole(IntEnum):
+    """A user's role on a Library item, weakest first. Not stored; grants
+    (LibraryRole) hold READ or EDIT."""
+
+    READ = 1
+    EDIT = 2
+    OWNER = 3
+
+
+def has_library_role(
+    user_id: UUID, item: ChatArtifact | LibraryFolder, role: LibraryItemRole
+) -> bool:
+    """Whether the user has `role`, or a stronger one, on the file or
+    folder. Until sharing adds grants, only the drive's owner has a role,
+    OWNER; the creator of an unplaced file owns it."""
+    del role
     if item.root_id is not None:
         return item.root_id == library_root_id(user_id)
     return isinstance(item, ChatArtifact) and item.user_id == user_id
+
+
+def file_has_library_role(user_id: UUID, role: LibraryItemRole) -> ColumnElement[bool]:
+    """`has_library_role` in SQL, for the ChatArtifact row in the enclosing
+    query."""
+    del role
+    return or_(
+        ChatArtifact.root_id == library_root_id(user_id),
+        and_(ChatArtifact.root_id.is_(None), ChatArtifact.user_id == user_id),
+    )
+
+
+def _drive_root_id(db_session: Session, file: ChatArtifact) -> UUID:
+    """The root of the file's drive; an unplaced file's creator's root, made
+    when needed."""
+    if file.root_id is not None:
+        return file.root_id
+    if file.user_id is None:
+        raise LibraryNotFound("File not found")
+    return get_or_create_library_root(db_session, file.user_id).id
 
 
 def can_read_version(
@@ -182,14 +214,33 @@ def can_read_version(
     file: ChatArtifact,
     version: ChatArtifactVersion,
 ) -> bool:
-    """Whether the user may open the version: they own the file, or the
-    version was written by a chat that they can read (a shared chat's
-    readers keep the versions it wrote)."""
-    if owns_library_item(user.id, file):
+    """Whether the user may open the version: they have a role on the file,
+    or a chat that they can read wrote it and the chat's owner owns the
+    file. `chat_version_readable` is the same rule in SQL."""
+    if has_library_role(user.id, file, LibraryItemRole.READ):
         return True
-    return version.chat_session_id is not None and user_can_read_chat_session(
+    if version.chat_session_id is None or not user_can_read_chat_session(
         db_session, version.chat_session_id, user.id
+    ):
+        return False
+    chat_owner_id = db_session.scalar(
+        select(ChatSession.user_id).where(ChatSession.id == version.chat_session_id)
     )
+    return chat_owner_id is not None and has_library_role(
+        chat_owner_id, file, LibraryItemRole.OWNER
+    )
+
+
+def chat_version_readable(
+    reader_id: UUID, chat_owner_id: UUID | None
+) -> ColumnElement[bool]:
+    """`can_read_version` in SQL, for the ChatArtifact row in the enclosing
+    query and a version that a chat of `chat_owner_id` wrote. The caller
+    checks that `reader_id` can read that chat."""
+    readable = file_has_library_role(reader_id, LibraryItemRole.READ)
+    if chat_owner_id is None:
+        return readable
+    return or_(readable, file_has_library_role(chat_owner_id, LibraryItemRole.OWNER))
 
 
 def get_library_file(db_session: Session, file_id: UUID) -> ChatArtifact | None:
@@ -203,23 +254,28 @@ def get_library_version(
     return db_session.get(ChatArtifactVersion, (file_id, version))
 
 
-def get_owned_library_folder(
-    db_session: Session, user_id: UUID, folder_id: UUID
+def require_library_folder(
+    db_session: Session, user_id: UUID, folder_id: UUID, role: LibraryItemRole
 ) -> LibraryFolder:
+    """The folder, when the user has `role` on it; else LibraryNotFound."""
     if folder_id == library_root_id(user_id):
         return get_library_root(db_session, user_id)
     folder = db_session.get(LibraryFolder, folder_id)
-    if folder is None or not owns_library_item(user_id, folder):
+    if folder is None or not has_library_role(user_id, folder, role):
         raise LibraryNotFound("Folder not found")
     return folder
 
 
-def get_owned_library_file(
-    db_session: Session, user_id: UUID, file_id: UUID
+def require_library_file(
+    db_session: Session, user_id: UUID, file_id: UUID, role: LibraryItemRole
 ) -> ChatArtifact:
-    """A placed file of the user's drive."""
+    """A placed file on which the user has `role`; else LibraryNotFound."""
     file = db_session.get(ChatArtifact, file_id)
-    if file is None or file.root_id is None or not owns_library_item(user_id, file):
+    if (
+        file is None
+        or file.root_id is None
+        or not has_library_role(user_id, file, role)
+    ):
         raise LibraryNotFound("File not found")
     return file
 
@@ -353,19 +409,15 @@ class LibraryPlacement(BaseModel):
 
 
 def lock_folder_for_new_file(
-    db_session: Session, owner_user_id: UUID, folder_id: UUID | None, name: str
+    db_session: Session, user_id: UUID, folder_id: UUID | None, name: str
 ) -> LibraryPlacement:
-    """Lock the folder that a new file of `owner_user_id` goes in (`folder_id`,
-    by default the owner's root) and pick a free name for it there. Raises
-    LibraryNotFound for a folder of another drive or a deleted folder."""
+    """Lock the folder that `user_id` adds a new file to (`folder_id`, by
+    default their root) and pick a free name for it there. Raises
+    LibraryNotFound for a folder that the user cannot edit or a deleted
+    folder."""
     if folder_id is None:
-        folder_id = get_or_create_library_root(db_session, owner_user_id).id
-    folder = db_session.execute(
-        select(LibraryFolder).where(LibraryFolder.id == folder_id).with_for_update()
-    ).scalar_one_or_none()
-    if folder is None or not owns_library_item(owner_user_id, folder):
-        raise LibraryNotFound("Folder not found")
-    db_session.refresh(folder)
+        folder_id = get_or_create_library_root(db_session, user_id).id
+    folder = _lock_folder(db_session, user_id, folder_id, LibraryItemRole.EDIT)
     return LibraryPlacement(
         folder_id=folder.id,
         root_id=folder.root_id,
@@ -827,7 +879,8 @@ def adopt_unplaced_files(db_session: Session) -> AdoptResult:
     for owner_id in owners:
         if owner_id is None or placed >= ADOPT_BATCH_SIZE:
             continue
-        root = _lock_root(db_session, owner_id)
+        root = get_or_create_library_root(db_session, owner_id)
+        _lock_root(db_session, root.id)
         newest = newest_available_version()
         newest_any = (
             select(ChatArtifactVersion.file_id)
@@ -950,13 +1003,31 @@ def _files_in_subtree(folder: LibraryFolder) -> ColumnElement[bool]:
 # --- Folders ---------------------------------------------------------------
 
 
-def _lock_owned_folder(
-    db_session: Session, user_id: UUID, folder_id: UUID
+def _lock_folder(
+    db_session: Session,
+    user_id: UUID,
+    folder_id: UUID,
+    role: LibraryItemRole,
+    *,
+    lock_root: bool = False,
+    in_root: UUID | None = None,
 ) -> LibraryFolder:
+    """Lock the folder FOR UPDATE when the user has `role` on it; else
+    LibraryNotFound. With `lock_root`, first lock its drive's root, the first
+    lock of a structural change. With `in_root`, a folder of another drive is
+    LibraryNotFound before its lock."""
+    if lock_root or in_root is not None:
+        if folder_id == library_root_id(user_id):
+            get_or_create_library_root(db_session, user_id)
+        root_id = require_library_folder(db_session, user_id, folder_id, role).root_id
+        if in_root is not None and root_id != in_root:
+            raise LibraryNotFound("Folder not found")
+        if lock_root:
+            _lock_root(db_session, root_id)
     folder = db_session.execute(
         select(LibraryFolder).where(LibraryFolder.id == folder_id).with_for_update()
     ).scalar_one_or_none()
-    if folder is None or not owns_library_item(user_id, folder):
+    if folder is None or not has_library_role(user_id, folder, role):
         raise LibraryNotFound("Folder not found")
     db_session.refresh(folder)
     return folder
@@ -970,10 +1041,11 @@ def create_library_folder__no_commit(
     root first: the folder copies its parent's ancestors, which a concurrent
     move or delete of an ancestor would otherwise miss."""
     name = check_library_name(name)
-    root = _lock_root(db_session, user_id)
     if parent_id is None:
-        parent_id = root.id
-    parent = _lock_owned_folder(db_session, user_id, parent_id)
+        parent_id = library_root_id(user_id)
+    parent = _lock_folder(
+        db_session, user_id, parent_id, LibraryItemRole.EDIT, lock_root=True
+    )
     if len(parent.ancestor_ids) + 1 > LIBRARY_FOLDER_MAX_DEPTH:
         raise LibraryInvalidOperation(
             f"Folders can be at most {LIBRARY_FOLDER_MAX_DEPTH} levels deep"
@@ -1006,8 +1078,9 @@ def rename_library_folder__no_commit(
     db_session: Session, user_id: UUID, folder_id: UUID, name: str
 ) -> None:
     name = check_library_name(name)
-    _lock_root(db_session, user_id)
-    folder = _lock_owned_folder(db_session, user_id, folder_id)
+    folder = _lock_folder(
+        db_session, user_id, folder_id, LibraryItemRole.EDIT, lock_root=True
+    )
     if folder.parent_id is None:
         raise LibraryInvalidOperation("My Library cannot be renamed")
     _require_free_name(
@@ -1025,19 +1098,22 @@ def rename_library_folder__no_commit(
 def rename_library_file__no_commit(
     db_session: Session, user_id: UUID, file_id: UUID, name: str
 ) -> None:
-    """Give the file `file_id` of the user's drive the name `name`, and bump
-    its updated_at as a publish does, which makes it PENDING for the search
-    index. Its file records keep their names. A file that is gone raises
-    LibraryNotFound, a name with another extension
+    """Give the file `file_id` the name `name`, and bump its updated_at as a
+    publish does, which makes it PENDING for the search index. Its file
+    records keep their names. A file that is gone, or that the user cannot
+    edit, raises LibraryNotFound, a name with another extension
     (`_require_kept_extension`) LibraryInvalidOperation, and a name that a
-    file of its folder has LibraryNameTaken. The caller checks the
-    user's access, commits, and sends its indexing task.
+    file of its folder has LibraryNameTaken. The caller commits and sends
+    its indexing task.
 
     A version title that is the file's old name only repeats the file name,
     so the rename clears it and the label shows the new name. It locks the
     root, then the file, then its versions, as a delete does."""
     name = check_library_name(name)
-    _lock_root(db_session, user_id)
+    file = db_session.get(ChatArtifact, file_id)
+    if file is None or not has_library_role(user_id, file, LibraryItemRole.EDIT):
+        raise LibraryNotFound("File not found")
+    _lock_root(db_session, _drive_root_id(db_session, file))
     old = db_session.execute(
         select(ChatArtifact.name, ChatArtifact.folder_id)
         .where(ChatArtifact.id == file_id)
@@ -1085,9 +1161,10 @@ def set_library_searchable__no_commit(
 ) -> LibraryIndexChanges:
     """Turn Searchable on or off for a file, or a folder and everything below
     it. Returns the index work for after the commit."""
-    _lock_root(db_session, user_id)
     if item.kind == LibraryItemKind.FOLDER:
-        folder = _lock_owned_folder(db_session, user_id, item.id)
+        folder = _lock_folder(
+            db_session, user_id, item.id, LibraryItemRole.OWNER, lock_root=True
+        )
         db_session.execute(
             update(LibraryFolder)
             .where(LibraryFolder.id == folder.id)
@@ -1095,7 +1172,8 @@ def set_library_searchable__no_commit(
         )
         removed, pending = _sync_search_state(db_session, _files_in_subtree(folder))
     else:
-        file = get_owned_library_file(db_session, user_id, item.id)
+        file = require_library_file(db_session, user_id, item.id, LibraryItemRole.OWNER)
+        _lock_root(db_session, _drive_root_id(db_session, file))
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == file.id)
@@ -1138,9 +1216,26 @@ def move_library_file__no_commit(
 ) -> LibraryIndexChanges:
     """Move a file into another folder of the same drive. Raises
     LibraryNameTaken when a file there has its name."""
-    _lock_root(db_session, user_id)
-    target = _lock_owned_folder(db_session, user_id, folder_id)
-    file = get_owned_library_file(db_session, user_id, file_id)
+    root_id = _drive_root_id(
+        db_session,
+        require_library_file(db_session, user_id, file_id, LibraryItemRole.EDIT),
+    )
+    _lock_root(db_session, root_id)
+    target = _lock_folder(
+        db_session, user_id, folder_id, LibraryItemRole.EDIT, in_root=root_id
+    )
+    file = db_session.execute(
+        select(ChatArtifact)
+        .where(ChatArtifact.id == file_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if (
+        file is None
+        or file.root_id != root_id
+        or not has_library_role(user_id, file, LibraryItemRole.EDIT)
+    ):
+        raise LibraryNotFound("File not found")
     if file.folder_id == target.id:
         return LibraryIndexChanges()
     _require_free_name(
@@ -1163,9 +1258,12 @@ def move_library_folder__no_commit(
     same drive. Raises LibraryInvalidOperation for a move into its own
     subtree, a move of the root, or a result deeper than
     LIBRARY_FOLDER_MAX_DEPTH, and LibraryNameTaken for a name clash."""
-    _lock_root(db_session, user_id)
-    folder = _lock_owned_folder(db_session, user_id, folder_id)
-    target = _lock_owned_folder(db_session, user_id, parent_id)
+    folder = _lock_folder(
+        db_session, user_id, folder_id, LibraryItemRole.EDIT, lock_root=True
+    )
+    target = _lock_folder(
+        db_session, user_id, parent_id, LibraryItemRole.EDIT, in_root=folder.root_id
+    )
     if folder.parent_id is None:
         raise LibraryInvalidOperation("My Library cannot be moved")
     if folder.parent_id == target.id:
@@ -1215,13 +1313,13 @@ def collect_library_delete_targets__no_commit(
     db_session: Session, user_id: UUID, items: Sequence[LibraryItemRef]
 ) -> LibraryDeleteTargets:
     """The files and folders that a delete of `items` removes: each item,
-    and for a folder every file below it."""
-    _lock_root(db_session, user_id)
+    and for a folder every file below it. Only the drive's owner deletes."""
+    _lock_root(db_session, library_root_id(user_id))
     file_ids: list[UUID] = []
     folder_ids: list[UUID] = []
     for item in items:
         if item.kind == LibraryItemKind.FOLDER:
-            folder = _lock_owned_folder(db_session, user_id, item.id)
+            folder = _lock_folder(db_session, user_id, item.id, LibraryItemRole.OWNER)
             if folder.parent_id is None:
                 raise LibraryInvalidOperation("My Library cannot be deleted")
             folder_ids.append(folder.id)
@@ -1229,7 +1327,11 @@ def collect_library_delete_targets__no_commit(
                 select(ChatArtifact.id).where(_files_in_subtree(folder))
             )
         else:
-            file_ids.append(get_owned_library_file(db_session, user_id, item.id).id)
+            file_ids.append(
+                require_library_file(
+                    db_session, user_id, item.id, LibraryItemRole.OWNER
+                ).id
+            )
     return LibraryDeleteTargets(
         file_ids=list(dict.fromkeys(file_ids)), folder_ids=folder_ids
     )
@@ -1341,10 +1443,7 @@ def purge_user_library__no_commit(
     db_session.execute(
         select(LibraryFolder.id).where(LibraryFolder.id == root_id).with_for_update()
     )
-    owned = or_(
-        ChatArtifact.root_id == root_id,
-        and_(ChatArtifact.folder_id.is_(None), ChatArtifact.user_id == user_id),
-    )
+    owned = file_has_library_role(user_id, LibraryItemRole.OWNER)
     file_ids = list(
         db_session.scalars(
             select(ChatArtifact.id)

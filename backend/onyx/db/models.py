@@ -5877,9 +5877,10 @@ class ChatArtifact(Base):
     """A Library file: a file that the model published from its sandbox
     (artifact_operations), across its versions (ChatArtifactVersion). It
     lives in a folder of its owner's My Library (folder_id, root_id) and
-    outlives the chat that made it (chat_session_id, the origin). Only the
-    root's owner opens it; a reader of a chat opens the versions that chat
-    wrote (db/library.py:can_read_version). A row that old code inserted has
+    outlives the chat that made it (chat_session_id, the origin). A user with
+    a role on it opens it (db/library.py:has_library_role); a reader of a chat
+    opens the versions that chat wrote when the chat's owner owns the file
+    (db/library.py:can_read_version). A row that old code inserted has
     no folder until the indexing beat places it
     (db/library.py:adopt_unplaced_files). Its newest available version is
     one search document, visible only to the drive owner; every path that

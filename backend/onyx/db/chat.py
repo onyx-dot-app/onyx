@@ -75,12 +75,14 @@ from onyx.db.enums import (
 from onyx.db.library import (
     INDEX_PENDING,
     LibraryInvalidOperation,
+    LibraryItemRole,
     LibraryNameTaken,
+    chat_version_readable,
     delete_chat_artifact,
     delete_versionless_artifacts,
+    file_has_library_role,
     file_is_searchable,
     library_folder_path,
-    library_root_id,
     lock_folder_for_new_file,
     newest_available_version,
     require_free_file_name,
@@ -1141,7 +1143,7 @@ def save_chat_artifact(
     LibraryInvalidOperation.
 
     A new file at a path goes into its chat owner's My Library, or into
-    `folder_id` (a folder of that drive), under a free name
+    `folder_id` (a folder that the chat's owner can edit), under a free name
     (db/library.py:lock_folder_for_new_file); a row that old code left
     unplaced at that path is placed the same way. With `expected_version`,
     the save raises ArtifactVersionConflict, and keeps nothing, unless that
@@ -1254,6 +1256,10 @@ def save_chat_artifact(
             )
             if owner_id is None:
                 raise ArtifactNotFound(target.chat_session_id)
+            if writer_user_id is not None and writer_user_id != owner_id:
+                raise RuntimeError(
+                    "Bug: a save at a chat's path by a user who does not own the chat"
+                )
             # The folder lock comes before the file's row lock, as in every
             # Library change, and keeps the picked name free until the commit.
             placement = lock_folder_for_new_file(db_session, owner_id, folder_id, name)
@@ -1639,16 +1645,24 @@ _ARTIFACT_PATH = func.coalesce(ChatArtifact.path, ChatArtifact.name, "")
 
 
 def get_chat_published_files(
-    chat_session_id: UUID, db_session: Session, *, for_reader: bool = False
+    chat_session_id: UUID,
+    db_session: Session,
+    *,
+    reader_id: UUID | None = None,
+    chat_owner_id: UUID | None = None,
 ) -> list[PublishedFileView]:
     """The Library files that a chat made, its subagents' files included:
     the newest available version of each, by the
     file's first publish. The owner gets each file's newest version, also
-    one that another chat wrote; a reader of a shared chat (`for_reader`)
-    gets the newest version that this chat wrote, and no file without one.
+    one that another chat wrote; a reader of a shared chat (`reader_id`; the
+    caller checked access) gets the newest version that this chat wrote of
+    each file that `chat_version_readable` allows, and no file without one.
     Versions whose object is missing are left out."""
     newest = newest_available_version(
-        written_by_chat=chat_session_id if for_reader else None
+        written_by_chat=chat_session_id if reader_id is not None else None
+    )
+    readable = (
+        true() if reader_id is None else chat_version_readable(reader_id, chat_owner_id)
     )
     rows = db_session.execute(
         select(
@@ -1658,7 +1672,7 @@ def get_chat_published_files(
             newest,
         )
         .join(newest, true())
-        .where(ChatArtifact.chat_session_id == chat_session_id)
+        .where(ChatArtifact.chat_session_id == chat_session_id, readable)
         .order_by(ChatArtifact.created_at, ChatArtifact.id)
     ).all()
     return [_published_file_view(row) for row in rows]
@@ -1723,15 +1737,6 @@ def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
     )
 
 
-def _owned_file(user_id: UUID) -> ColumnElement[bool]:
-    """The ChatArtifact rows that the user owns: the files of their drive,
-    and the files they created that are not placed yet."""
-    return or_(
-        ChatArtifact.root_id == library_root_id(user_id),
-        and_(ChatArtifact.folder_id.is_(None), ChatArtifact.user_id == user_id),
-    )
-
-
 def _listed_artifact(row: Row) -> ListedArtifact:
     return ListedArtifact(
         library_file_id=row.id,
@@ -1763,7 +1768,7 @@ def _user_published_files(
     filters: LibraryListFilters,
     folder_id: UUID | None = None,
 ) -> tuple[Select, LateralFromClause] | None:
-    """The user's Library files (`_owned_file`), only those made in
+    """The Library files that the user can read (`file_has_library_role`), only those made in
     `chat_session_id` when set (a listable chat, `_listable_chat`), only
     those directly in `folder_id` when set, that pass `filters`: one row for each artifact with its chat's title and its
     newest available version, the lateral `newest`, whose name (the
@@ -1798,7 +1803,7 @@ def _user_published_files(
         )
         .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .join(newest, true())
-        .where(_owned_file(user_id))
+        .where(file_has_library_role(user_id, LibraryItemRole.READ))
     )
     if chat_session_id is not None:
         statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
@@ -1998,10 +2003,11 @@ def get_user_published_file(
     file_id: str | None = None,
     artifact_id: UUID | None = None,
     version: int | None = None,
+    role: LibraryItemRole = LibraryItemRole.READ,
 ) -> ListedArtifact | None:
     """The published file `file_id`, any version of its artifact, or else
     the artifact `artifact_id`'s `version`, by default its newest available
-    one, when it is a file of the user's Library (`_owned_file`)
+    one, when the user has `role` on its file (`file_has_library_role`)
     and its object is not missing; else None. Any other file, such as a thumbnail or
     an upload, is None. Its name, path and chat title are not cut
     (shown_artifact cuts them for a result). It has
@@ -2036,7 +2042,7 @@ def get_user_published_file(
                 if artifact_id is None
                 else artifact_id
             ),
-            _owned_file(user_id),
+            file_has_library_role(user_id, role),
         )
     ).one_or_none()
     if row is None:

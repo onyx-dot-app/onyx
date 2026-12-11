@@ -1,6 +1,6 @@
 """The /library routes behind the Library page: the signed-in user's My
-Library. Every route is owner only: another user's item, or one that does
-not exist, is the same 404."""
+Library. Each route needs a role on the item (db/library.py:has_library_role):
+an item without it, or one that does not exist, is the same 404."""
 
 import base64
 import binascii
@@ -27,6 +27,7 @@ from onyx.db.library import (
     LibraryError,
     LibraryIndexChanges,
     LibraryItemRef,
+    LibraryItemRole,
     LibraryNameTaken,
     LibraryNotFound,
     LibraryPagePosition,
@@ -35,8 +36,6 @@ from onyx.db.library import (
     delete_owned_library_items,
     get_library_file_row,
     get_library_root,
-    get_owned_library_file,
-    get_owned_library_folder,
     library_breadcrumb,
     library_root_id,
     list_library_child_folders,
@@ -47,6 +46,8 @@ from onyx.db.library import (
     move_library_folder__no_commit,
     rename_library_file__no_commit,
     rename_library_folder__no_commit,
+    require_library_file,
+    require_library_folder,
     set_library_searchable__no_commit,
 )
 from onyx.db.models import ChatArtifact, LibraryFolder, User
@@ -147,7 +148,9 @@ def _file_detail(
     if row is None or file.folder_id is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
     with _library_errors():
-        folder = get_owned_library_folder(db_session, user_id, file.folder_id)
+        folder = require_library_folder(
+            db_session, user_id, file.folder_id, LibraryItemRole.READ
+        )
     return LibraryFileDetail(
         file=_file_snapshot(row),
         breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
@@ -287,7 +290,9 @@ def get_library_folder(
     """One page of the folder's child folders, then its files, newest
     change first (`recent`) or by name."""
     with _library_errors():
-        folder = get_owned_library_folder(db_session, user.id, folder_id)
+        folder = require_library_folder(
+            db_session, user.id, folder_id, LibraryItemRole.READ
+        )
     by_name = sort == "name"
     folders, files, next_cursor = _folders_then_files(
         cursor,
@@ -351,7 +356,7 @@ def get_library_file(
     db_session: Session = Depends(get_session),
 ) -> LibraryFileDetail:
     with _library_errors():
-        file = get_owned_library_file(db_session, user.id, file_id)
+        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.READ)
     return _file_detail(db_session, user.id, file)
 
 
@@ -448,7 +453,9 @@ def update_library_folder(
             changes.remove_ids += toggled.remove_ids
             changes.index_ids += toggled.index_ids
         db_session.commit()
-        folder = get_owned_library_folder(db_session, user.id, folder_id)
+        folder = require_library_folder(
+            db_session, user.id, folder_id, LibraryItemRole.READ
+        )
     _apply_index_changes(changes)
     return _folder_snapshot(folder)
 
@@ -462,7 +469,7 @@ def update_library_file(
 ) -> LibraryFileSnapshot:
     changes = LibraryIndexChanges()
     with _library_errors():
-        get_owned_library_file(db_session, user.id, file_id)
+        require_library_file(db_session, user.id, file_id, LibraryItemRole.EDIT)
         if request.name is not None:
             rename_library_file__no_commit(db_session, user.id, file_id, request.name)
             changes.index_ids.append(file_id)
@@ -500,7 +507,7 @@ def restore_library_file_version(
     """Copy an older version as the file's newest version. With
     `expected_version`, a newer version saved meanwhile makes this a 409."""
     with _library_errors():
-        file = get_owned_library_file(db_session, user.id, file_id)
+        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.EDIT)
     source = get_user_published_file(
         db_session, user.id, artifact_id=file_id, version=version
     )
@@ -527,7 +534,7 @@ def restore_library_file_version(
     send_chat_artifact_index_tasks([file_id])
     db_session.expire_all()
     with _library_errors():
-        file = get_owned_library_file(db_session, user.id, file_id)
+        file = require_library_file(db_session, user.id, file_id, LibraryItemRole.READ)
     return _file_detail(db_session, user.id, file)
 
 

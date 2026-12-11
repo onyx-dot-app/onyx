@@ -26,7 +26,9 @@
   every folder and file below it, at once. The agent's delete asks for
   approval, and its card says that it cannot be undone.
 - **Shared chats.** A reader of a shared chat opens only the versions that
-  chat wrote, and nothing once the chat or the file is deleted.
+  chat wrote, only in files of the chat owner's drive, and nothing once the
+  chat or the file is deleted. Library sharing is separate from chat
+  sharing.
 - **Any other user** gets the same 404 for an item as for a missing one.
 - **User delete** purges the user's drive with its stored files.
 - **The rail tab** shows when chats get sandbox tools
@@ -44,9 +46,13 @@
   `library_checkout` rows (a chat's VM copy and the version it is based
   on), and the empty `library_grant`, `library_view` and
   `library_admin_action` tables, which later features fill.
-- Owns ownership (`owns_library_item`) and the version rule
-  (`can_read_version`), which `/chat/file`, `/chat/artifacts/{id}` and the
-  chat's published-files list apply.
+- Owns the role rule (`has_library_role` with READ, EDIT or OWNER; today
+  only the drive's owner has a role) with its SQL twin
+  (`file_has_library_role`), and the version rule (`can_read_version`, in
+  SQL `chat_version_readable`), which `/chat/file`, `/chat/artifacts/{id}`
+  and the chat's published-files list apply. Each caller names the role it
+  needs: READ to open, list and read, EDIT to change, OWNER to delete and
+  set Searchable.
 - Owns placement of new files, the adopt step that places rows old code
   inserted, and the delete.
 - Owns the three-way line merge and the read-merge-save loop that commits
@@ -74,8 +80,9 @@
   A file of a soft-deleted chat, which old code hid, is placed as a normal
   PENDING file, by the migration and by adopt.
 - **Locks.** Root, then folders, then files, then versions. Folder create,
-  rename, move, Searchable and delete collection lock the root FOR UPDATE
-  first. A new file locks only its folder.
+  rename, move, Searchable and delete collection lock the root of the
+  item's own drive FOR UPDATE first, not the root of the user who acts. A
+  new file locks only its folder.
 - **Folder paths.** A folder's `ancestor_ids` lists its ancestors, root
   first. A move rewrites the arrays of the subtree in one statement
   (`_rebase_descendants`); its slice needs an explicit upper bound, because

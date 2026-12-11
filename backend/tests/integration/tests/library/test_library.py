@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from sqlalchemy import delete, select, update
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
@@ -14,8 +15,10 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.library import (
     LibraryInvalidOperation,
+    LibraryNotFound,
     adopt_unplaced_files,
     library_root_id,
+    rename_library_file__no_commit,
 )
 from onyx.db.models import (
     ChatArtifact,
@@ -30,7 +33,15 @@ from onyx.library.models import (
     ArtifactById,
     PublishedFile,
 )
-from onyx.tools.tool_implementations.sandbox.models import LibraryListFilters
+from onyx.llm.cancellation import CancellationSignal
+from onyx.tools.models import ToolCallException
+from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox.models import (
+    LibraryListArguments,
+    LibraryListFilters,
+    LibraryReadArguments,
+    ManageLibraryArguments,
+)
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -162,22 +173,45 @@ def test_the_library_routes_are_owner_only() -> None:
     assert [item["id"] for item in recent["items"]] == [str(file_id)]
 
     # The same 404 for another user's items as for missing ones.
+    own_folder = str(_new_folder(stranger, "Mine"))
     for path in (
         f"/library/folders/{root_id}",
         f"/library/folders/{folder['id']}",
         f"/library/files/{file_id}",
         f"/library/files/{uuid4()}",
+        f"/chat/file/{published.file_id}",
+        f"/chat/artifacts/{file_id}",
+        f"/chat/artifacts/{file_id}?version=1",
     ):
-        assert _get(stranger, path).status_code == 404
+        assert _get(stranger, path).status_code == 404, path
     for method, path, body in (
         ("PATCH", f"/library/files/{file_id}", {"name": "x.md"}),
+        ("PATCH", f"/library/files/{file_id}", {"folder_id": folder["id"]}),
+        ("PATCH", f"/library/files/{file_id}", {"folder_id": own_folder}),
+        ("PATCH", f"/library/files/{file_id}", {"searchable": False}),
         ("PATCH", f"/library/folders/{folder['id']}", {"name": "x"}),
+        ("PATCH", f"/library/folders/{folder['id']}", {"parent_id": own_folder}),
+        ("PATCH", f"/library/folders/{own_folder}", {"parent_id": folder["id"]}),
+        ("PATCH", f"/library/folders/{folder['id']}", {"searchable": False}),
         ("POST", "/library/folders", {"parent_id": folder["id"], "name": "x"}),
+        ("POST", "/library/folders", {"parent_id": root_id, "name": "x"}),
         ("POST", f"/library/files/{file_id}/versions/1/restore", None),
         ("POST", "/library/delete", _items("file", file_id)),
         ("POST", "/library/delete", _items("folder", folder["id"])),
     ):
-        assert _send(stranger, method, path, body).status_code == 404
+        response = _send(stranger, method, path, body)
+        assert response.status_code == 404, (method, path, body, response.text)
+    for target in (folder["id"], root_id):
+        assert _upload(stranger, "in.csv", b"x\n", target).status_code == 404
+    unchanged = _get(owner, f"/library/files/{file_id}").json()
+    assert (
+        unchanged["file"]["name"],
+        unchanged["file"]["folder_id"],
+        unchanged["file"]["searchable"],
+        len(unchanged["versions"]),
+    ) == ("plan.md", root_id, True, 1)
+    kept = _get(owner, f"/library/folders/{folder['id']}").json()["folder"]
+    assert (kept["name"], kept["parent_id"]) == ("Plans", root_id)
     assert _get(stranger, "/library/root").json()["file_count"] == 0
     assert _get(stranger, "/library/recent").json()["items"] == []
 
@@ -279,7 +313,7 @@ def test_an_upload_is_a_new_file_that_never_changes() -> None:
 
 
 def test_a_chat_reader_opens_only_the_versions_that_chat_wrote() -> None:
-    owner, reader = _user(), _user()
+    owner, reader, other = _user(), _user(), _user()
     shared_chat = _chat(owner, shared=True)
     other_chat = _chat(owner)
     first = _publish(shared_chat, "notes.md", b"v1\n")
@@ -295,6 +329,26 @@ def test_a_chat_reader_opens_only_the_versions_that_chat_wrote() -> None:
         target=ArtifactById(artifact_id=first.artifact_id),
         writer_chat_session_id=other_chat,
     )
+    # Library sharing is separate from chat sharing: a file of another drive
+    # stays closed to the chat's readers. The database builds that file.
+    moved = _publish(shared_chat, "moved.md")
+    _new_folder(other, "Made")
+    other_root = library_root_id(UUID(other.id))
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatArtifact)
+            .where(ChatArtifact.id == moved.artifact_id)
+            .values(folder_id=other_root, root_id=other_root)
+        )
+        db_session.commit()
+    for path in (
+        f"/chat/file/{moved.file_id}",
+        f"/chat/artifacts/{moved.artifact_id}",
+        f"/chat/artifacts/{moved.artifact_id}?version=1",
+    ):
+        assert _get(reader, path).status_code == 404, path
+    opened = _get(other, f"/chat/artifacts/{moved.artifact_id}").json()
+    assert (opened["access"], opened["version"]) == ("owner", 1)
 
     assert _get(reader, f"/chat/file/{first.file_id}").status_code == 200
     assert _get(reader, f"/chat/file/{second.file_id}").status_code == 404
@@ -609,3 +663,127 @@ def test_a_user_delete_purges_their_library(admin_user: DATestUser) -> None:
             == []
         )
     assert not _stored(published.file_id)
+
+
+def _manage(user: DATestUser, operation: dict[str, Any]) -> str:
+    """The agent's manage tool with one operation: the error of a refused
+    one, or "" when it succeeds."""
+    try:
+        artifact_operations.manage(
+            UUID(user.id),
+            CancellationSignal(),
+            ManageLibraryArguments.model_validate({"operations": [operation]}),
+            conflict_message=str,
+        )
+    except ToolCallException as error:
+        return error.llm_facing_message
+    return ""
+
+
+def _agent_read(user: DATestUser, artifact_id: object) -> None:
+    artifact_operations.read(
+        UUID(user.id),
+        LibraryReadArguments.model_validate(
+            {"read": [{"library_file_id": str(artifact_id)}]}
+        ),
+    )
+
+
+def test_an_unplaced_file_stays_its_creators() -> None:
+    """A file that old code inserted has no folder until the adopt beat
+    places it. Its creator keeps what they had: open, list, an agent's read
+    and rename, but no /library route. A second session holds a KEY SHARE
+    lock on the row, so the beat (FOR UPDATE SKIP LOCKED) does not place it
+    meanwhile; the rename runs in that session."""
+    owner, stranger = _user(), _user()
+    published = _publish(_chat(owner), "old.md")
+    file_id = published.artifact_id
+    assert file_id is not None
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatArtifact)
+            .where(ChatArtifact.id == file_id)
+            .values(folder_id=None, root_id=None)
+        )
+        db_session.commit()
+    with get_session_with_current_tenant() as holder:
+        holder.execute(
+            select(ChatArtifact.id)
+            .where(ChatArtifact.id == file_id)
+            .with_for_update(key_share=True)
+        )
+        opened = _get(owner, f"/chat/artifacts/{file_id}").json()
+        assert (opened["access"], opened["version"]) == ("owner", 1)
+        assert _get(owner, f"/chat/file/{published.file_id}").status_code == 200
+        assert _get(owner, f"/library/files/{file_id}").status_code == 404
+        assert _agent_listing(owner, file_id).library_file_id == file_id
+        _agent_read(owner, file_id)
+        for path in (
+            f"/chat/artifacts/{file_id}",
+            f"/chat/file/{published.file_id}",
+        ):
+            assert _get(stranger, path).status_code == 404
+        with pytest.raises(ToolCallException):
+            _agent_read(stranger, file_id)
+
+        with pytest.raises(LibraryNotFound):
+            rename_library_file__no_commit(
+                holder, UUID(stranger.id), file_id, "theirs.md"
+            )
+        rename_library_file__no_commit(holder, UUID(owner.id), file_id, "renamed.md")
+        holder.expire_all()
+        assert holder.get_one(ChatArtifact, file_id).name == "renamed.md"
+        holder.rollback()
+
+
+def test_the_agent_tools_refuse_a_second_user() -> None:
+    owner, stranger = _user(), _user()
+    published = _publish(_chat(owner), "private.md")
+    file_id = published.artifact_id
+    theirs = _publish(_chat(stranger), "theirs.md")
+    folder, own_folder = (
+        str(_new_folder(owner, "Private")),
+        str(_new_folder(stranger, "Mine")),
+    )
+    target = {"library_file_id": str(file_id)}
+
+    with pytest.raises(ToolCallException):
+        _agent_read(stranger, file_id)
+    with pytest.raises(ToolCallException):
+        artifact_operations.list_artifacts(
+            UUID(stranger.id), LibraryListArguments(folder_id=UUID(folder))
+        )
+    for operation in (
+        {"operation": "rename", "target": target, "new_name": "x.md"},
+        *(
+            {"operation": "move", "target": moved, "folder_id": into}
+            for moved, into in (
+                (target, own_folder),
+                (target, folder),
+                ({"kind": "folder", "folder_id": folder}, own_folder),
+                ({"kind": "folder", "folder_id": own_folder}, folder),
+            )
+        ),
+        {
+            "operation": "update",
+            "library_file_id": str(file_id),
+            "file_uri": {"file_id": theirs.file_id},
+        },
+        {
+            "operation": "restore_version",
+            "library_file_id": str(file_id),
+            "version_number": 1,
+        },
+        {"operation": "delete", "target": target},
+        {"operation": "create_folder", "name": "x", "parent_folder_id": folder},
+    ):
+        error = _manage(stranger, operation).lower()
+        assert "not found" in error or "no published file" in error, operation
+
+    detail = _get(owner, f"/library/files/{file_id}").json()
+    assert (detail["file"]["name"], len(detail["versions"])) == ("private.md", 1)
+    listing = _get(owner, f"/library/folders/{folder}").json()
+    assert (listing["folder"]["parent_id"], listing["folders"]) == (
+        detail["file"]["folder_id"],
+        [],
+    )
