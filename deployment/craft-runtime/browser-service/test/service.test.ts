@@ -334,6 +334,24 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
   });
 
+  test("an act does not send input into a frame on a site that the call may not use", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    const both = [siteOrigin, new URL(site.crossUrl).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=form`, origins: [siteOrigin] });
+    await waitUntil(async () => {
+      const full = await call(service.socketPath, chat, "snapshot", {});
+      return full.ok && String(full.result.text).includes("Press me");
+    });
+    const box = await boxOf(service.socketPath, chat, "iframe");
+    const point = await call(service.socketPath, chat, "act", { action: "click", ...box, origins: [siteOrigin] });
+    assert.equal(point.ok ? "ok" : point.error.code, "site_not_allowed", point.ok ? "" : point.error.message);
+    const selector = { action: "click", selector: "iframe >> internal:control=enter-frame >> #btn" };
+    const entered = await call(service.socketPath, chat, "act", { ...selector, origins: [siteOrigin] });
+    assert.equal(entered.ok ? "ok" : entered.error.code, "site_not_allowed", entered.ok ? "" : entered.error.message);
+    await ok(service.socketPath, chat, "act", { ...selector, origins: both });
+  });
+
   test("a ref from an older snapshot is stale", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
