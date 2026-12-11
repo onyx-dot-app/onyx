@@ -608,7 +608,7 @@ def test_built_in_plugin_is_a_read_only_plugin(db_session: Session) -> None:
 
 def test_one_skill_built_in_is_not_a_plugin(db_session: Session) -> None:
     user = make_user(db_session, standard_account=True)
-    definition = BUILT_IN_SKILLS["company-search"]
+    definition = BUILT_IN_SKILLS["pptx"]
 
     response = SkillResponse.from_builtin(
         definition, db_session, enabled=True, can_toggle=False
