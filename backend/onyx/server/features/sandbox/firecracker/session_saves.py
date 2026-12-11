@@ -486,6 +486,8 @@ def save_session(
     elif not publish_upload(
         save.file_id, session_id, lambda: set_session_save(cache, session_id, save)
     ):
+        # The finalize can write the file record after the task's delete.
+        _delete_archive(store, save.file_id, session_id)
         raise SessionSaveError(f"the cleanup task deleted the upload of {session_id}")
     try:
         if save.file_id is not None:

@@ -29,6 +29,7 @@ from onyx.db import users as users_module
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import SandboxArchiveCleanup
 from onyx.db.users import delete_user_from_db, delete_user_from_db__no_commit
+from onyx.file_store import file_store as file_store_module
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
 from onyx.server.features.sandbox.firecracker import archive_cleanup, session_saves
@@ -307,7 +308,7 @@ def _save_with_new_archive(
     sandbox_id: UUID,
     session_id: UUID,
     file_id: str,
-    during_capture: Callable[[], None] = lambda: None,
+    during_capture: Callable[[], object] = lambda: None,
 ) -> None:
     """Run `save_session` with a stub daemon and a capture that returns
     `file_id` after `during_capture`."""
@@ -378,6 +379,53 @@ def test_a_save_does_not_publish_an_upload_that_the_cleanup_task_deleted(
     )
     assert save is not None and save.file_id == old
     assert not _has_file(store, new)
+
+
+def test_a_finalize_that_the_cleanup_task_overtakes_leaves_no_file_record(
+    db_session: Session,
+    store: PresignableFileStore,
+    put_save: PutSave,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The finalize checks the uploaded object, and the task deletes the
+    object and its row before the finalize writes the file record."""
+    content, session_id = b"late archive", uuid4()
+    put_save(session_id, _save_archive(store))
+    archives = FileStoreArchiveStore(store)
+    pending_id, request = archives.presign_upload(
+        size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        session_id=session_id,
+    )
+    requests.request(
+        request.method,
+        request.url.get_secret_value(),
+        headers=request.headers,
+        data=content,
+        timeout=30,
+    ).raise_for_status()
+    new = db_session.scalars(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.session_id == session_id)
+        .values(delete_after=datetime.datetime.now(datetime.timezone.utc))
+        .returning(SandboxArchiveCleanup.file_id)
+    ).one()
+    db_session.commit()
+    real_upsert = file_store_module.upsert_filerecord
+
+    def upsert_after_cleanup(**kwargs: Any) -> Any:
+        _run_cleanup_task()
+        return real_upsert(**kwargs)
+
+    monkeypatch.setattr(file_store_module, "upsert_filerecord", upsert_after_cleanup)
+
+    with pytest.raises(SessionSaveError):
+        _save_with_new_archive(
+            store, uuid4(), session_id, new, lambda: archives.finalize(pending_id)
+        )
+
+    assert not _has_file(store, new)
+    assert _cleanup_row(db_session, new) is None
 
 
 def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
