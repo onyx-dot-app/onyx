@@ -22,6 +22,8 @@
 }
 
 .opal-fold-inner {
+  /* Not a scroll container, so focus or scrollIntoView cannot scroll the
+     content while the height animates. */
   @apply overflow-clip;
   min-height: 0;
 }
