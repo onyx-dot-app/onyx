@@ -1161,8 +1161,34 @@ describe("`/` skill mentions", () => {
     }
   });
 
-  test("opens on a `/` query typed before the chat skills load", async () => {
+  test.each([
+    {
+      name: "opens on a `/` query typed before the chat skills load",
+      integrations: [],
+      leaveInput: false,
+      opens: true,
+    },
+    {
+      name: "opens on a `/` query typed while only other entries have loaded",
+      integrations: [
+        makeMemberIntegration({
+          id: 7,
+          name: "Google Calendar",
+          status: { state: "connected", reason: null },
+        }),
+      ],
+      leaveInput: false,
+      opens: true,
+    },
+    {
+      name: "stays closed when the input lost the focus before the skills load",
+      integrations: [],
+      leaveInput: true,
+      opens: false,
+    },
+  ])("$name", async ({ integrations, leaveInput, opens }) => {
     mockChatSkills = null;
+    mockIntegrations = integrations;
     const skills = deferred<Response>();
     const fetchSpy = jest
       .spyOn(global, "fetch")
@@ -1179,6 +1205,19 @@ describe("`/` skill mentions", () => {
       const user = setupUser();
       await user.type(screen.getByRole("textbox"), "use /co");
       expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+      if (leaveInput) {
+        // A browser keeps the editor's selection when a button takes the
+        // focus; jsdom moves it, so put it back.
+        const selection = window.getSelection();
+        const caret = selection?.getRangeAt(0).cloneRange();
+        act(() =>
+          screen.getByRole("button", { name: "Prefer selected tool" }).focus()
+        );
+        if (caret) {
+          selection?.removeAllRanges();
+          selection?.addRange(caret);
+        }
+      }
 
       await act(async () => {
         skills.resolve(
@@ -1198,9 +1237,11 @@ describe("`/` skill mentions", () => {
           )
         );
       });
-      expect(
-        await screen.findByTestId("skill-picker-row-code-review")
-      ).toBeVisible();
+      if (opens)
+        expect(
+          await screen.findByTestId("skill-picker-row-code-review")
+        ).toBeVisible();
+      else expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
     } finally {
       jest.restoreAllMocks();
     }

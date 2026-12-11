@@ -237,9 +237,10 @@ function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
  * paste or drop ends the session. Any selection change that leaves the caret
  * elsewhere than the last input put it ends the session. When `entries`
  * change while open, the query is matched again, and a query that matches
- * nothing ends the session. Text typed before the first entries arrive is
- * matched once when they do, so a trigger typed before the entries load
- * opens the picker. */
+ * nothing ends the session. When `entries` change without a session, the
+ * last input is matched again until a picker opens or is dismissed, while
+ * its input keeps the focus and the caret, so a trigger typed before the
+ * entries load opens the picker. */
 export function useEntryPicker({
   trigger,
   entries,
@@ -254,8 +255,8 @@ export function useEntryPicker({
     node: Node;
     offset: number;
   } | null>(null);
-  // The last input came while there were no entries; the first entries
-  // match it once.
+  // The last input opened no picker and was not dismissed, so entries that
+  // arrive later can still match it.
   const pendingRef = useRef(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const hasEntries = useMemo(
@@ -351,15 +352,16 @@ export function useEntryPicker({
       const input = event.currentTarget;
       const caret = readCaret(input);
       caretRef.current = caret && { input, ...caret };
-      pendingRef.current = !hasEntries;
       if (hasEntries) matchAtCaret(input, caret);
+      pendingRef.current =
+        !sessionRef.current.open && !sessionRef.current.suppressed;
     },
     [hasEntries, matchAtCaret, commit]
   );
 
-  // Entries can arrive after the user typed the trigger. The first entries
-  // match an input typed without entries, while the caret stays where it
-  // left it.
+  // Entries can arrive after the user typed the trigger. New entries match
+  // the last input while it opened no picker, was not dismissed, and its
+  // input keeps the focus and the caret where it left it.
   useEffect(() => {
     const current = sessionRef.current;
     if (current.open) {
@@ -372,11 +374,20 @@ export function useEntryPicker({
       return;
     }
     if (!hasEntries || !pendingRef.current) return;
-    pendingRef.current = false;
     const last = caretRef.current;
     const caret = last && readCaret(last.input);
-    if (caret && caret.node === last?.node && caret.offset === last.offset)
-      matchAtCaret(last.input, caret);
+    if (
+      !caret ||
+      caret.node !== last?.node ||
+      caret.offset !== last.offset ||
+      !last.input.contains(document.activeElement)
+    ) {
+      pendingRef.current = false;
+      return;
+    }
+    matchAtCaret(last.input, caret);
+    pendingRef.current =
+      !sessionRef.current.open && !sessionRef.current.suppressed;
   }, [entries, filter, commit, hasEntries, matchAtCaret]);
 
   // `selectionchange` follows every caret move, including the one an input
