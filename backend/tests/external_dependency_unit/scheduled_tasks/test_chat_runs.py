@@ -2,6 +2,7 @@
 fire replaces a run that waits for approval, and the task's integrations
 apply only while the run is in flight."""
 
+import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -10,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
@@ -71,6 +72,7 @@ from onyx.db.scheduled_task import (
     insert_run,
     latest_runs_for_tasks,
     mark_run_status,
+    resume_needs_integration_run__no_commit,
     soft_delete_scheduled_task,
     sync_chat_run__no_commit,
 )
@@ -1452,6 +1454,46 @@ def test_a_run_that_needs_an_integration_finishes_once_the_owner_connects(
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.SUCCEEDED
     assert run.summary == "Digest sent."
+
+
+def test_an_answer_while_a_sync_fails_the_run_resumes_it(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    _connect_request(db_session, response, integration.id)
+    db_session.commit()
+    chat_session_id = run.chat_session_id
+    assert chat_session_id is not None
+    # The sync holds the run and fails it on the card, but has not committed.
+    sync_chat_run__no_commit(db_session, run)
+
+    def answer() -> None:
+        with get_session_with_current_tenant() as other:
+            resume_needs_integration_run__no_commit(other, chat_session_id)
+            other.commit()
+
+    thread = threading.Thread(target=answer)
+    thread.start()
+    blocked = False
+    while thread.is_alive() and not blocked:
+        blocked = bool(
+            db_session.execute(
+                text(
+                    "SELECT count(*) FROM pg_locks WHERE NOT granted "
+                    "AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+                )
+            ).scalar_one()
+        )
+        thread.join(timeout=0.1)
+    db_session.commit()
+    thread.join(timeout=10)
+
+    assert blocked
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
 
 
 @pytest.mark.parametrize("success_in_streak", [False, True])

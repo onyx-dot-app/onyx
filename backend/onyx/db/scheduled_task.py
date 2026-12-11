@@ -981,31 +981,30 @@ def resume_needs_integration_run__no_commit(
 
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
-    failed = (
-        ScheduledTaskRun.chat_session_id == chat_session_id,
-        ScheduledTaskRun.status == ScheduledTaskRunStatus.FAILED,
-        ScheduledTaskRun.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION,
-    )
-    task_id = db_session.scalar(select(ScheduledTaskRun.task_id).where(*failed))
-    if task_id is None:
-        return
-    # Lock the task row before the run, as run-now does, so that a task has
-    # one run in flight at a time.
-    db_session.execute(
-        select(ScheduledTask.id).where(ScheduledTask.id == task_id).with_for_update()
-    )
+    # Lock the run whatever its status: a sync that holds it can be about to
+    # fail it on this card. Then lock the task, as the sync does when it
+    # pauses one, so that run-now cannot start a second run meanwhile.
     run = db_session.scalar(
         select(ScheduledTaskRun)
-        .where(*failed)
+        .where(ScheduledTaskRun.chat_session_id == chat_session_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if run is None:
+    if (
+        run is None
+        or run.status != ScheduledTaskRunStatus.FAILED
+        or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    ):
         return
+    db_session.execute(
+        select(ScheduledTask.id)
+        .where(ScheduledTask.id == run.task_id)
+        .with_for_update()
+    )
     if db_session.scalar(
         select(
             exists().where(
-                ScheduledTaskRun.task_id == task_id,
+                ScheduledTaskRun.task_id == run.task_id,
                 ScheduledTaskRun.status.in_(
                     (ScheduledTaskRunStatus.QUEUED, *_CHAT_IN_FLIGHT)
                 ),

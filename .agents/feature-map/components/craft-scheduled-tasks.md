@@ -234,8 +234,8 @@ not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
 `integrations/craft.py:task_integration_problems` gives, for each task, the
 linked integrations that a run cannot use now (`TaskIntegrationProblemKind`):
-the task list and detail return them as `integration_problems` for the
-warnings. Runs do not read them; a run waits at the call instead.
+only the task detail returns them, as `integration_problems`, for the editor.
+Runs do not read them; a run fails at the call instead.
 Deleting an integration (`integrations/service.py`) first writes a
 `scheduled_task__removed_integration` row for each live task that links it
 and notifies each owner, because the link rows go with the integration. The
