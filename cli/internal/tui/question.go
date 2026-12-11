@@ -399,6 +399,8 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		form := card.request.Elicitation != nil
 		switch {
 		case form && selected == lastRow(card.request, current):
+			// A declined form sends no draft, so a later form must not take it.
+			m.input.textInput.SetValue("")
 			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
 			return m, cmd, true
 		case form && selected == lastRow(card.request, current)-1 && current.Optional:

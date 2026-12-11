@@ -434,9 +434,9 @@ func TestAsk_FormDeclinesAtItsOwnPrompt(t *testing.T) {
 	go func() { done <- runApprovalAsk(t, ios) }()
 
 	waitForText(t, errOut, "choose one or more options", 1)
-	go func() { _, _ = io.WriteString(typed, "\n") }()
+	go func() { _, _ = io.WriteString(typed, "1\n") }()
 	waitForText(t, errOut, "type the value", 1)
-	go func() { _, _ = io.WriteString(typed, "\n") }()
+	go func() { _, _ = io.WriteString(typed, "x\n") }()
 	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
 	go func() { _, _ = io.WriteString(typed, "d\n") }()
 
@@ -463,9 +463,9 @@ func TestAsk_FormFieldPromptShowsItsFormat(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- runApprovalAsk(t, ios) }()
 
-	waitForText(t, errOut, "type a date as YYYY-MM-DD, such as 2026-12-10 / [Enter] leave it empty: ", 1)
+	waitForText(t, errOut, "type a date as YYYY-MM-DD, such as 2026-12-10: ", 1)
 	go func() { _, _ = io.WriteString(typed, "2026-12-10\n") }()
-	waitForText(t, errOut, "type a date and time in RFC 3339 with an offset, such as 2026-12-10T15:00:00-08:00 / [Enter] leave it empty: ", 1)
+	waitForText(t, errOut, "type a date and time in RFC 3339 with an offset, such as 2026-12-10T15:00:00-08:00: ", 1)
 	go func() { _, _ = io.WriteString(typed, "2026-12-10T15:00:00-08:00\n") }()
 	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
 	go func() { _, _ = io.WriteString(typed, "\n") }()
@@ -476,6 +476,37 @@ func TestAsk_FormFieldPromptShowsItsFormat(t *testing.T) {
 	want := []map[string]any{
 		{"question_id": "due", "value": "2026-12-10"},
 		{"question_id": "start", "value": "2026-12-10T15:00:00-08:00"},
+	}
+	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %v, want %v", got, want)
+	}
+}
+
+func TestAsk_RequiredFormFieldAsksAgainForAnEmptyAnswer(t *testing.T) {
+	event := formEvent()
+	questions := event["questions"].([]any)
+	questions[0].(map[string]any)["optional"] = true
+	run := newQuestionServer(t, questionServerOptions{event: event})
+	ios, typed, errOut := interactiveIOS(t)
+	done := make(chan error, 1)
+	go func() { done <- runApprovalAsk(t, ios) }()
+
+	waitForText(t, errOut, "choose one or more options, such as 1,3 / [Enter] leave it empty: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "type the value: ", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+	waitForText(t, errOut, "This field needs a value.", 1)
+	waitForText(t, errOut, "type the value: ", 2)
+	go func() { _, _ = io.WriteString(typed, "x\n") }()
+	waitForText(t, errOut, "[Enter] send the form / [d] decline", 1)
+	go func() { _, _ = io.WriteString(typed, "\n") }()
+
+	if err := within(t, done); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []map[string]any{
+		{"question_id": "labels"},
+		{"question_id": "code", "value": "x"},
 	}
 	if got := sentAnswers(t, within(t, run.bodies)); !reflect.DeepEqual(got, want) {
 		t.Errorf("answers = %v, want %v", got, want)

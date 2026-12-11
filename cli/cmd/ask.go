@@ -561,25 +561,34 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		if q.MultiSelect {
 			choose = "choose one or more options, such as 1,3"
 		}
-		empty := "leave it empty"
+		// A required form field with no default takes no empty answer.
+		empty := ""
 		switch {
 		case len(q.Defaults) > 0:
-			empty = "keep " + question.Kept(q)
+			empty = " / [Enter] keep " + question.Kept(q)
 		case !form:
-			empty = "no answer"
+			empty = " / [Enter] no answer"
+		case q.Optional:
+			empty = " / [Enter] leave it empty"
 		}
-		prompt := fmt.Sprintf("[1-%d] %s / type your own answer / [Enter] %s: ", len(q.Options), choose, empty)
+		prompt := fmt.Sprintf("[1-%d] %s / type your own answer%s: ", len(q.Options), choose, empty)
 		switch {
 		case form && q.Input != nil:
-			prompt = "type " + question.Expected(*q.Input) + " / [Enter] " + empty + ": "
+			prompt = "type " + question.Expected(*q.Input) + empty + ": "
 		case form:
-			prompt = fmt.Sprintf("[1-%d] %s / [Enter] %s: ", len(q.Options), choose, empty)
+			prompt = fmt.Sprintf("[1-%d] %s%s: ", len(q.Options), choose, empty)
 		}
-		line, ok := wait.readLine(prompt)
-		if !ok {
-			return
+		for {
+			line, ok := wait.readLine(prompt)
+			if !ok {
+				return
+			}
+			answers[i] = question.Parse(q, line, form)
+			if !form || q.Optional || answers[i].Value != "" || len(answers[i].OptionLabels) > 0 {
+				break
+			}
+			fmt.Fprintln(ios.ErrOut, "  This field needs a value. To send no values, decline the form after its last field.")
 		}
-		answers[i] = question.Parse(q, line, form)
 	}
 	// A form that no one answers here, or that the user declined, is
 	// declined: the server takes no note in place of its values. The user

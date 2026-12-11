@@ -5,7 +5,7 @@ import { memo, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
+import { cn, richNodes } from "@opal/utils";
 import { SvgCheckSquare, SvgLoader, SvgSquare } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
 import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
@@ -142,6 +142,7 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const pageRef = useRef<HTMLDivElement>(null);
   const pageTurned = useRef(false);
   const hintId = useId();
+  const descriptionId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -269,7 +270,15 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                       font="main-ui-action"
                       title={item.question}
                       description={
-                        form ? (item.description ?? undefined) : item.header
+                        !form
+                          ? item.header
+                          : item.description
+                            ? richNodes(
+                                <span id={descriptionId}>
+                                  {item.description}
+                                </span>
+                              )
+                            : undefined
                       }
                     />
                     {item.input ? (
@@ -278,6 +287,9 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                         type={inputType(item)}
                         value={choice.note}
                         aria-label={item.question}
+                        aria-describedby={
+                          item.description ? descriptionId : undefined
+                        }
                         aria-required={!item.optional}
                         maxLength={item.input.max_length ?? undefined}
                         min={item.input.minimum ?? undefined}

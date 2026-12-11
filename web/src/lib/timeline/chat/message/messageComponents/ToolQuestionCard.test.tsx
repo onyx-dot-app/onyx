@@ -643,6 +643,7 @@ test("an MCP server's form names the server, shows its message and has no Other 
   // A field shows its description under its title.
   expect(screen.getByText("A note for the owner")).toBeVisible();
   const field = screen.getByRole("textbox", { name: "Note" });
+  expect(field).toHaveAccessibleDescription("A note for the owner");
   expect(field).toHaveAttribute("maxlength", "20");
   // The field is optional; its text goes as typed as the value, not as a note.
   await user.type(field, " Thanks ");

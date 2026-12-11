@@ -756,6 +756,9 @@ func TestDeclineWithADraftDeclinesTheForm(t *testing.T) {
 	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
 		t.Fatalf("answers = %+v, want %+v", client.answers, want)
 	}
+	if m.input.textInput.Value() != "" {
+		t.Fatalf("the declined form's draft stays: %q", m.input.textInput.Value())
+	}
 }
 
 func TestAFormCardStartsOnItsDefaults(t *testing.T) {
