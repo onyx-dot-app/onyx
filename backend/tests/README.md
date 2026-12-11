@@ -34,6 +34,12 @@ uv run --env-file .vscode/.env pytest backend/tests/external_dependency_unit
 
 Full Onyx deployment running. Do not mock Onyx code. Faking an external service
 (for example the scripted LLM server behind the `mock_llm` fixture) is fine.
+
+Integration tests use the mock LLM server. `LLMProviderManager.create` and the
+`llm_provider` fixture make a provider that answers every turn with a fixed
+reply. Use the `mock_llm` fixture to script the replies. Only the provider tests
+in `tests/integration/tests/gateway_clients/` and the nightly provider workflow
+call real LLM providers.
 Prefer this over other test types when possible. Most integration tests exercise
 the product through HTTP API manager helpers under `tests/integration/common_utils`.
 

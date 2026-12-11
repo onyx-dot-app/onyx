@@ -83,10 +83,10 @@ from tests.integration.common_utils.managers.image_generation import (  # noqa: 
 )
 from tests.integration.common_utils.managers.llm_provider import (  # noqa: E402
     LLMProviderManager,
+    set_mock_llm_api_base,
 )
 from tests.integration.common_utils.managers.mock_llm import (  # noqa: E402
     CLAUDE_MOCK_LLM_MODEL_NAME,
-    MockLLMManager,
     MockLLMScript,
 )
 from tests.integration.common_utils.managers.user import (  # noqa: E402
@@ -526,13 +526,23 @@ def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
 
 @pytest.fixture
 def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
+    """The default provider: the mock LLM, answering every turn."""
     return LLMProviderManager.create(user_performing_action=admin_user)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="session", autouse=True)
 def mock_llm_server() -> Generator[str, None, None]:
+    """Serve the mock LLM for the session. Providers that
+    `LLMProviderManager.create` makes without an `api_base` use a script that
+    answers every turn with the default reply."""
     with run_in_thread() as base_url:
-        yield base_url
+        answer_any_turn = MockLLMScript(base_url, "answer-any-turn")
+        set_mock_llm_api_base(answer_any_turn.api_base)
+        try:
+            yield base_url
+        finally:
+            set_mock_llm_api_base(None)
+            answer_any_turn.close()
 
 
 @pytest.fixture
@@ -545,7 +555,7 @@ def mock_llm(
     handle = MockLLMScript(mock_llm_server, uuid4().hex)
     try:
         previous_default = LLMProviderManager.get_default_model(admin_user)
-        provider = MockLLMManager.create(handle.api_base, admin_user)
+        provider = LLMProviderManager.create(admin_user, api_base=handle.api_base)
     except Exception:
         handle.close()
         raise
@@ -553,7 +563,13 @@ def mock_llm(
     yield handle
 
     try:
-        MockLLMManager.delete(provider, previous_default, admin_user)
+        # With no previous default, the mock provider stays the default, so
+        # the delete is forced.
+        if previous_default is not None:
+            LLMProviderManager.set_default(previous_default, admin_user)
+        LLMProviderManager.delete(
+            provider, user_performing_action=admin_user, force=previous_default is None
+        )
         handle.verify()
     finally:
         handle.close()
@@ -565,11 +581,11 @@ def claude_mock_llm(
 ) -> Generator[DATestLLMProvider, None, None]:
     """A provider of a Claude-named model on the test's mock LLM script, beside
     the default. Chats that pick it get the Claude tool family."""
-    provider = MockLLMManager.create(
-        mock_llm.api_base,
+    provider = LLMProviderManager.create(
         admin_user,
-        model_name=CLAUDE_MOCK_LLM_MODEL_NAME,
-        make_default=False,
+        api_base=mock_llm.api_base,
+        default_model_name=CLAUDE_MOCK_LLM_MODEL_NAME,
+        set_as_default=False,
     )
     yield provider
     LLMProviderManager.delete(provider, user_performing_action=admin_user)

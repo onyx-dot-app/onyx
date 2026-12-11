@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from onyx.llm.constants import LlmProviderNames
 from onyx.server.manage.llm.models import (
     ImageModelRequest,
     LLMProviderUpsertRequest,
@@ -37,6 +38,7 @@ def admin_user() -> DATestUser:
 def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
     return LLMProviderManager.create(
         user_performing_action=admin_user,
+        provider=LlmProviderNames.OPENAI,
         api_key="sk-linked-test",
         default_model_name=CHAT_MODEL,
     )
@@ -185,6 +187,7 @@ def test_select_on_private_provider(admin_user: DATestUser) -> None:
     # A private provider's groups limit who can use its image models.
     private_provider = LLMProviderManager.create(
         user_performing_action=admin_user,
+        provider=LlmProviderNames.OPENAI,
         api_key="sk-private-test",
         is_public=False,
         set_as_default=False,

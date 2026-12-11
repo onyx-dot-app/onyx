@@ -73,6 +73,8 @@ Run pytest from the repo root with `uv run`:
 - Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment, no
   mocks. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and the Manager
   classes in `common_utils/` instead of raw `requests`.
+  Integration tests use the mock LLM server. Only the provider tests in `tests/gateway_clients/`
+  and the nightly provider workflow call real LLM providers.
 - Playwright: see `web/AGENTS.md`.
 - A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`, and `CI_OPENAI_SECOND_MODEL` when a test needs two models from one provider.
 

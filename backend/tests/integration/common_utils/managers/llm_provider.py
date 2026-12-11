@@ -1,4 +1,3 @@
-import os
 from uuid import uuid4
 
 from onyx.llm.constants import LlmProviderNames
@@ -8,10 +7,32 @@ from onyx.server.manage.llm.models import (
     LLMProviderView,
     ModelConfigurationUpsertRequest,
 )
-from tests.common.models import CI_OPENAI_MODEL
 from tests.integration.common_utils.constants import API_SERVER_URL, GENERAL_HEADERS
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
+
+MOCK_LLM_MODEL_NAME = "mock-model"
+MOCK_LLM_API_KEY = "sk-mock-llm-server"
+# Deep Research needs at least 50000.
+MOCK_LLM_MAX_INPUT_TOKENS = 200000
+
+_mock_llm_api_base: str | None = None
+
+
+def set_mock_llm_api_base(api_base: str | None) -> None:
+    """Register the mock LLM script that providers use by default. The
+    integration conftest registers one that answers every turn."""
+    global _mock_llm_api_base
+    _mock_llm_api_base = api_base
+
+
+def mock_llm_api_base() -> str:
+    if _mock_llm_api_base is None:
+        raise RuntimeError(
+            "The mock LLM server is not running. The integration conftest "
+            "starts it for each session."
+        )
+    return _mock_llm_api_base
 
 
 class LLMProviderManager:
@@ -31,14 +52,22 @@ class LLMProviderManager:
         model_names: list[str] | None = None,
         router_model_names: list[str] | None = None,
     ) -> DATestLLMProvider:
-        """`model_names` adds visible models beside the default one.
+        """An OpenAI-compatible provider of the model `mock-model` on the mock
+        LLM server, unless the caller names another provider or `api_base`.
+        `model_names` adds visible models beside the default one.
         `router_model_names` adds visible router models."""
-        print(f"Seeding LLM Providers for {user_performing_action.email}...")
+        provider = provider or LlmProviderNames.OPENAI_COMPATIBLE
+        openai_compatible = provider == LlmProviderNames.OPENAI_COMPATIBLE
+        if api_base is None and openai_compatible:
+            api_base = mock_llm_api_base()
+        default_model_name = default_model_name or MOCK_LLM_MODEL_NAME
+        # Other providers take the limit from the model catalog.
+        max_input_tokens = MOCK_LLM_MAX_INPUT_TOKENS if openai_compatible else None
 
         llm_provider = LLMProviderUpsertRequest(
             name=name or f"test-provider-{uuid4()}",
-            provider=provider or LlmProviderNames.OPENAI,
-            api_key=api_key or os.environ["OPENAI_API_KEY"],
+            provider=provider,
+            api_key=api_key or MOCK_LLM_API_KEY,
             api_base=api_base,
             api_version=api_version,
             custom_config=None,
@@ -50,12 +79,12 @@ class LLMProviderManager:
                     ModelConfigurationUpsertRequest(
                         name=model_name,
                         is_enabled=True,
-                        max_input_tokens=None,
+                        max_input_tokens=max_input_tokens,
                         display_name=model_name,
                         supports_image_input=True,
                     )
                     for model_name in [
-                        default_model_name or CI_OPENAI_MODEL,
+                        default_model_name,
                         *(model_names or []),
                     ]
                 ),
@@ -63,7 +92,7 @@ class LLMProviderManager:
                     ModelConfigurationUpsertRequest(
                         name=model_name,
                         is_enabled=True,
-                        max_input_tokens=None,
+                        max_input_tokens=max_input_tokens,
                         display_name=model_name,
                         supports_image_input=True,
                         is_router=True,
@@ -87,7 +116,7 @@ class LLMProviderManager:
             name=response_data["name"],
             provider=response_data["provider"],
             api_key=response_data["api_key"],
-            default_model_name=default_model_name or CI_OPENAI_MODEL,
+            default_model_name=default_model_name,
             is_public=response_data["is_public"],
             is_auto_mode=response_data.get("is_auto_mode", False),
             groups=response_data["groups"],
@@ -102,23 +131,21 @@ class LLMProviderManager:
         )
 
         if set_as_default:
-            if default_model_name is None:
-                default_model_name = CI_OPENAI_MODEL
-            set_default_response = client.post(
-                f"{API_SERVER_URL}/admin/llm/default",
-                json={
-                    "provider_id": response_data["id"],
-                    "model_name": default_model_name,
-                },
-                headers=(
-                    user_performing_action.headers
-                    if user_performing_action
-                    else GENERAL_HEADERS
-                ),
+            LLMProviderManager.set_default(
+                DefaultModel(provider_id=result_llm.id, model_name=default_model_name),
+                user_performing_action,
             )
-            set_default_response.raise_for_status()
 
         return result_llm
+
+    @staticmethod
+    def set_default(default: DefaultModel, user_performing_action: DATestUser) -> None:
+        response = client.post(
+            f"{API_SERVER_URL}/admin/llm/default",
+            json=default.model_dump(),
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
 
     @staticmethod
     def delete(

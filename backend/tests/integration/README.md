@@ -60,10 +60,14 @@ onyx services with a name different from the default `onyx`.
 
 ## Scripting the LLM with `mock_llm`
 
-The `mock_llm` fixture (from `tests/integration/conftest.py`) fakes the LLM provider. The session starts a scripted
-OpenAI-compatible server (`tests/integration/mock_services/mock_llm_server/server.py`) in a thread. For each test,
-the fixture makes a new script and an `openai_compatible` provider (model `mock-model`) that points at it, and sets
-that provider as the default. Requests go through the real provider layer (LiteLLM, streaming, retries).
+Integration tests do not call real LLM providers. The session starts a scripted OpenAI-compatible server
+(`tests/integration/mock_services/mock_llm_server/server.py`) in a thread. `LLMProviderManager.create` and the
+`llm_provider` fixture make an `openai_compatible` provider (model `mock-model`) on a script that answers every turn
+with the default reply. `ImageModelManager.create` and the `image_generation_config` fixture make an image model on
+the same server, which returns one fixed image for each request.
+
+The `mock_llm` fixture scripts the replies. For each test, it makes a new script and a provider that points at it,
+and sets that provider as the default. Requests go through the real provider layer (LiteLLM, streaming, retries).
 
 The fixture yields a `MockLLMScript`. Tell the model what to say with conversations of replies:
 

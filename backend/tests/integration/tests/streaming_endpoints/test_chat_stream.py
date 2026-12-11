@@ -3,8 +3,17 @@ import time
 from onyx.configs.constants import MessageType
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    tool_call_reply,
+)
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.conftest import DocumentBuilderType
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+    ToolCall,
+)
 
 TERMINATED_RESPONSE_MESSAGE = (
     "Response was terminated prior to completion, try regenerating."
@@ -82,12 +91,34 @@ def test_send_message__basic_searches(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
     document_builder: DocumentBuilderType,
+    mock_llm: MockLLMScript,
 ) -> None:
     MESSAGE = "run a search for 'test'. Use the internal search tool."
     SHORT_DOC_CONTENT = "test"
     LONG_DOC_CONTENT = "blah blah blah blah" * 100
 
-    LLMProviderManager.create(user_performing_action=admin_user)
+    searches = [
+        ToolCall(
+            id=f"call_search_{n}",
+            name="internal_search",
+            arguments={"queries": ["test"]},
+        )
+        for n in (1, 2)
+    ]
+    mock_llm.conversation(
+        "chat",
+        *(
+            reply
+            for search in searches
+            for reply in (
+                tool_call_reply(search),
+                Reply(
+                    text="Search done.",
+                    conditions=RequestConditions(has_results_for=[search.id]),
+                ),
+            )
+        ),
+    )
 
     short_doc = document_builder([SHORT_DOC_CONTENT])[0]
 

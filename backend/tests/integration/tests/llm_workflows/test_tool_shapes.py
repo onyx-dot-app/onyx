@@ -30,9 +30,9 @@ from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.llm_provider import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.mock_llm import (
     CLAUDE_MOCK_LLM_MODEL_NAME,
-    MOCK_LLM_MODEL_NAME,
     MockLLMScript,
     tool_call_reply,
 )

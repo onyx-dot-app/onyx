@@ -75,7 +75,6 @@ from tests.integration.common_utils.integration_rows import (
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
 )
 from tests.integration.common_utils.managers.persona import PersonaManager
@@ -2163,8 +2162,11 @@ def extra_model(
 
     def make(model_name: str) -> tuple[MockLLMScript, int]:
         script = MockLLMScript(mock_llm_server, uuid4().hex)
-        provider = MockLLMManager.create(
-            script.api_base, admin_user, model_name=model_name, make_default=False
+        provider = LLMProviderManager.create(
+            admin_user,
+            api_base=script.api_base,
+            default_model_name=model_name,
+            set_as_default=False,
         )
         made.append((script, provider))
         return script, provider.model_configuration_ids[0]
