@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Aguardando aprovação",
+          "waitingForApproval": "Aguardando aprovação...",
           "waitingForAnswer": "Aguardando sua resposta",
           "waitingForOwnerApproval": "Aguardando a aprovação do proprietário",
           "waitingForOwnerAnswer": "Aguardando a resposta do proprietário",
@@ -12925,9 +12925,7 @@
             "rejected": "Não executada: rejeitada",
             "disabled": "Não executada: bloqueada por política",
             "cancelled": "Não executada: cancelada"
-          },
-          "approved": "Aprovada",
-          "rejected": "Rejeitada"
+          }
         }
       },
       "toolConnect": {

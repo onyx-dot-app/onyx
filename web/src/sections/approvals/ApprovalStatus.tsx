@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Presence, Text } from "@opal/components";
+import { Presence } from "@opal/components";
 import { TextLoader } from "@opal/loaders";
 import { useToolRequestUi, type ApprovalState } from "@/lib/chat/toolApprovals";
 
@@ -14,10 +14,10 @@ interface ApprovalStatusProps {
 }
 
 /**
- * The state of a step's approval request, on the step's row. A waiting
- * request shimmers: grey, or blue while the dock shows its card, so the user
- * sees which step the card is for. An approved request is green, a rejected
- * one red. Every state uses one font.
+ * A step's waiting approval request, on the step's row: a grey shimmer, or
+ * blue while the dock shows its card, so the user sees which step the card is
+ * for. An approved or rejected request moves its status out leftward and
+ * shows nothing (a rejected step's icon turns into a red warning).
  */
 export default function ApprovalStatus({
   requestId,
@@ -28,27 +28,17 @@ export default function ApprovalStatus({
   const focused = useToolRequestUi(
     (store) => store.shownRequestId === requestId
   );
-  // A new state swaps in; the grey and blue of a waiting request cross-fade
-  // (`TextLoader` animates its colour).
+  // The grey and blue of a waiting request cross-fade (`TextLoader` animates
+  // its colour); a decision moves it out leftward (toward the start).
   return (
-    <Presence.Swap swapKey={state} axis="inline">
-      {state === "waiting" ? (
-        <TextLoader
-          font="figure-small-label"
-          color={focused ? "info" : "default"}
-          truncate
-        >
-          {t(owner ? "waitingForOwnerApproval" : "waitingForApproval")}
-        </TextLoader>
-      ) : (
-        <Text
-          font="figure-small-label"
-          color={state === "rejected" ? "status-error-05" : "status-success-05"}
-          maxLines={1}
-        >
-          {t(state)}
-        </Text>
-      )}
-    </Presence.Swap>
+    <Presence show={state === "waiting"} from="end" to="start" width="fit">
+      <TextLoader
+        font="figure-small-label"
+        color={focused ? "info" : "default"}
+        truncate
+      >
+        {t(owner ? "waitingForOwnerApproval" : "waitingForApproval")}
+      </TextLoader>
+    </Presence>
   );
 }

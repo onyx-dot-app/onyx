@@ -269,7 +269,13 @@ export function stepRequestState(
       decided = { kind: "approval", requestId: entry.id, state: "rejected" };
       continue;
     }
-    if (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome)) {
+    // A decision this client made counts as approved until its resolution
+    // says otherwise (a local rejection already ended the request), so the
+    // step's waiting status can leave without a gap.
+    if (
+      state?.kind === "decided" ||
+      (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome))
+    ) {
       decided = { kind: "approval", requestId: entry.id, state: "approved" };
       continue;
     }

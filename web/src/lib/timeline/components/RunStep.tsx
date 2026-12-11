@@ -150,10 +150,16 @@ export function RunStep({
       }
     : { expandable: false as const };
 
+  // A rejected approval shows as the step's red warning icon, with no text.
+  const rejected = typeof note === "object" && note.state === "rejected";
   return (
     <div ref={rowRef} data-run-step-id={id}>
       <Line
-        icon={statusIcon(status) ?? icon ?? STEP_ICONS.thinking}
+        icon={
+          rejected
+            ? STEP_ICONS.rejected
+            : (statusIcon(status) ?? icon ?? STEP_ICONS.thinking)
+        }
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}

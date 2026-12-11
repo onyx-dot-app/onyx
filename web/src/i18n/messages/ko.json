@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "승인 대기 중",
+          "waitingForApproval": "승인 대기 중...",
           "waitingForAnswer": "답변을 기다리는 중",
           "waitingForOwnerApproval": "소유자의 승인을 기다리는 중",
           "waitingForOwnerAnswer": "소유자의 답변을 기다리는 중",
@@ -12925,9 +12925,7 @@
             "rejected": "실행 안 됨: 거부됨",
             "disabled": "실행 안 됨: 정책으로 차단됨",
             "cancelled": "실행 안 됨: 취소됨"
-          },
-          "approved": "승인됨",
-          "rejected": "거부됨"
+          }
         }
       },
       "toolConnect": {

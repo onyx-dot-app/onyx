@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "承認待ち",
+          "waitingForApproval": "承認待ち...",
           "waitingForAnswer": "あなたの回答を待っています",
           "waitingForOwnerApproval": "所有者の承認を待っています",
           "waitingForOwnerAnswer": "所有者の回答を待っています",
@@ -12925,9 +12925,7 @@
             "rejected": "未実行: 拒否",
             "disabled": "未実行: ポリシーによりブロック",
             "cancelled": "未実行: キャンセル"
-          },
-          "approved": "承認済み",
-          "rejected": "拒否済み"
+          }
         }
       },
       "toolConnect": {

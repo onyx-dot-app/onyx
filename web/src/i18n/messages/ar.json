@@ -12917,7 +12917,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "بانتظار الموافقة",
+          "waitingForApproval": "بانتظار الموافقة...",
           "waitingForAnswer": "بانتظار إجابتك",
           "waitingForOwnerApproval": "بانتظار موافقة المالك",
           "waitingForOwnerAnswer": "بانتظار إجابة المالك",
@@ -12925,9 +12925,7 @@
             "rejected": "لم يُنفَّذ: مرفوض",
             "disabled": "لم يُنفَّذ: محظور بموجب السياسة",
             "cancelled": "لم يُنفَّذ: أُلغي"
-          },
-          "approved": "تمت الموافقة",
-          "rejected": "مرفوض"
+          }
         }
       },
       "toolConnect": {
