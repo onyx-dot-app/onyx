@@ -148,8 +148,9 @@ Without them and without KVM nodes, chat shows no sandbox tools.
 
 Sandbox pods use the `onyxdotapp/craft-runtime:<version>-container` image. Each pod:
 
-- runs the `sandbox` container as UID 1000 with no capabilities, no privilege escalation,
-  and the `RuntimeDefault` seccomp profile;
+- runs the `sandbox` container as root with only `SETUID`, `SETGID`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`
+  and `KILL`, to run each chat's commands as their own user with no capabilities. No privilege escalation;
+  the `RuntimeDefault` seccomp profile;
 - has no ServiceAccount token;
 - sends all egress through the sandbox proxy. The chart adds NetworkPolicies for this;
 - has a `sandbox-init` init container that installs the proxy CA and the firewall rules, then exits. It runs as root

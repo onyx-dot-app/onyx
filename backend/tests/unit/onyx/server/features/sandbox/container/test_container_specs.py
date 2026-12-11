@@ -129,7 +129,7 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
     assert volumes["workspaces"].empty_dir is not None
     secret = volumes["daemon-files"].secret
     assert secret.secret_name == daemon_secret_name(spec.name)
-    assert secret.default_mode == 0o440
+    assert secret.default_mode == 0o400
     assert {item.key for item in secret.items} == {"key", "tls.crt", "tls.key"}
 
     template_spec = core_api.read_namespaced_pod_template.return_value.template.spec
@@ -159,13 +159,9 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
     assert kwargs["command"] == ["/usr/local/bin/sandbox-entrypoint", *_DAEMON_ARGS]
     assert kwargs["user"] == "0:0"
     assert kwargs["cap_drop"] == ["ALL"]
-    assert sorted(kwargs["cap_add"]) == [
-        "CHOWN",
-        "NET_ADMIN",
-        "SETGID",
-        "SETPCAP",
-        "SETUID",
-    ]
+    assert sorted(kwargs["cap_add"]) == sorted(
+        "NET_ADMIN SETPCAP SETUID SETGID CHOWN DAC_OVERRIDE FOWNER FSETID KILL".split()
+    )
     assert kwargs["security_opt"] == ["no-new-privileges:true"]
     assert kwargs["privileged"] is False
     assert kwargs["network"] == "onyx_craft_sandbox"
@@ -175,13 +171,12 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
     assert kwargs["restart_policy"] == {"Name": "unless-stopped"}
     assert "runtime" not in kwargs
     assert "ports" not in kwargs
-    # Only the proxy CA, read-only: no Docker socket, no host paths.
-    assert kwargs["volumes"] == {
-        "sandbox_proxy_ca": {"bind": "/sandbox-ca", "mode": "ro"}
-    }
+    # Only the proxy CA certificate: no CA key, Docker socket or host path.
+    assert "volumes" not in kwargs
+    assert [m["VolumeOptions"] for m in kwargs["mounts"]] == [{"Subpath": "ca.crt"}]
     env = kwargs["environment"]
     assert env["SANDBOX_PROXY_HOST"] == "sandbox-proxy"
-    assert env["SANDBOX_PROXY_BOOTSTRAP_MODE"] == "entrypoint"
+    assert env["SANDBOX_PROXY_BOOTSTRAP_MODE"] == "entrypoint-root"
     assert env["HTTPS_PROXY"].startswith("http://sandbox-proxy:")
     labels = kwargs["labels"]
     assert labels[LABEL_DOCKER_COMPONENT] == "craft-sandbox"

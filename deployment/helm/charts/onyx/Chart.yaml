@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.15.1
+version: 0.15.2
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,13 +20,11 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: changed
-      description: inferenceCapability.numThreads and indexCapability.numThreads
-        set OMP_NUM_THREADS on the model server. Torch reads OMP_NUM_THREADS in
-        every model server image, so the thread count applies to each Onyx
-        version that the chart deploys. The chart sets it only on a model
-        server without resources.limits.cpu. Keep numThreads at or below the
-        physical cores of the node.
+    - kind: security
+      description: The harness sandbox pod runs its guest daemon as root with
+        only the SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, FSETID and KILL
+        capabilities, so each chat runs as its own user. The pod has no
+        fsGroup, so the daemon key stays readable only by root.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

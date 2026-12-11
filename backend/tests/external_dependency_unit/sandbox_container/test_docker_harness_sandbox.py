@@ -34,7 +34,10 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
 from onyx.server.features.sandbox import fair_use
-from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
+from onyx.server.features.sandbox.container.docker_runtime import (
+    DOCKER_API_VERSION,
+    DockerRuntime,
+)
 from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
     IdleStopOutcome,
@@ -127,7 +130,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def docker_client() -> Generator[DockerClient, None, None]:
-    client = DockerClient(base_url=f"unix://{_DOCKER_SOCKET}")
+    client = DockerClient(
+        base_url=f"unix://{_DOCKER_SOCKET}", version=DOCKER_API_VERSION
+    )
     yield client
     client.close()
 
@@ -178,7 +183,8 @@ def proxy_ca_volume(docker_client: DockerClient) -> Generator[str, None, None]:
     try:
         docker_client.containers.run(
             _IMAGE,
-            entrypoint=["sh", "-c", 'printf "%s" "$CA" > /ca/ca.crt'],
+            # The proxy keeps its key there too.
+            entrypoint=["sh", "-c", 'printf "%s" "$CA" > /ca/ca.crt; : > /ca/ca.key'],
             command=[],
             environment={"CA": new_daemon_credentials().cert_pem},
             user="0:0",
@@ -280,7 +286,7 @@ def test_exec_stdin_and_interrupt(
     assert done.exit_code == 0
     assert done.head.split() == [
         "hello",
-        "1000",
+        "20000",
         f"/home/onyx/workspaces/{ref.session_id}",
     ]
 
@@ -467,12 +473,44 @@ def test_a_pre_tool_use_hook_denies_or_changes_a_call(
 
 
 def test_the_proxy_ca_is_in_the_browser_trust_store(
-    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    tenant_cache: CacheBackend,
+    docker_client: DockerClient,
 ) -> None:
     ref = new_ref()
-    listed = _run(sandbox.exec_command(ref, 'certutil -L -d "sql:$HOME/.pki/nssdb"'))
-    assert listed.exit_code == 0
-    assert "sandbox-proxy" in listed.head
+    _run(sandbox.exec_command(ref, "true"))
+    record = get_container_record(tenant_cache, ref.sandbox_id)
+    assert record is not None
+    code, out = docker_client.containers.get(record.name).exec_run(
+        "sh -c 'ls -A /sandbox-ca && certutil -L -d sql:$HOME/.pki/nssdb'",
+        user="onyx-browser",
+    )
+    assert code == 0 and cast(bytes, out).startswith(b"ca.crt\n"), out
+    assert b"sandbox-proxy" in cast(bytes, out)
+
+
+def test_a_chat_cannot_reach_the_files_of_another_chat(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref_a = new_ref()
+    ref_b = ref_a.model_copy(update={"session_id": uuid4()})
+    b, b_results = ref_b.session_id, f"/tmp/onyx/tool-results/{ref_b.session_id}"
+    sandbox.write_file(ref_b, "secret.txt", b"secret-b")
+    sandbox.write_file(ref_b, f"{b_results}/m1.txt", b"result-b")
+    uid_b = _run(sandbox.exec_command(ref_b, "id -u")).head.strip()
+    probes = f"""ls /home/onyx/workspaces; cat /home/onyx/workspaces/{b}/secret.txt
+        echo x > /home/onyx/workspaces/{b}/planted; ls /tmp/onyx/tool-results
+        cat {b_results}/m1.txt; ls /home/onyx/homes/{uid_b}; ls /home/onyx-browser
+        cat /run/craft-fc/daemon/key"""
+    script = "".join(
+        f"({p}) 2>/dev/null >&2 && echo open: {p}\n"
+        for line in probes.splitlines()
+        for p in line.strip().split("; ")
+    )
+    # Only A's own uid prints: no probe opens.
+    out = _run(sandbox.exec_command(ref_a, f"id -u\n{script}")).head.split()
+    assert len(out) == 1 and out != [uid_b], out
 
 
 def test_egress_is_locked_down(

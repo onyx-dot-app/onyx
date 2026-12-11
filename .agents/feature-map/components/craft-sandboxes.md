@@ -65,8 +65,7 @@ This component owns:
   (uid 20000 and up, the owner of the session directory, with its own HOME
   in `/home/onyx/homes`), so a chat cannot read or change the files or tool
   results of another chat. Commands with no session run as the sandbox user
-  (uid 1000, `--command-user`). Container sandboxes run everything as uid
-  1000. `BrowserStart` and `BrowserStop` run the browser
+  (uid 1000, `--command-user`), also in containers. `BrowserStart` and `BrowserStop` run the browser
   service, which owns the tabs of each chat, and the one headless Chrome per
   VM that the service launches over a pipe (no DevTools port). The daemon
   owns both outside the command cgroups, so they outlive each command. They
@@ -116,7 +115,8 @@ assets, without OpenCode or the Python sidecar. The existing converter
 adds init, the static Go daemon and relay, overlays, and the rootfs manifest.
 Its `container` target (`craft-runtime:<tag>-container`) adds the guest
 daemon, `firewall-init` and iptables for one sandbox per container where there
-is no KVM. There the daemon runs as uid 1000 in `--container` mode, on TCP with
+is no KVM. There the daemon runs as root with 7 capabilities (`firewall-init`
+`entrypoint-root` mode or the PodTemplate), in `--container` mode, on TCP with
 TLS and a key from `--key-file` (no node agent, no `SetKey` race); Init skips
 the clock and entropy. The container backend uses it.
 In a Firecracker VM, managed content mounts on read-only, noexec drives at
@@ -364,6 +364,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `SANDBOX_HARNESS_POD_TEMPLATE` plus an overlay, a daemon Secret owned by
   the pod) or `.../container/docker_runtime.py:DockerRuntime` (Compose,
   `firewall-init` entrypoint, `pids_limit`, optional `SANDBOX_DOCKER_RUNTIME`).
+  It mounts only `ca.crt` of the proxy CA volume; its client pins API 1.45
+  (Docker 26), so an older engine fails instead of mounting `ca.key`.
   The image is the craft-runtime `container` target; the guest daemon
   listens on TCP with TLS, and the client pins a self-signed certificate
   made per container (`.../container/tls.py`). The container record
@@ -659,7 +661,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `deployment/helm/charts/onyx/templates/harness-sandbox-podtemplate.yaml`.
   Add to `overlay_harness_pod` only a value that differs per pod
   ([[#pod-fields-in-helm]]). A new Kubernetes API call needs its verb in the
-  chart's sandbox RBAC ([[#pods-watch-rbac]]).
+  chart's sandbox RBAC ([[#pods-watch-rbac]]). No `fsGroup`: it makes the
+  daemon key group-readable.
 - `investigate-craft-fails-to-start` **Investigate a container sandbox that fails to start.** Read the
   start error in the log of the process that ran the sandbox tool call
   (`ContainerHarnessSandbox`). On Kubernetes, run
@@ -677,8 +680,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   KVM with the pinned guest kernel. Container smoke and rootfs conversion
   alone do not establish VM tool coverage.
 - Container image: `deployment/craft-runtime/check-container.sh` runs the
-  daemon in the `container` target (as uid 1000, and through `firewall-init`)
-  and calls it over TLS (`microvm/internal/guestd/containertest`).
+  daemon in the `container` target (as root, and through `firewall-init`)
+  and calls it over TLS (`microvm/internal/guestd/containertest`), with
+  cross-chat probes.
   `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
 - Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`

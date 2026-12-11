@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Checks the craft-runtime container image: starts the guest daemon in it
 # and calls it over TLS (microvm/internal/guestd/containertest).
-#   1. Kubernetes shape: uid 1000, no capabilities (firewall-init runs in an
-#      init container there, so it is not part of this case).
-#   2. Docker shape: firewall-init in entrypoint mode locks egress down to a
-#      proxy address, then drops to uid 1000 and starts the daemon.
+#   1. Kubernetes shape: root with the daemon capabilities (firewall-init
+#      runs in an init container there, so it is not part of this case).
+#   2. Docker shape: firewall-init in entrypoint-root mode locks egress down
+#      to a proxy address, then starts the daemon.
 # Needs docker, openssl and Go (microvm/go.mod).
 # CHECK_CONTAINER_RUNTIME (for example runsc) runs the sandbox containers on
 # that OCI runtime. CHECK_CONTAINER_EXTRA_CAPS (space-separated) adds
@@ -27,7 +27,7 @@ trap cleanup EXIT
 
 log() { echo "[check-container] $*" >&2; }
 
-# The container user (uid 1000) reads these through a read-only mount.
+# The daemon (root) reads these through a read-only mount.
 chmod 0755 "${work}"
 mkdir -m 0755 "${work}/daemon" "${work}/ca"
 openssl rand -hex 32 >"${work}/daemon/key"
@@ -36,7 +36,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -keyout "${work}/daemon/tls.key" -out "${work}/daemon/tls.crt" 2>/dev/null
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=check-proxy-ca -keyout "${work}/ca/ca.key" -out "${work}/ca/ca.crt" 2>/dev/null
-chmod 0644 "${work}"/daemon/* "${work}/ca/ca.crt"
+chmod 0644 "${work}/ca/ca.crt" "${work}/daemon/tls.crt"
+chmod 0600 "${work}/daemon/key" "${work}/daemon/tls.key"
 
 daemon_args=(--listen tcp:0.0.0.0:8052 --key-file /run/craft-fc/daemon/key
   --tls-cert /run/craft-fc/daemon/tls.crt --tls-key /run/craft-fc/daemon/tls.key)
@@ -77,24 +78,28 @@ check() {
   docker logs "${cid}" 2>&1 | tail -n 20 >&2
 }
 
-log "the entrypoint refuses root"
+log "the entrypoint refuses uid 1000"
 # A bad --listen makes a daemon that the guard lets through exit at once;
 # only the guard prints the diagnostic.
-if out=$(docker run --rm "${runtime_args[@]}" --user 0:0 "${image}" --listen none 2>&1); then
-  log "FAIL: the entrypoint started as root"
+if out=$(docker run --rm "${runtime_args[@]}" --user 1000:1000 "${image}" --listen none 2>&1); then
+  log "FAIL: the entrypoint started as uid 1000"
   exit 1
 fi
-if [[ "${out}" != *"run as uid 1000, not root"* ]]; then
-  log "FAIL: the entrypoint did not refuse root: ${out}"
+if [[ "${out}" != *"run as root"* ]]; then
+  log "FAIL: the entrypoint did not refuse uid 1000: ${out}"
   exit 1
 fi
 
-check pod 0 --user 1000:1000 "${image}" "${daemon_args[@]}"
+daemon_caps=()
+for cap in SETUID SETGID CHOWN DAC_OVERRIDE FOWNER FSETID KILL; do daemon_caps+=(--cap-add "${cap}"); done
 
-check docker 1 --user 0:0 --cap-add NET_ADMIN --cap-add SETPCAP --cap-add SETUID \
-  --cap-add SETGID --cap-add CHOWN "${extra_caps[@]}" \
+# 0777 mounts, as Kubernetes emptyDirs.
+check pod 0 --user 0:0 "${daemon_caps[@]}" --tmpfs /home/onyx/workspaces:mode=0777 \
+  --tmpfs /var/lib/onyx/skills:mode=0777 "${image}" "${daemon_args[@]}"
+
+check docker 1 --user 0:0 --cap-add NET_ADMIN --cap-add SETPCAP "${daemon_caps[@]}" "${extra_caps[@]}" \
   --env SANDBOX_PROXY_HOST=192.0.2.1 --env SANDBOX_PROXY_PORT=3128 \
-  --env SANDBOX_PROXY_BOOTSTRAP_MODE=entrypoint \
+  --env SANDBOX_PROXY_BOOTSTRAP_MODE=entrypoint-root \
   --volume "${work}/ca:/sandbox-ca:ro" \
   --entrypoint /usr/local/bin/firewall-init "${image}" \
   /usr/local/bin/sandbox-entrypoint "${daemon_args[@]}"

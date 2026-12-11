@@ -9,7 +9,7 @@ It is faster for general sandbox iteration.
 
 ## Prerequisites
 
-- Docker with at least 8 CPU and 16 GB.
+- Docker Engine 26 or later, with at least 8 CPU and 16 GB.
 - The [CONTRIBUTING.md](../../../../../../../CONTRIBUTING.md) prerequisites, including `.venv` and `.vscode/.env`.
 - A local harness sandbox image (`onyxdotapp/craft-runtime:dev-container`):
 

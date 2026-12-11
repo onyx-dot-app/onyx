@@ -140,7 +140,8 @@ The header of `docker-compose.onyx-lite.yml` lists the profiles.
 
 Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
 On Docker Compose, each sandbox is a Docker container. Onyx does not run Firecracker on Docker Compose.
-Chat sandboxes need Onyx v6 or later. They are off by default.
+Chat sandboxes need Onyx v6 or later and Docker Engine 26 or later. They are off by default.
+With an older engine (see `docker version`, `Server`), no sandbox starts.
 
 <Warning>
   The sandbox overlay mounts the Docker socket on `api_server`, `background`, and `sandbox-proxy`.

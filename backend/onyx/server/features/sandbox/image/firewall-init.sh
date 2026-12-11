@@ -5,6 +5,8 @@
 #   initcontainer — K8s initContainer; runs steps then exits 0.
 #   entrypoint    — docker-compose entrypoint; runs steps then execs the real
 #                   entrypoint as UID 1000 via setpriv.
+#   entrypoint-root — as entrypoint, but stays root without NET_ADMIN and
+#                   SETPCAP (the harness guest daemon switches users itself).
 #
 # Required env: SANDBOX_PROXY_HOST, SANDBOX_PROXY_PORT, SANDBOX_PROXY_BOOTSTRAP_MODE.
 # Optional env: SANDBOX_PROXY_CA_BUNDLE_SRC (default /sandbox-ca/ca.crt),
@@ -29,7 +31,7 @@ PROXY_IP=""
 PROXY_TABLE="iptables"
 
 case "$SANDBOX_PROXY_BOOTSTRAP_MODE" in
-    initcontainer|entrypoint) ;;
+    initcontainer|entrypoint|entrypoint-root) ;;
     *) die "unknown SANDBOX_PROXY_BOOTSTRAP_MODE=$SANDBOX_PROXY_BOOTSTRAP_MODE" ;;
 esac
 
@@ -50,7 +52,7 @@ fi
 for bin in "${required_bins[@]}"; do
     command -v "$bin" >/dev/null 2>&1 || die "required binary '$bin' missing"
 done
-if [[ "$SANDBOX_PROXY_BOOTSTRAP_MODE" == "entrypoint" ]] \
+if [[ "$SANDBOX_PROXY_BOOTSTRAP_MODE" == entrypoint* ]] \
         && ! command -v setpriv >/dev/null 2>&1; then
     die "entrypoint mode requires setpriv (util-linux); not found"
 fi
@@ -187,5 +189,10 @@ case "$SANDBOX_PROXY_BOOTSTRAP_MODE" in
         HOME=/home/sandbox USER=sandbox \
             exec setpriv --reuid=1000 --regid=1000 --init-groups \
             --bounding-set=-all -- "$@"
+        ;;
+    entrypoint-root)
+        [[ "$#" -ge 1 ]] || die "entrypoint-root mode requires the real entrypoint as args"
+        log "entrypoint-root mode: dropping NET_ADMIN and SETPCAP, exec'ing as root: $*"
+        HOME=/root exec setpriv --bounding-set=-net_admin,-setpcap --inh-caps=-all -- "$@"
         ;;
 esac
