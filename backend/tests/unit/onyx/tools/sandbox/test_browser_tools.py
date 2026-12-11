@@ -146,6 +146,27 @@ def test_open_and_snapshot_map_their_arguments() -> None:
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example\n- link'
 
 
+def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
+    png = b"\x89PNG\r\n"
+    turn, sandbox = _turn(
+        {"tab": {"id": "t2"}, "text": "Title: Example", "screenshot": "iVBORw0K"}
+    )
+    result = BrowserSnapshotTool(SandboxBrowser(turn))._run(
+        _invocation({"screenshot_path": "shots/page.png"}), MagicMock()
+    )
+    assert sandbox.browser_call.call_args.args[1:] == ("snapshot", {"screenshot": True})
+    ref, path, data = sandbox.write_file.call_args.args
+    assert (path, data) == ("shots/page.png", png)
+    assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example'
+
+    turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
+    with pytest.raises(ToolCallException):
+        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+            _invocation({"screenshot_path": "page.png"}), MagicMock()
+        )
+    sandbox.write_file.assert_not_called()
+
+
 def test_evaluate_keeps_its_description_from_the_service() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}, "value": 3})
     result = BrowserEvaluateTool(SandboxBrowser(turn))._run(

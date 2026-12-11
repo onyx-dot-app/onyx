@@ -578,15 +578,20 @@ class SandboxDaemonClient:
     # Browser: the VM's one Chrome and its browser service, owned by the
     # daemon (BROWSER_SERVICE_PORT in browser_protocol).
 
-    def browser_start(self, *, profile_session_id: str) -> int:
+    def browser_start(
+        self, *, profile_session_id: str, chat_session_id: str = ""
+    ) -> int:
         """Make sure that Chrome, with the profile in the session directory
-        `profile_session_id/chrome`, and the browser service run. Returns the
-        browser service protocol that the daemon relays, 0 for none. A daemon
-        without a browser raises UNIMPLEMENTED; a failed start
-        BROWSER_START_FAILED."""
+        `profile_session_id/chrome`, and the browser service run, and that the
+        directory of `chat_session_id` exists. Returns the browser service
+        protocol that the daemon relays, 0 for none. A daemon without a
+        browser raises UNIMPLEMENTED; a failed start BROWSER_START_FAILED."""
         try:
             r = self._stub.BrowserStart(
-                sandboxd_pb2.BrowserStartRequest(profile_session_id=profile_session_id),
+                sandboxd_pb2.BrowserStartRequest(
+                    profile_session_id=profile_session_id,
+                    chat_session_id=chat_session_id,
+                ),
                 metadata=self._authed(),
                 timeout=_BROWSER_START_TIMEOUT_SECONDS,
             )
