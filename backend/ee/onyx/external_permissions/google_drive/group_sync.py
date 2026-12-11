@@ -149,6 +149,10 @@ def _get_all_folders(
             )
 
     def _list_user(user_email: str) -> Iterator[FolderInfo | SyncEntityFailure]:
+        # A worker whose crawl stopped takes the next queued user, and the
+        # listing would read a page before the per-folder check sees the stop.
+        if stop.is_set():
+            return
         try:
             yield from _get_all_folders_for_user(user_email)
         except TimeoutError:

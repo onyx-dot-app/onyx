@@ -97,6 +97,46 @@ def test_failed_crawl_stops_the_other_users_crawls(
     assert endless_crawl_pulls > 0
 
 
+@patch.object(group_sync, "CRAWL_WORKERS", 2)
+@patch.object(group_sync, "get_modified_folders")
+def test_failed_crawl_starts_no_queued_users(
+    mock_get_modified_folders: MagicMock,
+) -> None:
+    """One worker is held by an endless crawl while the other fails five
+    users, which fails the sync. When the endless crawl stops, its worker
+    must not start the users still in the queue."""
+    bad_users = [f"bad-{i}@a.com" for i in range(5)]
+    queued_users = [f"queued-{i}@a.com" for i in range(3)]
+
+    def _folders(ops: Any, user_email: str) -> Iterator[dict[str, Any]]:  # noqa: ARG001
+        if user_email in bad_users:
+            raise RuntimeError("drive unavailable")
+        while True:
+            yield _folder("same-folder")
+
+    mock_get_modified_folders.side_effect = _folders
+    connector = MagicMock()
+    connector._get_all_user_emails.return_value = [
+        "endless@a.com",
+        *bad_users,
+        *queued_users,
+    ]
+
+    with pytest.raises(RuntimeError, match="Too many failed folder fetches"):
+        list(
+            group_sync._get_all_folders(
+                google_drive_connector=connector,
+                skip_folders_without_permissions=True,
+                deadline=time.monotonic() + 30,
+            )
+        )
+
+    started = {
+        call.kwargs["user_email"] for call in mock_get_modified_folders.call_args_list
+    }
+    assert started.isdisjoint(queued_users)
+
+
 def test_google_groups_members_are_listed_in_parallel() -> None:
     groups = ["g1@a.com", "g2@a.com", "g3@a.com"]
     barrier = threading.Barrier(len(groups), timeout=_BARRIER_TIMEOUT_SECONDS)
