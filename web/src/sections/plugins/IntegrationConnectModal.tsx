@@ -9,6 +9,7 @@ import { SvgCheckCircle, SvgKey, SvgPlug } from "@opal/icons";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 
 interface IntegrationConnectModalProps {
   integrations: readonly MemberIntegration[];
@@ -44,8 +45,6 @@ export default function IntegrationConnectModal({
             {integrations.map((integration) => {
               const { access } = integration;
               const connected = access.state === "connected";
-              const reason = stateCopy.memberReason(access);
-              const reasonColor = stateCopy.memberReasonColor(access.reason);
               return (
                 <Card key={integration.id} padding={3} border="solid">
                   <ContentAction
@@ -53,11 +52,9 @@ export default function IntegrationConnectModal({
                     color={connected ? "success" : "default"}
                     title={integration.name}
                     description={
-                      reason === null
+                      stateCopy.memberReason(access) === null
                         ? stateCopy.memberLabel(access.state)
-                        : reasonColor === "text-03"
-                          ? reason
-                          : richNodes(<Text color={reasonColor}>{reason}</Text>)
+                        : richNodes(<MemberReasonText access={access} />)
                     }
                     padding={0}
                     rightChildren={

@@ -6,6 +6,7 @@ import { Section } from "@opal/layouts";
 import { useRequiredBadge } from "@/sections/customize/CustomizeList";
 import type { AuthMode, MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton, {
   type CatalogEntryTarget,
 } from "@/sections/plugins/IntegrationConnectButton";
@@ -141,13 +142,7 @@ export function IntegrationStatus({ integration }: IntegrationStatusProps) {
           gap={0.25}
           height="auto"
         >
-          <Text
-            as="p"
-            font="secondary-body"
-            color={stateCopy.memberReasonColor(access.reason)}
-          >
-            {reason}
-          </Text>
+          <MemberReasonText access={access} />
           {serviceMessage && (
             <IconTooltip
               tooltip={serviceMessage}

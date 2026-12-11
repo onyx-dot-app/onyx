@@ -25,6 +25,7 @@ import { integrationDetailHref } from "@/lib/integrations/utils";
 import { isSilentOAuthOutcome, oauthFailureDetail } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
 
 /** A catalog entry to set up. */
@@ -240,12 +241,9 @@ export default function IntegrationConnectButton({
   if (!integration) {
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
-      <Text as="p" font="secondary-body" color="text-03">
-        {stateCopy.memberReason({
-          state: "not_available",
-          reason: "not_set_up",
-        }) ?? ""}
-      </Text>
+      <MemberReasonText
+        access={{ state: "not_available", reason: "not_set_up" }}
+      />
     );
   }
   const { access } = integration;
@@ -255,15 +253,7 @@ export default function IntegrationConnectButton({
     (access.state === "not_connected" && connectStep(integration) === null)
   ) {
     if (access.can_manage && stateCopy.needsSetup(access)) return setUpButton;
-    return hideReason ? null : (
-      <Text
-        as="p"
-        font="secondary-body"
-        color={stateCopy.memberReasonColor(access.reason)}
-      >
-        {stateCopy.memberReason(access) ?? ""}
-      </Text>
-    );
+    return hideReason ? null : <MemberReasonText access={access} />;
   }
   if (access.state === "connected") {
     if (!allowDisconnect || access.required) return null;

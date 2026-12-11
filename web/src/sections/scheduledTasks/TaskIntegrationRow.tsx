@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, InputSwitch, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { SvgShield } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichNodes } from "@opal/types";
 import { richNodes } from "@opal/utils";
 import {
   useIntegrationViewProblem,
@@ -20,21 +20,25 @@ import { taskActionPolicy } from "@/lib/scheduledTasks/utils";
 import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
-interface IntegrationLineProps {
+type IntegrationLineProps = {
   icon: IconFunctionComponent;
   name: string;
-  status: string;
-  /** Shows the status as a warning. */
-  warning?: boolean;
   children?: ReactNode;
-}
+} & (
+  | { status: string | RichNodes; warning?: never }
+  | {
+      status: string;
+      /** Shows the status as a warning. */
+      warning: boolean;
+    }
+);
 
 /** One integration in a task's lists: logo, name, status and its controls. */
 export function IntegrationLine({
   icon,
   name,
   status,
-  warning = false,
+  warning,
   children,
 }: IntegrationLineProps) {
   return (

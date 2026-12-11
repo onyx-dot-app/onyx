@@ -16,6 +16,7 @@ import type { PluginNeed } from "@/lib/plugins/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import {
   integrationLogo,
   serverBrandLogo,
@@ -92,13 +93,7 @@ function NeedControl({
       {setUpCopy("setUp")}
     </Button>
   ) : (
-    <Text
-      as="p"
-      font="secondary-body"
-      color={stateCopy.memberReasonColor(access.reason)}
-    >
-      {stateCopy.memberReason(access) ?? ""}
-    </Text>
+    <MemberReasonText access={access} />
   );
 }
 

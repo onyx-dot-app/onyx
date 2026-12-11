@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useParams, usePathname, useSearchParams } from "@opal/navigation";
@@ -28,6 +27,7 @@ import {
 } from "@/sections/integrations/integrationLogo";
 import { integrationSearchText } from "@/lib/customize/integrations";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import { IntegrationCardControl } from "@/sections/customize/IntegrationAccessControls";
@@ -124,7 +124,6 @@ export default function CustomizeIntegrationsPage() {
     }
     const { integration } = item;
     const text = description(item);
-    const textColor = stateCopy.memberReasonColor(integration.access.reason);
     const entry =
       integration.catalog_key === null
         ? undefined
@@ -134,9 +133,9 @@ export default function CustomizeIntegrationsPage() {
       icon: entry ? catalogLogo(entry) : integrationLogo(integration),
       title: integration.name,
       description:
-        text === undefined || textColor === "text-03"
-          ? text
-          : richNodes(<Text color={textColor}>{text}</Text>),
+        text === stateCopy.memberReason(integration.access)
+          ? richNodes(<MemberReasonText access={integration.access} />)
+          : text,
       href: integrationHref(integration.id),
       control: (
         <IntegrationCardControl

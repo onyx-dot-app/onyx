@@ -24,6 +24,7 @@ import { checkUserIsNoAuthUser, logout } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 
 const LOGO_SIZE_PX = 44;
 interface RequiredIntegrationGateProps {
@@ -255,9 +256,6 @@ interface GateRowProps {
 function GateRow({ integration, returnPath }: GateRowProps) {
   const stateCopy = useIntegrationStateCopy();
   const connected = integration.access.state === "connected";
-  const note = connected
-    ? stateCopy.memberLabel("connected")
-    : stateCopy.memberReason(integration.access);
   return (
     <Section
       role="group"
@@ -277,20 +275,18 @@ function GateRow({ integration, returnPath }: GateRowProps) {
           title={integration.name}
           description={integration.description ?? undefined}
         />
-        {note && (
+        {connected ? (
           <ContentIndent font="main-content-emphasis">
-            <Text
-              as="p"
-              font="secondary-body"
-              color={
-                connected
-                  ? "status-success-05"
-                  : stateCopy.memberReasonColor(integration.access.reason)
-              }
-            >
-              {note}
+            <Text as="p" font="secondary-body" color="status-success-05">
+              {stateCopy.memberLabel("connected")}
             </Text>
           </ContentIndent>
+        ) : (
+          stateCopy.memberReason(integration.access) !== null && (
+            <ContentIndent font="main-content-emphasis">
+              <MemberReasonText access={integration.access} />
+            </ContentIndent>
+          )
         )}
       </Section>
       {!connected && (

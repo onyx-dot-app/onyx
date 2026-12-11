@@ -332,7 +332,7 @@ function CatalogItem({
           </Text>
         ) : (
           description && (
-            <Text as="p" font="secondary-body" color="text-03" maxLines={2}>
+            <Text as="div" font="secondary-body" color="text-03" maxLines={2}>
               {description}
             </Text>
           )

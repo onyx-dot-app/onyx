@@ -11,11 +11,14 @@ import {
   TextButton,
 } from "@opal/components";
 import { SvgPlug } from "@opal/icons";
+import { richNodes } from "@opal/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { connectStep } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
@@ -120,6 +123,7 @@ interface CandidateRowProps {
 function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const returnPath = useReturnPath();
+  const stateCopy = useIntegrationStateCopy();
 
   return (
     <IntegrationLine
@@ -128,12 +132,15 @@ function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
       status={
         connectStep(integration) === "turn_on"
           ? t("state.off")
-          : (integration.status.reason ?? t("state.signIn"))
+          : stateCopy.memberReason(integration.access) === null
+            ? t("state.signIn")
+            : richNodes(<MemberReasonText access={integration.access} />)
       }
     >
       <IntegrationConnectButton
         integration={integration}
         returnPath={returnPath}
+        hideReason
         onConnected={() => onReady(integration.id)}
         onRedirect={onRedirect && (() => onRedirect(integration.id))}
       />
