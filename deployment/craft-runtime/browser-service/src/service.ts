@@ -145,6 +145,7 @@ type Tab = {
   dialogFrameId: string | null;
   // The main frame's page context, so a guarded evaluate runs only in the checked document.
   mainContextId: number | null;
+  mainFrameId: string | null;
   dialogOpened: PromiseWithResolvers<void>;
   fileChooser: OpenChooser | null;
   loading: boolean;
@@ -166,9 +167,17 @@ type ChatState = {
   opening: number;
   downloads: number;
   downloadBytes: number;
+  // The sites of the chat's latest guarded call: a download from another site that no person
+  // started is refused, also one that a page starts after the call.
+  agentOrigins?: ReadonlyArray<string>;
 };
 
-type DownloadStart = { readonly guid: string; readonly frameId: string; readonly suggestedFilename: string };
+type DownloadStart = {
+  readonly guid: string;
+  readonly frameId: string;
+  readonly url: string;
+  readonly suggestedFilename: string;
+};
 type DownloadProgress = {
   readonly guid: string;
   readonly state: "inProgress" | "completed" | "canceled";
@@ -632,6 +641,7 @@ export class BrowserService {
       dialogOrigin: null,
       dialogFrameId: null,
       mainContextId: null,
+      mainFrameId: null,
       dialogOpened: Promise.withResolvers(),
       fileChooser: null,
       loading: false,
@@ -660,6 +670,7 @@ export class BrowserService {
       this.frameChats.delete(frameId);
     });
     const { targetInfo } = await cdp.send("Target.getTargetInfo");
+    tab.mainFrameId = targetInfo.targetId;
     this.frameChats.set(targetInfo.targetId, chat);
     await cdp.send("Page.enable");
     cdp.on("Runtime.executionContextCreated", ({ context }) => {
@@ -810,6 +821,7 @@ export class BrowserService {
   ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
     const origins = optStrings(params, "origins");
+    if (origins !== undefined) chat.agentOrigins = origins;
     switch (method) {
       case "status": {
         const current = chat.current;
@@ -1303,8 +1315,17 @@ export class BrowserService {
     return total;
   }
 
-  private beginDownload({ guid, frameId, suggestedFilename }: DownloadStart) {
+  private beginDownload({ guid, frameId, url, suggestedFilename }: DownloadStart) {
     const chat = this.frameChats.get(frameId);
+    const origin = originOf(url);
+    if (chat?.agentOrigins !== undefined && origin !== null && !chat.agentOrigins.includes(origin)) {
+      const tab = [...chat.tabs.values()].find((each) => each.mainFrameId === frameId || each.frames.has(frameId));
+      if (tab?.control.controller === null || tab === undefined) {
+        this.log("download_refused", { chat: chat.id, reason: "site not allowed" });
+        this.cancelDownload(guid);
+        return;
+      }
+    }
     if (!chat || chat.downloads >= CHAT_DOWNLOAD_LIMIT || this.chatDownloadBytes(chat) >= DOWNLOAD_MAX_BYTES) {
       this.log("download_refused", { chat: chat?.id ?? null, reason: chat ? "over budget" : "no chat" });
       this.cancelDownload(guid);

@@ -217,6 +217,9 @@ export const rawSocket = (socketPath: string): Promise<NodeNet.Socket> =>
   });
 
 const PAGES: Record<string, string> = {
+  // Long enough to pass a 2 s check deadline, short enough not to hold the site's renderer.
+  "/spin-a-while": `<!doctype html><title>Spin</title>
+    <script>setTimeout(() => { const end = Date.now() + 5_000; while (Date.now() < end) {} }, 100)</script>`,
   "/spin": `<!doctype html><title>Spin</title><button id="go">Go</button>
     <script>setTimeout(() => { for (;;) {} }, 100)</script>`,
   "/ask": `<!doctype html><title>Ask</title><button id="ask" onclick="alert('sure?')">Ask</button>`,
@@ -337,6 +340,11 @@ export const startSite = async (): Promise<Site> => {
       if (flipped) response.writeHead(302, { location: `http://localhost:${port}/form` }).end();
       else response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>Flip</title>");
       flipped = true;
+      return;
+    }
+    if (path === "/hop-download") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(302, { location: `http://localhost:${port}/file.txt` }).end();
       return;
     }
     if (path === "/hop") {

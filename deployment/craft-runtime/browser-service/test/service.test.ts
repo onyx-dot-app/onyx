@@ -352,6 +352,30 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "act", { ...selector, origins: both });
   });
 
+  test("a download from a site that the chat may not use is not saved", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: [siteOrigin] });
+    await call(service.socketPath, chat, "navigate", { url: `${site.url}/hop-download`, origins: [siteOrigin] });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const downloads = NodePath.join(service.sessionsRoot, chat, "downloads");
+    const saved = await NodeFSP.readdir(downloads).catch(() => []);
+    assert.deepEqual(saved, []);
+  });
+
+  test("an act whose frame check meets a frame that does not answer fails instead of holding the tab", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin, new URL(site.crossUrl).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=spin-a-while`, origins });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const box = await boxOf(service.socketPath, chat, "iframe");
+    const started = Date.now();
+    const reply = await call(service.socketPath, chat, "act", { action: "click", ...box, origins, timeoutMs: 20_000 });
+    assert.equal(reply.ok, false);
+    assert.ok(Date.now() - started < 4_000, `the act took ${Date.now() - started}ms`);
+    await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
+  });
+
   test("a ref from an older snapshot is stale", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
