@@ -201,11 +201,9 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
     last_runs = latest_runs_for_tasks(db_session, task_ids)
-    problems = task_integration_problems(db_session, user, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
-            integration_problems=problems[task.id],
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks

@@ -249,8 +249,13 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
   );
 });
 
-it("names why a run was skipped or waited too long for an integration", async () => {
+it("names why a run failed on, skipped for or waited for an integration", async () => {
   serverRuns = [
+    run("needs", {
+      status: "FAILED",
+      error_class: "needs_integration",
+      error_detail: "Connect Slack in the run chat to finish this run.",
+    }),
     run("waited", {
       status: "CANCELLED",
       error_class: "integration_wait_timeout",
@@ -270,6 +275,11 @@ it("names why a run was skipped or waited too long for an integration", async ()
 
   expect(
     await screen.findByText(
+      "Failed: Connect Slack in the run chat to finish this run."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
       "Cancelled: an integration did not work for 7 days, so the task was paused."
     )
   ).toBeInTheDocument();

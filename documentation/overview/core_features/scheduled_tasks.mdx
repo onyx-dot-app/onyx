@@ -172,26 +172,23 @@ set it to **Allow** in the task, where your admin permits it.
 
 ### When an integration stops working
 
-The task page,
-the **Scheduled** page and the **Scheduled** sidebar show a warning when an integration of the task cannot be used.
-A run checks an integration only when it uses it, so an integration that the run does not use does not stop the run.
+A run checks an integration only when it uses it. An integration that the run does not use does not stop the run.
 
-When a run uses an integration that does not work, the run stops with the **Awaiting approval** status.
-A card in the run chat names the integration, and you get one Onyx notification.
+When a run uses an integration that does not work, the run stops with the **Failed** status.
+The run history says which integration to connect, and you get one Onyx notification.
+The next scheduled runs start as usual.
 
-- If you must sign in again, sign in from the card. The run continues.
+The run chat keeps a card that names the integration. You can finish the failed run from this card:
+
+- If you must sign in again, sign in from the card. The run continues and gets the status of its result.
 - If an admin must reconnect a shared key, turn the integration back on, or make it available to you again,
   the card has no sign-in. Ask your admin. When the integration works, select **Continue** on the card.
 - Select **Not now** to continue the run without the integration.
 
-If a shared key stops working while the run calls the integration, the run does not wait: the call fails,
-and the run goes on without the integration. The next run waits until an admin reconnects the key.
+If a shared key stops working while the run calls the integration, the call fails,
+and the run goes on without the integration. The next run that uses the integration stops with the **Failed** status.
 
-While the run waits, each scheduled run is skipped. If you fix the integration somewhere else,
-for example in **Customize**, the next scheduled run replaces the waiting run. Seven days after the waiting run started,
-Onyx cancels it, pauses the task, and sends you a notification.
-Time that the run spent on an earlier approval counts toward the 7 days. Select **Resume** to start the task again.
-To run without the integration, turn it off in the task form.
+To run the task without the integration, turn it off in the task form.
 
 If the integration was deleted, runs go on without it. You get a notification.
 The task keeps the integration as a row until you select **Remove from task** in the task form.
@@ -226,13 +223,15 @@ not your normal integration settings.
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | **Queued**            | The run waits to start.                                                                                 |
 | **Running**           | The default agent works on the prompt in the run chat.                                                  |
-| **Awaiting approval** | The run reached an action set to **Ask**, or an integration that does not work, and waits for you in the run chat. |
+| **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat.                            |
 | **Succeeded**         | The run completed normally.                                                                             |
-| **Failed**            | The run had an error or reached the one-hour limit of a chat turn. Open its chat to investigate.        |
-| **Cancelled**         | You stopped the run, nobody answered an approval in time, or an integration did not work for 7 days.    |
-| **Skipped**           | The run did not start because the previous run of the task was still running or waited for an integration. |
+| **Failed**            | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
+| **Cancelled**         | You stopped the run, or nobody answered an approval in time.                                            |
+| **Skipped**           | The run did not start because the previous run of the task was still running.                           |
 
 A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs.
+When the last 5 runs of a task fail, Onyx pauses the task and sends you a notification. A skipped run does not count.
+Select **Resume** to start the task again.
 
 To stop a run that is still running, open its chat and stop the response.
 Stop does not cancel a run that waits for approval. Reject the action, or wait for Onyx to cancel the run.
@@ -268,8 +267,7 @@ The **Run on schedule** switch pauses and resumes the task. **Delete** is in the
   </Accordion>
 
   <Accordion title="A run was skipped">
-    The previous run of the task was still running, or waited for an integration, when the next run was due.
-    Open the previous run chat to see if it waits for an integration. Otherwise, make the prompt smaller,
+    The previous run of the task was still running when the next run was due. Make the prompt smaller,
     or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip.
     The queued run starts one time and uses the current prompt.
   </Accordion>
@@ -280,8 +278,14 @@ The **Run on schedule** switch pauses and resumes the task. **Delete** is in the
     If the action is **Blocked** by your admin, the task cannot use it.
   </Accordion>
 
+  <Accordion title="A task paused by itself">
+    The last 5 runs of the task failed. Open the run chats to find the cause, correct the task, then select **Resume**.
+  </Accordion>
+
   <Accordion title="A run failed">
-    Open the run chat. Confirm that the required integrations are still connected and turned on for the task,
+    Open the run chat. If the run history says to connect an integration, connect it from the card in the run chat.
+    The run then continues. Otherwise,
+    confirm that the required integrations are still connected and turned on for the task,
     and that the prompt can finish in one chat turn. After you correct the task, select **Run once**.
   </Accordion>
 </AccordionGroup>

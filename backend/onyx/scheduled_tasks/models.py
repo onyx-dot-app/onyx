@@ -141,7 +141,6 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
-    integration_problems: list[TaskIntegrationProblem]
     created_at: datetime
     updated_at: datetime
 
@@ -156,6 +155,8 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
+    # The integrations of the task that a run cannot use now, for the editor.
+    integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
 
 

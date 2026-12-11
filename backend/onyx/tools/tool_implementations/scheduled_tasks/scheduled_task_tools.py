@@ -19,7 +19,11 @@ from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.approval_request import approved_call_request
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.enums import (
+    ScheduledTaskErrorClass,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+)
 from onyx.db.models import User
 from onyx.db.scheduled_task import get_scheduled_task
 from onyx.db.users import fetch_user_by_id
@@ -176,7 +180,8 @@ def task_view(
                 content_text=run.summary or run.error_detail or "",
                 is_failure_message=run.status == ScheduledTaskRunStatus.FAILED,
                 requires_user_action=run.status
-                == ScheduledTaskRunStatus.AWAITING_APPROVAL,
+                == ScheduledTaskRunStatus.AWAITING_APPROVAL
+                or run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION,
                 completed_at=run.finished_at,
             )
             if run.status.has_results()
