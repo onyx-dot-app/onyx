@@ -4,6 +4,7 @@ Each test rolls its transaction back."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -20,6 +21,12 @@ from tests.external_dependency_unit.craft.db_helpers import (
     make_user,
     share_plugin_with_user,
 )
+
+
+def _settings(policy: PluginHooksPolicy) -> Callable[..., Settings]:
+    return lambda raise_on_error=False: Settings(  # noqa: ARG005
+        plugin_hooks=policy
+    )
 
 
 def _hook(command: str) -> dict[str, str]:
@@ -59,13 +66,8 @@ def test_a_share_recipient_runs_new_hooks_only_after_turning_the_plugin_on(
     test_user: User,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        hook_runtime,
-        "load_settings",
-        lambda raise_on_error=False: Settings(  # noqa: ARG005
-            plugin_hooks=PluginHooksPolicy.ALL
-        ),
-    )
+    for module in (hook_runtime, skill_db):
+        monkeypatch.setattr(module, "load_settings", _settings(PluginHooksPolicy.ALL))
     author = make_user(db_session, standard_account=True)
     recipient = make_user(db_session, standard_account=True)
     plugin = make_skill(db_session, author_user_id=author.id)
@@ -92,13 +94,7 @@ def test_a_share_recipient_runs_new_hooks_only_after_turning_the_plugin_on(
     assert _paused(recipient, plugin, db_session)
     assert not _paused(author, plugin, db_session)
     with monkeypatch.context() as hooks_off:
-        hooks_off.setattr(
-            skill_db,
-            "load_settings",
-            lambda raise_on_error=False: Settings(  # noqa: ARG005
-                plugin_hooks=PluginHooksPolicy.OFF
-            ),
-        )
+        hooks_off.setattr(skill_db, "load_settings", _settings(PluginHooksPolicy.OFF))
         assert not _paused(recipient, plugin, db_session)
 
     set_skill_enabled_for_user(
