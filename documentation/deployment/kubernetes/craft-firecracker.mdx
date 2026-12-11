@@ -54,7 +54,7 @@ The platform guides add the steps for each cloud and for your own hardware.
 | **Host agent** | A privileged DaemonSet in its own namespace (default `onyx-sandbox-runtime`), one pod on each KVM node. It starts each microVM from a node template, relays microVM egress, and moves session files. |
 | **Root drive** | The microVM file system. An init container copies it to the node, and the host agent builds the node template from it at start. |
 | **API server and workers** | Place each sandbox on a KVM node and call the host agent over mutual TLS on port 7443. |
-| **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same policies and credential injection as for sandbox pods. |
+| **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same destination policies as for sandbox pods. |
 | **File store** | Keeps session files while a microVM is stopped. The host agent uploads and downloads them with presigned URLs. It has no storage credentials. |
 
 With the default `auto` runtime,

@@ -29,8 +29,7 @@ on every platform.
 | gVisor | A container on the gVisor user-space kernel. Stronger than runc. | Kubernetes with a gVisor RuntimeClass. Docker Compose: not supported yet |
 | runc | A container. The sandbox shares the host kernel. | Kubernetes and Docker Compose (default without KVM) |
 
-All three runtimes send sandbox egress through the sandbox proxy,
-which applies the same policies and credential injection.
+All three runtimes send sandbox egress through the sandbox proxy, which applies the same destination policies.
 Sandbox commands run as UID 1000 with no capabilities and the `RuntimeDefault` seccomp profile.
 Onyx Lite has no chat sandbox pods (the chart renders them only with `vectorDB.enabled: true`). On Kubernetes,
 put sandbox pods on a dedicated node pool (`harnessSandbox.nodeSelector`) for more separation.
