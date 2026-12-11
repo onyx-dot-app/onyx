@@ -137,9 +137,14 @@ class SandboxBrowser(BrowserBackend):
     target = BrowserTarget.SANDBOX
     site_scope = SANDBOX_SITE_APPROVAL
 
-    def __init__(self, turn: SandboxTurn, *, response_id: int) -> None:
+    def __init__(
+        self, turn: SandboxTurn, *, response_id: int, guard_sites: bool = True
+    ) -> None:
+        """`guard_sites` False (a turn that runs without asking) sends no
+        site list, so the service acts on any site."""
         self._turn = turn
         self._response_id = response_id
+        self._guard_sites = guard_sites
 
     def _cache(self) -> CacheBackend:
         return get_cache_backend(tenant_id=self._turn.tenant_id)
@@ -268,7 +273,7 @@ class SandboxBrowser(BrowserBackend):
                 # The browser user may not write in the chat's folder.
                 del service_params["screenshotPath"]
                 service_params["screenshot"] = True
-            if method != "status":
+            if method != "status" and self._guard_sites:
                 allowed = self._allowed_call_origins(ref, method, params)
                 service_params["origins"] = sorted(allowed)
             result = self._turn.sandbox.browser_call(

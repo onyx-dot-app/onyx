@@ -452,6 +452,13 @@ def test_a_new_blank_tab_and_a_dialog_ask_about_their_own_sites(
     assert dialog.payload == {"site": "https://ads.example"}
 
 
+def test_a_turn_that_runs_without_asking_sends_no_site_list() -> None:
+    turn, sandbox = _status_turn([{"id": "t1", "url": "https://a.example/"}], "t1")
+    browser = SandboxBrowser(turn, response_id=1, guard_sites=False)
+    browser.call("navigate", {"history": "back"}, timeout_seconds=5)
+    assert "origins" not in sandbox.browser_call.call_args.args[2]
+
+
 def test_a_site_check_that_fails_refuses_the_call() -> None:
     turn, sandbox = _status_turn([{"id": "t1", "url": "https://mail.example/"}], "t1")
     sandbox.browser_call.side_effect = HarnessSandboxError("down")

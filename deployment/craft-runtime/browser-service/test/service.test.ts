@@ -311,6 +311,29 @@ describe("browser service", () => {
     assert.ok(String(both.text).includes("Press me"), String(both.text));
   });
 
+  test("a reload that redirects to a site that the call may not use leaves no page", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/flip`, origins });
+    const reload = await call(service.socketPath, chat, "navigate", { history: "reload", origins });
+    assert.equal(reload.ok ? "ok" : reload.error.code, "site_not_allowed");
+    const status = await ok(service.socketPath, chat, "status", {});
+    for (const tab of status.tabs as Array<TabJson>) assert.ok(!tab.url.includes("localhost"), tab.url);
+  });
+
+  test("an act on a page whose script never yields fails instead of holding the tab", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/spin`, origins });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = Date.now();
+    const reply = await call(service.socketPath, chat, "act", { action: "click", selector: "#go", origins, timeoutMs: 20_000 });
+    assert.equal(reply.ok, false);
+    assert.ok(Date.now() - started < 10_000, `the act took ${Date.now() - started}ms`);
+    // The loop holds the site's renderer, which later tests share; a navigation stops it.
+    await ok(service.socketPath, chat, "navigate", { url: "about:blank" });
+  });
+
   test("a ref from an older snapshot is stale", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

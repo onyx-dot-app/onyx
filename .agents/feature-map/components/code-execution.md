@@ -385,8 +385,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         resolves on, and an image never shows, a page that
                                         replaced it. A snapshot hides the content of an
                                         iframe on a site outside `origins`. The approval check records the
-                                        site that it saw, so a tab that moves before the
-                                        call runs is refused in both browsers. Chrome offers
+                                        site that it saw, so a tab that moves to a site that
+                                        is not approved before the call runs is refused in both
+                                        browsers (a move to another approved site runs). A
+                                        turn that runs without asking sends no site list.
+                                        Evaluate and a snapshot keep a result only from the
+                                        checked document. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the
