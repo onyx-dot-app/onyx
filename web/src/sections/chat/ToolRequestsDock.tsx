@@ -66,6 +66,10 @@ function ChatRequestsDock({
   const index = dockIndex(ids, selected);
   const shown = requests[index];
   const shownId = shown?.id ?? null;
+  // The card on screen. It stays after the last request leaves, so the card
+  // can play its exit (`Presence`) before the dock closes.
+  const [lastShown, setLastShown] = useState(shown);
+  if (shown !== undefined && shown !== lastShown) setLastShown(shown);
   const nudged = useToolRequestUi((state) => state.nudge?.requestId ?? null);
 
   // Keep the request on screen at its current position, so a newer request
@@ -172,9 +176,9 @@ function ChatRequestsDock({
     };
   }, [hasCard]);
 
-  if (shown === undefined) return null;
-  const model = shown.multiModel
-    ? getMultiModelLabel(shown.response, modelProviderLookup)
+  if (lastShown === undefined) return null;
+  const model = lastShown.multiModel
+    ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
   return (
     <div
@@ -182,33 +186,40 @@ function ChatRequestsDock({
       data-testid="tool-requests-dock"
       role="region"
       aria-label={t("label")}
-      className="pb-2"
     >
       <div aria-live="polite" className="sr-only">
         <span key={announcement.seq}>{announcement.text}</span>
       </div>
-      {/* Each request has its own card: a decided one swaps out, and the
-          next one swaps in. */}
-      {/* A card animates its own height as it unfolds; the dock sits on
-          the input bar, so it opens upward. */}
-      <Presence.Swap swapKey={shown.id} smoothResize={false}>
-        <div
-          data-dock-card=""
-          key={shown.id}
-          ref={focusCard(shown.id)}
-          tabIndex={-1}
-          className="outline-none"
-        >
-          {shown.kind === "approval" ? (
-            <ToolApprovalCard request={shown.request} model={model} />
-          ) : (
-            <ToolQuestionCard
-              request={shown.request}
-              requester={model?.displayName}
-            />
-          )}
-        </div>
-      </Presence.Swap>
+      {/* The first card opens the dock's height and fades in; the last
+          one fades out and the height closes before the dock goes. */}
+      <Presence
+        show={shown !== undefined}
+        appear
+        grow
+        onExited={() => setLastShown(undefined)}
+      >
+        {/* Each request has its own card: a decided one swaps out, and the
+            next one swaps in. A card animates its own height as it
+            unfolds; the dock sits on the input bar, so it opens upward. */}
+        <Presence.Swap swapKey={lastShown.id} smoothResize={false}>
+          <div
+            data-dock-card=""
+            key={lastShown.id}
+            ref={focusCard(lastShown.id)}
+            tabIndex={-1}
+            className="outline-none pb-2"
+          >
+            {lastShown.kind === "approval" ? (
+              <ToolApprovalCard request={lastShown.request} model={model} />
+            ) : (
+              <ToolQuestionCard
+                request={lastShown.request}
+                requester={model?.displayName}
+              />
+            )}
+          </div>
+        </Presence.Swap>
+      </Presence>
     </div>
   );
 }
