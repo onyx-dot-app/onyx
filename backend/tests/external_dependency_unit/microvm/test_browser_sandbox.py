@@ -286,6 +286,8 @@ def test_a_call_restores_the_profile_starts_the_browser_and_returns_the_result(
         }
     ]
     assert node.agent.events == [f"browser_start:{ref.sandbox_id}"]
+    # The daemon makes the chat's folder, where the browser saves downloads.
+    assert node.agent.browser_chats == [str(ref.session_id)]
     placement = harness_state.sessions_on_instance(
         tenant_cache,
         ref.sandbox_id,

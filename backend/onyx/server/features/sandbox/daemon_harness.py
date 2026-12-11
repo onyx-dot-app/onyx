@@ -478,7 +478,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 ref.sandbox_id,
             ):
                 service_protocol = daemon.browser_start(
-                    profile_session_id=str(ref.sandbox_id)
+                    profile_session_id=str(ref.sandbox_id),
+                    chat_session_id=str(ref.session_id),
                 )
         except (HostAgentError, SandboxDaemonError) as e:
             if e.code is grpc.StatusCode.UNIMPLEMENTED:
