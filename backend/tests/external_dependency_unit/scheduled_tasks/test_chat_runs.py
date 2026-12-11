@@ -1620,10 +1620,12 @@ def test_a_task_deleted_during_the_streak_check_sends_no_pause_notice(
     )
 
 
+@pytest.mark.parametrize("minutes_since_answer", [0, 10])
 def test_a_sync_keeps_a_run_running_while_an_answer_resumes_its_response(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    minutes_since_answer: int,
 ) -> None:
     task = _task(db_session, owner)
     run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
@@ -1634,14 +1636,22 @@ def test_a_sync_keeps_a_run_running_while_an_answer_resumes_its_response(
         )
     ):
         approval.decision = ApprovalDecision.APPROVED
+        approval.decided_at = datetime.now(timezone.utc) - timedelta(
+            minutes=minutes_since_answer
+        )
     db_session.commit()
 
-    assert sync_chat_run__no_commit(db_session, run) is None
+    sync_chat_run__no_commit(db_session, run)
     db_session.commit()
 
     db_session.expire_all()
-    assert run.status == ScheduledTaskRunStatus.RUNNING
-    assert _notifications(db_session, owner) == []
+    if minutes_since_answer:
+        # The continuation never started (for example over the usage limit):
+        # the run parks, so the next fire and the approval expiry end it.
+        assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    else:
+        assert run.status == ScheduledTaskRunStatus.RUNNING
+        assert _notifications(db_session, owner) == []
 
 
 def test_an_answer_keeps_the_run_failed_while_another_connect_card_waits(

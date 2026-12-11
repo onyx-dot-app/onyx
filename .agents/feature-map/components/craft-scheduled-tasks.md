@@ -78,7 +78,9 @@ usual. The card stays live: `answer_questions` moves the run back to RUNNING
 (`resume_needs_integration_run__no_commit`) once no connect card of the
 response is open, and the sync follows the resumed response. A suspended
 response with no request that waits for the owner is resuming after an
-answer, so the sync keeps the run status. The answer is refused with a 400
+answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
+sync keeps the run status; after that it parks the run, so a continuation that
+never started (over the usage limit) still ends at the next fire or expiry. The answer is refused with a 400
 while another run of the task is queued, running or awaiting approval, under
 the task row lock as run-now; a 409 would make the card show as closed.
 `_cancel_parked_runs` (fire and approval expiry) syncs a parked run whose
