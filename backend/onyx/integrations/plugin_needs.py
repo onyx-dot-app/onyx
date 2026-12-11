@@ -150,7 +150,7 @@ _CATALOG_KEY_BY_SERVER: dict[str, str] = {
 }
 
 
-def app_need_views(
+def member_need_views(
     needs: Iterable[PluginNeed],
     integrations: Sequence[MemberIntegration],
     can_set_up: bool,
@@ -339,7 +339,7 @@ def needs_of_versions(
         return {}
     integrations = list_member_integrations(user, db_session, each_integration=True)
     return {
-        version_id: app_need_views(
+        version_id: member_need_views(
             version_needs, integrations, can_set_up_integrations(user)
         )
         for version_id, version_needs in needs.items()

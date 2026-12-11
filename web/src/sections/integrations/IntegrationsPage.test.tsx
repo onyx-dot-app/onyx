@@ -121,6 +121,7 @@ const AIRTABLE = {
   name: "airtable",
   url: "https://mcp.airtable.com/mcp",
   transport: "http",
+  catalog_key: null,
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
@@ -172,7 +173,7 @@ test("one table lists the integrations and the catalog entries that can be set u
   ).not.toBeInTheDocument();
   expect(
     notion.getByRole("checkbox", { name: "Select Notion" })
-  ).toHaveAccessibleDescription(copy.selectReason.notSetUp);
+  ).toHaveAccessibleDescription(copy.selectReason.catalogEntry);
 
   await user.click(notion.getByRole("button", { name: "Needs setup" }));
   await waitFor(() =>
@@ -330,6 +331,42 @@ test("a setup opens the new integration on the tab that it needs", async () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe(
       "/admin/integrations/9?tab=actions"
     )
+  );
+});
+
+test("a setup sends the name that the admin enters, and needs a name", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" />);
+  const user = setupUser();
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+  const submit = screen.getByRole("button", {
+    name: new RegExp(`^${catalogCopy.submit}$`),
+  });
+  expect(name).toHaveValue("Notion");
+
+  await user.clear(name);
+  await user.click(submit);
+  expect(await screen.findByText(copy.add.name.required)).toBeVisible();
+  expect(() =>
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toThrow();
+
+  await user.type(name, " Notion Sales ");
+  await user.click(submit);
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ name: "Notion Sales" })
   );
 });
 
@@ -667,6 +704,39 @@ test("lists the servers that organization plugins need", async () => {
   expect(
     row.getByRole("button", { name: "More for airtable" })
   ).toBeInTheDocument();
+});
+
+test("a requested server opens the setup page of its catalog entry, or else the add form", async () => {
+  mockList({
+    "/api/admin/integrations/requested": [
+      AIRTABLE,
+      {
+        name: "Notion",
+        url: "https://mcp.notion.com/mcp",
+        transport: "http",
+        catalog_key: "notion",
+        plugins: [{ id: "p2", name: "notion-notes" }],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    await screen.findByRole("button", {
+      name: `${copy.requested.title} (2)`,
+    })
+  );
+
+  await user.click(screen.getByRole("row", { name: "Set up Notion" }));
+  expect(`${window.location.pathname}${window.location.search}`).toBe(
+    "/admin/integrations/new?catalog=notion"
+  );
+
+  await user.click(screen.getByRole("row", { name: "Set up airtable" }));
+  expect(window.location.pathname).toBe("/admin/integrations/new");
+  expect(new URLSearchParams(window.location.search).get("server_url")).toBe(
+    "https://mcp.airtable.com/mcp"
+  );
 });
 
 test("a long list shows ten rows a page", async () => {

@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "削除できるのは、自分が管理する連携だけです。",
         "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。",
-        "notSetUp": "これは Onyx カタログのエントリで、連携ではありません。"
+        "catalogEntry": "これは Onyx カタログのエントリで、連携ではありません。"
       },
       "access": {
         "title": "アクセス",
@@ -10363,7 +10363,7 @@
         "setUpLabel": "{name} をセットアップ",
         "title": "{name} をセットアップ",
         "loadFailed": "Onyx カタログを読み込めませんでした。",
-        "notFound": "Onyx カタログにこの連携はありません。",
+        "notFound": "Onyx カタログにこのエントリはありません。",
         "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
         "products": {
           "title": "プロダクト",

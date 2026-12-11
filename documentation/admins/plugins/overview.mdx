@@ -55,15 +55,16 @@ Onyx has three plugin types. Each type connects to a different kind of external 
 
     - **MCP server**: a remote MCP server.
     - **Custom API**: any REST or GraphQL API. See [OpenAPI](/admins/plugins/openapi).
-    - **From catalog**: a built-in App, such as GitHub. Search for it and select it. See [Apps](/admins/plugins/apps).
 
-    The catalog does not show a built-in App that you already added.
+    Each built-in App in the Onyx catalog, such as GitHub, has a row with **Needs setup** in the Integrations table.
+    To add a built-in App, click **Needs setup** on its row.
+    See [Add a built-in App](/admins/plugins/apps#add-a-built-in-app). You can set up a built-in App more than once.
     You can also add a built-in App from **Customize → Integrations**: click **Set up** on its card under **From Onyx**.
   </Step>
 
   <Step title="Enter a name and a URL">
     Enter a **Name** and the URL, then click **Continue**. Onyx checks the URL and finds the type of server or API.
-    For an MCP server, it also finds how users sign in. A catalog item skips this step.
+    For an MCP server, it also finds how users sign in.
   </Step>
 
   <Step title="Set the sign-in and add">
@@ -88,7 +89,7 @@ The list shows each integration with its type next to the name, and its **Access
 The sign-in shows on the integration's page. If you manage an integration that you do not get,
 the row shows **No access** and the reason. To find an integration,
 use the search field and the type filter in the table bar: **All types**, **MCP servers**, or **Apps**.
-Click **...** on a row to view its details or to uninstall it.
+Click **...** on a row to view its details or to delete it.
 An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
 or **Off**. An integration that needs setup comes first, and the row shows the reason under its name,
 for example a missing organization connection or OAuth client.
@@ -106,8 +107,7 @@ the page offers it. The integration must be one that you manage and that is avai
 Click **Use GitHub** to link the URL to it instead of adding a second integration.
 Only admins with the organization-wide **Manage Actions** permission see **Requested**.
 
-Uninstalling an integration removes it from each agent and scheduled task,
-and deletes its connections and action settings.
+Deleting an integration removes it from each agent and scheduled task, and deletes its connections and action settings.
 
 ## Access
 
@@ -176,7 +176,7 @@ Click an integration to open its detail page.
 
 | Tab | Settings |
 | --- | --- |
-| **Overview** | Name, description, type, sign-in, and **Access**: the access for everyone, the group settings, and the users. The page header holds **Uninstall** |
+| **Overview** | Name, description, type, sign-in, and **Access**: the access for everyone, the group settings, and the users. The page header holds **Delete** |
 | **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
 | **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Auto**, **Ask**, or **Blocked** |
 

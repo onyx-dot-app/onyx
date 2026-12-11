@@ -418,7 +418,7 @@ it.
   ([[plugins]]).
 - The need views that users see (plugin pages, the install modal, upload and
   marketplace previews) come from
-  `integrations/plugin_needs.py:app_need_views`: one view for each
+  `integrations/plugin_needs.py:member_need_views`: one view for each
   integration that serves needs, named after it, and one for each catalog
   entry that no integration serves yet (`PluginNeedView.catalog_key`). When
   several integrations from one catalog entry serve a need, the need joins

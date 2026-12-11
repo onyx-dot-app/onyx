@@ -17,7 +17,7 @@ from onyx.integrations.models import (
     PluginNeedState,
     PluginNeedView,
 )
-from onyx.integrations.plugin_needs import app_need_views, need_counts, need_views
+from onyx.integrations.plugin_needs import member_need_views, need_counts, need_views
 from onyx.server.features.integrations.models import (
     IntegrationAccess,
     IntegrationShape,
@@ -208,7 +208,7 @@ def test_the_servers_of_one_integration_are_one_view() -> None:
         PluginNeed(name="other", url="https://other.example.com/mcp", transport="http"),
     ]
 
-    views = app_need_views(needs, [integration], can_set_up=True)
+    views = member_need_views(needs, [integration], can_set_up=True)
 
     assert [
         (view.name, view.integration_id, view.state, view.reason, view.can_set_up)
@@ -241,7 +241,7 @@ def test_a_need_on_a_product_that_is_off_joins_its_integration() -> None:
         PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
     ]
 
-    [view] = app_need_views(needs, [integration], can_set_up=False)
+    [view] = member_need_views(needs, [integration], can_set_up=False)
 
     assert (view.integration_id, view.state, view.reason) == (
         7,
@@ -268,7 +268,7 @@ def test_a_product_that_was_never_on_is_off_in_its_integration() -> None:
     )
     need = PluginNeed(name=off_product.key, url=off_product.url, transport="http")
 
-    [view] = app_need_views([need], [integration], can_set_up=True)
+    [view] = member_need_views([need], [integration], can_set_up=True)
 
     assert (view.integration_id, view.catalog_key, view.reason) == (
         7,
@@ -295,7 +295,7 @@ def _mail_and_files(off: list[str]) -> list[PluginNeedView]:
         PluginNeed(name="mail", url="https://mail.example.com/mcp", transport="http"),
         PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
     ]
-    return app_need_views(needs, [integration], can_set_up=False)
+    return member_need_views(needs, [integration], can_set_up=False)
 
 
 def test_a_need_on_a_product_that_is_off_is_not_met() -> None:
@@ -332,8 +332,8 @@ def test_the_servers_of_a_catalog_entry_that_no_one_set_up_are_one_view() -> Non
         for product in entry.products[:2]
     ]
 
-    [member] = app_need_views(needs, [], can_set_up=False)
-    [manager] = app_need_views(needs, [], can_set_up=True)
+    [member] = member_need_views(needs, [], can_set_up=False)
+    [manager] = member_need_views(needs, [], can_set_up=True)
 
     assert (member.name, member.catalog_key, member.state, member.reason) == (
         entry.name,
@@ -348,7 +348,7 @@ def test_a_catalog_entry_that_registers_its_own_client_needs_an_admin_setup() ->
     entry = CATALOG["linear"]
     need = PluginNeed(name="linear", url=entry.products[0].url, transport="http")
 
-    [view] = app_need_views([need], [], can_set_up=False)
+    [view] = member_need_views([need], [], can_set_up=False)
 
     assert (view.catalog_key, view.state, view.reason) == (
         "linear",
@@ -360,7 +360,7 @@ def test_a_catalog_entry_that_registers_its_own_client_needs_an_admin_setup() ->
 def test_a_local_server_is_not_available_and_no_one_sets_it_up() -> None:
     need = PluginNeed(name="local", url=None, transport="stdio")
 
-    [view] = app_need_views([need], [], can_set_up=True)
+    [view] = member_need_views([need], [], can_set_up=True)
 
     assert (view.state, view.reason, view.can_set_up) == (
         PluginNeedState.NOT_AVAILABLE,
@@ -467,17 +467,17 @@ def test_a_need_on_an_integration_the_user_cannot_see_hides_the_integration() ->
         PluginNeed(name="files", url="https://files.example.com/mcp", transport="http"),
     ]
 
-    member = app_need_views(
+    member = member_need_views(
         needs,
         [_no_access(integration, listed=False, can_manage=False)],
         can_set_up=True,
     )
-    [manager] = app_need_views(
+    [manager] = member_need_views(
         needs,
         [_no_access(integration, listed=True, can_manage=True)],
         can_set_up=True,
     )
-    [group_limited] = app_need_views(
+    [group_limited] = member_need_views(
         needs,
         [_no_access(integration, listed=True, can_manage=False)],
         can_set_up=True,
@@ -519,7 +519,7 @@ def test_of_two_integrations_with_a_product_off_the_visible_one_wins() -> None:
     )
 
     for integrations in ([visible, hidden], [hidden, visible]):
-        [view] = app_need_views([need], integrations, can_set_up=False)
+        [view] = member_need_views([need], integrations, can_set_up=False)
 
         assert (view.name, view.integration_id, view.reason) == (
             "integration-7",
@@ -546,7 +546,7 @@ def test_on_a_tie_a_need_uses_a_visible_integration_then_a_managed_one() -> None
 
     [one] = need_views([need], [hidden, visible])
     [two] = need_views([need], [hidden, visible, managed])
-    [view] = app_need_views([need], [hidden, visible], can_set_up=False)
+    [view] = member_need_views([need], [hidden, visible], can_set_up=False)
 
     assert (one.integration_id, two.integration_id) == (2, 3)
     assert (view.name, view.integration_id, view.reason) == (

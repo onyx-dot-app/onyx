@@ -169,7 +169,7 @@ export default function IntegrationsPage() {
       // The only bulk action is delete.
       selectDisabledReason: (row) =>
         !row.integration
-          ? t("selectReason.notSetUp")
+          ? t("selectReason.catalogEntry")
           : row.integration.can_delete
             ? null
             : row.integration.can_manage

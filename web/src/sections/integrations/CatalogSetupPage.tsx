@@ -77,17 +77,19 @@ interface CatalogSetupFormProps {
   entry: CatalogEntry;
 }
 
-/** The products, the vendor console steps, the OAuth client and the access
+/** The name, the products, the vendor console steps, the OAuth client and the access
  * of one entry. On a deployment with Onyx's own client, the client is under
  * Advanced; without it, an entry that needs a client asks for one. */
 function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
+  const nameCopy = useTranslations("admin.integrations.add.name");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const accessOptions = useIntegrationPolicyOptions();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const [name, setName] = useState(entry.name);
   const [ownClient, setOwnClient] = useState(() => ownClientRequired(entry));
   const [client, setClient] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
@@ -112,7 +114,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
 
   async function submit() {
     setShowErrors(true);
-    if (missingClient || noProduct) return;
+    if (!name.trim() || missingClient || noProduct) return;
     setBusy(true);
     try {
       const signIn = signInPayload({
@@ -126,7 +128,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
       const created = await createIntegration({
         // A scoped manager's integration starts Off, given to the manager.
         state: isGlobalHolder ? access : undefined,
-        name: entry.name,
+        name: name.trim(),
         description: entry.description,
         ...signIn,
         // No client: Onyx's own client, or a client that the sign-in
@@ -155,7 +157,7 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
       toast.error(
         error instanceof Error && error.message
           ? error.message
-          : t("createFailed", { name: entry.name })
+          : t("createFailed", { name: name.trim() || entry.name })
       );
       setBusy(false);
     }
@@ -175,6 +177,20 @@ function CatalogSetupForm({ entry }: CatalogSetupFormProps) {
 
   const body = (
     <>
+      <Card padding={4}>
+        <InputVertical
+          title={nameCopy("title")}
+          error={showErrors && !name.trim() ? nameCopy("required") : undefined}
+        >
+          <InputTypeIn
+            aria-label={nameCopy("title")}
+            placeholder={nameCopy("placeholder")}
+            value={name}
+            variant={busy ? "disabled" : "primary"}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </InputVertical>
+      </Card>
       {entry.products.length > 1 && (
         <Card padding={4}>
           <Section gap={3} alignItems="stretch" height="auto">

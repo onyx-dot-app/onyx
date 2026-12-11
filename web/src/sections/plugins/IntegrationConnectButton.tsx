@@ -39,10 +39,6 @@ type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
 
-/** The member state of a catalog entry: nobody gets anything from it until
- * a manager sets it up. */
-const NOT_SET_UP = { state: "not_available", reason: "not_set_up" } as const;
-
 interface ConnectOptions {
   /** Where the OAuth callback returns when no waiting tab closes it. */
   returnPath: string;
@@ -221,47 +217,52 @@ export default function IntegrationConnectButton({
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
   const disconnect = useIntegrationDisconnect(integration);
-  const access = props.integration ? props.integration.access : NOT_SET_UP;
   const name = props.integration ? props.integration.name : props.entry.name;
-  const canSetUp = props.integration
-    ? props.integration.access.can_manage
-    : props.entry.can_set_up;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
     : setUpCatalogEntryHref(props.entry.key);
+  const setUpButton = (
+    <Button
+      size={size}
+      prominence="secondary"
+      icon={SvgSettings}
+      aria-label={setUpCopy("setUpLabel", { name })}
+      onClick={(event) => {
+        event.stopPropagation();
+        navigation.go(setUpHref);
+      }}
+    >
+      {setUpCopy("setUp")}
+    </Button>
+  );
 
-  // A catalog entry has only Set up or its reason. Connect cannot
-  // fix every connection, so such a row has only its reason too.
-  if (
-    access.state === "not_available" ||
-    !integration ||
-    (access.state === "not_connected" && connectStep(integration) === null)
-  ) {
-    if (canSetUp && stateCopy.needsSetup(access))
-      return (
-        <Button
-          size={size}
-          prominence="secondary"
-          icon={SvgSettings}
-          aria-label={setUpCopy("setUpLabel", { name })}
-          onClick={(event) => {
-            event.stopPropagation();
-            navigation.go(setUpHref);
-          }}
-        >
-          {setUpCopy("setUp")}
-        </Button>
-      );
+  // A catalog entry gives nobody anything until a manager sets it up.
+  if (!integration) {
+    if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
       <Text font="secondary-body" color="text-03">
-        {(integration
-          ? stateCopy.integrationReason(integration)
-          : stateCopy.memberReason(access)) ?? ""}
+        {stateCopy.memberReason({
+          state: "not_available",
+          reason: "not_set_up",
+        }) ?? ""}
+      </Text>
+    );
+  }
+  const { access } = integration;
+  // Connect cannot fix every connection, so such a row has only its reason.
+  if (
+    access.state === "not_available" ||
+    (access.state === "not_connected" && connectStep(integration) === null)
+  ) {
+    if (access.can_manage && stateCopy.needsSetup(access)) return setUpButton;
+    return hideReason ? null : (
+      <Text font="secondary-body" color="text-03">
+        {stateCopy.integrationReason(integration) ?? ""}
       </Text>
     );
   }
   if (access.state === "connected") {
-    if (!allowDisconnect || integration.access.required) return null;
+    if (!allowDisconnect || access.required) return null;
     // An installed plugin that needs the integration keeps it connected:
     // Disconnect comes back once no installed plugin needs it.
     if (integration.used_by_plugins.length > 0) {

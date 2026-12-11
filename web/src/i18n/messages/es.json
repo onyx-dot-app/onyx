@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "Solo puede eliminar las integraciones que administra.",
         "onyxProvided": "Onyx proporciona esta app, así que no puedes eliminarla.",
-        "notSetUp": "Esta es una entrada del catálogo de Onyx, no una integración."
+        "catalogEntry": "Esta es una entrada del catálogo de Onyx, no una integración."
       },
       "access": {
         "title": "Acceso",
@@ -10363,7 +10363,7 @@
         "setUpLabel": "Configurar {name}",
         "title": "Configurar {name}",
         "loadFailed": "No se pudo cargar el catálogo de Onyx.",
-        "notFound": "El catálogo de Onyx no tiene esta integración.",
+        "notFound": "El catálogo de Onyx no tiene esta entrada.",
         "cannotSetUp": "No puedes configurar integraciones del catálogo de Onyx.",
         "products": {
           "title": "Productos",

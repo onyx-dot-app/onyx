@@ -44,7 +44,10 @@ Group or user restriction needs EE.
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, or one row per catalog entry (`catalog_key`)
-  for the servers of the entry, filtered by the page search, with a Set up that opens the prefilled add form, for global MANAGE_ACTIONS holders
+  for the servers of the entry, filtered by the page search, with a Set up that
+  opens the setup page of the row's catalog entry
+  (`lib/customize/paths.ts:setUpCatalogEntryHref`), or else the prefilled add
+  form, for global MANAGE_ACTIONS holders
   only; a server that any integration serves, also one that is Off, is not
   requested; a type filter and search. While `setup_reason` is set, `PUT .../availability` refuses only a change that gives more access than now, a new user grant included (`integrations/service.py:set_availability__no_commit`: `check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`).
   The "Add" menu (here and on the Customize
@@ -387,7 +390,7 @@ SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin 
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or
 for each catalog entry that no integration serves
-(`integrations/plugin_needs.py:app_need_views`; an integration from the
+(`integrations/plugin_needs.py:member_need_views`; an integration from the
 catalog such as Google Workspace has many servers and one sign-in; when
 several integrations from one entry serve a need, the need joins the one
 closest to usable; `lib/plugins/needs.ts:needKey` is `integration:<id>` or

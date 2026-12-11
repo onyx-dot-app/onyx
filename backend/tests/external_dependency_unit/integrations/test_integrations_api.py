@@ -81,7 +81,7 @@ from onyx.integrations.models import (
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
-from onyx.integrations.plugin_needs import app_need_views, need_counts
+from onyx.integrations.plugin_needs import member_need_views, need_counts
 from onyx.integrations.service import (
     check_chat_can_use,
     list_member_integrations,
@@ -2004,7 +2004,7 @@ def test_a_product_that_was_never_on_meets_no_need_but_names_its_integration(
         if can_see:
             give_access(db_session, [integration], turned_on_for=[member.id])
             db_session.commit()
-        [view] = app_need_views(
+        [view] = member_need_views(
             [need],
             list_member_integrations(member, db_session, each_integration=True),
             can_set_up=True,

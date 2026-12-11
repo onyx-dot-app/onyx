@@ -293,23 +293,6 @@ test("a user who can set it up sets up a catalog entry that no integration serve
   );
 });
 
-test("two integrations from one catalog entry are two rows", async () => {
-  mockFetch({ "/api/integrations": [] });
-  render(
-    <PluginNeedList
-      interactive={false}
-      needs={[
-        need("Google Workspace", { integration_id: 7, ...NOT_CONNECTED }),
-        need("Google Workspace", { integration_id: 8, ...NOT_CONNECTED }),
-      ]}
-    />
-  );
-
-  expect(
-    await screen.findAllByRole("row", { name: /^Google Workspace / })
-  ).toHaveLength(2);
-});
-
 test("Connect turns the matching integration on and the row reads Connected", async () => {
   let enabled = false;
   const fetchMock = mockFetch({

@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "يمكنك حذف التكاملات التي تديرها فقط.",
         "onyxProvided": "يوفّر Onyx هذا التطبيق، لذا لا يمكنك حذفه.",
-        "notSetUp": "هذا إدخال في كتالوج Onyx، وليس تكاملًا."
+        "catalogEntry": "هذا إدخال في كتالوج Onyx، وليس تكاملًا."
       },
       "access": {
         "title": "الوصول",
@@ -10363,7 +10363,7 @@
         "setUpLabel": "إعداد {name}",
         "title": "إعداد {name}",
         "loadFailed": "تعذّر تحميل كتالوج Onyx.",
-        "notFound": "لا يحتوي كتالوج Onyx على هذا التكامل.",
+        "notFound": "لا يحتوي كتالوج Onyx على هذا الإدخال.",
         "cannotSetUp": "لا يمكنك إعداد تكاملات من كتالوج Onyx.",
         "products": {
           "title": "المنتجات",

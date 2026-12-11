@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "You can delete only the integrations that you manage.",
         "onyxProvided": "Onyx provides this app, so you cannot delete it.",
-        "notSetUp": "This is an entry of the Onyx catalog, not an integration."
+        "catalogEntry": "This is an entry of the Onyx catalog, not an integration."
       },
       "access": {
         "title": "Access",
@@ -10363,7 +10363,7 @@
         "setUpLabel": "Set up {name}",
         "title": "Set up {name}",
         "loadFailed": "Could not load the Onyx catalog.",
-        "notFound": "The Onyx catalog has no such integration.",
+        "notFound": "The Onyx catalog has no such entry.",
         "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
         "products": {
           "title": "Products",

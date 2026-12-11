@@ -80,6 +80,8 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
   </Step>
 
   <Step title="Set the access and set up the App">
+    Enter a **Name** for the integration. The default is the name of the App.
+    Give each setup of an App a different name, so that users can tell the setups apart.
     For an App with more than one product, select the products under **Products**. Under **Access**,
     select who can connect the App: **Off**, **Available**, or **Required**. The default is **Available**.
     Only a user with the organization-wide **Manage Actions** permission sees **Access**. Click **Set up**.
@@ -106,8 +108,7 @@ To change the OAuth client of an App later, open the **Configuration** tab of th
 Turn on **Use Your Own OAuth App**, or enter a new **Client ID** and **Client Secret**. Then click **Save**.
 If you leave **Client Secret** empty, Onyx keeps the saved secret.
 
-You can set up an App more than once, for example with other products or for other groups.
-Each setup adds a new integration.
+You can set up an App more than once, for example for other groups. Each setup adds a new integration.
 
 ### Provider setup
 
@@ -269,12 +270,12 @@ shares or approval settings of the old App. To replace the App:
 1. Add a custom REST API for each host that the App's URL patterns reach. A custom REST API has one base URL.
 2. Set up its sign-in. See [Sign-in](/admins/plugins/openapi#sign-in).
    If the sign-in mode is **Each user signs in**, tell each user to connect again.
-3. Share it with the same users and groups, and set the same install setting.
+3. Share it with the same users and groups, and set the same **Access**.
    See [Access](/admins/plugins/overview#access).
 4. Add it to the same agents and scheduled tasks.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
-6. Uninstall the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,
-   so a test before the uninstall can pass on the old App. Uninstalling it also deletes its saved credentials.
+6. Delete the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,
+   so a test before you delete it can pass on the old App. Deleting it also deletes its saved credentials.
    You cannot restore them. Its tool approval records stay, without a link to the App.
 7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
    If it fails, fix the new API.
@@ -283,9 +284,9 @@ shares or approval settings of the old App. To replace the App:
 
 | Action | Effect |
 | --- | --- |
-| **Uninstall** | In the page header, click **Uninstall**. Onyx removes the App, its policies, and user credentials. |
+| **Delete** | In the page header, click **Delete**. Onyx removes the App, its policies, and user credentials. |
 
-Onyx-managed Apps on Onyx Cloud cannot be uninstalled. Set their **Install Setting** to **Not available** instead.
+Onyx-managed Apps on Onyx Cloud cannot be deleted. Set their **Access** to **Off** instead.
 
 ## Troubleshooting
 
@@ -298,7 +299,7 @@ Onyx-managed Apps on Onyx Cloud cannot be uninstalled. Set their **Install Setti
 
   <Accordion title="An enabled app does not appear to users">
     Confirm that the switch in the App page header is on,
-    that the user has access to the App (check its install setting and shares), and that the user turned the App on.
+    that the user has access to the App (check its **Access** and shares), and that the user turned the App on.
   </Accordion>
 
   <Accordion title="A user connected successfully but an action is blocked">
@@ -314,6 +315,6 @@ Onyx-managed Apps on Onyx Cloud cannot be uninstalled. Set their **Install Setti
   </Card>
 
   <Card title="Plugins and integrations" icon="plug" href="/admins/plugins/overview">
-    Access, install settings, and approvals for every integration type.
+    Access and approvals for every integration type.
   </Card>
 </CardGroup>

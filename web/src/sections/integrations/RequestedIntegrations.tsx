@@ -13,7 +13,10 @@ import { SvgPlus } from "@opal/icons";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation } from "@opal/navigation";
-import { newIntegrationHref } from "@/lib/customize/paths";
+import {
+  newIntegrationHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
 import { useRequestedIntegrations } from "@/lib/integrations/hooks";
 import type { RequestedServer } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -54,8 +57,9 @@ interface RequestedIntegrationsProps {
 }
 
 /** The Requested pill of the admin Integrations page: each needed server in
- * the same table as the integrations. A row, or its menu, opens the add form
- * filled in for the server. */
+ * the same table as the integrations. A row, or its menu, opens the setup page
+ * of the server's catalog entry, or else the add form filled in for the
+ * server. */
 export default function RequestedIntegrations({
   requested,
   search,
@@ -66,13 +70,15 @@ export default function RequestedIntegrations({
   const menuCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
 
-  function add(server: RequestedServer) {
+  function setUp(server: RequestedServer) {
     navigation.go(
-      newIntegrationHref({
-        name: server.name,
-        serverUrl: server.url,
-        transport: needTransport(server),
-      })
+      server.catalog_key === null
+        ? newIntegrationHref({
+            name: server.name,
+            serverUrl: server.url,
+            transport: needTransport(server),
+          })
+        : setUpCatalogEntryHref(server.catalog_key)
     );
   }
 
@@ -123,7 +129,7 @@ export default function RequestedIntegrations({
               id: "add",
               icon: SvgPlus,
               title: setUpCopy("setUp"),
-              onSelect: () => add(server),
+              onSelect: () => setUp(server),
             },
           ]}
         />
@@ -137,7 +143,7 @@ export default function RequestedIntegrations({
       items={requested.servers}
       columns={columns}
       getRowId={(server) => server.url}
-      onRowClick={add}
+      onRowClick={setUp}
       getRowLabel={(server) => setUpCopy("setUpLabel", { name: server.name })}
       search={search}
       emptyState={

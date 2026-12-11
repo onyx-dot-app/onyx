@@ -10333,7 +10333,7 @@
       "selectReason": {
         "notManaged": "您只能删除您管理的集成。",
         "onyxProvided": "此应用由 Onyx 提供，因此无法删除。",
-        "notSetUp": "这是 Onyx 目录中的条目，不是集成。"
+        "catalogEntry": "这是 Onyx 目录中的条目，不是集成。"
       },
       "access": {
         "title": "访问权限",
@@ -10363,7 +10363,7 @@
         "setUpLabel": "设置 {name}",
         "title": "设置 {name}",
         "loadFailed": "无法加载 Onyx 目录。",
-        "notFound": "Onyx 目录中没有此集成。",
+        "notFound": "Onyx 目录中没有此条目。",
         "cannotSetUp": "你无法从 Onyx 目录设置集成。",
         "products": {
           "title": "产品",

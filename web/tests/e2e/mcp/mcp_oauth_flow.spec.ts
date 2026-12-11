@@ -249,9 +249,8 @@ test.describe("MCP OAuth flows", () => {
     });
     createdIntegrationIds.push(createdId);
 
-    // It starts Off and given to the manager, who sees it in the catalog.
-    await plugins.goto("Integrations");
-    await plugins.expectIntegrationVisible(personalName);
+    // It starts Off and given to the manager, who sees it under Created by you.
+    await plugins.expectCreatedByYou("Integrations", personalName);
 
     const otherContext = await browser.newContext();
     const otherPage = await otherContext.newPage();

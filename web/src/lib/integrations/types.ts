@@ -416,6 +416,9 @@ export interface RequestedServer {
   name: string;
   url: string;
   transport: string | null;
+  /** The catalog entry of the server, or null for a server that is not from
+   * the Onyx catalog. */
+  catalog_key: string | null;
   plugins: { id: string; name: string }[];
 }
 
