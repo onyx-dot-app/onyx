@@ -381,6 +381,16 @@ export const startSite = async (): Promise<Site> => {
       );
       return;
     }
+    if (path === "/nest") {
+      // Frames of this site, depth deep, and in the deepest the other site.
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      const depth = Number(url.searchParams.get("depth"));
+      const inner = depth > 0 ? `/nest?depth=${depth - 1}` : `http://localhost:${port}/form`;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><body style="margin:0"><iframe style="border:0;width:300px;height:300px" src="${inner}"></iframe>`,
+      );
+      return;
+    }
     if (path === "/cross-frame") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       const inner = url.searchParams.get("inner") ?? "";
