@@ -36,6 +36,11 @@ and queues, migrations). This file holds what they cannot check.
 Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-tenant chain.
 `uv run alembic revision -m "<description>"` creates the file; write the migration by hand.
 
+While you write a migration, use a test for that one migration to check its upgrade, downgrade
+and data changes. Delete that test before the PR merges. The suite in
+`tests/integration/tests/migrations/` checks the migrations as a whole, so it stays fast as the
+number of revisions increases.
+
 - A deploy runs all pending revisions in one transaction. Run DDL that locks an existing table in
   `with_bounded_lock_wait` from `onyx/db/engine/migration_lock_wait.py`. The change inside it must
   not commit, because a retry rolls back to its savepoint.
