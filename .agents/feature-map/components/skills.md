@@ -291,7 +291,7 @@
   `backend/onyx/skills/builtin/deep-research/skills/run/`), instructions alone, available while the
   `deep_research_enabled` setting is not off. So every signed-in chat has a
   catalog and the skill read tools, and the model can load deep-research
-  itself when its description matches. The `@` menu hides it in multi-model
+  itself when its description matches. The `/` menu hides it in multi-model
   and incognito chats (`sections/input/AppInputBar.tsx`); the server still
   lists it there. The request option
   `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
@@ -347,7 +347,7 @@
   In the chat input, `/` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the name read from the start of any `:`
-  segment, so `@deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
+  segment, so `/deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
   chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
   The web starts deep research only by this pick. It has no Deep Research
   button and sends no `deep_research` flag.
