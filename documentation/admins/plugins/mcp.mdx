@@ -467,8 +467,8 @@ each download event includes the chat session ID.
 
 Some tools take or return file content as base64 text, for example a file upload or an attachment download.
 A field has file content when its JSON Schema has `format: byte` or `contentEncoding: base64`.
-Onyx also knows the file fields of the Google Drive app. In a chat, Onyx moves the content of these fields,
-so the agent does not read or write base64:
+Onyx also knows the file fields of the Google Drive MCP server that Onyx suggests for Google Workspace. In a chat,
+Onyx moves the content of these fields, so the agent does not read or write base64:
 
 - In an argument, the agent gives a file reference: the file ID of a file of the chat, or the path of a file
   in the chat's sandbox. Onyx reads the file and sends its content to the server.

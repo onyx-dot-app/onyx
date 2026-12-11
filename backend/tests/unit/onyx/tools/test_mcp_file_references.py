@@ -44,6 +44,12 @@ from tests.unit.fakes import NO_CREDENTIALS
 MCP_TOOL_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 RESULTS_MODULE = "onyx.tools.tool_implementations.mcp.results"
 
+
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(f"{MCP_TOOL_MODULE}.mcp_server_problem", lambda *_args: None)
+
+
 # Gmail's create_draft schema, cut down: the content field is in a $defs
 # entry that the attachments array names.
 GMAIL_DRAFT_SCHEMA: dict[str, Any] = {
@@ -168,6 +174,7 @@ DATA_OUTPUT: dict[str, JsonValue] = {
 def _create_file_tool(chat_session_id: UUID | None) -> MCPTool:
     return MCPTool(
         integration_id=1,
+        mcp_server_id=3,
         integration_name="Google Workspace",
         namespace_description=None,
         server_url="https://mcp.example",
@@ -732,6 +739,7 @@ def test_a_rewrite_through_shared_definitions_ends_and_keeps_other_branches() ->
 def test_catalog_result_fields_apply_to_a_tool_without_an_output_schema() -> None:
     tool = MCPTool(
         integration_id=1,
+        mcp_server_id=3,
         integration_name="Google Workspace",
         namespace_description=None,
         server_url="https://mcp.example",

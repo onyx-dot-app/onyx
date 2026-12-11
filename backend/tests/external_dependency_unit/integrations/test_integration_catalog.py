@@ -1358,7 +1358,7 @@ def test_a_file_of_another_chat_or_user_is_refused_before_the_call(
     chat_session_id, _file_id, _vm, context = chat_with_vm
     _other_chat, other_chat_file = _chat_with_attachment(db_session, admin, b"other")
     _their_chat, their_file = _chat_with_attachment(
-        db_session, make_test_user("mcp-app-other"), b"theirs"
+        db_session, make_test_user("catalog-other"), b"theirs"
     )
     tool = _signed_in_tools(db_session, admin, vendor, chat_session_id)[
         "gmail__send_with_attachment"
