@@ -77,6 +77,11 @@ test("a batch with a file that fails leaves no copies", async () => {
   await NodeFSP.writeFile(NodePath.join(chat, "notes.bin"), "x");
   await assert.rejects(copyChatFiles(root, CHAT, ["notes.bin", "missing.txt"], copies, options));
   assert.deepEqual(await NodeFSP.readdir(copies), []);
+
+  await NodeFSP.writeFile(NodePath.join(chat, "empty.txt"), "");
+  const late = { ...options, signal: AbortSignal.abort() };
+  await assert.rejects(copyChatFiles(root, CHAT, ["empty.txt"], copies, late), { name: "AbortError" });
+  assert.deepEqual(await NodeFSP.readdir(copies), []);
 });
 
 test("copies that run at the same time share the tab's budget, and a refused copy leaves nothing", async () => {

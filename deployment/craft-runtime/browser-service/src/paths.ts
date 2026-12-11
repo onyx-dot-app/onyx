@@ -138,7 +138,7 @@ const copyChatFilesNow = async (
         folder = await NodeFSP.mkdtemp(NodePath.join(dir, "upload-"));
         const copy = NodePath.join(folder, NodePath.basename(full));
         // At most the size checked above: a file that grows meanwhile is cut, not copied on.
-        if (stat.size === 0) await NodeFSP.writeFile(copy, "", { flag: "wx", mode: 0o600 });
+        if (stat.size === 0) await NodeFSP.writeFile(copy, "", { flag: "wx", mode: 0o600, signal: options.signal });
         else
           await NodeStream.pipeline(
             source.createReadStream({ autoClose: false, start: 0, end: stat.size - 1 }),
