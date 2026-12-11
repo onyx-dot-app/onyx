@@ -1,38 +1,11 @@
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import {
-  AuthTypeMetadata,
-  type MagicLinkRedeemed,
-  type SSOProviderType,
-} from "@/lib/auth/types";
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
+import { AuthTypeMetadata, type MagicLinkRedeemed } from "@/lib/auth/types";
+import { authTypeMetadataFromResponse } from "@/lib/auth/utils";
 import {
   type ErrorResponseBody,
   FetchError,
   parseErrorDetail,
 } from "@/lib/fetcher";
-
-interface AuthTypeAPIResponse {
-  multi_tenant: boolean;
-  requires_verification: boolean;
-  anonymous_user_enabled: boolean | null;
-  password_min_length: number;
-  password_max_length: number;
-  password_require_uppercase: boolean;
-  password_require_lowercase: boolean;
-  password_require_digit: boolean;
-  password_require_special_char: boolean;
-  has_users: boolean;
-  oauth_enabled: boolean;
-  password_auth_enabled?: boolean;
-  magic_link_enabled?: boolean;
-  is_playground?: boolean;
-  signup_code_required?: boolean;
-  sso_providers?: {
-    name: string;
-    display_name: string;
-    provider_type: SSOProviderType;
-    authorize_url: string;
-  }[];
-}
 
 export async function fetchAuthTypeMetadata(
   url: string
@@ -42,31 +15,8 @@ export async function fetchAuthTypeMetadata(
     console.error(`fetchAuthTypeMetadata: ${res.status} ${res.statusText}`);
     throw new Error("Failed to fetch auth type metadata");
   }
-  const data: AuthTypeAPIResponse = await res.json();
-  const multiTenant = NEXT_PUBLIC_CLOUD_ENABLED ? true : data.multi_tenant;
-  return {
-    multiTenant,
-    requiresVerification: data.requires_verification,
-    anonymousUserEnabled: data.anonymous_user_enabled,
-    passwordMinLength: data.password_min_length,
-    passwordMaxLength: data.password_max_length,
-    passwordRequireUppercase: data.password_require_uppercase,
-    passwordRequireLowercase: data.password_require_lowercase,
-    passwordRequireDigit: data.password_require_digit,
-    passwordRequireSpecialChar: data.password_require_special_char,
-    hasUsers: data.has_users,
-    oauthEnabled: data.oauth_enabled,
-    passwordAuthEnabled: data.password_auth_enabled ?? true,
-    magicLinkEnabled: data.magic_link_enabled ?? false,
-    isPlayground: data.is_playground ?? false,
-    signupCodeRequired: data.signup_code_required ?? false,
-    ssoProviders: (data.sso_providers ?? []).map((provider) => ({
-      name: provider.name,
-      displayName: provider.display_name,
-      providerType: provider.provider_type,
-      authorizeUrl: provider.authorize_url,
-    })),
-  };
+  const data: AuthConfigResponse = await res.json();
+  return authTypeMetadataFromResponse(data);
 }
 
 export async function forgotPassword(email: string): Promise<void> {

@@ -14,6 +14,7 @@ It holds four things, none of which depend on any UI framework:
 | `@onyx-ai/shared/utils` | Pure TypeScript utilities (no DOM / Node / React). |
 | `@onyx-ai/shared/contracts` | Cross-platform component API contracts (React-free, generic over the platform's icon/node type). |
 | `@onyx-ai/shared/types` | Common DTOs and enums. |
+| `@onyx-ai/shared/api` | Types of the backend API, generated from its OpenAPI schema. |
 
 ## The one rule: zero runtime dependencies
 
@@ -70,6 +71,33 @@ on the PR **base branch** (`origin/main`, override with `PARITY_BASELINE_REF`), 
 fails on any name-set or resolved-value difference. Run it while the migration PR is
 open; once merged — when the baseline no longer exists on the base branch either — it
 skips cleanly. A missing/unfetched ref fails loudly rather than silently skipping.
+
+## Backend API types
+
+`src/api/openapi.ts` holds the request and response types of the backend API.
+`web/tools/openapi-types/generate.sh` generates it from the OpenAPI schema of the
+backend app with openapi-typescript. The file is committed. Do not edit it.
+
+Import a model by its backend name, for example
+`import type { AuthConfigResponse } from "@onyx-ai/shared/api"`. A route without a
+named model is in `paths`, for example
+`paths["/auth/type"]["get"]["responses"][200]["content"]["application/json"]`.
+
+After a change to a backend route or model, run this command from the repository
+root, then commit the file. The command needs the web dependencies (`bun install`
+in `web/`).
+
+```bash
+uv run --frozen web/tools/openapi-types/generate.sh
+```
+
+The command also rebuilds `dist/`. A CI job (`api-types-check` in
+`pr-python-checks.yml`) runs `generate.sh --check` and fails when the file is
+stale. The schema has the routes of a multi-tenant Enterprise deployment. It does not
+have the playground routes, the Firecracker sandbox routes or the OAuth provider
+protocol routes (`/oauth-provider/metadata`, `/token` and the others). The script
+passes only PATH, HOME and the TLS certificate settings to the backend import, so the
+result does not depend on the local environment.
 
 ## Build
 

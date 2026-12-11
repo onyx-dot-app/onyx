@@ -225,6 +225,7 @@ repos:
       - id: check-added-large-files
         name: Check for added large files
         args: ["--maxkb=1500"]
+        exclude: ^web/lib/shared/src/api/openapi\.ts$
       - id: check-yaml
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
@@ -547,6 +548,7 @@ repos:
         entry: bash -c 'cd web && bun run oxfmt "${@#web/}"' _
         language: system
         files: ^web/
+        exclude: ^web/lib/shared/src/api/openapi\.ts$
         types_or: [html, css, javascript, ts, tsx]
 
       - id: oxlint
@@ -632,7 +634,7 @@ repos:
         entry: bash -c 'cd mobile && bun install --frozen-lockfile && bun run typecheck'
         language: system
         pass_filenames: false
-        files: ^mobile/(.*\.(ts|tsx)|package\.json|tsconfig\.json|bun\.lock)$
+        files: ^(mobile/(.*\.(ts|tsx)|package\.json|tsconfig\.json|bun\.lock)|web/lib/shared/src/.*\.ts)$
 
       - id: mobile-lint
         name: mobile lint
