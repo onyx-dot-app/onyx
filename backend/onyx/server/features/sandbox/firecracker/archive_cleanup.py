@@ -4,7 +4,8 @@ An archive gets a cleanup row before an upload makes it and before each
 delete of it. The row goes when its save commits or the delete succeeds, so
 `delete_due_archives` later deletes what a failed delete, a lost purge or a
 failed save left. An upload's row names its session: while that session's
-save names the archive, the task drops the row and keeps the archive.
+save names the archive, the task keeps the archive and checks the row again
+later.
 """
 
 import datetime
@@ -109,13 +110,14 @@ def _delete_stored_archive(file_id: str) -> None:
         store.delete_presigned_upload_object(file_id)
 
 
-def _postpone(file_id: str) -> None:
+def _postpone(file_id: str, session_id: UUID | None = None) -> None:
     try:
         with get_session_with_current_tenant() as db_session:
             postpone_archive_cleanup__no_commit(
                 db_session,
                 file_id,
                 _now() + datetime.timedelta(seconds=_FAILED_DELETE_RETRY_SECONDS),
+                session_id,
             )
             db_session.commit()
     except Exception:
@@ -124,8 +126,8 @@ def _postpone(file_id: str) -> None:
 
 def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose cleanup rows are due, until `deadline`
-    (monotonic). A failed delete keeps its row and tries again after
-    `_FAILED_DELETE_RETRY_SECONDS`."""
+    (monotonic). A failed delete, and an archive that its session's save
+    names, keep the row and try again after `_FAILED_DELETE_RETRY_SECONDS`."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
@@ -136,7 +138,9 @@ def delete_due_archives(deadline: float) -> None:
             if session_id is not None:
                 save = get_session_save(cache, session_id)
                 if save is not None and save.file_id == file_id:
-                    forget_archive(file_id, session_id)
+                    # A superseded archive's row is due before its save
+                    # names the replacement, so the row waits.
+                    _postpone(file_id, session_id)
                     continue
             _delete_stored_archive(file_id)
             forget_archive(file_id)

@@ -174,13 +174,21 @@ def remove_archive_cleanup__no_commit(
 
 
 def postpone_archive_cleanup__no_commit(
-    db_session: Session, file_id: str, delete_after: datetime.datetime
+    db_session: Session,
+    file_id: str,
+    delete_after: datetime.datetime,
+    session_id: UUID | None = None,
 ) -> None:
-    db_session.execute(
+    """With `session_id`, only a row of that session moves, as in
+    `remove_archive_cleanup__no_commit`."""
+    stmt = (
         update(SandboxArchiveCleanup)
         .where(SandboxArchiveCleanup.file_id == file_id)
         .values(delete_after=delete_after)
     )
+    if session_id is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    db_session.execute(stmt)
 
 
 def get_due_archive_cleanups(

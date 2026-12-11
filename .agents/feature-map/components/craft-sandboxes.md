@@ -535,8 +535,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   15 min, `sandbox` queue, not gated; in Lite
   `backend/onyx/background/periodic_poller.py` runs it on its own thread)
   deletes the due archives (`delete_presigned_upload_object` for a
-  never-finalized upload) for half of its 600 s budget, keeps an upload that
-  its session's save names, and moves a failed row one hour forward. Then it
+  never-finalized upload) for half of its 600 s budget, and moves a failed
+  row, or the row of an archive that its session's save names, one hour
+  forward. Then it
   clears browser profiles whose last save is older than the TTL;
   `clear_browser_data(older_than=...)` checks the age again under the save
   lock.

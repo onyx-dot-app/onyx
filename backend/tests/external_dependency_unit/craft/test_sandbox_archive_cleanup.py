@@ -168,7 +168,10 @@ def test_an_upload_that_its_session_save_names_stays(
     db_session: Session, store: PresignableFileStore, put_save: PutSave
 ) -> None:
     """A save that committed but stopped before it dropped its upload's row,
-    or whose commit reply was lost."""
+    or whose commit reply was lost. The same row is also the row of a
+    superseded archive before its save writes the replacement: the row stays,
+    so a save that stops before its own delete leaves the old archive to the
+    task."""
     session_id = uuid4()
     kept, orphaned = _save_archive(store), _save_archive(store)
     schedule_archive_deletes([kept, orphaned], delay_seconds=-1, session_id=session_id)
@@ -177,9 +180,23 @@ def test_an_upload_that_its_session_save_names_stays(
     _run_cleanup_task()
 
     assert _has_file(store, kept)
-    assert _cleanup_row(db_session, kept) is None
+    row = _cleanup_row(db_session, kept)
+    assert row is not None
+    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
     assert not _has_file(store, orphaned)
     assert _cleanup_row(db_session, orphaned) is None
+
+    put_save(session_id, _save_archive(store))
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.file_id == kept)
+        .values(delete_after=datetime.datetime.now(datetime.timezone.utc))
+    )
+    db_session.commit()
+    _run_cleanup_task()
+
+    assert not _has_file(store, kept)
+    assert _cleanup_row(db_session, kept) is None
 
 
 def test_a_delete_request_is_not_turned_back_into_an_upload_row(
