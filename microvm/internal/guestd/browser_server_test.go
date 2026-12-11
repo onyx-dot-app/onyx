@@ -118,6 +118,26 @@ func TestBrowserStartProfileSession(t *testing.T) {
 	}
 }
 
+// A chat that uses only the browser has no directory yet: the start makes it,
+// so the browser has a downloads folder there.
+func TestBrowserStartChatSession(t *testing.T) {
+	h, sessions := browserHarness(t, true, nil)
+	c := h.initialized()
+	ctx := keyed(context.Background())
+	for _, chat := range []string{"../x", "sbx-1"} {
+		req := &pb.BrowserStartRequest{ProfileSessionId: "sbx-1", ChatSessionId: chat}
+		if _, err := c.BrowserStart(ctx, req); reason(err) != "INVALID_ARGUMENT" {
+			t.Fatalf("chat session %q: %v", chat, err)
+		}
+	}
+	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1", ChatSessionId: "chat-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(filepath.Join(sessions, "chat-1")); err != nil || !fi.IsDir() {
+		t.Fatalf("chat session dir: %v %v", fi, err)
+	}
+}
+
 // service_protocol tells a client that port 3011 serves the service. It is
 // 0 when the daemon has no relay.
 func TestBrowserStartServiceProtocol(t *testing.T) {

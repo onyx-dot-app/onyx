@@ -146,14 +146,10 @@ describe("browser service", () => {
     });
     assert.equal(value.value, "Ada");
 
-    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshotPath: "shots/page.png" });
+    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshot: true });
     assert.ok(screenshot.text);
-    const png = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "shots", "page.png"));
-    assert.equal(png.subarray(1, 4).toString(), "PNG");
-
-    const escape = await call(service.socketPath, chat, "snapshot", { screenshotPath: "../x.png" });
-    assert.equal(escape.ok, false);
-    if (!escape.ok) assert.equal(escape.error.code, "invalid_argument");
+    assert.equal(Buffer.from(String(screenshot.screenshot), "base64").subarray(1, 4).toString(), "PNG");
+    assert.equal((await ok(service.socketPath, chat, "snapshot", {})).screenshot, undefined);
   });
 
   test("a ref from an older snapshot is stale", async () => {
@@ -799,14 +795,9 @@ describe("browser service", () => {
       await NodeFSP.mkdir(dir, { recursive: true });
       await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(dir, "link.txt"));
       await NodeFSP.symlink(outside, NodePath.join(dir, "out"));
-      await NodeFSP.symlink(NodePath.join(outside, "new.png"), NodePath.join(dir, "dangling.png"));
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
       for (const path of ["link.txt", "out/secret.txt"]) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
-        assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
-      }
-      for (const path of ["out/shot.png", "out/sub/shot.png", "dangling.png"]) {
-        const reply = await call(service.socketPath, chat, "snapshot", { screenshotPath: path });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
       }
       assert.deepEqual(await NodeFSP.readdir(outside), ["secret.txt"]);
