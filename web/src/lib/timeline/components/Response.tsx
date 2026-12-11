@@ -35,12 +35,14 @@ const CURSOR_GLIDE_MS = 250;
 
 /**
  * One item of a response, in arrival order. A `run` is a run card, `text` is
- * answer text (or anything that lines up with it, such as the cursor), and a
- * `card` is a block such as an image, a notice or an approval card. Every
- * kind but `run` punches in to the run card's content (`ResponseInset`).
+ * answer text (or anything that lines up with it, such as the cursor), a
+ * `card` is a block such as an image, a notice or an approval card, and a
+ * `question` is a follow-up question of the turn. `text` and `card` punch in
+ * to the run card's content (`ResponseInset`); `run` and `question` render
+ * as they are.
  */
 export interface ResponseItem {
-  kind: "run" | "text" | "card";
+  kind: "run" | "text" | "card" | "question";
   key: React.Key;
   node: React.ReactNode;
   /**
@@ -54,6 +56,7 @@ export interface ResponseProps {
   items: ResponseItem[];
   /** The response still works; see `ResponseCursorScope`. */
   working?: boolean;
+  "data-testid"?: string;
 }
 
 interface Point {
@@ -235,7 +238,7 @@ export function ResponseCursorScope({
 
 /**
  * A response's layout: its items in arrival order,
- * 0.75rem apart, every item but a run card punched in (`ResponseInset`).
+ * one flat list 0.5rem apart, `text` and `card` items punched in (`ResponseInset`).
  *
  * The spacing is the column's gap, so an item that renders nothing (a hidden
  * run) takes no space. An item that arrives after the response first renders
@@ -245,7 +248,11 @@ export function ResponseCursorScope({
  * Text that takes the cursor item's place appears at once too: the cursor
  * moves into it.
  */
-export function Response({ items, working = false }: ResponseProps) {
+export function Response({
+  items,
+  working = false,
+  "data-testid": testId,
+}: ResponseProps) {
   const [initialKeys] = useState(() => new Set(items.map((item) => item.key)));
   // The keys of the previous render, and the text that took the cursor
   // item's place in the last change. They update together: a state update
@@ -283,9 +290,9 @@ export function Response({ items, working = false }: ResponseProps) {
 
   return (
     <ResponseCursorScope working={working}>
-      <Section alignItems="stretch" gap={3} height="auto">
+      <Section alignItems="stretch" gap={2} height="auto" data-testid={testId}>
         {items.map((item, index) => {
-          if (item.kind === "run") {
+          if (item.kind === "run" || item.kind === "question") {
             return <React.Fragment key={item.key}>{item.node}</React.Fragment>;
           }
           const appear =
@@ -301,7 +308,7 @@ export function Response({ items, working = false }: ResponseProps) {
               className={cn(
                 appear &&
                   index > 0 &&
-                  "transition-[margin-top] duration-200 ease-out motion-reduce:transition-none starting:-mt-3"
+                  "transition-[margin-top] duration-200 ease-out motion-reduce:transition-none starting:-mt-2"
               )}
             >
               <Presence appear={appear} grow>
