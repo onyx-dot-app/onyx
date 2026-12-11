@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button, Dropdown } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
 import { toast } from "@opal/layouts";
@@ -14,7 +13,7 @@ import {
   usePolicyOptions,
 } from "@/lib/skills/hooks";
 import { INSTALLATION_POLICIES } from "@/lib/skills/installationPolicy";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { useRefreshIntegration } from "@/lib/integrations/hooks";
 import { Permission } from "@/lib/types";
 
 interface IntegrationInstallSettingProps {
@@ -41,7 +40,7 @@ export default function IntegrationInstallSetting({
   integration,
 }: IntegrationInstallSettingProps) {
   const t = useTranslations("admin.integrations.installation");
-  const { mutate } = useSWRConfig();
+  const refreshIntegration = useRefreshIntegration(integration.id);
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const policyCopy = useInstallationPolicyCopy();
   const policyOptions = useIntegrationPolicyOptions();
@@ -60,11 +59,7 @@ export default function IntegrationInstallSetting({
       );
     }
     try {
-      await Promise.all([
-        mutate(SWR_KEYS.adminIntegrations),
-        mutate(SWR_KEYS.adminIntegration(integration.id)),
-        mutate(SWR_KEYS.integrations),
-      ]);
+      await refreshIntegration();
     } finally {
       setSaving(false);
     }
