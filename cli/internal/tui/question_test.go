@@ -201,14 +201,14 @@ func TestQuestionAnsweredElsewhereShowsNoLongerWaiting(t *testing.T) {
 	}
 }
 
-func questionSession(t *testing.T) *models.ChatSessionDetailResponse {
+func questionSession(t *testing.T, request models.ToolQuestionRequestEvent) *models.ChatSessionDetailResponse {
 	t.Helper()
-	request, err := json.Marshal(questionRequest("q1"))
+	packet, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var obj map[string]any
-	if err := json.Unmarshal(request, &obj); err != nil {
+	if err := json.Unmarshal(packet, &obj); err != nil {
 		t.Fatal(err)
 	}
 	obj["type"] = "tool_question_request"
@@ -275,7 +275,7 @@ func TestQuestionThatParksTheResponseFollowsTheContinuationAfterTheAnswer(t *tes
 func TestResumingASessionThatWaitsForAnAnswerShowsTheQuestion(t *testing.T) {
 	client := &resumingClient{stops: make(chan int, 1)}
 	m := NewModel(config.DefaultConfig(), client)
-	m, _ = run(t, m, func() tea.Msg { return SessionResumedMsg{Detail: questionSession(t)} })
+	m, _ = run(t, m, func() tea.Msg { return SessionResumedMsg{Detail: questionSession(t, questionRequest("q1"))} })
 	if !strings.Contains(cardEntry(t, m, "q1"), "> 1. Scope A") {
 		t.Fatal("the waiting question cannot be answered")
 	}
@@ -287,7 +287,7 @@ func TestResumingASessionThatWaitsForAnAnswerShowsTheQuestion(t *testing.T) {
 		}
 	}
 
-	saved := questionSession(t)
+	saved := questionSession(t, questionRequest("q1"))
 	saved.Packets[0] = append(saved.Packets[0][:2],
 		savedPacket(t, map[string]any{"type": "tool_question_resolved", "question_request_id": "q1", "outcome": "answered", "answered_via": "message", "message": "Only Ana"}))
 	m = m.showSavedRequests(saved.ApprovalsVersion, readSavedRequests(saved))
@@ -297,7 +297,7 @@ func TestResumingASessionThatWaitsForAnAnswerShowsTheQuestion(t *testing.T) {
 }
 
 func TestResumingASessionShowsTheRecordOfAnAnsweredQuestion(t *testing.T) {
-	saved := questionSession(t)
+	saved := questionSession(t, questionRequest("q1"))
 	saved.Packets[0] = append(saved.Packets[0][:2],
 		savedPacket(t, map[string]any{"type": "tool_question_resolved", "question_request_id": "q1", "outcome": "answered", "answered_via": "message", "message": "Only Ana"}),
 		savedPacket(t, map[string]any{"type": "stop", "stop_reason": "finished"}))
@@ -348,7 +348,7 @@ func TestQuestionCardWrapsLongChoices(t *testing.T) {
 	} {
 		request.Questions[0].Options[0] = option
 		for _, selected := range []int{0, 1} {
-			card := stripANSI(renderQuestionCard(questionCard{request: request, selected: selected}, true, false, 40))
+			card := stripANSI(renderQuestionCard(questionCard{request: request, selected: selected, moved: true}, true, false, 40))
 			choices, _, _ := strings.Cut(card, "Other:")
 			if strings.Contains(choices, "…") || !strings.Contains(strings.Join(strings.Fields(choices), ""), strings.Join(strings.Fields(option.Description), "")) {
 				t.Fatalf("a choice is cut off:\n%s", card)
@@ -682,5 +682,108 @@ func TestARequiredTypedFormFieldShowsItsFormatAndDeclinesOnlyFromDecline(t *test
 	decide(t, m, cmd)
 	if want := []models.QuestionAnswers{{Decline: true}}; !reflect.DeepEqual(client.answers, want) {
 		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAFormCardStartsOnItsDefaults(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	m.viewport.setWidth(120)
+	request := formRequest("f1")
+	request.Questions[0].Defaults = []string{"Deny"}
+	request.Questions[1].Optional = true
+	request.Questions[1].Defaults = []string{"Thanks"}
+	m = receive(t, m, ch, request)
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "> 2. Deny (default)") {
+		t.Fatalf("the card does not start on its default:\n%s", card)
+	}
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "> Value: enter keeps Thanks") || !strings.Contains(card, "Skip") {
+		t.Fatalf("the field does not start on its default:\n%s", card)
+	}
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{
+		{QuestionID: "approval_choice", OptionLabels: []string{"Deny"}},
+		{QuestionID: "note", Value: "Thanks"},
+	}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAnOptionalFormFieldWithADefaultCanBeSkipped(t *testing.T) {
+	client := &decidingClient{}
+	m, ch := streamingModel(client)
+	request := formRequest("f1")
+	request.Questions = request.Questions[1:]
+	request.Questions[0].Optional = true
+	request.Questions[0].Defaults = []string{"Thanks"}
+	m = receive(t, m, ch, request)
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	decide(t, m, cmd)
+	want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "note"}}}}
+	if !reflect.DeepEqual(client.answers, want) {
+		t.Fatalf("answers = %+v, want %+v", client.answers, want)
+	}
+}
+
+func TestAMultiSelectFieldKeepsAllItsDefaults(t *testing.T) {
+	request := formRequest("f1")
+	request.Questions = []models.ToolQuestion{{ID: "labels", Header: "Labels", Question: "Labels", MultiSelect: true, Defaults: []string{"ui", "docs"}, Options: []models.ToolQuestionOption{{Label: "bug"}, {Label: "ui"}, {Label: "docs"}}}}
+	for _, tc := range []struct {
+		keys []tea.KeyPressMsg
+		want []string
+	}{
+		{nil, []string{"ui", "docs"}},
+		{[]tea.KeyPressMsg{{Code: tea.KeyUp}}, []string{"bug"}},
+	} {
+		client := &decidingClient{}
+		m, ch := streamingModel(client)
+		m.viewport.setWidth(120)
+		m = receive(t, m, ch, request)
+		if card := cardEntry(t, m, "f1"); tc.keys == nil && (!strings.Contains(card, "> 2. ui (default)") || !strings.Contains(card, "enter keeps ui, docs")) {
+			t.Fatalf("the card does not start on its defaults:\n%s", card)
+		}
+		for _, key := range tc.keys {
+			m, _ = press(t, m, key)
+		}
+		m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		decide(t, m, cmd)
+		want := []models.QuestionAnswers{{Answers: []models.ToolQuestionAnswer{{QuestionID: "labels", OptionLabels: tc.want}}}}
+		if !reflect.DeepEqual(client.answers, want) {
+			t.Fatalf("after %v: answers = %+v, want %+v", tc.keys, client.answers, want)
+		}
+	}
+}
+
+func TestEachStepStartsOnItsDefault(t *testing.T) {
+	client := &decidingClient{err: errors.New("timeout")}
+	m, ch := streamingModel(client)
+	request := formRequest("f1")
+	request.Questions[0].Defaults = []string{"Deny"}
+	request.Questions[1] = models.ToolQuestion{ID: "priority", Header: "Priority", Question: "Priority", Defaults: []string{"Low"}, Options: []models.ToolQuestionOption{{Label: "High"}, {Label: "Low"}}}
+	m = receive(t, m, ch, request)
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyUp})
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "> 2. Low (default)") {
+		t.Fatalf("the second step does not start on its default:\n%s", card)
+	}
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyUp})
+	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = decide(t, m, cmd)
+	if card := cardEntry(t, m, "f1"); !strings.Contains(card, "> 2. Deny (default)") {
+		t.Fatalf("the card that starts again does not start on its default:\n%s", card)
+	}
+}
+
+func TestARestoredQuestionStartsOnItsDefault(t *testing.T) {
+	request := questionRequest("q1")
+	request.Questions[0].Defaults = []string{"Scope B"}
+	m := NewModel(config.DefaultConfig(), &resumingClient{stops: make(chan int, 1)})
+	m, _ = run(t, m, func() tea.Msg { return SessionResumedMsg{Detail: questionSession(t, request)} })
+	if card := cardEntry(t, m, "q1"); !strings.Contains(card, "> 2. Scope B: The second choice. (default)") {
+		t.Fatalf("the restored question does not start on its default:\n%s", card)
 	}
 }

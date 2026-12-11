@@ -268,6 +268,9 @@ type ToolQuestion struct {
 	// the answer's Value.
 	Input    *ToolQuestionInput `json:"input,omitempty"`
 	Optional bool               `json:"optional,omitempty"`
+	// Defaults are the option labels, or the one text of Input, that the
+	// question starts with.
+	Defaults []string `json:"defaults,omitempty"`
 	// Description is a form field's description, when it says more than its
 	// title (Question).
 	Description *string `json:"description,omitempty"`

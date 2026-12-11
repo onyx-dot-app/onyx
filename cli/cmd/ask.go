@@ -551,7 +551,7 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 				fmt.Fprintf(ios.ErrOut, "Question: %s\n", sanitize.Line(q.Question))
 			}
 			for n, option := range q.Options {
-				fmt.Fprintf(ios.ErrOut, "  %d. %s\n", n+1, question.Option(option))
+				fmt.Fprintf(ios.ErrOut, "  %d. %s\n", n+1, question.Option(q, option))
 			}
 		}
 		if wait == nil {
@@ -561,12 +561,19 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		if q.MultiSelect {
 			choose = "choose one or more options, such as 1,3"
 		}
-		prompt := fmt.Sprintf("[1-%d] %s / type your own answer / [Enter] no answer: ", len(q.Options), choose)
+		empty := "leave it empty"
+		switch {
+		case len(q.Defaults) > 0:
+			empty = "keep " + question.Kept(q)
+		case !form:
+			empty = "no answer"
+		}
+		prompt := fmt.Sprintf("[1-%d] %s / type your own answer / [Enter] %s: ", len(q.Options), choose, empty)
 		switch {
 		case form && q.Input != nil:
-			prompt = "type " + question.Expected(*q.Input) + " / [Enter] leave it empty: "
+			prompt = "type " + question.Expected(*q.Input) + " / [Enter] " + empty + ": "
 		case form:
-			prompt = fmt.Sprintf("[1-%d] %s / [Enter] leave it empty: ", len(q.Options), choose)
+			prompt = fmt.Sprintf("[1-%d] %s / [Enter] %s: ", len(q.Options), choose, empty)
 		}
 		line, ok := wait.readLine(prompt)
 		if !ok {

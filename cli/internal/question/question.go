@@ -30,25 +30,53 @@ func Title(req models.ToolQuestionRequestEvent) string {
 	return strings.Join(headers, ", ")
 }
 
-// Option is the line of a question's choice: its label and what it means.
-func Option(option models.ToolQuestionOption) string {
-	label := sanitize.Line(option.Label)
+// Option is the line of a choice of q: its label, what it means, and whether
+// q starts with it.
+func Option(q models.ToolQuestion, option models.ToolQuestionOption) string {
+	line := sanitize.Line(option.Label)
 	if description := sanitize.Line(option.Description); description != "" {
-		return label + ": " + description
+		line += ": " + description
 	}
-	return label
+	if slices.Contains(q.Defaults, option.Label) {
+		line += " (default)"
+	}
+	return line
+}
+
+// Start is the row of the option that q starts on: its first default
+// option, or the first. While the user keeps it, an empty answer keeps all of
+// q's defaults (Parse).
+func Start(q models.ToolQuestion) int {
+	for i, option := range q.Options {
+		if slices.Contains(q.Defaults, option.Label) {
+			return i
+		}
+	}
+	return 0
+}
+
+// Kept is the text of the defaults that an empty answer to q keeps.
+func Kept(q models.ToolQuestion) string {
+	return sanitize.Line(strings.Join(q.Defaults, ", "))
 }
 
 // Parse reads a line typed at a prompt as the answer to q: the number of an
 // option chooses it, numbers such as "1,3" or "1 3" choose several options
-// of a multi-select question, other text is a note, and an empty line is
-// NoAnswer. In an MCP server's form (form), a field takes the text as its
-// Value, and a question has no note, so other text and an empty line leave
-// it empty.
+// of a multi-select question, other text is a note, and an empty line keeps
+// the question's defaults or is NoAnswer. In an MCP server's form (form), a
+// field takes the text as its Value, and a question has no note, so other
+// text and an empty line with no defaults leave it empty.
 func Parse(q models.ToolQuestion, line string, form bool) models.ToolQuestionAnswer {
 	line = strings.TrimSpace(line)
 	answer := models.ToolQuestionAnswer{QuestionID: q.ID}
-	if q.Input != nil {
+	switch {
+	case line == "" && len(q.Defaults) > 0 && q.Input != nil:
+		answer.Value = q.Defaults[0]
+		return answer
+	case line == "" && len(q.Defaults) > 0:
+		answer.OptionLabels = q.Defaults
+		return answer
+	case q.Input != nil:
 		answer.Value = line
 		return answer
 	}

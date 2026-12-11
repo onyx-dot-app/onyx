@@ -24,7 +24,10 @@ type questionCard struct {
 	responseID int
 	step       int
 	// selected is the row of the step: an option, or Other after them.
+	// Until the user moves (moved), the step is on question.Start, and Enter
+	// keeps the question's defaults.
 	selected int
+	moved    bool
 	noting   bool
 	// answers holds the answers to the questions before step.
 	answers []models.ToolQuestionAnswer
@@ -94,18 +97,22 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	}
 	rows := make([]string, 0, len(current.Options)+1)
 	for i, option := range current.Options {
-		rows = append(rows, strconv.Itoa(i+1)+". "+question.Option(option))
+		rows = append(rows, strconv.Itoa(i+1)+". "+question.Option(current, option))
 	}
+	// In a form, Decline is never the first row of a typed field, so Enter
+	// with no value does not decline the form.
 	switch {
 	case !form:
 		rows = append(rows, "Other: type your own answer")
-	case current.Optional:
-		rows = append(rows, "Skip", "Decline")
+	case current.Input != nil && len(current.Defaults) > 0:
+		rows = append(rows, "Value: enter keeps "+question.Kept(current)+", or type another")
 	case current.Input != nil:
-		// Decline is not the first row, so Enter with no value does not
-		// decline the form.
-		rows = append(rows, "Value: type it and press enter", "Decline")
-	default:
+		rows = append(rows, "Value: type it and press enter")
+	}
+	if form && current.Optional {
+		rows = append(rows, "Skip")
+	}
+	if form {
 		rows = append(rows, "Decline")
 	}
 	// Choices wrap under their text, so no part of a choice is hidden.
@@ -131,13 +138,17 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		lines = append(lines, "  "+lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render("> Other"))
 		lines = append(lines, dimInfoStyle.Render("    Type your answer and press enter • esc back"))
 	default:
+		at := card.selected
+		if !card.moved {
+			at = question.Start(current)
+		}
 		selected := lipgloss.NewStyle().Foreground(accentColor).Bold(true)
 		for i, row := range rows {
 			for j, line := range rowLines(row) {
 				switch {
-				case i == card.selected && j == 0:
+				case i == at && j == 0:
 					lines = append(lines, "  "+selected.Render("> "+line))
-				case i == card.selected:
+				case i == at:
 					lines = append(lines, "  "+selected.Render("     "+line))
 				case j == 0:
 					lines = append(lines, "    "+line)
@@ -146,12 +157,16 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 				}
 			}
 		}
-		hint := "    ↑↓ or a number • enter confirm • or type a reply"
+		confirm := "enter confirm"
+		if !card.moved && current.Input == nil && len(current.Defaults) > 0 {
+			confirm = "enter keeps " + question.Kept(current)
+		}
+		hint := "    ↑↓ or a number • " + confirm + " • or type a reply"
 		switch {
 		case form && current.Input != nil:
 			hint = "    ↑↓ choose • enter confirm"
 		case current.MultiSelect:
-			hint = "    ↑↓ or numbers such as 1,3 • enter confirm • or type a reply"
+			hint = "    ↑↓ or numbers such as 1,3 • " + confirm + " • or type a reply"
 		}
 		if stoppable {
 			hint += " • esc stop the response"
@@ -165,13 +180,17 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 }
 
 // lastRow is the index of the last row of a question: Other, or Decline in
-// an MCP server's form, after the options and an optional field's Skip or a
-// required typed field's Value.
+// an MCP server's form, after the options or a typed field's Value, and an
+// optional field's Skip.
 func lastRow(req models.ToolQuestionRequestEvent, q models.ToolQuestion) int {
-	if req.Elicitation != nil && (q.Optional || q.Input != nil) {
-		return len(q.Options) + 1
+	row := len(q.Options)
+	if req.Elicitation != nil && q.Input != nil {
+		row++
 	}
-	return len(q.Options)
+	if req.Elicitation != nil && q.Optional {
+		row++
+	}
+	return row
 }
 
 func questionRecord(outcome, message string) string {
@@ -239,7 +258,7 @@ func (m Model) answerStep(index int, answer models.ToolQuestionAnswer) (Model, t
 	card := &m.questions[index]
 	card.answers = append(card.answers[:card.step:card.step], answer)
 	card.step++
-	card.selected, card.noting = 0, false
+	card.moved, card.noting = false, false
 	if card.step < len(card.request.Questions) {
 		m.renderCards()
 		return m, nil
@@ -309,7 +328,7 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 			card.decided = approval.NoLongerWaiting + ": " + question.Title(card.request)
 		default:
 			// The user answers the card again from its first question.
-			card.step, card.selected, card.noting, card.answers = 0, 0, false, nil
+			card.step, card.moved, card.noting, card.answers = 0, false, false, nil
 		}
 	}
 	switch {
@@ -351,11 +370,16 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 	}
 	current := card.request.Questions[card.step]
 	draft := strings.TrimSpace(m.input.textInput.Value())
+	selected := card.selected
+	if !card.moved {
+		selected = question.Start(current)
+	}
 	switch msg.String() {
 	case "up", "down":
 		if card.noting {
 			return m, nil, false
 		}
+		card.selected, card.moved = selected, true
 		if msg.String() == "up" && card.selected > 0 {
 			card.selected--
 		}
@@ -381,15 +405,18 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 			m.input.textInput.SetValue("")
 			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, Value: draft})
 			return m, cmd, true
-		case form && draft == "" && card.selected == lastRow(card.request, current):
+		case form && draft == "" && selected == lastRow(card.request, current):
 			m, cmd := m.sendAnswers(index, models.QuestionAnswers{Decline: true})
 			return m, cmd, true
-		case form && draft == "" && card.selected == len(current.Options) && current.Optional:
+		case form && draft == "" && selected == lastRow(card.request, current)-1 && current.Optional:
 			// The Skip row of an optional field.
 			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID})
 			return m, cmd, true
+		case draft == "" && !card.noting && len(current.Defaults) > 0 && (current.Input != nil || !card.moved):
+			m, cmd := m.answerStep(index, question.Parse(current, draft, form))
+			return m, cmd, true
 		case form && draft == "" && current.Input != nil:
-			// The Value row of a required typed field waits for its value.
+			// The Value row of a field with no default waits for its value.
 			return m, nil, true
 		case draft != "":
 			m.input.textInput.SetValue("")
@@ -405,12 +432,12 @@ func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 			return m, cmd, true
 		case card.noting:
 			return m, nil, true
-		case card.selected == len(current.Options):
+		case selected == len(current.Options):
 			card.noting = true
 			m.renderCards()
 			return m, nil, true
 		default:
-			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, OptionLabels: []string{current.Options[card.selected].Label}})
+			m, cmd := m.answerStep(index, models.ToolQuestionAnswer{QuestionID: current.ID, OptionLabels: []string{current.Options[selected].Label}})
 			return m, cmd, true
 		}
 	}
