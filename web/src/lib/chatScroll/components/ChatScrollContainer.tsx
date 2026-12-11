@@ -22,7 +22,7 @@ const DEFAULT_BUTTON_THRESHOLD_PX = 32; // 2rem
 const GLIDE_TIMEOUT_MS = 800;
 /** How far below the top a glide to a tall turn leaves its user message. */
 /** The share of what is still hidden that a reveal scrolls each frame. */
-const REVEAL_EASE_SHARE = 0.18;
+const REVEAL_EASE_SHARE = 0.1;
 /** A reveal stops after this long, in case the row never comes into view. */
 const REVEAL_EASE_MAX_MS = 1500;
 const TURN_TOP_OFFSET_PX = 16;

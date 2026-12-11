@@ -1578,14 +1578,15 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     when it ends. Do not write `scrollTop` while the user scrolls: a following
     view catches up once the input settles. Keep native scroll anchoring on: a
     script write stops a trackpad fling.
-    **Opening a step reveals it.** When the user opens a run card or a step,
+    **Opening a card reveals it.** When the user opens a run card, or a step
+    outside one (a hoisted step),
     `lib/chatScroll/hooks.ts:useRevealOnOpen` starts the action from the
     container's `prepareReveal` at once: while the fold opens, each frame
     scrolls a share (`REVEAL_EASE_SHARE`) of the smaller of the part of the row
     hidden below and the room above it, so the row and the view move together.
     Scroll input stops it. Inside an open run card, a step that opens
     eases into view once, showing as much of it as fits (its top stays in
-    view); a closing step eases the list back while a spacer holds its scroll
+    view); the chat reveals the card only when the card itself opens
     (`lib/timeline/components/RunCard.tsx:useStepListScroll`). The footer's height (a
     spacer the height of the composer laid over the view) counts as hidden.
     It does nothing while the view follows a streaming reply (`isStreaming`) with

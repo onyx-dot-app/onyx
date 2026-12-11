@@ -61,14 +61,24 @@
 
 .opal-line .opal-line-body[data-opal-line-body-inset="flush"] {
   @apply p-0;
+  padding-inline: var(--opal-line-card-pad, 0px);
+}
+.opal-line .opal-line-body[data-opal-line-body-inset="edge"] {
+  @apply p-0;
 }
 .opal-line .opal-line-body[data-opal-line-body-inset="title"] {
   @apply p-0;
-  padding-inline-start: calc(var(--padding-text-4) + 2px);
+  padding-inline-start: calc(
+    var(--opal-line-card-pad, 0px) + var(--padding-text-4) + 2px
+  );
+  padding-inline-end: var(--opal-line-card-pad, 0px);
 }
 .opal-line
   .opal-line-body[data-opal-line-body-inset="title"][data-opal-line-has-icon] {
-  padding-inline-start: calc(var(--padding-text-4) + 1.25rem + 0.25rem + 2px);
+  padding-inline-start: calc(
+    var(--opal-line-card-pad, 0px) + var(--padding-text-4) + 1.25rem + 0.25rem +
+      2px
+  );
 }
 
 /* A card that cannot fold yet keeps its header (see `Line`), disabled: no
@@ -86,12 +96,22 @@
   min-height: var(--height-line-h3-section);
 }
 
+/* A card's padding: 0.25rem. The root keeps the vertical part; the header
+   and the body take the sides (`--opal-line-card-pad`), so a body can span
+   the card's edges (`bodyInset="edge"`). A card inside another card's body
+   has none. */
 .opal-line[data-opal-line-flavour="card"] {
-  @apply rounded-12 p-1 transition-colors duration-300;
+  @apply rounded-12 py-1 transition-colors duration-300;
+  --opal-line-card-pad: 0.25rem;
 }
 .opal-line[data-opal-line-flavour="card"]
   .opal-line[data-opal-line-flavour="card"] {
   @apply p-0;
+  --opal-line-card-pad: 0px;
+}
+/* The card's header: Collapsible.Root's element (a plain div) holds it. */
+.opal-line[data-opal-line-flavour="card"] > div > .opal-collapsible-header {
+  padding-inline: var(--opal-line-card-pad);
 }
 .opal-line[data-opal-line-flavour="card"][data-opal-line-filled="true"],
 .opal-line[data-opal-line-flavour="card"][data-opal-line-clickable="true"]:hover {
