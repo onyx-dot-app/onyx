@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -118,8 +119,10 @@ func TestContainerDaemon(t *testing.T) {
 		t.Fatalf("Init did VM steps: %v", ir)
 	}
 
+	checkIsolation(kctx, t, c)
+
 	out, res := run(kctx, t, c, bash("s1", `echo "$(id -u):$(id -g) $(pwd) $FROM_INIT"`))
-	if res.GetExitCode() != 0 || strings.TrimSpace(out) != "1000:1000 /home/onyx/workspaces/s1 yes" {
+	if res.GetExitCode() != 0 || strings.TrimSpace(out) != "20002:20002 /home/onyx/workspaces/s1 yes" {
 		t.Fatalf("command: %q %v", out, res)
 	}
 
@@ -140,7 +143,7 @@ func TestContainerDaemon(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	out, res = run(kctx, t, c, bash("s1", `stat -c %u out/a.txt; cat out/a.txt`))
-	if res.GetExitCode() != 0 || out != "1000\n"+string(data) {
+	if res.GetExitCode() != 0 || out != "20002\n"+string(data) {
 		t.Fatalf("written file: %q %v", out, res)
 	}
 
@@ -215,5 +218,24 @@ func installSkill(ctx context.Context, t *testing.T, c pb.SandboxdClient) {
 	}
 	if r, err := s.CloseAndRecv(); err != nil || !r.GetInstalled() {
 		t.Fatalf("InstallSkill: %v %v", r, err)
+	}
+}
+
+// checkIsolation runs probes as chat A against chat B, the browser user, the
+// daemon key and the skills; a probe prints only when it gets through.
+func checkIsolation(ctx context.Context, t *testing.T, c pb.SandboxdClient) {
+	t.Helper()
+	const a, b = "5f0e3c1a-8b2d-4e6f-9a1b-2c3d4e5f6a7b", "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+	uidB, _ := run(ctx, t, c, bash(b, `echo secret-b > secret.txt; id -u`))
+	var script strings.Builder
+	for _, p := range []string{"ls /home/onyx/workspaces", "ls /home/onyx/workspaces/" + b,
+		"cat /home/onyx/workspaces/" + b + "/secret.txt", "echo x > /home/onyx/workspaces/" + b + "/planted",
+		"ls /tmp/onyx/tool-results", "ls /home/onyx/homes/" + strings.TrimSpace(uidB), "ls /home/onyx-browser",
+		"cat /run/craft-fc/daemon/key", "echo x > /var/lib/onyx/skills/planted"} {
+		fmt.Fprintf(&script, "(%s) >/dev/null 2>&1 && echo 'open: %s'\n", p, p)
+	}
+	out, _ := run(ctx, t, c, bash(a, "id -u\n"+script.String()))
+	if fields := strings.Split(strings.TrimSpace(out), "\n"); len(fields) != 1 || out == uidB {
+		t.Fatalf("chat A (uid %q, B %q):\n%s", fields[0], strings.TrimSpace(uidB), out)
 	}
 }
