@@ -341,6 +341,39 @@ func TestStackCommands_lifecycleWithFakeService(t *testing.T) {
 	runStackCommand(t, "down")
 }
 
+func TestStackProvider_modelServerUpRecreatesAfterAFailedHealthWait(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		recreateOK bool
+	}{
+		{"recreate succeeds", true},
+		{"recreate fails", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, calls := stackTestRepo(t)
+			recreate := "exit 0"
+			if !tc.recreateOK {
+				recreate = "exit 1"
+			}
+			devtoolFakeTool(t, filepath.Dir(calls["docker"]), "docker", `
+for arg in "$@"; do
+  case "$arg" in --no-recreate) exit 1;; --force-recreate) `+recreate+`;; esac
+done
+exit 0
+`)
+			_, provider := openStack(nil)
+			err := provider.ModelServerUp(context.Background(), "ods-model-server-test", 9003, true)
+			if tc.recreateOK != (err == nil) {
+				t.Fatalf("ModelServerUp error = %v, want an error only when the recreate fails", err)
+			}
+			got := devtoolCalls(t, calls["docker"])
+			if len(got) != 2 || !slices.Contains(got[0].Args, "--no-recreate") || !slices.Contains(got[1].Args, "--force-recreate") || !slices.Contains(got[1].Args, "ods-model-server-test") {
+				t.Fatalf("docker calls = %v, want a health wait and then a recreate of the same project", got)
+			}
+		})
+	}
+}
+
 func TestModelServerImage(t *testing.T) {
 	for _, tc := range []struct {
 		env  map[string]string
