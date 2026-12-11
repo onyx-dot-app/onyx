@@ -65,7 +65,7 @@ func runEnv(dryRun bool) error {
 	defer release()
 	projName := target.Project
 
-	resolved := queryContainerPorts(projName)
+	resolved := queryContainerPorts(projName, target.Ports[docker.InferenceModelServer.Ports[0].ComposeVar])
 	appEnv := resolved.AppEnv()
 	if _, ok := appEnv["POSTGRES_PORT"]; !ok {
 		return fmt.Errorf("no running PostgreSQL container with a published port for project %s", projName)
@@ -116,13 +116,18 @@ func runEnv(dryRun bool) error {
 // queryContainerPorts discovers the actual host ports of running containers by
 // calling "docker port" for each port spec in InfraServices. Container names
 // follow the Docker Compose convention "<project>-<service>-1". Missing
-// containers are excluded.
-func queryContainerPorts(projName string) *docker.ResolvedPorts {
+// containers are excluded. A managed stack's model server runs in the shared
+// model server project, so its recorded modelServerPort is used instead.
+func queryContainerPorts(projName string, modelServerPort int) *docker.ResolvedPorts {
 	resolved := docker.NewResolvedPorts()
 
 	for _, svc := range docker.InfraServices {
 		container := docker.ContainerName(projName, svc.Name)
 		for _, spec := range svc.Ports {
+			if svc.Name == docker.InferenceModelServer.Name && modelServerPort > 0 {
+				resolved.Append(modelServerPort, spec)
+				continue
+			}
 			port, err := docker.GetHostPort(container, spec.ContainerPort)
 			if err != nil {
 				log.Warnf("%s: container not running, skipping getting its port.", svc.Name)

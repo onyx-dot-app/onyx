@@ -30,6 +30,17 @@ type Provider interface {
 	ComposeUp(ctx context.Context, ports map[string]int, opts Options) error
 	// ComposeDown stops the infrastructure containers.
 	ComposeDown(ctx context.Context) error
+	// ModelServer names the shared model server project of the configured
+	// image and requests its host port. The request is Fixed while the
+	// server's container runs, and healthy reports whether it serves.
+	ModelServer() (project string, port PortRequest, healthy bool)
+	// PullModelServer refreshes the shared model server image.
+	PullModelServer(ctx context.Context) error
+	// ModelServerUp makes the shared model server serve on port and waits
+	// until it is healthy. A running server gets the health wait first and
+	// is recreated only when the wait fails. It runs only when the server
+	// does not serve.
+	ModelServerUp(ctx context.Context, project string, port int, running bool) error
 	// Migrate runs the database migrations with env.
 	Migrate(ctx context.Context, env []string) error
 	MigrationsPending(ctx context.Context, env []string) (bool, error)
@@ -230,11 +241,40 @@ func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, 
 	}
 
 	if infra {
+		// A port the stack no longer requests, such as the model server
+		// port of an earlier ods, keeps no lease.
+		requested := map[string]bool{}
+		for _, req := range requests {
+			requested[req.Name] = true
+		}
+		leases, err := s.Registry.Leases()
+		if err != nil {
+			return nil, s.fail(st, err)
+		}
+		var stale []string
+		for _, lease := range leases {
+			if lease.Root == s.leaseRoot() && isInfraLease(lease.Name) && !requested[lease.Name] {
+				stale = append(stale, lease.Name)
+			}
+		}
+		if err := s.Registry.ReleaseNames(s.leaseRoot(), stale); err != nil {
+			return nil, s.fail(st, err)
+		}
+		for name := range st.Ports {
+			if isInfraLease(name) && !requested[name] {
+				delete(st.Ports, name)
+			}
+		}
 		st.Phase = PhaseInfra
 		if err := s.WriteState(st); err != nil {
 			return nil, err
 		}
 		if err := p.ComposeUp(ctx, st.Ports, opts); err != nil {
+			return nil, s.fail(st, err)
+		}
+		// The stack's own containers run first, so a concurrent release
+		// counts this stack as a user once it records the server.
+		if err := s.useModelServer(ctx, p, st, opts); err != nil {
 			return nil, s.fail(st, err)
 		}
 	}
@@ -618,8 +658,8 @@ func (s *Stack) checkOwner() error {
 	return nil
 }
 
-// Down stops the services and the infrastructure. Volumes and port leases
-// are kept so the next Up reuses them.
+// Down stops the services and the infrastructure. Volumes are kept. The
+// shared model server stops only when no other stack uses it.
 func (s *Stack) Down(ctx context.Context, p Provider, opts Options) error {
 	opts = opts.WithDefaults()
 	unlock, err := s.Lock(ctx, "stack down", opts.LockWait)
@@ -653,7 +693,13 @@ func (s *Stack) Down(ctx context.Context, p Provider, opts Options) error {
 	if err := p.ComposeDown(ctx); err != nil {
 		return err
 	}
-	return s.releaseLeases(st, true)
+	if err := s.releaseLeases(st, true); err != nil {
+		return err
+	}
+	if st, err = s.ReadState(); err != nil || st == nil {
+		return err
+	}
+	return s.leaveModelServer(ctx, st, ComposeDownProject, opts.LockWait)
 }
 
 // Restart stops the services, clears the Next.js cache, and starts the
@@ -710,6 +756,9 @@ type Status struct {
 	Services []ServiceStatus   `json:"services"`
 	Errors   []string          `json:"errors"`
 	StateDir string            `json:"state_dir"`
+	// ModelServer is the Compose project of the shared model server that
+	// the services use.
+	ModelServer string `json:"model_server,omitempty"`
 
 	// healthyNow is Ready without the phase condition, for the readiness
 	// wait while the phase is still starting.
@@ -735,14 +784,15 @@ func (s *Stack) status(st *State, probe bool) *Status {
 // statusCtx computes the live status. Health probes are bounded by ctx.
 func (s *Stack) statusCtx(ctx context.Context, st *State, probe bool) *Status {
 	out := &Status{
-		Root:     st.Root,
-		Project:  st.Project,
-		Profile:  st.Profile,
-		Phase:    st.Phase,
-		Ports:    st.Ports,
-		URLs:     URLs(st.Ports),
-		Errors:   st.Errors,
-		StateDir: s.StateDir,
+		Root:        st.Root,
+		Project:     st.Project,
+		Profile:     st.Profile,
+		Phase:       st.Phase,
+		Ports:       st.Ports,
+		URLs:        URLs(st.Ports),
+		Errors:      st.Errors,
+		StateDir:    s.StateDir,
+		ModelServer: st.ModelServer,
 	}
 	if out.Errors == nil {
 		out.Errors = []string{}

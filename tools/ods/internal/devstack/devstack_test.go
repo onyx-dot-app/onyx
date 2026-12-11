@@ -111,6 +111,13 @@ type fakeProvider struct {
 	migrated   [][]string
 	composeUp  int
 	prepared   int
+	// modelServer is the shared model server project ModelServer names.
+	modelServer      string
+	modelServerUps   []string
+	modelServerPulls int
+	// modelServerPorts are the ports of the running shared model servers.
+	modelServerPorts     map[string]int
+	modelServerUnhealthy bool
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -138,6 +145,37 @@ func (p *fakeProvider) ComposeUp(context.Context, map[string]int, Options) error
 }
 
 func (p *fakeProvider) ComposeDown(context.Context) error { return nil }
+
+// ModelServer names no shared model server unless the test sets one. The
+// request is Fixed while the server that ModelServerUp started runs.
+func (p *fakeProvider) ModelServer() (string, PortRequest, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.modelServer == "" {
+		return "", PortRequest{}, false
+	}
+	port := p.modelServerPorts[p.modelServer]
+	return p.modelServer, PortRequest{Name: "MODEL_SERVER_HOST_PORT", Preferred: testBasePort + 500, Fixed: port}, port > 0 && !p.modelServerUnhealthy
+}
+
+func (p *fakeProvider) PullModelServer(context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.modelServerPulls++
+	return nil
+}
+
+func (p *fakeProvider) ModelServerUp(_ context.Context, project string, port int, _ bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.modelServerUps = append(p.modelServerUps, fmt.Sprintf("%s:%d", project, port))
+	p.modelServerUnhealthy = false
+	if p.modelServerPorts == nil {
+		p.modelServerPorts = map[string]int{}
+	}
+	p.modelServerPorts[project] = port
+	return nil
+}
 
 func (p *fakeProvider) Migrate(_ context.Context, env []string) error {
 	p.mu.Lock()

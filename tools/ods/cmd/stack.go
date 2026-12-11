@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ See tools/ods/README.md for profiles, ports and ownership.`,
 
 func addStackPlanFlags(cmd *cobra.Command, opts *stackOptions) {
 	cmd.Flags().StringVar(&opts.Profile, "profile", devstack.ProfileDefault, "Services to run: "+strings.Join(devstack.Profiles, ", "))
-	cmd.Flags().BoolVar(&opts.LocalModelServer, "local-model-server", false, "Run the model server from the checkout instead of Compose")
+	cmd.Flags().BoolVar(&opts.LocalModelServer, "local-model-server", false, "Run the model server from the checkout instead of the shared model server")
 }
 
 func newStackLifecycleCommand(name, short string) *cobra.Command {
@@ -277,6 +278,9 @@ func printStackStatus(status *devstack.Status, asJSON bool) {
 	}
 	fmt.Printf("project: %s\nprofile: %s\nphase:   %s\nready:   %t\n", status.Project, status.Profile, status.Phase, status.Ready)
 	fmt.Printf("checkout: %s\n", status.Root)
+	if status.ModelServer != "" {
+		fmt.Printf("shared model server: %s\n", status.ModelServer)
+	}
 	names := make([]string, 0, len(status.URLs))
 	for name := range status.URLs {
 		names = append(names, name)
@@ -375,11 +379,19 @@ func runInDir(ctx context.Context, dir, name string, args ...string) error {
 	return nil
 }
 
+// stackModelServers are the Compose model servers that a stack's own project
+// does not run. The stack uses the shared inference server, which also
+// serves indexing.
+var stackModelServers = []string{docker.InferenceModelServer.Name, docker.IndexingModelServer.Name}
+
 // InfraPorts requests one durable host port per exposed infrastructure
 // port. A container that already runs keeps its mapped port.
 func (p *stackProvider) InfraPorts() ([]devstack.PortRequest, error) {
 	var reqs []devstack.PortRequest
 	for _, svc := range docker.InfraServices {
+		if slices.Contains(stackModelServers, svc.Name) {
+			continue
+		}
 		container := docker.ContainerName(p.stack.Project, svc.Name)
 		for _, spec := range svc.Ports {
 			req := devstack.PortRequest{Name: spec.ComposeVar, Preferred: spec.DefaultHost}
@@ -402,18 +414,22 @@ func (p *stackProvider) AppPorts(opts devstack.Options) []devstack.PortRequest {
 // breaks a fresh stack when the download is throttled.
 const devModelServerImage = "onyxdotapp/onyx-model-server:edge"
 
-// modelServerImageEnv pins the dev stack's model server image unless the
-// caller chose an image or an image tag.
-func modelServerImageEnv(getenv func(string) string) []string {
-	if getenv("ONYX_MODEL_SERVER_IMAGE") != "" || getenv("IMAGE_TAG") != "" {
-		return nil
+// modelServerImage is the image the compose files select for the model
+// server, with the dev image unless the caller chose an image or a tag.
+func modelServerImage(getenv func(string) string) string {
+	if image := getenv("ONYX_MODEL_SERVER_IMAGE"); image != "" {
+		return image
 	}
-	return []string{"ONYX_MODEL_SERVER_IMAGE=" + devModelServerImage}
+	if tag := getenv("IMAGE_TAG"); tag != "" {
+		return "onyxdotapp/onyx-model-server:" + tag
+	}
+	return devModelServerImage
 }
 
-// ComposeUp starts the infrastructure on the leased ports. With a local
-// model server the Compose inference server stays down.
-func (p *stackProvider) ComposeUp(ctx context.Context, ports map[string]int, opts devstack.Options) error {
+// ComposeUp starts the infrastructure on the leased ports. The model servers
+// of the stack's own project are removed, because the stack uses the shared
+// model server or a local one.
+func (p *stackProvider) ComposeUp(_ context.Context, ports map[string]int, _ devstack.Options) error {
 	composePorts := map[string]string{}
 	for _, svc := range docker.InfraServices {
 		for _, spec := range svc.Ports {
@@ -422,39 +438,63 @@ func (p *stackProvider) ComposeUp(ctx context.Context, ports map[string]int, opt
 			}
 		}
 	}
-	composeOpts := &ComposeOptions{Wait: true, Infra: true, Ports: composePorts, Output: os.Stderr}
-	composeOpts.Env = modelServerImageEnv(os.Getenv)
-	if composeOpts.Env != nil {
-		// edge is a moving tag and compose reuses a cached image, so refresh
-		// it first. A failed pull (offline) keeps the cached image.
-		pull := append(baseArgs("dev", p.stack.Project), "pull", "--ignore-pull-failures",
-			"inference_model_server", "indexing_model_server")
-		if err := execDockerComposeOutput(pull, composeOpts.Env, os.Stderr); err != nil {
-			return err
-		}
+	remove := append(append(baseArgs("dev", p.stack.Project), "rm", "--stop", "--force"), stackModelServers...)
+	if err := execDockerComposeOutput(remove, nil, os.Stderr); err != nil {
+		return err
 	}
-	if opts.LocalModelServer {
-		composeOpts.ExcludeServices = []string{"inference_model_server"}
-		ids, err := exec.CommandContext(ctx, "docker", "ps",
-			"--filter", "label=com.docker.compose.project="+p.stack.Project,
-			"--filter", "label=com.docker.compose.service=inference_model_server",
-			"--format", "{{.ID}}").Output()
-		if err != nil {
-			return fmt.Errorf("find this stack's inference container: %w", err)
-		}
-		if containers := strings.Fields(string(ids)); len(containers) > 0 {
-			stop := exec.CommandContext(ctx, "docker", append([]string{"stop"}, containers...)...)
-			stop.Stdout, stop.Stderr = os.Stderr, os.Stderr
-			if err := stop.Run(); err != nil {
-				return fmt.Errorf("stop this stack's unused inference container: %w", err)
-			}
-		}
-	}
+	composeOpts := &ComposeOptions{Wait: true, Infra: true, Ports: composePorts, ExcludeServices: stackModelServers, Output: os.Stderr}
 	if err := runComposeTarget("dev", composeOpts, devstack.Target{Root: p.stack.Root, Project: p.stack.Project}); err != nil {
 		return err
 	}
 	// The dev stack runs the object store only.
 	return removeEnvKey(filepath.Join(p.stack.Root, ".vscode", ".env"), legacyEndpointVar)
+}
+
+// ModelServer keys the shared project by image, so stacks with different
+// model server images do not share one. The server serves only when its
+// health check passes.
+func (p *stackProvider) ModelServer() (string, devstack.PortRequest, bool) {
+	project := devstack.ModelServerProject(modelServerImage(os.Getenv))
+	spec := docker.InferenceModelServer.Ports[0]
+	req := devstack.PortRequest{Name: spec.ComposeVar, Preferred: spec.DefaultHost}
+	container := docker.ContainerName(project, docker.InferenceModelServer.Name)
+	port, err := docker.GetHostPort(container, spec.ContainerPort)
+	if err != nil {
+		return project, req, false
+	}
+	req.Fixed = port
+	health, err := exec.Command("docker", "inspect", "--format", "{{if .State.Health}}{{.State.Health.Status}}{{end}}", container).Output()
+	return project, req, err == nil && strings.TrimSpace(string(health)) == "healthy"
+}
+
+// PullModelServer refreshes the dev image, because edge is a moving tag and
+// compose reuses a cached image. A failed pull (offline) keeps the cached
+// image. A chosen image is not pulled.
+func (p *stackProvider) PullModelServer(context.Context) error {
+	image := modelServerImage(os.Getenv)
+	if image != devModelServerImage {
+		return nil
+	}
+	pull := append(baseArgs("dev", devstack.ModelServerProject(image)), "pull", "--ignore-pull-failures", docker.InferenceModelServer.Name)
+	return execDockerComposeOutput(pull, []string{"ONYX_MODEL_SERVER_IMAGE=" + image}, os.Stderr)
+}
+
+// ModelServerUp gives a running server that is not yet healthy the same
+// health wait as a new one, and recreates it only when that wait fails. A
+// stopped container is always recreated, so it cannot keep an old port
+// binding or image.
+func (p *stackProvider) ModelServerUp(_ context.Context, project string, port int, running bool) error {
+	spec := docker.InferenceModelServer.Ports[0]
+	env := []string{"ONYX_MODEL_SERVER_IMAGE=" + modelServerImage(os.Getenv), fmt.Sprintf("%s=%d", spec.ComposeVar, port)}
+	up := append(baseArgs("dev", project), "up", "-d", "--wait")
+	if running {
+		log.Infof("Waiting for the shared model server %s on port %d", project, port)
+		if err := execDockerComposeOutput(append(up, "--no-recreate", docker.InferenceModelServer.Name), env, os.Stderr); err == nil {
+			return nil
+		}
+	}
+	log.Infof("Starting the shared model server %s on port %d", project, port)
+	return execDockerComposeOutput(append(up, "--force-recreate", docker.InferenceModelServer.Name), env, os.Stderr)
 }
 
 func (p *stackProvider) ComposeDown(context.Context) error {
