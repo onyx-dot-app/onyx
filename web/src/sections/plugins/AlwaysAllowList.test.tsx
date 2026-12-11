@@ -307,7 +307,9 @@ test("a choice shows at once and leaves the other rows usable while it saves", a
   finishSave({
     ...twoActions,
     actions: twoActions.actions.map((action) =>
-      action.key === "list_issues" ? { ...action, user_policy: "ask" } : action
+      action.key === "1:list_issues"
+        ? { ...action, user_policy: "ask" }
+        : action
     ),
   });
 });

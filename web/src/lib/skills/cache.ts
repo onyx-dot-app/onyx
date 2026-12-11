@@ -5,11 +5,13 @@ const SKILL_LIST_KEYS = [
   SWR_KEYS.userSkills,
   SWR_KEYS.chatSkills,
   SWR_KEYS.skillLimitUsers,
+  SWR_KEYS.integrations,
 ] as const;
 
-/** Fetches the skill lists that a skill change can make stale: the user's
- * skills, the chat skills that the `/` menu offers, and the users past the
- * skill limit that the admin banner shows. */
+/** Fetches the lists that a skill change can make stale: the user's skills,
+ * the chat skills that the `/` menu offers, the users past the skill limit
+ * that the admin banner shows, and the user's integrations, whose rows name
+ * the installed plugins that need them. */
 export async function refreshSkillLists(mutate: ScopedMutator): Promise<void> {
   await Promise.all(SKILL_LIST_KEYS.map((key) => mutate(key)));
 }

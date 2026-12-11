@@ -22,6 +22,7 @@ import {
 import { integrationHref } from "@/lib/customize/paths";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import { withChatAccess } from "@/lib/integrations/chat";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
@@ -58,8 +59,10 @@ export default function ToolConnectCard({
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const { data: integrations } = useMemberIntegrations();
-  const integration =
-    integrations?.find((item) => item.id === target.integration_id) ?? null;
+  const listed = integrations?.find(
+    (item) => item.id === target.integration_id
+  );
+  const integration = listed ? withChatAccess(listed) : null;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The cached status can be older than the failed sign-in that opened this
@@ -130,11 +133,9 @@ export default function ToolConnectCard({
   // The response continues by itself only after this card saw the integration
   // not connected and then connected. A sign-in that already works when the
   // card shows gets a Continue button, so a call that keeps failing cannot loop.
-  // An integration that the user cannot reach does not work even with a
-  // sign-in.
-  const usable =
-    integration !== null && integration.access.state !== "no_access";
-  const state = fresh ? (usable ? integration.status.state : "unusable") : null;
+  // The state in the chat decides: an integration that the user cannot use is
+  // not connected, even when its sign-in works.
+  const state = fresh ? (integration?.access.state ?? null) : null;
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
   useEffect(() => {
@@ -214,15 +215,13 @@ export default function ToolConnectCard({
               // The current state decides, not the card's saved one: an
               // integration an admin gave access to again can need the user's
               // sign-in. For a sign-in that only an admin makes, it says so.
-              usable ? (
-                <IntegrationConnectButton
-                  integration={integration}
-                  returnPath={locationKey(pathname, searchParams.toString())}
-                  // The look of Continue and Try again, which take its place.
-                  size="sm"
-                  prominence="primary"
-                />
-              ) : null
+              <IntegrationConnectButton
+                integration={integration}
+                returnPath={locationKey(pathname, searchParams.toString())}
+                // The look of Continue and Try again, which take its place.
+                size="sm"
+                prominence="primary"
+              />
             ) : target.needs_admin ? null : (
               // The integration left the user's list, so only its page can
               // say why. The response continues when the status shows as

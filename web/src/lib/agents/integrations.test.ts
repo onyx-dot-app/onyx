@@ -37,6 +37,7 @@ const action: IntegrationAction = {
   effective_admin_policy: "ask",
   always_asks: false,
   argument_names: [],
+  mcp_server_id: null,
 };
 
 const integration: AgentCatalogIntegration = {

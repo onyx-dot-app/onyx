@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button } from "@opal/components";
-import { SvgShare } from "@opal/icons";
+import { Badge } from "@opal/components";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
@@ -16,15 +14,15 @@ import {
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
 
 interface IntegrationDetailPageProps {
   integrationId: number;
@@ -38,10 +36,8 @@ export default function IntegrationDetailPage({
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
+  const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading } = useAdminIntegration(integrationId);
-  const menuCopy = useTranslations("integrations.menu");
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [sharing, setSharing] = useState(false);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -49,8 +45,6 @@ export default function IntegrationDetailPage({
       scroll: false,
     });
   }
-
-  const status = data ? labels.status(data) : null;
 
   const tabs: DetailTab<IntegrationDetailTab>[] | null = data
     ? [
@@ -102,21 +96,23 @@ export default function IntegrationDetailPage({
       tab={parseIntegrationTab(searchParams.get("tab"))}
       onTabChange={selectTab}
       actions={
-        data &&
-        status && (
+        data && (
           <>
-            {status.color !== "success" && <Badge size={6} {...status} />}
-            {data.can_manage &&
-              (data.installation_policy === "NOT_AVAILABLE" ||
-                isGlobalHolder) && (
-                <Button
-                  prominence="secondary"
-                  icon={SvgShare}
-                  onClick={() => setSharing(true)}
-                >
-                  {menuCopy("share")}
-                </Button>
-              )}
+            {/* The Overview's access shows the state once the setup is done. */}
+            {data.setup_reason !== null && (
+              <Badge
+                size={6}
+                {...stateCopy.adminBadge("needs_setup")}
+                tooltip={
+                  stateCopy.serviceMessage({
+                    reason: data.setup_reason,
+                    message: data.message,
+                  }) ??
+                  stateCopy.adminReason(data) ??
+                  undefined
+                }
+              />
+            )}
             <IntegrationAdminMenu
               placement="header"
               integration={data}
@@ -127,15 +123,6 @@ export default function IntegrationDetailPage({
           </>
         )
       }
-    >
-      {sharing && data && (
-        <ShareIntegrationModal
-          integration={data}
-          organization={data}
-          onClose={() => setSharing(false)}
-          onSaved={() => setSharing(false)}
-        />
-      )}
-    </CustomizePanel>
+    />
   );
 }

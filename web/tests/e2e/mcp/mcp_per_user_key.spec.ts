@@ -58,7 +58,6 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
     const adminClient = new OnyxApiClient(adminContext.request);
     createdProviderId = await adminClient.ensurePublicProvider();
     const created = await adminClient.createIntegration({
-      for_organization: true,
       name: serverName,
       description: "Per-user API key MCP server (e2e)",
       auth_mode: "individual",
@@ -126,10 +125,10 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
 
     const detail = new CustomizeIntegrationPage(page);
     await detail.goto(integrationId);
-    await detail.expectInstalled(serverName, false);
+    await detail.expectConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
 
-    await detail.uninstall(serverName);
+    await detail.setConnected(serverName, false);
     await detail.connectWithCredentials(serverName, FIELDS);
   });
 

@@ -9988,7 +9988,7 @@
     },
     "integrations": {
       "title": "連携",
-      "description": "MCP サーバーとアプリを接続します。",
+      "description": "MCP サーバーとアプリをセットアップします。",
       "search": "連携を検索",
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
@@ -9996,9 +9996,6 @@
         "label": "追加",
         "created": "{name} を追加しました。",
         "createFailed": "連携を追加できませんでした。",
-        "preset": {
-          "credentialRequired": "この値を入力してください。"
-        },
         "name": {
           "title": "名前",
           "placeholder": "名前を入力",
@@ -10026,13 +10023,6 @@
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-Sent Events (SSE)"
           }
-        },
-        "owner": {
-          "title": "所有者",
-          "personal": "自分用",
-          "organization": "組織用",
-          "personalDescription": "この統合を使えるのはあなただけです。後で共有できます。",
-          "organizationDescription": "組織の各ユーザーがこの統合をオンにできます。"
         },
         "submit": "追加",
         "adding": "追加しています…",
@@ -10094,9 +10084,7 @@
         },
         "menu": {
           "mcpServer": "MCP サーバー",
-          "customApi": "カスタム API",
-          "fromCatalog": "カタログから",
-          "searchCatalog": "カタログアプリを検索"
+          "customApi": "カスタム API"
         },
         "modal": {
           "mcp_server": {
@@ -10135,20 +10123,12 @@
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx は URL に接続できません: {detail} 仕様のない REST API として追加することはできます。下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
-          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
-          "preset": "組み込みアプリ。Onyx がその API を呼び出します。"
+          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}"
         },
         "continue": "続行",
         "back": "戻る",
         "detecting": "URL を確認しています…",
         "advanced": "詳細設定",
-        "setup": {
-          "title": "{name} を設定",
-          "callbackUrl": "コールバック URL",
-          "copyCallbackUrl": "コールバック URL をコピー",
-          "scopes": "スコープ",
-          "open": "{name} を開く"
-        },
         "useExisting": {
           "title": "{name} はすでにあります",
           "description": "新しい連携を追加せずに、このサーバーに使用します。",
@@ -10165,7 +10145,7 @@
       },
       "columns": {
         "name": "名前",
-        "installation": "インストール設定"
+        "state": "状態"
       },
       "empty": {
         "title": "連携はありません",
@@ -10181,11 +10161,6 @@
         "graphql": "GraphQL アプリ"
       },
       "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
-      "status": {
-        "needsSetup": "要セットアップ",
-        "needsReconnect": "要再接続",
-        "ready": "準備完了"
-      },
       "signIn": {
         "mode": {
           "title": "ログインモード",
@@ -10260,18 +10235,16 @@
           "signIn": "ログイン",
           "createdBy": "追加したユーザー",
           "needsSetup": "要セットアップ",
-          "needsSetupDefault": "「設定」タブでログイン設定を完了してください。",
           "delete": {
-            "label": "アンインストール",
-            "confirmTitle": "{name} をアンインストールしますか？",
+            "label": "削除",
+            "confirmTitle": "{name} を削除しますか？",
             "confirmDescription": "Onyx は統合とその接続およびアクション設定を取り除き、各エージェントとオートメーションから外します。元に戻すことはできません。",
-            "confirm": "アンインストール"
+            "confirm": "削除"
           },
-          "deleted": "{name} をアンインストールしました。",
-          "deleteFailed": "連携をアンインストールできませんでした。",
+          "deleted": "{name} を削除しました。",
+          "deleteFailed": "連携を削除できませんでした。",
           "saveFailed": "変更を保存できませんでした。",
           "menu": "その他の操作",
-          "owner": "所有者",
           "urlPatternApp": {
             "title": "このアプリは URL パターンを使用しています",
             "description": "Onyx は URL パターンのアプリを追加しなくなりました。このアプリを置き換えるには、URL パターンが対象とするホストごとにカスタム REST アプリを追加してください。このアプリを削除する前に、ドキュメントのセットアップ手順を実施してください。"
@@ -10314,7 +10287,7 @@
             "disconnected": "組織アカウントの接続を解除しました。",
             "failed": "組織の接続を変更できませんでした。",
             "newToken": "新しいトークンを取得",
-            "disconnectBlocked": "この連携は必須です。組織アカウントを切断する前に、インストール設定を下げてください。"
+            "requiredNoDisconnect": "必須の連携の組織アカウントは接続を解除できません。先にアクセスを変更してください。"
           },
           "preset": {
             "title": "アカウント設定",
@@ -10356,17 +10329,6 @@
           }
         }
       },
-      "installation": {
-        "select": "{name} のインストール設定",
-        "saved": "{name} は {policy} になりました。",
-        "saveFailed": "インストール設定を保存できませんでした。",
-        "title": "インストール設定",
-        "description": "組織内でこの連携を使える人。",
-        "notAvailable": "非公開。所有者と共有相手だけが使えます。",
-        "required": "自分のアカウントでサインインするメンバーは、チャットを使う前に接続する必要があります。",
-        "needsSetup": "この連携をより多くの人に提供する前に、セットアップを完了してください。設定を下げることはできます。"
-      },
-      "ownedBy": "所有者: {owner}",
       "groupAccess": {
         "saved": "{name} のグループ設定を保存しました。",
         "saveFailed": "グループ設定を保存できませんでした。"
@@ -10381,14 +10343,84 @@
         "retry": "再試行"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, other {# 件の連携をアンインストールしますか？}}",
-        "deleted": "{count, plural, other {# 件の連携をアンインストールしました}}",
-        "deleteFailure": "{count, plural, other {# 件の連携をアンインストールできませんでした}}"
+        "deleteTitle": "{count, plural, other {# 件の連携を削除しますか？}}",
+        "deleted": "{count, plural, other {# 件の連携を削除しました}}",
+        "deleteFailure": "{count, plural, other {# 件の連携を削除できませんでした}}"
       },
       "select": "{name} を選択",
       "selectReason": {
-        "notManaged": "削除できるのは、自分の非公開の連携だけです。",
-        "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。"
+        "notManaged": "削除できるのは、自分が管理する連携だけです。",
+        "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。",
+        "catalogEntry": "これは Onyx カタログのエントリで、連携ではありません。"
+      },
+      "access": {
+        "title": "アクセス",
+        "description": "組織内でこの連携を接続できるユーザー。",
+        "select": "{name} のアクセス",
+        "saved": "{name} のアクセスを保存しました。",
+        "saveFailed": "アクセスを保存できませんでした。",
+        "off": "メンバーは接続できません。付与されたグループとユーザーだけが使用します。",
+        "available": "メンバーは接続できます。",
+        "required": "各メンバーはチャットを使う前に接続する必要があります。",
+        "needsSetup": "セットアップの完了後に、より多くのアクセスを付与できます。",
+        "inherit": "全員と同じ",
+        "inheritDescription": "グループには全員のアクセスが適用されます。",
+        "everyone": "全員",
+        "users": {
+          "title": "ユーザー",
+          "description": "これらのユーザーは、全員のアクセス設定に関係なく、この連携を接続できます。",
+          "empty": "ユーザーはいません。",
+          "remove": "{name} を削除",
+          "add": "ユーザーを追加"
+        },
+        "save": "保存",
+        "saving": "保存中..."
+      },
+      "catalog": {
+        "setUp": "セットアップ",
+        "setUpLabel": "{name} をセットアップ",
+        "title": "{name} をセットアップ",
+        "loadFailed": "Onyx カタログを読み込めませんでした。",
+        "notFound": "Onyx カタログにこのエントリはありません。",
+        "cannotSetUp": "Onyx カタログから連携をセットアップすることはできません。",
+        "products": {
+          "title": "プロダクト",
+          "description": "オンにした各プロダクトのツールをチャットで使えます。",
+          "required": "少なくとも 1 つのプロダクトをオンにしてください。"
+        },
+        "steps": {
+          "title": "OAuth アプリを作成",
+          "description": "ベンダーのコンソールでこれらの手順を行い、クライアントを入力してください。",
+          "open": "開く",
+          "redirectUri": "リダイレクト URI",
+          "copyRedirectUri": "リダイレクト URI をコピー",
+          "enableCommand": "API を有効にするコマンド",
+          "copyEnableCommand": "コマンドをコピー"
+        },
+        "client": {
+          "id": "クライアント ID",
+          "secret": "クライアントシークレット",
+          "required": "クライアント ID を入力してください。"
+        },
+        "access": {
+          "title": "アクセス",
+          "description": "組織内でこの連携を接続できるユーザー。"
+        },
+        "advanced": "詳細設定",
+        "ownClient": {
+          "title": "独自の OAuth アプリを使用",
+          "description": "組織の OAuth アプリでサインインします。より多くのアクセスが必要なプロダクトが利用可能になります。"
+        },
+        "cancel": "キャンセル",
+        "submit": "セットアップ",
+        "submitting": "セットアップ中...",
+        "created": "{name} のセットアップが完了しました。",
+        "createFailed": "{name} をセットアップできませんでした。",
+        "urls": {
+          "title": "サーバー URL",
+          "description": "ベンダーの別のサーバーを使う場合だけ URL を変更してください。",
+          "label": "{name} のサーバー URL"
+        }
       }
     },
     "plugins": {
@@ -10861,8 +10893,7 @@
         },
         "openIntegration": {
           "label": "{integration} のアクションを開く"
-        },
-        "sharedWider": "このエージェントを使える一部のユーザーは{integration}を使えません。そのユーザーのチャットはこの統合なしで動作します。アクセスを付与するには、{integration}を共有してください。"
+        }
       }
     },
     "filters": {
@@ -16823,7 +16854,6 @@
         }
       },
       "connection": {
-        "askAdmin": "管理者に問い合わせてください",
         "connected": "{name} を接続しました。",
         "disconnected": "{name} の接続を解除しました。",
         "failed": "接続できませんでした。もう一度お試しください。",
@@ -16832,15 +16862,14 @@
           "label": "接続",
           "ariaLabel": "{name} を接続"
         },
-        "reconnect": {
-          "label": "再接続",
-          "ariaLabel": "{name} を再接続"
-        },
         "disconnect": {
           "label": "接続を解除",
           "ariaLabel": "{name} の接続を解除"
         },
-        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。"
+        "menuLabel": "{name} のその他の操作",
+        "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
+        "usedBy": "{plugins} が使用中",
+        "usedByTooltip": "この連携を切断するには、{plugins} をアンインストールしてください。"
       },
       "credentials": {
         "title": "{name} を接続",
@@ -16906,12 +16935,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "アカウントを接続するまで、エージェントはこれらの連携を使えません。",
+        "tooltip": "接続するまで、エージェントはこれらの連携を使用できません。",
         "title": "連携を接続",
-        "description": "このチャットでこれらの連携を使うにはサインインしてください。",
+        "description": "このチャットで使うには、これらの連携を接続してください。",
         "hint": "チャットは続けられます。接続するまで、エージェントはその連携を使いません。",
         "trigger": {
-          "label": "{count, plural, other {# 件の連携がサインインを必要としています}}"
+          "label": "{count, plural, other {# 件の連携が未接続}}"
         },
         "done": {
           "label": "完了"
@@ -16919,39 +16948,15 @@
       }
     },
     "needs": {
-      "intro": "プラグインが連携へのアクセス権を与えることはありません。各行には、その連携に対するあなた自身の状態が表示されます。オンでない連携がなくても、プラグインは動作します。",
-      "state": {
-        "on": "オン",
-        "turn_on": "オフ",
-        "sign_in": "未サインイン",
-        "no_access": "アクセス権なし",
-        "not_added": "未追加",
-        "not_supported": "非対応"
-      },
-      "note": {
-        "askAdmin": "管理者に依頼してください"
-      },
+      "intro": "{name} は接続されていないアプリなしでも動作します。",
       "localServer": "ローカルサーバー。Onyx はローカル (stdio) MCP サーバーを実行しません。",
       "noUrl": "サーバー URL なし",
-      "turnOn": {
-        "label": "オンにする",
-        "ariaLabel": "{name} をオンにする",
-        "failed": "{name} をオンにできませんでした。"
-      },
-      "add": {
-        "label": "インテグレーションを追加",
-        "ariaLabel": "{name} インテグレーションを追加"
-      },
       "urlProblem": {
         "variable": "URL に変数が含まれています。Onyx は変数を埋めません。",
         "credential": "URL に認証情報が含まれています。Onyx はそれを保存しません。",
         "invalid": "URL は有効な http または https の URL ではありません。"
       },
-      "label": "インテグレーション",
-      "columns": {
-        "name": "名前",
-        "status": "ステータス"
-      }
+      "label": "インテグレーション"
     },
     "upload": {
       "title": "プラグインをアップロード",
@@ -16987,7 +16992,7 @@
         "warnings": "警告",
         "hooks": "フック · {count}"
       },
-      "integrationsNote": "保存すると、すでに利用できる連携がオンになります。プラグインが連携へのアクセス権を与えることはありません。",
+      "integrationsNote": "保存すると、すでに使えるアプリがオンになります。",
       "integrationsNoteOff": "保存後もプラグインはオフのため、インテグレーションはオンになりません。",
       "unusedParts": {
         "commands": "コマンド",
@@ -17011,9 +17016,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} はオンです",
-      "description": "このプラグインが必要とする連携の一部は、あなたには利用できません。",
-      "note": "それらがなくてもプラグインは動作します。プラグインが連携へのアクセス権を与えることはありません。",
+      "title": "{name} のアプリを接続",
+      "note": "{name} はそれらなしでも動作します。接続すると、{name} はそれらのツールを使えます。",
       "done": "完了"
     },
     "marketplaces": {
@@ -17228,67 +17232,11 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {接続済み} not_connected {未接続} needs_reconnect {要再接続} not_set_up {未設定} other {不明}}",
-    "share": {
-      "title": "{name} を共有",
-      "description": "特定のユーザーにこの統合の使用を許可します。共有で付与されるのは使用のみです。",
-      "sharedSignIn": "{name}は1つのアカウントを使います。アクセス権のあるユーザーは、あなたが接続したアカウントを使います。",
-      "loadFailed": "アクセス権を持つユーザーを読み込めませんでした。",
-      "empty": "アクセス権を持つのはあなただけです。",
-      "remove": {
-        "label": "{name} を削除"
-      },
-      "cancel": {
-        "label": "キャンセル"
-      },
-      "submit": {
-        "label": "保存",
-        "pendingLabel": "保存中..."
-      },
-      "saved": "{name} のアクセス権を保存しました。",
-      "failed": "アクセス権を保存できませんでした。"
-    },
-    "memberState": {
-      "on": {
-        "label": "オン"
-      },
-      "turn_on": {
-        "label": "オンにする"
-      },
-      "sign_in": {
-        "label": "サインイン"
-      },
-      "no_access": {
-        "label": "アクセス権なし",
-        "reason": "アクセス権なし: この統合はあなたと共有されていません。",
-        "reasonOwner": "アクセス権なし: {owner}はあなたと共有していません。"
-      }
-    },
-    "menu": {
-      "label": "{name}のその他の操作",
-      "share": "共有",
-      "publish": {
-        "label": "組織に公開",
-        "blocked": "統合を公開できるのは、組織全体のアクション管理権限を持つユーザーだけです。",
-        "confirmTitle": "{name}を組織に公開しますか？",
-        "confirmMessage": "組織の各ユーザーがオンにできるようになります。インストール設定は管理者が決めます。共有したユーザーはアクセス権を保持します。",
-        "done": "{name}は組織で利用できるようになりました。",
-        "failed": "統合を公開できませんでした。"
-      },
-      "toggle": {
-        "off": "アンインストール",
-        "failed": "連携を変更できませんでした。",
-        "onLabel": "{name} をインストール",
-        "offLabel": "{name} をアンインストール"
-      },
-      "disconnect": "接続を解除"
-    },
     "requiredGate": {
       "title": "業務ツールを接続",
       "description": "管理者がこれらの連携を必須にしています。続行するには、それぞれを接続してください。",
       "adminDescription": "Onyx を使う前に、これらの連携を接続する必要があります。必須の連携を変更するには、管理パネルを開いてください。",
       "adminPanel": "管理パネルを開く",
-      "connected": "接続済み",
       "progress": "{total} 件中 {connected} 件接続済み",
       "continue": "続行",
       "signOut": "サインアウト",
@@ -17304,6 +17252,12 @@
         "tooltip": "各メンバーが自分のアカウントでサインインし、そのメンバーの権限の範囲内でのみ動作します"
       },
       "none": "サインイン不要"
+    },
+    "state": {
+      "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
+      "admin": "{state, select, needs_setup {要セットアップ} off {オフ} available {利用可能} required {必須} other {不明}}",
+      "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
+      "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}"
     }
   },
   "customize": {
@@ -17364,16 +17318,6 @@
         "title": "一致する連携はありません",
         "description": "別の検索をお試しください。",
         "clear": "検索をクリア"
-      },
-      "row": {
-        "status": {
-          "notSetUp": "管理者を待っています",
-          "off": "未インストール",
-          "forYou": "あなたにインストール済み",
-          "forOrganization": "管理者によりインストール済み",
-          "signIn": "<warning>{problem, select, expired {サインインの期限切れ} other {未サインイン}}</warning> · {fix, select, install {インストールしてサインイン} signIn {サインインして使用} onyxAgain {Onyx に再度サインイン} onyxSso {シングルサインオンで Onyx にサインイン} other {管理者を待っています}}",
-          "why": "{problem, select, expired {サインインの期限が切れた理由} other {サインインしていない理由}}"
-        }
       },
       "adminSettings": "組織の連携を管理",
       "showAll": "すべて表示 ({count})",
@@ -17489,9 +17433,7 @@
         "type": "種類",
         "signIn": "サインイン",
         "url": "サーバー URL",
-        "owner": "所有者",
-        "you": "自分",
-        "organization": "組織"
+        "products": "プロダクト"
       },
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
@@ -17513,7 +17455,9 @@
     "installed": {
       "title": "インストール済み",
       "search": "インストール済みを検索",
-      "skillCount": "{count, plural, other {# 件のスキル}}"
+      "skillCount": "{count, plural, other {# 件のスキル}}",
+      "connectedTitle": "接続済み",
+      "connectedSearch": "接続済みを検索"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（個人）} other {{name}}}",
@@ -17535,15 +17479,10 @@
       "state": {
         "installLabel": "{name} をインストール",
         "required": "必須",
-        "setUp": "設定",
-        "setUpLabel": "{name} を設定",
         "menuLabel": "{name} のその他の操作",
         "tryInChat": "チャットで試す",
         "uninstall": "アンインストール",
-        "needsSetup": "設定が必要",
-        "alwaysOn": "常にオン",
-        "signIn": "サインイン",
-        "signInLabel": "{name} にサインイン"
+        "alwaysOn": "常にオン"
       },
       "discoverEmpty": "組織からの項目はまだありません。",
       "marketplaceFrom": "マーケットプレイス · {repository}",
@@ -17845,10 +17784,6 @@
       "empty": "接続できる連携は他にありません。",
       "browse": "カスタマイズですべて表示",
       "done": "完了",
-      "turnOn": "オンにする",
-      "turnOnLabel": "{name}をオンにする",
-      "turnOnFailed": "{name}をオンにできませんでした。",
-      "askAdmin": "管理者に依頼してください",
       "state": {
         "off": "カスタマイズでオフ",
         "signIn": "サインインが必要"

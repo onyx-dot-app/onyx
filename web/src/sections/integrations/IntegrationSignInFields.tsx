@@ -35,6 +35,8 @@ interface IntegrationSignInFieldsProps {
   shape: IntegrationShape;
   showErrors: boolean;
   disabled: boolean;
+  /** The integration works only with a sign-in, so "none" is not offered. */
+  requiresSignIn?: boolean;
 }
 
 /** The server lets only an organization-wide action manager pick Onyx
@@ -67,10 +69,12 @@ export function SignInModeField({
   methods: allMethods,
   shape,
   disabled,
+  requiresSignIn = false,
 }: IntegrationSignInFieldsProps) {
   const methods = useAllowedMethods(allMethods, draft.authMethod);
   // A preset with a sign-in method cannot call its API with no sign-in.
-  const allowsNone = shape !== "preset" || allMethods.length === 0;
+  const allowsNone =
+    !requiresSignIn && (shape !== "preset" || allMethods.length === 0);
   const authModes = AUTH_MODES.filter((mode) =>
     mode === "none" ? allowsNone : methodsForMode(methods, mode).length > 0
   );
@@ -362,8 +366,8 @@ export function SignInMethodFields({
           </InputVertical>
         </>
       )}
-      {(draft.authMethod === "client_credentials" ||
-        (draft.authMethod === "oauth2" && draft.providerMode !== "preset")) && (
+      {/* A discovery sign-in asks for the scopes that the servers publish. */}
+      {usesClientFields(draft) && (
         <InputVertical
           title={t("oauth.scopes.title")}
           description={t("oauth.scopes.description")}

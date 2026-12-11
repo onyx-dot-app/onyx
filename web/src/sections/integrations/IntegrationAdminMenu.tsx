@@ -8,7 +8,6 @@ import { SvgArrowUpRight, SvgXCircle } from "@opal/icons";
 import { deleteIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
-import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
 interface IntegrationAdminMenuProps {
@@ -74,13 +73,18 @@ export default function IntegrationAdminMenu({
   return (
     <>
       {placement === "header" ? (
-        integration.can_delete && (
-          <InstallToggleButton
-            installed
-            disabled={busy}
-            onClick={() => setConfirmDelete(true)}
-          />
-        )
+        <>
+          {integration.can_delete && (
+            <Button
+              variant="danger"
+              prominence="secondary"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
+              {t("delete.label")}
+            </Button>
+          )}
+        </>
       ) : (
         <MoreMenu
           label={t("menuFor", { name: integration.name })}

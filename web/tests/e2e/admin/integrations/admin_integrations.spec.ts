@@ -97,7 +97,6 @@ test.describe("Admin integrations", () => {
       "One account for the organization",
       "API key"
     );
-    await integrations.chooseOwner("For the organization");
     createdIds.push(await integrations.submit());
     await detail.connectOrganization({ "api key": API_KEY });
     await detail.openTab("Actions");

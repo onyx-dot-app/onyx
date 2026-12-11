@@ -46,9 +46,11 @@ export function presetAuthMethods(preset: IntegrationPreset): AuthMethod[] {
   return preset.auth_methods.flatMap((method) => (method ? [method] : []));
 }
 
+/** The modes that an admin picks from. Onyx's own client is the choice of
+ * a catalog integration, not of this list. */
 export const PROVIDER_MODES: Record<
   IntegrationShape,
-  readonly OAuthProviderMode[]
+  readonly Exclude<OAuthProviderMode, "onyx">[]
 > = {
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
@@ -214,7 +216,9 @@ export function signInDraftFromDetail(
         ? [{ name: "", value: "" }]
         : DEFAULT_SIGN_IN.headers,
     providerMode:
-      client && providerModes.includes(client.provider_mode)
+      client &&
+      (client.provider_mode === "onyx" ||
+        providerModes.some((mode) => mode === client.provider_mode))
         ? client.provider_mode
         : (providerModes[0] ?? DEFAULT_SIGN_IN.providerMode),
     authorizationUrl: client?.authorization_url ?? "",

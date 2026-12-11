@@ -1,5 +1,8 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -30,7 +33,7 @@ jest.mock("@/sections/plugins/IntegrationConnectButton", () => {
           data-return-path={props.returnPath}
           onClick={props.onConnected}
         >
-          Connect {props.integration.name}
+          Connect {props.integration?.name}
         </button>
       ),
   };
@@ -137,12 +140,43 @@ test("connects in place a sign-in that the user can make", async () => {
   fetchMock.mockRestore();
 });
 
+test("links to the page when the sign-in works, whatever the user's on/off choice", async () => {
+  mockTools.current = [];
+  // Turning the integration on cannot fix a failed call of a working sign-in.
+  const github = makeMemberIntegration({
+    id: 9,
+    name: "GitHub",
+    status: { state: "connected", reason: null },
+    access: makeAccess({
+      reason: "turned_off",
+      user_choice: false,
+      user_enabled: false,
+    }),
+  });
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify([github])));
+  render(
+    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+  );
+  expect(await screen.findByRole("link", { name: /connect/i })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/9"
+  );
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  fetchMock.mockRestore();
+});
+
 test("links to the page for a sign-in that only an admin can fix", async () => {
   mockTools.current = [];
   const shared = makeMemberIntegration({
     id: 9,
     name: "GitHub",
     auth_mode: "shared",
+    access: makeAccess({
+      state: "not_available",
+      reason: "organization_not_connected",
+    }),
   });
   const fetchMock = jest
     .spyOn(global, "fetch")
@@ -183,7 +217,14 @@ test("Connect in place looks like the link to the page", async () => {
 
   const github = { id: 9, name: "GitHub" };
   const closeLink = card(
-    makeMemberIntegration({ ...github, auth_mode: "shared" })
+    makeMemberIntegration({
+      ...github,
+      auth_mode: "shared",
+      access: makeAccess({
+        state: "not_available",
+        reason: "organization_not_connected",
+      }),
+    })
   );
   await screen.findByText("GitHub not connected");
   const link = look(screen.getByRole("link", { name: /connect/i }));
@@ -197,6 +238,43 @@ test("Connect in place looks like the link to the page", async () => {
 
   expect(link.height).toBeDefined();
   expect(button).toEqual(link);
+});
+
+test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
+  mockRealButton.current = true;
+  const serverReason =
+    "Sign in to Onyx with single sign-on to use this integration.";
+  const fetchMock = jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify([
+          makeMemberIntegration({
+            id: 9,
+            name: "Wiki",
+            auth_method: "onyx_login",
+            status: { state: "not_connected", reason: serverReason },
+            access: makeAccess({
+              reason: "onyx_login_unavailable",
+              message: serverReason,
+            }),
+          }),
+        ])
+      )
+  );
+  render(
+    <CustomToolAuthCard toolName="Wiki" toolId={null} integrationId={9} />
+  );
+
+  expect(
+    await screen.findByText(
+      "This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it."
+    )
+  ).toHaveClass("text-status-error-05");
+  expect(screen.queryByText(serverReason)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Wiki" })
+  ).not.toBeInTheDocument();
+  fetchMock.mockRestore();
 });
 
 function Statuses() {
