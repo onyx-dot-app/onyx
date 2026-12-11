@@ -22,7 +22,7 @@ interface ConfirmationModalProps {
   submit: React.ReactNode;
 
   /** Label for the Cancel button. Defaults to `"Cancel"`. */
-  cancelLabel?: string;
+  cancelLabel?: string | RichStr;
 
   hideCancel?: boolean;
 
