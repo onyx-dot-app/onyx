@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from celery.app.control import Inspect
+from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 
 from onyx.background.celery.apps.client import celery_app
 from onyx.background.celery.celery_redis import (
@@ -59,7 +60,13 @@ def test_a_reset_deletes_the_tasks_queued_before_it() -> None:
             },
         )
         broker = celery_get_broker_client(celery_app)
-        assert celery_find_task(task_id, queue, broker)
+        # A queue read that started before the cancel can still take the
+        # message. The worker has no consumer for it, so it puts it back.
+        Retrying(
+            retry=retry_if_result(lambda found: not found),
+            stop=stop_before_delay(30),
+            wait=wait_fixed(0.2),
+        )(celery_find_task, task_id, queue, broker)
 
         reset_all()
 
