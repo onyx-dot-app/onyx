@@ -322,7 +322,7 @@ const allowedBy = (origins: ReadonlyArray<string>) => (url: string) => {
  * the document that made it, which neither its URL nor CDP's securityOrigin shows. An isolated
  * world reads it, where page scripts cannot change `origin`.
  */
-const documentOrigin = async (cdp: CDPSession): Promise<string | null> => {
+const readDocumentOrigin = async (cdp: CDPSession): Promise<string | null> => {
   const { frameTree } = await cdp.send("Page.getFrameTree");
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
     frameId: frameTree.frame.id,
@@ -335,6 +335,12 @@ const documentOrigin = async (cdp: CDPSession): Promise<string | null> => {
   });
   return typeof result.value === "string" ? originOf(result.value) : null;
 };
+
+// A renderer that stops answering would hold the tab's queue. No answer is not an opaque origin.
+const documentOrigin = (cdp: CDPSession) =>
+  BrowserPage.within(readDocumentOrigin(cdp), BrowserPage.PIN_ANSWER_MS, () => {
+    throw new OperationError("timeout", "The page did not answer, so Onyx could not check its site. Try again.");
+  });
 
 class DownloadStarted extends OperationError {}
 
@@ -811,8 +817,10 @@ export class BrowserService {
           throw invalid("Pass exactly one of url or history.");
         if (history !== undefined && !["back", "forward", "reload"].includes(history))
           throw invalid("history must be back, forward or reload.");
-        const target =
-          url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
+        const normalized = url === undefined ? undefined : normalizeUrl(url);
+        // Before the browser sends a request to the site.
+        if (normalized !== undefined) checkOrigin(originOf(normalized), origins, "That page is on");
+        const target = normalized === undefined ? { history: history as HistoryStep } : { url: normalized };
         await this.agentWrite(tab, deadlineMs, async () => {
           if (history !== undefined) await this.checkHistoryStep(tab, history as HistoryStep, origins);
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
@@ -839,11 +847,23 @@ export class BrowserService {
                 );
             };
             refuseOtherFrames();
-            const png = wantScreenshot
-              ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
-              : undefined;
+            // A frame can go to another site and back while the image is taken.
+            let navigated = false;
+            const onNavigated = () => {
+              navigated = true;
+            };
+            tab.page.on("framenavigated", onNavigated);
+            let png: string | undefined;
+            try {
+              png = wantScreenshot
+                ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+                : undefined;
+            } finally {
+              tab.page.off("framenavigated", onNavigated);
+            }
             // Again: a frame can go to another site while the image is taken.
             refuseOtherFrames();
+            if (navigated && allowed) throw BrowserPage.documentChanged();
             await BrowserPage.requirePinned(tab.page, pin);
             // The text can come from a retry after the page changed.
             checkOrigin(originOf(snapshot.url), origins);
@@ -988,6 +1008,8 @@ export class BrowserService {
   private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number, origins?: ReadonlyArray<string>) {
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
+    // Before the browser sends a request to the site.
+    if (url !== undefined) checkOrigin(originOf(url), origins, "That page is on");
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
@@ -1119,6 +1141,9 @@ export class BrowserService {
     pin?: string,
     picker?: FileChooser | null,
   ): Promise<string | undefined> {
+    // The checks before an input can end after the deadline, and remainingMs gives 1 ms then.
+    if (performance.now() >= deadlineMs)
+      throw new OperationError("timeout", "The call ran out of time before the input, so no input was sent. Try again.");
     const action = optString(params, "action");
     const target = { ...targetOf(params), pin };
     const timeoutMs = remainingMs(deadlineMs);

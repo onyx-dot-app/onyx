@@ -87,9 +87,9 @@ const refLocator = (page: Page, raw: string) => {
 
 const PIN_ATTRIBUTE = "data-onyx-pin";
 // A page script that never yields would hold the tab's queue, so each pin step gives up after this.
-const PIN_ANSWER_MS = 2_000;
+export const PIN_ANSWER_MS = 2_000;
 
-const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise<A> => {
+export const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise<A> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<A>((resolve, reject) => {
     timer = setTimeout(() => {
@@ -105,24 +105,27 @@ const within = <A>(step: Promise<A>, ms: number, late: () => A | never): Promise
 };
 
 type PinRoot = {
-  getAttribute(name: string): string | null;
+  hasAttribute(name: string): boolean;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
 };
+
+// Each pin has its own attribute, so reads that run at the same time keep their own pins.
+const pinAttribute = (pin: string) => `${PIN_ATTRIBUTE}-${pin}`;
 
 /** Sets, clears or checks `pin` on the current document; true when the document held it. */
 const pinStep = (page: Page, step: "set" | "clear" | "check", pin: string) =>
   within(
     page.evaluate(
-      ([step, name, value]: readonly [string, string, string]) => {
+      ([step, name]: readonly [string, string]) => {
         const root = (globalThis as unknown as { document: { documentElement: PinRoot | null } }).document
           .documentElement;
-        const held = root?.getAttribute(name) === value;
-        if (step === "set") root?.setAttribute(name, value);
-        if (step === "clear" && held) root?.removeAttribute(name);
+        const held = root?.hasAttribute(name) === true;
+        if (step === "set") root?.setAttribute(name, "");
+        if (step === "clear") root?.removeAttribute(name);
         return held;
       },
-      [step, PIN_ATTRIBUTE, pin] as const,
+      [step, pinAttribute(pin)] as const,
     ),
     PIN_ANSWER_MS,
     () => {
@@ -223,20 +226,21 @@ export const requireInputFrames = async (
       stepMs(),
       frameUnresponsive,
     );
-    const element = handle.asElement();
-    const child = element === null ? null : await within(element.contentFrame(), stepMs(), frameUnresponsive);
-    if (element === null || child === null) {
+    let next: { child: Frame; box: { x: number; y: number } | null } | null;
+    try {
+      const element = handle.asElement();
+      const child = element === null ? null : await within(element.contentFrame(), stepMs(), frameUnresponsive);
+      if (element === null || child === null) return;
+      if (!allowed(child.url())) throw siteNotAllowed("That input goes into a frame on", child.url());
+      next = { child, box: point === null ? null : await within(element.boundingBox(), stepMs(), frameUnresponsive) };
+    } finally {
       void handle.dispose().catch(noop);
-      return;
     }
-    if (!allowed(child.url())) throw siteNotAllowed("That input goes into a frame on", child.url());
-    const box = point === null ? null : await within(element.boundingBox(), stepMs(), frameUnresponsive);
-    void handle.dispose().catch(noop);
     if (point !== null) {
-      if (box === null) return;
-      local = { x: point.x - box.x, y: point.y - box.y };
+      if (next.box === null) return;
+      local = { x: point.x - next.box.x, y: point.y - next.box.y };
     }
-    frame = child;
+    frame = next.child;
   }
   throw new OperationError(
     "site_not_allowed",
@@ -259,7 +263,7 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
   }
   if (input.pin === undefined) return page.locator(selector);
   // Also the root itself; and an element in a frame never matches, as its frame can change sites.
-  const root = `html[${PIN_ATTRIBUTE}="${input.pin}"]`;
+  const root = `html[${pinAttribute(input.pin)}]`;
   return page.locator(selector).and(page.locator(`${root}, ${root} *`));
 };
 

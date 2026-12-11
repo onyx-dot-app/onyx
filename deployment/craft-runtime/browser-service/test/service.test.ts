@@ -263,6 +263,27 @@ describe("browser service", () => {
     } finally {
       browser.withScreencastsPaused = original;
     }
+
+    // A frame is on the other site while the image is taken, and back before the check after it.
+    await ok(service.socketPath, chat, "navigate", { url: `${site.url}/form`, origins: [siteOrigin] });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `new Promise((done) => { const f = document.createElement("iframe"); f.onload = done; f.src = "/form"; document.body.append(f); })`,
+      origins: [siteOrigin],
+    });
+    browser.withScreencastsPaused = async (tab, capture) => {
+      await tab.page.frames()[1]?.goto(`${site.crossUrl}/form`);
+      const image = await original.call(service.browser, tab, capture);
+      await tab.page.evaluate(
+        `new Promise((done) => { const f = document.querySelector("iframe"); f.onload = done; f.src = "/form"; })`,
+      );
+      return image;
+    };
+    try {
+      const reply = await call(service.socketPath, chat, "snapshot", { screenshot: true, origins: [siteOrigin] });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "page_changed", reply.ok ? "" : reply.error.message);
+    } finally {
+      browser.withScreencastsPaused = original;
+    }
   });
 
   test("a redirect to a site that the call may not use leaves no page", async () => {
@@ -440,6 +461,102 @@ describe("browser service", () => {
       assert.equal(text.value, "not clicked");
     } finally {
       viewer.close();
+    }
+
+    // The checks before the input end after the deadline.
+    const expired = newChat();
+    await ok(service.socketPath, expired, "open", { url: `${site.url}/form`, origins });
+    const point = await boxOf(service.socketPath, expired, "#btn");
+    type Act = (...args: Array<unknown>) => Promise<unknown>;
+    const browser = service.browser as unknown as { act: Act };
+    const act = browser.act;
+    browser.act = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return act.apply(service.browser, args);
+    };
+    try {
+      const reply = await call(service.socketPath, expired, "act", { action: "click", ...point, timeoutMs: 100 });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
+    } finally {
+      browser.act = act;
+    }
+    const text = await ok(service.socketPath, expired, "evaluate", { expression: "document.getElementById('out').textContent" });
+    assert.equal(text.value, "not clicked");
+  });
+
+  test("an open or a navigation to a site that the call may not use sends no request", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: [siteOrigin] });
+    const hits = site.targetHits;
+    for (const params of [{ method: "navigate" }, { method: "open" }, { method: "open", newTab: true }]) {
+      const { method, ...rest } = params;
+      const refused = await call(service.socketPath, chat, method, { ...rest, url: `${site.crossUrl}/hit`, origins: [siteOrigin] });
+      assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", method);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(site.targetHits, hits);
+    // A call without origins still opens any site.
+    await call(service.socketPath, chat, "navigate", { url: `${site.crossUrl}/hit` });
+    await waitUntil(() => site.targetHits === hits + 1);
+  });
+
+  test("guarded reads at the same time keep their own document pins", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins });
+    const center = await boxOf(service.socketPath, chat, "#btn");
+    const viewer = await ViewerClient.connect(service.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("viewport");
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      // Reads run at once while a human controls the tab.
+      const waiting = call(service.socketPath, chat, "waitFor", { text: "clicked 1", origins, timeoutMs: 5_000 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await ok(service.socketPath, chat, "snapshot", { origins });
+      clickAt(viewer, center.x, center.y);
+      const waited = await waiting;
+      assert.equal(waited.ok ? "ok" : waited.error.code, "ok", waited.ok ? "" : waited.error.message);
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("a blank page whose site cannot be read in time is refused", async () => {
+    const chat = newChat();
+    // A site of its own, so its busy renderer holds no other test's pages.
+    const spinOrigin = `http://spin.localhost:${new URL(site.url).port}`;
+    await ok(service.socketPath, chat, "open", { url: `${spinOrigin}/form`, origins: [spinOrigin] });
+    const opener = chat;
+    await ok(service.socketPath, opener, "evaluate", { expression: "void window.open('about:blank')", origins: [spinOrigin] });
+    let popup: TabJson | undefined;
+    let first: TabJson | undefined;
+    await waitUntil(async () => {
+      const status = await ok(service.socketPath, chat, "status", {});
+      popup = (status.tabs as Array<TabJson>).find((tab) => tab.url === "about:blank");
+      first = (status.tabs as Array<TabJson>).find((tab) => tab.url !== "about:blank");
+      return popup !== undefined;
+    });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: "void setTimeout(() => { for (;;) {} }, 100)",
+      tab: first?.id,
+      origins: [spinOrigin],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    try {
+      const started = Date.now();
+      const reply = await call(service.socketPath, chat, "dialog", {
+        accept: true,
+        tab: popup?.id,
+        origins: [spinOrigin],
+        timeoutMs: 1_000,
+      });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
+      assert.ok(Date.now() - started < 4_000, `the call took ${Date.now() - started}ms`);
+    } finally {
+      await call(service.socketPath, chat, "navigate", { url: "about:blank", tab: first?.id });
     }
   });
 
