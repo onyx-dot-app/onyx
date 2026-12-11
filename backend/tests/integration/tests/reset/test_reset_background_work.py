@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from celery.app.control import Inspect
+from sqlalchemy import select
 from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 
 from onyx.background.celery.apps.client import celery_app
@@ -14,6 +15,8 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
 )
 from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask, OnyxCeleryWorker
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import LLMProvider as LLMProviderModel
 from shared_configs.contextvars import get_current_tenant_id
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -160,8 +163,15 @@ def test_a_reset_ends_after_the_running_tasks_end(
         script.release_gate(gate)
         if resetter.is_alive():
             resetter.join(timeout=300)
-        # The reset removes the provider. Without a reset, the test removes it.
-        if provider is not None and resetter.ident is None:
+        # A reset that replaced the database removed the provider; its name is
+        # unique, so the old row is the provider of this test.
+        with get_session_with_current_tenant() as db_session:
+            provider_stays = provider is not None and db_session.scalar(
+                select(LLMProviderModel.id).where(
+                    LLMProviderModel.name == provider.name
+                )
+            )
+        if provider is not None and provider_stays:
             if previous_default is not None:
                 LLMProviderManager.set_default(previous_default, admin_user)
             LLMProviderManager.delete(
