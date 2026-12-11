@@ -10,6 +10,9 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from urllib.parse import SplitResult, urlsplit
 
+from mitmproxy.http import Request
+from mitmproxy.net.http import url
+
 from onyx.sandbox_proxy.models import DestinationPolicyConfig, IPNetwork
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
@@ -47,8 +50,11 @@ def _embedded_address(address: IPAddress) -> IPAddress:
 
 
 def parse_destination_policy(
-    api_url: str, internal_cidrs: Iterable[str] = ()
+    api_url: str, internal_cidrs: Iterable[str] = (), onyx_urls: Iterable[str] = ()
 ) -> DestinationPolicyConfig:
+    """`onyx_urls` are the public URLs of the deployment. A sandbox browser
+    that holds an SSO session could sign in there and act as the user, so
+    their hosts are blocked on every port."""
     networks: tuple[IPNetwork, ...] = tuple(
         ipaddress.ip_network(cidr.strip(), strict=True) for cidr in internal_cidrs
     )
@@ -60,9 +66,25 @@ def parse_destination_policy(
             if parsed.port is not None
             else (443 if parsed.scheme == "https" else 80)
         )
-    return DestinationPolicyConfig(
-        api_host=parsed.hostname, api_port=api_port, internal_networks=networks
+    onyx_hosts = frozenset(
+        host.rstrip(".") for host in (urlsplit(u).hostname for u in onyx_urls) if host
     )
+    return DestinationPolicyConfig(
+        api_host=parsed.hostname,
+        api_port=api_port,
+        internal_networks=networks,
+        onyx_hosts=onyx_hosts,
+    )
+
+
+def is_onyx_host(config: DestinationPolicyConfig, host: str) -> bool:
+    return host.strip().lower().rstrip(".") in config.onyx_hosts
+
+
+def host_header_names_onyx(config: DestinationPolicyConfig, request: Request) -> bool:
+    if not config.onyx_hosts or not request.host_header:
+        return False
+    return is_onyx_host(config, url.parse_authority(request.host_header, False)[0])
 
 
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
@@ -119,7 +141,7 @@ def resolve_destination(
     it the identity comes from the peer IP.
     """
     host = host.strip().lower()
-    if not host or not 1 <= port <= 65535:
+    if not host or not 1 <= port <= 65535 or is_onyx_host(config, host):
         return None
     addresses: list[IPAddress]
     if upstream_addresses:

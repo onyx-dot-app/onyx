@@ -61,6 +61,7 @@ from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
     clear_destination,
+    host_header_names_onyx,
     is_node_only_api_path,
     pin_destination,
     resolve_destination,
@@ -398,18 +399,7 @@ class GateAddon:
 
         if not await self._bind_signed_identity(flow):
             return
-        if is_node_only_api_path(
-            self._destination_policy,
-            flow.request.host,
-            flow.request.port,
-            flow.request.path_components,
-        ):
-            logger.warning(
-                "egress_denied_node_route method=%s host=%s port=%s",
-                flow.request.method,
-                flow.request.host,
-                flow.request.port,
-            )
+        if self._refused_route(flow):
             flow.response = http_403(SandboxProxyError.DESTINATION_BLOCKED)
             return
         upstream_addresses = tuple(
@@ -575,6 +565,32 @@ class GateAddon:
                 await asyncio.to_thread(
                     self._terminalize_after_unhandled_error, approval_id, ctx.tenant_id
                 )
+
+    def _refused_route(self, flow: http.HTTPFlow) -> bool:
+        """An Onyx host in the Host header, or a host-agent route on the API host."""
+        # A CDN routes by the Host header, so a tunnel to another of its
+        # sites can still reach Onyx.
+        if host_header_names_onyx(self._destination_policy, flow.request):
+            logger.warning(
+                "egress_denied_onyx_host host=%s host_header=%s",
+                flow.request.host,
+                flow.request.host_header,
+            )
+            return True
+        if is_node_only_api_path(
+            self._destination_policy,
+            flow.request.host,
+            flow.request.port,
+            flow.request.path_components,
+        ):
+            logger.warning(
+                "egress_denied_node_route method=%s host=%s port=%s",
+                flow.request.method,
+                flow.request.host,
+                flow.request.port,
+            )
+            return True
+        return False
 
     def _recheck_approval(
         self,

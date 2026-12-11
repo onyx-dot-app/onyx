@@ -83,7 +83,9 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     host:port, or a Craft MCP origin the user can reach with
                     tenant SSRF settings that allow it; server_connect pins
                     the validated IPs (no second DNS lookup); a
-                    /microvm/ path on the API host -> 403 (host-agent routes)
+                    /microvm/ path on the API host -> 403 (host-agent routes);
+                    the WEB_DOMAIN and WEBHOOK_PUBLIC_URL hosts, as target
+                    or Host header, -> 403 on any port
  3 identity         signed `Proxy-Authorization: Bearer` on the connection's
                     first request -> SignedIdentityVerifier, bound to the
                     client connection; else IdentityResolver.resolve_sandbox
