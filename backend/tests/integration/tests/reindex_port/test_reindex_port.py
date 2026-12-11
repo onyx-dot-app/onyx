@@ -166,6 +166,7 @@ def test_reindex_port_preserves_acls(
     DocumentManager.seed_doc_with_content(restricted_cc_pair, doc_content, api_key)
 
     DocumentManager.wait_until_searchable([doc_content], privileged_user)
+    assert _search_finds(doc_content, privileged_user)
     assert not _search_finds(doc_content, blocked_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
@@ -311,6 +312,7 @@ def test_connector_deletion_during_reindex(
     DocumentManager.seed_doc_with_content(keep_cc_pair, keep_content, api_key)
     DocumentManager.seed_doc_with_content(delete_cc_pair, delete_content, api_key)
     DocumentManager.wait_until_searchable([keep_content, delete_content], admin_user)
+    assert _search_finds(delete_content, admin_user)
 
     original_index_name = ReindexPortManager.get_current_settings(admin_user)[
         "index_name"

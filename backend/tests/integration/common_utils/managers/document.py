@@ -169,7 +169,7 @@ class DocumentManager:
     ) -> None:
         """Block until a search for each content string returns it. The index
         makes new writes searchable only after its next refresh. Raw search
-        calls no LLM, so the wait works with any LLM provider or none."""
+        calls no LLM, so the wait works when the default LLM cannot answer."""
         deadline = time.monotonic() + timeout
         pending = list(contents)
         while pending:
