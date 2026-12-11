@@ -12,4 +12,5 @@ Onyx returns `409 Conflict` and does not change the connector.
 
 To delete a connector that has pairs,
 send `POST /manage/admin/deletion-attempt` with the `connector_id` and `credential_id` of each pair.
-The deletion removes the documents that the pair indexed. When the last pair is gone, Onyx deletes the connector.
+The deletion runs in the background. It removes the documents that only this pair indexes,
+and keeps the documents that another pair also indexes. When the last pair is gone, Onyx deletes the connector.
