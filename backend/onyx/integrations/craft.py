@@ -203,19 +203,6 @@ def list_task_integration_views(
     return sorted(views, key=lambda view: (view.name.lower(), view.id))
 
 
-def broken_task_integration_ids(
-    db_session: Session, user: User, task_id: UUID
-) -> set[int]:
-    """The integrations of the task that a run of ``user`` cannot use now. A
-    deleted integration is no longer part of the task, so it is not one."""
-    return {
-        problem.integration_id
-        for problem in task_integration_problems(db_session, user, [task_id])[task_id]
-        if problem.integration_id is not None
-        and problem.kind is not TaskIntegrationProblemKind.REMOVED
-    }
-
-
 def task_integration_problems(
     db_session: Session,
     user: User,

@@ -104,7 +104,6 @@ export interface ScheduledTaskListItem {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
-  integration_problems: TaskIntegrationProblem[];
   unviewed_run_count: number;
   created_at: string;
   updated_at: string;

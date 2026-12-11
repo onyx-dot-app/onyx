@@ -30,7 +30,6 @@ function task(
     status,
     next_run_at: null,
     last_run: null,
-    integration_problems: [],
     unviewed_run_count: 0,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
@@ -74,26 +73,4 @@ it("filters the tasks and the suggestions by the search", async () => {
   const suggested = screen.getByRole("region", { name: "Suggested" });
   expect(suggested).toHaveTextContent("Industry news");
   expect(suggested).not.toHaveTextContent("Morning briefing");
-});
-
-it("warns on a task whose integration skips its runs", () => {
-  jest.mocked(useScheduledTasks).mockReturnValue({
-    data: {
-      items: [
-        {
-          ...task("Digest", "ACTIVE"),
-          integration_problems: [
-            { integration_id: 3, name: "Jira", kind: "needs_sign_in" },
-          ],
-        },
-        task("Recap", "ACTIVE"),
-      ],
-    },
-    error: undefined,
-    isLoading: false,
-    mutate: jest.fn(),
-  } as unknown as ReturnType<typeof useScheduledTasks>);
-  render(<ScheduledTasksPage />);
-
-  expect(screen.getAllByLabelText("Jira needs sign-in.")).toHaveLength(1);
 });
