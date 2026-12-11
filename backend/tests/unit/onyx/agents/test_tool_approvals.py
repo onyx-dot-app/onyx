@@ -472,7 +472,7 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
             return _request(f"{(nested_call or tool_call).id}-request")
 
     approvals = OneRequestEach({"send": None})
-    continued: list[tuple[str, list[str]]] = []
+    continued: list[tuple[str, str | None, list[str]]] = []
 
     def background(invocation: ToolInvocation) -> ToolResult:
         gate = invocation.nested_calls
@@ -487,7 +487,7 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
         invocation: ToolInvocation, answers: list[NestedInputAnswer]
     ) -> list[str]:
         request_ids = [answer.request.request.request_id for answer in answers]
-        continued.append((invocation.call_id, request_ids))
+        continued.append((invocation.call_id, invocation.run_id, request_ids))
         return request_ids
 
     def tools() -> list[AgentTool]:
@@ -539,7 +539,8 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
 
     assert run.result(timeout=5).output.text == "done"
     assert run.wait_for_idle(5)
-    assert continued == [("program", ["background-send-request"])]
+    # The program's later calls check their approvals under the same run.
+    assert continued == [("program", run.id, ["background-send-request"])]
     assert ("background-send-request", answers[0]) in ends
     assert approvals.withdrawn == []
 
