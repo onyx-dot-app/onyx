@@ -99,4 +99,4 @@ def test_a_denied_drive_member_read_leaves_the_drive_with_no_members() -> None:
 
     members = _get_drive_members(connector, deadline=time.monotonic() + 60)
 
-    assert members == {"drive-1": (set(), set())}
+    assert members == {"drive-1": []}
