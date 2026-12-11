@@ -918,7 +918,7 @@ POST /chat/question-requests/{id}/answers (public)
   background agent of the named row and of its foreground agents; the named
   row must be among them, else 409 and nothing is saved; `answered_question_request_ids` in the response
   names them, and the clients show only those as answered; 409 while an
-  approval of its parked tree waits; the query hook processes typed text
+  approval of those responses waits; the query hook processes typed text
   and card notes first; a repeat of the saved
   answer is 200;
   an MCP form's values must pass its schema, except its `pattern` checks,

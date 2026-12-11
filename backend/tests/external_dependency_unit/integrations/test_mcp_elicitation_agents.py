@@ -3,8 +3,9 @@ background agent park on a form as they park on an approval, and a fresh
 store continues them after the answer. A Stop ends a form that waits, with
 no answer sent to the server, for a direct call and for a program's call. A
 program that cannot pause ends its form. A typed message answers the forms of
-the root and of its foreground agent, and not the forms of a background agent
-and of its spawner, which do not wait for each other. An action that becomes
+the root and of its foreground agent, also while the root still runs, and not
+the forms of a background agent and of its spawner, which do not wait for each
+other. An action that becomes
 Blocked while its form waits does not run with the answer."""
 
 import threading
@@ -678,3 +679,90 @@ def test_a_typed_message_to_a_form_that_ended_answers_no_other_form(
         agent_row.id: QuestionOutcome.ANSWERED,
         root_row.id: None,
     }
+
+
+def test_a_typed_message_answers_the_form_of_a_foreground_agent_while_its_root_runs(
+    chat: ApprovalChat, owned_runs: list[OwnedRun], vendor: str
+) -> None:
+    """A slow call keeps the root running, so it saves no checkpoint. Its
+    foreground agent's form still waits in its run tree, and a message to the
+    root's form answers both forms."""
+    httpx.post(f"{vendor}/test/reset")
+    tool = _tool(chat, vendor)
+    release = threading.Event()
+
+    def delegate(invocation: ToolInvocation) -> ToolOutcome:
+        run_id = invocation.agents.spawn_agent(
+            Agent(
+                FakeModelClient(_sends(tool)),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                tools=[tool.bind(ToolContext)],
+            ),
+            name="mailer",
+            description="Email",
+            messages=[UserMessage(content="Email Ann")],
+            max_steps=3,
+        ).run_id
+        return ChildRunWait(run_ids=[run_id])
+
+    def slow(_invocation: ToolInvocation) -> ToolResult:
+        assert release.wait(30)
+        return ToolResult(content="slow")
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(id="delegate", name="delegate", arguments={}),
+                    ToolCall(id="send", name=tool.name, arguments=ARGUMENTS),
+                    ToolCall(id="slow", name="slow", arguments={}),
+                ]
+            )
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="delegate", description="", parameters={}
+                ),
+                execute=delegate,
+                result_from_children=lambda _invocation, states: ToolResult(
+                    content=states[0].messages[-1].text
+                ),
+            ),
+            tool.bind(ToolContext),
+            AgentTool(
+                definition=ToolDefinition(name="slow", description="", parameters={}),
+                execute=slow,
+            ),
+        ],
+        gated=[],
+    )
+    try:
+        until(lambda: _poll(owned) and len(_rows(chat)) == 2)
+        rows = {row.chat_message_id: row for row in _rows(chat)}
+        root_row = rows.pop(chat.response_id)
+        [agent_row] = rows.values()
+        assert not _parked(chat.response_id)
+
+        with (
+            get_session_with_current_tenant() as session,
+            patch(
+                "onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"
+            ),
+        ):
+            response = answer_questions(
+                question_request_id=root_row.id,
+                body=ChatQuestionAnswersRequest(message="Not now"),
+                request=_NO_HEADERS,
+                user=chat.user,
+                db_session=session,
+            )
+    finally:
+        release.set()
+
+    assert [(row.outcome, row.message) for row in _rows(chat)] == [
+        (QuestionOutcome.ANSWERED, "Not now")
+    ] * 2
+    assert set(response.answered_question_request_ids) == {root_row.id, agent_row.id}

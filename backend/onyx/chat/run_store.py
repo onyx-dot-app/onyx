@@ -103,6 +103,7 @@ from onyx.db.approval_request import (
 )
 from onyx.db.chat import (
     agent_path_from_ancestors,
+    foreground_tree_response_ids,
     get_selected_branch,
     session_ancestors,
 )
@@ -110,7 +111,6 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     interrupt_response__no_commit,
-    parked_tree_approval_ids,
     publish_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
 )
@@ -1812,13 +1812,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         ApprovalDecision.REJECTED,
                         ApprovalDecidedVia.USER,
                         approval_ids=[
-                            *(
-                                UUID(request.request_id)
-                                for request in requests
-                                if request.approval
-                            ),
-                            *parked_tree_approval_ids(session, parked),
+                            UUID(request.request_id)
+                            for request in requests
+                            if request.approval
                         ],
+                        chat_message_ids=foreground_tree_response_ids(session, parked),
                     )
                     resolve_question_requests__no_commit(
                         session,

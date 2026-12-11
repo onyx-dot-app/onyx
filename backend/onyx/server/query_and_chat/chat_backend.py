@@ -104,6 +104,7 @@ from onyx.db.approval_request import (
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
+    has_pending_approval_requests,
     record_approval_decision__no_commit,
 )
 from onyx.db.chat import (
@@ -113,6 +114,7 @@ from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
+    foreground_tree_response_ids,
     get_chat_artifact_file,
     get_chat_message,
     get_chat_message_page_ids,
@@ -130,11 +132,7 @@ from onyx.db.chat import (
     translate_db_message_to_chat_message_detail,
     update_chat_session,
 )
-from onyx.db.chat_checkpoint import (
-    parked_response_ids,
-    parked_tree_approval_ids,
-    parked_tree_response_ids,
-)
+from onyx.db.chat_checkpoint import parked_response_ids
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
@@ -2566,15 +2564,14 @@ def answer_questions(
         # A background agent and its invoker do not wait for each other, so
         # the message answers the questions of the nearest run that is a
         # turn's root or a background agent, and of its foreground agents.
-        turn_response_ids = parked_tree_response_ids(
+        turn_response_ids = foreground_tree_response_ids(
             db_session,
             [
-                response_id,
                 next(
                     row.message_id
                     for row in response_invocation_chain(db_session, response_id)
                     if row.delivers_result or row.spawned_by_message_id is None
-                ),
+                )
             ],
         )
 
@@ -2604,7 +2601,7 @@ def answer_questions(
                 answered_via=QuestionAnsweredVia.MESSAGE,
                 message=message,
             )
-            if question_request_id in answered and parked_tree_approval_ids(
+            if question_request_id in answered and has_pending_approval_requests(
                 db_session, turn_response_ids
             ):
                 raise OnyxError(
