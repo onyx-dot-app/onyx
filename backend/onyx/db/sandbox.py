@@ -3,7 +3,7 @@
 import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -156,6 +156,16 @@ def schedule_archive_deletes__no_commit(
 def remove_archive_cleanup__no_commit(db_session: Session, file_id: str) -> None:
     db_session.execute(
         delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    )
+
+
+def postpone_archive_cleanup__no_commit(
+    db_session: Session, file_id: str, delete_after: datetime.datetime
+) -> None:
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.file_id == file_id)
+        .values(delete_after=delete_after)
     )
 
 

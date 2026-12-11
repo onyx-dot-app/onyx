@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import requests
+from sqlalchemy import delete as delete_rows
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -26,6 +27,7 @@ from onyx.db.models import SandboxArchiveCleanup, User
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.file_store.models import PresignedUpload
+from onyx.server.features.sandbox.firecracker import archive_cleanup
 from onyx.server.features.sandbox.firecracker import purge as purge_module
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     schedule_archive_deletes,
@@ -366,3 +368,41 @@ def test_a_browser_profile_past_its_ttl_is_purged(
         for sandbox_id in profiles:
             tenant_cache.delete(SESSION_SAVE_PREFIX + str(sandbox_id))
             tenant_cache.delete(SAVED_SESSIONS_PREFIX + str(sandbox_id))
+
+
+def test_a_delete_that_keeps_failing_does_not_block_later_rows(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stuck, later = _save_archive(store), _save_archive(store)
+    schedule_archive_deletes([stuck], delay_seconds=-120)
+    schedule_archive_deletes([later], delay_seconds=-60)
+    monkeypatch.setattr(archive_cleanup, "_DUE_BATCH_SIZE", 1)
+    delete = store.delete_file
+
+    def fail_on_stuck(file_id: str, *args: Any, **kwargs: Any) -> None:
+        if file_id == stuck:
+            raise RuntimeError("permanent failure")
+        delete(file_id, *args, **kwargs)
+
+    monkeypatch.setattr(store, "delete_file", fail_on_stuck)
+    try:
+        _run_cleanup_task()
+        row = _cleanup_row(db_session, stuck)
+        assert row is not None
+        assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
+
+        _run_cleanup_task()
+
+        assert not _has_file(store, later)
+        assert _cleanup_row(db_session, later) is None
+    finally:
+        monkeypatch.undo()
+        db_session.execute(
+            delete_rows(SandboxArchiveCleanup).where(
+                SandboxArchiveCleanup.file_id.in_([stuck, later])
+            )
+        )
+        db_session.commit()
+        store.delete_file(stuck, error_on_missing=False)
