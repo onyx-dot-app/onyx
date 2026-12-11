@@ -65,7 +65,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
-from onyx.db.enums import CapabilityCheckTrigger
+from onyx.db.enums import CapabilityCheckTrigger, ConnectorCredentialPairStatus
 from onyx.db.hierarchy import (
     update_hierarchy_node_permissions as db_update_hierarchy_node_permissions,
 )
@@ -400,8 +400,16 @@ def try_creating_permissions_sync_task(
         attempt_id = try_create_doc_permission_sync_attempt(
             cc_pair_id, celery_task_id, db_session
         )
-    if attempt_id is None:
-        return SyncNotQueued.ALREADY_RUNNING
+        if attempt_id is None:
+            cc_pair = get_connector_credential_pair_from_id(
+                db_session=db_session, cc_pair_id=cc_pair_id
+            )
+            if (
+                cc_pair is not None
+                and cc_pair.status == ConnectorCredentialPairStatus.PAUSED
+            ):
+                return SyncNotQueued.PAUSED
+            return SyncNotQueued.ALREADY_RUNNING
 
     try:
         app.send_task(

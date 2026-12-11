@@ -48,11 +48,11 @@ _AttemptModel = (
 )
 
 
-class SyncNotQueued(str, Enum):
+class SyncNotQueued(Enum):
     """Why a sync dispatch queued nothing."""
 
-    # The cc_pair has an open attempt, or a pause holds it.
     ALREADY_RUNNING = "already_running"
+    PAUSED = "paused"
     # The cc_pair is being deleted or pruned.
     CONNECTOR_BUSY = "connector_busy"
     DISPATCH_FAILED = "dispatch_failed"

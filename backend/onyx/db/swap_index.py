@@ -23,7 +23,7 @@ from onyx.db.document import (
     PortedScope,
     clear_content_hash_for_cc_pair_since__no_commit,
     clear_content_hash_for_failed_documents__no_commit,
-    delete_all_documents_for_connector_credential_pair,
+    delete_all_documents_for_connector_credential_pair__no_commit,
     filter_existing_document_ids,
     mark_secondary_pending_documents_needs_sync__no_commit,
     sample_ported_document_ids,
@@ -69,6 +69,7 @@ from onyx.document_index.opensearch.port_copy import (
     find_documents_with_no_chunks,
 )
 from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finished
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.key_value_store.factory import get_kv_store
 from onyx.utils.logger import setup_logger
 
@@ -92,9 +93,10 @@ def _perform_index_swap(
     Returns the old search settings if the swap was successful, otherwise None.
     """
     # Startup and the indexing beat can both get here. The row lock serializes
-    # them; a caller that waited sees the committed flip, the row no longer
-    # matches FUTURE, and it does nothing. NO KEY UPDATE leaves
-    # inserts that reference the row (index attempts) unblocked.
+    # them, so nothing below may commit before the flip: a caller that waited
+    # then sees the committed flip, the row no longer matches FUTURE, and it
+    # does nothing. NO KEY UPDATE leaves inserts that reference the row (index
+    # attempts) unblocked.
     if (
         db_session.scalar(
             select(SearchSettings.id)
@@ -109,6 +111,7 @@ def _perform_index_swap(
         return None
 
     current_search_settings = get_current_search_settings(db_session)
+    deleted_file_ids: list[str] = []
     if len(all_cc_pairs) > 0:
         kv_store = get_kv_store()
         kv_store.store(KV_REINDEX_KEY, False)
@@ -123,16 +126,19 @@ def _perform_index_swap(
                 cc_pair=cc_pair,
                 search_settings_id=new_search_settings.id,
                 db_session=db_session,
+                commit=False,
             )
 
         if cleanup_documents:
             # clean up all DocumentByConnectorCredentialPair / Document rows, since we're
             # doing an instant swap and no documents will exist in the new index.
             for cc_pair in all_cc_pairs:
-                delete_all_documents_for_connector_credential_pair(
-                    db_session=db_session,
-                    connector_id=cc_pair.connector_id,
-                    credential_id=cc_pair.credential_id,
+                deleted_file_ids.extend(
+                    delete_all_documents_for_connector_credential_pair__no_commit(
+                        db_session=db_session,
+                        connector_id=cc_pair.connector_id,
+                        credential_id=cc_pair.credential_id,
+                    )
                 )
 
     # Record the index being promoted-from so the INSTANT post-swap port keeps
@@ -169,6 +175,7 @@ def _perform_index_swap(
             db_session, new_search_settings, clear_for_cc_pairs, skip_locked=True
         )
     db_session.commit()
+    delete_files_best_effort(deleted_file_ids)
     if clear_for_cc_pairs is not None:
         # Once more after the commit, for the rows that were skipped: they are
         # free now, and nothing can stamp into the old index anymore.

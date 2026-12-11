@@ -1,7 +1,7 @@
 """Workflow-level test for the INSTANT index swap.
 
 When `check_and_perform_index_swap` runs against an `INSTANT` switchover, it
-calls `delete_all_documents_for_connector_credential_pair` for each cc_pair.
+calls `delete_all_documents_for_connector_credential_pair__no_commit` for each cc_pair.
 This test exercises that full workflow end-to-end and asserts that the
 attached `Document.file_id`s are also reaped — not just the document rows.
 

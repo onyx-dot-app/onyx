@@ -11,12 +11,13 @@ from collections import defaultdict
 from collections.abc import Iterable
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import PermissionGrant, User, User__UserGroup
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -47,6 +48,20 @@ def account_derived_permissions(
     if account_type == AccountType.SERVICE_ACCOUNT and not in_any_group:
         return {Permission.WRITE_CHAT.value}
     return set()
+
+
+def lock_permission_recompute(db_session: Session) -> None:
+    """Holds the tenant's permission lock until ``db_session`` commits or rolls
+    back. Every grant change and every recompute takes it, so a recompute reads
+    the grants and memberships that the transactions before it committed, and
+    none writes a stale set over a newer one."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"permission_recompute:{get_current_tenant_id()}")
+            )
+        )
+    )
 
 
 def recompute_user_permissions__no_commit(
@@ -80,16 +95,7 @@ def recompute_user_permissions__no_commit(
         uid if isinstance(uid, UUID) else UUID(str(uid)) for uid in raw_ids
     ]
 
-    # Lock the users before reading their grants. A concurrent recompute that
-    # read the grants first would otherwise write its stale set over this one.
-    # ORDER BY keeps the lock order stable across callers; NO KEY UPDATE leaves
-    # inserts that reference the user (chat sessions, files) unblocked.
-    db_session.execute(
-        select(User.id)  # ty: ignore[no-matching-overload]
-        .where(User.id.in_(uid_list))  # ty: ignore[unresolved-attribute]
-        .order_by(User.id)
-        .with_for_update(key_share=True)
-    )
+    lock_permission_recompute(db_session)
 
     # Single query to fetch ALL permissions for these users across ALL their
     # groups (a user may belong to multiple groups with different grants).
@@ -168,6 +174,8 @@ def recompute_permissions_for_group__no_commit(
 
     Does NOT commit — caller must commit the session.
     """
+    # Before the member read, so a membership committed while this waited is seen.
+    lock_permission_recompute(db_session)
     user_ids: list[UUID] = [
         uid
         for uid in db_session.execute(

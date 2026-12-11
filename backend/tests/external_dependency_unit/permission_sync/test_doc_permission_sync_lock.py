@@ -26,8 +26,17 @@ from onyx.access.models import (
 )
 from onyx.configs.constants import PERMISSION_SYNC_TASK_EXPIRES, DocumentSource
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, PermissionSyncStatus
-from onyx.db.models import ConnectorCredentialPair, DocPermissionSyncAttempt, Document
+from onyx.db.enums import (
+    AccessType,
+    ConnectorCredentialPairStatus,
+    PermissionSyncStatus,
+)
+from onyx.db.models import (
+    ConnectorCredentialPair,
+    DocPermissionSyncAttempt,
+    Document,
+    User,
+)
 from onyx.db.permission_sync_attempt import (
     PermissionSyncAttemptLostError,
     SyncNotQueued,
@@ -147,13 +156,27 @@ def test_failed_dispatch_releases_the_lock(
     assert get_open_doc_permission_sync_attempt(cc_pair.id, db_session) is None
 
 
+@pytest.fixture
+def admin(db_session: Session) -> Generator[User, None, None]:
+    user = create_test_user(db_session, "perm_sync_admin", is_admin=True)
+    yield user
+    db_session.rollback()
+    delete_test_user(db_session, user)
+    db_session.commit()
+
+
+def _manual_sync_error(cc_pair_id: int, admin: User, db_session: Session) -> OnyxError:
+    with pytest.raises(OnyxError) as raised:
+        sync_cc_pair(cc_pair_id, user=admin, db_session=db_session)
+    return raised.value
+
+
 @pytest.mark.usefixtures("enable_ee")
 def test_manual_sync_that_loses_the_race_to_the_beat_is_a_conflict(
-    cc_pair: ConnectorCredentialPair, db_session: Session
+    cc_pair: ConnectorCredentialPair, admin: User, db_session: Session
 ) -> None:
     """The beat can open an attempt after the endpoint's checks and before its
     own insert. The request then gets a conflict, not a server error."""
-    admin = create_test_user(db_session, "perm_sync_admin", is_admin=True)
     create_attempt = perm_tasks.try_create_doc_permission_sync_attempt
 
     def beat_opens_an_attempt_first(
@@ -163,20 +186,55 @@ def test_manual_sync_that_loses_the_race_to_the_beat_is_a_conflict(
             assert create_attempt(cc_pair_id, _task_id(), beat_session) is not None
         return create_attempt(cc_pair_id, celery_task_id, session)
 
-    try:
-        with (
-            patch.object(
-                perm_tasks,
-                "try_create_doc_permission_sync_attempt",
-                side_effect=beat_opens_an_attempt_first,
-            ),
-            pytest.raises(OnyxError) as raised,
-        ):
-            sync_cc_pair(cc_pair.id, user=admin, db_session=db_session)
-        assert raised.value.error_code == OnyxErrorCode.CONFLICT
-    finally:
-        delete_test_user(db_session, admin)
-        db_session.commit()
+    with patch.object(
+        perm_tasks,
+        "try_create_doc_permission_sync_attempt",
+        side_effect=beat_opens_an_attempt_first,
+    ):
+        error = _manual_sync_error(cc_pair.id, admin, db_session)
+    assert error.error_code == OnyxErrorCode.CONFLICT
+    assert "already in progress" in error.detail
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_manual_sync_of_a_pair_paused_meanwhile_names_the_pause(
+    cc_pair: ConnectorCredentialPair, admin: User, db_session: Session
+) -> None:
+    create_attempt = perm_tasks.try_create_doc_permission_sync_attempt
+
+    def pause_lands_first(
+        cc_pair_id: int, celery_task_id: str, session: Session
+    ) -> int | None:
+        with get_session_with_current_tenant() as pause_session:
+            pause_session.execute(
+                update(ConnectorCredentialPair)
+                .where(ConnectorCredentialPair.id == cc_pair_id)
+                .values(status=ConnectorCredentialPairStatus.PAUSED)
+            )
+            pause_session.commit()
+        return create_attempt(cc_pair_id, celery_task_id, session)
+
+    with patch.object(
+        perm_tasks,
+        "try_create_doc_permission_sync_attempt",
+        side_effect=pause_lands_first,
+    ):
+        error = _manual_sync_error(cc_pair.id, admin, db_session)
+    assert error.error_code == OnyxErrorCode.CONFLICT
+    assert "paused" in error.detail
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_manual_sync_of_a_pair_being_deleted_is_a_conflict(
+    cc_pair: ConnectorCredentialPair, admin: User, db_session: Session
+) -> None:
+    fenced = MagicMock()
+    fenced.return_value.delete.fenced = True
+    with patch.object(perm_tasks, "RedisConnector", fenced):
+        error = _manual_sync_error(cc_pair.id, admin, db_session)
+    assert error.error_code == OnyxErrorCode.CONFLICT
+    assert "deleted or pruned" in error.detail
+    assert get_open_doc_permission_sync_attempt(cc_pair.id, db_session) is None
 
 
 def test_task_skips_an_attempt_closed_while_queued(

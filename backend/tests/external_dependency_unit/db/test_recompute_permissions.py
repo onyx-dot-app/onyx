@@ -5,10 +5,11 @@ from collections.abc import Generator
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.user_group import set_group_permissions_bulk__no_commit
+from onyx.auth.permissions import NON_TOGGLEABLE_PERMISSIONS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import PermissionGrant, User, User__UserGroup, UserGroup
@@ -164,3 +165,53 @@ def test_concurrent_grants_of_a_new_permission_both_succeed(
 
     db_session.refresh(user)
     assert Permission.MANAGE_CONNECTORS.value in user.effective_permissions
+
+
+def test_user_joining_basic_during_a_basic_grant_change_gets_the_grant(
+    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
+) -> None:
+    """A new user joins the Basic group while an admin's grant to Basic is not
+    yet committed. The new user's recompute waits for the grant and holds it."""
+    admin, _ = basic_member_in_group
+    basic_group_id = fetch_default_group(db_session, DEFAULT_BASIC_GROUP_NAME).id
+    enabled = {
+        grant.permission
+        for grant in db_session.scalars(
+            select(PermissionGrant).where(
+                PermissionGrant.group_id == basic_group_id,
+                PermissionGrant.is_deleted.is_(False),
+            )
+        )
+    } - NON_TOGGLEABLE_PERMISSIONS
+    granted = next(
+        permission
+        for permission in (Permission.MANAGE_CONNECTORS, Permission.MANAGE_LLMS)
+        if permission not in enabled
+    )
+    joined_ids: list[UUID] = []
+
+    def join_basic() -> None:
+        with get_session_with_current_tenant() as session:
+            joined_ids.append(create_test_user(session, "joins_basic").id)
+
+    try:
+        set_group_permissions_bulk__no_commit(
+            basic_group_id, enabled | {granted}, admin.id, db_session
+        )
+        joiner = run_in_background(join_basic)
+        wait_for_lock_waiter(db_session)
+        db_session.commit()
+        wait_on_background(joiner)
+
+        joined = db_session.get(User, joined_ids[0])
+        assert joined is not None
+        assert granted.value in joined.effective_permissions
+    finally:
+        db_session.rollback()
+        set_group_permissions_bulk__no_commit(
+            basic_group_id, enabled, admin.id, db_session
+        )
+        db_session.commit()
+        joined_users = [db_session.get(User, user_id) for user_id in joined_ids]
+        delete_test_user(db_session, *[u for u in joined_users if u is not None])
+        db_session.commit()

@@ -54,7 +54,6 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
     AccessType,
-    ConnectorCredentialPairStatus,
     ConnectorManageRole,
     IndexAttemptErrorOrder,
     Permission,
@@ -134,14 +133,6 @@ def sync_cc_pair(
         )
     _assert_perm_synced(cc_pair)
 
-    # Attempt creation refuses a paused pair. Give the reason here instead of
-    # the generic conflict below.
-    if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT,
-            "The connector is paused. Resume it to sync permissions.",
-        )
-
     logger.info(
         "Permissions sync cc_pair=%s connector_id=%s credential_id=%s %s connector.",
         cc_pair_id,
@@ -150,19 +141,25 @@ def sync_cc_pair(
         cc_pair.connector.name,
     )
     attempt_id = try_creating_permissions_sync_task(client_app, cc_pair_id, tenant_id)
-    if attempt_id == SyncNotQueued.DISPATCH_FAILED:
-        raise OnyxError(
-            OnyxErrorCode.INTERNAL_ERROR, "Permissions sync task creation failed."
-        )
-    if attempt_id == SyncNotQueued.CONNECTOR_BUSY:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT,
-            "The connector is being deleted or pruned. Try again when it finishes.",
-        )
-    if isinstance(attempt_id, SyncNotQueued):
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT, "Permissions sync task already in progress."
-        )
+    match attempt_id:
+        case SyncNotQueued.ALREADY_RUNNING:
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT, "Permissions sync task already in progress."
+            )
+        case SyncNotQueued.PAUSED:
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "The connector is paused. Resume it to sync permissions.",
+            )
+        case SyncNotQueued.CONNECTOR_BUSY:
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "The connector is being deleted or pruned. Try again when it finishes.",
+            )
+        case SyncNotQueued.DISPATCH_FAILED:
+            raise OnyxError(
+                OnyxErrorCode.INTERNAL_ERROR, "Permissions sync task creation failed."
+            )
 
     logger.info(
         "Permissions sync queued: cc_pair=%s attempt=%s", cc_pair_id, attempt_id
@@ -231,7 +228,7 @@ def sync_cc_pair_groups(
     attempt_id = try_creating_external_group_sync_task(
         client_app, cc_pair_id, tenant_id
     )
-    if attempt_id == SyncNotQueued.DISPATCH_FAILED:
+    if attempt_id is SyncNotQueued.DISPATCH_FAILED:
         raise OnyxError(
             OnyxErrorCode.INTERNAL_ERROR, "External group sync task creation failed."
         )

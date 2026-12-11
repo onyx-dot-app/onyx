@@ -619,14 +619,19 @@ def test_concurrent_swaps_promote_future_once(
     first_swap_pid: list[int] = []
     first_swap_holds = threading.Event()
     release_first_swap = threading.Event()
-    flag_artifacts = swap_index.flag_chat_artifacts_for_reindex__no_commit
+    resync = swap_index.resync_cc_pair
 
-    def hold_first_swap_before_commit(session: Session) -> None:
-        flag_artifacts(session)
+    def hold_first_swap_at_first_write(
+        cc_pair: ConnectorCredentialPair,
+        search_settings_id: int,
+        db_session: Session,
+        commit: bool = True,
+    ) -> None:
         if not first_swap_holds.is_set():
-            first_swap_pid.append(session.scalar(text("SELECT pg_backend_pid()")))
+            first_swap_pid.append(db_session.scalar(text("SELECT pg_backend_pid()")))
             first_swap_holds.set()
             assert release_first_swap.wait(30)
+        resync(cc_pair, search_settings_id, db_session, commit)
 
     def swap_in_own_session() -> int | None:
         with get_session_with_current_tenant() as session:
@@ -638,8 +643,8 @@ def test_concurrent_swaps_promote_future_once(
             patch.object(swap_index, "get_default_document_index"),
             patch.object(
                 swap_index,
-                "flag_chat_artifacts_for_reindex__no_commit",
-                side_effect=hold_first_swap_before_commit,
+                "resync_cc_pair",
+                side_effect=hold_first_swap_at_first_write,
             ),
         ):
             first = run_in_background(swap_in_own_session)
