@@ -43,6 +43,7 @@ from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, Use
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.access import check_user_choice
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     literal_header_value,
@@ -534,10 +535,12 @@ def update_tool_user_preferences(
             "Only OpenAPI plugins support these preferences",
         )
     _, integration, _ = _openapi_tool_or_404(tool_id, db_session)
-    if not load_user_integration_states([user.id], db_session, [integration.id]):
+    states = load_user_integration_states([user.id], db_session, [integration.id])
+    if not states:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
+    check_user_choice(states[0], request.enabled_in_chat)
     set_integration_preferences__no_commit(
         user.id, [integration.id], request.enabled_in_chat, db_session
     )

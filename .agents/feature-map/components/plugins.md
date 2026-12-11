@@ -421,7 +421,8 @@ the user has access to, whatever the user's on/off choice. The plugin of a
 link gives no access; its id only names the integration
 ([[mcp-and-custom-tools#access-grants-default-chat-only]]).
 `PATCH /tool/{id}/preferences` sets the user's on/off choice on the
-integration of the custom tool. The member routes send that choice as
+integration of the custom tool, and refuses Off for a Required one as
+`PUT /integrations/{id}/enabled` does (`integrations/access.py:check_user_choice`). The member routes send that choice as
 `access.user_enabled`, and `GET /integrations/agents/0` lists only the
 integrations that are on. On the web,
 `lib/tools/chat.ts:effectiveChatPreference` names a built-in tool of the agent,

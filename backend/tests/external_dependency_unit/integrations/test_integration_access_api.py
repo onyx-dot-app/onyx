@@ -19,6 +19,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     PluginInstallationPolicy,
 )
+from onyx.db.integration import get_openapi_tool_for_integration
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import github_auth
@@ -37,6 +38,10 @@ from onyx.server.features.integrations.models import (
     MemberIntegrationState,
     OpenApiConfigInput,
 )
+from onyx.server.features.tool.api import (
+    update_tool_user_preferences,
+)
+from onyx.server.features.tool.models import ToolUserPreferences
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
@@ -383,6 +388,26 @@ def test_a_required_integration_cannot_be_turned_off(
         _status(lambda: _set_enabled(member, integration_id, False, db_session)) == 400
     )
     db_session.rollback()
+    assert _enabled_in_member_list(member, integration_id, db_session) is True
+
+
+def test_the_old_tool_route_cannot_turn_off_a_required_integration(
+    db_session: Session, admin: User, member: User, created: list[int]
+) -> None:
+    integration_id = _create(admin, db_session, created, for_organization=True)
+    _set_policy(admin, integration_id, PluginInstallationPolicy.REQUIRED, db_session)
+    tool = get_openapi_tool_for_integration(integration_id, db_session)
+    assert tool is not None
+
+    def set_preference(enabled: bool) -> None:
+        update_tool_user_preferences(
+            tool.id, ToolUserPreferences(enabled_in_chat=enabled), db_session, member
+        )
+
+    assert _status(lambda: set_preference(False)) == 400
+    db_session.rollback()
+    # The refused choice was not saved, so a lower setting leaves it on.
+    _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
     assert _enabled_in_member_list(member, integration_id, db_session) is True
 
 
