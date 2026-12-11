@@ -1489,6 +1489,67 @@ test("a question waits on its step, then a typed answer shows as the user's mess
   }
 });
 
+test("a pending connect request says it waits once, on its step", async () => {
+  seedSessionAwaitingAnswer();
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "app__9__post_message",
+        display_name: "post_message",
+      },
+    },
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: {
+        type: PacketType.TOOL_QUESTION_REQUEST,
+        question_request_id: "connect",
+        tool_call_id: "call",
+        questions: [
+          {
+            id: "connect",
+            header: "Connect",
+            question: "Connect Slack to continue.",
+            options: [],
+            multi_select: false,
+            connect: { integration_id: 9, name: "Slack" },
+          },
+        ],
+      },
+    },
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const step = (
+      await screen.findByText(/^Waiting for you to connect/)
+    ).closest("[data-run-step-id]");
+    expect(step).toHaveTextContent("Waiting for you to connect Slack");
+    expect(screen.queryByText(/^Waiting for your answer/)).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
 test("the cursor waits under a question that the user answered on its card", async () => {
   useToolRequestUi.setState({
     localStatuses: new Map(),

@@ -7,6 +7,7 @@ import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/Tool
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   useChatSessionStore,
   useIsFetchingChatMessages,
@@ -106,7 +107,7 @@ function ChatRequestsDock({
           name:
             arrived.kind === "approval"
               ? arrived.request.display_name
-              : t("questionName"),
+              : (connectTarget(arrived.request)?.name ?? t("questionName")),
         }),
         seq: previous.seq + 1,
       }));
@@ -164,6 +165,9 @@ function ChatRequestsDock({
   }, [hasCard]);
 
   if (shown === undefined) return null;
+  const model = shown.multiModel
+    ? getMultiModelLabel(shown.response, modelProviderLookup)
+    : undefined;
   return (
     <div
       ref={dockRef}
@@ -182,16 +186,12 @@ function ChatRequestsDock({
         className="outline-none"
       >
         {shown.kind === "approval" ? (
-          <ToolApprovalCard
-            request={shown.request}
-            model={
-              shown.multiModel
-                ? getMultiModelLabel(shown.response, modelProviderLookup)
-                : undefined
-            }
-          />
+          <ToolApprovalCard request={shown.request} model={model} />
         ) : (
-          <ToolQuestionCard request={shown.request} />
+          <ToolQuestionCard
+            request={shown.request}
+            requester={model?.displayName}
+          />
         )}
       </div>
     </div>

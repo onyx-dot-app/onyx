@@ -402,10 +402,13 @@ function QuestionOptions({
 
 /** A question call's card: the connect card for a connect request, else the
  * agent's questions. */
-function ToolRequestCard({ request }: ToolQuestionCardProps) {
+function ToolRequestCard({
+  request,
+  requester,
+}: ToolQuestionCardProps & { requester?: string }) {
   const target = connectTarget(request);
   return target ? (
-    <ToolConnectCard request={request} target={target} />
+    <ToolConnectCard request={request} target={target} requester={requester} />
   ) : (
     <ToolQuestionCard request={request} />
   );
@@ -415,5 +418,6 @@ function ToolRequestCard({ request }: ToolQuestionCardProps) {
 // the same until something changes.
 export default memo(
   ToolRequestCard,
-  (prev, next) => prev.request === next.request
+  (prev, next) =>
+    prev.request === next.request && prev.requester === next.requester
 );

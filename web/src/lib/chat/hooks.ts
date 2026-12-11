@@ -105,6 +105,7 @@ import type {
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SubagentPathContext } from "@/lib/chat/subagents";
+import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
   type BackendMessage,
@@ -276,18 +277,29 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
             note: tRequest(`notRun.${request.reason}`),
             neutralTitle,
           };
+        // A connect request's step already says that it waits for the user.
+        const connects =
+          viewerDecides &&
+          entries.some(
+            (entry) =>
+              entry.kind === "question" &&
+              states.get(entry.id)?.kind === "waiting" &&
+              connectTarget(entry.request) !== null
+          );
         return {
           step,
           status: "waiting",
-          note: tRequest(
-            request.awaits === "approval"
-              ? viewerDecides
-                ? "waitingForApproval"
-                : "waitingForOwnerApproval"
-              : viewerDecides
-                ? "waitingForAnswer"
-                : "waitingForOwnerAnswer"
-          ),
+          note: connects
+            ? undefined
+            : tRequest(
+                request.awaits === "approval"
+                  ? viewerDecides
+                    ? "waitingForApproval"
+                    : "waitingForOwnerApproval"
+                  : viewerDecides
+                    ? "waitingForAnswer"
+                    : "waitingForOwnerAnswer"
+              ),
           neutralTitle,
         };
       }),
