@@ -242,5 +242,20 @@ describe("EndpointLinesField", () => {
     expect(
       screen.getByRole("textbox", { name: "Path for endpoint 1" })
     ).toHaveValue("");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 1" })
+    ).toHaveValue("List tickets");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" })
+    ).toHaveValue("Read C");
+  });
+
+  test("removes the only row when its line has only a method that is not valid", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(<ControlledField initial="GTE" />);
+    await user.click(screen.getByRole("button", { name: "Remove endpoint 1" }));
+    expect(screen.getByTestId("serialized")).toBeEmptyDOMElement();
   });
 });

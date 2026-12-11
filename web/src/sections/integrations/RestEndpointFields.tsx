@@ -356,7 +356,18 @@ export function EndpointLinesField({
   // or editing in raw text mode).
   if (value !== syncedValue) {
     setSyncedValue(value);
-    setRows(parseEndpointLines(value).map(makeKeyedRow));
+    // A line that did not change keeps its row. The row can hold a name
+    // with no path, which the line cannot hold.
+    const unused = [...rows];
+    setRows(
+      value.split("\n").map((line) => {
+        const at = unused.findIndex(
+          (row) => serializeEndpointRow(row) === line
+        );
+        const [kept] = at === -1 ? [] : unused.splice(at, 1);
+        return kept ?? makeKeyedRow(parseEndpointLine(line));
+      })
+    );
   }
 
   function commitRows(next: KeyedEndpointRow[]) {
@@ -466,7 +477,7 @@ export function EndpointLinesField({
           {rows.map((row, index) => {
             const rowErrors = errorsByLine.get(index) ?? [];
             const canRemove =
-              rows.length > 1 || Boolean(row.path.trim() || row.name.trim());
+              rows.length > 1 || serializeEndpointRow(row) !== "";
             return (
               <Section key={row.id} gap={1} alignItems="stretch" height="auto">
                 <Section
