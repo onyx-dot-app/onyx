@@ -71,13 +71,14 @@ def parse_destination_policy(
 
 
 def _hostname(url_or_authority: str) -> str | None:
+    """ASCII (IDNA) host, the form a client sends, of a URL or Host header."""
     try:
-        parsed = urlsplit(
+        host = urlsplit(
             url_or_authority if "//" in url_or_authority else f"//{url_or_authority}"
-        )
+        ).hostname
+        return host.rstrip(".").encode("idna").decode() if host else None
     except ValueError:
         return None
-    return parsed.hostname.rstrip(".") if parsed.hostname else None
 
 
 def is_internal(config: DestinationPolicyConfig, address: IPAddress) -> bool:
@@ -138,7 +139,7 @@ def resolve_destination(
     if not host or not 1 <= port <= 65535:
         return None
     # A shared ingress or CDN routes by the Host header, not the target.
-    if {host.rstrip("."), _hostname(host_header or "")} & config.onyx_hosts:
+    if {_hostname(host), _hostname(host_header or "")} & config.onyx_hosts:
         return None
     addresses: list[IPAddress]
     if upstream_addresses:

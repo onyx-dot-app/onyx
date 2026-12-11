@@ -199,11 +199,17 @@ def _send(
     with socket.create_connection(("127.0.0.1", proxy.port), timeout=15) as conn:
         conn.sendall(raw.encode())
         data = b""
-        while b"\r\n\r\n" not in data:
-            data += conn.recv(65536)
-        length = re.search(rb"content-length: *(\d+)", data, re.IGNORECASE)
-        while length and len(data.partition(b"\r\n\r\n")[2]) < int(length[1]):
-            data += conn.recv(65536)
+
+        def complete() -> bool:
+            head, done, body = data.partition(b"\r\n\r\n")
+            length = re.search(rb"content-length: *(\d+)", head, re.IGNORECASE)
+            return bool(done) and len(body) >= (int(length[1]) if length else 0)
+
+        while not complete():
+            chunk = conn.recv(65536)
+            if not chunk:
+                raise ConnectionError(f"proxy closed mid-response: {data!r}")
+            data += chunk
         return data
 
 
