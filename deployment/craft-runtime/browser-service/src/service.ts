@@ -907,12 +907,23 @@ export class BrowserService {
               const origin = originOf(url);
               return origin === null || origins.includes(origin);
             };
-            // A key press goes to the focused element, whatever target the call names.
-            const input =
-              optString(params, "action") === "press"
-                ? { pin }
-                : { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
-            await BrowserPage.requireInputFrames(tab.page, input, allowed, remainingMs(deadlineMs));
+            const action = optString(params, "action");
+            if (action === "upload" && !hasTarget(targetOf(params))) {
+              // The files go to the open file picker, in the frame that opened it.
+              const picker = tab.fileChooser?.origin ?? null;
+              if (picker !== null && !origins.includes(picker))
+                throw new OperationError(
+                  "site_not_allowed",
+                  `The open file picker is in a frame on ${new URL(picker).host}, a site that this chat may not use yet.`,
+                );
+            } else {
+              // A key press goes to the focused element, whatever target the call names.
+              const input =
+                action === "press"
+                  ? { pin }
+                  : { ...targetOf(params), pin, x: optNumber(params, "x"), y: optNumber(params, "y") };
+              await BrowserPage.requireInputFrames(tab.page, input, allowed, remainingMs(deadlineMs));
+            }
             const dropRef = optString(params, "targetRef");
             if (dropRef !== undefined)
               await BrowserPage.requireInputFrames(tab.page, { ref: dropRef, pin }, allowed, remainingMs(deadlineMs));

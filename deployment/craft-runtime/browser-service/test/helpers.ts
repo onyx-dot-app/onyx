@@ -365,6 +365,17 @@ export const startSite = async (): Promise<Site> => {
       response.writeHead(204).end();
       return;
     }
+    if (path === "/shadow-frame") {
+      const port = (server.address() as NodeNet.AddressInfo).port;
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Shadow frame</title><div id="host"></div>
+        <script>
+          const root = document.getElementById("host").attachShadow({ mode: "open" });
+          root.innerHTML = '<iframe style="width:400px;height:200px" src="http://localhost:${port}/form"></iframe>';
+        </script>`,
+      );
+      return;
+    }
     if (path === "/cross-frame") {
       const port = (server.address() as NodeNet.AddressInfo).port;
       const inner = url.searchParams.get("inner") ?? "";

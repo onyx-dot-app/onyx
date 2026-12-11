@@ -193,7 +193,11 @@ const requireFrames = (frame: Frame | null, allowed: (url: string) => boolean) =
     if (!allowed(each.url())) throw frameRefused(each.url());
 };
 
-type DomRoot = { elementFromPoint(x: number, y: number): unknown; readonly activeElement: unknown };
+type DomRoot = {
+  elementFromPoint(x: number, y: number): DomElement | null;
+  readonly activeElement: DomElement | null;
+};
+type DomElement = { readonly shadowRoot: DomRoot | null };
 
 /**
  * Refuses an input that goes into a frame on a site that `allowed` refuses: the target's frame, the
@@ -224,8 +228,15 @@ export const requireInputFrames = async (
       frame.evaluateHandle(
         // Serialized into the page, so it must not reference module scope.
         (at) => {
-          const doc = (globalThis as unknown as { document: DomRoot }).document;
-          return (at === null ? doc.activeElement : doc.elementFromPoint(at.x, at.y)) ?? null;
+          const pick = (root: DomRoot) => (at === null ? root.activeElement : root.elementFromPoint(at.x, at.y));
+          let element = pick((globalThis as unknown as { document: DomRoot }).document);
+          // An iframe in a shadow root shows as its host at the document level.
+          for (let depth = 0; element?.shadowRoot && depth < 16; depth++) {
+            const inner = pick(element.shadowRoot);
+            if (inner === null || inner === element) break;
+            element = inner;
+          }
+          return element;
         },
         local,
       ),
