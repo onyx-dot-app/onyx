@@ -52,6 +52,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.tracing.flows import LLMFlow
 from shared_configs.contextvars import get_current_tenant_id, get_current_user_id
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.external_dependency_unit.answer.stream_test_utils import (
     create_chat_session,
     final_answer,
@@ -471,7 +472,7 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
     model = SummaryRecordingClaude(
         api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
         model_provider="anthropic",
-        model_name="claude-haiku-4-5",
+        model_name=CI_ANTHROPIC_MODEL,
         max_input_tokens=60_000,
         temperature=0,
     )
