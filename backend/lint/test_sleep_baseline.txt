@@ -78,7 +78,6 @@
 1 backend/tests/integration/tests/log_export/test_log_export.py
 1 backend/tests/integration/tests/mcp/conftest.py
 3 backend/tests/integration/tests/mcp/test_mcp_chat_tool_approval.py
-1 backend/tests/integration/tests/migrations/test_drop_opensearch_migration_tables.py
 1 backend/tests/integration/tests/migrations/test_run_multitenant_migrations.py
 2 backend/tests/integration/tests/no_vectordb/test_no_vectordb_chat.py
 2 backend/tests/integration/tests/no_vectordb/test_no_vectordb_file_lifecycle.py
