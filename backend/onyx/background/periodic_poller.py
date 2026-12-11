@@ -123,29 +123,49 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
-# The thread of the day's dreams, so the next start waits for it to end.
-_DREAMING_THREADS: list[threading.Thread] = []
+# The thread of each long job by name, so the next start waits for it to end.
+_BACKGROUND_THREADS: dict[str, threading.Thread] = {}
+
+
+def _start_on_own_thread(name: str, target: Callable[[str], None]) -> None:
+    """Run `target(tenant_id)` on its own thread, unless the last start of
+    `name` still runs: the recovery loop must keep running meanwhile."""
+    from shared_configs.contextvars import get_current_tenant_id
+
+    running = _BACKGROUND_THREADS.get(name)
+    if running is not None and running.is_alive():
+        return
+    thread = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(target, get_current_tenant_id()),
+        name=name,
+        daemon=True,
+    )
+    _BACKGROUND_THREADS[name] = thread
+    thread.start()
 
 
 def _run_memory_dreaming() -> None:
-    """Start the day's dreams on their own thread: they make one model call
-    for each user, and the recovery loop must keep running meanwhile."""
+    """The day's dreams make one model call for each user."""
     from onyx.background.celery.tasks.memory_dreaming.tasks import (
         run_memory_dreaming_inline,
     )
-    from shared_configs.contextvars import get_current_tenant_id
 
-    if any(thread.is_alive() for thread in _DREAMING_THREADS):
-        return
-    _DREAMING_THREADS.clear()
-    thread = threading.Thread(
-        target=contextvars.copy_context().run,
-        args=(run_memory_dreaming_inline, get_current_tenant_id()),
-        name="memory-dreaming",
-        daemon=True,
+    _start_on_own_thread("memory-dreaming", run_memory_dreaming_inline)
+
+
+def _clean_up_sandbox_archives(tenant_id: str) -> None:
+    from onyx.background.celery.tasks.sandbox.tasks import (
+        clean_up_sandbox_archives_task,
     )
-    _DREAMING_THREADS.append(thread)
-    thread.start()
+
+    clean_up_sandbox_archives_task.run(tenant_id=tenant_id)  # ty: ignore[invalid-argument-type]
+
+
+def _run_sandbox_archive_cleanup() -> None:
+    """Session archive deletes and the browser profile expiry. A run can
+    take ARCHIVE_CLEANUP_DEADLINE_SECONDS."""
+    _start_on_own_thread("sandbox-archive-cleanup", _clean_up_sandbox_archives)
 
 
 def _run_fleet_telemetry() -> None:
@@ -160,6 +180,8 @@ _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
 # Hourly, as on Celery: a cache key lets one run a day dream, and a run that
 # failed to pick its users releases the key so the next hour retries.
 _MEMORY_DREAMING_INTERVAL_SECONDS = 3600
+# The beat interval of the same task on Celery.
+_SANDBOX_ARCHIVE_CLEANUP_INTERVAL_SECONDS = 15 * 60
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
@@ -229,6 +251,16 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
             lock_id=PERIODIC_TASK_LOCK_BASE + 6,
             run_fn=_run_memory_dreaming,
+        )
+    )
+    # Lite can run Firecracker sandboxes, and no Celery beat runs there to
+    # delete their archives and expire their browser profiles.
+    tasks.append(
+        _PeriodicTaskDef(
+            name="sandbox-archive-cleanup",
+            interval_seconds=_SANDBOX_ARCHIVE_CLEANUP_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 7,
+            run_fn=_run_sandbox_archive_cleanup,
         )
     )
     if not DISABLE_TELEMETRY:

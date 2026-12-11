@@ -166,14 +166,14 @@ def test_the_lite_poller_dreams_off_its_own_thread(
 
     monkeypatch.setattr(f"{MODULE}.run_memory_dreaming_inline", slow_dreams)
     # Its own registry, so the threads this test starts do not outlive it.
-    monkeypatch.setattr(periodic_poller, "_DREAMING_THREADS", [])
+    monkeypatch.setattr(periodic_poller, "_BACKGROUND_THREADS", {})
     periodic_poller._run_memory_dreaming()
     # The poller returns at once, and a second start waits for the first.
     try:
         periodic_poller._run_memory_dreaming()
     finally:
         release.set()
-        for thread in periodic_poller._DREAMING_THREADS:
+        for thread in periodic_poller._BACKGROUND_THREADS.values():
             thread.join(5)
     assert len(calls) == 1
 
