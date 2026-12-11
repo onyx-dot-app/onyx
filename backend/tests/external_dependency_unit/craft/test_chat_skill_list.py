@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
     PluginInstallationPolicy,
     SkillSharePermission,
 )
@@ -45,7 +47,6 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_chat_custom_skill,
-    make_external_app,
     make_group,
     make_skill,
     make_user,
@@ -53,6 +54,7 @@ from tests.external_dependency_unit.craft.db_helpers import (
     share_plugin_with_group,
     share_plugin_with_user,
 )
+from tests.external_dependency_unit.integration_helpers import make_app_integration
 
 
 def _bundle(name: str, version: str, short_description: str | None = None) -> bytes:
@@ -201,7 +203,13 @@ def test_chat_skills_keep_app_skills_and_leave_out_invalid_skills(
     user, _ = users
     # The app's plugin holds the skill; the user has not connected the app.
     app_skill = make_skill(db_session, is_public=True)
-    make_external_app(db_session, skill=app_skill, auth_template={"token": "{token}"})
+    make_app_integration(
+        db_session,
+        name=app_skill.name,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {token}"},
+    )
     invalid_skill = make_skill(db_session, is_public=True)
     valid_skill = make_skill(db_session, is_public=True)
     for skill in (app_skill, invalid_skill, valid_skill):

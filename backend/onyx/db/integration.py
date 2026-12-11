@@ -18,7 +18,6 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
     ApiAppType,
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
@@ -28,10 +27,8 @@ from onyx.db.enums import (
     MCPTransport,
     PluginInstallationPolicy,
 )
-from onyx.db.external_app import delete_external_app__no_commit
 from onyx.db.models import (
     ApiApp,
-    ExternalApp,
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
@@ -103,16 +100,6 @@ def set_integration_description_if_empty__no_commit(
         integration.description = description
 
 
-def get_external_app_for_integration(
-    integration_id: int, db_session: Session
-) -> ExternalApp | None:
-    return db_session.scalar(
-        select(ExternalApp)
-        .join(Integration, Integration.external_app_id == ExternalApp.id)
-        .where(Integration.id == integration_id)
-    )
-
-
 def _only(integration_id: int | None) -> ColumnElement[bool]:
     return true() if integration_id is None else Integration.id == integration_id
 
@@ -141,21 +128,6 @@ def list_api_apps(
         db_session.execute(
             select(Integration.id, ApiApp)
             .join(ApiApp, ApiApp.id == Integration.api_app_id)
-            .where(_only(integration_id))
-            .order_by(Integration.id)
-        ).tuples()
-    )
-
-
-def list_external_apps(
-    db_session: Session, integration_id: int | None = None
-) -> list[tuple[int, ExternalApp]]:
-    """``(integration_id, external_app)`` of each preset or custom app,
-    or of only ``integration_id``."""
-    return list(
-        db_session.execute(
-            select(Integration.id, ExternalApp)
-            .join(ExternalApp, ExternalApp.id == Integration.external_app_id)
             .where(_only(integration_id))
             .order_by(Integration.id)
         ).tuples()
@@ -320,23 +292,6 @@ def list_integration_actions_by_id(
     ):
         actions[action.integration_id].append(action)
     return actions
-
-
-def list_external_apps_by_integration(
-    integration_ids: Collection[int], db_session: Session
-) -> dict[int, ExternalApp]:
-    """The ``external_app`` row of each integration that has one."""
-    if not integration_ids:
-        return {}
-    return dict(
-        db_session.execute(
-            select(Integration.id, ExternalApp)
-            .join(ExternalApp, ExternalApp.id == Integration.external_app_id)
-            .where(Integration.id.in_(integration_ids))
-        )
-        .tuples()
-        .all()
-    )
 
 
 def list_mcp_servers_by_integration(
@@ -567,7 +522,6 @@ def insert_integration__no_commit(
     auth_method: IntegrationAuthMethod | None,
     credential_fields: list[dict[str, Any]] | None,
     header_template: dict[str, str] | None,
-    external_app_id: int | None = None,
     tool_id: int | None = None,
     api_app_id: int | None = None,
     catalog_key: str | None = None,
@@ -581,12 +535,9 @@ def insert_integration__no_commit(
     integration = Integration(
         kind=(
             IntegrationKind.API
-            if external_app_id is not None
-            or tool_id is not None
-            or api_app_id is not None
+            if tool_id is not None or api_app_id is not None
             else IntegrationKind.MCP
         ),
-        external_app_id=external_app_id,
         tool_id=tool_id,
         api_app_id=api_app_id,
         name=name,
@@ -607,8 +558,8 @@ def insert_integration__no_commit(
 def rename_kind_row__no_commit(
     integration: Integration, name: str, db_session: Session
 ) -> None:
-    """The kind rows keep a copy of the name, which the Craft prompt shows.
-    A server of a catalog product keeps the product's name."""
+    """The kind rows keep a copy of the name. A server of a catalog product
+    keeps the product's name."""
     db_session.execute(
         update(MCPServer)
         .where(
@@ -622,12 +573,6 @@ def rename_kind_row__no_commit(
             update(Tool)
             .where(Tool.id == integration.tool_id)
             .values(name=name, display_name=name)
-        )
-    if integration.external_app_id is not None:
-        db_session.execute(
-            update(ExternalApp)
-            .where(ExternalApp.id == integration.external_app_id)
-            .values(name=name)
         )
 
 
@@ -728,28 +673,6 @@ def create_graphql_app_row__no_commit(
     return app
 
 
-def create_external_app_row__no_commit(
-    *,
-    name: str,
-    app_type: ExternalAppType,
-    upstream_url_patterns: list[str],
-    auth_template: dict[str, str],
-    db_session: Session,
-) -> ExternalApp:
-    """The kind row of a preset or custom app. Its URL patterns are the kind
-    setting. The OAuth client holds the client and the host settings of a
-    preset."""
-    app = ExternalApp(
-        name=name,
-        app_type=app_type,
-        upstream_url_patterns=upstream_url_patterns,
-        auth_template=auth_template,
-    )
-    db_session.add(app)
-    db_session.flush()
-    return app
-
-
 def upsert_oauth_client__no_commit(
     *,
     integration_id: int,
@@ -825,7 +748,6 @@ def delete_integration__no_commit(
     connections, actions, policies, OAuth client, group settings, user
     grants, choices and links go by cascade."""
     tool_id = integration.tool_id
-    external_app_id = integration.external_app_id
     api_app_id = integration.api_app_id
     db_session.delete(integration)
     db_session.flush()
@@ -835,8 +757,6 @@ def delete_integration__no_commit(
     app = db_session.get(ApiApp, api_app_id) if api_app_id else None
     if app is not None:
         db_session.delete(app)
-    if external_app_id is not None:
-        delete_external_app__no_commit(db_session, external_app_id)
     db_session.flush()
 
 

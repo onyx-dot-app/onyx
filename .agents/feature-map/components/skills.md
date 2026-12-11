@@ -69,10 +69,8 @@
   `skill_files` call, streams its result text, and its step
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
-- **Built-in skills** are always on. The built-in skill of a preset app, such
-  as Slack or Linear, shows and loads only for a user who runs a plugin that
-  holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
-  app is an ordinary custom skill: it loads before the user connects the app.
+- **Built-in skills** are always on. A custom skill written for an app is an
+  ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a
   `.zip` or a single SKILL.md. The owner shares with users or groups as
   viewer or editor, publishes to the organization, or transfers ownership.
@@ -368,7 +366,7 @@ When it fails:
 ## Scope
 
 This component owns the built-in skill rows; the plugin tables ([[#plugin-tables]]); bundle parsing and validation; built-in skill definitions;
-the rendering of built-in app skills; GitHub marketplaces and their sync; the files
+GitHub marketplaces and their sync; the files
 that a chat VM loads for a skill; and the skills library UI.
 
 Neighbours own the rest:
@@ -420,10 +418,8 @@ preference lock, then plugin rows in id order.
 **The runtime gate.** `db/skill.py:list_runtime_skills_for_user` decides what
 a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
-(`is_valid` of the version the user runs not false), the built-in app skills
-the user gets ([[#built-in-app-skill-rule]]) and the built-in rows
-(`_built_in_skill_select`). Every user gets each built-in that is not an app
-skill; an app built-in follows the app rule. These inputs stay independent. A
+(`is_valid` of the version the user runs not false) and the built-in rows
+(`_built_in_skill_select`). Every user gets each built-in. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
@@ -475,12 +471,6 @@ skill read path (`skills/content.py:read_chat_skills_md`) resolve. Chat finds a 
 name with `db/skill.py:find_chat_skill`. No runtime address is stored: names can change
 when the user's plugins change, and a re-sent pick under an old name drops.
 
-**Templates.** A built-in with a SKILL.md.template is not sent to chat. The
-skill view renders built-in app skills (`server/features/skill/response_helpers.py`):
-they fill app values, cloud-only blocks, and a list of
-actions the admin denied (`skills/rendering.py:render_external_app_skill`), for
-the app that the rule picks (`RuntimeSkill.external_app_id`). Custom skills are
-never rendered.
 **Chat.** `db/skill.py:list_chat_skills` is the one definition of the skills
 chat gets: the custom skills the sandbox loads for the user
 (`_UserSkillSelection.loaded`, the same selection as
@@ -647,10 +637,6 @@ the model can change any skill the user may edit, including one shared with
 others; a published skill keeps its published version until the author
 publishes.
 
-The library preview of a built-in app skill calls the same renderer, with
-the app from the same rule
-(`server/features/skill/response_helpers.py:skill_preview_response`).
-
 ---
 
 ## Contracts and traps
@@ -740,35 +726,11 @@ the app from the same rule
    both the incoming and normalized ZIP sizes. Raw uploads use the per-file
    read cap; ZIP uploads use the ZIP cap.
    Stored-bundle reads follow `bundle-size-limits`.
-6. `templates-built-in-only` **Only built-ins use templates.**
+6. `templates-built-in-only` **A skill holds no templates.**
    `skills/bundle.py:normalize_custom_bundle` and
-   `skills/bundle.py:update_custom_bundle_files` reject `.template` files. If
-   you convert a built-in's SKILL.md into a template, chat stops loading it:
-   the static copy skips template sources. Only built-in app skills render,
-   in the skill view.
-7. `unresolved-marker-fails` **An unresolved `{{` marker fails the render.**
-   `skills/rendering.py:render_external_app_skill` raises rather than send broken instructions.
-   Other `.template` files in a built-in app skill get only `{{APP:...}}` values and no
-   such check.
-8. `built-in-app-skill-rule` **One rule decides who gets a built-in app
-    skill.** `db/app_skill.py:built_in_app_skills` gives a user the
-    built-in skill of a preset when an integration whose `external_app` row
-    has an `app_type` in `skills/built_in.py:EXTERNAL_APP_BUILT_IN_SKILL_IDS`
-    is on for the user (`turned_on` in
-    `db/integration_access.py:load_user_integration_states`: the user has
-    access, and the user's choice under the install setting is on). No plugin takes part in the rule.
-    `external_app.enabled` is an old copy and is not read. The app of that integration renders the skill
-    (`db/skill.py:RuntimeSkill`, `external_app_id`). The runtime list, the
-    reserved chat names, `db/skill.py:skill_user_states` (on only for a user
-    who gets it, never toggled), `db/skill.py:fetch_skill` (VIEW), the Skills
-    list (`skills_list_response_for_user` drops a built-in that is not on) and
-    the preview read it. Do not add a second check, and do not
-    check the app connection. Nothing links a skill to an app: the
-    `external_app__skill` table has no model and stays only for rollback.
-    A custom skill written for an app is an ordinary plugin: it
-    keeps its owner and shares, loads, counts for the limits and reaches chat.
-    `db/external_app.py:associate_built_in_skill__no_commit` makes or reuses
-    the built-in `Skill` row and refuses a second app of one built-in type.
+   `skills/bundle.py:update_custom_bundle_files` reject `.template` files.
+   No code renders a skill; only `${CLAUDE_SKILL_DIR}` resolves
+   ([[#skill-dir-placeholder]]).
 9. `sharing-single-entry` **Every share, publish and install setting change
     goes through `db/plugin.py:apply_plugin_access_change__no_commit`.** It
     takes a set of plugin ids, a `PluginAccessChange` (user and group grants,
@@ -844,12 +806,11 @@ the app from the same rule
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
-10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_skills` skips every
-    built-in row without a `skills/built_in.py:_REGISTRY` check. The skill
-    listing (`server/features/skill/response_helpers.py`) hides, with a
-    warning, a `skill` row whose `built_in_skill_id` is not in `_REGISTRY`,
-    so the rows otherwise stay.
+10. `built-in-select-reads-registry` **Only a built-in row whose id is in
+    `skills/built_in.py:BUILT_IN_SKILLS` exists for reads.**
+    `db/skill.py:_built_in_skill_select` filters on it, so a `skill` row of a
+    built-in that left the registry stays in the table and no read returns it.
+    A new read of built-in rows must use that select.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
     of a skill's root SKILL.md to its name and replaces each
@@ -1192,8 +1153,7 @@ the app from the same rule
     moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
     `file_count`) of the version the user runs, for each plugin on for the user
-    that can run and has a skill that loads (`db/skill_limit.py:skill_usage_by_user`), plus the built-ins
-    (`skills/built_in.py:built_in_skills_usage`, read once on first use).
+    that can run and has a skill that loads (`db/skill_limit.py:skill_usage_by_user`). Built-ins do not count.
     `db/skill_limit.py:check_skill_limit` takes the user row lock (`lock_user_skill_preferences`), measures the user
     before and after the write, and refuses an under -> over move with 413
     `SKILL_LIMIT_EXCEEDED` (`skill_limit`: `usage`, `max_bytes`, `max_files`).
@@ -1460,9 +1420,7 @@ the app from the same rule
   for the user and deletes only the user's connection
   (`backend/onyx/integrations/access.py:set_member_on__no_commit`).
   Deleting an app keeps the skills of its plugins with their settings and
-  choices (`db/external_app.py:delete_external_app__no_commit`). It deletes
-  the built-in skill row of the app's preset.
-
+  choices.
 ---
 
 ## Known issues
@@ -1473,25 +1431,17 @@ the app from the same rule
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],
   [[craft-external-apps]]).
-- **App skills reflect only workspace DENY.** `skills/rendering.py` lists an
-  action as unavailable when its workspace policy (stored override or catalog
-  default) is DENY, or when cloud withholds it. Personal and task DENY choices
-  are not listed, so the agent can try an action that the proxy then blocks
-  ([[craft-external-apps]]).
-- **A new app gives its built-in skill to nobody.** Creating an external app
-  does not create an integration, so
-  [[#built-in-app-skill-rule]] finds no user for that app. Apps that existed
-  at migration `730bce2814a0` got their integration from it.
 
 ---
 
 ## Dependencies
 
 - [[craft-sandboxes]]: the chat VM that `load_skill` installs skill files into.
-- [[craft-external-apps]]: the app rows behind built-in app skills, the
-  connectable-apps list and action policy views. A marketplace preview uses
-  the caller's connection of the GitHub integration, and a sync uses the
-  login user's (`integrations/github_auth.py:github_authorization_for`,
+- [[craft-external-apps]]: the connectable-apps list and action policy
+  views.
+- [[mcp-and-custom-tools]]: a GitHub marketplace preview uses the caller's
+  connection to the GitHub MCP app of the catalog (`mcp_app` `github`), and
+  a sync uses the login user's (`integrations/github_auth.py:github_authorization_for`,
   through `resolve_call_credentials`).
 - [[authorization]]: `MANAGE_PLUGINS` and the scoped-manager group check
   (`assert_within_scope`).
@@ -1502,11 +1452,9 @@ the app from the same rule
 ## Recipes
 
 - `add-built-in-skill` **Add a built-in skill.** Copy `pptx`. List the current set with `ls backend/onyx/skills/builtin/`
-  and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
-  on a duplicate id, a duplicate app type, a missing source file, or
-  frontmatter whose `name` does not match the directory. A seeded
-  built-in needs a migration that creates its row. An app built-in gets its
-  row when an admin connects the app ([[craft-external-apps]]).
+  and the entries of `skills/built_in.py:BUILT_IN_SKILLS`. Import-time checks
+  fail on a missing SKILL.md, or frontmatter whose `name` does not match the
+  directory. A built-in needs a migration that creates its row.
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then
   commit once. Chat reads the new state on its next load.
@@ -1516,8 +1464,7 @@ the app from the same rule
   (`skills/naming.py:name_custom_skills`: another skill may keep the name,
   so this one has a 6-character suffix), `plugin_version.is_valid` of the
   version the user runs (`version_user_runs`).
-  For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
-  check that `skills/skill_files.py:build_chat_skill_files` returns files for
+  Then check that `skills/skill_files.py:build_chat_skill_files` returns files for
   it: a skill past the run-time caps loads nothing ([[#runtime-skill-limit]]).
 - `test-skill-setup` **Set up skills for a test.** Use the integration manager
   `backend/tests/integration/common_utils/managers/skill.py`.

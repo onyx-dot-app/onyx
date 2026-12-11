@@ -15,7 +15,6 @@ from onyx.auth.users import get_anonymous_user
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.context.search.models import PersonaSearchInfo
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
@@ -66,7 +65,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
-    make_app_integration,
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
@@ -666,64 +664,17 @@ def test_ask_actions_follow_the_approval_mode(
     assert evals[create].approval is None
 
 
-def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
-    db_session: Session, user: User, integration_ids: list[int]
-) -> None:
-    app, _ = make_app_integration(
-        db_session,
-        app_type=ExternalAppType.LINEAR,
-        upstream_url_patterns=[r"https://api\.linear\.app/.*"],
-    )
-    integration_ids.append(app.id)
-    _access(db_session, [app])
-    read = f"app__{app.id}__linear_issues_read"
-    create = f"app__{app.id}__linear_issues_create"
-    request = f"app__{app.id}__request"
-    configuration = _configuration({app.id: {"default": "allow"}})
-    set_policy(
-        db_session,
-        app.id,
-        "unspecified",
-        IntegrationActionPolicyValue.ALLOW,
-        user_id=user.id,
-    )
-
-    interactive = _build(db_session, user, configuration)
-    no_approver = _build(db_session, user, configuration, ApprovalMode.NO_APPROVER)
-    evals = _build(db_session, user, configuration, ApprovalMode.RUN_WITHOUT_ASKING)
-    blocked = _build(
-        db_session,
-        user,
-        _configuration({app.id: {"actions": {"linear.issues.create": "blocked"}}}),
-    )
-
-    assert interactive[read].approval is None
-    assert interactive[create].approval is None
-    assert interactive[request].approval == ToolApprovalScope(
-        integration_id=app.id, action_id="unspecified"
-    )
-    assert request not in no_approver and read in no_approver
-    assert request not in evals and create in evals
-    assert create not in blocked and read in blocked
-
-
 def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
-    def app(
-        mode: IntegrationAuthMode,
-        app_type: ExternalAppType = ExternalAppType.LINEAR,
-    ) -> Integration:
-        integration, _ = make_app_integration(
+    def app(mode: IntegrationAuthMode) -> Integration:
+        return _openapi(
             db_session,
-            app_type=app_type,
-            upstream_url_patterns=[r"https://api\.linear\.app/.*"],
+            integration_ids,
             auth_mode=mode,
             auth_method=IntegrationAuthMethod.API_KEY,
             header_template={"Authorization": "Bearer {api_key}"},
         )
-        integration_ids.append(integration.id)
-        return integration
 
     # The user can connect the first app. Only an admin can set up the second
     # or fix the rejected organization key of the third.
@@ -745,8 +696,7 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
     )
-    url_glob = app(IntegrationAuthMode.INDIVIDUAL, ExternalAppType.CUSTOM)
-    _access(db_session, [personal, shared, rejected, rest, url_glob])
+    _access(db_session, [personal, shared, rejected, rest])
 
     tools = _build(
         db_session,
@@ -757,7 +707,6 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
                 shared.id: {},
                 rejected.id: {},
                 rest.id: {},
-                url_glob.id: {},
             }
         ),
     )

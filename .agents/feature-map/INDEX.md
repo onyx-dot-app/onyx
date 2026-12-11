@@ -72,7 +72,7 @@ What an admin or a user configures to change how chat behaves.
 | Component | Summary |
 |---|---|
 | [agents-personas](components/agents-personas.md) | Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, pins and the default assistant. |
-| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins pages that also host external apps, and the rules that decide whether a plugin is on in Default Chat. |
+| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and API apps (OpenAPI and GraphQL), and the rules that decide whether a plugin is on in Default Chat. |
 | [mcp-and-custom-tools](components/mcp-and-custom-tools.md) | Onyx as an MCP client to servers that an admin connects, and the OpenAPI custom tools that an admin describes with a schema: how they become `Tool` rows, how their credentials are stored and resolved, and how one call succeeds or fails. |
 | [standard-answers](components/standard-answers.md) | Admin-written canned answers that the Slack bot posts in place of an LLM answer when a message matches a keyword set or a regex. The match runs before retrieval, so the answer text never passes a document ACL. |
 | [voice](components/voice.md) | Speech-to-text (STT) and text-to-speech (TTS) for chat, through STT and TTS models of voice providers (`llm_provider` rows with the voice purpose), with one default model for each direction. |
@@ -112,12 +112,12 @@ Ways to reach Onyx other than the web chat.
 
 ## Sandboxes, apps and scheduled tasks
 
-The sandbox runtimes, the egress proxy and the external apps it gates, scheduled tasks, and skills.
+The sandbox runtimes, the egress proxy and the integrations it gates, scheduled tasks, and skills.
 
 | Component | Summary |
 |---|---|
 | [craft-sandboxes](components/craft-sandboxes.md) | The sandbox runtimes of chat's agent harness: Firecracker microVMs and container sandboxes (Kubernetes pods or Docker containers), the guest daemon, session saves, and the network lockdown that sends all traffic to the egress proxy. |
-| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the external apps it gates. A request to a connected app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
+| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the integrations it gates. A request to a connected API app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
 | [craft-scheduled-tasks](components/craft-scheduled-tasks.md) | A user schedules a prompt to run on a timer. Each fire creates a new hidden chat owned by the user, runs one chat turn of the default agent with nobody watching, and records a run row that the user opens later as a chat. |
 | [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
 
@@ -162,8 +162,6 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | A paid workspace setting | [[chat-preferences#new-workspace-option]] → [[context-assembly#workspace-setting-in-prompt]] (if the prompt reads it) → [[editions-and-gating#add-paid-field]] → [[billing#add-paid-feature-to-downgrade]] |
 | A branding field | [[whitelabelling-and-theme#add-branding-field]] → [[editions-and-gating#add-paid-field]] (tier check) |
 | An MCP authentication type | [[mcp-and-custom-tools#mcp-auth-type]] → [[plugins#mcp-auth-type-ui]] |
-| A built-in app | [[craft-external-apps#built-in-app]] → [[skills#add-built-in-skill]] |
-| A new host for an existing built-in app | [[craft-external-apps#new-host-for-built-in-app]] → [[skills#add-built-in-skill]] (update the skill files) |
 | A Celery task for scheduled tasks | [[background-jobs#periodic-task]] → [[craft-scheduled-tasks#celery-task]] |
 | A skill mutation or sharing route | [[skills#add-skill-mutation-route]] |
 | Investigate a leak: a user sees a document they should not, or cannot see one they should | [[access-control#investigate-acl-mismatch]] → [[permission-sync#investigate-leak]] → [[document-index#investigate-stale-acl]] |

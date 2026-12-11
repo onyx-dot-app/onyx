@@ -3,18 +3,20 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, InstanceOf, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
     MCPTransport,
 )
-from onyx.external_apps.providers.base import ExternalAppProvider
 from onyx.skills.models import PluginNeed
 from onyx.tools.argument_overrides import check_override_template
+
+# The action of a request to a REST or GraphQL app that no stored action
+# covers. It asks each time (``integrations/policy.py:always_asks``).
+OTHER_REQUEST_ACTION_KEY = "unspecified"
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
@@ -158,23 +160,10 @@ class ApiShape(str, Enum):
     # A REST app: the operations of its OpenAPI spec give the actions.
     OPENAPI = "openapi"
     GRAPHQL = "graphql"
-    PRESET = "preset"
-    URL_PATTERN = "custom"
-
-    @classmethod
-    def of_external_app(cls, app_type: ExternalAppType) -> "ApiShape":
-        return cls.URL_PATTERN if app_type == ExternalAppType.CUSTOM else cls.PRESET
-
-    @property
-    def has_chat_tools(self) -> bool:
-        """A URL-pattern app has no chat tools: the sandbox VM reaches it
-        only with proxied requests."""
-        return self is not ApiShape.URL_PATTERN
 
 
 class ApiConfig(BaseModel):
-    """The settings of an ``api`` integration, from its ``api_app`` row or its
-    ``external_app`` row."""
+    """The settings of an ``api`` integration, from its ``api_app`` row."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -182,20 +171,9 @@ class ApiConfig(BaseModel):
     base_url: str | None = None
     openapi_spec: dict[str, Any] | None = None
     graphql_schema: str | None = None
-    app_type: ExternalAppType | None = None
-    url_regexes: tuple[str, ...] = ()
 
 
 IntegrationConfig = McpServerConfig | ApiConfig
-
-
-class Preset(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    id: str
-    app_type: ExternalAppType
-    name: str
-    provider: InstanceOf[ExternalAppProvider]
 
 
 class LinkValue(str, Enum):

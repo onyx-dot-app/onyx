@@ -31,12 +31,12 @@ from onyx.db import action_approval
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
-from onyx.external_apps.matching.engine import (
+from onyx.llm.cancellation import AgentCancelled
+from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.matching import (
     MatchedAction,
     actions_requiring_approval,
 )
-from onyx.llm.cancellation import AgentCancelled
-from onyx.sandbox_proxy import approval_cache
 from onyx.server.features.sandbox.harness_base import CommandHold
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalOutcome,

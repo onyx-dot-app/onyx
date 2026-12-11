@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
-    ExternalAppType,
+    ApiAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
@@ -21,7 +21,6 @@ from onyx.db.enums import (
     MCPTransport,
     PluginInstallationPolicy,
 )
-from onyx.db.external_app import delete_external_app__no_commit
 from onyx.db.integration import (
     replace_integration_actions__no_commit,
     write_openapi_document__no_commit,
@@ -29,7 +28,6 @@ from onyx.db.integration import (
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
     ApiApp,
-    ExternalApp,
     Integration,
     Integration__User,
     Integration__UserGroup,
@@ -60,8 +58,8 @@ def _add_integration(
     header_template: dict[str, str] | None,
     oauth_client: IntegrationOAuthClient | None = None,
     users_can_save_always_allow: bool = True,
-    external_app_id: int | None = None,
     tool_id: int | None = None,
+    api_app_id: int | None = None,
 ) -> Integration:
     integration = Integration(
         kind=kind,
@@ -70,8 +68,8 @@ def _add_integration(
         auth_method=auth_method,
         header_template=header_template,
         users_can_save_always_allow=users_can_save_always_allow,
-        external_app_id=external_app_id,
         tool_id=tool_id,
+        api_app_id=api_app_id,
     )
     db_session.add(integration)
     db_session.flush()
@@ -181,38 +179,30 @@ def make_app_integration(
     db_session: Session,
     *,
     name: str | None = None,
-    app_type: ExternalAppType = ExternalAppType.CUSTOM,
-    upstream_url_patterns: list[str] | None = None,
-    auth_template: dict[str, Any] | None = None,
-    organization_credentials: dict[str, Any] | None = None,
     auth_mode: IntegrationAuthMode = IntegrationAuthMode.NONE,
     auth_method: IntegrationAuthMethod | None = None,
     header_template: dict[str, str] | None = None,
     oauth_client: IntegrationOAuthClient | None = None,
-) -> tuple[Integration, ExternalApp]:
-    """An external app integration: a preset (``app_type``) or a CUSTOM app,
-    with the actions that its kind finds. ``oauth_client`` is an unsaved row;
+) -> tuple[Integration, ApiApp]:
+    """A GraphQL app integration with one action (``query.ping``), for a
+    test of the sign-in of an API app. ``oauth_client`` is an unsaved row;
     this function links and saves it."""
-    app_name = name or f"app-{uuid4().hex[:8]}"
-    app = ExternalApp(
-        name=app_name,
-        app_type=app_type,
-        enabled=True,
-        upstream_url_patterns=upstream_url_patterns or [],
-        auth_template=auth_template or {},
-        organization_credentials=organization_credentials or {},
+    app = ApiApp(
+        api_type=ApiAppType.GRAPHQL,
+        base_url=f"https://{uuid4().hex[:8]}.example.com/graphql",
+        graphql_schema="type Query { ping: String }",
     )
     db_session.add(app)
     db_session.flush()
     integration = _add_integration(
         db_session,
         kind=IntegrationKind.API,
-        name=app_name,
+        name=name,
         auth_mode=auth_mode,
         auth_method=auth_method,
         header_template=header_template,
         oauth_client=oauth_client,
-        external_app_id=app.id,
+        api_app_id=app.id,
     )
     sync_integration_actions__no_commit(integration, db_session)
     db_session.commit()
@@ -378,13 +368,9 @@ def delete_integrations(db_session: Session, integration_ids: Sequence[int]) -> 
     integrations = db_session.scalars(
         select(Integration).where(Integration.id.in_(integration_ids))
     ).all()
-    app_ids = [i.external_app_id for i in integrations if i.external_app_id]
     tool_ids = [i.tool_id for i in integrations if i.tool_id]
     api_app_ids = [i.api_app_id for i in integrations if i.api_app_id]
-    for app_id in app_ids:
-        delete_external_app__no_commit(db_session, app_id)
     db_session.execute(delete(Integration).where(Integration.id.in_(integration_ids)))
     db_session.execute(delete(Tool).where(Tool.id.in_(tool_ids)))
     db_session.execute(delete(ApiApp).where(ApiApp.id.in_(api_app_ids)))
-    db_session.execute(delete(ExternalApp).where(ExternalApp.id.in_(app_ids)))
     db_session.commit()

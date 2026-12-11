@@ -17,7 +17,7 @@ owns the rules.
 | Onyx | Danswer | Some identifiers and comments say Danswer. It is the same product. |
 | Craft (retired) | `craft` | The retired coding-agent product. Its sandbox code is in `backend/onyx/server/features/sandbox/`, and its scheduled tasks run as chats. No `/build` API route remains. |
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
-| Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
+| Plugin | MCP server or API app (OpenAPI or GraphQL) | The UI word for both. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
 | Enabled model (selected model) | `ModelConfiguration.is_enabled` | The admin enabled the model on its provider, so model pickers show it; each picker also filters by capability. The API still accepts and echoes the old name `is_visible`. See [[llm-providers]]. |
 | Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
@@ -91,7 +91,7 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: the action-policy identity of one external app or one MCP
+- `GatedApp`: the action-policy identity of one MCP
   server. It has nothing to do with billing. See [[craft-external-apps]].
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
@@ -244,8 +244,8 @@ mobile code checks for it. See [[streaming-protocol]].
 
 | Term | Meaning |
 |---|---|
-| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each catalog action or MCP tool. Chat applies it to MCP tools too. See [[craft-external-apps]]. |
+| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each API action or MCP tool. Chat applies it to MCP tools too. See [[craft-external-apps]]. |
 | Workspace policy, personal choice, task choice | The three policy layers. See [[craft-external-apps]]. |
-| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. A preset sends it with the chat tool `app__<id>__request`; a REST or GraphQL app has no chat tool for it. See [[craft-external-apps]]. |
+| `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. No chat tool sends it. See [[craft-external-apps]]. |
 | Sandbox sleep | Snapshot, then remove the pod. See [[craft-sandboxes]]. |
 | Built-in skill and custom skill | A built-in skill's files are on disk. A custom skill is a plugin whose version holds one uploaded skill. See [[skills]]. |

@@ -84,7 +84,6 @@ from onyx.db.models import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.file_store.azure_blob_file_store import AzureBlobBackedFileStore
 from onyx.file_store.file_store import (
     FileStore,
@@ -92,7 +91,7 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.gcs_file_store import GCSBackedFileStore
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
@@ -155,7 +154,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
-    make_app_integration,
     make_mcp_integration,
     set_policy,
 )
@@ -2263,42 +2261,6 @@ def _replayed_request(
         if isinstance(packet.obj, ToolApprovalRequest)
     ]
     return card
-
-
-def test_an_approval_for_the_chat_does_not_cover_the_request_tool(
-    db_session: Session, chat: ApprovalChat
-) -> None:
-    """The other-request action of an app (`unspecified`) asks each time: an
-    approval for the chat is saved as a single approval, and the next call
-    asks again."""
-    integration, _ = make_app_integration(
-        db_session, upstream_url_patterns=["https://api.example.com/*"]
-    )
-    give_access(db_session, [integration], turned_on_for=[chat.user.id])
-    app_chat = _saved_turn(db_session, chat.user, integration.id)
-    try:
-        first = _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY)
-        assert isinstance(first, PendingToolInput)
-        assert not first.can_approve_for_chat
-        assert not _replayed_request(db_session, app_chat, first).can_approve_for_chat
-
-        app_chat.decide(db_session, first.request_id, ApprovalChoice.APPROVE_SESSION)
-
-        [row] = app_chat.rows(db_session)
-        assert (row.decision, row.decided_via) == (
-            ApprovalDecision.APPROVED,
-            ApprovalDecidedVia.USER,
-        )
-        assert isinstance(
-            _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY),
-            PendingToolInput,
-        )
-    finally:
-        db_session.rollback()
-        delete_messages_and_files_from_chat_session(
-            app_chat.chat_session_id, db_session
-        )
-        delete_integrations(db_session, [integration.id])
 
 
 def test_an_mcp_tool_named_like_the_request_tool_can_be_approved_for_the_chat(

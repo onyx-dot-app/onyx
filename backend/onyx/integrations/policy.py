@@ -53,10 +53,10 @@ from onyx.db.integration_policy import (
 )
 from onyx.db.models import Integration, IntegrationAction
 from onyx.db.persona import user_can_access_persona
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
+    OTHER_REQUEST_ACTION_KEY,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,

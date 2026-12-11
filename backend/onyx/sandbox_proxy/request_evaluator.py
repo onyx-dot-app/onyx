@@ -23,15 +23,15 @@ from onyx.db.integration import list_integrations_by_ids
 from onyx.db.models import Integration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-    GatedTarget,
-    MatchedAction,
-)
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.models import RequestMatch
 from onyx.integrations.policy import chat_session_integrations
 from onyx.integrations.registry import get_kind_handler
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+    GatedTarget,
+    MatchedAction,
+    ProxiedRequest,
+)
 from onyx.sandbox_proxy.models import McpProtocolRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget, may_match
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
@@ -163,12 +163,11 @@ class IntegrationRequestEvaluator(RequestEvaluator):
             )
             if picked is None:
                 return None
-            integration, match_target, match = picked
+            integration, _, match = picked
             target = GatedTarget(
                 integration_id=integration.id,
                 kind=integration.kind,
                 app_name=integration.name,
-                api_shape=match_target.api_shape,
             )
         if not match.actions:
             return McpProtocolRequest(target=target)

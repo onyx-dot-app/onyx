@@ -310,9 +310,9 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `USAGE_LIMIT_MCP_SERVERS_PLAYGROUND` (5) MCP servers and
   `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
   and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
-  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP) and
-  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app; catalog
-  presets, which point at an external app, do not count). Every add goes
+  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP that
+  are not catalog apps: the catalog apps that admins set up do not count) and
+  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app). Every add goes
   through `backend/onyx/integrations/service.py:create_integration__no_commit`,
   which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
   the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
@@ -332,7 +332,7 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
   `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
   `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
-  tools, `PresetActionTool`). Chat's runners all go through `Tool.run`
+  tools). Chat's runners all go through `Tool.run`
   (chat, agents, deep research, code mode); Craft's sandbox does not (see
   Known issues). The count is a cache `incr` per tenant
   per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,

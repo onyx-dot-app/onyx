@@ -87,13 +87,6 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
         },
     }
     assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
-    presets = {preset.id: preset for preset in IntegrationManager.presets(admin_user)}
-    # An external app does not need Craft: chat runs it.
-    github = presets["GITHUB"]
-    assert github.callback_url is not None
-    assert github.callback_url.endswith("/craft/v1/apps/oauth/callback")
-    assert github.scopes == ["repo", "read:org", "read:user"]
-    assert github.setup_steps
 
     # Onyx loads the actions of a server with no sign-in before it saves
     # anything, so an unreachable server is refused.
@@ -118,7 +111,6 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
 
 _ADMIN_ROUTES = [
     ("GET", ""),
-    ("GET", "/presets"),
     ("GET", "/requested"),
     ("POST", "/openapi-import"),
     ("POST", "/graphql-introspect"),

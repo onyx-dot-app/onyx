@@ -21,7 +21,6 @@ from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import actions_requiring_approval
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
@@ -29,6 +28,7 @@ from onyx.integrations.policy import (
     recheck_approval,
 )
 from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.matching import actions_requiring_approval
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.models import ApprovalDecisionResponse
 from onyx.utils.logger import setup_logger

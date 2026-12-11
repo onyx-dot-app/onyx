@@ -34,7 +34,10 @@ from onyx.server.features.integrations.models import (
 from onyx.server.features.mcp.models import MCPToolListing
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+)
 
 SDL = "type Query { ticket(id: ID!): String }"
 
@@ -205,3 +208,24 @@ def test_the_cap_is_checked_after_the_server_is_reached(
         assert events == ["token", "actions", "cap"]
     finally:
         delete_integrations(db_session, [integration.id])
+
+
+def test_catalog_apps_leave_the_cap_to_the_tenants_own_servers(
+    db_session: Session, admin: User, at_cap: MagicMock
+) -> None:
+    """Catalog apps (mcp_app set) do not count, so the tenant still adds as
+    many MCP servers of its own as the cap allows."""
+    at_cap.return_value = count_mcp_servers(db_session) + 5
+    apps: list[int] = []
+    added: list[int] = []
+    try:
+        for key in ("google_workspace", "linear", "notion"):
+            integration, _ = make_mcp_integration(db_session, name=f"app-{key}")
+            integration.mcp_app = key
+            apps.append(integration.id)
+        db_session.commit()
+
+        added.extend(_add(db_session, admin, _mcp()) for _ in range(5))
+    finally:
+        db_session.rollback()
+        delete_integrations(db_session, [*apps, *added])

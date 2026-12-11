@@ -89,7 +89,14 @@ def _spec(title: str) -> dict[str, Any]:
 SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "integration": (
         "id",
-        ["api_app_id", "extra_server_urls", "mcp_server_id", "enabled", "catalog_key"],
+        [
+            "api_app_id",
+            "extra_server_urls",
+            "mcp_server_id",
+            "enabled",
+            "catalog_key",
+            "external_app_id",
+        ],
     ),
     "integration_connection": ("id", []),
     "integration_oauth_client": ("integration_id", []),
@@ -101,7 +108,6 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
         "id",
         ["sends_chat_file_ids", "integration_id", "enabled", "product_key"],
     ),
-    "external_app": ("id", []),
     "approval_request": ("id", ["reason", "decision_reason"]),
     "action_approval": (
         "approval_id",
@@ -130,8 +136,6 @@ class Seeded:
     rest_login: int
     rest_oauth: int
     mcp: int
-    preset: int
-    custom: int
     tool_options: dict[str, Any]
 
     @property
@@ -145,7 +149,7 @@ class Seeded:
 
     @property
     def all(self) -> list[int]:
-        return [*self.rest, self.mcp, self.preset, self.custom]
+        return [*self.rest, self.mcp]
 
 
 def _engine() -> Engine:
@@ -176,16 +180,15 @@ def _insert_integration(
     credential_fields: list[dict[str, Any]] | None = None,
     tool_id: int | None = None,
     mcp_server_id: int | None = None,
-    external_app_id: int | None = None,
 ) -> int:
     return conn.execute(
         text(
             "INSERT INTO integration (kind, name, installation_policy, auth_mode, "
             "auth_method, header_template, credential_fields, tool_id, "
-            "mcp_server_id, external_app_id) VALUES (:kind, :name, 'AVAILABLE', "
+            "mcp_server_id) VALUES (:kind, :name, 'AVAILABLE', "
             ":auth_mode, :auth_method, CAST(:header_template AS jsonb), "
-            "CAST(:credential_fields AS jsonb), :tool_id, :mcp_server_id, "
-            ":external_app_id) RETURNING id"
+            "CAST(:credential_fields AS jsonb), :tool_id, :mcp_server_id) "
+            "RETURNING id"
         ),
         {
             "kind": kind,
@@ -200,7 +203,6 @@ def _insert_integration(
             ),
             "tool_id": tool_id,
             "mcp_server_id": mcp_server_id,
-            "external_app_id": external_app_id,
         },
     ).scalar_one()
 
@@ -382,53 +384,6 @@ def _seed(conn: Connection) -> Seeded:
         {"id": mcp, "schema": json.dumps({"type": "object", "properties": {}})},
     )
 
-    # A preset app with an organization token, and a URL-pattern custom app.
-    preset_app_id = conn.execute(
-        text(
-            "INSERT INTO external_app (app_type, name, upstream_url_patterns, "
-            "auth_template, organization_credentials, enabled) VALUES ('LINEAR', "
-            ":name, ARRAY['https://api\\.linear\\.app/.*'], '{}', :credentials, "
-            "true) RETURNING id"
-        ),
-        {"name": f"linear-{tag}", "credentials": _encrypted_json({})},
-    ).scalar_one()
-    preset = _insert_integration(
-        conn,
-        f"linear-{tag}",
-        auth_mode="shared",
-        auth_method="oauth2",
-        external_app_id=preset_app_id,
-    )
-    _insert_connection(conn, preset, None, {"access_token": "linear-token"})
-    custom_app_id = conn.execute(
-        text(
-            "INSERT INTO external_app (app_type, name, upstream_url_patterns, "
-            "auth_template, organization_credentials, enabled) VALUES ('CUSTOM', "
-            ":name, ARRAY['https://internal\\.example\\.com/.*'], "
-            "CAST(:template AS jsonb), :credentials, true) RETURNING id"
-        ),
-        {
-            "name": f"internal-{tag}",
-            "template": json.dumps({"X-Token": "{token}"}),
-            "credentials": _encrypted_json({"token": "internal-token"}),
-        },
-    ).scalar_one()
-    custom = _insert_integration(
-        conn,
-        f"internal-{tag}",
-        auth_mode="shared",
-        auth_method="api_key",
-        header_template={"X-Token": "{token}"},
-        external_app_id=custom_app_id,
-    )
-    _insert_connection(
-        conn,
-        custom,
-        None,
-        {"token": "internal-token"},
-        legacy_format="external_app_org",
-    )
-
     # Policies: an admin block, a user Always allow and an admin default.
     conn.execute(
         text(
@@ -444,8 +399,6 @@ def _seed(conn: Connection) -> Seeded:
         rest_login,
         rest_oauth,
         mcp,
-        preset,
-        custom,
     ):
         conn.execute(
             text(
@@ -475,7 +428,6 @@ def _seed(conn: Connection) -> Seeded:
                 rest_login,
                 rest_oauth,
                 mcp,
-                preset,
             )
         ]
     }
@@ -544,8 +496,6 @@ def _seed(conn: Connection) -> Seeded:
         rest_login=rest_login,
         rest_oauth=rest_oauth,
         mcp=mcp,
-        preset=preset,
-        custom=custom,
         tool_options=tool_options,
     )
 
@@ -637,8 +587,7 @@ def test_each_rest_app_gets_its_api_app_row(
         assert row.api_type == "rest"
         assert row.base_url == SERVER
         assert json.loads(row.openapi_document) == row.openapi_schema
-    for integration_id in (seeded.mcp, seeded.preset, seeded.custom):
-        assert rows[integration_id].api_app_id is None
+    assert rows[seeded.mcp].api_app_id is None
 
 
 def test_each_secret_reads_as_before(
@@ -671,8 +620,6 @@ def test_each_secret_reads_as_before(
             fields={"api_key": "mcp-key"},
             headers={"Authorization": "Bearer {api_key}"},
         ),
-        (seeded.preset, None): ConnectionSecret(access_token="linear-token"),
-        (seeded.custom, None): ConnectionSecret(fields={"token": "internal-token"}),
     }
     assert (client.client_id, client.client_secret) == ("client-1", "client-secret-1")
 
@@ -712,7 +659,7 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
             for tool in build_integration_chat_tools(db_session, user, request)
         }
         headers: dict[int, dict[str, str]] = {}
-        for integration_id in [*seeded.rest, seeded.mcp, seeded.preset]:
+        for integration_id in [*seeded.rest, seeded.mcp]:
             integration = get_integration_by_id(integration_id, db_session)
             assert integration is not None
             credentials = resolve_call_credentials(integration, user, db_session)
@@ -723,7 +670,6 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
     for name in tools:
         _, integration_id, action = name.split("__", 2)
         actions.setdefault(int(integration_id), set()).add(action.rsplit("__", 1)[-1])
-    preset_actions = actions.pop(seeded.preset)
     assert actions == {
         # The admin blocked createOrder.
         seeded.rest_key: {"getOrder"},
@@ -732,7 +678,6 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
         seeded.rest_oauth: {"getOrder", "createOrder"},
         seeded.mcp: {"search"},
     }
-    assert {"linear_issues_read", "linear_issues_create", "request"} <= preset_actions
     # The chat grant of the passthrough app and the user's Always allow of the
     # OAuth app still apply; the pending request still asks.
     assert tools[f"custom__{seeded.rest_login}__createOrder"].approval is None
@@ -744,5 +689,4 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
         seeded.rest_login: {"Authorization": "Bearer login-token"},
         seeded.rest_oauth: {"Authorization": "Bearer user-token"},
         seeded.mcp: {"Authorization": "Bearer mcp-key"},
-        seeded.preset: {"Authorization": "Bearer linear-token"},
     }

@@ -656,35 +656,6 @@ class SandboxStatus(str, PyEnum):
         return self in (SandboxStatus.TERMINATED, SandboxStatus.FAILED)
 
 
-class ExternalAppType(str, PyEnum):
-    """Discriminator for the External Apps OAuth dispatch layer.
-
-    Each built-in value names a provider with its own configured
-    authorize URL, token URL, scope, and response parser in
-    `external_apps.providers`. `CUSTOM` is for admin-defined apps
-    that don't go through any built-in OAuth flow (static-token
-    integrations, internal services, etc.).
-    """
-
-    GOOGLE_CALENDAR = "GOOGLE_CALENDAR"
-    GOOGLE_DRIVE = "GOOGLE_DRIVE"
-    GMAIL = "GMAIL"
-    SLACK = "SLACK"
-    LINEAR = "LINEAR"
-    GITHUB = "GITHUB"
-    HUBSPOT = "HUBSPOT"
-    NOTION = "NOTION"
-    ZENDESK = "ZENDESK"
-    CUSTOM = "CUSTOM"
-
-    @property
-    def is_built_in(self) -> bool:
-        """True for provider-backed built-ins (unique per type per tenant),
-        False for ``CUSTOM`` (admin-defined, can repeat). Use this to guard
-        paths that only make sense for a single, well-known app per type."""
-        return self is not ExternalAppType.CUSTOM
-
-
 class ActionPolicy(str, PyEnum):
     """What the egress layer does with an outbound request once it has been
     matched to an action of a connected external app."""
@@ -702,19 +673,6 @@ POLICY_SEVERITY: dict[ActionPolicy, int] = {
     ActionPolicy.ASK: 1,
     ActionPolicy.DENY: 2,
 }
-
-
-class GatedAppKind(str, PyEnum):
-    """Which catalog a gated egress action belongs to.
-
-    The approval pipeline (matched actions, approval rows, per-tool policy,
-    pre-approvals, session grants) is shared across surfaces; this discriminates
-    whether the target id refers to an ``external_app`` or an ``mcp_server`` row,
-    since the two live in separate tables under a single approval flow.
-    """
-
-    EXTERNAL_APP = "EXTERNAL_APP"
-    MCP_SERVER = "MCP_SERVER"
 
 
 class PatType(str, PyEnum):
@@ -1169,11 +1127,9 @@ class IntegrationActionSource(str, PyEnum):
     # An operation of an OpenAPI spec.
     OPENAPI = "openapi"
     GRAPHQL = "graphql"
-    EXTERNAL_APP = "external_app"
 
 
 class IntegrationOAuthProviderMode(str, PyEnum):
-    PRESET = "preset"
     MANUAL = "manual"
     DISCOVERY = "discovery"
 
@@ -1188,8 +1144,6 @@ class IntegrationLegacyFormat(str, PyEnum):
     as it was (``legacy_format``)."""
 
     MCP_CONFIG = "mcp_config"
-    EXTERNAL_APP_ORG = "external_app_org"
-    EXTERNAL_APP_USER = "external_app_user"
     OAUTH_USER_TOKEN = "oauth_user_token"
     TOOL_HEADERS = "tool_headers"
 

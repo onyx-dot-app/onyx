@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
 from onyx.db import marketplace as db_marketplace
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode
 from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC, CurrentSyncedPlugin
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.plugin import lock_plugin
 from onyx.db.skill import delete_skill, list_chat_skills, skill_user_states
 from onyx.file_store.file_store import get_default_file_store
+from onyx.integrations.connection_models import ConnectionSecret
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.limits import SKILL_WRITE_MAX_FILES
@@ -38,7 +40,12 @@ from onyx.skills.marketplace.models import (
 from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
 from onyx.skills.models import PluginVersionContent
 from onyx.utils import github
-from tests.external_dependency_unit.craft.fake_github import API, ARCHIVE, FakeGitHub
+from tests.external_dependency_unit.craft.fake_github import (
+    API,
+    ARCHIVE,
+    GOOD_TOKEN,
+    FakeGitHub,
+)
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
@@ -55,6 +62,7 @@ from tests.external_dependency_unit.integration_helpers import (
     give_access,
     make_mcp_integration,
 )
+from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
 
 _MCP_URL = "https://mcp.marketplace-sync.test/mcp"
@@ -507,6 +515,55 @@ def test_remote_entries_and_private_repository(
     assert result.blocked == ["missing"]
     assert set(synced_plugins(db_session, marketplace.id)) == {"remote"}
     assert reload(db_session, marketplace).last_error is None
+
+
+def test_a_private_repository_syncs_with_the_github_app_connection_of_the_login(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    marketplace_ids: list[Any],
+) -> None:
+    """The sync reads a private repository with the login's connection to the
+    GitHub app of the catalog. A login with no connection gets the error that
+    names the connection."""
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("deploy"), private=True)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    github_app, _ = make_mcp_integration(
+        db_session,
+        server_url="https://api.githubcopilot.com/mcp/",
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+    )
+    github_app.mcp_app = "github"
+    db_session.commit()
+    try:
+        give_access(db_session, [github_app], turned_on_for=[owner.id])
+
+        assert (
+            sync.sync_marketplace(marketplace.id, full=True).status
+            == MarketplaceSyncStatus.FAILED
+        )
+        assert reload(db_session, marketplace).last_error == (
+            f"GitHub did not find {OWNER}/{REPO}. If it is private, {owner.email} "
+            "must connect GitHub, or another user must replace the login."
+        )
+
+        add_connection(
+            db_session,
+            github_app,
+            owner.id,
+            ConnectionSecret(
+                access_token=GOOD_TOKEN.removeprefix("Bearer "), token_type="Bearer"
+            ),
+        )
+        result = sync.sync_marketplace(marketplace.id, full=True)
+        assert result.status == MarketplaceSyncStatus.APPLIED
+        assert set(synced_plugins(db_session, marketplace.id)) == {"deploy"}
+    finally:
+        delete_integrations(db_session, [github_app.id])
 
 
 def _push_remote_marketplace(

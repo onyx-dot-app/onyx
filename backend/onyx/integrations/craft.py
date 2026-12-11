@@ -1,21 +1,16 @@
 """The integrations that Craft uses for a user and for the tasks of the user."""
 
-import ipaddress
-import re
 from collections.abc import Collection, Sequence
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationKind,
 )
 from onyx.db.integration import (
-    list_external_apps_by_integration,
     list_integrations_by_ids,
 )
 from onyx.db.integration_access import load_user_integration_states
@@ -25,7 +20,7 @@ from onyx.db.integration_policy import (
     list_task_integration_links,
     replace_task_integration_links__no_commit,
 )
-from onyx.db.models import ExternalApp, Integration, IntegrationAction, User
+from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.actions import integration_actions
@@ -36,13 +31,11 @@ from onyx.integrations.connection_models import (
 from onyx.integrations.connections import integration_statuses
 from onyx.integrations.models import (
     ActionSettings,
-    ApiShape,
     ApprovalMode,
     EffectivePolicy,
     UsableIntegrationIds,
 )
 from onyx.integrations.policy import (
-    always_asks,
     parse_action_settings,
     resolve_action_policies,
 )
@@ -92,7 +85,6 @@ def _integration_view(
     actions: Sequence[IntegrationAction],
     status: IntegrationStatus,
     settings: ActionSettings | None,
-    app: ExternalApp | None,
 ) -> TaskIntegrationView:
     inherited = _interactive_policies(
         db_session,
@@ -106,7 +98,6 @@ def _integration_view(
         id=integration.id,
         name=integration.name,
         kind=integration.kind,
-        app_type=app.app_type if app is not None else None,
         status=status,
         enabled=settings is not None,
         action_settings=(
@@ -114,7 +105,7 @@ def _integration_view(
             if settings is not None
             else None
         ),
-        runnable=_has_chat_tools(integration, app),
+        runnable=_has_chat_tools(integration),
         actions=[
             TaskActionView(
                 key=action.key,
@@ -123,24 +114,21 @@ def _integration_view(
                 read_only=action.read_only,
                 integration_policy=inherited[action.key],
                 locked=inherited[action.key] is EffectivePolicy.BLOCKED
-                or not integration.users_can_save_always_allow
-                or always_asks(integration.kind, action.key),
+                or not integration.users_can_save_always_allow,
             )
             for action in actions
         ],
     )
 
 
-def _has_chat_tools(integration: Integration, app: ExternalApp | None) -> bool:
+def _has_chat_tools(integration: Integration) -> bool:
     """An integration whose actions are chat tools
-    (``build_integration_chat_tools``): each one but a URL-pattern app, or an
-    API integration with neither an ``api_app`` nor an ``external_app``."""
-    if (
+    (``build_integration_chat_tools``): an MCP integration, or an API
+    integration with an ``api_app``."""
+    return (
         integration.kind is not IntegrationKind.API
         or integration.api_app_id is not None
-    ):
-        return True
-    return app is not None and ApiShape.of_external_app(app.app_type).has_chat_tools
+    )
 
 
 def _known_actions(settings: ActionSettings, keys: set[str]) -> ActionSettings:
@@ -176,15 +164,11 @@ def list_task_integration_views(
         state.integration_id: state
         for state in load_user_integration_states([user.id], db_session)
     }
-    apps = list_external_apps_by_integration(list(states), db_session)
     candidates = [
         integration
         for integration in list_integrations_by_ids(list(states), db_session)
         if integration.id in links
-        or (
-            states[integration.id].turned_on
-            and _has_chat_tools(integration, apps.get(integration.id))
-        )
+        or (states[integration.id].turned_on and _has_chat_tools(integration))
     ]
     statuses = integration_statuses(candidates, user, db_session)
     views = [
@@ -194,7 +178,6 @@ def list_task_integration_views(
             integration_actions(integration.id, db_session),
             statuses[integration.id],
             links.get(integration.id) if task_id is not None else ActionSettings(),
-            apps.get(integration.id),
         )
         for integration in candidates
         if integration.id in links
@@ -229,12 +212,9 @@ def task_integration_problems(
         state.integration_id
         for state in load_user_integration_states([user.id], db_session, linked)
     }
-    apps = list_external_apps_by_integration(list(integrations), db_session)
     # A run uses only the integrations that chat can run.
     runnable = [
-        i
-        for i in integrations.values()
-        if i.id in accessible and _has_chat_tools(i, apps.get(i.id))
+        i for i in integrations.values() if i.id in accessible and _has_chat_tools(i)
     ]
     statuses = integration_statuses(runnable, user, db_session)
     # A delete that commits between the reads above can make a deleted
@@ -343,43 +323,3 @@ def replace_task_integrations__no_commit(
             for link in integrations
         },
     )
-
-
-def craft_service_urls(app: ExternalApp) -> list[str]:
-    """The origins of the URL patterns of an app that Craft can show as links."""
-    service_urls: list[str] = []
-    for pattern in app.upstream_url_patterns:
-        if app.app_type != ExternalAppType.CUSTOM:
-            pattern = pattern.removeprefix("^")
-        authority = pattern.partition("://")[2].split("/", 1)[0].rsplit("@", 1)[-1]
-        if app.app_type != ExternalAppType.CUSTOM:
-            if "?" in authority or re.search(r"(?<!\\)\.", authority):
-                continue
-            pattern = pattern.replace(r"\.", ".").replace(r"\-", "-")
-        host_port, separator, query = authority.partition("?")
-        if separator and "=" not in query:
-            continue
-        if re.search(r"[\s*+|(){}^$]", host_port):
-            continue
-        try:
-            parsed = urlsplit(pattern)
-            hostname = parsed.hostname
-            port = parsed.port
-            if parsed.scheme not in ("http", "https") or not hostname:
-                continue
-            if ":" in hostname:
-                hostname = f"[{ipaddress.IPv6Address(hostname).compressed}]"
-            elif not re.fullmatch(
-                r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*",
-                hostname,
-            ):
-                continue
-        except ValueError:
-            continue
-        origin = f"{parsed.scheme}://{hostname}"
-        if port is not None and port != {"http": 80, "https": 443}[parsed.scheme]:
-            origin += f":{port}"
-        if origin not in service_urls:
-            service_urls.append(origin)
-
-    return service_urls

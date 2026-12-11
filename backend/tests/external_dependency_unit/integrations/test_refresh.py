@@ -13,7 +13,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-import requests
 from sqlalchemy.orm import Session
 
 from onyx.auth import oauth_refresher
@@ -21,7 +20,6 @@ from onyx.auth.oauth_refresher import onyx_login_refresh_lock_name
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ExternalAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
@@ -61,7 +59,6 @@ from tests.external_dependency_unit.integrations.conftest import (
     expired,
     far_future,
     new_oauth_client,
-    token_response,
 )
 
 logger = setup_logger()
@@ -461,84 +458,6 @@ def test_expired_token_without_refresh_token_needs_reconnect(
     ensure_fresh_connection(connection, integration, db_session)
     assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT
     assert token_endpoint.requests == []
-
-
-def test_preset_refresh_uses_provider(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    user = make_test_user("preset_refresh")
-    connection = add_connection(
-        db_session, integration, user.id, _stale_secret(), expires_at=expired()
-    )
-    post = MagicMock(
-        return_value=token_response(
-            {
-                "access_token": "linear-new",
-                "refresh_token": "linear-refresh-2",
-                "token_type": "Bearer",
-                "expires_in": 3600,
-            },
-        )
-    )
-    with patch.object(requests, "post", post):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert post.call_count == 1
-    assert post.call_args.kwargs["data"]["client_id"] == "linear-client"
-    secret = read_connection_secret(connection)
-    assert secret.access_token == "linear-new"
-    assert secret.refresh_token == "linear-refresh-2"
-
-    connection.expires_at = expired()
-    db_session.commit()
-    with patch.object(
-        requests,
-        "post",
-        MagicMock(return_value=token_response({"error": "invalid_grant"}, 400)),
-    ):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT
-
-
-def test_preset_refresh_with_a_bad_expires_in_has_no_expiry(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    integration, _ = make_app_integration(
-        db_session,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-        app_type=ExternalAppType.LINEAR,
-        oauth_client=new_oauth_client(
-            IntegrationOAuthProviderMode.PRESET,
-            client_id="linear-client",
-            client_secret="linear-secret",
-        ),
-    )
-    user = make_test_user("preset_bad_expiry")
-    connection = add_connection(
-        db_session, integration, user.id, _stale_secret(), expires_at=expired()
-    )
-    post = MagicMock(
-        return_value=token_response(
-            {"access_token": "linear-new", "token_type": "Bearer", "expires_in": "soon"}
-        )
-    )
-    with patch.object(requests, "post", post):
-        ensure_fresh_connection(connection, integration, db_session)
-    assert read_connection_secret(connection).access_token == "linear-new"
-    assert connection.expires_at is None
 
 
 _SDK_TOKEN_URL = "https://mcp-auth.example.test/oauth/token"

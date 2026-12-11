@@ -353,7 +353,6 @@ def _approval_lists(
             ApprovalIntegration(
                 id=view.id,
                 name=view.name,
-                app_type=view.app_type,
                 needs_sign_in=view.status.state
                 in (ConnectionState.NOT_CONNECTED, ConnectionState.NEEDS_RECONNECT),
             )

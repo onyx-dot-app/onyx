@@ -1,8 +1,7 @@
 # Plugins
 
-> The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins
-> pages that also host external apps, and the rules that decide whether a plugin
-> is on in Default Chat.
+> The admin and member surfaces for MCP servers and API apps (OpenAPI and
+> GraphQL), and the rules that decide whether a plugin is on in Default Chat.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
 **Edition:** CE.
@@ -105,10 +104,14 @@ Group or user restriction needs EE.
   of a catalog integration with their on/off checkboxes, which
   `PATCH /admin/integrations/{id}` changes, sign-in settings (Scopes only
   for manual OAuth and client credentials: a DISCOVERY sign-in asks for the
+<<<<<<< HEAD
   scopes that the server publishes), the preset
   account settings and the organization connection (no Disconnect while the
   integration is Required for the company or a group: a line says to change
   the access first, and the server refuses the DELETE); a catalog integration keeps its
+=======
+  scopes that the server publishes) and the organization connection; a catalog integration keeps its
+>>>>>>> 9d446a9215 (refactor(integrations): remove external-app presets and URL-pattern apps)
   DISCOVERY sign-in and shows who signs in and, when it needs a client, the
   vendor steps and the client ID and secret of the setup page
   (`sections/integrations/CatalogClientFields.tsx`), behind "Use your own
@@ -294,7 +297,7 @@ Group or user restriction needs EE.
   (`lib/customize/integrations.ts:connectedIntegrations`). The header has a
   gear to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
-  (preset, then server host, then a brand word in the name, else the kind's
+  (server host, then a brand word in the name, else the kind's
   icon), also on the admin list and detail page.
   `GET /integrations` returns the integrations the user can use, then each
   one an admin made available only to groups the user is not in. Those come
@@ -380,8 +383,7 @@ schema) stops detection with an error. An import
 the URL. Step 2 lists the endpoints that the import skipped, and asks for the
 base URL when the spec has no single http(s) server URL. With an upload, the entered
 URL is the base URL, prefilled for the admin to check. Step 2 shows the sign-in mode; the method, OAuth
-client, header template and transport are under Advanced. The Actions tab
-(`sections/integrations/IntegrationActionsTab.tsx`) is built from
+ours(`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
 their order).
@@ -476,10 +478,9 @@ The gate is UI only: the chat API does not check Required integrations.
 `return_path`; the admin Configuration tab passes `organization: true`) through `lib/oauth/launch.ts:launchOAuth`: a new tab on the
 web, the system browser in the desktop app. When the browser blocks the tab,
 it loads the provider in the same tab. Each redirect URI
-(`/craft/v1/apps/oauth/callback` for presets, `/oauth-config/callback` for
+(`/oauth-config/callback` for
 manual clients, `/mcp/oauth/callback` for MCP) renders
-`sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
-`next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
+`sections/oauth/IntegrationOAuthCallback.tsx`.
 It posts the response parameters (`state`, `code`, `iss`, and `error` with
 `error_description`) to `POST /integrations/oauth/callback`, reports to the
 waiting tab, and goes to `return_path` (a path of this app) or
@@ -526,8 +527,7 @@ integration that the list does not name.
 reads the integration statuses again when the user opens it. A tool sign-in
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
 The card names the call's integration. A tool step's title names it too
-("Executed get_me in GitHub"), and a step of a preset integration shows the
-integration's logo. All resolve the integration through `useToolIntegration`
+("Executed get_me in GitHub"). Both resolve the integration through `useToolIntegration`
 (`web/src/lib/integrations/hooks.ts`): from the call's integration ID, which
 each result of an integration tool carries, else the tool list. A tool's
 qualified name is no source, since saved chats hold names with other IDs. An MCP tool's step shows the tool's output without the

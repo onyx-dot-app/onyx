@@ -232,8 +232,7 @@ the agent's integrations. Tool construction, the approval check and the
 sandbox proxy all read it. The
 catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
-integrations and built-in apps, not URL-pattern apps, which have no chat
-tools. It leaves out an integration whose connection state for the user is
+integrations. It leaves out an integration whose connection state for the user is
 not `connected`, unless the task already links it, so a new task, from the
 editor or from an agent tool, never gets an integration that it cannot call.
 `integrations/craft.py:task_integration_problems` gives, for each task, the

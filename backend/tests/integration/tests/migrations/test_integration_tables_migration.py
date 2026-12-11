@@ -823,6 +823,10 @@ def _cleanup(conn: Connection, seeded: Seeded) -> None:
         seeded.custom_admin,
         seeded.custom_public,
     ]
+    # a7c4e2f9b1d3 drops the external app tables and integration.external_app_id.
+    has_external_apps = conn.execute(
+        text("SELECT to_regclass('external_app')")
+    ).scalar_one()
     if conn.execute(text("SELECT to_regclass('integration')")).scalar_one():
         params = {
             "gated": list(seeded.gated.values()),
@@ -830,9 +834,8 @@ def _cleanup(conn: Connection, seeded: Seeded) -> None:
             "apps": [seeded.app_org_key, seeded.app_user_key],
         }
         seeded_integrations = (
-            "SELECT id FROM integration WHERE id = ANY(:gated) "
-            "OR tool_id = ANY(:tools) OR external_app_id = ANY(:apps)"
-        )
+            "SELECT id FROM integration WHERE id = ANY(:gated) OR tool_id = ANY(:tools)"
+        ) + (" OR external_app_id = ANY(:apps)" if has_external_apps else "")
         conn.execute(
             text(f"DELETE FROM integration WHERE id IN ({seeded_integrations})"),
             params,
@@ -889,17 +892,18 @@ def _cleanup(conn: Connection, seeded: Seeded) -> None:
         text("DELETE FROM mcp_server WHERE id = ANY(:ids)"),
         {"ids": servers},
     )
-    conn.execute(
-        text("DELETE FROM external_app WHERE id = ANY(:ids)"),
-        {
-            "ids": [
-                seeded.app_slack,
-                seeded.app_custom,
-                seeded.app_org_key,
-                seeded.app_user_key,
-            ]
-        },
-    )
+    if has_external_apps:
+        conn.execute(
+            text("DELETE FROM external_app WHERE id = ANY(:ids)"),
+            {
+                "ids": [
+                    seeded.app_slack,
+                    seeded.app_custom,
+                    seeded.app_org_key,
+                    seeded.app_user_key,
+                ]
+            },
+        )
     conn.execute(
         text("DELETE FROM oauth_config WHERE name LIKE 'u1-oauth-%'"),
     )
@@ -1779,17 +1783,6 @@ def test_each_integration_has_one_row_of_its_kind(
             )
 
     with engine.begin() as conn:
-        # A delete of a skill plugin leaves the integration of its app.
-        app_integration = _kind_integration(conn, "external_app", seeded.app_user_key)
-        assert app_integration is not None
-        conn.execute(
-            text("DELETE FROM plugin WHERE id = :id"), {"id": seeded.only_skill}
-        )
-        assert (
-            _kind_integration(conn, "external_app", seeded.app_user_key)
-            == app_integration
-        )
-
         integration_id = conn.execute(
             text("SELECT integration_id FROM mcp_server WHERE id = :id"),
             {"id": seeded.mcp_orphan},

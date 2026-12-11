@@ -14,10 +14,10 @@ from onyx.db.enums import IntegrationAuthMode
 from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.openapi_endpoints import EndpointLineError
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (

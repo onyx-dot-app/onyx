@@ -58,7 +58,7 @@ Its neighbours own:
   license-state blocking (`GATED_ACCESS`, seat limit), cloud subscription gating
   and the Community downgrade.
 - [[access-control]]: the document ACL that the EE censoring adds to.
-- [[craft-external-apps]]: `GatedApp` and the app action policies. The name
+- [[craft-external-apps]]: `GatedApp` (one row per MCP server) and the action policies. The name
   says "gated", but this is not an edition or tier boundary.
 - [[multi-tenancy]]: the `MULTI_TENANT` switch and the tenant contextvar that the
   tier gate reads.

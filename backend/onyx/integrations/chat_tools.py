@@ -19,7 +19,6 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import (
     list_api_apps_by_integration,
-    list_external_apps_by_integration,
     list_integrations_by_ids,
     list_mcp_servers_by_integration,
 )
@@ -44,7 +43,6 @@ from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     ActionSettings,
-    ApiConfig,
     ApprovalMode,
     EffectivePolicy,
     IntegrationConfig,
@@ -145,7 +143,6 @@ def _integration_tools(
             or (task_run and asked_to_connect)
             or not (offered or actions_not_loaded)
             or config is None
-            or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
         connect = AppConnectTool(
@@ -221,12 +218,11 @@ def build_integration_chat_tools(
 ) -> list[Tool]:
     """The tools of each enabled integration that the turn can use. An
     integration whose credential does not resolve gives one tool that asks
-    the user to connect, except a URL-pattern app, which has no chat tools.
-    The default agent also gets that tool for an integration that the user
-    can connect and has not turned on or off (``unchosen_chat_integrations``).
-    An API integration with neither an ``api_app`` nor a preset
-    gives none. A Blocked action gives no tool; an Ask or Auto action
-    carries its approval scope."""
+    the user to connect. The default agent also gets that tool for an
+    integration that the user can connect and has not turned on or off
+    (``unchosen_chat_integrations``). An API integration with no ``api_app``
+    gives none. A Blocked action gives no tool; an Ask or Auto action carries
+    its approval scope."""
     # The tool options pick the integrations and actions. The settings of
     # the agent link still apply, so a request cannot drop a Blocked one.
     links = {
@@ -282,7 +278,6 @@ def build_integration_chat_tools(
         db_session, request.chat_session_id, list(offered)
     )
     api_apps = list_api_apps_by_integration(list(offered), db_session)
-    apps = list_external_apps_by_integration(list(offered), db_session)
     servers = list_mcp_servers_by_integration(list(offered), db_session)
     has_auto_approval_model = (
         fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
@@ -295,12 +290,12 @@ def build_integration_chat_tools(
     tools: list[Tool] = []
     for integration_id, agent_integration in offered.items():
         integration = agent_integration.integration
+        if integration.kind is IntegrationKind.API and integration_id not in api_apps:
+            continue
         try:
             config: IntegrationConfig | None = None
             if integration_id in api_apps:
                 config = ApiKindHandler.config_from_api_app(api_apps[integration_id])
-            elif integration_id in apps:
-                config = ApiKindHandler.config_from_external_app(apps[integration_id])
             elif integration_id in servers:
                 config = mcp_server_config(
                     servers[integration_id], catalog_entry_of(integration)

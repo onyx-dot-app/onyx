@@ -10,7 +10,6 @@ from uuid import UUID
 from pydantic import BaseModel, StringConstraints
 
 from onyx.db.enums import (
-    ExternalAppType,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -169,7 +168,9 @@ class ApprovalIntegration(BaseModel):
 
     id: int
     name: str
-    app_type: ExternalAppType | None
+    # Always null. Released mobile builds refuse a view without the key
+    # (TECH-DEBT.md#app-type-null-in-task-views).
+    app_type: None = None
     # The user must sign in (again) before a run can use it.
     needs_sign_in: bool
 

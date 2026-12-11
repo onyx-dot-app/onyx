@@ -64,17 +64,13 @@ def engine(user_ids: list[UUID]) -> Generator[Engine, None, None]:
                 kind_rows = conn.execute(
                     text(
                         "DELETE FROM integration WHERE owner_user_id = ANY(:ids) "
-                        "RETURNING api_app_id, external_app_id"
+                        "RETURNING api_app_id"
                     ),
                     {"ids": user_ids},
                 ).all()
                 conn.execute(
                     text("DELETE FROM api_app WHERE id = ANY(:ids)"),
                     {"ids": [row.api_app_id for row in kind_rows]},
-                )
-                conn.execute(
-                    text("DELETE FROM external_app WHERE id = ANY(:ids)"),
-                    {"ids": [row.external_app_id for row in kind_rows]},
                 )
                 # tool_user_fk has no ON DELETE CASCADE in the database.
                 for statement in (

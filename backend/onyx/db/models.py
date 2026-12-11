@@ -99,8 +99,6 @@ from onyx.db.enums import (
     ConnectorManageRole,
     DefaultAppMode,
     DefaultBrowser,
-    ExternalAppType,
-    GatedAppKind,
     GrantSource,
     HierarchyNodeType,
     HookFailStrategy,
@@ -168,7 +166,6 @@ from onyx.db.enums import (
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.pydantic_type import PydanticListType, PydanticType
 from onyx.deep_research.models import ResearchAgentCallResult, ResearchConfiguration
-from onyx.external_apps.url_glob import UrlGlob
 from onyx.file_store.models import FileDescriptor
 from onyx.kg.models import KGEntityTypeAttributes, KGStage
 from onyx.llm.models import (
@@ -5926,7 +5923,7 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # The definition (source files, has_template, etc.) comes from
+    # The definition (source files) comes from
     # BUILT_IN_SKILLS in `onyx.skills.built_in`. NULL only on an old custom
     # row, which no code reads: a custom skill is a plugin.
     built_in_skill_id: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -6330,11 +6327,10 @@ class Integration(Base):
     (``user_integration_preference``). It is for the organization: an
     action manager adds it and gives it to people. A plugin gives no
     access to it. The settings of each kind stay on the kind's own table
-    (``mcp_server``, ``external_app``, or the OpenAPI ``tool`` row), which this
-    row points at, as ``GatedApp`` does.
+    (``mcp_server``, ``api_app``, or the OpenAPI ``tool`` row).
 
     Read a kind table only for the settings of its kind: the server URL and
-    transport, the preset and URL patterns, the spec. Its name, owner, access,
+    transport, the spec. Its name, owner, access,
     sign-in and approval columns are old copies. This table, its access
     tables, ``integration_oauth_client``, ``integration_connection`` and
     ``integration_action_policy`` own those."""
@@ -6408,12 +6404,6 @@ class Integration(Base):
     # The API row of its kind that holds the settings. Deleting that row
     # deletes the integration. The settings of an MCP integration are its
     # mcp_server rows, which point at it.
-    external_app_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("external_app.id", ondelete="CASCADE"),
-        nullable=True,
-        unique=True,
-    )
     tool_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("tool.id", ondelete="CASCADE"), nullable=True, unique=True
     )
@@ -6456,8 +6446,8 @@ class Integration(Base):
         # api_app_id.
         CheckConstraint(
             "CASE WHEN kind = 'mcp' "
-            "THEN num_nonnulls(external_app_id, tool_id, api_app_id) = 0 "
-            "ELSE num_nonnulls(external_app_id, coalesce(tool_id, api_app_id)) = 1 "
+            "THEN num_nonnulls(tool_id, api_app_id) = 0 "
+            "ELSE coalesce(tool_id, api_app_id) IS NOT NULL "
             "END",
             name="ck_integration_kind_row",
         ),
@@ -6586,7 +6576,7 @@ class IntegrationAction(Base):
             "integration_id", "key", name="uq_integration_action_integration_key"
         ),
         CheckConstraint(
-            "source IN ('mcp', 'openapi', 'external_app', 'graphql')",
+            "source IN ('mcp', 'openapi', 'graphql')",
             name="ck_integration_action_source",
         ),
         CheckConstraint(
@@ -6658,7 +6648,7 @@ class IntegrationOAuthClient(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "provider_mode IN ('preset', 'manual', 'discovery')",
+            "provider_mode IN ('manual', 'discovery')",
             name="ck_integration_oauth_client_provider_mode",
         ),
     )
@@ -9453,107 +9443,18 @@ class HookExecutionLog(Base):
     hook: Mapped["Hook"] = relationship("Hook", back_populates="execution_logs")
 
 
-class ExternalApp(Base):
-    __tablename__ = "external_app"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # App display metadata is independent of the linked skill's canonical name.
-    name: Mapped[str] = mapped_column(String, nullable=False)
-    # Discriminator for the OAuth-provider dispatch layer. Decoupled
-    # from the linked skill's name so renaming the skill doesn't
-    # silently break OAuth.
-    #
-    # `CUSTOM` covers admin-defined apps that don't go through any
-    # built-in OAuth flow. Built-in values match entries in
-    # `external_apps.providers.PROVIDERS`.
-    #
-    # NOT unique — providers like self-hosted GitLab/Jira can have
-    # multiple distinct instances within one Onyx (each with its own
-    # client_id + base URL) and would all share the same app_type.
-    # Duplicate detection for the typical "one Slack" case happens
-    # at the UI layer.
-    app_type: Mapped[ExternalAppType] = mapped_column(
-        Enum(ExternalAppType, native_enum=False),
-        nullable=False,
-        default=ExternalAppType.CUSTOM,
-        server_default=ExternalAppType.CUSTOM.value,
-    )
-    enabled: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default=true(),
-    )
-    # CUSTOM apps store URL globs here (translated to regexes at match time).
-    upstream_url_patterns: Mapped[list[str]] = mapped_column(
-        postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
-    )
-    auth_template: Mapped[dict[str, Any]] = mapped_column(
-        postgresql.JSONB(),
-        nullable=False,
-        default=dict,
-        server_default=text("'{}'::jsonb"),
-    )
-    # Old: integration_connection holds the credentials. A read raises.
-    organization_credentials: Mapped[SensitiveValue[dict[str, Any]]] = mapped_column(
-        EncryptedJson(),
-        nullable=False,
-        default=dict,
-        deferred=True,
-        deferred_raiseload=True,
-    )
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        onupdate=func.now(),
-        nullable=False,
-    )
-
-    @property
-    def upstream_url_regexes(self) -> list[str]:
-        """``upstream_url_patterns`` as match-ready regexes: CUSTOM apps author
-        globs (translated here), built-in providers author regexes used as-is."""
-        if self.app_type == ExternalAppType.CUSTOM:
-            return [
-                UrlGlob(value=pattern).to_regex()
-                for pattern in self.upstream_url_patterns
-            ]
-        return list(self.upstream_url_patterns)
-
-
 class GatedApp(Base):
-    """Polymorphic identity for a gated egress target — one row per external app
-    or MCP server.
-
-    The approval pipeline (action policy, approval rows, scheduled-task
-    permissions) references this single id instead of a per-catalog FK, so a
-    new target type adds one nullable column here rather than a column on every
-    consumer table. Rows are created with their target (the migration backfills
-    pre-existing targets), so a row's existence doesn't imply the target was
-    ever policied or approved.
-
-    Exactly one of ``external_app_id`` / ``mcp_server_id`` is set; ``kind`` is
-    derived from which. Deleting the underlying target CASCADEs this row away,
-    which in turn CASCADEs its policies.
-    """
+    """An old table of the approval pipeline: one row for each MCP server.
+    No runtime code reads it; the ``gated_app_id`` columns of the approval
+    rows still reference it."""
 
     __tablename__ = "gated_app"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    external_app_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("external_app.id", ondelete="CASCADE"),
-        nullable=True,
-    )
-    mcp_server_id: Mapped[int | None] = mapped_column(
+    mcp_server_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("mcp_server.id", ondelete="CASCADE"),
-        nullable=True,
+        nullable=False,
     )
 
     users_can_manage_policies: Mapped[bool] = mapped_column(
@@ -9562,40 +9463,8 @@ class GatedApp(Base):
 
     # Constraints are named to match the live schema created by the migration.
     __table_args__ = (
-        UniqueConstraint("external_app_id", name="uq_gated_app_external_app"),
         UniqueConstraint("mcp_server_id", name="uq_gated_app_mcp_server"),
-        CheckConstraint(
-            "num_nonnulls(external_app_id, mcp_server_id) = 1",
-            name="ck_gated_app_single_target",
-        ),
     )
-
-    @property
-    def kind(self) -> GatedAppKind:
-        """Which catalog the target lives in, derived from the populated FK so a
-        kind/column mismatch is unrepresentable."""
-        return (
-            GatedAppKind.EXTERNAL_APP
-            if self.external_app_id is not None
-            else GatedAppKind.MCP_SERVER
-        )
-
-    @property
-    def target_id(self) -> int:
-        """Id of the underlying target row named by ``kind``."""
-        tid = (
-            self.external_app_id
-            if self.external_app_id is not None
-            else self.mcp_server_id
-        )
-        if tid is None:
-            raise ValueError("Gated app must have a target")
-        return tid
-
-    @property
-    def target_key(self) -> tuple[GatedAppKind, int]:
-        """The ``(kind, target_id)`` pair consumers key grants and lookups off."""
-        return self.kind, self.target_id
 
 
 class SSOProvider(Base):

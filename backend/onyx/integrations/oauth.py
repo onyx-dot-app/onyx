@@ -36,15 +36,12 @@ from onyx.db.integration_connection import (
 from onyx.db.models import Integration, IntegrationOAuthClient, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.oauth_exchange import exchange_preset_code
-from onyx.external_apps.providers.base import OAuthExternalAppProvider, OAuthFlowSpec
 from onyx.integrations.access import set_member_on__no_commit
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     IntegrationMCPAttempt,
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
-    preset_credentials_to_secret,
     read_oauth_client,
 )
 from onyx.integrations.connections import (
@@ -53,14 +50,11 @@ from onyx.integrations.connections import (
     not_set_up_reason,
     oauth_client_configured,
     onyx_client_entry_of,
-    preset_host_values,
-    preset_provider_for,
     sign_in_host,
     sign_in_settings_for,
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.integrations.models import McpEndpoint, McpServerConfig
-from onyx.integrations.presets import PRESET_OAUTH_REDIRECT_URI
 from onyx.integrations.service import manages_integration
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
@@ -91,7 +85,7 @@ from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
 
 logger = setup_logger()
 
-# The legacy manual OAuth redirect URI; see PRESET_OAUTH_REDIRECT_URI.
+# The redirect URI of an API integration with manual OAuth settings.
 _MANUAL_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
 
 
@@ -104,13 +98,9 @@ INTEGRATION_OAUTH_ATTEMPTS = AuthorizationAttemptStore(
 )
 
 
-def integration_oauth_redirect_uri(
-    integration: Integration, oauth_client: IntegrationOAuthClient
-) -> str:
+def integration_oauth_redirect_uri(integration: Integration) -> str:
     if integration.kind is IntegrationKind.MCP:
         return mcp_oauth_redirect_uri()
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        return PRESET_OAUTH_REDIRECT_URI
     return _MANUAL_REDIRECT_URI
 
 
@@ -132,7 +122,7 @@ def _configuration_fingerprint(
             "auth_mode": integration.auth_mode.value,
             "provider_mode": oauth_client.provider_mode.value,
             "for_organization": for_organization,
-            "redirect_uri": integration_oauth_redirect_uri(integration, oauth_client),
+            "redirect_uri": integration_oauth_redirect_uri(integration),
             "settings": settings.model_dump(mode="json"),
         }
     )
@@ -196,22 +186,6 @@ def _manual_urls(
     if not oauth_client.authorization_url or not oauth_client.token_url:
         raise _not_set_up_error(integration)
     return oauth_client.authorization_url, oauth_client.token_url
-
-
-def _preset_setup(
-    integration: Integration, oauth_client: IntegrationOAuthClient, db_session: Session
-) -> tuple[OAuthExternalAppProvider, OAuthFlowSpec, str, str]:
-    provider = preset_provider_for(integration, db_session)
-    if provider is None:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"{integration.name} has no built-in provider.",
-        )
-    client_id, client_secret = _client_id_and_secret(integration, oauth_client)
-    if client_secret is None:
-        raise _not_set_up_error(integration)
-    flow = provider.resolve_oauth_flow(preset_host_values(integration, db_session))
-    return provider, flow, client_id, client_secret
 
 
 def _manual_authorization_url(
@@ -292,38 +266,14 @@ def start_integration_oauth(
         return _start_mcp(integration, oauth_client, user, attempt, db_session)
 
     state = generate_authorization_state()
-    redirect_uri = integration_oauth_redirect_uri(integration, oauth_client)
-    if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        _, flow, client_id, _ = _preset_setup(integration, oauth_client, db_session)
-        additional_params = dict(flow.extra_authorize_params)
-        if flow.optional_scope:
-            additional_params[flow.optional_scope_param] = flow.optional_scope
-        code_verifier, code_challenge = (
-            generate_pkce_pair() if flow.supports_pkce else (None, None)
-        )
-        authorization_url = build_authorization_url(
-            authorization_url=flow.authorize_url,
-            client_id=client_id,
-            redirect_uri=redirect_uri,
-            state=state,
-            scope=flow.scope,
-            scope_param=flow.scope_param,
-            additional_params=additional_params,
-            code_challenge=code_challenge,
-        )
-    else:
-        client_id, _ = _client_id_and_secret(integration, oauth_client)
-        code_verifier, code_challenge = (
-            generate_pkce_pair() if oauth_client.pkce else (None, None)
-        )
-        authorization_url = _manual_authorization_url(
-            integration,
-            oauth_client,
-            client_id,
-            redirect_uri,
-            state,
-            code_challenge,
-        )
+    redirect_uri = integration_oauth_redirect_uri(integration)
+    client_id, _ = _client_id_and_secret(integration, oauth_client)
+    code_verifier, code_challenge = (
+        generate_pkce_pair() if oauth_client.pkce else (None, None)
+    )
+    authorization_url = _manual_authorization_url(
+        integration, oauth_client, client_id, redirect_uri, state, code_challenge
+    )
     _store_attempt(user, state, attempt, code_verifier)
     return authorization_url
 
@@ -546,14 +496,7 @@ def complete_integration_oauth(
         # The token storage saves the grant in a session of its own.
         _complete_mcp(integration, oauth_client, payload, owner_id, code, db_session)
     else:
-        if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-            _complete_preset(
-                integration, oauth_client, payload, owner_id, code, db_session
-            )
-        else:
-            _complete_manual(
-                integration, oauth_client, payload, owner_id, code, db_session
-            )
+        _complete_manual(integration, oauth_client, payload, owner_id, code, db_session)
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
@@ -652,7 +595,7 @@ def _complete_manual(
                 additional_params=oauth_client.additional_params,
             ),
             code,
-            integration_oauth_redirect_uri(integration, oauth_client),
+            integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
         )
     except (requests.RequestException, ValueError) as error:
@@ -685,39 +628,6 @@ def _complete_manual(
             else None
         ),
         granted_scopes=scope.split() if isinstance(scope, str) and scope else None,
-    )
-
-
-def _complete_preset(
-    integration: Integration,
-    oauth_client: IntegrationOAuthClient,
-    payload: IntegrationOAuthAttemptPayload,
-    owner_id: UUID | None,
-    code: str,
-    db_session: Session,
-) -> None:
-    provider, flow, client_id, client_secret = _preset_setup(
-        integration, oauth_client, db_session
-    )
-    grant = exchange_preset_code(
-        provider,
-        flow,
-        app_name=integration.name,
-        code=code,
-        client_id=client_id,
-        client_secret=client_secret,
-        redirect_uri=integration_oauth_redirect_uri(integration, oauth_client),
-        code_verifier=payload.code_verifier,
-    )
-    _lock_and_check_settings_unchanged(integration.id, payload, db_session)
-    secret, expires_at = preset_credentials_to_secret(grant.credentials)
-    upsert_connection__no_commit(
-        db_session,
-        integration_id=integration.id,
-        user_id=owner_id,
-        secret=secret.model_dump(mode="json"),
-        expires_at=expires_at,
-        granted_scopes=grant.granted_scopes,
     )
 
 

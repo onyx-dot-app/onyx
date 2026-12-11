@@ -1,8 +1,8 @@
 """DB operations for skills.
 
 A built-in skill is a ``skill`` row with ``built_in_skill_id`` set. Every user
-gets it, subject to its availability and the app-skill rule
-(``onyx.db.app_skill``). A custom skill is a plugin (``onyx.db.plugin``) whose
+gets it, subject to its availability.
+A custom skill is a plugin (``onyx.db.plugin``) whose
 version holds one skill at the bundle root. Its id is the plugin id. Old custom
 ``skill`` rows stay in the database for a rollback; no code reads them.
 
@@ -49,7 +49,6 @@ from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import NotificationType
-from onyx.db.app_skill import built_in_app_skills
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccountType,
@@ -119,7 +118,6 @@ from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
-    EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
     RETIRED_BUILT_IN_SKILL_IDS,
     BuiltInSkillDefinition,
 )
@@ -182,8 +180,6 @@ class RuntimeSkill(BaseModel):
     # Recorded size of the version; None for a built-in or a version with no
     # recorded size.
     usage: SkillUsage | None = None
-    # The external app whose settings render an app built-in; None otherwise.
-    external_app_id: int | None = None
 
 
 class SkillUserState(BaseModel):
@@ -213,7 +209,6 @@ class _UserSkillSelection(BaseModel):
     states: dict[UUID, UserPluginState]
     names: CustomSkillNames
     built_ins: list[RuntimeSkill]
-    built_in_app_skills: dict[str, int]
 
     def enabled(self, skill_id: UUID) -> bool:
         state = self.states.get(skill_id)
@@ -244,12 +239,22 @@ def _user_skill_selection(
             state.plugin_id: state
             for state in load_user_plugin_states([user.id], db_session)
         }
-    app_skills = built_in_app_skills(user.id, db_session)
+    built_ins = [
+        RuntimeSkill(
+            id=skill.id,
+            built_in_skill_id=skill.built_in_skill_id,
+            name=skill.name,
+            folders=_built_in_skill_folders(definition)
+            if (definition := BUILT_IN_SKILLS.get(skill.built_in_skill_id or ""))
+            is not None
+            else (),
+        )
+        for skill in db_session.scalars(_built_in_skill_select())
+    ]
     return _UserSkillSelection(
         states=states,
         names=name_custom_skills(states.values()),
-        built_ins=_runtime_built_in_skills(app_skills, db_session),
-        built_in_app_skills=app_skills,
+        built_ins=built_ins,
     )
 
 
@@ -307,34 +312,6 @@ def _built_in_skill_folders(
         )
         for skill in definition.skills
     )
-
-
-def _runtime_built_in_skills(
-    app_skills: Mapping[str, int], db_session: Session
-) -> list[RuntimeSkill]:
-    """The built-in skills. An app built-in only when it is in
-    ``app_skills``."""
-    runtime: list[RuntimeSkill] = []
-    for skill in db_session.scalars(_built_in_skill_select()):
-        built_in_skill_id = skill.built_in_skill_id or ""
-        if (
-            built_in_skill_id in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-            and built_in_skill_id not in app_skills
-        ):
-            continue
-        definition = BUILT_IN_SKILLS.get(built_in_skill_id)
-        runtime.append(
-            RuntimeSkill(
-                id=skill.id,
-                built_in_skill_id=built_in_skill_id,
-                name=skill.name,
-                folders=_built_in_skill_folders(definition)
-                if definition is not None
-                else (),
-                external_app_id=app_skills.get(built_in_skill_id),
-            )
-        )
-    return runtime
 
 
 def list_runtime_skills_for_user(
@@ -505,23 +482,15 @@ def find_chat_skill(
 def fetch_skill(
     skill_id: UUID, *, db_session: Session, user: User
 ) -> StoredSkill | None:
-    """The skill when the user can view it. An app built-in shows only to a
-    user who gets it."""
+    """The skill when the user can view it."""
     plugin = db_session.scalars(
         _visible_custom_skill_select(user).where(Plugin.id == skill_id)
     ).one_or_none()
     if plugin is not None:
         return plugin
-    skill = db_session.scalars(
+    return db_session.scalars(
         _built_in_skill_select().where(Skill.id == skill_id)
     ).one_or_none()
-    if (
-        skill is not None
-        and skill.built_in_skill_id in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-        and skill.built_in_skill_id not in built_in_app_skills(user.id, db_session)
-    ):
-        return None
-    return skill
 
 
 def fetch_editable_skill(
@@ -893,16 +862,12 @@ def skill_user_states(
     if selection is None:
         selection = _user_skill_selection(user, db_session)
     states: dict[UUID, SkillUserState] = {}
-    for skill_id, built_in_skill_id in db_session.execute(
-        select(Skill.id, Skill.built_in_skill_id).where(
+    for skill_id in db_session.scalars(
+        select(Skill.id).where(
             Skill.id.in_(requested_ids), Skill.built_in_skill_id.is_not(None)
         )
     ):
-        states[skill_id] = SkillUserState(
-            enabled=built_in_skill_id not in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-            or built_in_skill_id in selection.built_in_app_skills,
-            can_toggle=False,
-        )
+        states[skill_id] = SkillUserState(enabled=True, can_toggle=False)
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
         states[skill_id] = SkillUserState(

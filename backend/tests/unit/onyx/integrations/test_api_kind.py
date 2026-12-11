@@ -11,26 +11,25 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
     ApiAppType,
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationKind,
 )
-from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
+from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.request import ProxiedRequest
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.kinds import api as api_kind
 from onyx.integrations.kinds.api import ApiKindHandler, chat_tool_name
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import BUILTIN_ACTION_PREFIX, ApiShape
-from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
-from onyx.sandbox_proxy.usable_integrations import (
-    app_match_target,
-    openapi_match_target,
+from onyx.integrations.models import (
+    BUILTIN_ACTION_PREFIX,
+    OTHER_REQUEST_ACTION_KEY,
+    ApiShape,
 )
+from onyx.sandbox_proxy.matching import ProxiedRequest
+from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
+from onyx.sandbox_proxy.usable_integrations import openapi_match_target
 from onyx.tools.models import IntegrationActionRef, ToolApprovalScope
 from onyx.tools.tool_implementations.api_app import openapi_parsing
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -82,14 +81,13 @@ OPENAPI_SPEC: dict[str, Any] = {
 }
 
 
-def _integration(api_app_id: int | None, external_app_id: int | None) -> Integration:
+def _integration(api_app_id: int | None) -> Integration:
     return Integration(
         id=21,
         kind=IntegrationKind.API,
         name="Orders API",
         auth_mode=IntegrationAuthMode.NONE,
         api_app_id=api_app_id,
-        external_app_id=external_app_id,
     )
 
 
@@ -118,23 +116,7 @@ def _use_openapi_tool(
     monkeypatch.setattr(api_kind, "list_integration_actions", lambda *_: rows)
     target = openapi_match_target(21, json.dumps(spec))
     assert target is not None
-    return _integration(api_app_id=app.id, external_app_id=None), target
-
-
-def _use_external_app(
-    monkeypatch: pytest.MonkeyPatch, app_type: ExternalAppType, patterns: list[str]
-) -> tuple[Integration, IntegrationMatchTarget]:
-    app = ExternalApp(
-        id=9,
-        name="old-name",
-        app_type=app_type,
-        upstream_url_patterns=patterns,
-        auth_template={},
-    )
-    monkeypatch.setattr(api_kind, "get_external_app_for_integration", lambda *_: app)
-    return _integration(api_app_id=None, external_app_id=app.id), app_match_target(
-        21, app
-    )
+    return _integration(api_app_id=app.id), target
 
 
 def _request(method: str, url: str, body: Any = None) -> ProxiedRequest:
@@ -186,7 +168,7 @@ def test_openapi_operation_cannot_take_a_builtin_action_key(
     }
     app = _api_app(5, spec)
     monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
-    integration = _integration(api_app_id=app.id, external_app_id=None)
+    integration = _integration(api_app_id=app.id)
 
     with pytest.raises(OnyxError) as error:
         HANDLER.discover_actions(integration, DB)
@@ -427,7 +409,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     }
     app = _api_app(6, spec)
     monkeypatch.setattr(api_kind, "get_api_app_for_integration", lambda *_: app)
-    integration = _integration(api_app_id=app.id, external_app_id=None)
+    integration = _integration(api_app_id=app.id)
     scope = ToolApprovalScope(integration_id=21, action_id="get_USER_ID")
     ctx = ChatToolContext(
         user_id=uuid4(),
@@ -445,9 +427,7 @@ def test_openapi_build_chat_tools_keys_actions_by_the_unsubstituted_operation_id
     assert tools[0].integration_action == IntegrationActionRef(
         integration_id=integration.id, action="get_USER_ID"
     )
-    assert tools[0].name == chat_tool_name(
-        ApiShape.OPENAPI, integration.id, "get_USER_ID"
-    )
+    assert tools[0].name == chat_tool_name(integration.id, "get_USER_ID")
 
 
 def test_openapi_build_chat_tools_with_no_actions_is_empty(
@@ -472,146 +452,9 @@ def _credentials(headers: dict[str, str]) -> CallCredentials:
     )
 
 
-def test_preset_match_graphql(monkeypatch: pytest.MonkeyPatch) -> None:
-    integration, target = _use_external_app(
-        monkeypatch, ExternalAppType.LINEAR, [r"https://api\.linear\.app/.*"]
-    )
-
-    matched = HANDLER.match_request(
-        integration,
-        target,
-        _request(
-            "POST",
-            "https://api.linear.app/graphql",
-            {"query": "query { viewer { id } }"},
-        ),
-        DB,
-    )
-
-    assert matched is not None
-    assert [(m.action_key, m.default_policy) for m in matched.actions] == [
-        ("linear.viewer.read", IntegrationActionPolicyValue.ALLOW)
-    ]
-    assert matched.actions[0].integration_id == 21
-    assert HANDLER.load_config(integration, DB).shape is ApiShape.PRESET
-
-
-def test_preset_match_rest(monkeypatch: pytest.MonkeyPatch) -> None:
-    integration, target = _use_external_app(
-        monkeypatch, ExternalAppType.GITHUB, [r"https://api\.github\.com/.*"]
-    )
-
-    matched = HANDLER.match_request(
-        integration,
-        target,
-        _request("GET", "https://api.github.com/repos/onyx/app/issues/3?page=2"),
-        DB,
-    )
-
-    assert matched is not None
-    assert [m.action_key for m in matched.actions] == ["github.issues.read"]
-
-
-def test_preset_match_on_another_host_is_none(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integration, target = _use_external_app(
-        monkeypatch, ExternalAppType.GITHUB, [r"https://api\.github\.com/.*"]
-    )
-    assert (
-        HANDLER.match_request(
-            integration, target, _request("GET", "https://api.gitlab.com/user"), DB
-        )
-        is None
-    )
-
-
-def test_preset_build_chat_tools_gives_one_tool_for_each_action(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integration, _ = _use_external_app(
-        monkeypatch, ExternalAppType.GITHUB, [r"https://api\.github\.com/.*"]
-    )
-    actions = [
-        IntegrationAction(key="github.user.read", display_name="Read the user"),
-        IntegrationAction(key="unspecified", display_name="Any other request"),
-        IntegrationAction(key="github.removed", display_name="Removed"),
-    ]
-
-    tools = HANDLER.build_chat_tools(
-        integration,
-        actions,
-        ChatToolContext(
-            credentials=_credentials({}),
-            approval_for=lambda key: (
-                ToolApprovalScope(integration_id=21, action_id=key)
-                if key == "unspecified"
-                else None
-            ),
-        ),
-        DB,
-    )
-
-    assert [tool.name for tool in tools] == [
-        "app__21__github_user_read",
-        "app__21__request",
-    ]
-    assert tools[0].approval is None
-    assert tools[1].approval == ToolApprovalScope(
-        integration_id=21, action_id="unspecified"
-    )
-
-
-def test_preset_discovers_the_action_for_each_other_request(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integration, _ = _use_external_app(
-        monkeypatch, ExternalAppType.LINEAR, [r"https://api\.linear\.app/.*"]
-    )
-    specs = HANDLER.discover_actions(integration, DB)
-    assert specs[-1].key == "unspecified"
-    assert specs[-1].default_policy is IntegrationActionPolicyValue.ASK
-    assert "linear.issues.create" in {spec.key for spec in specs}
-
-
-def test_custom_match_whole_domain(monkeypatch: pytest.MonkeyPatch) -> None:
-    integration, target = _use_external_app(
-        monkeypatch, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
-
-    matched = HANDLER.match_request(
-        integration, target, _request("DELETE", "https://internal.example.com/a/b"), DB
-    )
-    other = HANDLER.match_request(
-        integration, target, _request("GET", "https://elsewhere.example.com/a"), DB
-    )
-
-    assert matched is not None
-    assert [(m.action_key, m.default_policy) for m in matched.actions] == [
-        (OTHER_REQUEST_ACTION_KEY, IntegrationActionPolicyValue.ASK)
-    ]
-    assert other is None
-    assert HANDLER.load_config(integration, DB).shape is ApiShape.URL_PATTERN
-
-
-def test_custom_build_chat_tools_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    integration, _ = _use_external_app(
-        monkeypatch, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
-    actions = [IntegrationAction(key="unspecified", display_name="Internal")]
-    assert (
-        HANDLER.build_chat_tools(
-            integration, actions, ChatToolContext(credentials=_credentials({})), DB
-        )
-        == []
-    )
-
-
 def test_match_request_without_url_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    integration, target = _use_external_app(
-        monkeypatch, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
-    request = ProxiedRequest(method="GET", path="/a")
+    integration, target = _use_openapi_tool(monkeypatch)
+    request = ProxiedRequest(method="GET", path="/orders")
     assert HANDLER.match_request(integration, target, request, DB) is None
 
 

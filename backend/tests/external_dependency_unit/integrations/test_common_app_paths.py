@@ -40,7 +40,6 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     OpenApiConfigView,
     OpenApiEndpointsRequest,
-    PresetConfigInput,
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -392,72 +391,3 @@ def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(
         "query": "query($id: ID!) { ticket(id: $id) { id title } }",
         "variables": {"id": "7"},
     }
-
-
-@pytest.mark.parametrize("organization_wide", [True, False])
-def test_a_preset_app_runs_its_actions_with_the_users_own_token(
-    db_session: Session,
-    admin: User,
-    member: User,
-    scoped: User,
-    organization_wide: bool,
-) -> None:
-    """An admin adds Linear for the organization and a member connects; or a
-    scoped manager adds it, given to the manager, and connects."""
-    creator, user = (admin, member) if organization_wide else (scoped, scoped)
-    detail = admin_api.create_integration(
-        IntegrationCreate(
-            name=f"linear-{uuid4().hex[:8]}",
-            auth_mode=IntegrationAuthMode.INDIVIDUAL,
-            auth_method=IntegrationAuthMethod.OAUTH2,
-            oauth_client=OAuthClientInput(
-                provider_mode=IntegrationOAuthProviderMode.PRESET
-            ),
-            config=PresetConfigInput(
-                preset_id="LINEAR",
-                organization_credentials={"client_id": "c", "client_secret": "s"},
-            ),
-        ),
-        creator,
-        db_session,
-    )
-    assert detail.shape is IntegrationShape.PRESET
-    assert [
-        view.id
-        for view in api.list_integrations_for_member(user, db_session)
-        if view.id == detail.id
-    ] == [detail.id]
-    if not organization_wide:
-        assert detail.id not in {
-            view.id for view in api.list_integrations_for_member(member, db_session)
-        }
-    assert list(_tools(db_session, user, detail.id)) == [f"app__{detail.id}__connect"]
-
-    integration = db_session.get(Integration, detail.id)
-    assert integration is not None
-    add_connection(
-        db_session, integration, user.id, ConnectionSecret(access_token="user-tok")
-    )
-    tools = _tools(db_session, user, detail.id)
-    assert tools["linear.issues.read"].approval is None
-    assert tools["linear.issues.create"].approval is not None
-    assert tools["unspecified"].approval is not None
-    query = {"query": "{ issues { nodes { id } } }"}
-    with _upstream({"data": {"issues": {"nodes": []}}}) as upstream:
-        result = _call(
-            tools["linear.issues.read"],
-            method="POST",
-            url="https://api.linear.app/graphql",
-            body=query,
-        )
-        other = _call(
-            tools["unspecified"],
-            method="POST",
-            url="https://api.linear.app/graphql",
-            body={"query": "{ organization { id } }"},
-        )
-    assert not result.is_error and not other.is_error, (result, other)
-    assert [(sent.url, sent.headers["Authorization"]) for sent in upstream.sent] == [
-        ("https://api.linear.app/graphql", "Bearer user-tok")
-    ] * 2
-    assert upstream.sent[0].body == query

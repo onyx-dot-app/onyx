@@ -55,11 +55,10 @@ def _integration(
         shape=(
             IntegrationShape.MCP_SERVER
             if kind is IntegrationKind.MCP
-            else IntegrationShape.PRESET
+            else IntegrationShape.OPENAPI
         ),
         name=f"integration-{integration_id}",
         description=None,
-        preset_id=None,
         auth_mode=IntegrationAuthMode.NONE,
         auth_method=None,
         credential_fields=[],
@@ -73,8 +72,6 @@ def _integration(
         ),
         users_can_save_always_allow=True,
         credential_values={},
-        external_app_id=None,
-        service_urls=[],
         server_url=server_url,
         catalog_key=None,
         extra_server_urls=extra_server_urls or [],

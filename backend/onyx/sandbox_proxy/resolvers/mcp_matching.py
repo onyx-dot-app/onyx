@@ -16,9 +16,7 @@ from urllib.parse import unquote, urlparse
 from mitmproxy import http
 from pydantic import BaseModel, ConfigDict
 
-from onyx.db.enums import ExternalAppType, IntegrationKind
-from onyx.external_apps.matching.engine import url_matches_patterns
-from onyx.integrations.models import ApiShape
+from onyx.db.enums import IntegrationKind
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -55,7 +53,6 @@ class IntegrationMatchTarget(BaseModel):
     """What the proxy needs to find the integrations a request can be for,
     with no query. ``endpoint`` is the server URL of an MCP server, the base
     URL of an OpenAPI spec, or the endpoint of a GraphQL app (``graphql``).
-    ``url_regexes`` are the URL patterns of a preset or URL-pattern app.
     ``load_error`` tells that the stored settings could not be read; such a
     target blocks each request of a user who can use it."""
 
@@ -65,32 +62,17 @@ class IntegrationMatchTarget(BaseModel):
     kind: IntegrationKind
     endpoint: CraftMCPTarget | None = None
     graphql: bool = False
-    app_type: ExternalAppType | None = None
-    url_regexes: tuple[str, ...] = ()
     load_error: str | None = None
-
-    @property
-    def api_shape(self) -> ApiShape | None:
-        """None for an MCP server."""
-        if self.kind is not IntegrationKind.API:
-            return None
-        if self.endpoint is not None:
-            return ApiShape.GRAPHQL if self.graphql else ApiShape.OPENAPI
-        if self.app_type is None:
-            return ApiShape.PRESET
-        return ApiShape.of_external_app(self.app_type)
 
 
 def may_match(target: IntegrationMatchTarget, request: http.Request) -> bool:
-    """The host of an endpoint or the URL patterns of an app. The kind
-    handler then checks the path and finds the actions."""
+    """The host of an endpoint. The kind handler then checks the path and
+    finds the actions."""
     if target.load_error is not None:
         return True
-    if target.endpoint is not None:
-        return bool(
-            host_targets((target.endpoint,), request.scheme, request.host, request.port)
-        )
-    return url_matches_patterns(request.url, target.url_regexes)
+    return target.endpoint is not None and bool(
+        host_targets((target.endpoint,), request.scheme, request.host, request.port)
+    )
 
 
 def parse_target(server_id: int, server_url: str) -> CraftMCPTarget | None:

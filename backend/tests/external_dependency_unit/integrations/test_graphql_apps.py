@@ -16,10 +16,10 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, User
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (

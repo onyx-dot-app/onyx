@@ -14,13 +14,12 @@ from mitmproxy import http
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.configs.slack_configs import SLACK_API_URL, slack_url_pattern
 from onyx.db.enums import (
     ActionPolicy,
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationKind,
 )
 from onyx.db.integration import list_mcp_servers
 from onyx.db.models import (
@@ -32,18 +31,18 @@ from onyx.db.models import (
     ScheduledTask__Integration,
     User,
 )
-from onyx.external_apps.matching.engine import (
-    AllMatchedActions,
-)
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.craft import list_task_integration_views
-from onyx.integrations.models import ApiShape, EffectivePolicy, LinkValue
+from onyx.integrations.models import EffectivePolicy, LinkValue
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
     CredentialUnavailableError,
 )
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
+from onyx.sandbox_proxy.matching import (
+    AllMatchedActions,
+)
 from onyx.sandbox_proxy.models import InjectionContext, McpProtocolRequest
 from onyx.sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
@@ -59,7 +58,6 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     link_persona,
-    make_app_integration,
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
@@ -111,13 +109,20 @@ def _mcp(
     return integration
 
 
-def _custom_app(
+def _api_app(
     db_session: Session, created: list[int], host: str, **kwargs: Any
 ) -> Integration:
-    integration, _ = make_app_integration(
+    """A REST app whose server URL covers the whole host."""
+    integration, _ = make_openapi_integration(
         db_session,
-        app_type=ExternalAppType.CUSTOM,
-        upstream_url_patterns=[f"https://{host}/*"],
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Items", "description": "Items", "version": "1"},
+            "servers": [{"url": f"https://{host}"}],
+            "paths": {
+                "/items": {"get": {"operationId": "listItems", "summary": "List"}}
+            },
+        },
         **kwargs,
     )
     created.append(integration.id)
@@ -204,22 +209,14 @@ def _chat_ctx(db_session: Session, user: User, integration_id: int) -> SessionCo
     return _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
 
 
-def test_sandbox_calls_a_preset_app_a_custom_app_and_an_mcp_server(
+def test_sandbox_calls_an_api_app_and_an_mcp_server(
     db_session: Session, created: list[int], user: User
 ) -> None:
-    slack, _ = make_app_integration(
-        db_session,
-        app_type=ExternalAppType.SLACK,
-        upstream_url_patterns=[slack_url_pattern("/api/.*")],
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.OAUTH2,
-    )
-    created.append(slack.id)
-    custom_host = _host()
-    custom = _custom_app(
+    api_host = _host()
+    api_app = _api_app(
         db_session,
         created,
-        custom_host,
+        api_host,
         auth_mode=IntegrationAuthMode.SHARED,
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Api-Key": "{api_key}"},
@@ -232,30 +229,18 @@ def test_sandbox_calls_a_preset_app_a_custom_app_and_an_mcp_server(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
-    _run(db_session, [slack, custom, mcp], user)
+    _run(db_session, [api_app, mcp], user)
     add_connection(
-        db_session, slack, user.id, ConnectionSecret(access_token="slack-token")
-    )
-    add_connection(
-        db_session, custom, None, ConnectionSecret(fields={"api_key": "org-key"})
+        db_session, api_app, None, ConnectionSecret(fields={"api_key": "org-key"})
     )
     add_connection(db_session, mcp, user.id, ConnectionSecret(access_token="mcp-tok"))
 
-    slack_request = _request(f"{SLACK_API_URL}chat.postMessage", b'{"channel": "C1"}')
-    matched = _evaluate(slack_request, user)
+    api_request = _request(f"https://{api_host}/items", method="GET")
+    matched = _evaluate(api_request, user)
     assert isinstance(matched, AllMatchedActions)
-    assert matched.target.integration_id == slack.id
-    assert matched.governing_action.action_type == "slack.messages.write"
-    assert _headers(slack_request, user, matched) == {
-        "Authorization": "Bearer slack-token"
-    }
-
-    custom_request = _request(f"https://{custom_host}/v1/items", method="GET")
-    matched = _evaluate(custom_request, user)
-    assert isinstance(matched, AllMatchedActions)
-    assert matched.target.integration_id == custom.id
-    assert matched.governing_action.action_type == "unspecified"
-    assert _headers(custom_request, user, matched) == {"X-Api-Key": "org-key"}
+    assert matched.target.integration_id == api_app.id
+    assert matched.governing_action.action_type == "listItems"
+    assert _headers(api_request, user, matched) == {"X-Api-Key": "org-key"}
 
     mcp_request = _request(f"https://{mcp_host}/mcp", _tool_call("update"))
     matched = _evaluate(mcp_request, user)
@@ -339,12 +324,12 @@ def test_the_longest_path_prefix_wins_between_mcp_integrations(
     assert matched.target.integration_id == short.id
 
 
-def test_an_external_app_wins_over_an_mcp_server_on_a_shared_host(
+def test_an_api_app_wins_over_an_mcp_server_on_a_shared_host(
     db_session: Session, created: list[int], user: User
 ) -> None:
     host = _host()
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    app = _custom_app(db_session, created, host)
+    app = _api_app(db_session, created, host)
     _run(db_session, [mcp, app], user)
 
     matched = _evaluate(_request(f"https://{host}/mcp", _tool_call("search")), user)
@@ -417,7 +402,7 @@ def test_an_integration_the_user_does_not_run_is_not_matched(
     host = _host()
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     app_host = _host()
-    app = _custom_app(db_session, created, app_host)
+    app = _api_app(db_session, created, app_host)
     _run(db_session, [mcp, app], user)
     turn_off_integrations(db_session, user.id, [mcp, app])
 
@@ -563,16 +548,13 @@ def test_the_task_catalog_lists_what_chat_can_run(
     )
     created.append(openapi.id)
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    custom = _custom_app(db_session, created, _host())
-    _run(db_session, [openapi], user)
-    _run(db_session, [mcp, custom], user)
+    _run(db_session, [openapi, mcp], user)
 
     listed = {
         integration.id
         for integration in list_task_integration_views(db_session, user, None)
     }
     assert {mcp.id, openapi.id} <= listed
-    assert custom.id not in listed
 
 
 def test_the_task_catalog_ignores_the_owners_always_allow(
@@ -666,7 +648,6 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
 
     def policy(method: str, path: str) -> ActionPolicy:
         matched = _evaluate(_request(f"https://{host}{path}", method=method), user)
-        assert matched.target.api_shape is ApiShape.OPENAPI
         resolved = addon._resolve_request_policies(chat_ctx, matched)
         return resolved.governing_action.policy
 
@@ -734,7 +715,7 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
     them on or not, so a command of its chat matches a linked app that is
     off."""
     host = _host()
-    app = _custom_app(db_session, created, host)
+    app = _api_app(db_session, created, host)
     _run(db_session, [app], user)
     turn_off_integrations(db_session, user.id, [app])
     agent = create_test_persona(db_session, user)
@@ -750,7 +731,7 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
 
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == app.id
-    assert matched.target.api_shape is ApiShape.URL_PATTERN
+    assert matched.target.kind is IntegrationKind.API
     assert _evaluate(request, user) is None
     assert (
         IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, uuid4())
@@ -768,7 +749,7 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
     key of another user. A sandbox cannot borrow the agent of another
     user's chat by sending that chat's tag."""
     host = _host()
-    app = _custom_app(
+    app = _api_app(
         db_session,
         created,
         host,

@@ -69,7 +69,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
-    make_app_integration,
     make_mcp_integration,
 )
 
@@ -273,22 +272,12 @@ def test_task_integration_problems_name_each_case(
         auth_mode=INDIVIDUAL,
         auth_method=IntegrationAuthMethod.ONYX_LOGIN,
     )
-    # A URL-pattern app with no saved key: chat cannot run it, so a run
-    # does not need it.
-    url_app, _ = make_app_integration(
-        db_session,
-        auth_mode=INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"X-Api-Key": "{api_key}"},
-    )
-    created.append(url_app.id)
-    give_access(db_session, [url_app])
     catalog = {view.id for view in list_task_integration_views(db_session, owner, None)}
     assert ok.id in catalog and signed_out.id not in catalog
     task_id = _create(
         db_session,
         owner,
-        [_link(i, {}) for i in (ok, signed_out, org_key, sso, url_app, lost, removed)],
+        [_link(i, {}) for i in (ok, signed_out, org_key, sso, lost, removed)],
     )
     # A task that uses it shows it, so the owner can connect it or turn it off.
     view = _views(db_session, owner, task_id)[signed_out.id]

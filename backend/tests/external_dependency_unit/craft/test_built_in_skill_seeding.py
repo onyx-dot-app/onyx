@@ -24,10 +24,7 @@ from onyx.db.skill import (
     fetch_editable_skill,
     list_skills,
 )
-from onyx.skills.built_in import (
-    BUILT_IN_SKILLS,
-    EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
-)
+from onyx.skills.built_in import BUILT_IN_SKILLS
 from tests.external_dependency_unit.craft.db_helpers import (
     make_built_in_skill_row,
     make_skill,
@@ -78,12 +75,7 @@ class TestBuiltInListing:
             )
             if isinstance(s, Skill)
         }
-        # An app built-in shows only to a user who runs a plugin of its preset.
-        assert {
-            built_in_skill_id
-            for built_in_skill_id in BUILT_IN_SKILLS
-            if built_in_skill_id not in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-        } <= visible_built_ins
+        assert set(BUILT_IN_SKILLS) <= visible_built_ins
 
 
 class TestBuiltInIsImmutable:

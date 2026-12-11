@@ -24,7 +24,6 @@ from onyx.db.enums import (
 from onyx.db.models import Integration, IntegrationAction, MCPServer
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.integrations import integration_catalog
 from onyx.integrations.call_credentials import CallCredentials
@@ -33,6 +32,7 @@ from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import BUILTIN_ACTION_PREFIX
 from onyx.llm.cancellation import CancellationSignal
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,

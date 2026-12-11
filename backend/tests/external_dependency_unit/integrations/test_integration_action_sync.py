@@ -17,8 +17,6 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ActionPolicy,
-    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMode,
@@ -32,14 +30,11 @@ from onyx.db.integration import (
 )
 from onyx.db.models import (
     ApiApp,
-    ExternalApp,
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
     Tool,
 )
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
-from onyx.external_apps.providers.registry import get_endpoint_catalog
 from onyx.integrations.kinds.api import (
     ApiKindHandler,
     sync_integration_actions__no_commit,
@@ -86,7 +81,6 @@ class Created:
     def __init__(self) -> None:
         self.integration_ids: list[int] = []
         self.tool_ids: list[int] = []
-        self.external_app_ids: list[int] = []
         self.api_app_ids: list[int] = []
 
 
@@ -100,10 +94,6 @@ def created(
     db_session.rollback()
     if rows.tool_ids:
         db_session.execute(delete(Tool).where(Tool.id.in_(rows.tool_ids)))
-    if rows.external_app_ids:
-        db_session.execute(
-            delete(ExternalApp).where(ExternalApp.id.in_(rows.external_app_ids))
-        )
     if rows.integration_ids:
         db_session.execute(
             delete(Integration).where(Integration.id.in_(rows.integration_ids))
@@ -118,14 +108,12 @@ def _integration(
     created: Created,
     kind: IntegrationKind,
     *,
-    external_app_id: int | None = None,
     tool_id: int | None = None,
 ) -> Integration:
     integration = Integration(
         kind=kind,
         name=f"sync-{uuid4().hex[:8]}",
         auth_mode=IntegrationAuthMode.NONE,
-        external_app_id=external_app_id,
         tool_id=tool_id,
     )
     db_session.add(integration)
@@ -156,27 +144,6 @@ def _openapi_tool(db_session: Session, created: Created) -> tuple[Integration, T
     created.api_app_ids.append(integration.api_app_id)
     db_session.commit()
     return integration, tool
-
-
-def _external_app(
-    db_session: Session,
-    created: Created,
-    app_type: ExternalAppType,
-    patterns: list[str],
-) -> tuple[Integration, ExternalApp]:
-    app = ExternalApp(
-        name=f"app-{uuid4().hex[:8]}",
-        app_type=app_type,
-        upstream_url_patterns=patterns,
-    )
-    db_session.add(app)
-    db_session.flush()
-    created.external_app_ids.append(app.id)
-    integration = _integration(
-        db_session, created, IntegrationKind.API, external_app_id=app.id
-    )
-    db_session.commit()
-    return integration, app
 
 
 def _snapshot(db_session: Session, integration_id: int) -> Snapshot:
@@ -277,58 +244,6 @@ def test_openapi_sync_reads_the_settings_committed_before_its_lock(
     assert set(_snapshot(db_session, integration.id)) == {"listOrders", "createOrder"}
 
 
-def test_preset_discover_actions_equal_the_catalog(
-    db_session: Session, created: Created
-) -> None:
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.LINEAR, [r"https://api\.linear\.app/.*"]
-    )
-
-    specs = ApiKindHandler().discover_actions(integration, db_session)
-
-    *catalog_specs, other = specs
-    catalog = get_endpoint_catalog(ExternalAppType.LINEAR)
-    assert [(s.key, s.display_name, s.description) for s in catalog_specs] == [
-        (e.id.value, e.normalised_name, e.description) for e in catalog
-    ]
-    assert [s.read_only for s in catalog_specs] == [
-        e.default_policy is ActionPolicy.ALWAYS for e in catalog
-    ]
-    assert other.key == OTHER_REQUEST_ACTION_KEY
-    assert other.default_policy is IntegrationActionPolicyValue.ASK
-
-
-def test_preset_sync_is_idempotent(db_session: Session, created: Created) -> None:
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.LINEAR, [r"https://api\.linear\.app/.*"]
-    )
-
-    first = _assert_idempotent(db_session, integration)
-
-    assert set(first) == {
-        e.id.value for e in get_endpoint_catalog(ExternalAppType.LINEAR)
-    } | {OTHER_REQUEST_ACTION_KEY}
-    assert all(
-        a.source is IntegrationActionSource.EXTERNAL_APP
-        for a in list_integration_actions(integration.id, db_session)
-    )
-
-
-def test_custom_app_sync_writes_one_other_request_action(
-    db_session: Session, created: Created
-) -> None:
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
-
-    first = _assert_idempotent(db_session, integration)
-
-    assert list(first) == ["unspecified"]
-    (action,) = list_integration_actions(integration.id, db_session)
-    assert action.display_name == integration.name
-    assert action.default_policy is IntegrationActionPolicyValue.ASK
-
-
 def _spec(key: str, description: str) -> IntegrationActionSpec:
     return IntegrationActionSpec(
         key=key,
@@ -343,9 +258,7 @@ def _spec(key: str, description: str) -> IntegrationActionSpec:
 def test_replace_keeps_other_sources_and_first_duplicate(
     db_session: Session, created: Created
 ) -> None:
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
+    integration, _tool = _openapi_tool(db_session, created)
     db_session.add(
         IntegrationAction(
             integration_id=integration.id,
@@ -373,9 +286,7 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
     db_session: Session, created: Created
 ) -> None:
     # The source of the actions, not the integration's kind, picks the rules.
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
+    integration, _tool = _openapi_tool(db_session, created)
     for key in ("search", "delete_all"):
         db_session.add(
             IntegrationAction(
@@ -469,9 +380,7 @@ def test_replace_keep_missing_makes_an_action_only_more_cautious(
     new_policy: IntegrationActionPolicyValue,
     expected: tuple[bool | None, IntegrationActionPolicyValue],
 ) -> None:
-    integration, _app = _external_app(
-        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
-    )
+    integration, _tool = _openapi_tool(db_session, created)
     db_session.add(
         IntegrationAction(
             integration_id=integration.id,

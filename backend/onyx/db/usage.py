@@ -299,10 +299,13 @@ def count_stored_upload_bytes(db_session: Session) -> int:
 
 
 def count_mcp_servers(db_session: Session) -> int:
-    """How many MCP servers the tenant has added. Onyx adds none itself."""
+    """How many MCP servers the tenant has added: its MCP integrations that
+    are not catalog apps. The catalog apps that admins set up do not
+    count."""
     total = db_session.scalar(
         select(func.count(Integration.id)).where(
-            Integration.kind == IntegrationKind.MCP
+            Integration.kind == IntegrationKind.MCP,
+            Integration.mcp_app.is_(None),
         )
     )
     return int(total or 0)
@@ -310,12 +313,10 @@ def count_mcp_servers(db_session: Session) -> int:
 
 def count_custom_apis(db_session: Session) -> int:
     """How many custom APIs the tenant has added: OpenAPI integrations (REST
-    without a spec too) and GraphQL integrations. Catalog presets, which
-    point at an external app, do not count."""
+    without a spec too) and GraphQL integrations."""
     total = db_session.scalar(
         select(func.count(Integration.id)).where(
             Integration.kind == IntegrationKind.API,
-            Integration.external_app_id.is_(None),
             or_(Integration.tool_id.is_not(None), Integration.api_app_id.is_not(None)),
         )
     )

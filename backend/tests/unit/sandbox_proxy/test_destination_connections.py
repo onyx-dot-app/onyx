@@ -478,7 +478,6 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 usable, "list_mcp_server_urls", lambda *_: [(1, server_url)]
             )
             monkeypatch.setattr(usable, "list_api_apps", lambda *_: [])
-            monkeypatch.setattr(usable, "list_external_apps", lambda *_: [])
             monkeypatch.setattr(
                 integration_resolver, "get_integration_by_id", lambda *_: integration
             )
