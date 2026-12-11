@@ -85,7 +85,13 @@ class FakeArchiveStore(SessionArchiveStore):
         self.download_tenants: list[str | None] = []
         self.on_presign: Callable[[], None] | None = None
 
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self,
+        *,
+        size: int,
+        sha256: str,
+        session_id: UUID,  # noqa: ARG002
+    ) -> tuple[str, PresignedRequest]:
         self.presign_tenants.append(CURRENT_TENANT_ID_CONTEXTVAR.get())
         time.sleep(self.presign_delay_seconds)
         if self.on_presign is not None:

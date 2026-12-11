@@ -125,14 +125,20 @@ def get_retained_session_ids(db_session: Session, session_ids: list[UUID]) -> se
 
 
 def schedule_archive_deletes__no_commit(
-    db_session: Session, file_ids: list[str], delete_after: datetime.datetime
+    db_session: Session,
+    file_ids: list[str],
+    delete_after: datetime.datetime,
+    session_id: UUID | None = None,
 ) -> None:
     """Record archives for the cleanup task. A file ID that has a row keeps
-    the earlier time."""
+    the earlier time and takes the new `session_id`."""
     if not file_ids:
         return
     stmt = pg_insert(SandboxArchiveCleanup).values(
-        [{"file_id": f, "delete_after": delete_after} for f in set(file_ids)]
+        [
+            {"file_id": f, "delete_after": delete_after, "session_id": session_id}
+            for f in set(file_ids)
+        ]
     )
     db_session.execute(
         stmt.on_conflict_do_update(
@@ -140,7 +146,8 @@ def schedule_archive_deletes__no_commit(
             set_={
                 "delete_after": func.least(
                     SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
-                )
+                ),
+                "session_id": stmt.excluded.session_id,
             },
         )
     )
@@ -154,12 +161,11 @@ def remove_archive_cleanup__no_commit(db_session: Session, file_id: str) -> None
 
 def get_due_archive_cleanups(
     db_session: Session, now: datetime.datetime, limit: int
-) -> list[str]:
-    return list(
-        db_session.scalars(
-            select(SandboxArchiveCleanup.file_id)
-            .where(SandboxArchiveCleanup.delete_after <= now)
-            .order_by(SandboxArchiveCleanup.delete_after)
-            .limit(limit)
-        ).all()
-    )
+) -> list[tuple[str, UUID | None]]:
+    rows = db_session.execute(
+        select(SandboxArchiveCleanup.file_id, SandboxArchiveCleanup.session_id)
+        .where(SandboxArchiveCleanup.delete_after <= now)
+        .order_by(SandboxArchiveCleanup.delete_after)
+        .limit(limit)
+    ).all()
+    return [(row.file_id, row.session_id) for row in rows]

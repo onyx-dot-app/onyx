@@ -27,6 +27,7 @@ def upgrade() -> None:
             nullable=False,
             index=True,
         ),
+        sa.Column("session_id", sa.UUID(), nullable=True),
     )
 
 

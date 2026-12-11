@@ -217,7 +217,9 @@ class SessionArchiveStore(ArchiveStorage):
     through presigned URLs."""
 
     @abc.abstractmethod
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self, *, size: int, sha256: str, session_id: UUID
+    ) -> tuple[str, PresignedRequest]:
         """A pending upload ID and its PUT request."""
 
     @abc.abstractmethod
@@ -241,7 +243,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
     def __init__(self, store: PresignableFileStore) -> None:
         self._store = store
 
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self, *, size: int, sha256: str, session_id: UUID
+    ) -> tuple[str, PresignedRequest]:
         upload = self._store.presign_upload(
             display_name=ARCHIVE_DISPLAY_NAME,
             file_origin=FileOrigin.SANDBOX_SNAPSHOT,
@@ -250,7 +254,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
             sha256=sha256,
         )
         schedule_archive_deletes(
-            [upload.file_id], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS
+            [upload.file_id],
+            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
         )
         return upload.pending_upload_id, _agent_request(upload.request)
 
@@ -359,7 +365,7 @@ class AgentSessionTransfer(SessionTransfer):
             if cancelled is not None and cancelled():
                 raise HostAgentCallCancelledError()
             pending_id, request = self._store.presign_upload(
-                size=capture.size_bytes, sha256=capture.sha256
+                size=capture.size_bytes, sha256=capture.sha256, session_id=session_id
             )
             self._agent.upload_capture(
                 capture_id=capture.capture_id, request=request, cancelled=cancelled
@@ -465,14 +471,11 @@ def save_session(
                 "plain_sha256": captured.plain_sha256,
             }
         )
+    # A failed write can still have committed, so the upload's cleanup row
+    # stays until this write is known; the cleanup task keeps a named archive.
+    set_session_save(cache, session_id, save)
     if save.file_id is not None:
         forget_archive(save.file_id)
-    try:
-        set_session_save(cache, session_id, save)
-    except Exception:
-        if save.file_id is not None:
-            schedule_archive_deletes([save.file_id])
-        raise
     try:
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
@@ -549,19 +552,21 @@ def delete_session_archives(
     sandbox_id: UUID,
     session_id: UUID,
 ) -> None:
-    """Delete a session's archive, then its save record. Mark the session or
-    sandbox purged first. A failed delete raises and keeps the record, so a
-    later purge can try again."""
+    """Delete a session's save record, then its archive. Mark the session or
+    sandbox purged first. A failed delete raises; the cleanup task deletes
+    the archive later, and no record names it meanwhile."""
     save = get_session_save(cache, session_id)
+    if save is not None and save.file_id is not None and store is None:
+        raise SessionSaveError(
+            f"archive {save.file_id} of session {session_id} not deleted: "
+            "the file store cannot sign URLs"
+        )
     if save is not None and save.file_id is not None:
-        if store is None:
-            raise SessionSaveError(
-                f"archive {save.file_id} of session {session_id} not deleted: "
-                "the file store cannot sign URLs"
-            )
-        store.delete(save.file_id)
+        schedule_archive_deletes([save.file_id])
     pop_session_save(cache, session_id)
     remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
+    if store is not None and save is not None and save.file_id is not None:
+        store.delete(save.file_id)
 
 
 def restore_session(

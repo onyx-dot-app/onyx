@@ -8761,6 +8761,8 @@ class SandboxArchiveCleanup(Base):
     delete_after: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+    # Set for an upload: the archive stays while this session's save names it.
+    session_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
 
 class Artifact(Base):

@@ -46,9 +46,13 @@ class FileStoreArchives(ArchiveStorage):
     def __init__(self, store: FileStore) -> None:
         self._store = store
 
-    def save(self, data: IO[bytes]) -> str:
+    def save(self, data: IO[bytes], session_id: UUID) -> str:
         file_id = str(uuid.uuid4())
-        schedule_archive_deletes([file_id], delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS)
+        schedule_archive_deletes(
+            [file_id],
+            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
         return self._store.save_file(
             content=data,
             display_name=ARCHIVE_DISPLAY_NAME,
@@ -112,7 +116,7 @@ class FileStoreSessionTransfer(SessionTransfer):
                     f"the archive of session {session_id} does not match its summary"
                 )
             spool.seek(0)
-            file_id = self._archives.save(spool)
+            file_id = self._archives.save(spool, session_id)
         return CapturedArchive(
             file_id=file_id,
             size_bytes=size,
