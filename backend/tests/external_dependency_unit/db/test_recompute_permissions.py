@@ -5,10 +5,14 @@ from collections.abc import Generator
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select, update
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.user_group import set_group_permissions_bulk__no_commit
+from ee.onyx.db.user_group import (
+    set_group_manager__no_commit,
+    set_group_permissions_bulk__no_commit,
+)
 from onyx.auth.permissions import NON_TOGGLEABLE_PERMISSIONS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType, Permission
@@ -214,4 +218,113 @@ def test_user_joining_basic_during_a_basic_grant_change_gets_the_grant(
         db_session.commit()
         joined_users = [db_session.get(User, user_id) for user_id in joined_ids]
         delete_test_user(db_session, *[u for u in joined_users if u is not None])
+        db_session.commit()
+
+
+def test_concurrent_manager_changes_of_one_member_both_commit(
+    db_session: Session, basic_member_in_group: tuple[User, UserGroup]
+) -> None:
+    """Two admins change the manager flag of one member at once. The second
+    writes the membership row before it takes the permission lock, so it waits
+    for the first and does not hold the lock that the first needs."""
+    user, group = basic_member_in_group
+    user_id, group_id = user.id, group.id
+
+    def make_manager() -> None:
+        with get_session_with_current_tenant() as session:
+            set_group_manager__no_commit(
+                session, user_id=user_id, group_id=group_id, is_manager=True
+            )
+            session.commit()
+
+    db_session.execute(
+        update(User__UserGroup)
+        .where(
+            User__UserGroup.user_id == user_id,
+            User__UserGroup.user_group_id == group_id,
+        )
+        .values(is_manager=False)
+    )
+    manager_change = run_in_background(make_manager)
+    wait_for_lock_waiter(db_session)
+    recompute_user_permissions__no_commit(user_id, db_session)
+    db_session.commit()
+    wait_on_background(manager_change)
+
+    db_session.refresh(user)
+    assert user.is_group_manager is True
+
+
+def test_recompute_writes_every_user_in_one_update(db_session: Session) -> None:
+    """One UPDATE writes the permissions and manager flag of every user, so
+    the permission lock is held briefly on large tenants."""
+    member = create_test_user(db_session, "bulk_member", assign_default_group=False)
+    manager = create_test_user(db_session, "bulk_manager", assign_default_group=False)
+    service_account = create_test_user(
+        db_session,
+        "bulk_service",
+        assign_default_group=False,
+        account_type=AccountType.SERVICE_ACCOUNT,
+    )
+    group = UserGroup(name=f"bulk-{member.id.hex[:10]}")
+    db_session.add(group)
+    db_session.flush()
+    db_session.add_all(
+        [
+            User__UserGroup(user_id=member.id, user_group_id=group.id),
+            User__UserGroup(
+                user_id=manager.id, user_group_id=group.id, is_manager=True
+            ),
+        ]
+    )
+    set_group_permissions_bulk__no_commit(
+        group.id, {Permission.MANAGE_CONNECTORS}, member.id, db_session
+    )
+    db_session.execute(
+        update(User)
+        .where(User.id.in_([member.id, manager.id, service_account.id]))  # ty: ignore[unresolved-attribute]
+        .values(effective_permissions=[], is_group_manager=False)
+    )
+    db_session.commit()
+
+    user_updates: list[str] = []
+
+    def count_user_updates(
+        _conn: Connection,
+        _cursor: object,
+        statement: str,
+        *_args: object,
+    ) -> None:
+        if statement.startswith('UPDATE "user"'):
+            user_updates.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count_user_updates)
+    try:
+        recompute_user_permissions__no_commit(
+            [member.id, manager.id, service_account.id], db_session
+        )
+        db_session.commit()
+    finally:
+        event.remove(engine, "before_cursor_execute", count_user_updates)
+
+    try:
+        assert len(user_updates) == 1
+        for user in (member, manager, service_account):
+            db_session.refresh(user)
+        assert member.effective_permissions == [Permission.MANAGE_CONNECTORS.value]
+        assert member.is_group_manager is False
+        assert manager.effective_permissions == [Permission.MANAGE_CONNECTORS.value]
+        assert manager.is_group_manager is True
+        assert service_account.effective_permissions == ["write:chat"]
+        assert service_account.is_group_manager is False
+    finally:
+        db_session.execute(
+            delete(PermissionGrant).where(PermissionGrant.group_id == group.id)
+        )
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == group.id)
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
+        delete_test_user(db_session, member, manager, service_account)
         db_session.commit()

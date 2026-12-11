@@ -11,7 +11,9 @@ from collections import defaultdict
 from collections.abc import Iterable
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Boolean, column, func, select, update, values
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import AccountType, Permission
@@ -55,6 +57,10 @@ def lock_permission_recompute(db_session: Session) -> None:
     back. Every grant change and every recompute takes it, so a recompute reads
     the grants and memberships that the transactions before it committed, and
     none writes a stale set over a newer one."""
+    # Membership and grant writes go before the lock, as in callers that commit
+    # them first. A lock-only query does not autoflush, and a pending write that
+    # flushed after the lock could wait on a row whose holder waits on this lock.
+    db_session.flush()
     db_session.execute(
         select(
             func.pg_advisory_xact_lock(
@@ -155,16 +161,32 @@ def recompute_user_permissions__no_commit(
         if uid is not None
     }
 
-    for uid, perms in perms_by_user.items():
-        perms |= role_derived_by_user.get(str(uid).lower(), set())
-        db_session.execute(
-            update(User)
-            .where(User.id == uid)  # ty: ignore[invalid-argument-type]
-            .values(
-                effective_permissions=sorted(perms),
-                is_group_manager=str(uid) in manager_uids,
+    # One statement for every user, so the lock above is held briefly on large
+    # tenants. "fetch" expires the matched users in this session.
+    recomputed = values(
+        column("id", PGUUID(as_uuid=True)),
+        column("effective_permissions", JSONB),
+        column("is_group_manager", Boolean),
+        name="recomputed",
+    ).data(
+        [
+            (
+                uid,
+                sorted(perms | role_derived_by_user.get(str(uid).lower(), set())),
+                str(uid) in manager_uids,
             )
+            for uid, perms in perms_by_user.items()
+        ]
+    )
+    db_session.execute(
+        update(User)
+        .where(User.id == recomputed.c.id)  # ty: ignore[invalid-argument-type]
+        .values(
+            effective_permissions=recomputed.c.effective_permissions,
+            is_group_manager=recomputed.c.is_group_manager,
         )
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 def recompute_permissions_for_group__no_commit(
