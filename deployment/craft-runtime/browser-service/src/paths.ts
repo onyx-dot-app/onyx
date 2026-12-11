@@ -103,7 +103,7 @@ const bytesIn = async (dir: string): Promise<number> => {
   return total;
 };
 
-export const copyChatFiles = async (
+const copyChatFilesNow = async (
   root: string,
   chat: string,
   relatives: ReadonlyArray<string>,
@@ -117,7 +117,16 @@ export const copyChatFiles = async (
     for (const relative of relatives) {
       const full = await resolveInChat(root, chat, relative);
       // O_NONBLOCK: a FIFO in place of the file must not block the open.
-      const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK);
+      const source = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK).catch(
+        (error: unknown) => {
+          if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+          // The browser runs as another user than the chat's commands.
+          throw new OperationError(
+            "invalid_argument",
+            `The browser cannot read ${relative.slice(0, MAX_ECHO_CHARS)}. Make it readable first, for example: chmod a+r ${relative.slice(0, MAX_ECHO_CHARS)}`,
+          );
+        },
+      );
       let folder: string | null = null;
       try {
         const stat = await source.stat();
@@ -149,6 +158,27 @@ export const copyChatFiles = async (
     throw error;
   }
   return copies;
+};
+
+// Copies into one folder run one at a time, so each counts the copies of the one before.
+const folderQueues = new Map<string, Promise<unknown>>();
+
+export const copyChatFiles = (
+  root: string,
+  chat: string,
+  relatives: ReadonlyArray<string>,
+  dir: string,
+  options: { readonly maxBytes: number; readonly signal: AbortSignal },
+): Promise<Array<string>> => {
+  const run = (folderQueues.get(dir) ?? Promise.resolve()).then(() =>
+    copyChatFilesNow(root, chat, relatives, dir, options),
+  );
+  const settled = run.catch(() => {});
+  folderQueues.set(dir, settled);
+  void settled.then(() => {
+    if (folderQueues.get(dir) === settled) folderQueues.delete(dir);
+  });
+  return run;
 };
 
 /** Deletes upload copies that no upload uses: each sits alone in its own folder. */

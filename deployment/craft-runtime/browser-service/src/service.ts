@@ -688,6 +688,13 @@ export class BrowserService {
   }
 
   /** The tab's private folder of upload copies, which Chrome reads until the tab closes. */
+  private async copyUploads(tab: Tab, paths: ReadonlyArray<string>, signal: AbortSignal) {
+    return copyChatFiles(this.sessionsRoot, tab.chat.id, paths, await this.uploadDir(tab), {
+      maxBytes: UPLOAD_MAX_BYTES,
+      signal,
+    });
+  }
+
   private async uploadDir(tab: Tab) {
     const dir = NodePath.join(this.downloadDir, `uploads-${tab.id}`);
     await NodeFSP.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -1029,10 +1036,7 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const copies = await copyChatFiles(this.sessionsRoot, tab.chat.id, paths, await this.uploadDir(tab), {
-          maxBytes: UPLOAD_MAX_BYTES,
-          signal: AbortSignal.timeout(remainingMs(deadlineMs)),
-        });
+        const copies = await this.copyUploads(tab, paths, AbortSignal.timeout(remainingMs(deadlineMs)));
         try {
           await this.uploadFiles(tab, { ...target, paths: copies, timeoutMs });
         } catch (error) {
@@ -1609,11 +1613,11 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await copyChatFiles(this.sessionsRoot, chat.id, paths, await this.uploadDir(tab), {
-          maxBytes: UPLOAD_MAX_BYTES,
-          signal: AbortSignal.timeout(UPLOAD_COPY_MS),
-        });
-        if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
+        const files = await this.copyUploads(tab, paths, AbortSignal.timeout(UPLOAD_COPY_MS));
+        if (!open || !offered()) {
+          await removeCopies(files);
+          throw new OperationError("failed", "That file picker is no longer open.");
+        }
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1)).catch(async (error: unknown) => {
             await removeCopies(files);

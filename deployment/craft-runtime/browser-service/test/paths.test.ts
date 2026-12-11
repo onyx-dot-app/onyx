@@ -70,3 +70,27 @@ test("a batch with a file that fails leaves no copies", async () => {
   await assert.rejects(copyChatFiles(root, CHAT, ["notes.bin", "missing.txt"], copies, options));
   assert.deepEqual(await NodeFSP.readdir(copies), []);
 });
+
+test("copies that run at the same time share the budget", async () => {
+  const root = await tempDir();
+  const chat = NodePath.join(root, CHAT);
+  const copies = await tempDir();
+  await NodeFSP.mkdir(chat);
+  await NodeFSP.writeFile(NodePath.join(chat, "a.bin"), Buffer.alloc(600));
+  await NodeFSP.writeFile(NodePath.join(chat, "b.bin"), Buffer.alloc(600));
+  const budget = { maxBytes: 1000, signal: AbortSignal.timeout(30_000) };
+  const results = await Promise.allSettled([
+    copyChatFiles(root, CHAT, ["a.bin"], copies, budget),
+    copyChatFiles(root, CHAT, ["b.bin"], copies, budget),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+});
+
+test("a file that the browser cannot read gets a way to fix it", { skip: process.getuid?.() === 0 }, async () => {
+  const root = await tempDir();
+  const chat = NodePath.join(root, CHAT);
+  const copies = await tempDir();
+  await NodeFSP.mkdir(chat);
+  await NodeFSP.writeFile(NodePath.join(chat, "private.txt"), "x", { mode: 0o000 });
+  await assert.rejects(copyChatFiles(root, CHAT, ["private.txt"], copies, options), /chmod a\+r private\.txt/);
+});
