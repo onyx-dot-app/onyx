@@ -9,18 +9,21 @@ const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
 
 export interface ThinkingSection {
   heading: string | null;
-  paragraphs: string[];
+  body: string;
 }
 
 function cleanHeading(raw: string): string {
-  return raw.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  const boldMatch = /^\*\*([^*\n]+)\*\*$/.exec(collapsed);
+  return boldMatch?.[1]?.trim() ?? collapsed;
 }
 
 /**
  * Splits reasoning into sections (each optionally opening with a standalone
- * bold line or markdown heading) and blank-line-separated paragraphs, keeping
- * fenced code blocks intact so `# comment` lines and blank lines inside code
- * are not treated as headings or paragraph breaks.
+ * bold line or markdown heading), keeping fenced code blocks intact so
+ * `# comment` lines inside code are not treated as headings. Each section's
+ * body stays intact as one markdown string so lists and reference links parse
+ * together.
  */
 export function parseThinkingSections(
   text: string,
@@ -34,20 +37,18 @@ export function parseThinkingSections(
   const lastLineIndex = lines.length - 1;
 
   const sections: ThinkingSection[] = [];
-  let current: ThinkingSection | null = null;
-  let paragraphLines: string[] = [];
+  let currentHeading: string | null = null;
+  let bodyLines: string[] = [];
+  let hasSection = false;
   let openFence: string | null = null;
 
-  const flushParagraph = () => {
-    if (paragraphLines.length === 0) return;
-    const paragraph = paragraphLines.join("\n").trim();
-    paragraphLines = [];
-    if (!paragraph) return;
-    if (current === null) {
-      current = { heading: null, paragraphs: [] };
-      sections.push(current);
-    }
-    current.paragraphs.push(paragraph);
+  const flushSection = () => {
+    const body = bodyLines.join("\n").trim();
+    bodyLines = [];
+    if (!hasSection && !body) return;
+    sections.push({ heading: currentHeading, body });
+    currentHeading = null;
+    hasSection = false;
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -67,17 +68,12 @@ export function parseThinkingSections(
       ) {
         openFence = null;
       }
-      paragraphLines.push(line);
+      bodyLines.push(line);
       continue;
     }
 
     if (openFence !== null) {
-      paragraphLines.push(line);
-      continue;
-    }
-
-    if (trimmed === "") {
-      flushParagraph();
+      bodyLines.push(line);
       continue;
     }
 
@@ -85,24 +81,25 @@ export function parseThinkingSections(
     // a sentence ("**Note:** the user..."), so wait for a newline or end.
     const isUnclosedStreamingLine =
       isStreaming && i === lastLineIndex && !hasTrailingNewline;
-    const headingMatch = !isUnclosedStreamingLine
-      ? SECTION_HEADING.exec(trimmed)
-      : null;
+    const headingMatch =
+      trimmed !== "" && !isUnclosedStreamingLine
+        ? SECTION_HEADING.exec(trimmed)
+        : null;
     const heading = headingMatch
       ? cleanHeading(headingMatch[1] ?? headingMatch[2] ?? "")
       : "";
 
     if (heading) {
-      flushParagraph();
-      current = { heading, paragraphs: [] };
-      sections.push(current);
+      flushSection();
+      currentHeading = heading;
+      hasSection = true;
       continue;
     }
 
-    paragraphLines.push(line);
+    bodyLines.push(line);
   }
 
-  flushParagraph();
+  flushSection();
   return sections;
 }
 
@@ -116,8 +113,8 @@ interface ThinkingBodyProps {
 
 /**
  * The body of a thinking step: optional bold/markdown section headings
- * (`secondary-action` in `text-04`) paired with blank-line-separated markdown
- * paragraphs (`secondary-body` in `text-03`).
+ * (`secondary-action` in `text-04`) paired with markdown body blocks
+ * (`secondary-body` in `text-03`).
  */
 export function ThinkingBody({
   displayContent,
@@ -132,22 +129,15 @@ export function ThinkingBody({
           <Section key={sectionIndex} alignItems="stretch" gap={1} height="fit">
             {section.heading && (
               <Text as="p" font="secondary-action" color="text-04">
-                {section.heading}
+                {markdown(section.heading)}
               </Text>
             )}
-            {section.paragraphs.length > 0 && (
-              <Section alignItems="stretch" gap={2} height="fit">
-                {section.paragraphs.map((paragraph, paragraphIndex) => (
-                  <Text
-                    key={paragraphIndex}
-                    as="p"
-                    font="secondary-body"
-                    color="text-03"
-                  >
-                    {markdown(paragraph)}
-                  </Text>
-                ))}
-              </Section>
+            {section.body && (
+              <div className="[&>div>*+*]:mt-2">
+                <Text as="div" font="secondary-body" color="text-03">
+                  {markdown(section.body)}
+                </Text>
+              </div>
             )}
           </Section>
         ))}

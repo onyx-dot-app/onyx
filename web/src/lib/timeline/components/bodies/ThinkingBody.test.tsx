@@ -21,26 +21,19 @@ const MULTI_SECTION_REASONING = [
 ].join("\n");
 
 describe("parseThinkingSections", () => {
-  it("splits multiple bold-headed sections and blank-line paragraphs", () => {
+  it("splits multiple bold-headed sections while keeping each section body intact", () => {
     expect(parseThinkingSections(MULTI_SECTION_REASONING)).toEqual([
       {
         heading: "Discovering Onyx's Essence",
-        paragraphs: [
-          "I've completed searches across internal documentation and the public web.",
-        ],
+        body: "I've completed searches across internal documentation and the public web.",
       },
       {
         heading: "Structuring Onyx's Core",
-        paragraphs: [
-          "I've confirmed that the majority of essential information is available.",
-          "My focus now is on structuring this data efficiently.",
-        ],
+        body: "I've confirmed that the majority of essential information is available.\n\nMy focus now is on structuring this data efficiently.",
       },
       {
         heading: "Verifying Onyx's Accuracy",
-        paragraphs: [
-          "I'm now cross-referencing the core details against cited sources.",
-        ],
+        body: "I'm now cross-referencing the core details against cited sources.",
       },
     ]);
   });
@@ -48,16 +41,16 @@ describe("parseThinkingSections", () => {
   it("splits markdown headings the same way as bold headings", () => {
     const text = "## First step\n\nBody one.\n\n### Second step\n\nBody two.";
     expect(parseThinkingSections(text)).toEqual([
-      { heading: "First step", paragraphs: ["Body one."] },
-      { heading: "Second step", paragraphs: ["Body two."] },
+      { heading: "First step", body: "Body one." },
+      { heading: "Second step", body: "Body two." },
     ]);
   });
 
   it("keeps bold text that opens a sentence inside the body", () => {
     const text = "**Note:** the user wants a list.\n\n**Next**\n\nCheck files.";
     expect(parseThinkingSections(text)).toEqual([
-      { heading: null, paragraphs: ["**Note:** the user wants a list."] },
-      { heading: "Next", paragraphs: ["Check files."] },
+      { heading: null, body: "**Note:** the user wants a list." },
+      { heading: "Next", body: "Check files." },
     ]);
   });
 
@@ -67,29 +60,26 @@ describe("parseThinkingSections", () => {
     expect(parseThinkingSections(text)).toEqual([
       {
         heading: "Writing script",
-        paragraphs: [
-          "```python\n# add totals\nx = 1\n\nprint(x)\n```",
-          "Done.",
-        ],
+        body: "```python\n# add totals\nx = 1\n\nprint(x)\n```\n\nDone.",
       },
     ]);
   });
 
   it("waits for a newline before promoting a streaming last line to a heading", () => {
     expect(parseThinkingSections("**Note:**", true)).toEqual([
-      { heading: null, paragraphs: ["**Note:**"] },
+      { heading: null, body: "**Note:**" },
     ]);
     expect(parseThinkingSections("**Note:**\n", true)).toEqual([
-      { heading: "Note:", paragraphs: [] },
+      { heading: "Note:", body: "" },
     ]);
     expect(parseThinkingSections("**Note:**", false)).toEqual([
-      { heading: "Note:", paragraphs: [] },
+      { heading: "Note:", body: "" },
     ]);
   });
 });
 
 describe("ThinkingBody", () => {
-  it("renders every section heading with the same heading style and separates paragraphs", () => {
+  it("renders every section heading with the same heading style and keeps body blocks together", () => {
     const { container } = render(
       <ThinkingBody
         content={MULTI_SECTION_REASONING}
@@ -99,19 +89,55 @@ describe("ThinkingBody", () => {
     );
 
     const headings = [
-      screen.getByText("Discovering Onyx's Essence"),
-      screen.getByText("Structuring Onyx's Core"),
-      screen.getByText("Verifying Onyx's Accuracy"),
+      screen.getByText("Discovering Onyx's Essence").closest("p"),
+      screen.getByText("Structuring Onyx's Core").closest("p"),
+      screen.getByText("Verifying Onyx's Accuracy").closest("p"),
     ];
     for (const heading of headings) {
-      expect(heading.tagName).toBe("P");
+      expect(heading).not.toBeNull();
       expect(heading).toHaveClass("font-secondary-action", "text-text-04");
     }
 
-    const paragraphs = container.querySelectorAll("p.font-secondary-body");
-    expect(paragraphs).toHaveLength(4);
-    for (const paragraph of paragraphs) {
-      expect(paragraph).toHaveClass("text-text-03");
+    const bodyBlocks = container.querySelectorAll("div.font-secondary-body");
+    expect(bodyBlocks).toHaveLength(3);
+    for (const block of bodyBlocks) {
+      expect(block).toHaveClass("text-text-03");
     }
+  });
+
+  it("preserves identifiers with underscores and links in promoted headings", () => {
+    const text =
+      "**Checking `user_id` via [docs](https://onyx.app)**\n\nLooks good.";
+    render(
+      <ThinkingBody content={text} displayContent={text} isStreaming={false} />
+    );
+
+    expect(screen.getByText("user_id").tagName).toBe("CODE");
+    const link = screen.getByRole("link", { name: "docs" });
+    expect(link).toHaveAttribute("href", "https://onyx.app");
+  });
+
+  it("preserves loose ordered lists and reference links within a section", () => {
+    const text = [
+      "**Reviewing steps**",
+      "",
+      "1. First item",
+      "",
+      "1. Second item with [Onyx][1]",
+      "",
+      "[1]: https://onyx.app",
+    ].join("\n");
+
+    const { container } = render(
+      <ThinkingBody content={text} displayContent={text} isStreaming={false} />
+    );
+
+    const lists = container.querySelectorAll("ol");
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.querySelectorAll("li")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Onyx" })).toHaveAttribute(
+      "href",
+      "https://onyx.app"
+    );
   });
 });
