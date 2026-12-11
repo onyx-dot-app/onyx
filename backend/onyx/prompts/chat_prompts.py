@@ -144,7 +144,7 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation, made from the user's own words where possible. Do not translate.
+Provide a short name for what the user asks you to do, in the words the user used to ask. Do not translate.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
