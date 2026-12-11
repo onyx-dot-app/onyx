@@ -2,7 +2,7 @@ import time
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -72,6 +72,7 @@ from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finis
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.key_value_store.factory import get_kv_store
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -92,21 +93,25 @@ def _perform_index_swap(
 
     Returns the old search settings if the swap was successful, otherwise None.
     """
-    # Startup and the indexing beat can both get here. The row lock serializes
-    # them, so nothing below may commit before the flip: a caller that waited
-    # then sees the committed flip, the row no longer matches FUTURE, and it
-    # does nothing. NO KEY UPDATE leaves inserts that reference the row (index
-    # attempts) unblocked.
+    # Startup and the indexing beat can both get here. The lock serializes them,
+    # so nothing below may commit before the flip: a caller that waited then
+    # reads the committed flip and does nothing. An advisory lock, not a row
+    # lock: an indexing batch takes a share lock on the FUTURE row while it
+    # holds the document rows that the INSTANT cleanup below deletes.
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"index_swap:{get_current_tenant_id()}")
+            )
+        )
+    )
     if (
         db_session.scalar(
-            select(SearchSettings.id)
-            .where(
-                SearchSettings.id == new_search_settings.id,
-                SearchSettings.status == IndexModelStatus.FUTURE,
+            select(SearchSettings.status).where(
+                SearchSettings.id == new_search_settings.id
             )
-            .with_for_update(key_share=True)
         )
-        is None
+        != IndexModelStatus.FUTURE
     ):
         return None
 

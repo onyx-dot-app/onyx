@@ -21,7 +21,10 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import AccountType
 from onyx.db.models import ApiKey, User
-from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.permissions import (
+    lock_permission_recompute,
+    recompute_user_permissions__no_commit,
+)
 from onyx.db.users import (
     UserDeleteCleanup,
     batch_get_user_groups,
@@ -219,6 +222,9 @@ def update_api_key(
     if api_key_user is None:
         raise RuntimeError("API Key does not have associated user.")
 
+    # Before the user row write: a recompute that holds this lock may be waiting
+    # to update the same row.
+    lock_permission_recompute(db_session)
     email_name = api_key_args.name or UNNAMED_KEY_PLACEHOLDER
     api_key_user.email = get_api_key_fake_email(email_name, str(api_key_user.id))
 
