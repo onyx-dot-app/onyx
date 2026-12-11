@@ -23,9 +23,7 @@ The rule, once:
   can run.
 - Version a user runs: the author and share recipients run current_version_id.
   Users who see the plugin only through the organization run
-  published_version_id, or current_version_id when it is empty. A share
-  recipient runs hooks only of the version that was current when they turned
-  the plugin on (``onyx.skills.hook_runtime``).
+  published_version_id, or current_version_id when it is empty.
 
 Each expression takes the plugin and marketplace entities (the classes or
 aliases of them) and a user id, which can be a value or a column, so one query
@@ -100,7 +98,6 @@ _POLICY_RANK: dict[PluginInstallationPolicy, int] = {
 }
 
 
-# The install settings of plugins that the organization installs.
 ORG_INSTALLED_POLICIES = frozenset(
     {PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT}
 )
@@ -463,17 +460,13 @@ class UserPluginState(BaseModel):
     usage: SkillUsage | None
     turned_on: bool
     enabled_at: datetime | None
-    # The plugin's current version when the user last turned it on.
     enabled_version_id: UUID | None
     shared_at: datetime
 
     @property
     def runs_current_hooks(self) -> bool:
-        """Whether the user runs the hooks of the version they get. A share
-        recipient who is not the author runs them only when that version was
-        current when they turned the plugin on, so a new upload cannot run
-        commands for them before they turn it on again. Plugins that the
-        organization installs are not pinned."""
+        """A share recipient runs hooks only of the version that they turned
+        on, so a new upload runs no commands before they turn it on again."""
         return (
             self.is_author
             or not self.shared

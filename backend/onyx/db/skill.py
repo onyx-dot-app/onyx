@@ -193,8 +193,6 @@ class SkillUserState(BaseModel):
     enabled: bool
     can_toggle: bool
     required: bool = False
-    # The plugin is on, but the hooks of its newer version do not run for
-    # this share recipient until they turn it on again.
     hooks_paused: bool = False
 
 
