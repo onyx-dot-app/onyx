@@ -450,7 +450,7 @@ def unchosen_chat_integrations(
 ) -> dict[int, AgentIntegration]:
     """The integrations that a chat of the default agent can ask the user to
     connect, though ``chat_integrations`` leaves them out: the user has access
-    and saved no on/off choice, no admin turned them off, and the user makes
+    and saved no on/off choice, and the user makes
     the sign-in from the connect card. A choice of "off" is kept. The chat of
     a scheduled run and another agent have none. ``links`` are the settings
     of the agent links by integration id, as for an integration that is on."""
@@ -462,7 +462,7 @@ def unchosen_chat_integrations(
     states = {
         state.integration_id: state
         for state in load_user_integration_states([user_id], db_session)
-        if not state.turned_on and state.choice is None and state.integration_enabled
+        if not state.turned_on and state.choice is None
     }
     return {
         integration.id: AgentIntegration(
@@ -627,13 +627,13 @@ def current_chat_action_policies(
 ) -> dict[str, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
-    without one) or turned off."""
+    without one)."""
     integration = (
         None
         if integration_id is None
         else get_integration_by_id(integration_id, db_session)
     )
-    if integration is None or not integration.enabled:
+    if integration is None:
         return None
     return resolve_chat_action_policies(
         db_session,

@@ -448,7 +448,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
         async with _upstream(address) as (port, requests):
             server_url = f"http://{_HOST}:{port}/mcp"
             integration = Integration(
-                id=1, kind=IntegrationKind.MCP, name="Private MCP", enabled=True
+                id=1, kind=IntegrationKind.MCP, name="Private MCP"
             )
             user = User(id=make_resolved_sandbox().user_id)
             for module in (request_evaluator, integration_resolver, usable):
@@ -461,15 +461,15 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             )
             monkeypatch.setattr(
                 request_evaluator,
-                "list_enabled_integrations_by_id",
+                "list_integrations_by_ids",
                 lambda *_args: [integration],
             )
             monkeypatch.setattr(mcp_kind, "list_integration_actions", lambda *_: [])
             monkeypatch.setattr(
-                usable, "list_enabled_mcp_server_urls", lambda *_: [(1, server_url)]
+                usable, "list_mcp_server_urls", lambda *_: [(1, server_url)]
             )
-            monkeypatch.setattr(usable, "list_enabled_api_apps", lambda *_: [])
-            monkeypatch.setattr(usable, "list_enabled_external_apps", lambda *_: [])
+            monkeypatch.setattr(usable, "list_api_apps", lambda *_: [])
+            monkeypatch.setattr(usable, "list_external_apps", lambda *_: [])
             monkeypatch.setattr(
                 integration_resolver, "get_integration_by_id", lambda *_: integration
             )

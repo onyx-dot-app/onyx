@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {Sem login} shared {{method, select, oauth2 {Conta da organização (OAuth)} api_key {Chave de API da organização} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Conta da organização}}} individual {{method, select, oauth2 {Cada usuário (OAuth)} api_key {Cada usuário (chave de API)} onyx_login {Login do Onyx} managed {Gerenciado pelo Onyx} other {Cada usuário}}} other {Desconhecido}}",
       "status": {
         "needsSetup": "Requer configuração",
-        "off": "Desativada",
         "needsReconnect": "Requer reconexão",
         "ready": "Pronta"
       },
@@ -10257,7 +10256,6 @@
             "title": "Este app usa padrões de URL",
             "description": "O Onyx não adiciona mais apps com padrões de URL. Para substituir este app, adicione um app REST personalizado para cada host que seus padrões de URL alcançam. Siga as etapas de configuração da documentação antes de excluir este app."
           },
-          "turnOn": "Ativar",
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Remover {url}",
@@ -16891,7 +16889,6 @@
         "turn_on": "Desativado",
         "sign_in": "Sem login",
         "no_access": "Sem acesso",
-        "turned_off": "Desativado pelo admin",
         "not_added": "Não adicionado",
         "not_supported": "Não compatível"
       },
@@ -17229,10 +17226,6 @@
         "label": "Sem acesso",
         "reason": "Sem acesso: esta integração não foi compartilhada com você.",
         "reasonOwner": "Sem acesso: {owner} não compartilhou com você."
-      },
-      "turned_off": {
-        "label": "Desativada",
-        "reason": "Desativada por um administrador."
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name} precisa de login.",
         "needs_admin": "{name} precisa que um administrador o reconecte.",
-        "disabled": "Um administrador desativou {name}.",
         "no_access": "{name} não está mais disponível para você.",
         "removed": "{name} foi excluído."
       },

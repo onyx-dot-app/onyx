@@ -64,12 +64,10 @@ def _integration(
     *,
     owner: User | None = None,
     policy: PluginInstallationPolicy = NOT_AVAILABLE,
-    enabled: bool = True,
 ) -> Integration:
     integration, _ = make_mcp_integration(db_session)
     integration.owner_user_id = owner.id if owner is not None else None
     integration.installation_policy = policy
-    integration.enabled = enabled
     db_session.commit()
     return integration
 
@@ -153,7 +151,7 @@ def test_private_integration_is_for_its_owner_and_its_shares(
         assert state.installation_policy == AVAILABLE
         assert state.is_owner is is_owner
         assert not state.for_everyone
-        assert (state.choice, state.turned_on, state.on) == (None, False, False)
+        assert (state.choice, state.turned_on) == (None, False)
 
 
 def test_group_row_with_no_permission_gives_only_its_setting(
@@ -170,7 +168,7 @@ def test_group_row_with_no_permission_gives_only_its_setting(
     state = _state(db_session, opened, member.id)
     assert state is not None
     assert (state.installation_policy, state.for_everyone) == (DEFAULT, False)
-    assert state.on
+    assert state.turned_on
 
 
 def test_most_open_setting_of_the_groups_wins(
@@ -253,7 +251,7 @@ def test_choice_under_each_setting(
     state = _state(db_session, integration, user.id)
     assert state is not None
     assert state.installation_policy == policy and state.for_everyone
-    assert (state.choice, state.turned_on, state.on) == (choice, turned_on, turned_on)
+    assert (state.choice, state.turned_on) == (choice, turned_on)
 
 
 def test_no_access_is_off_and_keeps_the_choice(db_session: Session) -> None:
@@ -266,23 +264,7 @@ def test_no_access_is_off_and_keeps_the_choice(db_session: Session) -> None:
     integration.installation_policy = AVAILABLE
     db_session.commit()
     state = _state(db_session, integration, user.id)
-    assert state is not None and state.choice is True and state.on
-
-
-def test_turned_off_integration_keeps_access_and_is_not_on(
-    db_session: Session,
-) -> None:
-    user = create_test_user(db_session, "access_turned_off")
-    integration = _integration(db_session, policy=REQUIRED, enabled=False)
-
-    assert _has_access(db_session, integration, user)
-    state = _state(db_session, integration, user.id)
-    assert state is not None
-    assert (state.turned_on, state.integration_enabled, state.on) == (
-        True,
-        False,
-        False,
-    )
+    assert state is not None and state.choice is True and state.turned_on
 
 
 def test_anonymous_user_gets_what_everyone_has(db_session: Session) -> None:
@@ -293,7 +275,7 @@ def test_anonymous_user_gets_what_everyone_has(db_session: Session) -> None:
 
     assert not _has_access(db_session, private, anonymous)
     state = _state(db_session, for_all, anonymous.id)
-    assert state is not None and state.for_everyone and state.on
+    assert state is not None and state.for_everyone and state.turned_on
 
 
 def test_states_of_many_users_in_one_read(db_session: Session) -> None:

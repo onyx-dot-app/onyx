@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {Aucune connexion} shared {{method, select, oauth2 {Compte de l’organisation (OAuth)} api_key {Clé API de l’organisation} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Compte de l’organisation}}} individual {{method, select, oauth2 {Chaque utilisateur (OAuth)} api_key {Chaque utilisateur (clé API)} onyx_login {Connexion Onyx} managed {Géré par Onyx} other {Chaque utilisateur}}} other {Inconnu}}",
       "status": {
         "needsSetup": "Configuration requise",
-        "off": "Désactivée",
         "needsReconnect": "Reconnexion requise",
         "ready": "Prête"
       },
@@ -10257,7 +10256,6 @@
             "title": "Cette app utilise des modèles d'URL",
             "description": "Onyx n'ajoute plus d'apps à modèles d'URL. Pour remplacer cette app, ajoutez une app REST personnalisée pour chaque hôte que ses modèles d'URL atteignent. Suivez les étapes de configuration de la documentation avant de supprimer cette app."
           },
-          "turnOn": "Activer",
           "linkedUrls": {
             "title": "Serveurs de plugins liés",
             "remove": "Retirer {url}",
@@ -16891,7 +16889,6 @@
         "turn_on": "Désactivé",
         "sign_in": "Non connecté",
         "no_access": "Pas d'accès",
-        "turned_off": "Désactivé par l'admin",
         "not_added": "Non ajouté",
         "not_supported": "Non pris en charge"
       },
@@ -17229,10 +17226,6 @@
         "label": "Aucun accès",
         "reason": "Aucun accès : cette intégration n'a pas été partagée avec vous.",
         "reasonOwner": "Aucun accès : {owner} ne l'a pas partagée avec vous."
-      },
-      "turned_off": {
-        "label": "Désactivée",
-        "reason": "Désactivée par un administrateur."
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name} nécessite une connexion.",
         "needs_admin": "{name} doit être reconnecté par un administrateur.",
-        "disabled": "Un administrateur a désactivé {name}.",
         "no_access": "{name} n’est plus disponible pour vous.",
         "removed": "{name} a été supprimé."
       },

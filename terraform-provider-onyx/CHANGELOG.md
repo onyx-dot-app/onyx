@@ -26,7 +26,7 @@ FEATURES:
 
 * **New resource:** `onyx_integration` (Onyx v5.1+). It manages an MCP server or an OpenAPI
   app on the integrations API (`/admin/integrations`), with its sign-in, organization
-  credentials, switch and install setting.
+  credentials and install setting.
 * **New resource:** `onyx_agent_label`.
 * **New data source:** `onyx_tools`. Use it to find built-in action ids for
   `onyx_agent.tool_ids`.

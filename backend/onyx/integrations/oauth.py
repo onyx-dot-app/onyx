@@ -140,11 +140,6 @@ def _check_may_connect(
     allow Manage actions."""
     if user.is_anonymous:
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Sign in to Onyx first.")
-    if not integration.enabled:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"An admin turned off {integration.name}.",
-        )
     if integration.auth_method is not IntegrationAuthMethod.OAUTH2:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

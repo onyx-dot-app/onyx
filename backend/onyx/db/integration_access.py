@@ -16,9 +16,6 @@ The rule, once:
 - Turned on: REQUIRED is on. DEFAULT is on unless the user turned it off.
   AVAILABLE is on only when the user turned it on. With no access, the
   integration is off; the saved choice stays.
-- On: turned on, and an admin did not turn the integration off
-  (integration.enabled). An integration that an admin turned off keeps its
-  access.
 
 The write functions flush and never commit.
 """
@@ -87,11 +84,6 @@ class UserIntegrationState(BaseModel):
     for_everyone: bool
     choice: bool | None
     turned_on: bool
-    integration_enabled: bool
-
-    @property
-    def on(self) -> bool:
-        return self.turned_on and self.integration_enabled
 
 
 def _user_integration_pairs(
@@ -114,7 +106,6 @@ def _user_integration_pairs(
         select(
             user_id.label("user_id"),
             Integration.id.label("integration_id"),
-            Integration.enabled.label("integration_enabled"),
             company_rank.label("company_rank"),
             func.coalesce(Integration.owner_user_id == user_id, False).label(
                 "is_owner"
@@ -155,7 +146,6 @@ def _user_integration_pairs(
         select(
             g.c.user_id,
             g.c.integration_id,
-            g.c.integration_enabled,
             g.c.is_owner,
             (g.c.company_rank > not_available).label("for_everyone"),
             with_share_floor(g.c.setting_rank, granted).label("rank"),
@@ -189,7 +179,6 @@ def load_user_integration_states(
             pairs.c.for_everyone,
             choice.label("choice"),
             enabled_under_setting(pairs.c.rank, choice).label("turned_on"),
-            pairs.c.integration_enabled,
         )
         .outerjoin(
             UserIntegrationPreference,
@@ -209,7 +198,6 @@ def load_user_integration_states(
             for_everyone=bool(row.for_everyone),
             choice=row.choice,
             turned_on=bool(row.turned_on),
-            integration_enabled=bool(row.integration_enabled),
         )
         for row in db_session.execute(stmt).all()
     ]

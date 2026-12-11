@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "status": {
         "needsSetup": "要セットアップ",
-        "off": "オフ",
         "needsReconnect": "要再接続",
         "ready": "準備完了"
       },
@@ -10257,7 +10256,6 @@
             "title": "このアプリは URL パターンを使用しています",
             "description": "Onyx は URL パターンのアプリを追加しなくなりました。このアプリを置き換えるには、URL パターンが対象とするホストごとにカスタム REST アプリを追加してください。このアプリを削除する前に、ドキュメントのセットアップ手順を実施してください。"
           },
-          "turnOn": "オンにする",
           "linkedUrls": {
             "title": "リンクされたプラグインサーバー",
             "remove": "{url} を削除",
@@ -16891,7 +16889,6 @@
         "turn_on": "オフ",
         "sign_in": "未サインイン",
         "no_access": "アクセス権なし",
-        "turned_off": "管理者がオフに設定",
         "not_added": "未追加",
         "not_supported": "非対応"
       },
@@ -17229,10 +17226,6 @@
         "label": "アクセス権なし",
         "reason": "アクセス権なし: この統合はあなたと共有されていません。",
         "reasonOwner": "アクセス権なし: {owner}はあなたと共有していません。"
-      },
-      "turned_off": {
-        "label": "オフ",
-        "reason": "管理者がオフにしました。"
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name}にはサインインが必要です。",
         "needs_admin": "{name}は管理者による再接続が必要です。",
-        "disabled": "管理者が{name}をオフにしました。",
         "no_access": "{name}は利用できなくなりました。",
         "removed": "{name}は削除されました。"
       },

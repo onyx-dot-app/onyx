@@ -1423,7 +1423,7 @@ def update_integration__no_commit(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Onyx provides the sign-in and settings of this app. You can change "
-            "its name, description, switch and Always allow setting.",
+            "its name, description and Always allow setting.",
         )
     stored_client = get_oauth_client(db_session, integration.id, for_update=True)
     before = sign_in_settings_for(
@@ -1439,8 +1439,6 @@ def update_integration__no_commit(
         rename_kind_row__no_commit(integration, name, db_session)
     if "description" in fields:
         integration.description = request.description
-    if "enabled" in fields and request.enabled is not None:
-        integration.enabled = request.enabled
     if (
         "users_can_save_always_allow" in fields
         and request.users_can_save_always_allow is not None
@@ -1600,7 +1598,6 @@ def delete_integration_for_user__no_commit(
 
 def member_state(
     state: UserIntegrationState | None,
-    integration: Integration,
     status: IntegrationStatus,
 ) -> MemberIntegrationState:
     """The one rule for what a user gets from an integration. ``state`` is
@@ -1608,8 +1605,6 @@ def member_state(
     for the user."""
     if state is None:
         return MemberIntegrationState.NO_ACCESS
-    if not integration.enabled:
-        return MemberIntegrationState.TURNED_OFF
     if not state.turned_on:
         return MemberIntegrationState.TURN_ON
     if status.state is not ConnectionState.CONNECTED:
@@ -1631,7 +1626,7 @@ def _access_views(
     for integration in integrations:
         state = states.get(integration.id)
         views[integration.id] = IntegrationAccess(
-            state=member_state(state, integration, statuses[integration.id]),
+            state=member_state(state, statuses[integration.id]),
             installation_policy=(
                 state.installation_policy
                 if state is not None
@@ -1828,7 +1823,6 @@ def _admin_views(
                 name=integration.name,
                 description=integration.description,
                 preset_id=preset_id,
-                enabled=integration.enabled,
                 auth_mode=integration.auth_mode,
                 auth_method=integration.auth_method,
                 installation_policy=integration.installation_policy,
@@ -2212,13 +2206,8 @@ def check_chat_can_use(
     loads them first, as after a sign-in, so a load that failed then gets
     another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if (
-        integration is None
-        # An admin turned it off: no chat gets its tools, whatever its sign-in.
-        or not integration.enabled
-        or isinstance(
-            resolve_call_credentials(integration, user, db_session), ConnectionProblem
-        )
+    if integration is None or isinstance(
+        resolve_call_credentials(integration, user, db_session), ConnectionProblem
     ):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:
@@ -2322,9 +2311,8 @@ def _member_views(
 def list_member_integrations(
     user: User, db_session: Session
 ) -> list[MemberIntegration]:
-    """Each integration the user has access to, also one that an admin
-    turned off (``access.state`` is ``turned_off``), and each one an admin
-    made available only to groups the user is not in (``no_access``)."""
+    """Each integration the user has access to, and each one an admin made
+    available only to groups the user is not in (``no_access``)."""
     states = _integration_states(user, db_session)
     return _member_views(
         user,
@@ -2494,17 +2482,12 @@ def set_action_grants__no_commit(
 
 
 def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOption]:
-    """Each integration that the user has access to and that an admin did
-    not turn off, in name order."""
-    enabled = [
-        integration
-        for integration in list_integrations_by_ids(
-            list(_integration_states(user, db_session)), db_session
-        )
-        if integration.enabled
-    ]
-    shapes = _shapes(enabled, _external_apps(enabled, db_session), skip_unknown=True)
-    integrations = [i for i in enabled if i.id in shapes]
+    """Each integration that the user has access to, in name order."""
+    listed = list_integrations_by_ids(
+        list(_integration_states(user, db_session)), db_session
+    )
+    shapes = _shapes(listed, _external_apps(listed, db_session), skip_unknown=True)
+    integrations = [i for i in listed if i.id in shapes]
     integration_ids = [integration.id for integration in integrations]
     actions = integration_actions_by_id(integration_ids, db_session)
     admin_rows = list_admin_policy_rows(db_session, integration_ids)

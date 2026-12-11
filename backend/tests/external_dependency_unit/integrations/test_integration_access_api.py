@@ -4,6 +4,7 @@ switch, the install setting, the shares, publishing and the member states."""
 
 import json
 from collections.abc import Generator
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -20,10 +21,12 @@ from onyx.db.enums import (
 )
 from onyx.db.models import Integration, Persona, User, User__UserGroup, UserGroup
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import github_auth
 from onyx.integrations.models import ActionSettings, LinkValue
 from onyx.integrations.policy import agent_link_settings_by_integration
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
+    ConnectionFieldsRequest,
     IntegrationAccess,
     IntegrationCreate,
     IntegrationEnableRequest,
@@ -31,7 +34,6 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
     IntegrationInstallationPolicy,
     IntegrationSharesUpdate,
-    IntegrationUpdate,
     MemberIntegrationState,
     OpenApiConfigInput,
 )
@@ -119,6 +121,46 @@ def _create(
     )
     created.append(detail.id)
     return detail.id
+
+
+def test_the_github_credential_needs_access_to_the_integration(
+    db_session: Session,
+    admin: User,
+    member: User,
+    created: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The organization connection of an integration that is Not available
+    is not for a user with no access."""
+    detail = admin_api.create_integration(
+        IntegrationCreate(
+            for_organization=True,
+            name=f"github-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.SHARED,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+            config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
+        ),
+        admin,
+        db_session,
+    )
+    created.append(detail.id)
+    admin_api.save_organization_connection(
+        detail.id, ConnectionFieldsRequest(fields={"api_key": "k"}), admin, db_session
+    )
+    integration = db_session.get(Integration, detail.id)
+    monkeypatch.setattr(
+        github_auth, "get_built_in_external_app", lambda *_: SimpleNamespace(id=1)
+    )
+    monkeypatch.setattr(
+        github_auth, "get_integration_by_kind_row", lambda *_: integration
+    )
+
+    _set_policy(admin, detail.id, PluginInstallationPolicy.NOT_AVAILABLE, db_session)
+    assert github_auth.github_authorization_for(member.id, db_session) is None
+
+    _set_policy(admin, detail.id, PluginInstallationPolicy.AVAILABLE, db_session)
+    assert github_auth.github_authorization_for(member.id, db_session) == "Bearer k"
 
 
 def _member_access(
@@ -355,7 +397,7 @@ def test_member_cannot_switch_an_integration_with_no_access(
         db_session.rollback()
 
 
-def test_a_row_gives_each_of_the_five_states(
+def test_a_row_gives_each_of_the_four_states(
     db_session: Session,
     admin: User,
     scoped: User,
@@ -377,11 +419,6 @@ def test_a_row_gives_each_of_the_five_states(
     assert _set_enabled(member, needs_key, True, db_session).state is (
         MemberIntegrationState.SIGN_IN
     )
-
-    admin_api.update_integration(
-        no_sign_in, IntegrationUpdate(enabled=False), admin, db_session
-    )
-    assert state(no_sign_in) is MemberIntegrationState.TURNED_OFF
 
     assert state(private_id) is None
     admin_rows = {

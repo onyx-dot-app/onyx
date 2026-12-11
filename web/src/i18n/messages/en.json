@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "status": {
         "needsSetup": "Needs setup",
-        "off": "Off",
         "needsReconnect": "Needs reconnect",
         "ready": "Ready"
       },
@@ -10257,7 +10256,6 @@
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
           },
-          "turnOn": "Turn on",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -16891,7 +16889,6 @@
         "turn_on": "Off",
         "sign_in": "Not signed in",
         "no_access": "No access",
-        "turned_off": "Turned off",
         "not_added": "Not added",
         "not_supported": "Not supported"
       },
@@ -17229,10 +17226,6 @@
         "label": "No access",
         "reason": "No access: this integration is not shared with you.",
         "reasonOwner": "No access: {owner} has not shared it with you."
-      },
-      "turned_off": {
-        "label": "Turned off",
-        "reason": "Turned off by an admin."
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name} needs sign-in.",
         "needs_admin": "{name} needs an admin to reconnect it.",
-        "disabled": "An admin turned off {name}.",
         "no_access": "{name} is no longer available to you.",
         "removed": "{name} was deleted."
       },

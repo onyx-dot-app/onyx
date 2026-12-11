@@ -266,7 +266,6 @@ def _alias_snapshot(
         ),
         oauth_config_id=None,
         oauth_config_name=None,
-        enabled=integration.enabled,
         default_chat_enabled=integration.installation_policy in _DEFAULT_CHAT_POLICIES,
         integration_id=integration.id,
     )
@@ -457,8 +456,6 @@ def _openapi_snapshots(
         state = states.get(integration.id)
         can_manage = manages_integration(user, integration)
         if state is None and not (include_managed and can_manage):
-            continue
-        if not include_managed and not integration.enabled:
             continue
         if tool.mcp_server_id is not None:
             snapshot = ToolSnapshot.from_model(tool, integration_id=integration.id)

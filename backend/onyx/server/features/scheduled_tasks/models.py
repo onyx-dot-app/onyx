@@ -29,17 +29,16 @@ class TaskIntegrationView(BaseModel):
     # The stored settings of the task for the integration; None when not
     # enabled.
     action_settings: ActionSettings | None
-    # False: a run does not use the integration now (an admin turned it off,
+    # False: a run does not use the integration now (the owner has no access to it,
     # or Craft cannot run it). The task keeps its settings.
     runnable: bool
 
 
 class TaskIntegrationProblemKind(str, Enum):
     # A call of the integration makes the run wait for the fix: the owner
-    # signs in, or an admin reconnects it, turns it on or gives access.
+    # signs in, or an admin reconnects it or gives access.
     NEEDS_SIGN_IN = "needs_sign_in"
     NEEDS_ADMIN = "needs_admin"
-    DISABLED = "disabled"
     NO_ACCESS = "no_access"
     # Runs go on without the integration.
     REMOVED = "removed"

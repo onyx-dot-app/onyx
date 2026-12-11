@@ -31,7 +31,6 @@ export type PluginNeedState =
   | "turn_on"
   | "sign_in"
   | "no_access"
-  | "turned_off"
   | "not_added"
   | "not_supported";
 

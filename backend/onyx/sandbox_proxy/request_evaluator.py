@@ -19,7 +19,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationKind,
 )
-from onyx.db.integration import list_enabled_integrations_by_id
+from onyx.db.integration import list_integrations_by_ids
 from onyx.db.models import Integration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -146,8 +146,8 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         with get_session_with_tenant(tenant_id=tenant_id) as db:
             integrations = {
                 integration.id: integration
-                for integration in list_enabled_integrations_by_id(
-                    db, [c.integration_id for c in candidates]
+                for integration in list_integrations_by_ids(
+                    [c.integration_id for c in candidates], db
                 )
             }
             picked = _pick(

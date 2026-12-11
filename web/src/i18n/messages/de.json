@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {Organisationskonto (OAuth)} api_key {API-Schlüssel der Organisation} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Organisationskonto}}} individual {{method, select, oauth2 {Jeder Nutzer (OAuth)} api_key {Jeder Nutzer (API-Schlüssel)} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
       "status": {
         "needsSetup": "Einrichtung nötig",
-        "off": "Aus",
         "needsReconnect": "Neu verbinden",
         "ready": "Bereit"
       },
@@ -10257,7 +10256,6 @@
             "title": "Diese App verwendet URL-Muster",
             "description": "Onyx fügt keine Apps mit URL-Mustern mehr hinzu. Um diese App zu ersetzen, fügen Sie für jeden Host, den ihre URL-Muster erreichen, eine eigene REST-App hinzu. Führen Sie die Einrichtungsschritte aus der Dokumentation aus, bevor Sie diese App löschen."
           },
-          "turnOn": "Einschalten",
           "linkedUrls": {
             "title": "Verknüpfte Plugin-Server",
             "remove": "{url} entfernen",
@@ -16891,7 +16889,6 @@
         "turn_on": "Aus",
         "sign_in": "Nicht angemeldet",
         "no_access": "Kein Zugriff",
-        "turned_off": "Deaktiviert",
         "not_added": "Nicht hinzugefügt",
         "not_supported": "Nicht unterstützt"
       },
@@ -17229,10 +17226,6 @@
         "label": "Kein Zugriff",
         "reason": "Kein Zugriff: Diese Integration wurde nicht mit Ihnen geteilt.",
         "reasonOwner": "Kein Zugriff: {owner} hat sie nicht mit Ihnen geteilt."
-      },
-      "turned_off": {
-        "label": "Deaktiviert",
-        "reason": "Von einem Admin deaktiviert."
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name} erfordert eine Anmeldung.",
         "needs_admin": "{name} muss von einem Administrator neu verbunden werden.",
-        "disabled": "Ein Administrator hat {name} ausgeschaltet.",
         "no_access": "{name} ist für Sie nicht mehr verfügbar.",
         "removed": "{name} wurde gelöscht."
       },

@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Turn on for an integration that is off, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name and description have no edit control)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -226,7 +226,7 @@ Group or user restriction needs EE.
   and, when the integration needs a sign-in, signs in from the card in the
   same click (`sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`,
   through `useIntegrationConnect`); a preset card opens the add form at that preset. Onyx suggests no public MCP
-  servers. One the member cannot act on (no access, turned off, or waiting
+  servers. One the member cannot act on (no access, or waiting
   for setup) is not shown, except the member's own and one the member turned
   on; one that waits for setup shows to a user who can set it up, with Needs
   setup and a link to its admin page. The header has a gear to `/admin/integrations`
@@ -511,12 +511,11 @@ only the configuration of a chat that does not exist yet.
    `backend/onyx/integrations/service.py:refresh_mcp_actions_in_background`)
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
-7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
-   page has no control to turn one off (uninstall it instead); an integration
-   that is off shows Off, a "Turn on" button in the detail page header and a
-   "Turn on" item in its table row menu. A query flag alone must
-   never enable tools for the whole workspace.
+7. `no-workspace-enable-from-url` **A URL never gives an integration to the workspace.**
+   An integration has no workspace on/off switch. Only the install setting
+   (`PUT /admin/integrations/{id}/installation-policy`) and the shares decide
+   who has it. A query flag alone must never enable tools for the whole
+   workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
    `reauth_required`, and null only without a user. Whether a Connect action

@@ -292,8 +292,9 @@ it.
 - The user's on/off choice is a `user_integration_preference` row. REQUIRED is
   always on, DEFAULT is on unless the user turned it off, and AVAILABLE is on
   only when the user turned it on.
-- `integration.enabled = false` turns the integration off for each user. The
-  access stays.
+- An integration has no on/off switch for the company. The install setting
+  NOT_AVAILABLE takes it away; the owner, the shares and the group settings
+  keep their access.
 - A share gives use only. Each share row is saved as VIEWER
   (`replace_integration_shares__no_commit`).
 - A plugin gives no access to an integration, and no code names an
@@ -307,7 +308,7 @@ it.
   (`server/features/integrations/models.py:IntegrationAccess`): the install
   setting for the user, the user's choice, the owner, `can_manage`,
   `shared_with_everyone` and `state`. `state` is one of `on`, `turn_on`,
-  `sign_in`, `no_access` and `turned_off`
+  `sign_in` and `no_access`
   (`integrations/service.py:member_state`); a client does not derive it.
 - Migration `730bce2814a0` fills the access tables, `persona__integration`,
   `scheduled_task__integration` and `disabled_integration_ids` from the
@@ -1455,7 +1456,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   `localhost` included, passes the SSRF guard only when the admin SSRF
   Protection level is `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it).
 - `investigate-missing-mcp-tools` **Investigate "my MCP tools are missing in chat".** In order: the server
-  must have an integration (`integration.mcp_server_id`) with `enabled` true;
+  must have an integration (`integration.mcp_server_id`);
   the agent must link it (`persona__integration`) and
   the user must have access to the integration, or on the default assistant
   the integration must be on for the user

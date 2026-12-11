@@ -10163,7 +10163,6 @@
       "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
       "status": {
         "needsSetup": "需要设置",
-        "off": "已关闭",
         "needsReconnect": "需要重新连接",
         "ready": "就绪"
       },
@@ -10257,7 +10256,6 @@
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
           },
-          "turnOn": "开启",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -16891,7 +16889,6 @@
         "turn_on": "已关闭",
         "sign_in": "未登录",
         "no_access": "无访问权限",
-        "turned_off": "管理员已关闭",
         "not_added": "未添加",
         "not_supported": "不支持"
       },
@@ -17229,10 +17226,6 @@
         "label": "无访问权限",
         "reason": "无访问权限：此集成未与你共享。",
         "reasonOwner": "无访问权限：{owner} 未与你共享。"
-      },
-      "turned_off": {
-        "label": "已关闭",
-        "reason": "已被管理员关闭。"
       }
     },
     "menu": {
@@ -17792,7 +17785,6 @@
       "kind": {
         "needs_sign_in": "{name} 需要登录。",
         "needs_admin": "{name} 需要管理员重新连接。",
-        "disabled": "管理员已关闭 {name}。",
         "no_access": "{name} 已不再对您可用。",
         "removed": "{name} 已被删除。"
       },
