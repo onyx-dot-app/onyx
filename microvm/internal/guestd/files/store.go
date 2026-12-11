@@ -367,32 +367,54 @@ func (s *Store) OwnSession(id string, uid, gid int) error {
 	return fsErr(root.Chmod(".", 0o700))
 }
 
-// ownEntry gives one entry to uid:gid. A regular file of another owner is
-// copied to a new file that takes its place: a descriptor that its owner
-// opened before must not read what the new owner writes to it later.
+// ownEntry gives one entry to uid:gid and closes it to every other user, also
+// to a command whose working directory is inside the session. A regular file
+// of another owner is copied to a new file that takes its place: a descriptor
+// that its owner opened before must not read what the new owner writes to it
+// later. Links stay (Chrome keeps its singleton links there); any other entry
+// is removed.
 func (s *Store) ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
-	if !d.Type().IsRegular() {
+	switch {
+	case d.IsDir():
+		if err := root.Lchown(p, uid, gid); err != nil {
+			return err
+		}
+		return root.Chmod(p, 0o700)
+	case d.Type()&fs.ModeSymlink != 0:
 		return root.Lchown(p, uid, gid)
+	case !d.Type().IsRegular():
+		// A FIFO, socket or device that a command put there.
+		return root.Remove(p)
 	}
-	fi, err := root.Lstat(p)
-	if err != nil {
-		return err
-	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid {
-		return root.Lchown(p, uid, gid)
-	}
-	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	src, err := root.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
+	fi, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return root.Remove(p)
+	}
+	mode := fi.Mode().Perm() & 0o700
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid {
+		if err := src.Chown(uid, gid); err != nil {
+			return err
+		}
+		return src.Chmod(mode)
+	}
 	tmp := path.Join(path.Dir(p), ".onyx-own-"+rand.Text())
-	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, fi.Mode().Perm())
+	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, mode)
 	if err != nil {
 		return err
 	}
 	if _, err = io.Copy(dst, src); err == nil {
 		err = dst.Chown(uid, gid)
+	}
+	if err == nil {
+		err = dst.Chmod(mode)
 	}
 	if cerr := dst.Close(); err == nil {
 		err = cerr

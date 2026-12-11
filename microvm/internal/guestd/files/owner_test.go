@@ -1,6 +1,8 @@
 package files
 
 import (
+	"io/fs"
+	"time"
 	"io"
 	"archive/tar"
 	"context"
@@ -350,5 +352,54 @@ func TestOwnSessionReplacesFilesOfAnotherOwner(t *testing.T) {
 	}
 	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("Cookies: %d:%d %v", st.Uid, st.Gid, fi.Mode())
+	}
+}
+
+// A command that keeps its working directory in a profile folder, or puts a
+// FIFO in a file's place, gets nothing once the browser takes the profile.
+func TestOwnSessionClosesTheProfileAndRemovesFIFOs(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	dir := t.TempDir()
+	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := s.SessionDir("sbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chrome := filepath.Join(sd, "chrome")
+	if err := os.Mkdir(chrome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(chrome, "Cookies"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(chrome, "Preferences"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.OwnSession("sbx", 4242, 4343) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("OwnSession blocked on a FIFO")
+	}
+	for p, want := range map[string]fs.FileMode{chrome: 0o700, filepath.Join(chrome, "Cookies"): 0o600} {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != want {
+			t.Fatalf("%s: %v, want %v", p, fi.Mode().Perm(), want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(chrome, "Preferences")); !os.IsNotExist(err) {
+		t.Fatalf("the FIFO stayed: %v", err)
 	}
 }
