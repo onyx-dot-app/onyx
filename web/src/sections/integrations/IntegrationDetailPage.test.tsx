@@ -2046,3 +2046,71 @@ test("keeps a configuration draft across a tab switch", async () => {
     })
   ).toHaveValue("read write");
 });
+
+test("edits and clears the description on Overview when manageable", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  let stored = makeDetail({ description: "Manage issues" });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: () => stored,
+    [`PATCH ${URL_DETAIL}`]: (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        description: string | null;
+      };
+      stored = { ...stored, description: body.description };
+      return stored;
+    },
+    "/api/admin/integrations": () => [stored],
+    "/api/integrations": () => [],
+  });
+  const u = user();
+  open();
+  const view = await inPanel();
+  expect(await view.findByText("Manage issues")).toBeInTheDocument();
+
+  await u.click(
+    view.getByRole("button", { name: detailCopyCommon.editDescription })
+  );
+  const input = view.getByRole("textbox", {
+    name: detailCopyCommon.description,
+  });
+  expect(input).toHaveValue("Manage issues");
+  await u.clear(input);
+  await u.type(input, "Track engineering bugs");
+  await u.click(view.getByRole("button", { name: detailCopyCommon.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
+      description: "Track engineering bugs",
+    })
+  );
+  expect(await view.findByText("Track engineering bugs")).toBeInTheDocument();
+
+  // Clearing the description sends null and shows the Add description button.
+  await u.click(
+    view.getByRole("button", { name: detailCopyCommon.editDescription })
+  );
+  await u.clear(
+    view.getByRole("textbox", { name: detailCopyCommon.description })
+  );
+  await u.click(view.getByRole("button", { name: detailCopyCommon.save }));
+  await waitFor(() =>
+    expect(
+      view.getByRole("button", { name: detailCopyCommon.addDescription })
+    ).toBeInTheDocument()
+  );
+  expect(view.getByText(detailCopyCommon.noDescription)).toBeInTheDocument();
+});
+
+test("hides description editing on Overview when read-only", async () => {
+  const detailCopyCommon = messages.customize.detail;
+  mockFetch({ [URL_DETAIL]: makeDetail({ can_manage: false }) });
+  open();
+  const view = await inPanel();
+  expect(await view.findByText("Manage issues")).toBeInTheDocument();
+  expect(
+    view.queryByRole("button", { name: detailCopyCommon.editDescription })
+  ).not.toBeInTheDocument();
+  expect(
+    view.queryByRole("button", { name: detailCopyCommon.addDescription })
+  ).not.toBeInTheDocument();
+});

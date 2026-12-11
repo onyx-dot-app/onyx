@@ -10281,7 +10281,9 @@
             "remove": "{url} 제거",
             "removeFailed": "연결을 제거하지 못했습니다."
           },
-          "menuFor": "{name} 추가 작업"
+          "menuFor": "{name} 추가 작업",
+          "descriptionPlaceholder": "이 통합이 수행하는 작업과 사용 시기를 설명하세요",
+          "descriptionSaved": "설명을 저장했습니다."
         },
         "configuration": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
@@ -17422,7 +17424,12 @@
         "title": "문제",
         "unavailable": "{kind, select, plugin {이 플러그인을 켜거나 끌 수 없습니다.} other {이 스킬을 켜거나 끌 수 없습니다.}}",
         "invalid": "{kind, select, plugin {이 플러그인의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.} other {이 스킬의 현재 버전에 오류가 있습니다. 소유자가 수정할 때까지 실행되지 않으며 켜거나 끌 수 없습니다.}}"
-      }
+      },
+      "editDescription": "편집",
+      "addDescription": "설명 추가",
+      "save": "저장",
+      "saving": "저장 중…",
+      "cancel": "취소"
     },
     "skillPage": {
       "title": "스킬",

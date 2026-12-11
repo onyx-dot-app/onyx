@@ -10281,7 +10281,9 @@
             "remove": "{url} entfernen",
             "removeFailed": "Die Verknüpfung konnte nicht entfernt werden."
           },
-          "menuFor": "Weitere Aktionen für {name}"
+          "menuFor": "Weitere Aktionen für {name}",
+          "descriptionPlaceholder": "Beschreiben Sie, was diese Integration tut und wann sie verwendet wird",
+          "descriptionSaved": "Beschreibung gespeichert."
         },
         "configuration": {
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
@@ -17422,7 +17424,12 @@
         "title": "Problem",
         "unavailable": "{kind, select, plugin {Sie können dieses Plugin nicht aktivieren oder deaktivieren.} other {Sie können diesen Skill nicht aktivieren oder deaktivieren.}}",
         "invalid": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
-      }
+      },
+      "editDescription": "Bearbeiten",
+      "addDescription": "Beschreibung hinzufügen",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "cancel": "Abbrechen"
     },
     "skillPage": {
       "title": "Skill",

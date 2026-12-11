@@ -10281,7 +10281,9 @@
             "remove": "Quitar {url}",
             "removeFailed": "No se pudo quitar el vínculo."
           },
-          "menuFor": "Más acciones para {name}"
+          "menuFor": "Más acciones para {name}",
+          "descriptionPlaceholder": "Describe qué hace esta integración y cuándo usarla",
+          "descriptionSaved": "Se guardó la descripción."
         },
         "configuration": {
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",
@@ -17422,7 +17424,12 @@
         "title": "Problema",
         "unavailable": "{kind, select, plugin {No puedes activar ni desactivar este plugin.} other {No puedes activar ni desactivar esta habilidad.}}",
         "invalid": "{kind, select, plugin {La versión actual de este plugin tiene errores. No se ejecuta, y no puedes activarlo ni desactivarlo hasta que su propietario lo corrija.} other {La versión actual de esta habilidad tiene errores. No se ejecuta, y no puedes activarla ni desactivarla hasta que su propietario la corrija.}}"
-      }
+      },
+      "editDescription": "Editar",
+      "addDescription": "Añadir descripción",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "cancel": "Cancelar"
     },
     "skillPage": {
       "title": "Habilidad",

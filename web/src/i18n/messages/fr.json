@@ -10281,7 +10281,9 @@
             "remove": "Retirer {url}",
             "removeFailed": "Impossible de retirer le lien."
           },
-          "menuFor": "Plus d'actions pour {name}"
+          "menuFor": "Plus d'actions pour {name}",
+          "descriptionPlaceholder": "Décrivez ce que fait cette intégration et quand l'utiliser",
+          "descriptionSaved": "Description enregistrée."
         },
         "configuration": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
@@ -17422,7 +17424,12 @@
         "title": "Problème",
         "unavailable": "{kind, select, plugin {Vous ne pouvez pas activer ou désactiver ce plugin.} other {Vous ne pouvez pas activer ou désactiver cette compétence.}}",
         "invalid": "{kind, select, plugin {La version actuelle de ce plugin contient des erreurs. Il ne s’exécute pas, et vous ne pouvez pas l’activer ou le désactiver tant que son propriétaire ne l’a pas corrigé.} other {La version actuelle de cette compétence contient des erreurs. Elle ne s’exécute pas, et vous ne pouvez pas l’activer ou la désactiver tant que son propriétaire ne l’a pas corrigée.}}"
-      }
+      },
+      "editDescription": "Modifier",
+      "addDescription": "Ajouter une description",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler"
     },
     "skillPage": {
       "title": "Compétence",

@@ -20,7 +20,7 @@ Group or user restriction needs EE.
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when not ready, then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name has no edit control, and Overview edits the description inline when `can_manage`)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -524,8 +524,12 @@ only the configuration of a chat that does not exist yet.
    An integration with one organization account has no member flow.
 9. `member-directory-no-admin-endpoints` **The member directory must not call
    admin endpoints.** A scoped manager or a member cannot read them. The only
-   admin route on the page is the add dialog's `POST /admin/integrations`,
-   shown only with manage:actions.
+   admin routes on the page are writes: the add dialog's
+   `POST /admin/integrations`, shown only with manage:actions, and the
+   description save on the detail Overview,
+   `PATCH /admin/integrations/{id}`
+   (`lib/integrations/hooks.ts:useSaveIntegrationDescription`), shown only
+   with `access.can_manage`.
 10. `old-admin-routes-redirect` **Old admin plugin URLs only redirect.**
     `redirects()` in `web/next.config.js` sends `/admin/mcp-actions*`,
     `/admin/openapi-actions`, `/admin/craft/apps` and

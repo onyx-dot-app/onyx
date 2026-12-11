@@ -10281,7 +10281,9 @@
             "remove": "移除 {url}",
             "removeFailed": "无法移除关联。"
           },
-          "menuFor": "{name} 的更多操作"
+          "menuFor": "{name} 的更多操作",
+          "descriptionPlaceholder": "描述此集成的功能及使用场景",
+          "descriptionSaved": "已保存描述。"
         },
         "configuration": {
           "readOnly": "您可以查看此集成，但无法更改。",
@@ -17422,7 +17424,12 @@
         "title": "问题",
         "unavailable": "{kind, select, plugin {你无法开启或关闭此插件。} other {你无法开启或关闭此技能。}}",
         "invalid": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
-      }
+      },
+      "editDescription": "编辑",
+      "addDescription": "添加描述",
+      "save": "保存",
+      "saving": "正在保存…",
+      "cancel": "取消"
     },
     "skillPage": {
       "title": "技能",

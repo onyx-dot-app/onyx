@@ -10281,7 +10281,9 @@
             "remove": "Remove {url}",
             "removeFailed": "Could not remove the link."
           },
-          "menuFor": "More actions for {name}"
+          "menuFor": "More actions for {name}",
+          "descriptionPlaceholder": "Describe what this integration does and when to use it",
+          "descriptionSaved": "Saved the description."
         },
         "configuration": {
           "readOnly": "You can see this integration. You cannot change it.",
@@ -17422,7 +17424,12 @@
         "title": "Problem",
         "unavailable": "{kind, select, plugin {You cannot turn this plugin on or off.} other {You cannot turn this skill on or off.}}",
         "invalid": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
-      }
+      },
+      "editDescription": "Edit",
+      "addDescription": "Add description",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     },
     "skillPage": {
       "title": "Skill",

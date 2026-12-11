@@ -10281,7 +10281,9 @@
             "remove": "{url} を削除",
             "removeFailed": "リンクを削除できませんでした。"
           },
-          "menuFor": "{name} のその他の操作"
+          "menuFor": "{name} のその他の操作",
+          "descriptionPlaceholder": "この連携の機能と使用場面を説明してください",
+          "descriptionSaved": "説明を保存しました。"
         },
         "configuration": {
           "readOnly": "この連携は表示できますが、変更はできません。",
@@ -17422,7 +17424,12 @@
         "title": "問題",
         "unavailable": "{kind, select, plugin {このプラグインのオンとオフを切り替えることはできません。} other {このスキルのオンとオフを切り替えることはできません。}}",
         "invalid": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
-      }
+      },
+      "editDescription": "編集",
+      "addDescription": "説明を追加",
+      "save": "保存",
+      "saving": "保存中…",
+      "cancel": "キャンセル"
     },
     "skillPage": {
       "title": "スキル",
