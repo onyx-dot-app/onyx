@@ -299,8 +299,6 @@ def _apply_access(
             user_ids=user_ids if not public else None if was_public else [],
         ),
         db_session,
-        # The route saves the credentials after the access, in one request.
-        check_setup=False,
     )
 
 
@@ -420,8 +418,14 @@ def upsert_mcp_server_alias(
             user, integration.id, update, db_session
         )
         is_new = False
-    # The access comes first: saving the admin's own sign-in of a per-user
-    # server needs the admin to have the server.
+    # A shared sign-in saves the organization credentials first, so the
+    # server is set up when it gets more access. The admin's own sign-in of
+    # a per-user server needs the access first.
+    individual = integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+    if not individual:
+        _save_credentials(
+            integration, request, user, is_new=is_new, db_session=db_session
+        )
     _apply_access(
         user,
         integration,
@@ -430,7 +434,10 @@ def upsert_mcp_server_alias(
         user_ids=request.users,
         db_session=db_session,
     )
-    _save_credentials(integration, request, user, is_new=is_new, db_session=db_session)
+    if individual:
+        _save_credentials(
+            integration, request, user, is_new=is_new, db_session=db_session
+        )
     db_session.commit()
     server = _server_row(integration, db_session)
     auth_type, auth_performer = _legacy_auth(integration)

@@ -414,6 +414,53 @@ def test_a_private_per_user_server_saves_the_admins_own_key(
     assert read_connection_secret(own).fields == {"api_key": "the-admins-own-key"}
 
 
+def test_a_new_shared_server_saves_its_token_and_its_access_in_one_request(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    """The organization token comes first, so the server is set up when the
+    request gives it to users and groups."""
+    group = make_group(db_session)
+    db_session.commit()
+    try:
+        server_id = _upsert(
+            db_session,
+            admin,
+            created,
+            is_public=False,
+            users=[admin.id],
+            groups=[group.id],
+            auth_type=MCPAuthenticationType.API_TOKEN,
+            auth_performer=MCPAuthenticationPerformer.ADMIN,
+            api_token="the-organization-token",
+            api_token_changed=True,
+        )
+
+        integration = _integration(db_session, server_id)
+        assert integration.auth_mode is IntegrationAuthMode.SHARED
+        shared = get_connection(db_session, integration.id, None)
+        assert shared is not None
+        assert read_connection_secret(shared).fields == {
+            "api_key": "the-organization-token"
+        }
+        assert [
+            grant.user_id
+            for grant in load_integration_user_grants(integration.id, db_session)
+        ] == [admin.id]
+        assert [
+            (setting.group_id, setting.installation_policy)
+            for setting in load_integration_group_settings(integration.id, db_session)
+        ] == [(group.id, PluginInstallationPolicy.AVAILABLE)]
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(Integration__UserGroup).where(
+                Integration__UserGroup.user_group_id == group.id
+            )
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group.id))
+        db_session.commit()
+
+
 def test_a_private_user_list_round_trips_and_clears(
     db_session: Session,
     admin: User,

@@ -33,7 +33,7 @@ Group or user restriction needs EE.
   for the servers of the entry, filtered by the page search, with an
   Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only; a server that any integration serves, also one that is Off, is not requested) (Install Setting is shown as Not
   available and locked while its `setup_reason` is set; `PUT .../availability`
-  then refuses only a change that gives more access than now, a new user grant included, in `integrations/service.py:set_availability__no_commit` (`check_company_setting_change`, `check_group_setting_changes`; the old MCP server routes skip it, for the Terraform provider); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`)); a type filter and
+  then refuses only a change that gives more access than now, a new user grant included, in `integrations/service.py:set_availability__no_commit` (`check_company_setting_change`, `check_group_setting_changes`; the old `PUT /admin/mcp/server` route saves a shared sign-in's credentials before the access, and a per-user server's admin key after it); `POST /admin/integrations` refuses Required, and the old `PUT /admin/tool/custom/{id}` does not set Required (`default_chat_enabled`). `DELETE .../organization-connection` refuses a Required integration (`integrations/service.py:refuse_disconnect_while_required`)); a type filter and
   search. The "Add"
   menu (here and on the Customize Integrations tab) has MCP server, Custom
   API and From catalog. Built-in apps (presets) are added from From catalog

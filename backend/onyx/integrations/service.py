@@ -2238,15 +2238,11 @@ def set_availability__no_commit(
     integration: Integration,
     update: IntegrationAvailabilityUpdate,
     db_session: Session,
-    *,
-    check_setup: bool = True,
 ) -> None:
     """Set who gets a locked integration that the user manages: the company
     setting, the group settings and the user grants, within the user's
     ``availability_scope``. While the integration needs setup, only a change
-    that gives no more access than now is accepted (``check_setup``; the old
-    MCP server route saves its credentials after, for the Terraform
-    provider)."""
+    that gives no more access than now is accepted."""
     policy = POLICY_OF_AVAILABILITY[update.state]
     group_changes = {
         setting.group_id: (
@@ -2284,12 +2280,11 @@ def set_availability__no_commit(
                 "You can give the integration only to members of the groups "
                 "that you manage.",
             )
-    if check_setup:
-        check_company_setting_change(integration, policy, db_session)
-        check_group_setting_changes(integration, group_changes, db_session, policy)
-        # A new user grant gives the integration to more people.
-        if set(update.user_ids or ()) - granted:
-            refuse_wider_access_while_needs_setup(integration, db_session)
+    check_company_setting_change(integration, policy, db_session)
+    check_group_setting_changes(integration, group_changes, db_session, policy)
+    # A new user grant gives the integration to more people.
+    if set(update.user_ids or ()) - granted:
+        refuse_wider_access_while_needs_setup(integration, db_session)
     integration.installation_policy = policy
     db_session.flush()
     if update.user_ids is not None:
