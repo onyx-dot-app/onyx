@@ -1295,9 +1295,12 @@ def create_group(
     db_session: Session = Depends(get_session),
 ) -> ScimGroupResource | ScimJSONResponse:
     """Create a new group from a SCIM provisioning request."""
-    lock_group_membership(db_session)
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     if group_resource.displayName in _RESERVED_GROUP_NAMES:
         return _scim_error_response(
@@ -1372,9 +1375,12 @@ def replace_group(
     db_session: Session = Depends(get_session),
 ) -> ScimGroupResource | ScimJSONResponse:
     """Replace a group entirely (RFC 7644 §3.5.1)."""
-    lock_group_membership(db_session)
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1440,9 +1446,12 @@ def patch_group(
 
     Handles member add/remove operations from Okta and Azure AD.
     """
-    lock_group_membership(db_session)
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1526,9 +1535,12 @@ def delete_group(
     db_session: Session = Depends(get_session),
 ) -> Response | ScimJSONResponse:
     """Delete a group (RFC 7644 §3.6)."""
-    lock_group_membership(db_session)
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
