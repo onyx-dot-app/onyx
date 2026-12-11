@@ -16784,7 +16784,9 @@
           "notUsed": "Onyx에서 사용하지 않음",
           "localServers": "로컬 MCP 서버 ({count})",
           "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
-          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
+          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})",
+          "inChat": "채팅에서 사용",
+          "copyChatName": "{name} 복사"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
@@ -16793,7 +16795,10 @@
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
-          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다."
+          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
+          "sourceBuiltIn": "{plugin}의 일부 · Onyx 기본 제공",
+          "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
+          "inChat": "채팅에서: {name}"
         },
         "actions": {
           "share": "공유",

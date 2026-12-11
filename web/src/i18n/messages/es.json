@@ -16784,7 +16784,9 @@
           "notUsed": "No se usa en Onyx",
           "localServers": "Servidores MCP locales ({count})",
           "remoteServers": "Servidores MCP remotos que Onyx no puede usar ({count})",
-          "skippedHooks": "Hooks que Onyx omite ({count})"
+          "skippedHooks": "Hooks que Onyx omite ({count})",
+          "inChat": "Usar en el chat",
+          "copyChatName": "Copiar {name}"
         },
         "skills": {
           "readAriaLabel": "Leer la habilidad {name}",
@@ -16793,7 +16795,10 @@
           "sourceSynced": "Parte de {plugin} · Sincronizado desde GitHub",
           "editUploaded": "Parte de {plugin}. Para cambiarlo, sube una nueva versión de {plugin}.",
           "editSynced": "Sincronizado desde {repository} en GitHub. Cámbialo allí.",
-          "installNotice": "Esta habilidad se instala y se desinstala con todo el plugin {plugin}."
+          "installNotice": "Esta habilidad se instala y se desinstala con todo el plugin {plugin}.",
+          "sourceBuiltIn": "Parte de {plugin} · Integrado en Onyx",
+          "editBuiltIn": "Parte de {plugin}, que está integrado en Onyx. No puedes cambiarlo.",
+          "inChat": "En el chat: {name}"
         },
         "actions": {
           "share": "Compartir",

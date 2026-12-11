@@ -56,6 +56,8 @@ export interface Skill {
   name: string;
   description: string;
 
+  is_available: boolean | null;
+  unavailable_reason: string | null;
   is_valid: boolean | null;
 
   /** True for private personal skills: not public, no direct/group shares. */
@@ -115,6 +117,7 @@ export interface Skill {
 
 export type BuiltinSkill = Skill & {
   source: "builtin";
+  is_available: boolean;
 };
 
 export type CustomSkill = Skill & {

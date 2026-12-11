@@ -141,6 +141,7 @@ from onyx.skills.bundle import (
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
+    read_builtin_skill_instructions,
     read_skill_bundle_blob,
     read_version_bundle,
     read_version_contents,
@@ -528,8 +529,15 @@ def read_plugin_skill_for_current_user(
     db_session: Session = Depends(get_session),
 ) -> PluginSkillInstructions:
     """The SKILL.md instructions of one skill in the plugin version the user
-    runs."""
+    runs, or of one skill of a built-in plugin."""
     skill = fetch_skill(plugin_id, user=user, db_session=db_session)
+    if isinstance(skill, BuiltInSkillDefinition) and skill.is_plugin:
+        # Only a path the plugin lists is read from disk.
+        if all(entry.path != path for entry in skill.skills):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "This skill could not be read.")
+        return PluginSkillInstructions(
+            instructions_markdown=read_builtin_skill_instructions(skill, path)
+        )
     if not isinstance(skill, Plugin):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     version_id = get_version_user_runs(skill.id, user.id, db_session)

@@ -140,6 +140,29 @@ export function useChatSkills({
   return { entries, onInputFocus };
 }
 
+/** The name that picks a plugin's skill in chat, as `@name`, or null when
+ * chat does not offer the skill to the user. A built-in's chat skills carry
+ * its id as their version. */
+export function useChatSkillName(): (
+  pluginId: string,
+  path: string
+) => string | null {
+  const { user } = useUser();
+  const { data } = useSWR<ChatSkill[]>(
+    user ? SWR_KEYS.chatSkills : null,
+    errorHandlingFetcher
+  );
+  return useCallback(
+    (pluginId, path) =>
+      data?.find(
+        (skill) =>
+          skill.path === path &&
+          (skill.plugin_id ?? skill.version_id) === pluginId
+      )?.name ?? null,
+    [data]
+  );
+}
+
 /** The ids of the built-in skills that chat offers. The server leaves out
  * the built-ins whose service is unavailable, and the ones that need the
  * sandbox when the deployment has no chat VMs. */

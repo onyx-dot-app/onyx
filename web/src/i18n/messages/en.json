@@ -16784,7 +16784,9 @@
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
           "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
-          "skippedHooks": "Hooks Onyx skips ({count})"
+          "skippedHooks": "Hooks Onyx skips ({count})",
+          "inChat": "Use in chat",
+          "copyChatName": "Copy {name}"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",
@@ -16793,7 +16795,10 @@
           "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
-          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
+          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
+          "sourceBuiltIn": "Part of {plugin} · Built into Onyx",
+          "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
+          "inChat": "In chat: {name}"
         },
         "actions": {
           "share": "Share",

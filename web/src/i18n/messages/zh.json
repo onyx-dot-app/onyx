@@ -16784,7 +16784,9 @@
           "notUsed": "Onyx 不使用的部分",
           "localServers": "本地 MCP 服务器（{count}）",
           "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
-          "skippedHooks": "Onyx 跳过的钩子（{count}）"
+          "skippedHooks": "Onyx 跳过的钩子（{count}）",
+          "inChat": "在聊天中使用",
+          "copyChatName": "复制 {name}"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
@@ -16793,7 +16795,10 @@
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
-          "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。"
+          "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
+          "sourceBuiltIn": "属于 {plugin} · Onyx 内置",
+          "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
+          "inChat": "在聊天中：{name}"
         },
         "actions": {
           "share": "分享",

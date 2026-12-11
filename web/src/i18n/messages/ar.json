@@ -16784,7 +16784,9 @@
           "notUsed": "غير مستخدم في Onyx",
           "localServers": "خوادم MCP المحلية ({count})",
           "remoteServers": "خوادم MCP البعيدة التي لا يمكن لـ Onyx استخدامها ({count})",
-          "skippedHooks": "خطافات يتخطاها Onyx ({count})"
+          "skippedHooks": "خطافات يتخطاها Onyx ({count})",
+          "inChat": "الاستخدام في المحادثة",
+          "copyChatName": "نسخ {name}"
         },
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
@@ -16793,7 +16795,10 @@
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
           "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
-          "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل."
+          "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل.",
+          "sourceBuiltIn": "جزء من {plugin} · مدمج في Onyx",
+          "editBuiltIn": "جزء من {plugin} المدمج في Onyx. لا يمكنك تغييره.",
+          "inChat": "في المحادثة: {name}"
         },
         "actions": {
           "share": "مشاركة",
