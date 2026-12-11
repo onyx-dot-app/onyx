@@ -489,7 +489,38 @@ export const captureViewport = async (
 
 type SnapshotResult = { readonly url: string; readonly title: string; readonly tree: string };
 
-const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<SnapshotResult> => {
+const IFRAME_LINE = /^(\s*)- iframe (?:\[active\] )?\[ref=(\S+?)\].*:$/;
+
+/**
+ * Replaces the content of each iframe whose site `allowed` refuses with a note, so the snapshot
+ * does not show an embedded site that the call may not use, and gives no refs into it.
+ */
+const hideFrames = async (page: Page, tree: string, allowed: (url: string) => boolean) => {
+  const out: Array<string> = [];
+  const lines = tree.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    out.push(line);
+    const match = IFRAME_LINE.exec(line);
+    if (!match) continue;
+    const iframe = await page.locator(`aria-ref=${match[2]}`).elementHandle({ timeout: SNAPSHOT_MARGIN_MS });
+    if (!iframe) throw pageChanged();
+    const frame = await iframe.contentFrame();
+    void iframe.dispose().catch(noop);
+    if (frame === null || allowed(frame.url())) continue;
+    const indent = match[1]?.length ?? 0;
+    out.push(`${match[1]}  - text: Hidden. This frame is on a site that this chat may not use.`);
+    while (i + 1 < lines.length && (lines[i + 1]?.search(/\S/) ?? 0) > indent) i++;
+  }
+  return out.join("\n");
+};
+
+const capture = async (
+  page: Page,
+  cdp: CDPSession,
+  deadline: number,
+  allowed?: (url: string) => boolean,
+): Promise<SnapshotResult> => {
   const state = refsFor(page);
   invalidateRefs(page);
   const generation = state.generation;
@@ -497,11 +528,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   const before = await read();
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
-  const tree = await page.ariaSnapshot({
+  const fullTree = await page.ariaSnapshot({
     mode: "ai",
     boxes: true,
     timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
   });
+  const tree = allowed === undefined ? fullTree : await hideFrames(page, fullTree, allowed);
   const after = await read(before);
   // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
@@ -534,7 +566,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
 /** Snapshots begun per page; observers' snapshots aren't queued, so two can overlap. */
 const snapshotTurns = new WeakMap<Page, number>();
 
-export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotResult> => {
+/** `allowed` (a frame URL's site) hides the content of iframes on other sites. */
+export const snapshot = async (
+  page: Page,
+  cdp: CDPSession,
+  allowed?: (url: string) => boolean,
+): Promise<SnapshotResult> => {
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -543,11 +580,11 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
   // Retry only before the deadline and the next snapshot, whose refs a later retry would revoke.
-  const captured = capture(page, cdp, deadline).catch((cause: unknown) =>
+  const captured = capture(page, cdp, deadline, allowed).catch((cause: unknown) =>
     Date.now() < deadline &&
     snapshotTurns.get(page) === turn &&
     !(cause instanceof Error && cause.message === VALUE_TOO_LONG)
-      ? capture(page, cdp, deadline)
+      ? capture(page, cdp, deadline, allowed)
       : Promise.reject(cause),
   );
   void captured.catch(noop);

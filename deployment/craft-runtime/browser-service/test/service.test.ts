@@ -279,7 +279,36 @@ describe("browser service", () => {
       assert.equal(refused.ok ? "ok" : refused.error.code, "site_not_allowed", inner);
       const otherSite = await call(service.socketPath, chat, "dialog", { accept: true, origins: [new URL(site.crossUrl).origin] });
       assert.equal(otherSite.ok ? "ok" : otherSite.error.code, inner === "alert" ? "ok" : "site_not_allowed", inner);
+      // An open alert holds the other site's renderer, which later tests share.
+      if (inner !== "alert") await ok(service.socketPath, chat, "dialog", { accept: true });
     }
+  });
+
+  test("an act with origins that opens a dialog returns at once", async () => {
+    const chat = newChat();
+    const origins = [new URL(site.url).origin];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/ask`, origins });
+    const started = Date.now();
+    await ok(service.socketPath, chat, "act", { action: "click", selector: "#ask", origins });
+    assert.ok(Date.now() - started < 3_000, "the click waited for the dialog");
+    await ok(service.socketPath, chat, "dialog", { accept: true, origins });
+  });
+
+  test("a snapshot hides a frame on a site that the call may not use", async () => {
+    const chat = newChat();
+    const siteOrigin = new URL(site.url).origin;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/cross-frame?inner=form`, origins: [siteOrigin] });
+    await waitUntil(async () => {
+      const full = await call(service.socketPath, chat, "snapshot", {});
+      return full.ok && String(full.result.text).includes("Press me");
+    });
+    const hidden = await ok(service.socketPath, chat, "snapshot", { origins: [siteOrigin] });
+    assert.ok(!String(hidden.text).includes("Press me"), String(hidden.text));
+    assert.ok(String(hidden.text).includes("Hidden."), String(hidden.text));
+    const both = await ok(service.socketPath, chat, "snapshot", {
+      origins: [siteOrigin, new URL(site.crossUrl).origin],
+    });
+    assert.ok(String(both.text).includes("Press me"), String(both.text));
   });
 
   test("a ref from an older snapshot is stale", async () => {

@@ -383,7 +383,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         that opened it. An act and a snapshot pin the
                                         checked document (pinDocument), so a target never
                                         resolves on, and an image never shows, a page that
-                                        replaced it. The approval check records the
+                                        replaced it. A snapshot hides the content of an
+                                        iframe on a site outside `origins`. The approval check records the
                                         site that it saw, so a tab that moves before the
                                         call runs is refused in both browsers. Chrome offers
                                         no browser_evaluate and refuses upload and
